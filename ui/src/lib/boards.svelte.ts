@@ -1,5 +1,6 @@
 // The pages of cards, as the vault holds them: the Overview, Health's
-// dashboard, the mail home, the Feed's home and Screen time's summary.
+// dashboard, the mail home, the Feed's home, Money's overview and Screen
+// time's summary.
 //
 // A page is arranged by its owner or by the assistant, and follows the person
 // to every device -- so it is a record in the vault, not something each
@@ -63,7 +64,14 @@ import { app, handle, quietly } from './state.svelte'
 import { latest } from './store/latest'
 import { VaultError, type BoardCard, type BoardId, type BoardPage, type Boards } from './types'
 
-export const BOARD_IDS: readonly BoardId[] = ['overview', 'health', 'mail', 'feed', 'screentime']
+export const BOARD_IDS: readonly BoardId[] = [
+  'overview',
+  'health',
+  'mail',
+  'feed',
+  'money',
+  'screentime',
+]
 
 /** Where a window kept each page before the vault did. */
 export const OLD_KEYS: Record<BoardId, PrefKey[]> = {
@@ -71,6 +79,8 @@ export const OLD_KEYS: Record<BoardId, PrefKey[]> = {
   health: ['jatayu.board.health'],
   mail: ['jatayu.board.mail'],
   feed: ['jatayu.board.feed'],
+  // Money's page was only ever kept in the vault.
+  money: [],
   // Screen time's page came after the vault kept them: this is only for a
   // server too old to (`#keepLocally`).
   screentime: ['jatayu.board.screentime'],

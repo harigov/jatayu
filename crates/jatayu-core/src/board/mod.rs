@@ -1,5 +1,5 @@
 //! Pages of cards somebody arranges: the Overview, Health's dashboard, the
-//! mail home, the Feed's home and Screen time's summary. See
+//! mail home, the Feed's home, Money's overview and Screen time's summary. See
 //! `docs/plans/layouts-in-vault.md`.
 //!
 //! # Why this is in the vault
@@ -60,22 +60,31 @@ pub enum BoardId {
     Mail,
     /// The Feed's home: the reading pane with no story open.
     Feed,
+    /// Money's overview.
+    Money,
     /// Screen time's summary.
     Screentime,
 }
 
 impl BoardId {
     /// Every page, in the order the catalogue and the tools list them.
-    pub const ALL: [BoardId; 5] =
-        [BoardId::Overview, BoardId::Health, BoardId::Mail, BoardId::Feed, BoardId::Screentime];
+    pub const ALL: [BoardId; 6] = [
+        BoardId::Overview,
+        BoardId::Health,
+        BoardId::Mail,
+        BoardId::Feed,
+        BoardId::Money,
+        BoardId::Screentime,
+    ];
 
-    /// The wire name: `overview`, `health`, `mail`, `feed`, `screentime`.
+    /// The wire name: `overview`, `health`, `mail`, `feed`, `money`, `screentime`.
     pub fn as_str(self) -> &'static str {
         match self {
             BoardId::Overview => "overview",
             BoardId::Health => "health",
             BoardId::Mail => "mail",
             BoardId::Feed => "feed",
+            BoardId::Money => "money",
             BoardId::Screentime => "screentime",
         }
     }
@@ -95,6 +104,9 @@ impl BoardId {
             "health" | "healthdashboard" => Some(BoardId::Health),
             "mail" | "email" | "inbox" | "mailhome" => Some(BoardId::Mail),
             "feed" | "news" | "feedhome" => Some(BoardId::Feed),
+            "money" | "finance" | "finances" | "moneyoverview" | "moneydashboard" => {
+                Some(BoardId::Money)
+            }
             "screentime" | "screen" | "screentimesummary" => Some(BoardId::Screentime),
             _ => None,
         }
@@ -109,6 +121,7 @@ impl BoardId {
             BoardId::Health => "Health's dashboard",
             BoardId::Mail => "the mail home",
             BoardId::Feed => "the Feed's home",
+            BoardId::Money => "Money's overview",
             BoardId::Screentime => "Screen time's summary",
         }
     }
@@ -200,6 +213,8 @@ pub struct Boards {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feed: Option<BoardPage>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub money: Option<BoardPage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub screentime: Option<BoardPage>,
 }
 
@@ -211,6 +226,7 @@ impl Boards {
             BoardId::Health => self.health.as_ref(),
             BoardId::Mail => self.mail.as_ref(),
             BoardId::Feed => self.feed.as_ref(),
+            BoardId::Money => self.money.as_ref(),
             BoardId::Screentime => self.screentime.as_ref(),
         }
     }
@@ -222,6 +238,7 @@ impl Boards {
             BoardId::Health => self.health = page,
             BoardId::Mail => self.mail = page,
             BoardId::Feed => self.feed = page,
+            BoardId::Money => self.money = page,
             BoardId::Screentime => self.screentime = page,
         }
     }

@@ -10,7 +10,9 @@
 //! clear columns to the schema and look for recognisable values in them.
 
 use super::*;
-use crate::id::{BankAccountId, BankLinkId, MoneyCategoryId, MoneyRuleId, TxnId};
+use crate::id::{BankAccountId, BankLinkId, MoneyCategoryId, MoneyRuleId, StockId, TxnId};
+use crate::money::stocks::{DayPrice, Stock, StockBook, StockPrices};
+use crate::money::subscriptions::{SubscriptionBook, SubscriptionMark, SubscriptionVerdict};
 use crate::money::{
     AccountKind, BalanceSnapshot, BankAccount, BankLink, CategorizedBy, CategoryKind, LinkProvider,
     LinkState, MoneyCategory, MoneyRule, PlaidEnvironment, Txn, TxnOrigin,
@@ -46,6 +48,9 @@ pub fn run_money_suite(store: &dyn JournalStore) {
     deleting_a_category_touches_nothing_else(money);
     deleting_a_rule_touches_nothing_else(money);
     unicode_survives_a_money_round_trip(money);
+    the_stock_book_round_trips_and_is_replaced(money);
+    stock_prices_are_one_per_stock(money);
+    the_subscription_book_round_trips_and_is_replaced(money);
 
     money_cleanup(money);
     eprintln!("--- money suite passed ---");
@@ -988,4 +993,100 @@ fn unicode_survives_a_money_round_trip(money: &dyn MoneyStore) {
     super::assert_not_found(money.get_txn(coffee.id));
     money.delete_category(category.id).unwrap();
     money.delete_rule(rule.id).unwrap();
+}
+
+fn the_stock_book_round_trips_and_is_replaced(money: &dyn MoneyStore) {
+    assert_eq!(money.stock_book().unwrap(), None, "none until one is saved");
+
+    let mut full = Stock::new("BRK.B");
+    full.exchange = "XNYS".into();
+    full.name = "Caf\u{00e9} \u{4e09}\u{83f1}".into();
+    full.currency = "USD".into();
+    full.shares = Some(1_500_000);
+    full.cost = Some(61_234);
+    full.held_since = Some(day(2025, 3, 1));
+    full.held_in = Some(BankAccountId::new());
+    full.alert_above = Some(5_000_000);
+    full.alert_below = Some(3_000_000);
+    full.follow_earnings = true;
+    full.cik = Some(1_067_983);
+    full.created_at = at(NOW - 86_400);
+    full.updated_at = now();
+    let mut book = StockBook {
+        stocks: vec![full, Stock::new("AAPL")],
+        results_contact: "someone@example.com".into(),
+    };
+    money.put_stock_book(&book).expect("put_stock_book");
+    assert_eq!(money.stock_book().unwrap(), Some(book.clone()), "every field, in order");
+
+    book.stocks.remove(0);
+    money.put_stock_book(&book).expect("put_stock_book again");
+    assert_eq!(money.stock_book().unwrap(), Some(book));
+
+    money.put_stock_book(&StockBook::default()).unwrap();
+    assert_eq!(money.stock_book().unwrap(), Some(StockBook::default()));
+}
+
+fn stock_prices_are_one_per_stock(money: &dyn MoneyStore) {
+    let (one, other) = (StockId::new(), StockId::new());
+    assert_eq!(money.stock_prices(one).unwrap(), None, "nobody has priced it");
+
+    let mut prices = StockPrices::new(one);
+    prices.closes = vec![
+        DayPrice { day: day(2026, 10, 1), close: 1_000_000 },
+        DayPrice { day: day(2026, 10, 2), close: 1_010_001 },
+    ];
+    prices.fetched_at = Some(now());
+    prices.last_error = Some("The prices did not arrive.".into());
+    prices.failures = 2;
+    prices.next_at = now() + hours(6);
+    prices.told_above = Some(1_000_000);
+    prices.told_below = Some(900_000);
+    money.put_stock_prices(&prices).expect("put_stock_prices");
+    let mut beside = StockPrices::new(other);
+    beside.next_at = now();
+    money.put_stock_prices(&beside).unwrap();
+    assert_eq!(money.stock_prices(one).unwrap(), Some(prices.clone()));
+    assert_eq!(money.stock_prices(other).unwrap(), Some(beside.clone()));
+
+    prices.closes.truncate(1);
+    prices.last_error = None;
+    prices.told_above = None;
+    money.put_stock_prices(&prices).expect("put_stock_prices again");
+    assert_eq!(money.stock_prices(one).unwrap(), Some(prices), "replaced, not added to");
+
+    money.delete_stock_prices(one).expect("delete_stock_prices");
+    assert_eq!(money.stock_prices(one).unwrap(), None);
+    assert_eq!(money.stock_prices(other).unwrap(), Some(beside), "and only that one");
+    money.delete_stock_prices(one).expect("deleting what is not there");
+    money.delete_stock_prices(other).unwrap();
+}
+
+fn the_subscription_book_round_trips_and_is_replaced(money: &dyn MoneyStore) {
+    assert_eq!(money.subscription_book().unwrap(), None, "none until something is said");
+
+    let mark = |key: &str, verdict| SubscriptionMark {
+        key: key.into(),
+        verdict,
+        on: day(2026, 10, 4),
+        updated_at: now(),
+    };
+    let mut book = SubscriptionBook {
+        marks: vec![
+            mark("netflix|USD", SubscriptionVerdict::Confirmed),
+            mark("rent|USD", SubscriptionVerdict::Dismissed),
+            mark("gym|GBP", SubscriptionVerdict::Cancelled),
+        ],
+        told: vec!["new:netflix|USD".into()],
+        primed: true,
+    };
+    money.put_subscription_book(&book).expect("put_subscription_book");
+    assert_eq!(money.subscription_book().unwrap(), Some(book.clone()));
+
+    book.marks.pop();
+    money.put_subscription_book(&book).expect("put_subscription_book again");
+    assert_eq!(money.subscription_book().unwrap(), Some(book));
+
+    money.put_subscription_book(&SubscriptionBook::default()).unwrap();
+    assert_eq!(money.subscription_book().unwrap(), Some(SubscriptionBook::default()));
 }

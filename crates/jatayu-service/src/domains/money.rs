@@ -38,7 +38,7 @@ use crate::events::{Change, Kind, Op};
 use crate::money::import::{self, CsvMapping, ImportFormat, ImportPreview};
 use crate::money::link::{self, LinkCheck, LinkStart};
 use crate::money::plaid::Plaid;
-use crate::money::{SyncReport, refresh};
+use crate::money::{SyncReport, refresh, subscriptions};
 use crate::service::{Service, blocking};
 use jatayu_core::money::recurring::Recurring;
 use jatayu_core::money::report::{self, CashFlowMonth, MonthSummary, NetWorthPoint};
@@ -415,10 +415,14 @@ async fn sync_bank_links(
     args: SyncLinks,
 ) -> CommandResult<Vec<SyncReport>> {
     let vault = svc.require_unlocked()?;
-    Ok(match args.link_id {
+    let reports = match args.link_id {
         Some(id) => vec![refresh::sync_link(&svc, &vault, id).await],
         None => refresh::sync_due(&svc, &vault, true).await,
-    })
+    };
+    if reports.iter().any(|report| report.added > 0) {
+        subscriptions::check(&svc).await;
+    }
+    Ok(reports)
 }
 
 // ---- accounts --------------------------------------------------------------
@@ -534,7 +538,7 @@ async fn import_transactions(
     not_too_large(&args.content)?;
     let vault = svc.require()?;
     let ImportTxns { account_id, content, format, mapping } = args;
-    blocking(move || {
+    let report = blocking(move || {
         let account = vault.bank_account(account_id)?;
         if !account.is_manual() {
             return Err(CommandError::new(
@@ -587,7 +591,11 @@ async fn import_transactions(
         report.problems = import::cap_problems(all);
         Ok(report)
     })
-    .await
+    .await?;
+    if report.added > 0 {
+        subscriptions::check(&svc).await;
+    }
+    Ok(report)
 }
 
 // ---- categories and rules --------------------------------------------------
@@ -730,7 +738,7 @@ fn currency_code(text: &str) -> CommandResult<String> {
 }
 
 /// The first day of a `YYYY-MM` month.
-fn month_start(text: &str) -> CommandResult<Date> {
+pub(super) fn month_start(text: &str) -> CommandResult<Date> {
     if text.len() > 20 {
         return Err(CommandError::new(codes::INVALID, "not a month (YYYY-MM)"));
     }
@@ -738,7 +746,7 @@ fn month_start(text: &str) -> CommandResult<Date> {
 }
 
 /// A `YYYY-MM-DD` day.
-fn civil_day(text: &str) -> CommandResult<Date> {
+pub(super) fn civil_day(text: &str) -> CommandResult<Date> {
     text.trim().parse::<Date>().map_err(|_| {
         CommandError::new(codes::INVALID, format!("not a date (YYYY-MM-DD): {:?}", clipped(text)))
     })
@@ -746,7 +754,7 @@ fn civil_day(text: &str) -> CommandResult<Date> {
 
 /// Is `to` more than ten calendar years after `from`? Counted by fields, so
 /// the tenth anniversary itself is allowed and a leap day needs no rule.
-fn more_than_ten_years(from: Date, to: Date) -> bool {
+pub(super) fn more_than_ten_years(from: Date, to: Date) -> bool {
     let years = i32::from(to.year()) - i32::from(from.year());
     years > 10 || (years == 10 && (to.month(), to.day()) > (from.month(), from.day()))
 }

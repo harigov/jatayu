@@ -171,13 +171,23 @@
         ? `${kind.name?.trim() || 'Newsletters'} from ${kind.sender}, read in Mail`
         : kind.type === 'newsletters'
           ? 'Every newsletter in Mail, but for senders you follow on their own'
-          : kind.minPoints > 0
-            ? `Hacker News, above ${kind.minPoints} points`
-            : 'Hacker News'
+          : kind.type === 'earnings'
+            ? 'Filings at the SEC'
+            : kind.minPoints > 0
+              ? `Hacker News, above ${kind.minPoints} points`
+              : 'Hacker News'
 
   /** What it is, in a word, for the header. */
   const kindName = $derived(
-    isMail ? 'Newsletter' : isShow ? 'Podcast' : kind.type === 'web' ? 'Feed' : 'Hacker News',
+    isMail
+      ? 'Newsletter'
+      : isShow
+        ? 'Podcast'
+        : kind.type === 'web'
+          ? 'Feed'
+          : kind.type === 'earnings'
+            ? 'Company results'
+            : 'Hacker News',
   )
 
   // ── The sections ───────────────────────────────────────────────────────
@@ -349,6 +359,11 @@
             {:else}
               A feed of articles. Choose Podcast for a show whose stories are audio or video.
             {/if}
+          </p>
+        {/if}
+        {#if kind.type === 'earnings'}
+          <p class="hint under">
+            The companies are chosen in Money: turn on Follow results on a stock.
           </p>
         {/if}
 

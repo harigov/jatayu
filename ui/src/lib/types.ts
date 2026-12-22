@@ -61,6 +61,7 @@ export type StoryId = string
 export type QueueEntryId = string
 export type ConsumptionId = string
 export type BankLinkId = string
+export type StockId = string
 export type BankAccountId = string
 export type TxnId = string
 export type MoneyCategoryId = string
@@ -1964,7 +1965,7 @@ export interface BackendInfo {
 }
 
 /** `jatayu_core::board::BoardId`: the pages of cards a person can arrange. */
-export type BoardId = 'overview' | 'health' | 'mail' | 'feed' | 'screentime'
+export type BoardId = 'overview' | 'health' | 'mail' | 'feed' | 'money' | 'screentime'
 
 /** `jatayu_core::board::BoardCard`: one card on a page, field for field `Widget`. */
 export interface BoardCard {
@@ -1992,6 +1993,7 @@ export interface Boards {
   health?: BoardPage
   mail?: BoardPage
   feed?: BoardPage
+  money?: BoardPage
   screentime?: BoardPage
 }
 
@@ -7004,6 +7006,8 @@ export type SourceKind =
   | { type: 'mail'; sender: string; name?: string }
   /** Every newsletter in Mail, but for senders followed on their own. */
   | { type: 'newsletters' }
+  /** The results of every stock in Money whose earnings are followed. */
+  | { type: 'earnings' }
 
 /** How long a source's stories are kept, in days. */
 export interface Retention {
@@ -7906,6 +7910,166 @@ export interface Recurring {
   last: string
   next: string
   category: MoneyCategoryId | null
+}
+
+/** Spending and income on one day. */
+export interface DaySpend {
+  day: string
+  /** Positive; below zero on a day of refunds. */
+  spending: number
+  income: number
+}
+
+/** What was spent with one payee. */
+export interface MerchantSpend {
+  payee: string
+  spent: number
+  count: number
+  categoryId: MoneyCategoryId | null
+}
+
+/** One month's spending by category, most first. */
+export interface CategoryMonth {
+  /** `YYYY-MM`. */
+  month: string
+  categories: CategoryTotal[]
+}
+
+export interface CategoryTotal {
+  categoryId: MoneyCategoryId | null
+  spent: number
+}
+
+/** What somebody said about a subscription. */
+export type SubscriptionVerdict = 'confirmed' | 'dismissed' | 'cancelled'
+export type SubscriptionState = 'found' | SubscriptionVerdict
+
+/** One recurring charge a person can cancel. Mirrors `money::subscriptions`. */
+export interface Subscription {
+  key: string
+  payee: string
+  accountId: BankAccountId
+  /** The newest charge, positive minor units. */
+  amount: number
+  currency: string
+  cadence: Cadence
+  monthly: number
+  yearly: number
+  count: number
+  first: string
+  last: string
+  /** `null` once it has stopped arriving. */
+  next: string | null
+  category: MoneyCategoryId | null
+  state: SubscriptionState
+  /** The day the person said so. */
+  markedOn: string | null
+  isNew: boolean
+  previousAmount: number | null
+  changedOn: string | null
+  chargedAfterCancel: string | null
+  latestTxn: TxnId
+}
+
+export interface SubscriptionReport {
+  currency: string
+  /** What the ones found or confirmed and still arriving come to. */
+  monthly: number
+  yearly: number
+  subscriptions: Subscription[]
+}
+
+/**
+ * A stock or fund somebody watches or owns. Mirrors `money::stocks`: shares
+ * are millionths, prices ten-thousandths of the main unit, and a cost or a
+ * value minor units.
+ */
+export interface Stock {
+  id: StockId
+  symbol: string
+  exchange: string
+  name: string
+  currency: string
+  shares?: number | null
+  cost?: number | null
+  heldSince?: string | null
+  heldIn?: BankAccountId | null
+  alertAbove?: number | null
+  alertBelow?: number | null
+  followEarnings: boolean
+  cik?: number | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** What `save_stock` takes: a `Stock` without what the service fills in. */
+export interface StockInput {
+  id?: StockId | null
+  symbol: string
+  exchange?: string
+  name?: string
+  currency?: string
+  shares?: number | null
+  cost?: number | null
+  heldSince?: string | null
+  heldIn?: BankAccountId | null
+  alertAbove?: number | null
+  alertBelow?: number | null
+  followEarnings?: boolean
+}
+
+export interface DayPrice {
+  day: string
+  close: number
+}
+
+export interface StockRow {
+  stock: Stock
+  price: number | null
+  day: string | null
+  change: number | null
+  changePercent: number | null
+  /** `null` when watched, not owned. */
+  value: number | null
+  gain: number | null
+  gainToday: number | null
+  /** The last thirty closes, oldest first. */
+  spark: number[]
+  yearHigh: number | null
+  yearLow: number | null
+  fetchedAt: string | null
+  error: string | null
+}
+
+export interface Portfolio {
+  currency: string
+  value: number
+  cost: number
+  gain: number | null
+  gainToday: number
+  stocks: StockRow[]
+  otherCurrencies: string[]
+}
+
+export interface PortfolioPoint {
+  day: string
+  value: number
+}
+
+export interface PricesSetup {
+  configured: boolean
+  keyHint: string
+}
+
+/** A symbol the price provider's search found. */
+export interface SymbolMatch {
+  symbol: string
+  name: string
+  exchange: string
+  exchangeName: string
+  country: string
+  currency: string
+  kind: string
 }
 
 // ---- Screen time ---------------------------------------------------------

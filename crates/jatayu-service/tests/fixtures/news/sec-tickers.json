@@ -1,0 +1,5 @@
+{
+  "0": { "cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc." },
+  "1": { "cik_str": 1067983, "ticker": "BRK-B", "title": "Berkshire Hathaway Inc" },
+  "2": { "ticker": "NONUMBER", "title": "Missing its number" }
+}

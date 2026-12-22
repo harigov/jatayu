@@ -30,11 +30,12 @@
 //! ordering is total, so the same transactions always give the same answer.
 
 use super::Txn;
-use crate::id::{BankAccountId, MoneyCategoryId};
+use super::subscriptions::key_of;
+use crate::id::{BankAccountId, MoneyCategoryId, TxnId};
 use jiff::Span;
 use jiff::civil::Date;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -142,6 +143,201 @@ pub fn detect(txns: &[Txn], today: Date) -> Vec<Recurring> {
             .then(a.amount.cmp(&b.amount))
     });
     found
+}
+
+/// A run of charges to one payee that belong together, stopped ones
+/// included: what [`super::subscriptions`] works from.
+#[derive(Debug, Clone)]
+pub(crate) struct Series<'a> {
+    /// Oldest first, and at least two.
+    pub members: Vec<&'a Txn>,
+    pub cadence: Cadence,
+    /// When the next is expected; `None` once it has stopped arriving.
+    pub next: Option<Date>,
+}
+
+/// Every series in `txns` as of `today`.
+///
+/// Unlike [`detect`] a payee is read across accounts, so a subscription moved
+/// to another card stays itself, and it may hold several series: one for each
+/// price being charged side by side. A steady run at one amount followed by a
+/// steady run at another, at the same cadence, is one series that changed
+/// price, however far apart the amounts are.
+///
+/// A pending charge at an amount the payee has never posted is left out until
+/// it posts: a card's temporary hold is not a new price.
+pub(crate) fn series_of<'a>(
+    txns: impl IntoIterator<Item = &'a Txn>,
+    today: Date,
+) -> Vec<Series<'a>> {
+    let mut groups: BTreeMap<(String, bool), Vec<&'a Txn>> = BTreeMap::new();
+    for txn in txns {
+        if txn.excluded || txn.amount == 0 || txn.shown_payee().trim().is_empty() {
+            continue;
+        }
+        let key = (key_of(txn.shown_payee(), &txn.currency), txn.amount < 0);
+        groups.entry(key).or_default().push(txn);
+    }
+
+    let mut found = Vec::new();
+    for mut group in groups.into_values() {
+        let posted: BTreeSet<i64> = group.iter().filter(|t| !t.pending).map(|t| t.amount).collect();
+        group.retain(|t| !t.pending || posted.contains(&t.amount));
+        sort_by_day(&mut group);
+        for (members, cadence) in streams(&group) {
+            if members.len() < 2 {
+                continue;
+            }
+            let Some(last) = members.last() else {
+                continue;
+            };
+            let next = last.date.checked_add(cadence.step()).ok().filter(|next| {
+                next.checked_add(cadence.step()).is_ok_and(|given_up| given_up >= today)
+            });
+            found.push(Series { members, cadence, next });
+        }
+    }
+    found
+}
+
+fn sort_by_day(txns: &mut [&Txn]) {
+    txns.sort_by(|a, b| a.date.cmp(&b.date).then(a.id.cmp(&b.id)));
+}
+
+fn days_between(earlier: &Txn, later: &Txn) -> i32 {
+    (later.date - earlier.date).get_days()
+}
+
+/// The cadence these charges (oldest first) keep, if they keep one. One long
+/// break just before the latest is forgiven: a charge that comes back after
+/// months away is the news a cancelled subscription is watched for.
+fn cadence_of(run: &[&Txn]) -> Option<Cadence> {
+    fn fits(intervals: &[i32]) -> Option<Cadence> {
+        let cadence = Cadence::for_interval(median_days(intervals)?)?;
+        let regular = intervals.iter().filter(|days| cadence.holds(**days)).count();
+        most(regular, intervals.len()).then_some(cadence)
+    }
+    let intervals: Vec<i32> = run.windows(2).map(|p| days_between(p[0], p[1])).collect();
+    fits(&intervals).or_else(|| {
+        let (latest, before) = intervals.split_last()?;
+        fits(before).filter(|cadence| *latest > cadence.tolerance().1)
+    })
+}
+
+/// The charges of one exact amount as the runs they make: one, or one for
+/// each account when two cards pay the same price side by side.
+fn exact_runs<'a>(same: &[&'a Txn]) -> Vec<(Vec<&'a Txn>, Cadence)> {
+    let mut accounts: BTreeMap<BankAccountId, Vec<&'a Txn>> = BTreeMap::new();
+    for txn in same {
+        accounts.entry(txn.account_id).or_default().push(txn);
+    }
+    let apart: Vec<(Vec<&'a Txn>, Cadence)> = accounts
+        .values()
+        .filter(|run| run.len() >= 2)
+        .filter_map(|run| cadence_of(run).map(|cadence| (run.clone(), cadence)))
+        .collect();
+    let side_by_side = apart.iter().enumerate().any(|(i, (a, _))| {
+        apart[i + 1..].iter().any(|(b, _)| {
+            a.first().zip(b.last()).is_some_and(|(first, last)| first.date <= last.date)
+                && b.first().zip(a.last()).is_some_and(|(first, last)| first.date <= last.date)
+        })
+    });
+    if side_by_side {
+        return apart;
+    }
+    match cadence_of(same) {
+        Some(cadence) if same.len() >= 2 => vec![(same.to_vec(), cadence)],
+        _ => apart,
+    }
+}
+
+/// One payee's charges (oldest first) sorted into the series they make.
+fn streams<'a>(group: &[&'a Txn]) -> Vec<(Vec<&'a Txn>, Cadence)> {
+    let mut amounts: BTreeMap<i64, Vec<&'a Txn>> = BTreeMap::new();
+    for txn in group {
+        amounts.entry(txn.amount).or_default().push(txn);
+    }
+    let mut runs: Vec<(Vec<&'a Txn>, Cadence)> =
+        amounts.values().flat_map(|same| exact_runs(same)).collect();
+
+    // No amount repeats steadily: an amount that moves a little each time (a
+    // price in another currency), or a bill by use.
+    if runs.is_empty() {
+        let Some(typical) = median(group.iter().map(|t| t.amount).collect()) else {
+            return Vec::new();
+        };
+        let steady: Vec<&'a Txn> =
+            group.iter().copied().filter(|t| within_a_fifth(t.amount, typical)).collect();
+        if most(steady.len(), group.len())
+            && let Some(cadence) = cadence_of(&steady)
+        {
+            runs.push((steady, cadence));
+        } else {
+            return cadence_of(group)
+                .filter(|c| matches!(c, Cadence::Monthly | Cadence::Quarterly | Cadence::Yearly))
+                .map(|cadence| vec![(group.to_vec(), cadence)])
+                .unwrap_or_default();
+        }
+    }
+
+    let in_runs: HashSet<TxnId> = runs.iter().flat_map(|(r, _)| r.iter().map(|t| t.id)).collect();
+    let loose: Vec<&'a Txn> = group.iter().copied().filter(|t| !in_runs.contains(&t.id)).collect();
+    // A payee with next to nothing besides its steady runs: an odd amount in
+    // step with one is its price changing. At a busy payee it is as likely
+    // some other purchase, so there only a near amount joins.
+    let quiet = loose.len() <= 2;
+    let joins = |amount: i64, beside: i64| quiet || within_a_fifth(amount, beside);
+
+    // Runs and single charges in the order they begin.
+    let mut pieces: Vec<(Vec<&'a Txn>, Option<Cadence>)> = runs
+        .into_iter()
+        .map(|(run, cadence)| (run, Some(cadence)))
+        .chain(loose.into_iter().map(|t| (vec![t], None)))
+        .collect();
+    pieces.sort_by(|(a, _), (b, _)| {
+        let key = |run: &[&Txn]| run.first().map(|t| (t.date, t.id));
+        key(a).cmp(&key(b))
+    });
+
+    let mut streams: Vec<(Vec<&'a Txn>, Cadence)> = Vec::new();
+    let mut left: Vec<&'a Txn> = Vec::new();
+    for (piece, cadence) in pieces {
+        let Some(&first) = piece.first() else {
+            continue;
+        };
+        // The stream this one carries on from, the nearest in price first.
+        let carries_on = streams
+            .iter_mut()
+            .filter_map(|(members, pace)| {
+                let last = *members.last()?;
+                let gap = days_between(last, first);
+                let fits = pace.holds(gap)
+                    && match cadence {
+                        Some(cadence) => cadence == *pace,
+                        None => joins(first.amount, last.amount),
+                    };
+                fits.then(|| ((i128::from(first.amount) - i128::from(last.amount)).abs(), members))
+            })
+            .min_by_key(|(apart, _)| *apart);
+        match (carries_on, cadence) {
+            (Some((_, members)), _) => members.extend(piece),
+            (None, Some(cadence)) => streams.push((piece, cadence)),
+            (None, None) => left.extend(piece),
+        }
+    }
+
+    // What came before a stream began: an introductory price.
+    for txn in left.into_iter().rev() {
+        let before = streams.iter_mut().find(|(members, pace)| {
+            members
+                .first()
+                .is_some_and(|f| pace.holds(days_between(txn, f)) && joins(txn.amount, f.amount))
+        });
+        if let Some((members, _)) = before {
+            members.insert(0, txn);
+        }
+    }
+    streams
 }
 
 /// Judge one group, as the module doc describes.

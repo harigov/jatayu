@@ -10,7 +10,9 @@ import { panelHost, type BoardApp, type Widget } from './dashboard'
 import { feedHome } from './feedhome.svelte'
 import { health } from './health.svelte'
 import { mailHome } from './mailhome.svelte'
+import { moneyHome } from './moneyhome.svelte'
 import { screentimeHome } from './screentimehome.svelte'
+import { stocks } from './stocks.svelte'
 
 /** How each app's panels are read again, now, without blanking them. */
 const REREAD: Record<BoardApp, () => Promise<unknown>> = {
@@ -21,6 +23,12 @@ const REREAD: Record<BoardApp, () => Promise<unknown>> = {
   },
   mail: () => mailHome.refresh({ quiet: true }),
   feed: () => feedHome.refresh({ quiet: true }),
+  // Each reads again only the parts its panels have asked for. The stocks are
+  // read from the vault; fetching new prices is that page's own button.
+  money: async () => {
+    moneyHome.refreshSoon(0)
+    stocks.refreshSoon(0)
+  },
   screentime: () => screentimeHome.refresh(),
 }
 

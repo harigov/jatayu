@@ -399,6 +399,10 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     "update_transactions",
     "set_budget",
     "create_money_rule",
+    // And what a subscription is, and which stocks they follow and own.
+    "mark_subscription",
+    "save_stock",
+    "remove_stock",
     // What is in somebody's files folder is theirs, and a file is not a
     // record a proposal could hold: it is bytes in a folder that Syncthing
     // may already have carried to their phone by the time anybody answered.

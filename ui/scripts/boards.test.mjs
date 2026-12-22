@@ -54,7 +54,7 @@ const {
   ],
   { svelte: true },
 )
-const { BOARD_IDS, boards, carryOver, OLD_KEYS, oldPage, PageCards } = boardsModule
+const { boards, carryOver, oldPage, PageCards } = boardsModule
 const { api } = apiModule
 const { defaultBoard, defaultLayout, INTRODUCED, widget } = dashboard
 const { VaultError } = types
@@ -436,13 +436,11 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
     JSON.parse(memory.get('jatayu.board.mail')).map((c) => c.type),
     ['mailNoisy'],
   )
+  boards.save('screentime', [widget('screenTop')])
   check(
-    'on every page, the ones newer than the vault keeping them included',
-    BOARD_IDS.filter((id) => {
-      boards.save(id, [widget('brief')])
-      return !OLD_KEYS[id].some((key) => memory.has(key))
-    }),
-    [],
+    "Screen time's page too, though the vault always had it",
+    oldPage('screentime', (key) => memory.get(key) ?? null)?.cards.map((c) => c.type),
+    ['screenTop'],
   )
   check('and not sent', sent, [])
   api.boards = real

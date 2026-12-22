@@ -218,7 +218,7 @@
             "type": "string"
           },
           "board": {
-            "description": "Which page: overview, health, mail or feed. Also home and dashboard for the Overview, email and inbox for the mail home, and news for the Feed.",
+            "description": "Which page: overview, health, mail, feed or money. Also home and dashboard for the Overview, email and inbox for the mail home, news for the Feed, and finance for Money.",
             "type": "string"
           },
           "card": {
@@ -253,7 +253,7 @@
             "type": "string"
           },
           "subject": {
-            "description": "For add, when the card asks for one (show_board's asks_for, e.g. tracker): the tracker it is about, by its id or its name.",
+            "description": "For add, when the card asks for one (show_board's asks_for): for tracker, the tracker's id or name; for stock, a followed stock's id or symbol.",
             "type": "string"
           }
         },
@@ -3616,6 +3616,20 @@
       "title": "List skills"
     },
     {
+      "domain": "money",
+      "effect": "read",
+      "name": "list_stocks",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "scope": "money",
+      "sensitivity": "ordinary",
+      "title": "List stocks"
+    },
+    {
       "domain": "news",
       "effect": "read",
       "name": "list_stories",
@@ -3649,6 +3663,25 @@
       "scope": "news",
       "sensitivity": "ordinary",
       "title": "List stories"
+    },
+    {
+      "domain": "money",
+      "effect": "read",
+      "name": "list_subscriptions",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "description": "Most rows to return. Defaults to 50, capped at 200.",
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "money",
+      "sensitivity": "ordinary",
+      "title": "List subscriptions"
     },
     {
       "domain": "tasks",
@@ -4754,6 +4787,38 @@
       "title": "Mark stories read"
     },
     {
+      "domain": "money",
+      "effect": "write",
+      "name": "mark_subscription",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The subscription's id, from list_subscriptions.",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "confirmed: they are keeping it. dismissed: it is not a subscription. cancelled: they have cancelled it. clear: take back what was said.",
+            "enum": [
+              "confirmed",
+              "dismissed",
+              "cancelled",
+              "clear"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "verdict"
+        ],
+        "type": "object"
+      },
+      "scope": "money",
+      "sensitivity": "ordinary",
+      "title": "Mark subscription"
+    },
+    {
       "domain": "mail",
       "effect": "write",
       "name": "mark_unread",
@@ -5770,6 +5835,31 @@
       "title": "Remove memory topic"
     },
     {
+      "domain": "money",
+      "effect": "destructive",
+      "name": "remove_stock",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "exchange": {
+            "description": "The exchange's MIC, when one symbol is on two.",
+            "type": "string"
+          },
+          "stock": {
+            "description": "Its symbol, or its id from list_stocks.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stock"
+        ],
+        "type": "object"
+      },
+      "scope": "money",
+      "sensitivity": "ordinary",
+      "title": "Remove stock"
+    },
+    {
       "domain": "jobs",
       "effect": "write",
       "name": "report_progress",
@@ -6029,6 +6119,65 @@
       "scope": "mail",
       "sensitivity": "ordinary",
       "title": "Save mail category"
+    },
+    {
+      "domain": "money",
+      "effect": "write",
+      "name": "save_stock",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "alert_above": {
+            "description": "Tell them when the price rises to this.",
+            "type": "string"
+          },
+          "alert_below": {
+            "description": "Tell them when the price falls to this.",
+            "type": "string"
+          },
+          "average_price": {
+            "description": "Or what they paid for each, such as \"150.04\".",
+            "type": "string"
+          },
+          "currency": {
+            "description": "The currency they paid in, such as USD or GBP (pounds, not pence). Needed with a cost until the stock has been priced.",
+            "type": "string"
+          },
+          "exchange": {
+            "description": "The exchange's MIC (XNGS, XLON), if they mean one.",
+            "type": "string"
+          },
+          "follow_results": {
+            "description": "Bring its quarterly results into the Feed.",
+            "type": "boolean"
+          },
+          "held_since": {
+            "description": "Since when they have owned them. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "id": {
+            "description": "A stock already there, from list_stocks, instead of symbol.",
+            "type": "string"
+          },
+          "shares": {
+            "description": "How many they own, such as \"12\" or \"0.5\".",
+            "type": "string"
+          },
+          "symbol": {
+            "description": "The ticker, such as AAPL or BRK.B. Needed to add one.",
+            "type": "string"
+          },
+          "total_cost": {
+            "description": "What the shares cost altogether, such as \"1800.50\".",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "money",
+      "sensitivity": "ordinary",
+      "title": "Save stock"
     },
     {
       "domain": "news",
@@ -6947,7 +7096,7 @@
         "additionalProperties": false,
         "properties": {
           "board": {
-            "description": "Which page: overview (the default), health, mail or feed. Also home and dashboard for the Overview, email and inbox for the mail home, and news for the Feed.",
+            "description": "Which page: overview (the default), health, mail, feed or money. Also home and dashboard for the Overview, email and inbox for the mail home, news for the Feed, and finance for Money.",
             "type": "string"
           }
         },
@@ -7006,6 +7155,33 @@
       "scope": "mail",
       "sensitivity": "ordinary",
       "title": "Snooze thread"
+    },
+    {
+      "domain": "money",
+      "effect": "read",
+      "name": "spending_by_payee",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "On or after this day. Defaults to 30 days before `to`. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Most rows to return. Defaults to 50, capped at 200.",
+            "type": "integer"
+          },
+          "to": {
+            "description": "On or before this day. Defaults to today. Format: YYYY-MM-DD.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "money",
+      "sensitivity": "ordinary",
+      "title": "Spending by payee"
     },
     {
       "domain": "money",
@@ -7291,6 +7467,35 @@
       "scope": "agent",
       "sensitivity": "ordinary",
       "title": "Start watch"
+    },
+    {
+      "domain": "money",
+      "effect": "read",
+      "name": "stock_history",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "How many days back. Defaults to 90, at most 3660.",
+            "type": "integer"
+          },
+          "exchange": {
+            "description": "The exchange's MIC, when one symbol is on two.",
+            "type": "string"
+          },
+          "stock": {
+            "description": "Its symbol, or its id from list_stocks.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stock"
+        ],
+        "type": "object"
+      },
+      "scope": "money",
+      "sensitivity": "ordinary",
+      "title": "Stock history"
     },
     {
       "domain": "tasks",

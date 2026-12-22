@@ -1232,6 +1232,378 @@
       ]
     },
     {
+      "key": "moneyGlance",
+      "label": "This month in figures",
+      "note": "Net worth, what came in, what went out and what is left over.",
+      "app": "money",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneyNetWorth",
+      "label": "Net worth",
+      "note": "Everything you have less everything you owe, day by day.",
+      "app": "money",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [
+        30,
+        90,
+        365,
+        1825
+      ],
+      "window": 365,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneyPace",
+      "label": "Spending pace",
+      "note": "What you have spent so far this month, against the same day last month.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneyCashFlow",
+      "label": "Income and spending",
+      "note": "What came in and what went out, month by month for a year.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneyFlow",
+      "label": "Where the money went",
+      "note": "This month drawn as a flow: from what came in, to each category and what was saved.",
+      "app": "money",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneyCategories",
+      "label": "Spending by category",
+      "note": "This month, the biggest category first. Click one to see its transactions.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneyCategoryTrend",
+      "label": "Categories over time",
+      "note": "The last six months, each split into its biggest categories.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneyMerchants",
+      "label": "Who you paid most",
+      "note": "The shops and companies the most went to.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [
+        30,
+        90,
+        365
+      ],
+      "window": 30,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneyHeatmap",
+      "label": "Spending by day",
+      "note": "A square a day, darker the more was spent.",
+      "app": "money",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneySavings",
+      "label": "Saved each month",
+      "note": "The share of what came in that you kept, month by month.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneyBudgets",
+      "label": "Budgets",
+      "note": "Each budget this month: what is spent, what is left, and which are running over.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneyAccounts",
+      "label": "Accounts",
+      "note": "What each account holds or owes.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneyUpcoming",
+      "label": "Coming up",
+      "note": "The bills, subscriptions and income expected in the next month.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "moneySubscriptions",
+      "label": "Subscriptions",
+      "note": "What they come to a month, the dearest, and any that are new or went up.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "stockWatchlist",
+      "label": "Stocks",
+      "note": "Every stock you follow: its price, the day’s change and its last month.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "stockPortfolio",
+      "label": "Portfolio",
+      "note": "What the shares you own are worth, day by day, and what they are up or down.",
+      "app": "money",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [
+        30,
+        90,
+        365,
+        1825
+      ],
+      "window": 365,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "stockAllocation",
+      "label": "What you own",
+      "note": "How the portfolio divides between the stocks in it.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "stockGains",
+      "label": "Gains and losses",
+      "note": "What each holding is up or down since you bought it.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
+      "key": "stockPrice",
+      "label": "One stock",
+      "note": "The price of one stock over time. You choose which.",
+      "app": "money",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [
+        30,
+        90,
+        365,
+        1825
+      ],
+      "window": 90,
+      "subject": "stock",
+      "boards": [
+        "overview",
+        "money"
+      ]
+    },
+    {
       "key": "readingNow",
       "label": "Reading now",
       "note": "The books you have started and not finished, with how far in you are.",
@@ -1564,6 +1936,92 @@
         "id": "feedBacklog:1",
         "type": "feedBacklog",
         "size": "medium",
+        "subject": null,
+        "days": null
+      }
+    ],
+    "money": [
+      {
+        "id": "moneyGlance:1",
+        "type": "moneyGlance",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "moneyNetWorth:1",
+        "type": "moneyNetWorth",
+        "size": "large",
+        "subject": null,
+        "days": 365
+      },
+      {
+        "id": "moneyPace:1",
+        "type": "moneyPace",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "moneyCategories:1",
+        "type": "moneyCategories",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "moneyFlow:1",
+        "type": "moneyFlow",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "moneyBudgets:1",
+        "type": "moneyBudgets",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "moneySubscriptions:1",
+        "type": "moneySubscriptions",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "moneyCashFlow:1",
+        "type": "moneyCashFlow",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "moneyUpcoming:1",
+        "type": "moneyUpcoming",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "moneyMerchants:1",
+        "type": "moneyMerchants",
+        "size": "medium",
+        "subject": null,
+        "days": 30
+      },
+      {
+        "id": "stockWatchlist:1",
+        "type": "stockWatchlist",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "moneyHeatmap:1",
+        "type": "moneyHeatmap",
+        "size": "large",
         "subject": null,
         "days": null
       }

@@ -108,6 +108,9 @@ pub fn bundle() -> Value {
         schema_of::<crate::meeting::Transcript>("Transcript"),
         schema_of::<crate::meeting::Voiceprint>("VoiceprintInfo"),
         schema_of::<crate::profile::Profile>("Profile"),
+        schema_of::<crate::money::stocks::Stock>("Stock"),
+        schema_of::<crate::money::stocks::StockPrices>("StockPrices"),
+        schema_of::<crate::money::subscriptions::SubscriptionMark>("SubscriptionMark"),
         schema_of::<crate::board::BoardPage>("BoardPage"),
         schema_of::<crate::board::Boards>("Boards"),
     ];

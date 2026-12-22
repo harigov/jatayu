@@ -424,7 +424,7 @@
       label: 'Money',
       icon: 'wallet',
       group: 'apps',
-      about: 'The keys that let Money link your banks.',
+      about: 'The keys that let Money link your banks and price your stocks.',
     },
     // Whether this computer records its screen time, what it is called, the
     // GNOME and browser extensions that do the watching, and how long the

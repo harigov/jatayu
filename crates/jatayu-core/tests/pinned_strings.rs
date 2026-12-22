@@ -208,6 +208,14 @@ fn money_domain_aad_labels_are_pinned() {
     assert_eq!(jatayu_core::money::PLAID_KEYS_OWNER_KIND, "plaid-keys");
     assert_eq!(jatayu_core::money::PLAID_KEYS_OWNER_ID, "vault");
     assert_eq!(jatayu_core::money::BANK_LINK_SECRET_OWNER_KIND, "bank_link");
+    assert_eq!(store::money::stock_book_aad(), b"jatayu.stock_book.v1".to_vec());
+    assert_eq!(
+        store::money::stock_prices_aad(id::<StockId>()),
+        b"jatayu.stock_prices.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+    assert_eq!(store::money::subscription_book_aad(), b"jatayu.subscription_book.v1".to_vec());
+    assert_eq!(jatayu_core::money::stocks::PRICES_KEY_OWNER_KIND, "prices-key");
+    assert_eq!(jatayu_core::money::stocks::PRICES_KEY_OWNER_ID, "vault");
 }
 
 // ---- health ---------------------------------------------------------------
@@ -565,6 +573,7 @@ fn every_typed_id_kind_is_pinned() {
     assert_eq!(DraftId::KIND, "draft");
     assert_eq!(OpId::KIND, "op");
     assert_eq!(HealthEntryId::KIND, "hentry");
+    assert_eq!(StockId::KIND, "stock");
 }
 
 // ---- karma (crate::karma) ---------------------------------------------------

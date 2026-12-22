@@ -34,6 +34,8 @@ const {
     { mailHome },
     { feedHome },
     { screentimeHome },
+    { moneyHome },
+    { stocks },
   ],
   close,
 } = await load(
@@ -44,6 +46,8 @@ const {
     '/src/lib/mailhome.svelte.ts',
     '/src/lib/feedhome.svelte.ts',
     '/src/lib/screentimehome.svelte.ts',
+    '/src/lib/moneyhome.svelte.ts',
+    '/src/lib/stocks.svelte.ts',
   ],
   { svelte: true },
 )
@@ -54,6 +58,8 @@ health.ensureDashboard = async () => void asked.push('health')
 mailHome.refresh = async () => void asked.push('mail')
 feedHome.refresh = async () => void asked.push('feed')
 screentimeHome.refresh = async () => void asked.push('screentime')
+moneyHome.refreshSoon = () => void asked.push('money')
+stocks.refreshSoon = () => void asked.push('stocks')
 
 /** Which apps are read again for a page of these cards. */
 async function reread(...types) {
@@ -70,8 +76,8 @@ check(
 )
 check(
   'each app with a panel there is asked',
-  await reread('screenWhen', 'mailCounts', 'feedGlance', 'healthActivity', 'dueToday'),
-  ['feed', 'health', 'mail', 'screentime'],
+  await reread('screenWhen', 'mailCounts', 'feedGlance', 'healthActivity', 'moneyPace', 'dueToday'),
+  ['feed', 'health', 'mail', 'money', 'screentime', 'stocks'],
 )
 check('once, however many panels it has', await reread('screenWhen', 'screenTop', 'screenGlance'), [
   'screentime',

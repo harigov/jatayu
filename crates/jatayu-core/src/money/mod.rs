@@ -66,6 +66,8 @@ pub mod defaults;
 pub mod recurring;
 pub mod report;
 pub mod rules;
+pub mod stocks;
+pub mod subscriptions;
 pub mod text;
 
 use crate::id::{BankAccountId, BankLinkId, MoneyCategoryId, MoneyRuleId, TxnId};
