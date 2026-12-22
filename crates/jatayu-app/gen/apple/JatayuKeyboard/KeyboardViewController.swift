@@ -171,10 +171,12 @@ final class KeyboardViewController: UIInputViewController {
       button.heightAnchor.constraint(equalToConstant: tall).isActive = true
     }
     micButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
+    undoButton.widthAnchor.constraint(equalToConstant: 32).isActive = true
   }
 
   private func makePreview() {
-    previewBox.layer.cornerRadius = 12
+    // From iOS 26 the keyboard's own corners are round, and this sits in them.
+    previewBox.layer.cornerRadius = KeyboardLook.flat ? 26 : 12
     previewBox.layer.cornerCurve = .continuous
     previewBox.isHidden = true
     previewLabel.font = .systemFont(ofSize: 16)
@@ -195,10 +197,10 @@ final class KeyboardViewController: UIInputViewController {
     all.translatesAutoresizingMaskIntoConstraints = false
     previewBox.addSubview(all)
     NSLayoutConstraint.activate([
-      all.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor, constant: 14),
-      all.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor, constant: -8),
-      all.topAnchor.constraint(equalTo: previewBox.topAnchor, constant: 12),
-      all.bottomAnchor.constraint(equalTo: previewBox.bottomAnchor, constant: -8),
+      all.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor, constant: KeyboardLook.flat ? 18 : 14),
+      all.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor, constant: KeyboardLook.flat ? -10 : -8),
+      all.topAnchor.constraint(equalTo: previewBox.topAnchor, constant: KeyboardLook.flat ? 16 : 12),
+      all.bottomAnchor.constraint(equalTo: previewBox.bottomAnchor, constant: KeyboardLook.flat ? -10 : -8),
     ])
   }
 
@@ -243,7 +245,12 @@ final class KeyboardViewController: UIInputViewController {
     let buttons = ready && !listening && statusLine.isEmpty
     askButton.configuration = chip("Ask", KeyboardGlint.symbol("sparkles", size: 14))
     rewriteButton.configuration = chip("Rewrite", KeyboardGlint.symbol("pencil.line", size: 14))
-    undoButton.configuration = chip("Undo", KeyboardGlint.symbol("arrow.uturn.backward", size: 13))
+    // Only its icon: beside the other two its name would not fit a narrow phone.
+    var undo = chip("", KeyboardGlint.symbol("arrow.uturn.backward", size: 13))
+    undo.attributedTitle = nil
+    undo.contentInsets = .zero
+    undoButton.configuration = undo
+    undoButton.accessibilityLabel = "Undo"
     askButton.isHidden = !buttons
     rewriteButton.isHidden = !buttons
     undoButton.isHidden = !(buttons && !undoText.isEmpty)

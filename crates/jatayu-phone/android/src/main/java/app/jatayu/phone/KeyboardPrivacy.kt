@@ -30,7 +30,12 @@ object KeyboardPrivacy {
       // Incognito tabs, and apps that ask not to be learned from.
       imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0 ||
       noMicrophone(privateOptions) ||
-      names.any { it != null && secret.containsMatchIn(it.toString().replace('_', ' ')) }
+      names.any { it != null && secret.containsMatchIn(words(it)) }
+
+  /** `verificationCode` and `verification_code` as somebody would write it. */
+  private fun words(name: CharSequence) = name.replace(joined, " ")
+
+  private val joined = Regex("_|(?<=[a-z0-9])(?=[A-Z])")
 
   /** How an app asks a keyboard for no microphone: Gboard's name for it, and
    *  the older one it still answers to. */
@@ -40,8 +45,8 @@ object KeyboardPrivacy {
   private val secret = Regex(
     listOf(
       "pass[ -]?(word|code|phrase|key)", "\\bpin\\b", "\\b(otp|2fa|mfa|totp)\\b",
-      "\\bone[ -]?time\\b", "\\b(\\d|six|four)[ -]digit",
-      "\\b(verification|security|confirmation|authentication|authenticator|login|log-in|sign-in|access|backup|recovery|sms)[ -]code",
+      "\\bone[ -]?time\\b", "\\b(\\d|six|four)[ -]?digit",
+      "\\b(verification|security|confirmation|authentication|authenticator|log[ -]?in|sign[ -]?in|access|backup|recovery|sms)[ -]?code",
       "\\b(cvv|cvc|cvn|csc)2?\\b", "\\b(card|account|routing|passport|licen[cs]e|tax)[ -]?(number|no\\b|num\\b|#)",
       "\\b(credit|debit)[ -]?card", "\\biban\\b", "\\bssn\\b", "social[ -]security",
       "\\b(recovery|seed|secret)[ -](phrase|words)", "\\b(secret|private|api)[ -]key",

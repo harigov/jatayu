@@ -2205,6 +2205,8 @@ fn filing_a_thread_survives_the_catch_up_running_beside_it(store: &dyn JournalSt
             while !done.load(Ordering::Relaxed) {
                 m.reconcile_thread_sort().unwrap();
                 m.reconcile_thread_invite().unwrap();
+                // The lock again at once would keep the filing waiting.
+                std::thread::sleep(std::time::Duration::from_millis(1));
             }
         });
         // Collected rather than asserted: a panic here would leave the other

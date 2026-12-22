@@ -1975,6 +1975,11 @@ pub(super) fn correct_categories_in(
     )
 }
 
+/// How long a catch-up leaves the write lock alone between two pages. Taken
+/// again at once it is as good as never let go, and a person's own write
+/// would wait for the whole of the catch-up.
+const BETWEEN_PAGES: std::time::Duration = std::time::Duration::from_millis(2);
+
 /// Bring `thread_sort` in line with every stored thread's sealed
 /// `sorted_as`, once per vault.
 pub(super) fn reconcile_thread_sort(store: &SqlStore) -> Result<u32> {
@@ -2004,9 +2009,11 @@ pub(super) fn reconcile_thread_sort(store: &SqlStore) -> Result<u32> {
             write_thread_indexes(tx.as_mut(), &thread)?;
         }
         tx.commit()?;
+        drop(conn);
         if rows.len() < 500 {
             break;
         }
+        std::thread::sleep(BETWEEN_PAGES);
     }
     Ok(written)
 }
@@ -2050,9 +2057,11 @@ pub(super) fn reconcile_thread_invite(store: &SqlStore) -> Result<u32> {
             backfill_thread_invite(tx.as_mut(), &thread)?;
         }
         tx.commit()?;
+        drop(conn);
         if rows.len() < 500 {
             break;
         }
+        std::thread::sleep(BETWEEN_PAGES);
     }
     Ok(written)
 }

@@ -47,6 +47,8 @@ class KeyboardPrivacyTest {
       "Password", "Enter your passcode", "PIN", "One-time code", "6-digit code", "Verification code", "CVV", "CVC2",
       "Card number", "Card no", "Credit card", "Account number", "IBAN", "SSN", "Social Security Number",
       "Recovery phrase", "API key", "card_number", "cardNumber", "edit_text_otp",
+      "Sign in code", "Login code", "verificationCode", "otpCode", "securityCode", "oneTimeCode", "cvvInput", "apiKey",
+      "txtPin", "userPassword",
     )) assertTrue(name, isPrivate(name = name))
   }
 
@@ -55,6 +57,7 @@ class KeyboardPrivacyTest {
     for (name in listOf(
       null, "", "Message", "Search", "Subject", "Add a comment", "Describe the code you want", "Spinning class",
       "What's happening?", "Shopping list", "Card title", "Account name", "Notes for the pass", "Postcode",
+      "postalCode", "messageInput", "shippingAddress", "pinnedNote",
     )) assertFalse("$name", isPrivate(name = name))
     assertFalse(isPrivate(text or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, EditorInfo.IME_ACTION_NEXT))
     assertFalse(isPrivate(0))

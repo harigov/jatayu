@@ -135,7 +135,16 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   }
 
   private fun makeBar(): View {
-    undoButton = chip(R.drawable.jatayu_keyboard_undo, "Undo") { undo() }
+    // Only its icon: beside the other two its name would push the microphone
+    // off a narrow phone.
+    undoButton = ImageView(this).apply {
+      setImageDrawable(sized(R.drawable.jatayu_keyboard_undo, 18))
+      scaleType = ImageView.ScaleType.CENTER_INSIDE
+      setPadding(dp(8), dp(8), dp(8), dp(8))
+      background = pressable(rounded(theme.key, 17))
+      contentDescription = "Undo"
+      setOnClickListener { undo() }
+    }
     askButton = chip(R.drawable.jatayu_keyboard_ask, "Ask") { toggleDictation(true) }
     rewriteButton = chip(R.drawable.jatayu_keyboard_rewrite, "Rewrite") { startRewrite() }
     message = TextView(this).apply {
@@ -157,10 +166,8 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
       gravity = Gravity.CENTER_VERTICAL
       setPadding(dp(5), 0, dp(5), 0)
       for (button in listOf(askButton, rewriteButton, undoButton)) {
-        addView(
-          button,
-          LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(8) },
-        )
+        val wide = if (button === undoButton) dp(34) else ViewGroup.LayoutParams.WRAP_CONTENT
+        addView(button, LinearLayout.LayoutParams(wide, dp(34)).apply { marginEnd = dp(8) })
       }
       addView(message, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
       addView(micButton, LinearLayout.LayoutParams(dp(36), dp(36)))

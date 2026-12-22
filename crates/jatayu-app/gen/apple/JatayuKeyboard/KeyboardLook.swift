@@ -236,8 +236,11 @@ enum KeyboardGlint {
     let style = UIImage.SymbolConfiguration(pointSize: size, weight: .semibold)
     guard let shape = UIImage(systemName: name, withConfiguration: style) else { return nil }
     let made = UIGraphicsImageRenderer(size: shape.size).image { drawing in
+      // The shape first, then the colours only where it is: a symbol draws
+      // inside its own edges, and what is outside them would stay.
+      shape.draw(at: .zero)
+      drawing.cgContext.setBlendMode(.sourceIn)
       paint(drawing.cgContext, shape.size)
-      shape.draw(in: CGRect(origin: .zero, size: shape.size), blendMode: .destinationIn, alpha: 1)
     }.withRenderingMode(.alwaysOriginal)
     drawn[id] = made
     return made
