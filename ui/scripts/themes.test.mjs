@@ -290,5 +290,15 @@ for (const stored of [...THEMES.map((t) => t.id), 'system', null, 'sepia']) {
   }
 }
 
+// An iPhone enlarges text by itself, and can leave it enlarged after the app
+// has been in the background, unless the page as a whole says not to. The
+// prefixed name is the one its webview reads.
+const appCss = strip(readFileSync(join(styles, 'app.css'), 'utf8'))
+const root = [...appCss.matchAll(/(?:^|\})\s*html\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';')
+ok(
+  'app.css turns off the webview enlarging text by itself',
+  /-webkit-text-size-adjust:\s*100%/.test(root),
+)
+
 await close()
 finish('themes')

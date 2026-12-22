@@ -19,6 +19,19 @@ body,
   height: 100%;
 }
 
+/* The size a rule says is the size drawn. Left alone, an iPhone's webview
+   enlarges paragraphs in any block wider than the visible page, and
+   remembers having done so. A turn on its side is enough, and the text can
+   stay enlarged once upright again (WebKit bugs 314924, 219824). It was seen
+   in a conversation after switching apps, probably because iOS lays the app
+   out sideways itself while it is in the background. Inherited, so once here
+   is everywhere but inside a frame. 100% and not `none`, which older desktop
+   browsers took as leave to ignore the reader's own zoom. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   font-family: var(--font-ui);
   font-size: var(--text-base);
