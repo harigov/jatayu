@@ -98,15 +98,19 @@ pub struct Subscription {
     pub next: Option<Date>,
     pub category: Option<MoneyCategoryId>,
     pub state: SubscriptionState,
+    /// The day the person said so. `None` when they have said nothing.
+    pub marked_on: Option<Date>,
     /// First charged in the last forty-five days, or only just enough times
     /// to be told apart from an ordinary purchase: three charges or fewer,
-    /// the first within [`FOUND_DAYS`].
+    /// the first within [`FOUND_DAYS`]. Never one whose first charge is as
+    /// old as its account's transactions are: it may have begun before them.
     pub is_new: bool,
     /// What it was before the last change of price, and the day of the first
     /// charge at the new one. `None` when it never changed.
     pub previous_amount: Option<i64>,
     pub changed_on: Option<Date>,
-    /// The first charge after the day it was cancelled.
+    /// The first charge after it was cancelled, leaving out one within
+    /// [`POSTING_DAYS`] of that day.
     pub charged_after_cancel: Option<Date>,
     /// The newest charge, to open.
     pub latest_txn: TxnId,
@@ -158,6 +162,9 @@ const RECENT_DAYS: i32 = 45;
 /// three times at most. An unknown payee's monthly charge is only seen to be
 /// a subscription at its third, about two months in.
 const FOUND_DAYS: i32 = 100;
+/// How long after a cancellation a charge may still be one made before it: a
+/// bank dates a charge by the day it posts, a few days after it was made.
+const POSTING_DAYS: i64 = 5;
 
 /// Categories whose steady charges a person cannot simply cancel: the starter
 /// names in [`super::defaults`] and the obvious ones people add.
@@ -367,6 +374,13 @@ pub fn report(
         t.amount < 0 && category_of(t).is_none_or(|c| c.kind != CategoryKind::Transfer)
     });
 
+    // How far back each account goes.
+    let mut begins: HashMap<BankAccountId, Date> = HashMap::new();
+    for txn in txns {
+        let begin = begins.entry(txn.account_id).or_insert(txn.date);
+        *begin = (*begin).min(txn.date);
+    }
+
     // A payee may have several; each needs a key of its own.
     let mut payees: BTreeMap<String, Vec<(Series<'_>, bool)>> = BTreeMap::new();
     for series in recurring::series_of(money_out, today) {
@@ -424,7 +438,8 @@ pub fn report(
             };
             let charged_after_cancel = mark
                 .filter(|m| m.verdict == SubscriptionVerdict::Cancelled)
-                .and_then(|m| series.members.iter().find(|t| t.date > m.on))
+                .map(|m| m.on.saturating_add(Span::new().days(POSTING_DAYS)))
+                .and_then(|settled| series.members.iter().find(|t| t.date > settled))
                 .map(|t| t.date);
             let amount = latest.amount.saturating_abs();
             let runs = price_runs(&series.members);
@@ -455,7 +470,11 @@ pub fn report(
                 next,
                 category: latest.category,
                 state,
-                is_new: is_new(first.date, count, today),
+                marked_on: mark.map(|m| m.on),
+                is_new: is_new(first.date, count, today)
+                    && begins.get(&first.account_id).is_some_and(|begin| {
+                        (first.date - *begin).get_days() > longest_gap(series.cadence)
+                    }),
                 previous_amount: change.map(|c| c.0),
                 changed_on: change.map(|c| c.1),
                 charged_after_cancel,
@@ -501,6 +520,17 @@ fn is_new(first: Date, count: u32, today: Date) -> bool {
     age <= RECENT_DAYS || (count <= 3 && age <= FOUND_DAYS)
 }
 
+/// The most days between two charges of a cadence, with some to spare.
+fn longest_gap(cadence: Cadence) -> i32 {
+    match cadence {
+        Cadence::Weekly => 10,
+        Cadence::Biweekly => 18,
+        Cadence::Monthly => 35,
+        Cadence::Quarterly => 100,
+        Cadence::Yearly => 375,
+    }
+}
+
 /// Is this still worth saying on `today`? A price that went up long ago is
 /// not news, and a report does not carry the day it was made.
 pub(crate) fn still_news(news: &SubscriptionNews, today: Date) -> bool {
@@ -522,7 +552,10 @@ pub fn news(report: &SubscriptionReport, book: &SubscriptionBook) -> Vec<Subscri
                 list.push(SubscriptionNews { id, what, subscription: s.clone() });
             }
         };
-        if let Some(day) = s.charged_after_cancel {
+        // By the day it was cancelled: the charge's own moves when it posts.
+        if s.charged_after_cancel.is_some()
+            && let Some(day) = s.marked_on
+        {
             let id = format!("after:{}:{day}", s.key);
             say(&mut after, id, SubscriptionNewsKind::ChargedAfterCancel);
         }
@@ -580,8 +613,15 @@ mod tests {
         txns
     }
 
+    /// What is found in `txns`, on accounts that go back to January.
     fn found(txns: &[Txn], categories: &[MoneyCategory]) -> SubscriptionReport {
-        report(txns, categories, &SubscriptionBook::default(), "USD", TODAY)
+        let accounts: HashSet<BankAccountId> = txns.iter().map(|t| t.account_id).collect();
+        let mut all: Vec<Txn> = accounts
+            .into_iter()
+            .map(|account| charge(account, "Corner shop", d(2026, 1, 2), -777))
+            .collect();
+        all.extend_from_slice(txns);
+        report(&all, categories, &SubscriptionBook::default(), "USD", TODAY)
     }
 
     fn marked(key: &str, verdict: SubscriptionVerdict, on: Date) -> SubscriptionBook {
@@ -764,7 +804,33 @@ mod tests {
         let book = marked("box club|USD", SubscriptionVerdict::Cancelled, d(2026, 8, 10));
         let cancelled = report(&txns, &[], &book, "USD", TODAY);
         assert_eq!(cancelled.subscriptions[0].charged_after_cancel, Some(d(2026, 9, 3)));
-        assert_eq!(news(&cancelled, &book)[0].id, "after:box club|USD:2026-09-03");
+        assert_eq!(cancelled.subscriptions[0].marked_on, Some(d(2026, 8, 10)));
+        assert_eq!(news(&cancelled, &book)[0].id, "after:box club|USD:2026-08-10");
+    }
+
+    #[test]
+    fn a_charge_that_posts_just_after_a_cancellation_is_not_held_against_it() {
+        let txns = monthly("Box club", 3, 5..=10, -1200);
+        let book = marked("box club|USD", SubscriptionVerdict::Cancelled, d(2026, 10, 1));
+        let after = |txns: &[Txn]| {
+            report(txns, &[], &book, "USD", TODAY).subscriptions[0].charged_after_cancel
+        };
+        assert_eq!(after(&txns), None);
+        let next = charge(txns[0].account_id, "Box club", d(2026, 11, 3), -1200);
+        assert_eq!(after(&[txns, vec![next]].concat()), Some(d(2026, 11, 3)));
+    }
+
+    #[test]
+    fn one_as_old_as_its_accounts_history_is_not_new() {
+        let old = monthly("Netflix", 3, 10..=11, -1549);
+        let mut txns = vec![charge(old[0].account_id, "Corner shop", d(2026, 9, 20), -777)];
+        txns.extend(old);
+        let is_new = |txns: &[Txn]| {
+            report(txns, &[], &SubscriptionBook::default(), "USD", TODAY).subscriptions[0].is_new
+        };
+        assert!(!is_new(&txns));
+        txns[0].date = d(2026, 8, 20);
+        assert!(is_new(&txns));
     }
 
     #[test]

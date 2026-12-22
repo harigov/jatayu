@@ -42,6 +42,12 @@ use std::time::Duration;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
+/// How long "Update prices" is waited for. A long list takes many minutes at
+/// the free plan's pace: the rest go on after the answer.
+const ANSWER_WITHIN: Duration = Duration::from_secs(60);
+/// How often a pass still going says what it has stored so far.
+const SAY_EVERY: Duration = Duration::from_secs(20);
+
 /// The supervisor key of the one task.
 pub const TASK_KEY: &str = "stocks";
 
@@ -225,10 +231,25 @@ pub fn wake(svc: &Service) {
     runtime.wake.notify_one();
 }
 
-/// Fetch these stocks now -- every one when empty -- and answer when done.
-/// What the "Update prices" button does.
+/// Fetch these stocks now -- every one when empty -- and answer when done, or
+/// after [`ANSWER_WITHIN`] with the rest still coming. What the "Update
+/// prices" button does.
 pub async fn refresh_now(svc: &Arc<Service>, only: Vec<StockId>) -> CommandResult<()> {
-    refresh_from(svc, &Api::Real, only).await
+    let svc = svc.clone();
+    let work = tokio::spawn(async move { refresh_from(&svc, &Api::Real, only).await });
+    answer_within(work, ANSWER_WITHIN).await
+}
+
+/// What `work` came to, or that it is going well if it is not done in time.
+async fn answer_within(
+    work: tokio::task::JoinHandle<CommandResult<()>>,
+    most: Duration,
+) -> CommandResult<()> {
+    match tokio::time::timeout(most, work).await {
+        Ok(Ok(done)) => done,
+        Ok(Err(e)) => Err(CommandError::new(codes::INTERNAL, e.to_string())),
+        Err(_) => Ok(()),
+    }
 }
 
 async fn refresh_from(svc: &Arc<Service>, api: &Api, only: Vec<StockId>) -> CommandResult<()> {
@@ -368,7 +389,13 @@ async fn pass(
     })
     .await?;
     let mut done = Done::default();
+    let mut said = Instant::now();
     for stock in stocks {
+        if done.wrote && said.elapsed() >= SAY_EVERY {
+            svc.events().changed(Change::new(Kind::Stock, Op::Updated));
+            done.wrote = false;
+            said = Instant::now();
+        }
         if !only.is_empty() && !only.contains(&stock.id) {
             continue;
         }
@@ -581,7 +608,15 @@ async fn keep(
         let unfilled = current.currency.is_empty()
             || (current.exchange.is_empty() && !series.exchange.is_empty())
             || (current.name.is_empty() && name.is_some());
-        if unfilled {
+        // Somebody may have typed another currency than the prices are in.
+        // What they paid and their alerts were in that one.
+        let was = Some(current.currency.clone())
+            .filter(|c| !c.is_empty() && !series.currency.is_empty() && *c != series.currency);
+        let lost = was.is_some()
+            && (current.cost.is_some()
+                || current.alert_above.is_some()
+                || current.alert_below.is_some());
+        if unfilled || was.is_some() {
             current = vault.update_stock_book(|book| {
                 // An exchange is filled in only where it would not make two
                 // stocks the same one.
@@ -591,7 +626,12 @@ async fn keep(
                 let Some(s) = book.stocks.iter_mut().find(|s| s.id == stock.id) else {
                     return Ok(current.clone());
                 };
-                if s.currency.is_empty() {
+                if was.is_some() {
+                    s.cost = None;
+                    s.alert_above = None;
+                    s.alert_below = None;
+                }
+                if s.currency.is_empty() || was.is_some() {
                     s.currency.clone_from(&series.currency);
                 }
                 if s.exchange.is_empty() && !taken {
@@ -614,7 +654,10 @@ async fn keep(
         prices.last_error = None;
         prices.failures = 0;
         prices.next_at = now + SUCCESS_INTERVAL;
-        let notices = alerts(&current, &mut prices);
+        let mut notices = alerts(&current, &mut prices);
+        if let Some(was) = was.filter(|_| lost) {
+            notices.push(recount(&current, &was));
+        }
         vault.save_stock_prices(&prices)?;
         for notice in notices {
             svc.events().notify(notice);
@@ -622,6 +665,20 @@ async fn keep(
         Ok(Step::Stored)
     })
     .await
+}
+
+/// Said when a stock turns out to be priced in another currency than `was`,
+/// so that what was typed in that one has been taken off it.
+fn recount(stock: &Stock, was: &str) -> Notification {
+    let (title, now) = (stock.title(), &stock.currency);
+    Notification::new(Level::Info, format!("{title} is priced in {now}, not {was}"))
+        .body(format!(
+            "What you paid and your price alerts were in {was}, so they were taken off. \
+             Add them again in {now}."
+        ))
+        .key(format!("money:stock:{}:currency", stock.id))
+        .domain(Scope::Money)
+        .for_user()
 }
 
 /// The company's name, from a search for the same symbol on the same
@@ -951,6 +1008,47 @@ mod tests {
         refresh_from(&svc, &fake.api, Vec::new()).await.unwrap();
 
         assert_eq!(heard.titles(), vec!["Apple Inc. reached $350"]);
+    }
+
+    #[tokio::test]
+    async fn a_currency_typed_wrong_is_put_right_and_what_was_in_it_taken_off() {
+        let fake = serve(|path, _| match path {
+            "/symbol_search" => found(),
+            _ => series(3, "352.10"),
+        })
+        .await;
+        let (svc, vault, heard, _dir) = setup();
+        let stock = vault
+            .put_stock(&StockInput {
+                symbol: "AAPL".into(),
+                currency: "EUR".into(),
+                shares: Some(2_000_000),
+                cost: Some(50_000),
+                alert_above: Some(3_500_000),
+                ..StockInput::default()
+            })
+            .unwrap();
+
+        refresh_from(&svc, &fake.api, Vec::new()).await.unwrap();
+        refresh_from(&svc, &fake.api, Vec::new()).await.unwrap();
+
+        let stored = vault.stock(stock.id).unwrap();
+        assert_eq!((stored.currency.as_str(), stored.shares), ("USD", Some(2_000_000)));
+        assert_eq!((stored.cost, stored.alert_above), (None, None));
+        assert_eq!(heard.titles(), vec!["Apple Inc. is priced in USD, not EUR"]);
+    }
+
+    #[tokio::test]
+    async fn a_long_update_is_answered_before_it_is_done() {
+        let most = Duration::from_millis(20);
+        let slow = tokio::spawn(async {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            Ok(())
+        });
+        answer_within(slow, most).await.unwrap();
+        let refused = tokio::spawn(async { Err(CommandError::new(codes::INVALID, "no key")) });
+        let error = answer_within(refused, Duration::from_secs(30)).await.unwrap_err();
+        assert_eq!(error.code, codes::INVALID);
     }
 
     #[tokio::test]

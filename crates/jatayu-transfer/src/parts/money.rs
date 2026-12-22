@@ -341,8 +341,17 @@ fn share_count(millionths: i64) -> String {
 }
 
 fn subscription_row(mark: &SubscriptionMark) -> Vec<String> {
-    // The key is the payee, lower-cased, then `|` and the currency.
-    let (payee, currency) = mark.key.rsplit_once('|').unwrap_or((&mark.key, ""));
+    // The key is the payee, lower-cased, then `|` and the currency, and for
+    // a payee's second and later ones `|` and an amount, perhaps `|` and a
+    // count: see `money::subscriptions::report`.
+    let mut key = mark.key.as_str();
+    while let Some((rest, last)) = key.rsplit_once('|')
+        && !last.is_empty()
+        && last.bytes().all(|b| b.is_ascii_digit())
+    {
+        key = rest;
+    }
+    let (payee, currency) = key.rsplit_once('|').unwrap_or((key, ""));
     vec![text(payee), text(currency), word(&mark.verdict), mark.on.to_string()]
 }
 
@@ -370,6 +379,22 @@ mod tests {
     fn enums_are_written_in_the_words_the_app_uses() {
         assert_eq!(word(&jatayu_core::money::AccountKind::Credit), "credit");
         assert_eq!(word(&jatayu_core::money::CategoryKind::Transfer), "transfer");
+    }
+
+    #[test]
+    fn a_subscription_is_written_by_payee_and_currency_whatever_its_key_ends_in() {
+        let row = |key: &str| {
+            subscription_row(&SubscriptionMark {
+                key: key.into(),
+                verdict: jatayu_core::money::subscriptions::SubscriptionVerdict::Confirmed,
+                on: jiff::civil::date(2026, 11, 5),
+                updated_at: jiff::Timestamp::UNIX_EPOCH,
+            })
+        };
+        for key in ["apple|USD", "apple|USD|1099", "apple|USD|1099|2"] {
+            assert_eq!(row(key), ["apple", "USD", "confirmed", "2026-11-05"], "{key}");
+        }
+        assert_eq!(row("a|7|USD")[..2], ["a|7", "USD"]);
     }
 
     #[test]

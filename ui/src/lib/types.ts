@@ -7958,6 +7958,8 @@ export interface Subscription {
   next: string | null
   category: MoneyCategoryId | null
   state: SubscriptionState
+  /** The day the person said so. */
+  markedOn: string | null
   isNew: boolean
   previousAmount: number | null
   changedOn: string | null

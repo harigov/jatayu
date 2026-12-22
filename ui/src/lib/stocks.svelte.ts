@@ -106,11 +106,12 @@ class StocksState {
     }
     if (generation !== this.#reads.generation) return true
     if (money.stockOpen === id) money.openStock(null)
-    // Its closes are not asked for again: there is no such stock to ask about.
-    this.#reads.drop((key) => key.startsWith(`prices:${id}:`))
-    this.prices = Object.fromEntries(
-      Object.entries(this.prices).filter(([key]) => !key.startsWith(`${id}:`)),
-    )
+    if (this.portfolio) {
+      this.#forgetGone({
+        ...this.portfolio,
+        stocks: this.portfolio.stocks.filter((r) => r.stock.id !== id),
+      })
+    }
     await this.#changed()
     return true
   }
@@ -187,7 +188,18 @@ class StocksState {
     return () => {
       this.portfolio = portfolio
       this.setup = setup
+      this.#forgetGone(portfolio)
     }
+  }
+
+  /** The closes of a stock no longer listed, removed here or on another
+   *  device, are not asked for again: there is no such stock to ask about. */
+  #forgetGone(portfolio: Portfolio) {
+    const listed = new Set<string>(portfolio.stocks.map((r) => r.stock.id))
+    const gone = (key: string) => !listed.has(key.slice(0, key.lastIndexOf(':')))
+    this.#reads.drop((key) => key.startsWith('prices:') && gone(key.slice('prices:'.length)))
+    if (!Object.keys(this.prices).some(gone)) return
+    this.prices = Object.fromEntries(Object.entries(this.prices).filter(([key]) => !gone(key)))
   }
 
   /** After a write of this window's own, which no change event brings back:

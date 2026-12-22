@@ -787,7 +787,11 @@ class Live {
     // or a web tab this is how the Overview learns a card it drew went stale
     // (on the desktop the change arrives on the stream too; marking twice is
     // harmless).
-    onOwnWrite((kind) => overview.noteChange(kind))
+    // Money's cards likewise, which the Overview and Money both keep drawn.
+    onOwnWrite((kind) => {
+      overview.noteChange(kind)
+      if (RELOADS[kind] === 'money') moneyHome.refreshSoon()
+    })
     // Only a browser on web access has a stream of its own to watch; the
     // desktop shell's remote client would feed `setStream` from its own.
     onWebStream((up) => this.setStream(up))

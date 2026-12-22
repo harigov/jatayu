@@ -34,11 +34,13 @@ impl Vault {
     }
 
     /// Say what one is, or with `None` take back what was said. `key` must
-    /// name one in today's report.
+    /// name one in today's report. `on` is the day it was said, today when
+    /// `None`: an undo puts the first day back.
     pub fn mark_subscription(
         &self,
         key: &str,
         verdict: Option<SubscriptionVerdict>,
+        on: Option<Date>,
         today: Date,
     ) -> Result<()> {
         let _writing = self.lock_subscriptions();
@@ -46,13 +48,17 @@ impl Vault {
         if !self.money_subscriptions(today)?.subscriptions.iter().any(|s| s.key == key) {
             return Err(Error::Invalid("that names no subscription".into()));
         }
+        let on = on.unwrap_or(today);
+        if on > today {
+            return Err(Error::Invalid("that day has not come yet".into()));
+        }
         let mut book = self.subscription_book()?;
         book.marks.retain(|m| m.key != key);
         if let Some(verdict) = verdict {
             book.marks.push(SubscriptionMark {
                 key: key.to_string(),
                 verdict,
-                on: today,
+                on,
                 updated_at: Timestamp::now(),
             });
             keep_newest(&mut book.marks, MAX_MARKS);

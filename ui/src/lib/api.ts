@@ -3348,9 +3348,13 @@ export const api = {
   moneyCategoryMonths: (end: string, months: number) =>
     call('moneyCategoryMonths', { end, months }),
   moneySubscriptions: () => call('moneySubscriptions', {}),
-  /** `null` takes back what was said. */
-  markSubscription: (key: string, verdict: SubscriptionVerdict | null) =>
-    call('markSubscription', { key, verdict }),
+  /** `null` takes back what was said. `on` is the day it was said, today
+   *  when `null`: an undo puts the first day back. */
+  markSubscription: (
+    key: string,
+    verdict: SubscriptionVerdict | null,
+    on: string | null = null,
+  ) => call('markSubscription', { key, verdict, on }),
 
   // Stocks: see `docs/plans/money-dashboard.md`.
   stocks: () => call('stocks', {}),

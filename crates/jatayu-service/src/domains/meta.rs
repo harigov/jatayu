@@ -567,6 +567,10 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
                 );
             }
         }
+        // Unfollowing company results turns them off on every stock.
+        if args.name == "unfollow_source" {
+            svc.events().changed(Change::new(Kind::Stock, Op::Updated));
+        }
         // A job queued from a script or an MCP client is picked up now, the
         // way one the rail's assistant starts is, rather than at the worker's
         // next fallback look.

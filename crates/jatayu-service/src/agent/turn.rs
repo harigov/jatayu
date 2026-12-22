@@ -568,6 +568,12 @@ pub(super) fn written_in_turn(ran: &[Ran], site_trusted: &AtomicBool) -> Vec<(Ki
     {
         wrote.push((Kind::Settings, Vec::new()));
     }
+    // Unfollowing company results turns them off on every stock.
+    if ran.iter().any(|r| r.call.name == "unfollow_source" && matches!(r.outcome, Some(Ok(_))))
+        && !wrote.iter().any(|(kind, _)| *kind == Kind::Stock)
+    {
+        wrote.push((Kind::Stock, Vec::new()));
+    }
     wrote
 }
 

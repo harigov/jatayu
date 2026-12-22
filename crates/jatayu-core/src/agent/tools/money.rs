@@ -1373,7 +1373,7 @@ fn run_mark_subscription(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value
             "no subscription has that id now. Call list_subscriptions and use an id from it.",
         ));
     };
-    ctx.vault.mark_subscription(&sub.key, verdict, ctx.today)?;
+    ctx.vault.mark_subscription(&sub.key, verdict, None, ctx.today)?;
     // No name: the payee's words go under `untrusted_text`, as in every read.
     let mut out = done(action, "subscription", "", id.to_string())?;
     out["untrusted_text"] = untrusted_payee(&sub.payee);

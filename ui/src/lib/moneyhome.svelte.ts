@@ -239,12 +239,17 @@ class MoneyHomeState {
     this.#reads.soon(delay, (key) => key.startsWith('netWorth:'))
   }
 
-  /** Says what a subscription is, and reads the list again. Answers whether it was kept. */
-  async mark(key: string, verdict: SubscriptionVerdict | null): Promise<boolean> {
+  /** Says what a subscription is, and reads the list again. Answers whether it
+   *  was kept. `on` is for an undo: the day it was first said. */
+  async mark(
+    key: string,
+    verdict: SubscriptionVerdict | null,
+    on: string | null = null,
+  ): Promise<boolean> {
     if (!app.supportsMoney) return false
     const generation = this.#reads.generation
     try {
-      await api.markSubscription(key, verdict)
+      await api.markSubscription(key, verdict, on)
     } catch (e) {
       await handle(e)
       return false

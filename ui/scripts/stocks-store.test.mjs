@@ -147,6 +147,15 @@ await moneyHome.ensure('basics', 'daily', 'categoryMonths', 'cashFlow', 'subscri
     moneyHome.subscriptions.subscriptions.find((s) => s.payee === 'DISNEY PLUS').state,
     'dismissed',
   )
+
+  // An undo puts the day back with the answer.
+  const { key, markedOn } = by('AUDIBLE')
+  const audible = () => moneyHome.subscriptions.subscriptions.find((s) => s.key === key)
+  await moneyHome.mark(key, null)
+  assert.deepEqual([audible()?.markedOn ?? null, audible()?.chargedAfterCancel ?? null], [null, null])
+  await moneyHome.mark(key, 'cancelled', markedOn)
+  assert.equal(audible().markedOn, markedOn)
+  assert.ok(audible().chargedAfterCancel)
 }
 
 // ── writing ──────────────────────────────────────────────────────────
@@ -163,6 +172,18 @@ await moneyHome.ensure('basics', 'daily', 'categoryMonths', 'cashFlow', 'subscri
   assert.equal(await stocks.remove(saved.id), true)
   assert.equal(money.stockOpen, null)
   assert.equal(stocks.row(saved.id), undefined)
+
+  // One removed on another device is not asked about again.
+  const gone = await stocks.save({ symbol: 'KO' })
+  await stocks.ensurePrices(gone.id, 30)
+  assert.ok(stocks.prices[`${gone.id}:30`])
+  await api.deleteStock(gone.id)
+  stocks.refreshSoon(0)
+  await sleep(100)
+  assert.equal(stocks.prices[`${gone.id}:30`], undefined)
+  stocks.refreshSoon(0)
+  await sleep(100)
+  assert.equal(stocks.error, null)
 }
 
 // ── from a figure to its transactions ────────────────────────────────

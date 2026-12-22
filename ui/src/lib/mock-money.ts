@@ -2194,11 +2194,14 @@ function subscriptionReport(): SubscriptionReport {
       next: daysApart(next, TODAY) > fit.days / 2 ? null : next,
       category: last.category ?? null,
       state,
+      markedOn: mark?.on ?? null,
       isNew: daysApart(run[0]!.date, TODAY) <= 45,
       previousAmount: since > 0 ? -run[since - 1]!.amount : null,
       changedOn: since > 0 ? run[since]!.date : null,
       chargedAfterCancel:
-        mark?.verdict === 'cancelled' ? (run.find((t) => t.date > mark.on)?.date ?? null) : null,
+        mark?.verdict === 'cancelled'
+          ? (run.find((t) => t.date > addDays(mark.on, 5))?.date ?? null)
+          : null,
       latestTxn: last.id,
     })
   }
@@ -2224,7 +2227,7 @@ function markSubscription(args: Record<string, unknown>): void {
   if (!key) throw new VaultError('invalid', 'That names no subscription.')
   const verdict = args.verdict
   if (verdict === 'confirmed' || verdict === 'dismissed' || verdict === 'cancelled') {
-    marks.set(key, { verdict, on: TODAY })
+    marks.set(key, { verdict, on: str(args.on) || TODAY })
   } else {
     marks.delete(key)
   }

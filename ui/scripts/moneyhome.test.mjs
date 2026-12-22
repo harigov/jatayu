@@ -209,6 +209,7 @@ const sub = (over) => ({
   changedOn: null,
   isNew: false,
   chargedAfterCancel: null,
+  markedOn: null,
   ...over,
 })
 const today = '2026-12-21'

@@ -33,6 +33,8 @@
   interface Answered {
     section: SectionId
     was: SubscriptionVerdict | null
+    /** The day `was` was said, which an undo puts back with it. */
+    on: string | null
     now: SubscriptionVerdict | null
   }
 
@@ -62,6 +64,7 @@
     const before: Answered = {
       section: answered[s.key]?.section ?? sectionOf(s),
       was: verdictOf(s),
+      on: s.markedOn,
       now: verdict,
     }
     busy = s.key
@@ -84,7 +87,7 @@
     if (!a || busy) return
     busy = s.key
     failed = null
-    if (await moneyHome.mark(s.key, a.was)) forget(s.key)
+    if (await moneyHome.mark(s.key, a.was, a.on)) forget(s.key)
     else failed = `${s.payee} could not be put back.`
     busy = null
   }

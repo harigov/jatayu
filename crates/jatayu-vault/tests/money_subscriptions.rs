@@ -49,16 +49,30 @@ fn a_mark_is_kept_and_can_be_taken_back() {
     let state = || vault.money_subscriptions(TODAY).unwrap().subscriptions[0].state;
     let key = "box club|USD";
 
-    vault.mark_subscription(key, Some(SubscriptionVerdict::Dismissed), TODAY).unwrap();
+    vault.mark_subscription(key, Some(SubscriptionVerdict::Dismissed), None, TODAY).unwrap();
     assert_eq!(state(), SubscriptionState::Dismissed);
-    vault.mark_subscription(key, Some(SubscriptionVerdict::Confirmed), TODAY).unwrap();
+    vault.mark_subscription(key, Some(SubscriptionVerdict::Confirmed), None, TODAY).unwrap();
     assert_eq!(state(), SubscriptionState::Confirmed);
     assert_eq!(vault.subscription_book().unwrap().marks.len(), 1);
-    vault.mark_subscription(key, None, TODAY).unwrap();
+
+    // An undo puts back the day it was first said.
+    let first = Date::constant(2026, 9, 20);
+    let cancelled = Some(SubscriptionVerdict::Cancelled);
+    vault.mark_subscription(key, cancelled, Some(first), TODAY).unwrap();
+    let sub = vault.money_subscriptions(TODAY).unwrap().subscriptions.remove(0);
+    assert_eq!(sub.marked_on, Some(first));
+    assert_eq!(sub.charged_after_cancel, Some(Date::constant(2026, 10, 3)));
+    let later = Some(Date::constant(2026, 11, 6));
+    assert!(vault.mark_subscription(key, cancelled, later, TODAY).is_err());
+
+    vault.mark_subscription(key, None, None, TODAY).unwrap();
     assert_eq!(state(), SubscriptionState::Found);
     assert!(vault.subscription_book().unwrap().marks.is_empty());
 
-    assert_eq!(vault.mark_subscription("nobody|USD", None, TODAY).unwrap_err().code(), "invalid");
+    assert_eq!(
+        vault.mark_subscription("nobody|USD", None, None, TODAY).unwrap_err().code(),
+        "invalid"
+    );
 }
 
 #[test]
@@ -110,7 +124,7 @@ fn a_read_only_or_locked_vault_marks_nothing() {
     assert!(!second.is_writable(), "the second open should be read-only");
     assert_eq!(second.money_subscriptions(TODAY).unwrap().subscriptions.len(), 1);
     let refused =
-        second.mark_subscription("box club|USD", Some(SubscriptionVerdict::Confirmed), TODAY);
+        second.mark_subscription("box club|USD", Some(SubscriptionVerdict::Confirmed), None, TODAY);
     assert_eq!(refused.unwrap_err().code(), "vault_in_use");
     assert_eq!(second.take_subscription_news(TODAY).unwrap_err().code(), "vault_in_use");
 

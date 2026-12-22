@@ -25,6 +25,7 @@ const sub = (key, over = {}) => ({
   previousAmount: null,
   changedOn: null,
   chargedAfterCancel: null,
+  markedOn: null,
   ...over,
 })
 const today = '2026-12-21'

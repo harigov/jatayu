@@ -49,6 +49,9 @@ pub struct Mark {
     pub key: String,
     #[serde(default)]
     pub verdict: Option<SubscriptionVerdict>,
+    /// The day it was said: today when left out. An undo sends the first.
+    #[serde(default)]
+    pub on: Option<String>,
 }
 
 /// Two days, in order and no more than ten years apart.
@@ -76,8 +79,9 @@ async fn mark_subscription(svc: Arc<Service>, _ctx: Ctx, args: Mark) -> CommandR
     if args.key.len() > MAX_KEY {
         return Err(CommandError::new(codes::INVALID, "that names no subscription"));
     }
+    let on = args.on.as_deref().map(civil_day).transpose()?;
     let today = svc.today();
-    svc.on_vault(move |vault| vault.mark_subscription(&args.key, args.verdict, today)).await
+    svc.on_vault(move |vault| vault.mark_subscription(&args.key, args.verdict, on, today)).await
 }
 
 async fn money_daily(svc: Arc<Service>, _ctx: Ctx, args: Range) -> CommandResult<Vec<DaySpend>> {
@@ -115,7 +119,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "mark_subscription", scope: Money, effect: Write,
         change: Subscription / Updated,
         args: Mark, returns: "void",
-        signature: &[("key", "string", true), ("verdict", "SubscriptionVerdict | null", false)],
+        signature: &[
+            ("key", "string", true),
+            ("verdict", "SubscriptionVerdict | null", false),
+            ("on", "string | null", false),
+        ],
         run: mark_subscription,
     },
     command! {
