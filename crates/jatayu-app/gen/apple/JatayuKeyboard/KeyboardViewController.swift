@@ -19,7 +19,7 @@ extension UIInputView: @retroactive UIInputViewAudioFeedback {
 }
 
 final class KeyboardViewController: UIInputViewController {
-  private static let barHeight: CGFloat = KeyboardLook.flat ? 41 : 47
+  private static let barHeight: CGFloat = KeyboardLook.flat ? 36 : 47
 
   private var keys: KeyboardKeys!
   private var microphone: KeyboardMicrophone!
@@ -300,8 +300,6 @@ final class KeyboardViewController: UIInputViewController {
 
   private func wantsCapital() -> Bool {
     let proxy = textDocumentProxy
-    let addresses: [UIKeyboardType] = [.emailAddress, .URL, .webSearch]
-    if addresses.contains(proxy.keyboardType ?? .default) { return false }
     let before = proxy.documentContextBeforeInput ?? ""
     switch proxy.autocapitalizationType ?? .sentences {
     case .none: return false

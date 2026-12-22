@@ -40,25 +40,26 @@ enum KeyboardLayout {
     }
   }
 
-  static func rows(_ faces: KeyFaces, type: UIKeyboardType, globe: Bool) -> [[KeySpec]] {
+  /// `wide` is a phone on its side, which gives the space bar more of its row.
+  static func rows(_ faces: KeyFaces, type: UIKeyboardType, globe: Bool, wide: Bool) -> [[KeySpec]] {
     switch faces {
     case .letters:
       return [
         texts("qwertyuiop"), texts("asdfghjkl"),
         [shiftSide(.shift)] + texts("zxcvbnm") + [delete],
-        bottom(.turn(.numbers, "123"), type: type, globe: globe),
+        bottom(.turn(.numbers, "123"), type: type, globe: globe, wide: wide),
       ]
     case .numbers:
       return [
         texts("1234567890"), texts("-/:;()$&@\""),
         [shiftSide(.turn(.symbols, "#+="))] + texts(".,?!'", width: 1.4) + [delete],
-        bottom(.turn(.letters, "ABC"), type: type, globe: globe),
+        bottom(.turn(.letters, "ABC"), type: type, globe: globe, wide: wide),
       ]
     case .symbols:
       return [
         texts("[]{}#%^*+="), texts("_\\|~<>€£¥•"),
         [shiftSide(.turn(.numbers, "123"))] + texts(".,?!'", width: 1.4) + [delete],
-        bottom(.turn(.letters, "ABC"), type: type, globe: globe),
+        bottom(.turn(.letters, "ABC"), type: type, globe: globe, wide: wide),
       ]
     case .digits:
       let third = row / 3
@@ -92,11 +93,13 @@ enum KeyboardLayout {
   private static let delete = KeySpec(kind: .delete, width: 1.5, blankBefore: 0.2)
 
   /// The bottom row. Address fields have their own punctuation in it.
-  private static func bottom(_ turn: KeyKind, type: UIKeyboardType, globe: Bool) -> [KeySpec] {
+  private static func bottom(_ turn: KeyKind, type: UIKeyboardType, globe: Bool, wide: Bool) -> [KeySpec] {
+    let end: CGFloat = wide ? 2 : 2.5
     let left = globe
-      ? [KeySpec(kind: turn, width: 1.25), KeySpec(kind: .globe, width: 1.25)]
-      : [KeySpec(kind: turn, width: 2.5)]
-    let middle: [KeySpec]
+      ? [KeySpec(kind: turn, width: end / 2), KeySpec(kind: .globe, width: end / 2)]
+      : [KeySpec(kind: turn, width: end)]
+    var enter = end
+    var middle: [KeySpec]
     switch type {
     case .emailAddress:
       middle = [
@@ -106,7 +109,8 @@ enum KeyboardLayout {
     case .URL:
       middle = [".", "/", ".com"].map { KeySpec(kind: .text($0), width: 5 / 3) }
     case .webSearch:
-      middle = [KeySpec(kind: .space, width: 3.75), KeySpec(kind: .text("."), width: 1.25)]
+      middle = [KeySpec(kind: .space, width: 4.75), KeySpec(kind: .text("."), width: 1)]
+      enter = 1.75
     case .twitter:
       middle = [
         KeySpec(kind: .space, width: 2.5), KeySpec(kind: .text("@"), width: 1.25),
@@ -115,7 +119,9 @@ enum KeyboardLayout {
     default:
       middle = [KeySpec(kind: .space, width: 5)]
     }
-    return left + middle + [KeySpec(kind: .enter, width: 2.5)]
+    let spare = (row - end - enter) / middle.reduce(0) { $0 + $1.width }
+    for at in middle.indices { middle[at].width *= spare }
+    return left + middle + [KeySpec(kind: .enter, width: enter)]
   }
 }
 
@@ -123,6 +129,8 @@ enum KeyboardLayout {
 /// this one as it does behind its own, so most keys are a tint over it.
 struct KeyboardLook {
   let dark: Bool
+  /// A phone on its side.
+  let wide: Bool
   let height: CGFloat
   let gapX: CGFloat
   let gapY: CGFloat
@@ -139,24 +147,25 @@ struct KeyboardLook {
   /// `size` is the screen's, in points.
   init(dark: Bool, size: CGSize, pad: Bool) {
     self.dark = dark
-    let wide = size.width > size.height
+    let across = size.width > size.height
+    wide = across && !pad
     if pad {
-      height = wide ? 76 : 64
+      height = across ? 76 : 64
       gapX = 12
       gapY = 12
       digitsGapY = 12
       side = 6
     } else if wide {
-      height = 40
-      gapX = 6
-      gapY = 7
-      digitsGapY = 7
-      side = Self.flat ? 3.5 : 0
+      height = 106 / 3
+      gapX = Self.flat ? 7 : 6
+      gapY = 8
+      digitsGapY = 8
+      side = Self.flat ? 0.5 : 0
     } else {
       height = size.width > 410 ? 56 : 54
-      gapX = Self.flat ? 6.4 : 6
-      gapY = Self.flat ? 12 : 11
-      digitsGapY = Self.flat ? 8 : 6
+      gapX = 6
+      gapY = 11
+      digitsGapY = 6
       side = Self.flat ? 3.5 : size.width > 410 ? 1 : 0
     }
   }
@@ -186,6 +195,9 @@ struct KeyboardLook {
   /// Shift while it is on, before iOS 26; since then only its arrow fills.
   var shifted: UIColor { dark ? UIColor(white: 1, alpha: 0.78) : .white }
 
+  /// Return, where it finishes something.
+  var finish: UIColor { UIColor(red: dark ? 0.04 : 0, green: dark ? 0.52 : 0.478, blue: 1, alpha: 1) }
+
   var bubble: UIColor { dark ? UIColor(white: 0.42, alpha: 1) : .white }
   var ink: UIColor { dark ? .white : .black }
   var quiet: UIColor { dark ? UIColor(white: 1, alpha: 0.6) : UIColor(white: 0, alpha: 0.55) }
@@ -213,7 +225,8 @@ extension UIReturnKeyType {
     switch self {
     case .default: return "return.left"
     case .google, .search, .yahoo: return "magnifyingglass"
-    case .go, .next: return "arrow.right"
+    case .go, .join: return "arrow.right"
+    case .next, .continue: return "chevron.right"
     case .send: return "arrow.up"
     case .done: return "checkmark"
     default: return nil

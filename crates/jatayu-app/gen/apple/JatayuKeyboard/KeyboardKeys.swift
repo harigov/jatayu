@@ -79,7 +79,9 @@ final class KeyboardKeys: UIView {
   // ---- what the field wants ----------------------------------------------------
 
   func use(_ look: KeyboardLook) {
+    let turned = look.wide != self.look.wide
     self.look = look
+    if turned { build() }
     refresh()
     setNeedsLayout()
   }
@@ -117,7 +119,7 @@ final class KeyboardKeys: UIView {
   private func build() {
     cancelPresses()
     rows.joined().forEach { $0.removeFromSuperview() }
-    rows = KeyboardLayout.rows(faces, type: type, globe: globe).map { row in
+    rows = KeyboardLayout.rows(faces, type: type, globe: globe, wide: look.wide).map { row in
       row.map { spec in
         let key = KeyView(spec: spec)
         key.pressed = { [weak self, weak key] in
@@ -162,8 +164,9 @@ final class KeyboardKeys: UIView {
     var symbol: String?
     var under: String?
     var spoken = ""
-    var size: CGFloat = 16
+    var size: CGFloat = KeyboardLook.flat ? 18 : 16
     var weight = UIFont.Weight.regular
+    var symbolSize: CGFloat = 18
     let short = look.height < 45
     switch key.spec.kind {
     case .text:
@@ -171,8 +174,19 @@ final class KeyboardKeys: UIView {
       text = shown
       spoken = shown
       let capital = shown != shown.lowercased()
-      size = shown.count > 1 ? 16 : faces == .digits ? 28 : (capital ? 23 : 25) - (short ? 2 : 0)
-      weight = shown.count > 1 || capital || faces != .letters ? .regular : .light
+      let letter = shown.first?.isLetter == true
+      if shown.count > 1 {
+        size = KeyboardLook.flat ? 19 : 16
+      } else if faces == .digits {
+        size = KeyboardLook.flat ? 22 : 28
+        if KeyboardLook.flat { weight = .medium }
+      } else if faces == .letters, !letter {
+        // An address field's punctuation, beside the space bar.
+        size = 21
+      } else {
+        size = (capital ? 23 : 25) - (short ? 2 : 0)
+        if letter, !capital { weight = .light }
+      }
       fill = key.isDown ? look.pressed : look.key
       // The digit pad's point has no key drawn under it, as its Delete.
       if faces == .digits {
@@ -193,7 +207,10 @@ final class KeyboardKeys: UIView {
     case .delete:
       symbol = key.isDown ? "delete.left.fill" : "delete.left"
       spoken = "delete"
-      if faces == .digits { fill = .clear }
+      if faces == .digits {
+        fill = .clear
+        symbolSize = KeyboardLook.flat ? 23 : 21
+      }
     case .globe:
       symbol = "globe"
       spoken = "Next keyboard"
@@ -205,7 +222,7 @@ final class KeyboardKeys: UIView {
       if symbol == nil { text = returnKey.title }
       spoken = returnKey.title
       if returnKey.finishes, returnEnabled {
-        fill = key.isDown ? look.specialPressed : .systemBlue
+        fill = key.isDown ? look.specialPressed : look.finish
         ink = key.isDown ? look.ink : .white
       } else if !returnEnabled {
         ink = look.quiet
@@ -214,7 +231,8 @@ final class KeyboardKeys: UIView {
       fill = .clear
     }
     key.show(
-      text: text, under: under, symbol: symbol, font: .systemFont(ofSize: size, weight: weight), ink: ink, fill: fill,
+      text: text, under: under, symbol: symbol, symbolSize: symbolSize,
+      font: .systemFont(ofSize: size, weight: weight), ink: ink, fill: fill,
       shadow: KeyboardLook.flat || fill == .clear ? nil : look.shadow)
     key.isAccessibilityElement = key.spec.kind != .blank
     key.accessibilityLabel = spoken
@@ -345,7 +363,16 @@ final class KeyboardKeys: UIView {
 
   private func later(_ press: Press, _ wait: TimeInterval, _ run: @escaping () -> Void) {
     press.timer?.invalidate()
-    press.timer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { _ in run() }
+    let due = ProcessInfo.processInfo.systemUptime + wait
+    press.timer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self, weak press] _ in
+      // Late means the phone was busy, and the finger's lifting may be waiting
+      // behind this: let it come first, or a tap on Delete takes two letters.
+      if let self, let press, ProcessInfo.processInfo.systemUptime - due > 0.1 {
+        self.later(press, 0.05, run)
+      } else {
+        run()
+      }
+    }
   }
 
   private func move(_ press: Press, to point: CGPoint) {
@@ -509,19 +536,20 @@ private final class KeyView: UIControl {
   required init?(coder: NSCoder) { nil }
 
   func show(
-    text: String?, under: String?, symbol: String?, font: UIFont, ink: UIColor, fill: UIColor, shadow: UIColor?
+    text: String?, under: String?, symbol: String?, symbolSize: CGFloat, font: UIFont, ink: UIColor, fill: UIColor,
+    shadow: UIColor?
   ) {
     words.text = text
     small.isHidden = under == nil
+    let bold = UIFont.systemFont(ofSize: 10, weight: KeyboardLook.flat ? .semibold : .bold)
     small.attributedText = under.map {
-      NSAttributedString(
-        string: $0, attributes: [.font: UIFont.systemFont(ofSize: 10, weight: .bold), .kern: 2, .foregroundColor: ink])
+      NSAttributedString(string: $0, attributes: [.font: bold, .kern: 2, .foregroundColor: ink])
     }
     setNeedsLayout()
     words.font = font
     words.textColor = ink
     image.image = symbol.flatMap {
-      UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))
+      UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: symbolSize, weight: .regular))
         ?? UIImage(systemName: "return")
     }
     image.tintColor = ink
@@ -534,8 +562,10 @@ private final class KeyView: UIControl {
     super.layoutSubviews()
     words.frame = bounds.insetBy(dx: 2, dy: 0)
     if !small.isHidden {
-      words.frame.size.height = bounds.height * 0.72
-      small.frame = CGRect(x: 0, y: bounds.height * 0.64, width: bounds.width, height: bounds.height * 0.26)
+      let (digit, letters): (CGFloat, CGFloat) = KeyboardLook.flat ? (0.8, 0.68) : (0.72, 0.64)
+      words.frame.size.height = bounds.height * digit
+      small.frame = CGRect(
+        x: 0, y: bounds.height * letters, width: bounds.width, height: bounds.height * 0.26)
     }
     image.frame = bounds
     layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
