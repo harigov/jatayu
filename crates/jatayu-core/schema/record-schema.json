@@ -20571,6 +20571,14 @@
             "minimum": 0,
             "type": "integer"
           },
+          "levelDb": {
+            "description": "How loud the line was while it was being said, in dBFS -- see\n[`loudness::speech_level_db`]. Measured before the recording's audio\nis deleted; `None` for a transcript written before levels were kept,\nand for a line with nothing loud enough to measure.",
+            "format": "float",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "speaker": {
             "format": "uint16",
             "maximum": 65535,
