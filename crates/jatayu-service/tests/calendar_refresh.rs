@@ -348,3 +348,20 @@ async fn closing_lets_go_of_the_vault_so_it_opens_writable_again() {
     .await;
     svc.supervisor().stop_all().await;
 }
+
+/// Stopping a task does not stop a read it already handed to the blocking
+/// pool, and that read holds the vault, lock and all, until it is done.
+#[tokio::test]
+async fn closing_waits_for_a_read_that_is_still_running() {
+    let (svc, dir) = support::vault::service(None);
+    let vault = svc.require().unwrap();
+    let reading = tokio::task::spawn_blocking(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(vault);
+    });
+    svc.close().await;
+
+    let reopened = jatayu_vault::open(dir.path()).unwrap();
+    assert!(reopened.is_writable(), "the close did not wait for the read to finish");
+    reading.await.unwrap();
+}

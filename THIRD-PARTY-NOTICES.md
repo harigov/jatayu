@@ -77,7 +77,7 @@ Reproduced below in full:
   68. openWakeWord's feature models and Google's speech embedding — © David Scripka, https://github.com/dscripka/openWakeWord, and © Google LLC, https://www.kaggle.com/models/google/speech-embedding
   69. matrixmultiply — © 2016 bluss, https://github.com/bluss/matrixmultiply
   70. Symphonia — © 2019-2022 The Project Symphonia Developers, https://github.com/pdeljanov/Symphonia
-  71. Ready-made skills — adapted from Jane Street's socratic-tutor (© 2026 Jane Street Group, LLC), Matt Pocock's skills (© 2026 Matt Pocock), Andy Bird's premortem (© 2026 Andy Bird) and SkillHub's meal-and-grocery-planner (© 2026 SkillHub contributors)
+  71. Ready-made skills — adapted from Jane Street's socratic-tutor (© 2026 Jane Street Group, LLC), Matt Pocock's skills (© 2026 Matt Pocock), Andy Bird's premortem (© 2026 Andy Bird), SkillHub's meal-and-grocery-planner (© 2026 SkillHub contributors), Murph's health skills, Cat Hicks's informed-patient, Open Accountant's skills (© 2026 Open Accountant) and Erich Owens's personal-finance-coach (© 2025 Erich Owens)
 
 The interface icons in `ui/src/lib/icons.ts` are drawn for this project, but
 follow the geometry conventions of Lucide (https://lucide.dev), which is ISC
@@ -4248,6 +4248,19 @@ in `crates/jatayu-core/skills/README.md`:
   contributors. Jatayu's `meal-planning.md` is a modified version: rewritten
   for Jatayu's Library, calendar, Health and notes tools, with a safeguard
   for disordered eating added.
+- training, physical-therapy, chronic-illness-support, cardiometabolic-health,
+  nutrition-strategy, body-composition and behavior-followthrough,
+  https://github.com/cobuildwithus/murph -- Apache-2.0 (see entry 32 above
+  for the licence text). Jatayu's `exercise-coaching.md`, `health-coach.md`
+  and `nutrition-coach.md` adapt ideas from them and are rewritten for
+  Jatayu's own tools and rules.
+- informed-patient, https://github.com/DrCatHicks/informed-patient, by Cat
+  Hicks -- CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Ideas
+  from it are adapted, with changes, in `health-coach.md`.
+- debt-payoff and financial-goals, https://github.com/openaccountant/skills
+  -- MIT, Copyright (c) 2026 Open Accountant
+- personal-finance-coach, https://github.com/erichowens/some_claude_skills
+  -- MIT, Copyright (c) 2025 Erich Owens
 - make-life-decision and run-decision-journal,
   https://github.com/hermes-hq/hodios-dist -- CC0 1.0, no attribution
   required; credited here anyway.

@@ -54,6 +54,7 @@ pub fn run_mail_suite(store: &dyn JournalStore) {
     vouch_book_round_trips(store);
     a_sorted_label_lasts_until_the_thread_moves_on(store);
     thread_sort_counts_and_filters_follow_the_thread(store);
+    filing_a_thread_survives_the_catch_up_running_beside_it(store);
     tidy_runs_round_trip(store);
     screener_record_and_holds_round_trip(store);
     mail_home_state_round_trips(store);
@@ -2172,6 +2173,63 @@ fn thread_sort_counts_and_filters_follow_the_thread(store: &dyn JournalStore) {
     assert_eq!(thread.sorted_as, None);
     assert_eq!(m.sort_counts(inbox.id).unwrap().iter().map(|c| c.threads).sum::<u64>(), 2);
     assert!(m.reconcile_thread_sort().is_ok());
+
+    cleanup_account(store, account);
+}
+
+/// The once-per-vault catch-ups run in the background, so somebody can file a
+/// thread while one is part way through. It must not write back what it read
+/// before that: the thread would stay filed and be missing from its tab.
+fn filing_a_thread_survives_the_catch_up_running_beside_it(store: &dyn JournalStore) {
+    use crate::mail::{Category, SortedBy};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let m = mail_store(store);
+    let account = AccountId::new();
+    let inbox = Mailbox::new(account, "INBOX", MailboxRole::Inbox);
+    m.put_mailbox(&inbox).unwrap();
+    let t0 = Timestamp::now() - SignedDuration::from_hours(3);
+    let batch: Vec<IngestMessage> = (1..=200)
+        .map(|uid| IngestMessage {
+            message: message(account, ThreadId::new(), "Your order", "shop@example.com", t0),
+            mailbox: inbox.id,
+            uid,
+        })
+        .collect();
+    let ids: Vec<MailMessageId> = batch.iter().map(|i| i.message.id).collect();
+    m.ingest(account, batch).unwrap();
+
+    let done = AtomicBool::new(false);
+    let filed = std::thread::scope(|scope| {
+        let catching_up = scope.spawn(|| {
+            while !done.load(Ordering::Relaxed) {
+                m.reconcile_thread_sort().unwrap();
+                m.reconcile_thread_invite().unwrap();
+                // The lock again at once would keep the filing waiting.
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        });
+        // Collected rather than asserted: a panic here would leave the other
+        // thread running, and the scope waiting for it.
+        let filed: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                m.sort_message(*id, Category::Notification, "receipts", SortedBy::Person, None)
+            })
+            .collect();
+        done.store(true, Ordering::Relaxed);
+        catching_up.join().unwrap();
+        filed
+    });
+    assert!(filed.into_iter().all(|f| f.unwrap()));
+    let counted: u64 = m
+        .sort_counts(inbox.id)
+        .unwrap()
+        .iter()
+        .filter(|c| c.category_id.as_deref() == Some("receipts"))
+        .map(|c| c.threads)
+        .sum();
+    assert_eq!(counted, ids.len() as u64, "every thread filed is counted under its category");
 
     cleanup_account(store, account);
 }

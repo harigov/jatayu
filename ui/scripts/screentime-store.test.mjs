@@ -14,7 +14,12 @@
 // the GNOME overview ignored, and Amazon with no category at all.
 
 import assert from 'node:assert/strict'
-import { load, stubBrowser } from './harness.mjs'
+import { load, setClock, stubBrowser } from './harness.mjs'
+
+// A Saturday evening. The mock's days run up to now, and what is looked for
+// here is in this week's evenings and weekend: early on a Tuesday, or just
+// after midnight, there had been neither yet.
+setClock(new Date(2026, 11, 19, 21, 30))
 
 const stored = new Map()
 
