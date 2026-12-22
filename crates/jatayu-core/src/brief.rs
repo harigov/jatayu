@@ -3130,7 +3130,7 @@ pub fn own_addresses(vault: &Vault) -> HashSet<String> {
         .collect()
 }
 
-fn events_on(vault: &Vault, day: Date, own: &HashSet<String>, tz: &TimeZone) -> Vec<BriefEvent> {
+pub(crate) fn events_on(vault: &Vault, day: Date, own: &HashSet<String>, tz: &TimeZone) -> Vec<BriefEvent> {
     // Events carry a local date in their own calendar's zone, which can be a
     // day either side of the person's. Look a day wider, then keep what
     // really falls on their day.
