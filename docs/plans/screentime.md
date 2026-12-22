@@ -164,6 +164,10 @@ endpoint and a fresh `Usage` token into its settings, so there is no manual
 pairing. On Wayland a new extension loads only at the next login, so the app
 says so once.
 
+The same extension tells Jatayu where its own windows are, and puts them back
+(`extensions/gnome/README.md`, "Windows"). An installed one is brought up to
+date by the app as it starts, and loads at the next login.
+
 ### In-process desktop collector (the app shell)
 
 The same heartbeats from inside `jatayu-app`, one backend per platform:

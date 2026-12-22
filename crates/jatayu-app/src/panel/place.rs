@@ -93,7 +93,7 @@ impl Area {
     }
 
     /// How much of `other` lies inside this: the area the two share.
-    fn shared(&self, other: &Area) -> f64 {
+    pub fn shared(&self, other: &Area) -> f64 {
         let width = self.right().min(other.right()) - self.x.max(other.x);
         let height = self.bottom().min(other.bottom()) - self.y.max(other.y);
         if width > 0.0 && height > 0.0 { width * height } else { 0.0 }

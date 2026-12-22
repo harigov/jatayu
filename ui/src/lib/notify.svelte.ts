@@ -45,7 +45,14 @@
 import { api, hasShell, mobileShell, onShellNotification } from './api'
 import { addressForKey } from './open-address'
 import { showWebNotification } from './web'
-import { channelFor, push, toToast, type NotifySpec, type Toast } from './notify-policy'
+import {
+  channelFor,
+  push,
+  toToast,
+  type NotifyAction,
+  type NotifySpec,
+  type Toast,
+} from './notify-policy'
 import { hearWheelWhen } from './wheel'
 
 export type { NotifyLevel, NotifyReach, NotifySpec, Toast } from './notify-policy'
@@ -311,8 +318,12 @@ class Notifications {
    * exactly as it does to one from a component. That is the point of having
    * one service rather than two: the rule about not putting a banner over a
    * focused window is written once.
+   *
+   * `actionFor` gives the button a notification has here, by its key: the
+   * shell can say there is a new version, but only the interface can open
+   * the page it is installed from.
    */
-  listenToShell() {
+  listenToShell(actionFor: (key: string) => NotifyAction | undefined = () => undefined) {
     if (this.#listening) return
     this.#listening = true
     onShellNotification((n) =>
@@ -326,6 +337,7 @@ class Notifications {
         reach: n.reach,
         key: n.key ?? undefined,
         private: n.private,
+        action: n.key ? actionFor(n.key) : undefined,
       }),
     )
   }

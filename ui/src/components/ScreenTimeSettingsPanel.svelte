@@ -533,7 +533,8 @@
           {#if !ext.installed}
             <p class="hint">
               Not installed. GNOME shows the window in front only to code running inside the
-              desktop, so a small extension does the watching and sends it here.
+              desktop, so a small extension does the watching and sends it here. It also lets Jatayu
+              put its windows back where they were each time it starts.
             </p>
             <div>
               <button class="btn btn-outline" disabled={installing} onclick={() => void install()}>

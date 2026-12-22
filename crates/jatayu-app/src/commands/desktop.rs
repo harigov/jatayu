@@ -27,6 +27,11 @@ pub(super) use crate::askcard::WindowQuestions as Questions;
 /// vault's stores over the new one's. They are not reopened: which apps the
 /// person has open is theirs to say again. See `windows`.
 pub(super) async fn close_app_windows(app: &tauri::AppHandle) {
+    for label in tauri::Manager::webview_windows(app).keys() {
+        if crate::windows::is_app_window(label) {
+            crate::windows::keep::closed(app, label);
+        }
+    }
     crate::windows::close_all(app);
     crate::windows::settle(app, crate::CLOSE_GRACE / 2).await;
 }

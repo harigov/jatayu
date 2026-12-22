@@ -1,8 +1,8 @@
 <script lang="ts">
   // "Update" in the top bar, once there is a newer version: there to be
   // pressed when it suits, and leading to Settings, where it says what will
-  // happen. The only mention of it outside Settings -- no banner and no
-  // notification, since no version is worth stopping somebody for.
+  // happen. What stays after the one notice the shell gives of each version
+  // (`tell`, in `crates/jatayu-app/src/updates`) has come and gone.
 
   import { pinned } from '../lib/appwindow'
   import { panels } from '../lib/panels.svelte'

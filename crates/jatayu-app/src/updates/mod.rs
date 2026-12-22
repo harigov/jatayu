@@ -7,6 +7,9 @@
 //! Settings → General, and a build with no key to check releases with
 //! ([`manifest`]) never makes one.
 //!
+//! A version is mentioned once, as any other notice is ([`tell`]), and is
+//! then the button in the top bar and what Settings says.
+//!
 //! Nothing is downloaded or installed until the person says so. Then, in
 //! order: the installer is downloaded and checked; the vault is backed up, if
 //! backups are set up, since a newer version may change the vault so that
@@ -34,6 +37,7 @@ use std::time::{Duration, Instant};
 use jatayu_core::Vault;
 use jatayu_service::backup;
 use jatayu_service::error::{CommandError, CommandResult, codes};
+use jatayu_service::events::{Level, Notification};
 use jatayu_service::http;
 use jatayu_service::service::Service;
 use jiff::{SignedDuration, Timestamp};
@@ -53,6 +57,12 @@ const LATEST: &str = "https://github.com/harigov/jatayu/releases/latest/download
 
 /// Told to every window when [`update_status`] would answer differently.
 const CHANGED: &str = "jatayu://update";
+
+/// The notice's identity: a newer version's replaces an older one's. Also how
+/// `jatayu_core::notice` knows where it came from, how a click on it is known
+/// ([`crate::offers::on_notice_action`]), and how the interface knows to put a
+/// button on it (`App.svelte`).
+pub const NOTICE_KEY: &str = "app-version";
 
 const SETTINGS: &str = "updates.json";
 const SEEN: &str = "updates-seen.json";
@@ -93,6 +103,9 @@ struct Seen {
     /// As it was served, signature and all: read with the same suspicion
     /// from here as from there.
     manifest: String,
+    /// The version there has been a notice about, so that there is one and
+    /// not one a day.
+    told: Option<String>,
 }
 
 /// Everything known about updates, kept for the life of the process.
@@ -262,9 +275,61 @@ pub fn spawn(app: &AppHandle) {
                     tracing::info!(error = %e.message, "could not look for a new version");
                 }
             }
+            tell(&app);
             tokio::time::sleep(LOOK_EVERY).await;
         }
     });
+}
+
+/// Say there is a new version, if there is one nobody has been told of. The
+/// way every other notice goes: to the notices router, which writes it down
+/// and hands it to the window, which shows it there or on the desktop.
+fn tell(app: &AppHandle) {
+    let offered = updates(app)
+        .with(|u| u.offer.as_ref().filter(|_| u.progress.is_none()).map(|o| o.version.to_string()));
+    let Some(version) = offered else { return };
+    let settings: Settings = machine_config::load(SETTINGS);
+    let seen: Seen = machine_config::load(SEEN);
+    if !is_news(&version, &settings, &seen) {
+        return;
+    }
+    let state = app.state::<AppState>();
+    // A vault on another computer keeps its own notices; this one is about
+    // this computer, and goes no further than its window.
+    let sink = match state.local_service() {
+        Some(service) => service.events(),
+        None => match state.sink() {
+            Some(sink) => sink,
+            None => return,
+        },
+    };
+    sink.notify(notice(&version, &app.package_info().version.to_string()));
+    note_told(&version);
+}
+
+/// Whether a notice about `version` would say something new and welcome.
+fn is_news(version: &str, settings: &Settings, seen: &Seen) -> bool {
+    settings.check
+        && settings.skipped.as_deref() != Some(version)
+        && seen.told.as_deref() != Some(version)
+}
+
+/// Worded to be read on a phone as well, which can be sent it.
+fn notice(version: &str, current: &str) -> Notification {
+    Notification::new(Level::Info, format!("Jatayu {version} is out"))
+        .body(format!(
+            "Your computer has {current}. Update it there, in Settings \u{2192} General."
+        ))
+        .for_user()
+        .key(NOTICE_KEY)
+}
+
+/// Remember that the person knows of `version`.
+fn note_told(version: &str) {
+    let seen = Seen { told: Some(version.to_string()), ..machine_config::load(SEEN) };
+    if let Err(e) = machine_config::save(SEEN, &seen) {
+        tracing::warn!(error = %e, "could not keep that a new version was mentioned");
+    }
 }
 
 fn is_due(last: Option<Timestamp>, now: Timestamp) -> bool {
@@ -296,7 +361,11 @@ async fn look(app: &AppHandle) -> CommandResult<()> {
     })?;
     let offer = manifest::offer(&newest, &app.package_info().version, &platform());
     let at = Some(Timestamp::now());
-    let seen = Seen { at, manifest: String::from_utf8_lossy(&body).into_owned() };
+    let seen = Seen {
+        at,
+        manifest: String::from_utf8_lossy(&body).into_owned(),
+        told: machine_config::load::<Seen>(SEEN).told,
+    };
     if let Err(e) = machine_config::save(SEEN, &seen) {
         tracing::warn!(error = %e, "could not keep what is known of the newest version");
     }
@@ -577,6 +646,10 @@ pub async fn update_status(app: AppHandle) -> CommandResult<UpdateStatus> {
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> CommandResult<UpdateStatus> {
     look(&app).await?;
+    // They are looking at the answer, which needs no notice as well.
+    if let Some(version) = updates(&app).with(|u| u.offer.as_ref().map(|o| o.version.to_string())) {
+        note_told(&version);
+    }
     Ok(status(&app).await)
 }
 
@@ -648,6 +721,33 @@ mod tests {
     fn checking_is_on_until_turned_off() {
         assert!(serde_json::from_str::<Settings>("{}").unwrap().check);
         assert!(!serde_json::from_str::<Settings>(r#"{"check":false}"#).unwrap().check);
+    }
+
+    #[test]
+    fn a_version_is_mentioned_once_and_not_at_all_when_declined() {
+        let on = Settings::default();
+        let told = |v: &str| Seen { told: Some(v.into()), ..Seen::default() };
+        assert!(is_news("1.1.0", &on, &Seen::default()));
+        assert!(!is_news("1.1.0", &on, &told("1.1.0")));
+        assert!(is_news("1.2.0", &on, &told("1.1.0")), "the next one is news again");
+        let skipped = Settings { skipped: Some("1.1.0".into()), ..Settings::default() };
+        assert!(!is_news("1.1.0", &skipped, &Seen::default()));
+        assert!(is_news("1.2.0", &skipped, &Seen::default()));
+        let off = Settings { check: false, ..Settings::default() };
+        assert!(!is_news("1.1.0", &off, &Seen::default()));
+        // As the version before this one wrote it.
+        let old: Seen = serde_json::from_str(r#"{"at":null,"manifest":"x"}"#).unwrap();
+        assert_eq!(old.told, None);
+    }
+
+    #[test]
+    fn the_notice_reaches_the_person_and_comes_from_its_own_source() {
+        let notice = notice("1.1.0", "1.0.0");
+        assert!(matches!(notice.reach, jatayu_service::events::Reach::User));
+        assert_eq!(notice.title, "Jatayu 1.1.0 is out");
+        let source = jatayu_core::notice::source_for_key(notice.key.as_deref(), None);
+        assert_eq!(source, "versions");
+        assert!(jatayu_core::notice::source(source).is_some());
     }
 
     /// One answer to one request, on this machine.

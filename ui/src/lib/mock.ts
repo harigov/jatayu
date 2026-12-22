@@ -10442,6 +10442,7 @@ export const mockInvoke = async <T>(
       window.open(`${location.pathname}?window=${str(args.section)}`, '_blank')
       return undefined as T
     case 'show_in_main':
+    case 'reopen_app_windows':
       return undefined as T
 
     case 'update_status':

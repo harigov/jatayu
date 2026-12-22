@@ -19,8 +19,13 @@ and `UpdatePill.svelte` (the top bar). The release's half is
    "Check for updates" to ask now, offered even while one is on offer. It can
    be turned off. A failed look is logged and not mentioned; one somebody asked
    for says why.
-2. **An offer**: "Update" in the top bar, and the details in Settings. No
-   banner, no notification. "Skip this version" ends it for that version.
+2. **An offer**: one notice, "Jatayu X is out", then "Update" in the top bar
+   and the details in Settings. The notice goes the way of every other
+   (`docs/plans/notices.md`, source `versions`, key `app-version`): on the
+   desktop or in the window, wherever the person is, once for each version. A
+   click on it opens Settings → General. It is not sent when the person asked
+   for the look themselves. "Skip this version" ends the offer for that
+   version.
 3. **The update**, when pressed: download and check; back up the vault; put
    the new version in place; quit as the tray's Quit does, which saves what
    was being typed and locks the vault; start again. A meeting being recorded,

@@ -178,8 +178,11 @@ impl Window {
         window.fullscreen();
       }
     }
-    window.set_visible(attributes.visible);
+    // Before the window is mapped: told afterwards, a Wayland window has
+    // already been sized with the header bar's shadow around it, and now and
+    // then stays smaller by that much.
     window.set_decorated(attributes.decorations);
+    window.set_visible(attributes.visible);
 
     if attributes.always_on_bottom {
       window.set_keep_below(attributes.always_on_bottom);

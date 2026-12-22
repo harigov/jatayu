@@ -101,7 +101,7 @@ assert.deepEqual(
   'newest first, as the service answers',
 )
 assert.equal(notices.sources[0]?.key, 'helpers', 'the sources, in the order to list them')
-assert.equal(notices.sources.length, 17)
+assert.equal(notices.sources.length, 18)
 assert.ok(notices.settings, 'the settings are read with the list')
 assert.equal(notices.away, false, 'nobody is away')
 assert.equal(notices.standing.length, 1)

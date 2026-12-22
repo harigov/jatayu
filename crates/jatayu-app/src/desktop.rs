@@ -34,7 +34,11 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // `create: false` so that it is built here, where it can be told
     // to go without the system's title bar everywhere but macOS. See
     // `frame`.
-    let config = app
+    let handle = app.handle().clone();
+    // Which kind of desktop this is, which is asked of GDK and so only here:
+    // where a window goes depends on it.
+    writing::detect(&handle);
+    let mut config = app
         .config()
         .app
         .windows
@@ -42,15 +46,19 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
         .find(|w| w.label == MAIN_WINDOW)
         .cloned()
         .ok_or("tauri.conf.json has no main window")?;
-    frame::frame(tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?)
+    // Where it was when the app last ran. See `windows::keep`.
+    let put = tauri::async_runtime::block_on(windows::keep::place_for(&handle, MAIN_WINDOW));
+    config.center &= !windows::keep::places(put.as_ref(), &handle);
+    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    let main = frame::frame(windows::keep::build(builder, put.as_ref(), &handle))
         // Never anywhere but the interface itself -- see `navigation`.
         .on_navigation(navigation::guard(navigation::dev_url(app.handle())))
         .on_new_window(navigation::new_window(app.handle().clone()))
         .build()?;
+    windows::keep::built(&handle, &main, put.as_ref());
 
     // Whatever a crash left of another computer's files, made to open here.
     remote::copies::wipe_all();
-    let handle = app.handle().clone();
     // The service exists before Tauri does -- `AppState` builds it --
     // but it cannot emit anywhere until there is an app to emit
     // through. This is the earliest moment that handle exists.
@@ -64,7 +72,6 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // ordinary case on Wayland, so this is not a failure to report:
     // the settings pane says whether it was granted, and the tray is
     // the way in regardless. See `hotkey`.
-    writing::detect(&handle);
     hotkey::install(&handle);
     // Another application taking the microphone is the second way a
     // call is noticed, beside the calendar. See `micwatch`.
@@ -121,6 +128,7 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
             ticker.tick().await;
             tray_handle.state::<Tray>().schedule_refresh(&tray_handle);
             tray_handle.state::<Badge>().tick(&tray_handle);
+            windows::keep::tick(&tray_handle);
         }
     });
     Ok(())
@@ -134,6 +142,7 @@ fn desktop_window_event(window: &tauri::Window, event: &WindowEvent) {
         listen::window_closing(window.app_handle(), window.label());
         dictation::window_closing(window.app_handle(), window.label());
     }
+    windows::keep::on_window_event(window, event);
     // The panel remembers where the person drags it: its moves are
     // weighed there, and only a drag's are kept. See `panel::window`.
     if let WindowEvent::Moved(at) = event
@@ -245,6 +254,8 @@ fn desktop_window_event(window: &tauri::Window, event: &WindowEvent) {
             && state.begin_closing()
         {
             api.prevent_close();
+            // Where everything is, before any of it goes.
+            windows::keep::leaving(window.app_handle());
             // To this window alone: an app open in a window of its
             // own listens for the same event, and is asked on its
             // own just below.
@@ -346,6 +357,9 @@ pub fn run() {
         .manage(screentime::ScreenTime::default())
         // The newest release, and an update under way -- see `updates`.
         .manage(updates::Updates::default())
+        // Where the windows were, and which apps had one. See
+        // `windows::keep`.
+        .manage(windows::keep::Keeper::default())
         // Where the player plays from, on Linux -- see `player`.
         .manage(player::Player::default())
         .setup(desktop_setup)
@@ -506,6 +520,7 @@ pub fn run() {
             // An app in a window of its own, and that window handing what is
             // not its app back to the main one. See `windows.rs`.
             windows::open_app_window,
+            windows::keep::reopen_app_windows,
             windows::show_in_main,
             // Meeting notes: hearing a call. See `capture.rs` and
             // `meeting.rs`.

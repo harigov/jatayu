@@ -130,8 +130,11 @@ tracing = "0.1"
 # only one allowing several, which would let an iPad open blank windows), and
 # hands a disconnected scene's window to the next. It also passes on what
 # Apple answers a request for push notifications, which only an app delegate
-# is told, as two NSNotifications `jatayu-phone` listens for. Goes when
-# upstream does all three.
+# is told, as two NSNotifications `jatayu-phone` listens for. And on Linux it
+# takes a window's decorations off before showing it rather than after, which
+# on Wayland now and then left it 52 pixels short each way -- once for every
+# start, now that windows open at the size they had. Goes when upstream does
+# all four.
 [patch.crates-io]
 sherpa-onnx = { path = "vendor/sherpa-onnx" }
 tao = { path = "vendor/tao" }

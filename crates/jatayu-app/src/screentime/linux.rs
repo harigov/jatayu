@@ -49,6 +49,11 @@ pub(super) async fn extension_status(
     (Some(status), note)
 }
 
+/// An app that was updated brings its extension with it.
+pub(super) fn update_extension() {
+    gnome::update_files();
+}
+
 impl ScreenTime {
     /// Write the extension, give it a token, and switch it on.
     pub(super) async fn install_gnome(&self, app: &AppHandle) -> CommandResult<()> {

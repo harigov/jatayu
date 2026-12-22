@@ -2104,6 +2104,12 @@ export const api = {
    */
   openAppWindow: (section: Section) => invoke<void>('open_app_window', { section }),
   /**
+   * Open the apps that had a window of their own when the app last ran, where
+   * they were, out of `apps`: the ones there are to show. Once in the life of
+   * the process; see `crates/jatayu-app/src/windows/keep.rs`.
+   */
+  reopenAppWindows: (apps: Section[]) => invoke<void>('reopen_app_windows', { apps }),
+  /**
    * From a window of one app: bring the main window forward showing another
    * app, or Settings at a tab.
    */
