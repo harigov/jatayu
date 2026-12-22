@@ -17,6 +17,10 @@ description: Use when ... (when to reach for it, under 400 characters)
 The instructions, in Markdown, under 20,000 bytes.
 ```
 
+One skill, **planning.md**, is *standard*: the assistant has it without
+anybody adding it (`STANDARD` in `skill_library.rs`), because the Plans
+journal leans on it. Adding it gives the person a copy to change.
+
 Only the name and description are in every prompt; the body is read when
 `read_skill` loads it. So keep credits out of the body -- they go here and
 in `THIRD-PARTY-NOTICES.md`. A new file also needs a line in `FILES` in
@@ -47,3 +51,17 @@ process of a published skill. Nothing is copied verbatim.
   written for Jatayu from general knowledge of training, reading habits and
   family routines. Nothing is adapted from a published source, so no
   credit is due in this file or in `THIRD-PARTY-NOTICES.md`.
+- **planning.md** -- adapted from five published skills, all MIT:
+  `personal-quarterly-planner` (https://github.com/jfblg/personal-quarterly-planner-skill,
+  © 2026 jfblg) for counting clear weeks before choosing, focus limits and
+  naming what is deferred; `premortem`, `aar` and `retro`
+  (https://github.com/neurofoo/agent-skills, © 2025) for the critique and the
+  look back; `week-plan` and `week-review` (https://github.com/davekilleen/dex,
+  © 2026 Dave Killeen) for matching work to the shape of the week and counts
+  instead of percentages; `weekly-review-planning`
+  (https://github.com/NousResearch/hermes-agent, © 2025 Nous Research) for
+  reconciling commitments and approving before changing; and
+  `personal-strategic-planning` (https://github.com/krishagel/geoffrey,
+  © 2024-2026 Kris Hagel) for the yearly questions. Methods: Gary Klein's
+  premortem, the US Army's after-action review, if-then planning (Peter
+  Gollwitzer), estimating from one's own record (Kahneman and Tversky).

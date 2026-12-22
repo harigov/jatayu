@@ -37,9 +37,20 @@ impl Vault {
         // restored backup, which writes to the store directly). A journal a
         // client could mark as the assistant's would be pages served to the
         // next scheduled run as its own notes. See `Journal::assistant`.
-        journal.assistant = match self.journal(journal.id) {
-            Ok(stored) => stored.assistant,
-            Err(crate::error::Error::NotFound { .. }) => false,
+        //
+        // The journal of plans is the vault's to say in the same way, and
+        // keeps its name: see `Journal::plans`.
+        (journal.assistant, journal.plans) = match self.journal(journal.id) {
+            Ok(stored) => {
+                if stored.plans && journal.name != stored.name {
+                    return Err(crate::error::Error::Invalid(format!(
+                        "{} keeps its name: it is where your plans are kept",
+                        stored.name
+                    )));
+                }
+                (stored.assistant, stored.plans)
+            }
+            Err(crate::error::Error::NotFound { .. }) => (false, false),
             Err(e) => return Err(e),
         };
         let id = journal.id;
@@ -59,13 +70,16 @@ impl Vault {
     }
 
     /// The journals the assistant may learn from: those opened to it
-    /// ([`Journal::assistant_learns`]), never its own, and none at all while
+    /// ([`Journal::assistant_learns`]), never its own or the plans they wrote
+    /// together (which it always reads, but as plans and not as the person's
+    /// days: [`Vault::period_plans_in_force`]), and none at all while
     /// [`crate::agent::AgentSettings::learn_from_journals`] is off.
     pub fn journals_open_to_assistant(&self) -> Result<Vec<Journal>> {
         if !self.agent_settings()?.learn_from_journals {
             return Ok(Vec::new());
         }
-        Ok(self.journals()?.into_iter().filter(|j| j.assistant_learns && !j.assistant).collect())
+        Ok(self.journals()?.into_iter().filter(|j| j.assistant_learns && !j.assistant && !j.plans)
+            .collect())
     }
 
     /// Whether the assistant may learn from `journal` -- see
@@ -120,8 +134,17 @@ impl Vault {
     /// Kept in Recently deleted first, with its entries and the readings it
     /// detaches; the entries' file references stay until the entry is deleted
     /// for good.
+    ///
+    /// The journal of plans is not deleted -- its pages are, one at a time.
     pub fn delete_journal(&self, id: JournalId) -> Result<()> {
         self.writable()?;
+        if let Some(plans) = self.plans_journal()?.filter(|j| j.id == id) {
+            return Err(crate::error::Error::Invalid(format!(
+                "{} cannot be deleted: it is where your plans are kept. Delete the plans you no \
+                 longer want instead",
+                plans.name
+            )));
+        }
         let kept = self.keep_journal(id)?;
         let removed = self.write(|u| {
             let mut removed = Vec::new();
@@ -188,6 +211,7 @@ impl Vault {
         // The store and the index change together under the writing gate, so
         // two saves land in the index in the order they landed in the store.
         self.write_in(&self.gates.text, |u| {
+            let entry = &super::period_plans::keeping_plan(u, entry)?;
             u.store.put_entry_if(entry, expect)?;
             u.index.put_entry(entry);
             Ok(())
@@ -207,6 +231,7 @@ impl Vault {
         self.writable()?;
         entry.body.validate()?;
         self.write_in(&self.gates.text, |u| {
+            let entry = &super::period_plans::keeping_plan(u, entry)?;
             u.store.put_entry(entry)?;
             u.index.put_entry(entry);
             Ok(())

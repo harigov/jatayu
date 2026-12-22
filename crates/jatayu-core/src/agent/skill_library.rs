@@ -13,6 +13,12 @@
 //! added beside it (two skills of one name would leave `read_skill` unable
 //! to tell them apart).
 //!
+//! The exceptions are the [`STANDARD`] ones, which the assistant has from the
+//! start, because an app feature leans on them: they are offered beside the
+//! person's own ([`with_standard`]) without being stored, and a release that
+//! improves one improves it for everybody. Adding one from Settings makes the
+//! person's copy the one in use -- to change, or to switch off.
+//!
 //! Where a file adapts a published prompt, the source and its licence are in
 //! `skills/README.md` and the repository's `THIRD-PARTY-NOTICES.md`, not in
 //! the file: everything after the front matter is read to the model, and a
@@ -42,7 +48,28 @@ const FILES: &[(&str, &str)] = &[
     ("exercise-coaching", include_str!("../../skills/exercise-coaching.md")),
     ("reading-goals", include_str!("../../skills/reading-goals.md")),
     ("family-time", include_str!("../../skills/family-time.md")),
+    ("planning", include_str!("../../skills/planning.md")),
 ];
+
+/// The shipped skills the assistant has without anybody adding them.
+pub const STANDARD: &[&str] = &["planning"];
+
+/// Whether the shipped skill with this slug is one of [`STANDARD`].
+pub fn is_standard(slug: &str) -> bool {
+    STANDARD.contains(&slug)
+}
+
+/// `skills`, the person's own, and with them each [`STANDARD`] skill they have
+/// no copy of and no skill of their own by that name. Theirs always wins, a
+/// copy they switched off included.
+pub fn with_standard(mut skills: Vec<Skill>) -> Vec<Skill> {
+    for shipped in STANDARD.iter().filter_map(|slug| find(slug)) {
+        if shipped.added(&skills).is_none() && shipped.name_taken_by(&skills).is_none() {
+            skills.push(shipped.to_skill());
+        }
+    }
+    skills
+}
 
 /// The files, parsed once. One that does not parse is left out and logged
 /// rather than panicking a running service -- the tests below are what keep
@@ -158,6 +185,27 @@ mod tests {
                 assert!(!same_name(&a.name, &b.name), "two skills are called {}", a.name);
             }
         }
+    }
+
+    #[test]
+    fn a_standard_skill_is_there_until_they_have_their_own() {
+        for slug in STANDARD {
+            assert!(find(slug).is_some(), "{slug} is not a shipped skill");
+        }
+        let planning = find("planning").unwrap();
+        let has = |skills: Vec<Skill>| {
+            with_standard(skills).into_iter().filter(|s| same_name(&s.name, &planning.name)).count()
+        };
+        assert_eq!(has(vec![]), 1);
+        // Their copy, changed, renamed or switched off, is the only one.
+        let mut copy = planning.to_skill();
+        copy.enabled = false;
+        assert_eq!(has(vec![copy.clone()]), 1);
+        assert!(!with_standard(vec![copy.clone()])[0].enabled);
+        copy.name = "How I plan".into();
+        assert_eq!(has(vec![copy]), 0);
+        // And so is one they wrote under that name.
+        assert_eq!(has(vec![Skill::new(planning.name.to_uppercase())]), 1);
     }
 
     #[test]

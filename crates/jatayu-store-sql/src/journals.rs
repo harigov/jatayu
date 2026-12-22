@@ -356,7 +356,7 @@ impl JournalStore for SqlStore {
         if let Some(j) = query.journal_id {
             w = w.eq("journal_id", j.to_string());
         }
-        if let Some(j) = query.not_journal {
+        for j in &query.not_journals {
             w = w.ne("journal_id", j.to_string());
         }
         if let Some(from) = query.from {

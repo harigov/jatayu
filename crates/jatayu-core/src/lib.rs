@@ -124,6 +124,8 @@ pub mod news;
 pub mod note;
 pub mod notice;
 pub mod packstore;
+pub mod period_numbers;
+pub mod period_plan;
 pub mod plan;
 pub mod profile;
 pub mod prompt;

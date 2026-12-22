@@ -510,7 +510,11 @@ pub(super) fn build(
     let mut preamble = meta
         .kept_text("prompt", || {
             let memories = if narrowed { Vec::new() } else { vault.memories()? };
-            let skills = if can_read_skills { vault.skills()? } else { Vec::new() };
+            let skills = if can_read_skills {
+                jatayu_core::agent::skill_library::with_standard(vault.skills()?)
+            } else {
+                Vec::new()
+            };
             let profile = if narrowed { Default::default() } else { vault.profile()? };
             let mut context = prompt_context_withholding(&vault, &meta.withheld, may_look_at_files);
             // The topics are the memories' summaries: told on the same terms

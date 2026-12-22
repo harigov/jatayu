@@ -459,12 +459,12 @@ impl Vault {
         }
 
         // The journal: written in on the day, by the owner -- the assistant's
-        // own journal of notes to itself is not the owner writing.
-        let assistant = self.assistant_journal()?.map(|j| j.id);
+        // notes to itself, and the plans the two wrote together, are not.
+        let not_journals = self.journals_not_theirs()?;
         let entries = self.entries(&EntryQuery {
             from: Some(from),
             to: Some(to),
-            not_journal: assistant,
+            not_journals,
             ..EntryQuery::default()
         })?;
         let mut wrote: BTreeMap<Date, ()> = BTreeMap::new();

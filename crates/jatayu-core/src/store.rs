@@ -442,12 +442,20 @@ pub enum SortOrder {
 pub struct EntryQuery {
     /// Restrict to one journal. `None` means "all journals".
     pub journal_id: Option<JournalId>,
-    /// Leave one journal out. What a reader of the person's own writing --
+    /// Leave these journals out. What a reader of the person's own writing --
     /// "All entries", a dream's look at yesterday, a week's word count --
-    /// passes to leave out the assistant's journal, which is not theirs. See
-    /// [`crate::model::Journal::assistant`].
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub not_journal: Option<JournalId>,
+    /// passes to leave out the assistant's journal and the plans, which are not
+    /// only theirs. See
+    /// [`Vault::journals_not_theirs`](crate::vault::Vault::journals_not_theirs).
+    ///
+    /// A client from before there was more than one sends `notJournal`, with
+    /// one id or null.
+    #[serde(
+        alias = "notJournal",
+        deserialize_with = "one_or_many_journals",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub not_journals: Vec<JournalId>,
     /// Inclusive lower bound on `local_date`.
     pub from: Option<Date>,
     /// Inclusive upper bound on `local_date`.
@@ -460,6 +468,22 @@ pub struct EntryQuery {
     pub offset: u32,
     /// `None` means no limit.
     pub limit: Option<u32>,
+}
+
+fn one_or_many_journals<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Vec<JournalId>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Ids {
+        Many(Vec<JournalId>),
+        One(JournalId),
+    }
+    Ok(match Option::<Ids>::deserialize(d)? {
+        None => Vec::new(),
+        Some(Ids::One(id)) => vec![id],
+        Some(Ids::Many(ids)) => ids,
+    })
 }
 
 impl EntryQuery {
@@ -476,7 +500,7 @@ impl EntryQuery {
         {
             return false;
         }
-        if self.not_journal == Some(e.journal_id) {
+        if self.not_journals.contains(&e.journal_id) {
             return false;
         }
         if let Some(from) = self.from

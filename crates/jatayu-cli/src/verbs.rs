@@ -250,10 +250,10 @@ pub(crate) fn list(
     let query = EntryQuery {
         journal_id,
         // Theirs, as "All entries" is in the app: the assistant's own journal
-        // is listed only when it is named.
-        not_journal: match journal_id {
-            Some(_) => None,
-            None => vault.assistant_journal()?.map(|j| j.id),
+        // and the plans are listed only when they are named.
+        not_journals: match journal_id {
+            Some(_) => Vec::new(),
+            None => vault.journals_not_theirs()?,
         },
         starred: starred.then_some(true),
         sort: SortOrder::DateDesc,

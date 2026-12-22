@@ -5,6 +5,7 @@
 //! knows about SQL tables or Markdown frontmatter.
 
 use crate::id::{BlobId, EntryId, FileId, JournalId, TrackerId};
+use crate::period_plan::EntryPlan;
 use crate::purpose::Purpose;
 use crate::richtext::RichDoc;
 use crate::template::JournalTemplates;
@@ -60,6 +61,18 @@ pub struct Journal {
     /// -- a streak, an insight, a dream -- leaves it out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub assistant: bool,
+    /// The journal the plans for a week, a month, a quarter or a year are
+    /// kept in -- see [`crate::period_plan`].
+    ///
+    /// At most one, made by [`crate::vault::Vault::plans_journal_or_new`]
+    /// with the first plan, and only the vault sets this. It keeps its name
+    /// and cannot be deleted, so the assistant and its owner always know where
+    /// a plan is. The assistant always reads it, whatever
+    /// [`assistant_learns`](Journal::assistant_learns) says. Written by the
+    /// two of them together, so what reads a journal as the person's own
+    /// writing leaves it out, as it does the assistant's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plans: bool,
     /// Whether the assistant may learn from this journal: read its entries
     /// while it dreams, and remember and judge from what it reads -- always
     /// with the journal and the day named, and never quoted back word for
@@ -85,6 +98,7 @@ impl Journal {
             shown_trackers: Vec::new(),
             templates: JournalTemplates::default(),
             assistant: false,
+            plans: false,
             assistant_learns: false,
             created_at: now,
             updated_at: now,
@@ -266,6 +280,10 @@ pub struct Entry {
     /// Media referenced by the body, in document order.
     #[serde(default)]
     pub attachments: Vec<Attachment>,
+    /// Which period this is the plan for, when it is one. Set only by the
+    /// vault: see [`EntryPlan`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<EntryPlan>,
 }
 
 fn utc_tz() -> String {
@@ -292,6 +310,7 @@ impl Entry {
             weather: None,
             attachments: Vec::new(),
             purpose: None,
+            plan: None,
         }
     }
 
@@ -367,6 +386,7 @@ impl Entry {
                 .as_ref()
                 .and_then(|l| l.place_name.clone().or_else(|| l.locality.clone())),
             purpose: self.purpose,
+            plan: self.plan,
         }
     }
 }
@@ -418,6 +438,9 @@ pub struct EntrySummary {
     /// to change it, without opening the entry to find out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub purpose: Option<Purpose>,
+    /// Which period the entry is the plan for, when it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<EntryPlan>,
 }
 
 pub use crate::zone::{local_date_in, system_tz, today_local};

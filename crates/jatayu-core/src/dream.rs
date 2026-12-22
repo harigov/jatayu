@@ -1667,11 +1667,11 @@ fn day_entries(vault: &Vault, from: Date, to: Date) -> Vec<String> {
     if open.is_empty() {
         return Vec::new();
     }
-    let not_journal = vault.assistant_journal().ok().flatten().map(|j| j.id);
+    let not_journals = vault.journals_not_theirs().unwrap_or_default();
     let Ok(summaries) = vault.entries(&EntryQuery {
         from: Some(from),
         to: Some(to),
-        not_journal,
+        not_journals,
         ..Default::default()
     }) else {
         return Vec::new();

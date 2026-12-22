@@ -155,6 +155,7 @@ mod money;
 mod news;
 mod notes;
 mod plan;
+mod period_plans;
 mod proposals;
 mod purpose;
 mod routines;
@@ -1891,6 +1892,7 @@ fn all() -> &'static [Tool] {
     ALL.get_or_init(|| {
         [
             journals::TOOLS,
+            period_plans::TOOLS,
             notes::TOOLS,
             tasks::TOOLS,
             time::TOOLS,

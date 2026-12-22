@@ -157,7 +157,7 @@ pub(super) static TOOLS: &[Tool] = &[
 
 fn run_read_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let name = args.str("name")?;
-    let skills = ctx.vault.skills()?;
+    let skills = crate::agent::skill_library::with_standard(ctx.vault.skills()?);
     let skill = find_skill(&skills, name)?;
     Ok(json!({
         "name": skill.name,

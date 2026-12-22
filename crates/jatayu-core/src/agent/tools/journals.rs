@@ -768,9 +768,9 @@ fn run_list_entries(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         // Their writing, unless a journal is named: "what did I write last
         // week" is not a question about the notes the assistant left itself,
         // which `read_own_journal` reads.
-        not_journal: match journal_id {
-            Some(_) => None,
-            None => ctx.vault.assistant_journal()?.map(|j| j.id),
+        not_journals: match journal_id {
+            Some(_) => Vec::new(),
+            None => ctx.vault.journals_not_theirs()?,
         },
         from: args.opt_date("from")?,
         to: args.opt_date("to")?,

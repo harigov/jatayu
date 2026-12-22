@@ -196,6 +196,9 @@ pub struct LibrarySkillEntry {
     /// Not added, and a skill the person wrote already has this name -- so
     /// it cannot be added beside it.
     pub name_taken: bool,
+    /// The assistant has this one without adding it; adding it gives the
+    /// person a copy to change or switch off.
+    pub standard: bool,
 }
 
 #[derive(Deserialize)]
@@ -734,6 +737,7 @@ async fn skill_library(
                     added: added.map(|s| s.id),
                     unchanged: added.is_some_and(|s| shipped.unchanged(s)),
                     name_taken: added.is_none() && shipped.name_taken_by(&skills).is_some(),
+                    standard: skill_library::is_standard(shipped.slug),
                 }
             })
             .collect())
