@@ -67,13 +67,6 @@ struct Look {
     frames: HashMap<String, Bounds>,
 }
 
-impl Look {
-    /// From a desktop that says nothing.
-    fn nothing() -> Look {
-        Look { monitors: Monitors { screens: Vec::new(), primary: 0 }, frames: HashMap::new() }
-    }
-}
-
 /// What is known of the windows, for the life of the process.
 pub struct Keeper {
     kept: Mutex<Kept>,

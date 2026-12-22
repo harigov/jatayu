@@ -2,9 +2,11 @@
 //! desktop does. GNOME's is asked, through our extension ([`gnome`]); any
 //! other is left to put windows where it likes.
 
+use std::collections::HashMap;
+
 use tauri::{AppHandle, PhysicalPosition, WebviewWindow};
 
-use super::{Look, Put};
+use super::{Look, Monitors, Put};
 
 mod gnome;
 
@@ -23,9 +25,14 @@ pub(super) async fn look(app: &AppHandle) -> Look {
         return Look { monitors: super::monitors(app).await, frames };
     }
     if !crate::gnome::running() {
-        return Look::nothing();
+        return nothing();
     }
-    gnome::look(app).await.unwrap_or_else(Look::nothing)
+    gnome::look(app).await.unwrap_or_else(nothing)
+}
+
+/// From a desktop that says nothing.
+fn nothing() -> Look {
+    Look { monitors: Monitors { screens: Vec::new(), primary: 0 }, frames: HashMap::new() }
 }
 
 pub(super) fn set_position(window: &WebviewWindow, (x, y): (i32, i32)) {
