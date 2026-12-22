@@ -564,6 +564,11 @@ them.
   caps lock, a repeating Delete, two spaces for a full stop, the cursor on the
   space bar, and Return named for what it does. There is no autocorrect, no
   suggestions and no swipe typing.
+- **The bar.** Ask, Rewrite and Undo are capsules and the microphone a circle,
+  of what the keys are made of and in line with their edges. Their icons run
+  from blue through violet to pink (`KeyboardGlint`; `glint` on Android), and
+  the circle fills with the same while it listens. When there is something to
+  say, the words take the buttons' place.
 - **Setup.** The person turns the keyboard on in the phone's settings; the app
   does the rest. Each time it connects or comes to the front it looks
   (`jatayu-app/src/phone/keyboard.rs`), and a keyboard that is on and has no
@@ -599,11 +604,24 @@ them.
   writing tools' history as it keeps other writing help: the instruction and
   result (and the selection or transcript), while an Ask turn's prompt -- which
   carries the bounded context -- is part of that assistant conversation's
-  history. AI and context are off while the phone is locked and in Android
-  password/number or incognito fields. The keyboard extension's App ID,
+  history. AI and context are off while the phone is locked, and in private
+  fields. The keyboard extension's App ID,
   `app.jatayu.Jatayu.JatayuKeyboard`, needs the App Group; build notes are in
   `gen/apple/project.yml`, and the iOS job in `platforms.yml` compiles it with
   XcodeGen.
+- **Private fields.** In a field that is nobody's business but the person's the
+  keyboard only types, and says so: nothing is heard, read from the field or
+  sent, and what was under way stops when the cursor moves into one. Both
+  phones go by one rule (`KeyboardPrivacy.kt`; `isPrivate` in
+  `KeyboardViewController.swift`): a password field; any field that opens on
+  digits, since a code, a PIN or a card number is often no more than a number
+  or telephone field; and one that says what it holds. On iOS that is its
+  content type (a password, a one-time code, any part of a bank card). Android
+  passes on no such thing, so there it is the words in the field's hint, label
+  or name (English only), an app asking not to be learned from, which
+  incognito tabs do, or one asking for no microphone. iOS tells a keyboard
+  neither the placeholder nor that a tab is private. A field with letter keys
+  that says nothing about itself cannot be known for private on either.
 
 ## Voice
 

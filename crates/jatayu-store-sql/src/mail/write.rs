@@ -1981,15 +1981,17 @@ pub(super) fn reconcile_thread_sort(store: &SqlStore) -> Result<u32> {
     let mut after = String::new();
     let mut written = 0u32;
     loop {
-        let rows = store.read().records(
+        let mut conn = store.write();
+        let mut tx = conn.begin()?;
+        // Read under the write lock: a thread filed between the read and the
+        // write would otherwise have its index row put back to what it was.
+        let rows = tx.records(
             "SELECT id, data FROM threads WHERE id > ?1 ORDER BY id LIMIT 500",
             &vals![after.clone()],
         )?;
         if rows.is_empty() {
             break;
         }
-        let mut conn = store.write();
-        let mut tx = conn.begin()?;
         for (id, data) in &rows {
             after = id.clone();
             let thread_id: ThreadId = id
@@ -2015,15 +2017,17 @@ pub(super) fn reconcile_thread_invite(store: &SqlStore) -> Result<u32> {
     let mut after = String::new();
     let mut written = 0u32;
     loop {
-        let rows = store.read().records(
+        let mut conn = store.write();
+        let mut tx = conn.begin()?;
+        // Read under the write lock: a thread filed between the read and the
+        // write would otherwise have its index row put back to what it was.
+        let rows = tx.records(
             "SELECT id, data FROM threads WHERE id > ?1 ORDER BY id LIMIT 500",
             &vals![after.clone()],
         )?;
         if rows.is_empty() {
             break;
         }
-        let mut conn = store.write();
-        let mut tx = conn.begin()?;
         for (id, data) in &rows {
             after = id.clone();
             let thread_id: ThreadId = match id.parse() {

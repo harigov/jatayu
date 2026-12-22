@@ -8,6 +8,9 @@
 // why Jatayu cannot help here, what is being heard -- the words take the place
 // of the buttons. A keyboard cannot open its app, so what needs doing there is
 // said in full.
+//
+// In a field that is private (`isPrivate`, at the end) the keyboard only
+// types: nothing is heard, read from it or sent.
 
 import UIKit
 
@@ -41,6 +44,8 @@ final class KeyboardViewController: UIInputViewController {
   private var token: String?
   private var client: KeyboardClient?
   private var ready = false
+  /// The field is nobody's business but the person's.
+  private var inPrivate = false
   /// What the bar says, or empty to show its buttons.
   private var statusLine = ""
   private var clearNotice: Timer?
@@ -87,8 +92,9 @@ final class KeyboardViewController: UIInputViewController {
       keys.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       keys.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       keys.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      bar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 6),
-      bar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -6),
+      bar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: KeyboardLook.flat ? 6.5 : 4),
+      // The microphone's circle is narrower than what takes its touches.
+      bar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -0.5),
       bar.bottomAnchor.constraint(equalTo: keys.topAnchor),
       bar.heightAnchor.constraint(equalToConstant: Self.barHeight),
       previewBox.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 6),
@@ -121,7 +127,6 @@ final class KeyboardViewController: UIInputViewController {
     lookDark = dark
     keys.use(KeyboardLook(dark: dark, size: screen, pad: isPad))
     let look = keys.look
-    message.textColor = look.quiet
     previewBox.backgroundColor = dark ? UIColor(white: 0.25, alpha: 1) : .white
     previewLabel.textColor = look.ink
     updateBar()
@@ -141,7 +146,6 @@ final class KeyboardViewController: UIInputViewController {
   }
 
   private func makeBar() {
-    message.font = .systemFont(ofSize: 14)
     message.numberOfLines = 2
     message.adjustsFontSizeToFitWidth = true
     message.minimumScaleFactor = 0.8
@@ -156,9 +160,17 @@ final class KeyboardViewController: UIInputViewController {
     gap.setContentCompressionResistancePriority(.init(1), for: .horizontal)
     for part in [askButton, rewriteButton, undoButton, message, gap, micButton] { bar.addArrangedSubview(part) }
     bar.alignment = .center
-    bar.spacing = 2
+    bar.spacing = 8
+    for button in [askButton, rewriteButton, undoButton, micButton] {
+      button.configurationUpdateHandler = { button in
+        UIView.animate(withDuration: 0.15, delay: 0, options: .allowUserInteraction) {
+          button.transform = button.isHighlighted ? CGAffineTransform(scaleX: 0.94, y: 0.94) : .identity
+        }
+      }
+      let tall: CGFloat = button === micButton ? 36 : 32
+      button.heightAnchor.constraint(equalToConstant: tall).isActive = true
+    }
     micButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
-    micButton.heightAnchor.constraint(equalToConstant: 36).isActive = true
   }
 
   private func makePreview() {
@@ -190,39 +202,56 @@ final class KeyboardViewController: UIInputViewController {
     ])
   }
 
-  private func chip(_ title: String, _ symbol: String, _ ink: UIColor) -> UIButton.Configuration {
+  private func chip(_ title: String, _ image: UIImage?) -> UIButton.Configuration {
     var look = UIButton.Configuration.plain()
-    look.image = UIImage(
-      systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .regular))
+    look.image = image
     look.imagePadding = 5
-    look.baseForegroundColor = ink
-    look.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
+    look.baseForegroundColor = keys.look.ink
+    look.background.backgroundColor = keys.look.chip
+    look.cornerStyle = .capsule
+    look.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 11, bottom: 0, trailing: 13)
+    look.titleLineBreakMode = .byClipping
     look.attributedTitle = AttributedString(
-      title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15)]))
+      title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15, weight: .medium)]))
     return look
+  }
+
+  /// The bar's words, clear of the keyboard's corner, with a lock before them
+  /// where the field is private.
+  private func said(_ text: String, listening: Bool) -> NSAttributedString {
+    let line = NSMutableParagraphStyle()
+    line.firstLineHeadIndent = 6
+    line.headIndent = 6
+    // What is being heard is read at its end, where the new words are.
+    line.lineBreakMode = listening ? .byTruncatingHead : .byTruncatingTail
+    let all = NSMutableAttributedString()
+    let style = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+    if inPrivate, let lock = UIImage(systemName: "lock.fill", withConfiguration: style) {
+      all.append(NSAttributedString(attachment: NSTextAttachment(image: lock.withRenderingMode(.alwaysTemplate))))
+      all.append(NSAttributedString(string: "  "))
+    }
+    all.append(NSAttributedString(string: text))
+    all.addAttributes(
+      [.font: UIFont.systemFont(ofSize: 14), .foregroundColor: keys.look.quiet, .paragraphStyle: line],
+      range: NSRange(location: 0, length: all.length))
+    return all
   }
 
   /// Show the bar's buttons, or what it has to say in their place.
   private func updateBar() {
-    let ink = keys.look.ink
     let listening = dictation != nil
     let buttons = ready && !listening && statusLine.isEmpty
-    askButton.configuration = chip("Ask", "sparkles", ink)
-    rewriteButton.configuration = chip("Rewrite", "wand.and.stars", ink)
-    undoButton.configuration = chip("Undo", "arrow.uturn.backward", ink)
+    askButton.configuration = chip("Ask", KeyboardGlint.symbol("sparkles", size: 14))
+    rewriteButton.configuration = chip("Rewrite", KeyboardGlint.symbol("pencil.line", size: 14))
+    undoButton.configuration = chip("Undo", KeyboardGlint.symbol("arrow.uturn.backward", size: 13))
     askButton.isHidden = !buttons
     rewriteButton.isHidden = !buttons
     undoButton.isHidden = !(buttons && !undoText.isEmpty)
     message.isHidden = statusLine.isEmpty
-    message.text = statusLine
-    // What is being heard is read at its end, where the new words are.
-    message.lineBreakMode = listening ? .byTruncatingHead : .byTruncatingTail
-    var mic = listening ? UIButton.Configuration.filled() : UIButton.Configuration.plain()
-    mic.image = UIImage(
-      systemName: listening ? "stop.fill" : "mic",
-      withConfiguration: UIImage.SymbolConfiguration(pointSize: listening ? 15 : 19, weight: .regular))
-    mic.cornerStyle = .capsule
-    if !listening { mic.baseForegroundColor = ink }
+    message.attributedText = said(statusLine, listening: listening)
+    var mic = UIButton.Configuration.plain()
+    mic.image = KeyboardGlint.microphone(listening: listening, chip: keys.look.chip)
+    mic.contentInsets = .zero
     micButton.configuration = mic
     micButton.accessibilityLabel = listening ? "Stop" : "Dictate"
     micButton.isHidden = !ready
@@ -318,22 +347,42 @@ final class KeyboardViewController: UIInputViewController {
     super.textDidChange(textInput)
     guard isViewLoaded else { return }
     applyLook()
+    followPrivacy()
     openField()
   }
 
   override func selectionDidChange(_ textInput: UITextInput?) {
     super.selectionDidChange(textInput)
-    if isViewLoaded { followField() }
+    guard isViewLoaded else { return }
+    followPrivacy()
+    followField()
   }
 
   // ---- connection and context ------------------------------------------------------
 
+  /// The cursor may have gone to another field with the keyboard still up.
+  private func followPrivacy() {
+    guard textDocumentProxy.isPrivate != inPrivate else { return }
+    refreshStatus()
+    if ready, view.window != nil { microphone.warm() }
+  }
+
   private func refreshStatus() {
     ready = false
+    inPrivate = textDocumentProxy.isPrivate
     client?.close()
     client = nil
     config = nil
     token = nil
+    if inPrivate {
+      work?.cancel()
+      endDictation(cancel: true)
+      clearPreview()
+      clearUndo()
+      microphone.close()
+      setStatus("Voice and Ask are off in private fields")
+      return
+    }
     guard hasFullAccess else {
       setStatus("To dictate, allow Full Access: Settings → Jatayu → Keyboards")
       return
@@ -378,7 +427,7 @@ final class KeyboardViewController: UIInputViewController {
       ready = false
       setStatus("Open Jatayu once to reconnect this keyboard")
     case "locked": notice("Unlock the vault on your computer")
-    case "network", "http", nil: notice("Your computer can’t be reached. Typing still works.")
+    case "network", "http", nil: notice("Can’t reach your computer")
     default: notice(error?.message ?? "")
     }
   }
@@ -400,7 +449,14 @@ final class KeyboardViewController: UIInputViewController {
   }
 
   private var fieldStillActive: Bool {
-    viewIfLoaded?.window != nil && fieldID() == actionDocument
+    viewIfLoaded?.window != nil && fieldID() == actionDocument && !textDocumentProxy.isPrivate
+  }
+
+  /// Asked again when a button is pressed: the field can have changed since
+  /// the bar was drawn.
+  private var mayRead: Bool {
+    followPrivacy()
+    return ready && !inPrivate
   }
 
   // ---- dictating and asking ----------------------------------------------------------
@@ -412,7 +468,7 @@ final class KeyboardViewController: UIInputViewController {
       setStatus("Finishing…")
       return
     }
-    guard ready, let client else { return }
+    guard mayRead, let client else { return }
     dictationMode = ask ? "ask" : "dictate"
     dictationContext = contextText()
     actionDocument = fieldID()
@@ -452,7 +508,7 @@ final class KeyboardViewController: UIInputViewController {
   }
 
   private func rewrite() {
-    guard ready, let client else { return }
+    guard mayRead, let client else { return }
     let selected = textDocumentProxy.selectedText ?? ""
     let target = selected.isEmpty ? String((textDocumentProxy.documentContextBeforeInput ?? "").suffix(500)) : selected
     if target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -668,5 +724,33 @@ extension KeyboardViewController: KeyboardDictationListener {
     guard dictation != nil else { return }
     endDictation(cancel: false)
     problem(KeyboardError(code: code, message: message))
+  }
+}
+
+// ---- private fields ------------------------------------------------------------------
+
+/// What a field says it holds, where that is nobody's business but the
+/// person's: passwords, codes sent to sign in with, and all of a bank card.
+private let privateContent: Set<UITextContentType> = {
+  var all: Set<UITextContentType> = [.password, .newPassword, .oneTimeCode, .creditCardNumber]
+  if #available(iOS 17.0, *) {
+    all.formUnion([
+      .creditCardExpiration, .creditCardExpirationMonth, .creditCardExpirationYear, .creditCardSecurityCode,
+      .creditCardType, .creditCardName, .creditCardGivenName, .creditCardMiddleName, .creditCardFamilyName,
+    ])
+  }
+  return all
+}()
+
+extension UITextDocumentProxy {
+  /// Android's keyboard has the same rule (`KeyboardPrivacy.kt`). iOS puts its
+  /// own keyboard over a field that hides what is typed; the rest is up to
+  /// this one. A field that opens on digits counts whatever it says: a code, a
+  /// PIN and a card number are often no more than a number or telephone field.
+  var isPrivate: Bool {
+    if isSecureTextEntry == true { return true }
+    if KeyboardLayout.first(keyboardType ?? .default) != .letters { return true }
+    guard let content = textContentType ?? nil else { return false }
+    return privateContent.contains(content)
   }
 }
