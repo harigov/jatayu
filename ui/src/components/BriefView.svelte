@@ -41,6 +41,7 @@
   import type { IconName } from '../lib/icons'
   import { listening } from '../lib/listen.svelte'
   import { renderMarkdown } from '../lib/markdown'
+  import { openEntryLink } from '../lib/plan-actions'
   import { panels } from '../lib/panels.svelte'
   import { details } from '../lib/phone.svelte'
   import { player } from '../lib/player.svelte'
@@ -220,6 +221,19 @@
     }
   }
 
+  /** A press on a link to a journal page: one listener on the brief, since
+   *  the links arrive inside `{@html}`. */
+  function entryLinks(node: HTMLElement) {
+    const onclick = (e: MouseEvent) => {
+      const chip = e.target instanceof Element ? e.target.closest<HTMLElement>('.entry-chip') : null
+      if (!chip?.dataset.entry) return
+      e.preventDefault()
+      void openEntryLink(chip.dataset.entry)
+    }
+    node.addEventListener('click', onclick)
+    return { destroy: () => node.removeEventListener('click', onclick) }
+  }
+
   /** Markdown for one line: **bold** and the rest, without the paragraph. */
   function inline(md: string): string {
     const html = renderMarkdown(md.trim())
@@ -382,7 +396,7 @@
       {/if}
 
       {#key run.id}
-        <article class="page" aria-labelledby={`${prefix}-headline`}>
+        <article class="page" aria-labelledby={`${prefix}-headline`} use:entryLinks>
           <header class="hero text">
             <p class="kicker">{KIND_INFO[brief.kind].name} · {briefDay(brief.day)}</p>
             {#if greetingLine}<p class="greet">{greetingLine}</p>{/if}
@@ -966,6 +980,20 @@
     text-decoration-thickness: 1px;
     text-underline-offset: 2px;
   }
+  /* A journal page the brief names: a chip that opens it. */
+  .briefs :global(.entry-chip) {
+    max-width: 100%;
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
+    color: var(--accent);
+    font: inherit;
+    font-size: 0.92em;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
   .prose :global(blockquote) {
     margin-left: 0;
     padding-left: var(--sp-4);

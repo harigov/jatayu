@@ -18,6 +18,7 @@
   import Toolbar from './Toolbar.svelte'
   import type { Editor as TipTapEditor } from '@tiptap/core'
   import EntryMeta from './EntryMeta.svelte'
+  import PlanBar from './PlanBar.svelte'
   import TrackerStrip from './TrackerStrip.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
@@ -36,6 +37,7 @@
   let confirmingDelete = $state(false)
 
   const entry = $derived(app.entry)
+  const inPlans = $derived(app.journals.some((j) => j.id === entry?.journalId && j.plans))
 
   // On a phone the entry is a page over the list, and its way back is the top
   // bar's. The page names itself in large type. What can be done with the
@@ -311,6 +313,10 @@
 
     <div class="scroll canvas">
       <div class="page">
+        {#if inPlans}
+          {#key entry.id}<PlanBar {entry} />{/key}
+        {/if}
+
         <header class="head">
           <div class="date">{longDate(entry.localDate)}</div>
           {#if phone.on}
@@ -363,7 +369,7 @@
             oneditor={(ed: TipTapEditor | null) => (editor = ed)}
             docId={entry.id}
             doc={() => app.entry?.body}
-            placeholder="What happened today?"
+            placeholder={inPlans ? 'What is this plan about?' : 'What happened today?'}
             bindBody={(get: (() => RichDoc) | null) => app.bindBody(get)}
             syncBody={() => app.syncBody()}
             onedit={() => app.scheduleSave()}

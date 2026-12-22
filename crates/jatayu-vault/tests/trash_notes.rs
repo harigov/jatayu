@@ -7,7 +7,9 @@ use support::{a_tracked, vault};
 
 use jatayu_core::meeting::{Recording, Segment, Transcript};
 use jatayu_core::store::meetings::RecordingQuery;
+use jatayu_core::tracker::Period;
 use jatayu_core::trash::TrashKind;
+use jatayu_core::vault::{PeriodPlanText, PlanMark};
 use jatayu_core::{
     Entry, Journal, Note, Reading, RichDoc, Template, TemplateId, Tracker, TrackerKind, Vault,
     WritingAction, WritingAssist,
@@ -141,6 +143,26 @@ fn a_deleted_entry_comes_back() {
     assert_eq!(kept.title, "A good day");
     vault.restore_trashed(kept.id).unwrap();
     assert_eq!(vault.entry(entry.id).unwrap(), before);
+}
+
+#[test]
+fn a_restored_plan_is_still_the_agreed_plan_for_its_week() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let day = jiff::civil::date(2026, 12, 21);
+    let week = |body| PeriodPlanText { period: Period::Week, day, title: None, body, expect: None };
+    let (first, _) = vault.write_period_plan(week("Finish the report."), "UTC").unwrap();
+    vault.mark_period_plan(first.id, PlanMark::Agreed(day)).unwrap();
+    let before = vault.entry(first.id).unwrap();
+
+    vault.delete_entry(first.id).unwrap();
+    let (second, created) = vault.write_period_plan(week("Rest."), "UTC").unwrap();
+    assert!(created);
+    vault.restore_trashed(only_trashed(&vault, TrashKind::Entry).id).unwrap();
+
+    assert_eq!(vault.entry(first.id).unwrap(), before, "the plan mark came back");
+    assert!(vault.entry(second.id).is_ok());
+    assert_eq!(vault.period_plan(Period::Week, day).unwrap().unwrap().id, first.id);
 }
 
 #[test]

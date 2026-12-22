@@ -310,6 +310,15 @@ export function parseFileLink(href: string): FileLink | null {
   return link
 }
 
+const ENTRY_LINK = new RegExp(`^entry:(${FILE_ID})$`, 'i')
+
+/** The entry an `entry:<id>` link names, its id written the way the vault
+ *  writes ids; `null` for anything else. */
+export function parseEntryLink(href: string): string | null {
+  const m = ENTRY_LINK.exec(href.trim())
+  return m ? hyphenated(m[1]!) : null
+}
+
 /** Where a `files:` link points, for whatever opens it: the file, the place
  *  in a document to open the reader on, and the millisecond to play a
  *  recording from. `null` for anything that is not a `files:` link. */

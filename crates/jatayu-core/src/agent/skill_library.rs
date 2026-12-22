@@ -61,6 +61,7 @@ const FILES: &[(&str, &str)] = &[
     ("financial-coach", include_str!("../../skills/financial-coach.md")),
     ("reading-goals", include_str!("../../skills/reading-goals.md")),
     ("family-time", include_str!("../../skills/family-time.md")),
+    ("planning", include_str!("../../skills/planning.md")),
 ];
 
 /// The [`fingerprint`]s of every text shipped while a copy did not record

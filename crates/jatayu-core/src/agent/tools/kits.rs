@@ -102,11 +102,14 @@ pub enum Kit {
     /// The Overview and the apps' own pages of cards: what is on them, and
     /// adding, moving, removing and resizing cards.
     Pages,
+    /// Plans for a week, a month, a quarter or a year, and the numbers they
+    /// have to fit.
+    Planning,
 }
 
 impl Kit {
     /// Every kit, in the order a turn offers them.
-    pub const ALL: [Kit; 19] = [
+    pub const ALL: [Kit; 20] = [
         Kit::Mail,
         Kit::Health,
         Kit::Money,
@@ -126,6 +129,7 @@ impl Kit {
         Kit::Assistant,
         Kit::Notices,
         Kit::Pages,
+        Kit::Planning,
     ];
 
     /// The name the model uses for it in `load_tools`, and the index.
@@ -150,6 +154,7 @@ impl Kit {
             Kit::Assistant => "assistant",
             Kit::Notices => "notices",
             Kit::Pages => "pages",
+            Kit::Planning => "planning",
         }
     }
 
@@ -201,6 +206,10 @@ impl Kit {
                 "the Overview and the apps' own pages of cards (Health's dashboard, the mail \
                  home, the Feed's home): what is on them, and adding, moving, removing and \
                  resizing cards"
+            }
+            Kit::Planning => {
+                "planning a week, a month, a quarter or a year with them, looking back on one, \
+                 and what fits in the time"
             }
         }
     }
@@ -651,6 +660,47 @@ impl Kit {
                 "home page",
                 "board",
             ],
+            Kit::Planning => &[
+                "planning",
+                "plan my",
+                "plan our",
+                "plan the week",
+                "plan the month",
+                "plan the quarter",
+                "plan the year",
+                "plan this week",
+                "plan this month",
+                "plan this quarter",
+                "plan this year",
+                "plan next",
+                "my plan",
+                "weekly plan",
+                "monthly plan",
+                "quarterly plan",
+                "yearly plan",
+                "annual plan",
+                "week plan",
+                "weekly review",
+                "monthly review",
+                "quarterly review",
+                "annual review",
+                "yearly review",
+                "year in review",
+                "review my week",
+                "review my month",
+                "review my quarter",
+                "review my year",
+                "retrospective",
+                "retro",
+                "look back on",
+                "looking back on",
+                "how did my week go",
+                "fit in my week",
+                "fits in my week",
+                "this quarter",
+                "next quarter",
+                "last quarter",
+            ],
         }
     }
 
@@ -892,6 +942,10 @@ fn catalogue_kit(name: &str, domain: Domain) -> Option<Kit> {
         // The pages of cards live in the assistant's own domain, but they
         // are not the assistant's housekeeping.
         "show_board" | "arrange_board" => return Some(Kit::Pages),
+        // Plans are pages of a journal, and their numbers come from the
+        // calendar; planning is neither.
+        "read_period_plans" | "period_numbers" | "write_period_plan" | "agree_period_plan"
+        | "review_period_plan" => return Some(Kit::Planning),
         _ => {}
     }
     match domain {
@@ -1128,6 +1182,11 @@ mod tests {
             "write_month_review",
             "show_board",
             "arrange_board",
+            "read_period_plans",
+            "period_numbers",
+            "write_period_plan",
+            "agree_period_plan",
+            "review_period_plan",
         ] {
             assert!(find(name).is_some(), "{name} is not a tool: a rename left the table behind");
         }

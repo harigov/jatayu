@@ -285,13 +285,13 @@ fn list_entries_filters_and_sorts(store: &dyn JournalStore) {
     assert_eq!(store.count_entries_in(b.id).unwrap(), 1);
 
     assert_eq!(
-        ids(&EntryQuery { not_journal: Some(b.id), ..Default::default() }),
+        ids(&EntryQuery { not_journals: vec![b.id], ..Default::default() }),
         [e2.id, e1.id],
         "one journal left out"
     );
     assert_eq!(
         ids(&EntryQuery {
-            not_journal: Some(b.id),
+            not_journals: vec![b.id],
             tags: vec!["highlight".into()],
             ..Default::default()
         }),

@@ -453,6 +453,7 @@ export const OPENS_IN: Readonly<Record<string, Section>> = {
   note: 'notes',
   task: 'todo',
   event: 'calendar',
+  entry: 'journal',
 }
 
 /** The app `open` is opened in, or `null` for a kind this window cannot open
@@ -892,6 +893,9 @@ class Live {
           if (!(await app.goTo('todo'))) return
           await todo.setScope({ kind: 'all' })
           await todo.open(id)
+          return
+        case 'entry':
+          await app.revealEntry(id)
           return
         case 'event': {
           if (!(await app.goTo('calendar'))) return

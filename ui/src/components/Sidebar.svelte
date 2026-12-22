@@ -289,6 +289,12 @@
             />
           {/if}
 
+          <!-- Plans: the person's and the assistant's together, so neither
+               one of their journals nor the assistant's. -->
+          {#each app.journals.filter((j) => j.plans) as j (j.id)}
+            {@render journalRow(j)}
+          {/each}
+
           <!-- The assistant's own journal: notes it leaves itself for the day
                they are about. Theirs to read, apart from where they write. -->
           {#each app.journals.filter((j) => j.assistant) as j (j.id)}

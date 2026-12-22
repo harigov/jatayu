@@ -1276,6 +1276,7 @@ fn the_preamble_describes_only_what_was_offered() {
         calendar: None,
         mail_voice: None,
         own_journal: false,
+        period_plans: false,
         together: false,
         choosing: false,
         pictures: None,
@@ -1307,6 +1308,7 @@ fn the_preamble_describes_only_what_was_offered() {
         calendar: None,
         mail_voice: None,
         own_journal: false,
+        period_plans: false,
         together: false,
         choosing: false,
         pictures: None,
@@ -1334,6 +1336,7 @@ fn the_preamble_describes_only_what_was_offered() {
         calendar: None,
         mail_voice: None,
         own_journal: false,
+        period_plans: false,
         together: false,
         choosing: false,
         pictures: None,
@@ -1360,6 +1363,7 @@ fn the_preamble_describes_only_what_was_offered() {
         calendar: None,
         mail_voice: None,
         own_journal: false,
+        period_plans: false,
         together: false,
         // Offered choices too: the line about learning from a pick names
         // `remember`, and must not when there is none.
@@ -1447,6 +1451,7 @@ fn the_preamble_names_the_default_calendar_and_whether_this_computer_is_one() {
         calendar: Some(off.clone()),
         mail_voice: None,
         own_journal: false,
+        period_plans: false,
         together: false,
         choosing: false,
         pictures: None,
@@ -1482,6 +1487,7 @@ fn the_preamble_says_how_to_use_mail_or_where_to_allow_it() {
             calendar: None,
             mail_voice: None,
             own_journal: false,
+            period_plans: false,
             together: false,
             choosing: false,
             pictures: None,
@@ -1529,6 +1535,7 @@ fn the_preamble_says_what_money_cannot_do_and_whose_words_a_bank_line_is() {
             calendar: None,
             mail_voice: None,
             own_journal: false,
+            period_plans: false,
             together: false,
             choosing: false,
             pictures: None,
@@ -1569,6 +1576,7 @@ fn the_preamble_says_health_is_read_out_and_never_prescribed() {
             calendar: None,
             mail_voice: None,
             own_journal: false,
+            period_plans: false,
             together: false,
             choosing: false,
             pictures: None,
@@ -4839,6 +4847,7 @@ fn the_preamble_explains_start_research_only_to_a_model_that_has_it() {
             calendar: None,
             mail_voice: None,
             own_journal: false,
+            period_plans: false,
             together: false,
             choosing: false,
             pictures: None,
@@ -4876,6 +4885,7 @@ fn the_guidance_is_one_section_of_bullets_each_keeping_its_reminder() {
         calendar: Some("Their default calendar is \u{201c}Work\u{201d}.".into()),
         mail_voice: Some("When you write email for them, it goes out as them.".into()),
         own_journal: true,
+        period_plans: true,
         together: true,
         choosing: true,
         pictures: Some(Pictures { generate: true }),
@@ -4887,7 +4897,7 @@ fn the_guidance_is_one_section_of_bullets_each_keeping_its_reminder() {
     assert_eq!(everything.matches("## Your tools here").count(), 1, "{everything}");
     // Every line after the heading is a bullet or the continuation of one.
     let bullets = everything.matches("\n- ").count();
-    assert_eq!(bullets, 16, "{everything}");
+    assert_eq!(bullets, 17, "{everything}");
     for source in [
         "- The web: ",
         "- Mail: search_mail",

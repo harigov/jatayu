@@ -4264,6 +4264,17 @@ in `crates/jatayu-core/skills/README.md`:
 - make-life-decision and run-decision-journal,
   https://github.com/hermes-hq/hodios-dist -- CC0 1.0, no attribution
   required; credited here anyway.
+- personal-quarterly-planner,
+  https://github.com/jfblg/personal-quarterly-planner-skill -- MIT,
+  Copyright (c) 2026 jfblg
+- premortem, aar and retro, https://github.com/neurofoo/agent-skills -- MIT,
+  Copyright (c) 2025 neurofoo
+- week-plan and week-review, https://github.com/davekilleen/dex -- MIT,
+  Copyright (c) 2026 Dave Killeen
+- weekly-review-planning, https://github.com/NousResearch/hermes-agent -- MIT,
+  Copyright (c) 2025 Nous Research
+- personal-strategic-planning, https://github.com/krishagel/geoffrey -- MIT,
+  Copyright (c) 2024-2026 Kris Hagel
 
 The MIT licence text, which each of the MIT sources is under:
 

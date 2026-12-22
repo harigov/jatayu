@@ -59,6 +59,7 @@ mod multiuser;
 mod news;
 mod notes;
 mod notices;
+mod period_plans;
 mod plans;
 mod proactive;
 mod profile;
@@ -92,6 +93,7 @@ pub use device_key::{DEVICE_UNLOCK_LABEL, DeviceWrap, device_unlock_aad};
 pub use files::UploadState;
 pub use header::{KeySlot, SLOT_RECOVERY, VaultHeader};
 pub use listening::{MAX_AUTOFILL, MAX_CRITERIA, MAX_CRITERION_CHARS, QueuePlace};
+pub use period_plans::{PeriodPlanText, PlanMark};
 pub(crate) use recovery::data_key_from_recovery;
 pub use recovery::{RECOVERY_LABEL, RecoveryCode};
 
@@ -639,15 +641,16 @@ impl Vault {
     }
 }
 
-/// How many pages the assistant's own journal has -- see
+/// How many pages are not the person's own writing -- the assistant's own
+/// journal, and the journal of plans -- see
 /// [`StoreStats::assistant_entries`](crate::store::StoreStats::assistant_entries).
 fn assistant_entries(store: &dyn crate::store::JournalStore) -> u64 {
     let Ok(journals) = store.list_journals() else { return 0 };
-    let Some(journal) = journals.into_iter().filter(|j| j.assistant).min_by_key(|j| j.created_at)
-    else {
-        return 0;
-    };
-    store.count_entries_in(journal.id).unwrap_or(0)
+    journals
+        .into_iter()
+        .filter(|j| j.assistant || j.plans)
+        .map(|j| store.count_entries_in(j.id).unwrap_or(0))
+        .sum()
 }
 
 impl Drop for Vault {

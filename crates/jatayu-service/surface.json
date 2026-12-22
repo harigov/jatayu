@@ -7313,6 +7313,31 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": true,
+          "type": "EntryId"
+        },
+        {
+          "name": "mark",
+          "required": true,
+          "type": "EntryPlanMark"
+        }
+      ],
+      "changes": {
+        "kind": "entry",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "mark_entry_plan",
+      "orScope": null,
+      "returns": "Entry",
+      "scope": "journals",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "ids",
           "required": false,
           "type": "JobId[]"

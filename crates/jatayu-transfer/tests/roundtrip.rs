@@ -16,6 +16,7 @@ use jatayu_core::calendar::{Calendar, Event, EventStatus};
 use jatayu_core::library::{Item, ItemStatus, Kind};
 use jatayu_core::model::{Entry, Journal};
 use jatayu_core::note::Note;
+use jatayu_core::period_plan::PLANS_JOURNAL_NAME;
 use jatayu_core::purpose::{Area, Goal, Purpose};
 use jatayu_core::richtext::RichDoc;
 use jatayu_core::store::calendars::EventQuery;
@@ -26,8 +27,9 @@ use jatayu_core::store::tasks::{BlockQuery, TaskQuery};
 use jatayu_core::store::trackers::ReadingQuery;
 use jatayu_core::task::{BlockKind, BlockSubject, Priority, Project, Task, TaskStatus, TimeBlock};
 use jatayu_core::template::{JournalTemplates, Template, TemplateRule, TemplateUse, When};
-use jatayu_core::tracker::{Reading, Tracker, TrackerKind};
-use jatayu_core::{EventId, Vault, VaultConfig};
+use jatayu_core::tracker::{Period, Reading, Tracker, TrackerKind};
+use jatayu_core::vault::{PeriodPlanText, PlanMark};
+use jatayu_core::{EntryId, EventId, Vault, VaultConfig};
 use jatayu_transfer::{Mode, Options, zip};
 
 fn vault(dir: &std::path::Path) -> Vault {
@@ -920,7 +922,7 @@ fn a_notes_origin_goes_out_and_comes_back_and_is_never_wiped() {
 fn a_goal_keeps_its_why_attention_targets_and_plan() {
     use jatayu_core::TrackerId;
     use jatayu_core::plan::{Attention, GoalTarget, Plan};
-    use jatayu_core::tracker::{Period, Target};
+    use jatayu_core::tracker::Target;
 
     let dir = tempfile::tempdir().unwrap();
     let source = vault(dir.path());
@@ -1051,6 +1053,99 @@ fn a_repeat_a_session_its_origin_and_its_pins_survive_the_round_trip() {
             assert_eq!(got.session, session.session, "the session lost its goal or items");
             assert_eq!(got.origin, TaskOrigin::Plan);
             assert_eq!(got.pins, session.pins);
+            Ok(())
+        })
+        .unwrap();
+}
+
+/// A plan for the week of `day`, agreed.
+fn agreed_plan(vault: &Vault, day: jiff::civil::Date, body: &str) -> EntryId {
+    let text = PeriodPlanText { period: Period::Week, day, title: None, body, expect: None };
+    let (entry, _) = vault.write_period_plan(text, "UTC").unwrap();
+    vault.mark_period_plan(entry.id, PlanMark::Agreed(day)).unwrap();
+    entry.id
+}
+
+/// The journal part of `vault`, exported.
+fn journal_archive(vault: &Vault) -> zip::Reader {
+    let opts = Options { parts: vec!["journal".into()], media: false };
+    let (bytes, _) = jatayu_transfer::export(vault, &opts, Vec::new()).unwrap();
+    zip::Reader::open(&bytes).unwrap()
+}
+
+#[test]
+fn plans_come_back_as_plans() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = vault(dir.path());
+    let day = jiff::civil::date(2026, 12, 21);
+    let id = agreed_plan(&source, day, "Finish the report.");
+
+    let target_dir = tempfile::tempdir().unwrap();
+    let target = vault(target_dir.path());
+    let reports =
+        jatayu_transfer::import(&target, &journal_archive(&source), &importable(), Mode::Skip)
+            .unwrap();
+    assert!(reports.iter().flat_map(|r| &r.problems).next().is_none(), "{reports:?}");
+
+    let plans = target.plans_journal().unwrap().expect("the journal of plans");
+    assert_eq!(plans.name, PLANS_JOURNAL_NAME);
+    let got = target.period_plan(Period::Week, day).unwrap().expect("the plan");
+    assert_eq!(got.id, id);
+    assert_eq!(got.plan, source.entry(id).unwrap().plan);
+}
+
+#[test]
+fn imported_plans_join_the_plans_already_here_without_a_second_agreement() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = vault(dir.path());
+    let this_week = jiff::civil::date(2026, 12, 21);
+    let next_week = jiff::civil::date(2026, 12, 28);
+    let same = agreed_plan(&source, this_week, "Theirs from elsewhere.");
+    let other = agreed_plan(&source, next_week, "The week after.");
+
+    let target_dir = tempfile::tempdir().unwrap();
+    let target = vault(target_dir.path());
+    let local = agreed_plan(&target, this_week, "The one already here.");
+    jatayu_transfer::import(&target, &journal_archive(&source), &importable(), Mode::Skip).unwrap();
+
+    let journals = target.journals().unwrap();
+    assert_eq!(journals.iter().filter(|j| j.plans).count(), 1);
+    assert_eq!(journals.iter().filter(|j| j.name == PLANS_JOURNAL_NAME).count(), 1);
+    let imported = target.entry(same).unwrap();
+    assert_eq!(imported.journal_id, target.entry(local).unwrap().journal_id);
+    assert!(imported.plan.is_some_and(|p| p.agreed.is_none()), "{:?}", imported.plan);
+    assert!(target.entry(other).unwrap().plan.is_some_and(|p| p.agreed.is_some()));
+    assert_eq!(target.period_plan(Period::Week, this_week).unwrap().unwrap().id, local);
+}
+
+#[test]
+fn a_plan_mark_is_kept_only_where_it_can_be_read_and_belongs() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let files = [
+        ("journal/Plans/_journal.md", "---\nname: Plans\nplans: true\n---\n\n# Plans\n"),
+        ("journal/Plans/2026-12-21-odd.md", "---\nplan: fortnight\n---\n\n# Odd\n"),
+        ("journal/Diary/_journal.md", "---\nname: Diary\n---\n\n# Diary\n"),
+        (
+            "journal/Diary/2026-12-21-stray.md",
+            "---\nplan: week\nplanStarts: 2026-12-21\n---\n\n# Stray\n",
+        ),
+    ]
+    .into_iter()
+    .map(|(name, body)| (name.to_string(), body.as_bytes().to_vec()))
+    .collect();
+
+    let reports =
+        jatayu_transfer::import(&vault, &zip::Reader::from_files(files), &importable(), Mode::Skip)
+            .unwrap();
+    let problems: Vec<&String> = reports.iter().flat_map(|r| &r.problems).collect();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+
+    vault
+        .with_store(|store| {
+            let entries = store.all_entries()?;
+            assert_eq!(entries.len(), 2);
+            assert!(entries.iter().all(|e| e.plan.is_none()), "{entries:?}");
             Ok(())
         })
         .unwrap();

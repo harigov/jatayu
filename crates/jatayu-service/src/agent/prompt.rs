@@ -495,6 +495,12 @@ pub(super) fn build(
     let can_read_skills = available.iter().any(|t| t.name == "read_skill");
     let calendar_offered = available.iter().any(|t| t.name == "create_event");
     let own_journal = available.iter().any(|t| t.name == tools::WRITE_OWN_JOURNAL);
+    // Planning needs the person, and the skill that says how it goes. The
+    // tools are a kit, so it is said as soon as they could be loaded.
+    let period_plans = can_read_skills
+        && !is_dream
+        && !meta.unattended
+        && reachable.iter().any(|t| t.name == "read_period_plans");
 
     // The part of the prompt the vault writes -- who they are, what they have
     // asked to be remembered, the skills, the apps they have, what they have
@@ -869,6 +875,7 @@ pub(super) fn build(
             calendar,
             mail_voice,
             own_journal,
+            period_plans,
             // Only where there is somebody to put the one question to: a
             // job, or a routine that asks nobody, has each call refused or
             // parked on its own -- see `ConfirmGate::ask_together`.
@@ -1062,6 +1069,10 @@ pub(super) struct Guidance {
     pub(super) mail_voice: Option<String>,
     /// Whether `write_own_journal` is offered: the assistant's own journal.
     pub(super) own_journal: bool,
+    /// Whether to say how a plan for a week, month, quarter or year is made:
+    /// somebody is there, `read_skill` is offered and the planning tools are
+    /// within reach.
+    pub(super) period_plans: bool,
     /// Whether several deletes or sends in one step are asked about together
     /// -- see [`ConfirmGate::ask_together`] -- which the model has to know to
     /// make them in one step. Not for a dream, which asks nobody.
@@ -1259,7 +1270,17 @@ impl std::fmt::Display for Guidance {
                  what to raise on Thursday, what the quarter means for the first of next month \
                  -- leave it on that day's page with write_own_journal, and read the day's page \
                  with read_own_journal before you plan or brief on it. Their journals are \
-                 their own writing: never put your notes in them."
+                 their own writing, and Plans holds the plans you make with them: never put \
+                 your notes in either."
+                    .to_string(),
+            );
+        }
+        if self.period_plans {
+            bullets.push(
+                "Plans for a week, a month, a quarter or a year: to make one, critique one or \
+                 look back on a period, load the planning tools and read the Planning skill \
+                 (read_skill) first. When you point them to an entry, name it as a link, \
+                 [title](entry:<id>)."
                     .to_string(),
             );
         }
@@ -1416,7 +1437,7 @@ pub(super) fn prompt_context_withholding(
     jatayu_core::agent::PromptContext {
         apps: apps.into_iter().map(String::from).collect(),
         priorities: priorities_withholding(vault, kept_from),
-        picture: picture_prompt(vault),
+        picture: picture_prompt(vault, allowed(tools::Domain::Journals)),
         topics: memory_topics(vault),
     }
 }
@@ -1430,11 +1451,12 @@ fn memory_topics(vault: &Vault) -> Vec<jatayu_core::agent::topics::MemoryTopic> 
 
 /// What the system prompt says of their life now: the three priorities as
 /// they read today, which are their own words and said whenever there are
-/// any, and -- while the assistant is proactive, on and dreaming -- the
+/// any, the plans in force by name (when `plans` says the caller may read the
+/// journals), and -- while the assistant is proactive, on and dreaming -- the
 /// picture it keeps and a line on what that asks of it. `None` when there is
 /// nothing to say, so the prompt is exactly what it was. Anything that cannot
 /// be read is left out.
-fn picture_prompt(vault: &Vault) -> Option<jatayu_core::agent::PicturePrompt> {
+fn picture_prompt(vault: &Vault, plans: bool) -> Option<jatayu_core::agent::PicturePrompt> {
     let settings = vault.agent_settings().ok()?;
     let proactive = settings.enabled && settings.dreaming;
     let book = vault.assistant_book().unwrap_or_default();
@@ -1447,11 +1469,36 @@ fn picture_prompt(vault: &Vault) -> Option<jatayu_core::agent::PicturePrompt> {
         .map(|note| note.body.to_markdown())
         .filter(|markdown| !markdown.trim().is_empty());
     let said = priorities.month.is_some() || priorities.week.is_some() || priorities.day.is_some();
-    (proactive || said).then_some(jatayu_core::agent::PicturePrompt {
+    // Here with the priorities because it changes about as often: a day's plan
+    // is the most that moves, once a day.
+    let plans = if plans { plans_in_force(vault, today) } else { Vec::new() };
+    (proactive || said || !plans.is_empty()).then_some(jatayu_core::agent::PicturePrompt {
         proactive,
         priorities,
+        plans,
         picture,
     })
+}
+
+/// The plans `today` falls in, each its title and status: "Q1 2027 (agreed)".
+/// Titles only, so that nothing a draft says steers a turn.
+fn plans_in_force(vault: &Vault, today: jiff::civil::Date) -> Vec<String> {
+    vault
+        .period_plans_in_force(today)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| {
+            let plan = entry.plan?;
+            // A draft goes by its period: its title is one of its words.
+            let title = entry.title.trim();
+            let title = if title.is_empty() || plan.agreed.is_none() {
+                plan.title()
+            } else {
+                title.to_string()
+            };
+            Some(format!("{title} ({})", plan.status()))
+        })
+        .collect()
 }
 
 /// What they have said matters, read from the vault: the areas of their life

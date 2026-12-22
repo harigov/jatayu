@@ -45,7 +45,7 @@
 // marker, and the output is always well-formed HTML even when the Markdown is
 // not.
 
-import { parseFileLink, type FileLink } from './documents'
+import { parseEntryLink, parseFileLink, type FileLink } from './documents'
 
 export interface RenderOptions {
   /**
@@ -478,6 +478,9 @@ const SAFE_SCHEME = /^(https?:\/\/|mailto:)/i
 // that carries the id and the place, and the panel that drew it opens the
 // file when it is pressed (see `ChatThread.svelte`). Anywhere nothing is
 // listening, it does nothing, which is the right thing for it to do.
+//
+// A journal entry is named the same way, `[title](entry:<id>)`, and drawn as
+// the same kind of button: it wears `entry-chip` and carries `data-entry`.
 
 /**
  * Emphasis, code, links and the rest, in the one order that works.
@@ -522,6 +525,10 @@ function inline(text: string): string {
     const file = parseFileLink(url)
     if (file) {
       return `${park(fileChip(file))}${String(label) || 'File'}${park('</button>')}`
+    }
+    const entry = parseEntryLink(url)
+    if (entry) {
+      return `${park(entryChip(entry))}${String(label) || 'Page'}${park('</button>')}`
     }
     if (!SAFE_SCHEME.test(url)) return all
     return `${park(anchor(url))}${String(label)}${park('</a>')}`
@@ -588,6 +595,12 @@ function fileChip({ file, page, block, seconds }: FileLink): string {
     (block !== undefined ? ` data-block="${block}"` : '') +
     (seconds !== undefined ? ` data-seconds="${seconds}"` : '')
   return `<button type="button" class="file-chip" data-file="${file}"${at}>`
+}
+
+/** The opening tag of a link to a journal entry. The id has been checked, as
+ *  a file's is. */
+function entryChip(id: string): string {
+  return `<button type="button" class="file-chip entry-chip" data-entry="${id}">`
 }
 
 /** Undo the escaping for a URL, which is compared against a scheme list. */
