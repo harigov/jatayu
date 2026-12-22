@@ -1,6 +1,6 @@
-//! The ready-made skills, end to end, through [`Service::call`]: listed with
-//! whether the person has each one, added as an ordinary skill, and put back
-//! to the shipped text without losing the person's id or switch.
+//! The ready-made skills, end to end, through [`Service::call`]: there and
+//! switched on in a vault nobody has touched, and put back to the shipped
+//! text without losing the person's id or switch.
 
 use jatayu_core::Skill;
 use jatayu_service::{Ctx, Service};
@@ -19,25 +19,21 @@ async fn library(svc: &Arc<Service>) -> Vec<Value> {
 }
 
 #[tokio::test]
-async fn a_ready_made_skill_is_added_once_and_put_back_when_changed() {
+async fn a_ready_made_skill_is_there_from_the_start_and_put_back_when_changed() {
     let (svc, _dir) = support::vault::service(None);
 
     let entries = library(&svc).await;
     assert!(!entries.is_empty());
     let first = &entries[0];
-    assert_eq!(first["added"], Value::Null);
-    assert_eq!(first["unchanged"], false);
     let slug = first["slug"].as_str().unwrap().to_string();
-
-    let added: Skill =
-        serde_json::from_value(call(&svc, "add_library_skill", json!({ "slug": slug })).await)
-            .unwrap();
+    let listed: Vec<Skill> =
+        serde_json::from_value(call(&svc, "list_skills", json!({})).await).unwrap();
+    assert_eq!(listed.len(), entries.len());
+    let added = listed[0].clone();
     assert!(added.enabled);
     assert_eq!(added.name, first["name"].as_str().unwrap());
-
-    let entry = library(&svc).await.into_iter().find(|e| e["slug"] == slug.as_str()).unwrap();
-    assert_eq!(entry["added"], json!(added.id));
-    assert_eq!(entry["unchanged"], true);
+    assert_eq!(first["added"], json!(added.id));
+    assert_eq!(first["unchanged"], true);
 
     // The person edits it and switches it off.
     let vault = svc.get().unwrap();
@@ -48,7 +44,7 @@ async fn a_ready_made_skill_is_added_once_and_put_back_when_changed() {
     let entry = library(&svc).await.into_iter().find(|e| e["slug"] == slug.as_str()).unwrap();
     assert_eq!(entry["unchanged"], false, "an edit is noticed");
 
-    // Adding it again puts the shipped text back, on the same record,
+    // Asking for the original puts the shipped text back, on the same record,
     // without switching it back on -- and makes no second copy.
     let again: Skill =
         serde_json::from_value(call(&svc, "add_library_skill", json!({ "slug": slug })).await)
@@ -82,7 +78,7 @@ async fn a_hand_written_skill_of_the_same_name_is_never_written_over() {
     let err =
         svc.call(Ctx::local(), "add_library_skill", json!({ "slug": slug })).await.unwrap_err();
     assert_eq!(err.code, "conflict");
-    let kept = vault.skills().unwrap();
+    let kept = vault.saved_skills().unwrap();
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].instructions, "My own process.");
 }

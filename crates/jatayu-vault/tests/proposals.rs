@@ -444,6 +444,33 @@ fn a_stale_skill_replace_is_declined_and_the_newer_write_survives() {
 }
 
 #[test]
+fn a_change_to_a_ready_made_skill_is_declined_once_a_release_rewords_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let ready = vault.skills().unwrap().remove(0);
+    let propose = |shipped_text: Option<String>| {
+        let record = ProposedRecord::Skill(Skill {
+            instructions: "What it said, and one more step.".into(),
+            shipped_text,
+            ..ready.clone()
+        });
+        let replace = Proposal::new(
+            Payload::Replace { record, expected_updated_at: ready.updated_at },
+            "Change skill",
+            now(),
+            "UTC",
+        );
+        vault.save_proposal(&replace).unwrap();
+        vault.accept_proposal(replace.id, None, false, now())
+    };
+
+    assert_eq!(propose(Some("an earlier text".into())).unwrap_err().code(), "invalid");
+    assert_eq!(vault.skills().unwrap()[0], ready);
+    propose(ready.shipped_text.clone()).unwrap();
+    assert_eq!(vault.skills().unwrap()[0].instructions, "What it said, and one more step.");
+}
+
+#[test]
 fn accepting_a_delete_removes_the_skill() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());

@@ -1,6 +1,6 @@
 ---
 name: Fitness coach
-description: Use for anything about training the body: starting or returning to exercise, running and other cardio, strength and muscle, stretching and mobility, recovery and soreness, whether to train today, training around pain or travel, a workout to do now, or a plan for a race or goal. Not for diagnosing an injury.
+description: Use for anything about training the body: starting or returning to exercise, running and other cardio, strength and muscle, stretching and mobility, recovery and soreness, whether to train today, training around pain or travel, a workout to do now, or a plan for a race or goal. Not for diagnosing an injury, or for just logging a workout.
 ---
 
 # Fitness coach

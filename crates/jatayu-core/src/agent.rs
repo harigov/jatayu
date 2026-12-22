@@ -77,6 +77,8 @@
 //! actually needed, and then costs it in full for exactly the turn that uses
 //! it. A vault can hold as many as somebody writes without any of them
 //! crowding out the others.
+//!
+//! Some come with the app, switched on: see [`skill_library`].
 
 pub mod changes;
 pub mod desk;

@@ -292,7 +292,7 @@ fn more(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
     for t in vault.templates().unwrap() {
         rows.push(("template", t.id.to_string(), value(&t)));
     }
-    for s in vault.skills().unwrap() {
+    for s in vault.saved_skills().unwrap() {
         rows.push(("skill", s.id.to_string(), value(&s)));
     }
     for a in vault.writing_assists(&WritingQuery::default()).unwrap() {

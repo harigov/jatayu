@@ -1,9 +1,13 @@
 # Ready-made skills
 
-Each `.md` file here is a skill that ships with Jatayu. Settings → Skills
-lists them under "Ready-made skills", and adding one copies it into an
-ordinary skill the person can then edit, switch off or delete. See
+Each `.md` file here is a skill that ships with Jatayu, switched on for
+everybody from the start. Settings → Skills lists them under "Ready-made
+skills", where the person can switch one off or edit it. Until they edit it,
+theirs is whatever the file says in the release they run. See
 `src/agent/skill_library.rs`.
+
+A file's name is its slug and fixes the skill's id, which plans refer to, so
+renaming a file makes a different skill. Its `name` may change freely.
 
 A file is a front matter block with exactly two keys, then the
 instructions:
@@ -17,7 +21,8 @@ description: Use when ... (when to reach for it, under 400 characters)
 The instructions, in Markdown, under 20,000 bytes.
 ```
 
-Only the name and description are in every prompt; the body is read when
+Only the name and description are in every prompt, so keep the description
+short and say what it is not for (just logging a meal, say); the body is read when
 `read_skill` loads it. So keep credits out of the body -- they go here and
 in `THIRD-PARTY-NOTICES.md`. A new file also needs a line in `FILES` in
 `skill_library.rs`; a test fails until it has one. Write a tool's name in

@@ -1619,7 +1619,7 @@ fn priority_plan(
         guardrails: plan.guardrails.clone(),
         skill: plan
             .skill_id
-            .and_then(|id| skills.iter().find(|skill| skill.id == id))
+            .and_then(|id| jatayu_core::agent::skill_library::by_id(skills, id))
             .map(|skill| skill.name.clone()),
         review: goal.reviews.last().map(|review| (review.forecast, review.on)),
     }

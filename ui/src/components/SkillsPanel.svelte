@@ -18,10 +18,11 @@
   // explicit editor with a Save and a Cancel the same way a routine does,
   // not an autosaving line.
   //
-  // Below the person's own skills sits a short list of ready-made ones that
-  // ship with the app, written as Markdown in `crates/jatayu-core/skills/`.
-  // Adding one copies it into an ordinary skill, switched on, which is then
-  // theirs to edit; one they changed can be put back to the shipped text.
+  // Below the person's own skills sit the ready-made ones that ship with the
+  // app, written as Markdown in `crates/jatayu-core/skills/`. They are on
+  // from the start, and in `list_skills` like any other; `skill_library` says
+  // which those are and what each ships as. One can be switched off or edited
+  // but not deleted, and one the person changed can be put back.
 
   import { onDestroy } from 'svelte'
   import { api } from '../lib/api'
@@ -39,9 +40,15 @@
   let library = $state<LibrarySkillEntry[]>([])
   let editing = $state<Skill | null>(null)
   let pendingRestore = $state<LibrarySkillEntry | null>(null)
-  // The slug being added, so a second click cannot send a second add.
-  let adding = $state<string | null>(null)
+  let restoring = $state(false)
   let pendingDelete = $state<{ id: SkillId; name: string } | null>(null)
+
+  /** The shipped skill `id` is a copy of; undefined for one of the person's own. */
+  const shippedAs = (id: SkillId) => library.find((entry) => entry.added === id)
+  const own = $derived(skills.filter((s) => !shippedAs(s.id)))
+  const ready = $derived(skills.filter((s) => shippedAs(s.id)))
+  /** Shipped ones that have stepped aside for a skill of the same name. */
+  const aside = $derived(library.filter((entry) => entry.nameTaken))
 
   // A skill being written takes the place of the list; on a phone, back is Cancel.
   closesOnBack(
@@ -106,23 +113,19 @@
     }
   }
 
-  async function addFromLibrary(entry: LibrarySkillEntry) {
-    if (adding) return
-    adding = entry.slug
+  async function restore() {
+    const target = pendingRestore
+    pendingRestore = null
+    if (!target || restoring) return
+    restoring = true
     try {
-      await api.addLibrarySkill(entry.slug)
+      await api.addLibrarySkill(target.slug)
       await load()
     } catch (e) {
       notify.error(e instanceof Error ? e.message : String(e))
     } finally {
-      adding = null
+      restoring = false
     }
-  }
-
-  async function restore() {
-    const target = pendingRestore
-    pendingRestore = null
-    if (target) await addFromLibrary(target)
   }
 
   async function remove() {
@@ -197,8 +200,15 @@
           </span>
         </label>
 
+        {#if shippedAs(editing.id)}
+          <p class="hint">
+            This skill comes with Jatayu, and improves as Jatayu is updated. Once you change its
+            words, yours stays as you wrote it.
+          </p>
+        {/if}
+
         <footer class="editorfoot">
-          {#if skills.some((s) => s.id === editing?.id)}
+          {#if own.some((s) => s.id === editing?.id)}
             <button
               class="btn btn-danger"
               onclick={() => editing && (pendingDelete = { id: editing.id, name: editing.name })}
@@ -219,20 +229,20 @@
           </button>
         </footer>
       </section>
-    {:else if skills.length === 0 && !loading}
-      <EmptyState lead="It has no skills yet">
+    {:else if own.length === 0 && !loading}
+      <EmptyState lead="You have not written any skills yet">
         {#snippet icon()}<Icon name="book" size={34} weight={1.4} />{/snippet}
         {#snippet note()}
           A skill is a process to follow for a certain kind of request. "Plan a trip", for instance:
           check the calendar for conflicts, check the weather, propose blocks of time, and draft a
-          packing-list task — written once, used whenever you ask. Add one of the ready-made skills
-          below, or write your own.
+          packing-list task — written once, used whenever you ask.
+          {#if ready.length > 0}The ones below come ready-made.{/if}
         {/snippet}
         {#snippet action()}
           <button class="btn btn-primary" onclick={() => void draft()}>Write a skill</button>
         {/snippet}
       </EmptyState>
-      {@render ready()}
+      {@render readyMade()}
     {:else}
       <!-- Accounts and Memory both open with a sentence saying what the list
            below is; a populated Skills list had none. -->
@@ -240,83 +250,75 @@
         A skill is a process to follow for a certain kind of request, written once and used whenever
         it applies.
       </p>
-      {#each skills as skill (skill.id)}
-        <article class="card" class:off={!skill.enabled}>
-          <header class="cardhead">
-            <span class="name">{skill.name}</span>
-            {#if !skill.enabled}<span class="tag">Switched off</span>{/if}
-            <span class="spacer"></span>
-          </header>
-          {#if skill.description}<p class="said">{skill.description}</p>{/if}
-          <footer class="cardfoot">
-            <button class="btn btn-sm" onclick={() => edit(skill)}>Edit</button>
-            <button class="btn btn-sm" onclick={() => void toggle(skill)}>
-              {skill.enabled ? 'Switch off' : 'Switch on'}
-            </button>
-            <span class="spacer"></span>
-            <button
-              class="btn btn-sm btn-ghost-danger"
-              onclick={() => (pendingDelete = { id: skill.id, name: skill.name })}
-            >
-              Delete
-            </button>
-          </footer>
-        </article>
+      {#each own as skill (skill.id)}
+        {@render card(skill)}
       {/each}
-      {@render ready()}
+      {@render readyMade()}
     {/if}
   </div>
 </div>
 
-{#snippet ready()}
-  {#if library.length > 0}
+{#snippet card(skill: Skill)}
+  {@const shipped = shippedAs(skill.id)}
+  {@const differs = shipped && !shipped.unchanged}
+  <article class="card" class:off={!skill.enabled}>
+    <header class="cardhead">
+      <span class="name">{skill.name}</span>
+      {#if !skill.enabled}<span class="tag">Switched off</span>{/if}
+      {#if differs}<span class="tag">Yours differs</span>{/if}
+      <span class="spacer"></span>
+    </header>
+    {#if skill.description}<p class="said">{skill.description}</p>{/if}
+    <footer class="cardfoot">
+      <button class="btn btn-sm" onclick={() => edit(skill)}>Edit</button>
+      <button class="btn btn-sm" onclick={() => void toggle(skill)}>
+        {skill.enabled ? 'Switch off' : 'Switch on'}
+      </button>
+      <span class="spacer"></span>
+      {#if !shipped}
+        <button
+          class="btn btn-sm btn-ghost-danger"
+          onclick={() => (pendingDelete = { id: skill.id, name: skill.name })}
+        >
+          Delete
+        </button>
+      {:else if differs}
+        <button class="btn btn-sm" disabled={restoring} onclick={() => (pendingRestore = shipped)}>
+          Use Jatayu’s version
+        </button>
+      {/if}
+    </footer>
+    {#if differs}
+      <details class="preview">
+        <summary>See Jatayu’s version</summary>
+        <pre>{shipped.instructions}</pre>
+      </details>
+    {/if}
+  </article>
+{/snippet}
+
+{#snippet readyMade()}
+  <!-- An older server, where they had to be added, matches neither list. -->
+  {#if ready.length > 0 || aside.length > 0}
     <h3 class="section">Ready-made skills</h3>
     <p class="lead">
-      These come with Jatayu. Adding one copies it into your skills, where you can change it.
+      These come with Jatayu, already switched on. Switch off any you do not want, or edit one to
+      make it your own.
     </p>
-    {#each library as entry (entry.slug)}
-      <article class="card">
+    {#each ready as skill (skill.id)}
+      {@render card(skill)}
+    {/each}
+    {#each aside as entry (entry.slug)}
+      <article class="card off">
         <header class="cardhead">
           <span class="name">{entry.name}</span>
-          {#if entry.added && entry.unchanged}
-            <span class="tag">Added</span>
-          {:else if entry.added}
-            <span class="tag">Yours differs</span>
-          {:else if entry.nameTaken}
-            <span class="tag">Name in use</span>
-          {/if}
-          <span class="spacer"></span>
+          <span class="tag">Name in use</span>
         </header>
         <p class="said">{entry.description}</p>
-        {#if entry.nameTaken}
-          <p class="hint">
-            One of your own skills is already called this. Rename yours to add this one too.
-          </p>
-        {:else if !entry.added || !entry.unchanged}
-          <footer class="cardfoot">
-            {#if !entry.added}
-              <button
-                class="btn btn-sm btn-primary"
-                disabled={adding !== null}
-                onclick={() => void addFromLibrary(entry)}
-              >
-                Add
-              </button>
-            {:else}
-              <button
-                class="btn btn-sm"
-                disabled={adding !== null}
-                onclick={() => (pendingRestore = entry)}
-              >
-                Use this version
-              </button>
-            {/if}
-          </footer>
-        {/if}
-        <details class="preview">
-          <summary>Preview</summary>
-          <pre>{entry.instructions}</pre>
-        </details>
+        <p class="hint">
+          Another of your skills is already called this, so that one is used instead. Rename it to
+          have both.
+        </p>
       </article>
     {/each}
   {/if}
@@ -324,11 +326,11 @@
 
 {#if pendingRestore}
   <ConfirmDialog
-    title="Use this version?"
+    title="Use Jatayu’s version?"
     detail={'Your copy will be replaced by “' +
       pendingRestore.name +
       '” as it ships with this version of Jatayu. Any changes you made to it will be lost.'}
-    confirmLabel="Use this version"
+    confirmLabel="Use Jatayu’s version"
     danger={false}
     onconfirm={restore}
     oncancel={() => (pendingRestore = null)}

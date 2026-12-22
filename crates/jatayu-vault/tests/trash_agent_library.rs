@@ -56,9 +56,71 @@ fn a_skill_comes_back() {
     let before = vault.skills().unwrap();
 
     vault.delete_skill(skill.id).unwrap();
-    assert!(vault.skills().unwrap().is_empty());
+    assert!(vault.saved_skills().unwrap().is_empty());
     vault.restore_trashed(trashed_id(&vault, TrashKind::Skill)).unwrap();
     assert_eq!(vault.skills().unwrap(), before);
+}
+
+#[test]
+fn a_ready_made_skill_is_switched_off_rather_than_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let ready = vault.skills().unwrap();
+    assert!(!ready.is_empty() && ready.iter().all(|s| s.enabled), "on from the start");
+    assert!(vault.saved_skills().unwrap().is_empty(), "with nothing written to the vault");
+
+    // As it comes, and once edited: refused, and still there.
+    let mut mine = ready[0].clone();
+    assert!(vault.delete_skill(mine.id).is_err());
+    mine.instructions = "My own way.".into();
+    vault.save_skill(&mine).unwrap();
+    assert!(vault.delete_skill(mine.id).is_err());
+    assert!(vault.trashed().unwrap().is_empty());
+    assert_eq!(vault.skills().unwrap()[0].instructions, "My own way.");
+
+    let off = Skill { enabled: false, ..ready[1].clone() };
+    vault.save_skill(&off).unwrap();
+    let now = vault.skills().unwrap();
+    assert_eq!(now.len(), ready.len());
+    assert_eq!((now[1].id, now[1].enabled), (off.id, false));
+}
+
+#[test]
+fn a_copy_deleted_before_that_was_refused_does_not_come_back_as_a_second() {
+    use jatayu_core::trash::{TrashEntry, TrashSummary, Trashed, agent::TrashedSkill};
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let ready = vault.skills().unwrap();
+    // Two copies made by an earlier release, each with an id of its own.
+    let old = |of: &Skill| Skill { id: Skill::new("").id, ..of.clone() };
+    let (unopposed, opposed) = (old(&ready[0]), old(&ready[1]));
+    for skill in [&unopposed, &opposed] {
+        let entry = TrashEntry {
+            summary: TrashSummary {
+                id: jatayu_core::TrashId::new(),
+                kind: TrashKind::Skill,
+                record_id: skill.id.to_string(),
+                title: skill.name.clone(),
+                detail: None,
+                deleted_at: jiff::Timestamp::now(),
+                purge_at: None,
+            },
+            payload: Trashed::Skill(TrashedSkill { skill: skill.clone() }),
+        };
+        vault.with_store_writing(|s| s.put_trashed(&entry)).unwrap();
+    }
+    vault.save_skill(&Skill { enabled: false, ..ready[1].clone() }).unwrap();
+    for entry in vault.trashed().unwrap() {
+        vault.restore_trashed(entry.id).unwrap();
+    }
+
+    let now = vault.skills().unwrap();
+    assert_eq!(now.len(), ready.len() + 1);
+    // The person has another of this one, so it is theirs, under its own name.
+    assert_eq!((now[0].id, &now[0].from_library), (opposed.id, &None));
+    assert_eq!(now[0].name, format!("{} (restored)", ready[1].name));
+    // Nothing was in this one's way, so it is the ready-made skill again.
+    assert_eq!((now[1].id, &now[1].name), (ready[0].id, &ready[0].name));
 }
 
 #[test]

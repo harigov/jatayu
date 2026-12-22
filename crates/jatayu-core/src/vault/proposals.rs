@@ -313,9 +313,22 @@ impl Vault {
                 if current != *expected_updated_at {
                     return Err("it changed since this was proposed".into());
                 }
+                if self.shipped_text_moved_on(&record) {
+                    return Err("Jatayu's own version of it changed since this was proposed".into());
+                }
                 self.save_record(record, confirm, edited_given, now)
             }
         }
+    }
+
+    /// Whether a proposed change to a ready-made skill was written against the
+    /// text of an earlier release. Its `updated_at` cannot say so: a new
+    /// release rewords the skill without anybody saving it.
+    fn shipped_text_moved_on(&self, record: &ProposedRecord) -> bool {
+        let ProposedRecord::Skill(proposed) = record else { return false };
+        self.skills().is_ok_and(|skills| {
+            skills.iter().any(|s| s.id == proposed.id && s.shipped_text != proposed.shipped_text)
+        })
     }
 
     /// The references a record carries beyond itself -- the project a task
