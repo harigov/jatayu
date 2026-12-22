@@ -32,10 +32,11 @@ object KeyboardPrivacy {
       noMicrophone(privateOptions) ||
       names.any { it != null && secret.containsMatchIn(words(it)) }
 
-  /** `verificationCode` and `verification_code` as somebody would write it. */
+  /** `verificationCode`, `OTPCode` and `card_number1` as somebody would write
+   *  them. */
   private fun words(name: CharSequence) = name.replace(joined, " ")
 
-  private val joined = Regex("_|(?<=[a-z0-9])(?=[A-Z])")
+  private val joined = Regex("_|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[A-Za-z])(?=\\d)")
 
   /** How an app asks a keyboard for no microphone: Gboard's name for it, and
    *  the older one it still answers to. */
@@ -44,12 +45,17 @@ object KeyboardPrivacy {
 
   private val secret = Regex(
     listOf(
-      "pass[ -]?(word|code|phrase|key)", "\\bpin\\b", "\\b(otp|2fa|mfa|totp)\\b",
-      "\\bone[ -]?time\\b", "\\b(\\d|six|four)[ -]?digit",
-      "\\b(verification|security|confirmation|authentication|authenticator|log[ -]?in|sign[ -]?in|access|backup|recovery|sms)[ -]?code",
-      "\\b(cvv|cvc|cvn|csc)2?\\b", "\\b(card|account|routing|passport|licen[cs]e|tax)[ -]?(number|no\\b|num\\b|#)",
-      "\\b(credit|debit)[ -]?card", "\\biban\\b", "\\bssn\\b", "social[ -]security",
-      "\\b(recovery|seed|secret)[ -](phrase|words)", "\\b(secret|private|api)[ -]key",
+      "pass[ -]?(word|code|phrase|key)", "\\b(otp|2 ?fa|mfa|totp)\\b", "\\b(\\d|six|four)[ -]?digit",
+      // As the field's name, not in a sentence: "Pin a message", "What your pin is about".
+      "(?<!\\ba )\\bpin([ -](code|number|no|field|input|entry|box|view|text|\\d+))*\\W*$",
+      "\\bone[ -]?time[ -](pass|code|pin|token|key)", "^code\\W*$", "\\benter( the| your)? code\\b",
+      "\\b(verification|security|confirmation|auth|authentication|authenticator|log[ -]?in|sign[ -]?in|access|backup|" +
+        "recovery|sms)[ -]?code",
+      "\\b(cvv|cvc|cvn|csc)\\b", "\\b(credit|debit)[ -]?card", "\\bname on card", "\\bcard[ -]?holder",
+      "\\bexpir(y|ation)([ -]date)?\\W*$", "\\bmm ?/ ?yy",
+      "\\b(card|account|routing|passport|licen[cs]e|tax)[ -]?(number|num\\b|#|no\\b(?! \\w))",
+      "\\biban\\b", "\\bssn\\b", "social[ -]?security",
+      "\\b(recovery|seed|secret)[ -](phrase|words)", "\\b(secret|private|api)[ -]?key",
     ).joinToString("|"),
     RegexOption.IGNORE_CASE,
   )

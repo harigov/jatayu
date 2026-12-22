@@ -469,6 +469,8 @@ final class KeyboardViewController: UIInputViewController {
   // ---- dictating and asking ----------------------------------------------------------
 
   private func toggleDictation(ask: Bool) {
+    // In a private field this ends one under way, unsent.
+    followPrivacy()
     if let dictation {
       dictation.stop()
       microphone.stop()
@@ -498,7 +500,7 @@ final class KeyboardViewController: UIInputViewController {
   }
 
   private func write(_ heard: String) {
-    guard let client else { return }
+    guard mayRead, let client else { return }
     let mode = dictationMode
     setStatus(mode == "ask" ? "Thinking…" : "Writing it up…")
     var args: JSONMap = ["text": heard, "context": dictationContext]
@@ -751,9 +753,10 @@ private let privateContent: Set<UITextContentType> = {
 
 extension UITextDocumentProxy {
   /// Android's keyboard has the same rule (`KeyboardPrivacy.kt`). iOS puts its
-  /// own keyboard over a field that hides what is typed; the rest is up to
-  /// this one. A field that opens on digits counts whatever it says: a code, a
-  /// PIN and a card number are often no more than a number or telephone field.
+  /// own keyboard over a field that hides what is typed, a telephone number and
+  /// a card number; the rest is up to this one. A field that opens on digits
+  /// counts whatever it says: a code and a PIN are often no more than a number
+  /// field. Of a web page's field iOS says only which keys it wants.
   var isPrivate: Bool {
     if isSecureTextEntry == true { return true }
     if KeyboardLayout.first(keyboardType ?? .default) != .letters { return true }

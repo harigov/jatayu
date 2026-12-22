@@ -619,9 +619,13 @@ them.
   content type (a password, a one-time code, any part of a bank card). Android
   passes on no such thing, so there it is the words in the field's hint, label
   or name (English only), an app asking not to be learned from, which
-  incognito tabs do, or one asking for no microphone. iOS tells a keyboard
-  neither the placeholder nor that a tab is private. A field with letter keys
-  that says nothing about itself cannot be known for private on either.
+  incognito tabs do, or one asking for no microphone. iOS puts its own
+  keyboard over passwords, telephone numbers and card numbers, and tells ours
+  neither the placeholder, nor that a tab is private, nor, on a web page,
+  what a field holds: a page's code field with letter keys looks like any
+  other (tried on iOS 26.5). A field that says nothing about itself cannot be
+  known for private on either phone, which is why nothing is sent before a
+  button is pressed.
 
 ## Voice
 
