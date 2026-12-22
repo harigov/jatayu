@@ -347,11 +347,11 @@ const D3_LITE_SOURCES: &[Source] = &[Source::File {
 /// d3-nano at 4 bits (Q4_K_M), 1.6 GB, where llama.cpp publishes only its
 /// 8-bit 2.6 GB copy: about 0.7 GB less of a graphics card, which the
 /// desktop shares. The file is `prithivMLmods/d3-nano-GGUF`'s, Apache-2.0
-/// as the model is, and it is llama.cpp's own quantization of the official
-/// weights in all but name: quantizing ggml-org's BF16 conversion
+/// as the model is, and all but the same as llama.cpp's own quantization of
+/// the official weights: quantizing ggml-org's BF16 conversion
 /// (`ggml-org/vllm-d3-nano-GGUF` at `f2256dfa`) with the `llama-quantize` of
-/// the llama.cpp this build links (`d8123504`) gave the same file, 319 of
-/// its 321 tensors byte for byte and the other two (`blk.{1,6}.ssm_a`,
+/// the llama.cpp this build links (`d8123504`) gave a file matching 319 of
+/// its 321 tensors byte for byte, and the other two (`blk.{1,6}.ssm_a`,
 /// sixteen floats each) within 1e-7. On 82 clear-cut test messages it got
 /// 76 right to the 8-bit copy's 77, with the same first choice on 83 of 86
 /// questions: two near-ties between Notifications and Sign-in codes went

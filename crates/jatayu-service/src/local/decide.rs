@@ -74,10 +74,11 @@
 //! Where this build has a GPU backend and the computer a card it can drive
 //! (`llama::gpus`), a model whose file fits in the card's free memory with
 //! `llama::LEAVE_FREE` (512 MB) to spare, for the desktop and every other
-//! program on the card, is loaded onto it. It stays there if llama.cpp can then set aside room to
-//! read a 1,024-token prompt beside it, more than a message and its
-//! categories usually come to. Otherwise, or when the load fails, it goes
-//! on the processor. That room is tried for real rather than estimated:
+//! program on the card, is loaded onto it. It stays there if llama.cpp can
+//! then set aside room to read a 1,024-token prompt beside it, more than a
+//! message and its categories usually come to. Otherwise, or when the load
+//! fails, it goes on the processor. That room is tried for real rather than
+//! estimated:
 //! for these models it grows by about a megabyte a token (d3-nano needed
 //! 1.0 GB for 1,024 tokens, 2.2 GB for 2,048), and the file overstates what
 //! goes on the card, since the vocabulary stays in main memory. On a card,

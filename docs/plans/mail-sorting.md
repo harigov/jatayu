@@ -417,13 +417,15 @@ threw out-of-memory in the middle of reading a prompt, and the exception
 crossed into Rust. The crash is caught now (`local::llama`'s guard, the
 prompt then read on the processor); the rest is using less of a card the
 desktop shares. d3-nano went from 8 bits to 4: a 1.6 GB file rather than
-2.6 GB, about 1.2 GB of the card rather than 1.9.
+2.6 GB, and by estimate about 1.2 GB of the card rather than 1.9 (not
+measured: the card was too full to measure that day).
 
 - **The file.** llama.cpp publishes d3-nano at 8 bits only. Quantizing its
   BF16 conversion to Q4_K_M with the bundled llama.cpp's own
-  `llama-quantize` gave the same file as `prithivMLmods/d3-nano-GGUF`'s
-  (319 of 321 tensors byte for byte, the other two within 1e-7), so that is
-  the one pinned: nothing of ours to host.
+  `llama-quantize` gave all but the same file as
+  `prithivMLmods/d3-nano-GGUF`'s (319 of 321 tensors byte for byte, the
+  other two within 1e-7), so that is the one pinned: nothing of ours to
+  host.
 - **Its answers.** On a new hand-written set (80 messages, 8 per category,
   82 clear-cut questions with the samples; kept outside the repo like the
   last), counted on the processor: 76 right with the pinned file, 77 at 8
