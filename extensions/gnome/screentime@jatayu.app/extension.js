@@ -415,8 +415,8 @@ class Windows {
     this._cancellable = new Gio.Cancellable();
     // Windows not there yet: { pid, title, x, y, maximized, until }.
     this._waiting = [];
-    // Handlers on windows that have not been drawn yet, by window actor.
-    this._drawing = new Map();
+    // The actors of windows that are to be placed and are not drawn yet.
+    this._drawing = new Set();
     this._object = Gio.DBusExportedObject.wrapJSObject(WINDOWS_INTERFACE, this);
     this._object.export(Gio.DBus.session, WINDOWS_PATH);
     this._createdId = global.display.connect("window-created", (_, win) =>
@@ -427,7 +427,7 @@ class Windows {
   destroy() {
     global.display.disconnect(this._createdId);
     this._cancellable.cancel();
-    for (const [actor, id] of this._drawing) actor.disconnect(id);
+    for (const actor of this._drawing) actor.disconnectObject(this);
     this._drawing.clear();
     this._object.unexport();
     this._waiting = [];
@@ -522,9 +522,12 @@ class Windows {
     const pid = win.get_pid();
     const actor = win.get_compositor_private();
     if (!actor || this._drawing.has(actor)) return;
-    const drawn = () => {
-      actor.disconnect(this._drawing.get(actor));
+    const gone = () => {
+      actor.disconnectObject(this);
       this._drawing.delete(actor);
+    };
+    const drawn = () => {
+      gone();
       const now = Date.now();
       const title = win.get_title();
       const at = this._waiting.findIndex(
@@ -534,7 +537,8 @@ class Windows {
       const [asked] = this._waiting.splice(at, 1);
       if (asked.until > now) put(win, asked);
     };
-    this._drawing.set(actor, actor.connect("first-frame", drawn));
+    this._drawing.add(actor);
+    actor.connectObject("first-frame", drawn, "destroy", gone, this);
   }
 }
 

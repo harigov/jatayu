@@ -301,8 +301,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         WindowEvent::CloseRequested { api, .. } => {
             if windows.begin_closing(window.label()) {
                 api.prevent_close();
-                // The person closed it, so it is not opened again next time.
-                keep::closed(window.app_handle(), window.label());
+                keep::closed_by_hand(window.app_handle(), window.label());
                 ask_to_close(window);
             }
         }

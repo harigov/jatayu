@@ -603,8 +603,8 @@ fn put(window: &WebviewWindow, screens: &[Screen], primary: usize) -> bool {
 /// ([`place::Screen::in_points`]).
 ///
 /// Asks the main thread, so never called by the hub's worker: only by the
-/// page's commands and the task that shows the window -- and by
-/// [`crate::windows::keep`], for where the app's other windows go.
+/// page's commands and the task that shows the window -- and, on the main
+/// thread, by [`crate::windows::keep`], for where the app's other windows go.
 pub(crate) fn screens(app: &AppHandle) -> (Vec<Screen>, usize) {
     let describe = platform::describe;
     let screen = |monitor: &tauri::Monitor| {

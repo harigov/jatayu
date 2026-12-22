@@ -14,7 +14,7 @@ pub(super) fn hears_moves(_app: &AppHandle) -> bool {
 }
 
 pub(super) async fn look(app: &AppHandle) -> Look {
-    Look { monitors: super::monitors(app), frames: super::frames(app, super::physical_frame) }
+    Look { monitors: super::monitors(app).await, frames: super::frames(app, super::physical_frame) }
 }
 
 pub(super) fn set_position(window: &WebviewWindow, (x, y): (i32, i32)) {

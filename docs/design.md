@@ -2590,8 +2590,8 @@ itself or crashes are opened again at the next start, once the vault is
 unlocked, each on the monitor and at the place and size it had; closing one
 yourself is what makes it stay closed. This is kept per computer
 (`windows.json` beside the other settings, not in the vault), and per
-arrangement of monitors: undocking moves windows to what is left, and docking
-puts them back.
+arrangement of monitors: a window moved to what is left when a monitor goes
+keeps its place for when Jatayu next starts with that monitor there.
 
 | Desktop | Size | Place and monitor |
 |---|---|---|

@@ -29,7 +29,7 @@ pub(super) async fn look(app: &AppHandle) -> Look {
             height: whole(size.height),
         })
     });
-    Look { monitors: super::monitors(app), frames }
+    Look { monitors: super::monitors(app).await, frames }
 }
 
 pub(super) fn set_position(window: &WebviewWindow, (x, y): (i32, i32)) {

@@ -32,9 +32,10 @@ use std::time::Duration;
 use jatayu_service::error::CommandResult;
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
 
-use super::places::{Bounds, Kept, Monitors, Put, Seen};
+use super::places::{Bounds, Kept, Monitors, Put, Seen, Strays};
 use super::{MAIN, PREFIX, app_named, is_app_window};
 use crate::machine_config;
+use crate::state::AppState;
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -56,6 +57,9 @@ const FILE: &str = "windows.json";
 /// so.
 const SETTLE: Duration = Duration::from_millis(600);
 
+/// How far apart the windows of an app that is told to quit are closed.
+const TOGETHER: Duration = Duration::from_secs(1);
+
 /// What the desktop said when asked.
 struct Look {
     monitors: Monitors,
@@ -73,6 +77,9 @@ impl Look {
 /// What is known of the windows, for the life of the process.
 pub struct Keeper {
     kept: Mutex<Kept>,
+    /// The windows whose places are the desktop's doing. Only held with `kept`
+    /// held already.
+    strays: Mutex<Strays>,
     /// A look has been arranged and not yet taken.
     due: AtomicBool,
     /// The apps' windows have been opened again, which is done once: a lock
@@ -84,6 +91,7 @@ impl Default for Keeper {
     fn default() -> Self {
         Keeper {
             kept: Mutex::new(machine_config::load(FILE)),
+            strays: Mutex::default(),
             due: AtomicBool::new(false),
             reopened: AtomicBool::new(false),
         }
@@ -203,17 +211,26 @@ pub fn tick(app: &AppHandle) {
 /// See where the windows are now, and write it down.
 async fn look(app: &AppHandle) {
     let look = platform::look(app).await;
+    let windows = app.webview_windows();
     let mut seen = Vec::new();
-    for (label, window) in app.webview_windows() {
-        if is_kept(&label)
-            && let Some(now) = see(&window, look.frames.get(&label).copied())
+    for (label, window) in &windows {
+        if is_kept(label)
+            && let Some(now) = see(window, look.frames.get(label).copied())
         {
             seen.push((label, now));
         }
     }
-    app.state::<Keeper>().change(|kept| {
-        // Every one of them, whatever the first came to.
-        seen.iter().fold(false, |news, (label, now)| kept.saw(label, *now, &look.monitors) || news)
+    let keeper = app.state::<Keeper>();
+    keeper.change(|kept| {
+        let mut strays = keeper.strays.lock().unwrap_or_else(PoisonError::into_inner);
+        strays.keep_only(|label| windows.contains_key(label));
+        let mut news = false;
+        for (label, now) in seen {
+            if !strays.has(kept, label, &now, &look.monitors) {
+                news |= kept.saw(label, now, &look.monitors);
+            }
+        }
+        news
     });
 }
 
@@ -227,7 +244,8 @@ fn see(window: &WebviewWindow, frame: Option<Bounds>) -> Option<Seen> {
     if !showing {
         return None;
     }
-    let size = window.inner_size().ok()?.to_logical::<f64>(window.scale_factor().ok()?);
+    let size = window.inner_size().ok().filter(|size| size.width > 0 && size.height > 0)?;
+    let size = size.to_logical::<f64>(window.scale_factor().ok()?);
     Some(Seen {
         frame,
         width: size.width,
@@ -241,14 +259,32 @@ pub fn opened(app: &AppHandle, section: &str) {
     app.state::<Keeper>().change(|kept| kept.set_open(section, true));
 }
 
-/// The app window `label` is closing for good: the person closed it, or this
-/// shell is about to look at another vault. Where it was is kept, for the next
-/// time it is opened.
+/// The person is closing the app window `label`, and it is not opened again
+/// next time -- unless this is one of several closing at once and the app is
+/// going too, as when "Quit" in a dock closes every window in whatever order
+/// it likes. So a moment passes first; an app that quits in it forgets nothing.
+pub fn closed_by_hand(app: &AppHandle, label: &str) {
+    leaving(app);
+    let (app, label) = (app.clone(), label.to_string());
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(TOGETHER).await;
+        let going = app.state::<AppState>().is_going();
+        // Opened again meanwhile, it is open.
+        let back = app.webview_windows().contains_key(&label)
+            && !app.state::<super::AppWindows>().is_closing(&label);
+        if !going && !back {
+            closed(&app, &label);
+        }
+    });
+}
+
+/// The app window `label` is not to be opened again: the person closed it, or
+/// this shell is about to look at another vault. Where it was is kept, for the
+/// next time it is opened.
 pub fn closed(app: &AppHandle, label: &str) {
     if let Some(section) = label.strip_prefix(PREFIX) {
         app.state::<Keeper>().change(|kept| kept.set_open(section, false));
     }
-    leaving(app);
 }
 
 /// A window is about to go: a last look, while the interface saves.
@@ -291,9 +327,12 @@ fn frames(
         .collect()
 }
 
-/// The monitors, in the units a window is placed in here.
-fn monitors(app: &AppHandle) -> Monitors {
-    let (screens, primary) = crate::panel::window::screens(app);
+/// The monitors, in the units a window is placed in here. Read on the main
+/// thread, where the toolkit has to be asked.
+async fn monitors(app: &AppHandle) -> Monitors {
+    let asked = app.clone();
+    let read = move || crate::panel::window::screens(&asked);
+    let (screens, primary) = crate::writing::on_main(app, read).await.unwrap_or_default();
     Monitors { screens, primary }
 }
 

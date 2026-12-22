@@ -3,7 +3,7 @@
 //! files.
 
 use jatayu_server::client::RemoteClient;
-use jatayu_service::events::Change;
+use jatayu_service::events::{Change, Notification};
 use std::sync::Arc;
 
 /// What a phone keeps for a connection beyond the shared half: nothing.
@@ -22,6 +22,10 @@ pub(super) fn lend_desk(
 }
 
 pub(super) fn on_change(_me: &str, _change: &Change) {}
+
+pub(super) fn wants(_notification: &Notification) -> bool {
+    true
+}
 
 pub(super) fn on_unlocked(_me: &str) {}
 

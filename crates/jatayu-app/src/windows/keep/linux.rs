@@ -20,7 +20,7 @@ pub(super) fn hears_moves(app: &AppHandle) -> bool {
 pub(super) async fn look(app: &AppHandle) -> Look {
     if places_itself(app) {
         let frames = super::frames(app, super::physical_frame);
-        return Look { monitors: super::monitors(app), frames };
+        return Look { monitors: super::monitors(app).await, frames };
     }
     if !crate::gnome::running() {
         return Look::nothing();

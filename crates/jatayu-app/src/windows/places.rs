@@ -16,7 +16,7 @@
 //! X11, points on a Mac, and GNOME Shell's coordinates under Wayland. They are
 //! never compared across the four, being one machine's.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -265,6 +265,29 @@ impl Kept {
         })
     }
 
+    /// Whether a window at `frame`, maximised or not, is not where it was kept
+    /// with these monitors. Not so of one with no place among them.
+    fn is_elsewhere(
+        &self,
+        label: &str,
+        layout: &Layout,
+        (frame, maximized): (Bounds, bool),
+        monitors: &Monitors,
+    ) -> bool {
+        let places = self.places.get(label).into_iter().flatten();
+        let Some(place) = places.into_iter().find(|p| p.layout.as_ref() == Some(layout)) else {
+            return false;
+        };
+        let Some(at) = place.at else { return false };
+        let there = if maximized {
+            let on = monitors.holding(frame.area()).map(|s| Bounds::of(s.bounds));
+            on == Some(at.monitor)
+        } else {
+            frame == at.frame
+        };
+        !(there && maximized == place.maximized)
+    }
+
     /// Write down that `section` has a window of its own, or no longer has.
     /// True if that is news.
     pub fn set_open(&mut self, section: &str, open: bool) -> bool {
@@ -278,6 +301,47 @@ impl Kept {
             self.open.retain(|s| s != section);
         }
         true
+    }
+}
+
+/// The windows that are where the desktop put them and not where the person
+/// did: their places are not written over the ones that are kept.
+///
+/// A monitor plugged in again finds every window on the one that was left, a
+/// desktop too busy to be asked opens them where it likes, and neither is a
+/// change of mind. So a window that is somewhere other than its place when it
+/// is first seen, or first seen with these monitors, is left out until it moves.
+#[derive(Debug, Default)]
+pub struct Strays(HashMap<String, Known>);
+
+/// A window as it was when last seen.
+#[derive(Debug)]
+struct Known {
+    layout: Layout,
+    /// Where it was found, if that was not its place, and if it was maximised.
+    stray: Option<(Bounds, bool)>,
+}
+
+impl Strays {
+    /// Whether the window `label`, now as `seen`, is one of them.
+    pub fn has(&mut self, kept: &Kept, label: &str, seen: &Seen, monitors: &Monitors) -> bool {
+        // Not on any monitor is not drawn yet, or not known.
+        let on_one = |frame: &Bounds| monitors.holding(frame.area()).is_some();
+        let (Some(layout), Some(frame)) = (monitors.layout(), seen.frame.filter(on_one)) else {
+            return false;
+        };
+        let now = (frame, seen.maximized);
+        let stray = match self.0.get(label) {
+            Some(known) if known.layout == layout => known.stray.filter(|was| *was == now),
+            _ => kept.is_elsewhere(label, &layout, now, monitors).then_some(now),
+        };
+        self.0.insert(label.to_string(), Known { layout, stray });
+        stray.is_some()
+    }
+
+    /// Forget the windows that are gone: the next of that name is another.
+    pub fn keep_only(&mut self, there: impl Fn(&str) -> bool) {
+        self.0.retain(|label, _| there(label));
     }
 }
 
@@ -409,6 +473,63 @@ mod tests {
         kept.saw("app-todo", seen(10, 40, 900, 700), &train);
         assert_eq!(corner(&kept, &train), Some((10, 40)));
         assert_eq!(corner(&kept, &desk()), Some((2400, 300)), "the desk's own place");
+    }
+
+    /// What a look does: written down, unless the desktop put it there.
+    fn look(kept: &mut Kept, strays: &mut Strays, now: Seen, monitors: &Monitors) {
+        if !strays.has(kept, "app-todo", &now, monitors) {
+            kept.saw("app-todo", now, monitors);
+        }
+    }
+
+    #[test]
+    fn docking_with_the_app_running_does_not_lose_the_desks_place() {
+        let (mut kept, mut strays) = (Kept::default(), Strays::default());
+        let train = monitors(&[laptop()]);
+        look(&mut kept, &mut strays, seen(2400, 300, 900, 700), &desk());
+        // Undocked: the desktop shoves it over, and there it is moved.
+        look(&mut kept, &mut strays, seen(10, 40, 900, 700), &train);
+        look(&mut kept, &mut strays, seen(50, 60, 900, 700), &train);
+        // Docked again, and left where it was, however often it is looked at.
+        for _ in 0..3 {
+            look(&mut kept, &mut strays, seen(50, 60, 900, 700), &desk());
+        }
+        assert_eq!(corner(&kept, &desk()), Some((2400, 300)));
+        assert_eq!(corner(&kept, &train), Some((50, 60)));
+        // Moved by hand, which is a place like any other.
+        look(&mut kept, &mut strays, seen(2000, 90, 900, 700), &desk());
+        look(&mut kept, &mut strays, seen(50, 60, 900, 700), &desk());
+        assert_eq!(corner(&kept, &desk()), Some((50, 60)));
+    }
+
+    #[test]
+    fn opened_somewhere_else_by_the_desktop_it_keeps_its_place_until_moved() {
+        let mut kept = Kept::default();
+        kept.saw("app-todo", seen(2400, 300, 900, 700), &desk());
+        // The next start, by a desktop that was too busy to be asked.
+        let mut strays = Strays::default();
+        let undrawn = Seen { width: 900.0, height: 700.0, ..seen(0, 0, 0, 0) };
+        look(&mut kept, &mut strays, undrawn, &desk());
+        look(&mut kept, &mut strays, seen(350, 116, 900, 700), &desk());
+        assert_eq!(corner(&kept, &desk()), Some((2400, 300)));
+        // Closed and opened again is another window.
+        strays.keep_only(|label| label != "app-todo");
+        look(&mut kept, &mut strays, seen(350, 116, 900, 700), &desk());
+        assert_eq!(corner(&kept, &desk()), Some((2400, 300)));
+        look(&mut kept, &mut strays, seen(360, 116, 900, 700), &desk());
+        assert_eq!(corner(&kept, &desk()), Some((360, 116)));
+    }
+
+    #[test]
+    fn a_maximised_window_is_in_its_place_on_its_own_monitor() {
+        let mut kept = Kept::default();
+        kept.saw("app-todo", seen(2400, 300, 900, 700), &desk());
+        let full = |x, y, w, h| Seen { maximized: true, ..seen(x, y, w, h) };
+        kept.saw("app-todo", full(1920, 32, 2560, 1408), &desk());
+        let has = |now: Seen| Strays::default().has(&kept, "app-todo", &now, &desk());
+        assert!(!has(full(1920, 32, 2560, 1408)));
+        assert!(has(full(0, 32, 1920, 1168)), "on the other one");
+        assert!(has(seen(2400, 300, 900, 700)), "not maximised yet");
     }
 
     #[test]

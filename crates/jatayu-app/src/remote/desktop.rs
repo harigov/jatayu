@@ -5,8 +5,8 @@
 use jatayu_core::files::{FileEntry, FileOrigin};
 use jatayu_core::id::FileId;
 use jatayu_server::client::{AdminClient, RemoteClient};
-use jatayu_service::Ctx;
 use jatayu_service::error::{CommandError, CommandResult};
+use jatayu_service::{Ctx, Notification};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -61,6 +61,13 @@ pub(super) fn lend_desk(
 /// A file changed by anybody but the mirror asks it for a pass.
 pub(super) fn on_change(me: &str, change: &jatayu_service::events::Change) {
     crate::mirror::on_change(me, change);
+}
+
+/// Whether a notice from the other computer is for the person at this one. That
+/// a new version is out for *that* computer is said on it, and on their phone:
+/// here it would be read as about this app, which looks for its own.
+pub(super) fn wants(notification: &Notification) -> bool {
+    notification.key.as_deref() != Some(crate::updates::NOTICE_KEY)
 }
 
 /// A mirror waiting on the lock can go now.
