@@ -71,8 +71,9 @@ export const OLD_KEYS: Record<BoardId, PrefKey[]> = {
   health: ['jatayu.board.health'],
   mail: ['jatayu.board.mail'],
   feed: ['jatayu.board.feed'],
-  // Screen time's page was only ever kept in the vault.
-  screentime: [],
+  // Screen time's page came after the vault kept them: this is only for a
+  // server too old to (`#keepLocally`).
+  screentime: ['jatayu.board.screentime'],
 }
 
 // ── carrying old pages over: the pure half ──────────────────────────────

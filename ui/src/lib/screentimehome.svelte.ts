@@ -8,6 +8,11 @@
 // that quietly meant that would be misread. And Screen time may never have
 // been opened. How long the cards cover is the one choice shared with the
 // page (Day, Week or Month), and always the current one, on every device.
+//
+// A change made to the labels or the record, here or elsewhere, makes what is
+// held out of date (`screentime.onMoved`). `moved` counts those, and a card on
+// screen watches it and asks again, so an open Overview keeps up; with no card
+// on screen nothing is read until one mounts.
 
 import { api } from './api'
 import { localZone, rangeOf, type RangeKind } from './screentime'
@@ -27,6 +32,11 @@ export interface ScreenHomeData {
   report: ScreenReport
 }
 
+/** A window hidden in the tray, or a tab behind another. */
+function hidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden'
+}
+
 class ScreenTimeHomeState {
   data = $state.raw<ScreenHomeData | null>(null)
   error = $state<string | null>(null)
@@ -37,8 +47,33 @@ class ScreenTimeHomeState {
   #weekStart = localeWeekStart()
   /** The read cards mounting together share, and the days it is over. */
   #flying: { over: string; read: Promise<void> } | null = null
+  /** Goes up when a card on screen should ask again. */
+  moved = $state(0)
+  /** Changes heard, so a read that set out before one is not taken as fresh. */
+  #heard = 0
+  /** When time arriving last had the cards ask again. */
+  #spansAt = 0
 
   constructor() {
+    screentime.onMoved((why) => {
+      this.#heard += 1
+      this.#readAt = 0
+      this.#flying = null
+      // Time arrives twice a minute while anything is in use, for a figure
+      // that moved by thirty seconds: once a minute is enough.
+      if (why === 'spans') {
+        const now = Date.now()
+        if (now - this.#spansAt < FRESH_MS || hidden()) return
+        this.#spansAt = now
+      }
+      this.moved += 1
+    })
+    // What a window hidden in the tray did not read, it reads on being shown.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!hidden() && this.#readAt === 0) this.moved += 1
+      })
+    }
     app.onLock(() => {
       this.#gen.next()
       this.#flying = null
@@ -77,6 +112,7 @@ class ScreenTimeHomeState {
   async #read(): Promise<void> {
     if (!app.supportsScreenTime || app.screen !== 'main') return
     const token = this.#gen.next()
+    const heard = this.#heard
     const range = screentime.range
     const { from, to, over } = this.#days()
     try {
@@ -86,7 +122,7 @@ class ScreenTimeHomeState {
       ])
       if (!this.#gen.isCurrent(token)) return
       this.data = { range, report }
-      this.#readAt = Date.now()
+      this.#readAt = heard === this.#heard ? Date.now() : 0
       this.#readOver = over
       this.error = null
     } catch (e) {

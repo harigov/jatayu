@@ -211,6 +211,7 @@ class ScreenTimeState {
   #weekStart = localeWeekStart()
   /** Writes sent and not yet answered, so the close handshake can wait. */
   #writes = new Set<Promise<unknown>>()
+  #listeners: ((why: 'edited' | 'spans') => void)[] = []
 
   constructor() {
     // Registered once, here, as Money's are: the view calls `start` on
@@ -327,6 +328,21 @@ class ScreenTimeState {
    */
   markStale(): void {
     this.stale = true
+    this.#tell('edited')
+  }
+
+  /**
+   * Told when a report read before now may no longer be right: a label, a
+   * category or a deletion (`edited`), here or on another device, or more
+   * time arriving (`spans`). For what keeps a report of its own --
+   * `screentimehome.svelte.ts`.
+   */
+  onMoved(listener: (why: 'edited' | 'spans') => void): void {
+    this.#listeners.push(listener)
+  }
+
+  #tell(why: 'edited' | 'spans'): void {
+    for (const listen of this.#listeners) listen(why)
   }
 
   /** Read again whatever is on screen. */
@@ -436,6 +452,7 @@ class ScreenTimeState {
    * show on the way back is behind, so the next `start` reads in full.
    */
   spansArrived(): Promise<void> | undefined {
+    this.#tell('spans')
     if (!this.loaded || app.screen !== 'main') return undefined
     const today = todayIso()
     const showsToday =
@@ -536,8 +553,13 @@ class ScreenTimeState {
     void this.#loadPane(true)
   }
 
-  /** Show one day on the timeline pane. */
-  openTimeline(date: string): void {
+  /** Show one day on the timeline pane, on `devices` when given and on those
+   *  already chosen otherwise. */
+  openTimeline(date: string, devices?: string[]): void {
+    if (devices) {
+      this.devices = [...devices]
+      devicesPref.set(this.devices)
+    }
     const today = todayIso()
     this.timelineDate = date > today ? today : date
     if (this.view !== 'timeline') {
@@ -926,7 +948,10 @@ class ScreenTimeState {
   #track<T>(write: Promise<T>): Promise<T> {
     this.#writes.add(write)
     const done = () => this.#writes.delete(write)
-    void write.then(done, done)
+    void write.then(() => {
+      done()
+      this.#tell('edited')
+    }, done)
     return write
   }
 

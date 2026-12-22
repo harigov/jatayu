@@ -25,7 +25,7 @@
   // so far, on every device, said on each card because no bar there says it.
   // Pressing something there opens Screen time on what was pressed.
 
-  import { onMount } from 'svelte'
+  import { untrack } from 'svelte'
   import type { Board } from '../lib/board.svelte'
   import type { Widget } from '../lib/dashboard'
   import { dateFormat, dayNumber, hourLabel, plural, weekdayShort } from '../lib/format'
@@ -42,6 +42,7 @@
   import { screentimeHome } from '../lib/screentimehome.svelte'
   import { app } from '../lib/state.svelte'
   import { startOfDay, todayIso } from '../lib/time'
+  import { currentDay } from '../lib/today.svelte'
   import type { ScreenCategoryId, ScreenItem } from '../lib/types'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
@@ -66,9 +67,13 @@
     onPage || !report ? '' : rangeLabel(range, report.from, report.to, todayIso()),
   )
 
-  // The page loads its own report (`screentime.start`); off it, the card asks.
-  onMount(() => {
-    if (!onPage) void screentimeHome.ensureFresh()
+  // The page loads its own report (`screentime.start`); off it, the card asks:
+  // as it mounts, and again when what it draws has moved or the day has turned.
+  $effect(() => {
+    if (onPage) return
+    void screentimeHome.moved
+    void currentDay()
+    untrack(() => void screentimeHome.ensureFresh())
   })
 
   // ── what pressing something does ─────────────────────────────────────
@@ -90,14 +95,13 @@
     else void there(() => screentime.showSummary({ devices: [device] }))
   }
 
-  const openDay = (date: string) => void there(() => screentime.openTimeline(date))
+  /** Off the page the card is about every device, so the day it opens is too. */
+  const openDay = (date: string) =>
+    void there(() => screentime.openTimeline(date, onPage ? undefined : []))
   const openPane = (view: ScreenView) => void there(() => screentime.setView(view))
 
-  async function relabel(item: ScreenItem, patch: LabelPatch): Promise<void> {
-    await screentime.saveLabel(item.key, item.kind, patch)
-    // The page's report was read again by that; this one is ours to read.
-    if (!onPage) await screentimeHome.refresh()
-  }
+  const relabel = (item: ScreenItem, patch: LabelPatch) =>
+    void screentime.saveLabel(item.key, item.kind, patch)
 
   // ── when ─────────────────────────────────────────────────────────────
 

@@ -550,6 +550,37 @@ await screentimeHome.ensureFresh()
 assert.equal(screentimeHome.data.range, 'week', 'another range is not fresh')
 assert.equal(screentimeHome.data.report.from, week.from)
 
+// Something renamed, forgotten or recorded since: what is held is not fresh,
+// however lately it was read, and a card on screen is told to ask again.
+{
+  const held = screentimeHome.data
+  let told = screentimeHome.moved
+  await screentime.saveLabel('app:spotify', 'app', { name: 'Music' })
+  assert.ok(screentimeHome.moved > told, 'a label saved here')
+  await screentimeHome.ensureFresh()
+  assert.notEqual(screentimeHome.data, held, 'is read, inside the minute')
+
+  told = screentimeHome.moved
+  screentime.markStale()
+  assert.ok(screentimeHome.moved > told, 'and a change made elsewhere')
+
+  told = screentimeHome.moved
+  void screentime.spansArrived()
+  void screentime.spansArrived()
+  assert.ok(screentimeHome.moved <= told + 1, 'time arriving, at most once a minute')
+  const earlier = screentimeHome.data
+  await screentimeHome.ensureFresh()
+  assert.notEqual(screentimeHome.data, earlier, 'though a card that asks gets it')
+
+  // A read already on its way when the change came may not have it.
+  const early = screentimeHome.refresh()
+  screentime.markStale()
+  await early
+  const before = screentimeHome.data
+  await screentimeHome.ensureFresh()
+  assert.notEqual(screentimeHome.data, before, 'a read that set out before it is not fresh')
+}
+
 // What pressing a card there opens: the page over the same days, narrowed to
 // what was pressed and to nothing else.
 screentime.step(-1)
@@ -566,6 +597,12 @@ await until(
   'the week in one category',
   () => screentime.report?.from === week.from && screentime.report.categories.length === 1,
 )
+
+screentime.setDevices(['desktop'])
+screentime.openTimeline(today)
+assert.deepEqual(screentime.devices, ['desktop'], 'a day opened from the page keeps its devices')
+screentime.openTimeline(today, [])
+assert.deepEqual(screentime.devices, [], 'one opened from a card about every device does not')
 
 // ── a lock ───────────────────────────────────────────────────────────
 
