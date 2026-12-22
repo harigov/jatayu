@@ -165,6 +165,11 @@ class KeyboardPad(
     var dragging = false
     var timer: Runnable? = null
     var bubble: String = ""
+
+    fun types() = !dragging && when (key.spec.kind) {
+      KeyKind.TEXT, KeyKind.SPACE, KeyKind.ENTER -> true
+      else -> false
+    }
   }
 
   private val presses = LinkedHashMap<Int, Press>()
@@ -191,6 +196,15 @@ class KeyboardPad(
     build()
   }
 
+  /** The same field, begun again by its app: only what Enter does may have
+   *  changed. The face, Shift and a key being pressed stay as they are. */
+  fun again(imeOptions: Int) {
+    val next = KeyboardLayouts.action(imeOptions)
+    if (next == action) return
+    action = next
+    refresh()
+  }
+
   /** Capitals for the next letter, or not, as the field asks at the cursor.
    *  Leaves caps lock alone. */
   fun autoShift(on: Boolean) {
@@ -209,6 +223,8 @@ class KeyboardPad(
       row.map { spec -> KeyView(context, spec).also { addView(it) } }
     }
     refresh()
+    // At once, and not only when asked to: a finger may be coming down now.
+    place()
     requestLayout()
   }
 
@@ -227,7 +243,10 @@ class KeyboardPad(
     setMeasuredDimension(MeasureSpec.getSize(widthSpec), height)
   }
 
-  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
+
+  private fun place() {
+    if (width == 0) return
     val unit = (width - 2 * side) / KeyboardLayouts.ROW
     rows.forEachIndexed { y, row ->
       var x = side + (KeyboardLayouts.ROW - row.sumOf { it.spec.width.toDouble() }.toFloat()) * unit / 2
@@ -261,8 +280,8 @@ class KeyboardPad(
       MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
         val i = event.actionIndex
         // A second finger finishes what the first was on: fast typing
-        // overlaps, and the letters must come out in the order pressed.
-        for (press in presses.values) if (press.key.spec.kind == KeyKind.TEXT) finish(press)
+        // overlaps, and what is typed must come out in the order pressed.
+        for (press in presses.values.toList()) if (press.types()) finish(press)
         down(event.getPointerId(i), event.getX(i), event.getY(i))
       }
       MotionEvent.ACTION_MOVE -> for (i in 0 until event.pointerCount) {

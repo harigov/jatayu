@@ -303,16 +303,7 @@ pub async fn keyboard_setup(app: AppHandle) -> CommandResult<KeyboardStatus> {
 /// effort revoke its child token on the paired computer.
 #[tauri::command]
 pub async fn keyboard_clear(app: AppHandle) -> CommandResult<()> {
-    // First, so that coming back to the app does not connect it again.
-    if let Some(shell) = app.try_state::<Shell>() {
-        shell.change(|c| c.keyboard_off = true)?;
-    }
-    if let Ok(Some(connection_id)) = app.phone().keyboard_connection_id().await
-        && let Ok(client) = crate::remote::resume(&connection_id).await
-    {
-        let _ = client.revoke_keyboard_token().await;
-    }
-    app.phone().keyboard_clear().await.map_err(native_error)
+    super::keyboard::forget(&app).await
 }
 
 /// What the camera view says while it looks. Android's scanner shows its own.

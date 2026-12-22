@@ -63,10 +63,17 @@ enum KeyboardLayout {
     case .digits:
       let third = row / 3
       let point = Locale.current.decimalSeparator ?? "."
+      let corner: [KeySpec]
+      switch (type == .decimalPad, globe) {
+      case (true, true):
+        corner = [KeySpec(kind: .globe, width: third / 2), KeySpec(kind: .text(point), width: third / 2)]
+      case (true, false): corner = [KeySpec(kind: .text(point), width: third)]
+      case (false, true): corner = [KeySpec(kind: .globe, width: third)]
+      case (false, false): corner = [KeySpec(kind: .blank, width: third)]
+      }
       return [
         texts("123", width: third), texts("456", width: third), texts("789", width: third),
-        [
-          KeySpec(kind: type == .decimalPad ? .text(point) : globe ? .globe : .blank, width: third),
+        corner + [
           KeySpec(kind: .text("0"), width: third),
           KeySpec(kind: .delete, width: third),
         ],
@@ -92,13 +99,19 @@ enum KeyboardLayout {
     let middle: [KeySpec]
     switch type {
     case .emailAddress:
-      middle = [KeySpec(kind: .space, width: 3), KeySpec(kind: .text("@")), KeySpec(kind: .text("."))]
+      middle = [
+        KeySpec(kind: .space, width: 2.5), KeySpec(kind: .text("@"), width: 1.25),
+        KeySpec(kind: .text("."), width: 1.25),
+      ]
     case .URL:
       middle = [".", "/", ".com"].map { KeySpec(kind: .text($0), width: 5 / 3) }
     case .webSearch:
-      middle = [KeySpec(kind: .space, width: 4), KeySpec(kind: .text("."))]
+      middle = [KeySpec(kind: .space, width: 3.75), KeySpec(kind: .text("."), width: 1.25)]
     case .twitter:
-      middle = [KeySpec(kind: .space, width: 3), KeySpec(kind: .text("@")), KeySpec(kind: .text("#"))]
+      middle = [
+        KeySpec(kind: .space, width: 2.5), KeySpec(kind: .text("@"), width: 1.25),
+        KeySpec(kind: .text("#"), width: 1.25),
+      ]
     default:
       middle = [KeySpec(kind: .space, width: 5)]
     }
@@ -113,6 +126,8 @@ struct KeyboardLook {
   let height: CGFloat
   let gapX: CGFloat
   let gapY: CGFloat
+  /// The digit pad's keys are taller in the same row.
+  let digitsGapY: CGFloat
   let side: CGFloat
 
   /// From iOS 26 the keys are rounder, flat, and all of one colour.
@@ -129,17 +144,20 @@ struct KeyboardLook {
       height = wide ? 76 : 64
       gapX = 12
       gapY = 12
+      digitsGapY = 12
       side = 6
     } else if wide {
       height = 40
       gapX = 6
       gapY = 7
-      side = 3
+      digitsGapY = 7
+      side = Self.flat ? 3.5 : 0
     } else {
       height = size.width > 410 ? 56 : 54
-      gapX = 6
-      gapY = 11
-      side = 3
+      gapX = Self.flat ? 6.4 : 6
+      gapY = Self.flat ? 12 : 11
+      digitsGapY = Self.flat ? 8 : 6
+      side = Self.flat ? 3.5 : size.width > 410 ? 1 : 0
     }
   }
 
@@ -147,11 +165,11 @@ struct KeyboardLook {
     Self.flat ? min(9, unit * 0.24) : 5
   }
 
-  var key: UIColor { dark ? UIColor(white: 1, alpha: Self.flat ? 0.2 : 0.3) : .white }
+  var key: UIColor { dark ? UIColor(white: 1, alpha: Self.flat ? 0.165 : 0.3) : .white }
 
   var special: UIColor {
     if Self.flat { return key }
-    return dark ? UIColor(white: 1, alpha: 0.12) : UIColor(red: 0.67, green: 0.69, blue: 0.737, alpha: 1)
+    return dark ? UIColor(white: 1, alpha: 0.12) : UIColor(red: 0.675, green: 0.694, blue: 0.729, alpha: 1)
   }
 
   /// A letter pressed shows its bubble; the other keys trade colours.
@@ -164,6 +182,9 @@ struct KeyboardLook {
     if Self.flat { return pressed }
     return dark ? UIColor(white: 1, alpha: 0.3) : .white
   }
+
+  /// Shift while it is on, before iOS 26; since then only its arrow fills.
+  var shifted: UIColor { dark ? UIColor(white: 1, alpha: 0.78) : .white }
 
   var bubble: UIColor { dark ? UIColor(white: 0.42, alpha: 1) : .white }
   var ink: UIColor { dark ? .white : .black }
@@ -184,6 +205,18 @@ extension UIReturnKeyType {
     case .emergencyCall: return "SOS"
     case .continue: return "continue"
     default: return "return"
+    }
+  }
+
+  /// What stands for the word from iOS 26.
+  var symbol: String? {
+    switch self {
+    case .default: return "return.left"
+    case .google, .search, .yahoo: return "magnifyingglass"
+    case .go, .next: return "arrow.right"
+    case .send: return "arrow.up"
+    case .done: return "checkmark"
+    default: return nil
     }
   }
 

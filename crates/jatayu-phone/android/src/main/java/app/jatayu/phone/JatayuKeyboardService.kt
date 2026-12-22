@@ -27,6 +27,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputMethodManager
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -44,6 +45,7 @@ import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 
 /** Jatayu's own keyboard: voice dictation, contextual rewriting and read-only
  *  agentic text completion, over keys that look and behave as the phone's own
@@ -80,6 +82,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   private var statusTap: (() -> Unit)? = null
   private val clearNotice = Runnable { setStatus("") }
   private var lastSpaceAt = 0L
+  private var openedType = -1
   private var actionSignature = ""
 
   private var dictation: KeyboardDictation? = null
@@ -286,9 +289,27 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
 
   override fun onMoveCursor(by: Int) {
     clearUndo()
-    repeat(abs(by)) {
-      sendDownUpKeyEvents(if (by < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+    val ic = currentInputConnection ?: return
+    val field = if (editorInfo()?.inputType == 0) null else ic.getExtractedText(ExtractedTextRequest(), 0)
+    if (field == null) {
+      // A terminal, a game: arrow keys are all it takes.
+      repeat(abs(by)) {
+        sendDownUpKeyEvents(if (by < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+      }
+      return
     }
+    // Set, not walked there with arrow keys: past the end of the words those
+    // take the person to the next field.
+    val most = abs(by)
+    val moved = if (by < 0) {
+      val text = beforeCursor(most * 2)
+      -(text.length - text.offsetByCodePoints(text.length, -min(most, text.codePointCount(0, text.length))))
+    } else {
+      val text = afterCursor(most * 2)
+      text.offsetByCodePoints(0, min(most, text.codePointCount(0, text.length)))
+    }
+    val at = field.startOffset + (if (by < 0) field.selectionStart else field.selectionEnd) + moved
+    if (moved != 0 && at >= 0) ic.setSelection(at, at)
   }
 
   override fun onUpdateSelection(
@@ -318,7 +339,11 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     clearUndo()
     actionSignature = ""
     lastSpaceAt = 0
-    pad.open(info?.inputType ?: 0, info?.imeOptions ?: 0, info != null && isPassword(info))
+    val type = info?.inputType ?: 0
+    // Some apps begin the same field again as its words change.
+    if (restarting && type == openedType) pad.again(info?.imeOptions ?: 0)
+    else pad.open(type, info?.imeOptions ?: 0, info != null && isPassword(info))
+    openedType = type
     capitalise()
     refreshStatus(info)
   }

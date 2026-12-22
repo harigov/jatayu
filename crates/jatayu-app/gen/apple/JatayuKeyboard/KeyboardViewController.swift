@@ -11,13 +11,15 @@
 
 import UIKit
 
-/// The system's own backdrop, and its key clicks.
-private final class Backdrop: UIInputView, UIInputViewAudioFeedback {
-  var enableInputClicksWhenVisible: Bool { true }
+/// The keys click as the system's do, where the person has clicks on. Said of
+/// the system's class so that the view it made for the keyboard can stay: one
+/// of our own in its place is given no height.
+extension UIInputView: @retroactive UIInputViewAudioFeedback {
+  public var enableInputClicksWhenVisible: Bool { true }
 }
 
 final class KeyboardViewController: UIInputViewController {
-  private static let barHeight: CGFloat = 46
+  private static let barHeight: CGFloat = KeyboardLook.flat ? 41 : 47
 
   private var keys: KeyboardKeys!
   private var microphone: KeyboardMicrophone!
@@ -59,12 +61,6 @@ final class KeyboardViewController: UIInputViewController {
   private var work: Task<Void, Never>?
 
   // ---- the view ------------------------------------------------------------------
-
-  override func loadView() {
-    let view = Backdrop(frame: .zero, inputViewStyle: .keyboard)
-    view.allowsSelfSizing = true
-    self.view = view
-  }
 
   override func viewDidLoad() {
     super.viewDidLoad()

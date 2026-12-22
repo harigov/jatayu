@@ -8,6 +8,7 @@
 //! not connected to this computer is connected then, without being asked.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use jatayu_phone::{KeyboardConfig, KeyboardState, PhoneExt};
 use jatayu_server::client::RemoteClient;
@@ -25,6 +26,14 @@ use crate::state::{AppState, SessionHandle};
 /// and drops the last when it makes the next, so two at once could leave the
 /// dropped one stored.
 static SETTING_UP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// How many times the keyboard has been told to forget its computer. A token
+/// asked for before one of those is not stored after it. Held while a token
+/// is stored or cleared, never while a computer is waited on.
+static FORGOTTEN: tokio::sync::Mutex<u64> = tokio::sync::Mutex::const_new(0);
+
+/// How long a computer has to make or revoke a token.
+const COMPUTER_LIMIT: Duration = Duration::from_secs(20);
 
 /// What the settings card shows: `KeyboardStatus` in `ui/src/lib/api.ts`.
 #[derive(Debug, Serialize)]
@@ -81,10 +90,10 @@ pub(crate) async fn set_up(app: &AppHandle) -> CommandResult<KeyboardStatus> {
     };
     {
         let _one = SETTING_UP.lock().await;
+        if let Some(shell) = app.try_state::<Shell>() {
+            shell.change(|c| c.keyboard_off = false)?;
+        }
         connect(app, &remote.client).await?;
-    }
-    if let Some(shell) = app.try_state::<Shell>() {
-        shell.change(|c| c.keyboard_off = false)?;
     }
     // No limit: it waits on the person.
     ask(app, None, |app| async move { app.phone().keyboard_microphone().await })
@@ -96,19 +105,20 @@ pub(crate) async fn set_up(app: &AppHandle) -> CommandResult<KeyboardStatus> {
 /// Connect a keyboard that is on and has no token for this computer. Never
 /// raised: the person did not ask, and the card says how things stand.
 pub(crate) async fn settle(app: &AppHandle, client: &RemoteClient) {
+    let _one = SETTING_UP.lock().await;
     let forgotten = app.try_state::<Shell>().is_some_and(|s| s.snapshot().keyboard_off);
     // Behind the app a locked iPhone keeps its keychain shut, and a token
     // that is there would look missing.
     if forgotten || !foreground_now(app).await {
         return;
     }
-    let _one = SETTING_UP.lock().await;
     let Ok(state) = state(app).await else { return };
     if !state.enabled || state.connection() == Some(client.connection().id.as_str()) {
         return;
     }
     match connect(app, client).await {
-        Ok(()) => tracing::info!("phone: the keyboard was connected to this computer"),
+        Ok(true) => tracing::info!("phone: the keyboard was connected to this computer"),
+        Ok(false) => {}
         Err(e) => tracing::warn!(error = %e, "phone: the keyboard could not be connected"),
     }
 }
@@ -116,9 +126,22 @@ pub(crate) async fn settle(app: &AppHandle, client: &RemoteClient) {
 /// Ask the paired computer for a keyboard-only child token and hand the
 /// connection and token to the native side, where the keyboard process reads
 /// them. The token is tied to this phone's device row and revoked with it.
-async fn connect(app: &AppHandle, client: &RemoteClient) -> CommandResult<()> {
+/// `false` when the keyboard was told to forget its computer meanwhile.
+async fn connect(app: &AppHandle, client: &RemoteClient) -> CommandResult<bool> {
+    let before = *FORGOTTEN.lock().await;
     let connection = client.connection().clone();
-    let child = client.keyboard_token(Some("Jatayu keyboard")).await?;
+    let child =
+        tokio::time::timeout(COMPUTER_LIMIT, client.keyboard_token(Some("Jatayu keyboard")))
+            .await
+            .map_err(|_| {
+                CommandError::new("unavailable", "Your computer took too long to answer.")
+            })??;
+    let forgotten = FORGOTTEN.lock().await;
+    if *forgotten != before {
+        drop(forgotten);
+        let _ = tokio::time::timeout(COMPUTER_LIMIT, client.revoke_keyboard_token()).await;
+        return Ok(false);
+    }
     let config = KeyboardConfig {
         host: connection.host,
         fingerprint: connection.fingerprint,
@@ -134,5 +157,54 @@ async fn connect(app: &AppHandle, client: &RemoteClient) -> CommandResult<()> {
         move |app| async move { app.phone().keyboard_store(&config).await },
     )
     .await
-    .map_err(native_error)
+    .map_err(native_error)?;
+    Ok(true)
+}
+
+/// Forget the keyboard's computer because the person asked, until they set it
+/// up again.
+pub(crate) async fn forget(app: &AppHandle) -> CommandResult<()> {
+    if let Some(shell) = app.try_state::<Shell>() {
+        shell.change(|c| c.keyboard_off = true)?;
+    }
+    leave(app, |_| true).await
+}
+
+/// Take the keyboard's token away if it belongs to a pairing `left` says this
+/// phone is leaving. What is stored goes at once; the computer is told behind,
+/// since it may be switched off, and nothing here should wait for it.
+pub(crate) async fn leave(app: &AppHandle, left: impl Fn(&str) -> bool) -> CommandResult<()> {
+    let id = {
+        let mut forgotten = FORGOTTEN.lock().await;
+        *forgotten += 1;
+        let state = state(app).await?;
+        let Some(id) = state.connection().filter(|id| left(id)).map(str::to_string) else {
+            return Ok(());
+        };
+        ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().keyboard_clear().await })
+            .await
+            .map_err(native_error)?;
+        id
+    };
+    // Read now: a pairing being forgotten is gone in a moment.
+    let Some(connection) = crate::remotes::list().into_iter().find(|c| c.id == id) else {
+        return Ok(());
+    };
+    let Ok(token) = crate::remotes::token(&id) else { return Ok(()) };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _one = SETTING_UP.lock().await;
+        // Set up again since: the computer dropped the old token itself when
+        // it made the new one, and this would revoke that.
+        if state(&app).await.is_ok_and(|s| s.connection() == Some(id.as_str())) {
+            return;
+        }
+        let told = tokio::time::timeout(COMPUTER_LIMIT, async {
+            RemoteClient::resume(connection, token).await?.revoke_keyboard_token().await
+        });
+        if !matches!(told.await, Ok(Ok(_))) {
+            tracing::info!("phone: the computer could not be told the keyboard has left it");
+        }
+    });
+    Ok(())
 }

@@ -45,6 +45,14 @@ final class KeyboardKeys: UIView {
     var dragging = false
     var timer: Timer?
 
+    var types: Bool {
+      if dragging { return false }
+      switch key.spec.kind {
+      case .text, .space, .enter: return true
+      default: return false
+      }
+    }
+
     init(key: KeyView, x: CGFloat) {
       self.key = key
       self.x = x
@@ -116,12 +124,17 @@ final class KeyboardKeys: UIView {
           guard let self, let key else { return }
           self.act(key)
         }
+        if spec.kind == .globe {
+          key.addTarget(self, action: #selector(globeTouched(_:event:)), for: .allTouchEvents)
+        }
         insertSubview(key, belowSubview: bubble)
         return key
       }
     }
     refresh()
+    // At once, and not at the next pass: a finger may be coming down now.
     setNeedsLayout()
+    layoutIfNeeded()
   }
 
   private func refresh() {
@@ -136,11 +149,18 @@ final class KeyboardKeys: UIView {
 
   // ---- drawing -----------------------------------------------------------------
 
+  /// The letters under the digit pad's digits. Empty where there are none.
+  private static let under = [
+    "1": "", "2": "ABC", "3": "DEF", "4": "GHI", "5": "JKL", "6": "MNO", "7": "PQRS", "8": "TUV",
+    "9": "WXYZ", "0": "",
+  ]
+
   private func show(_ key: KeyView) {
     var ink = look.ink
     var fill = key.isDown ? look.specialPressed : look.special
     var text: String?
     var symbol: String?
+    var under: String?
     var spoken = ""
     var size: CGFloat = 16
     var weight = UIFont.Weight.regular
@@ -154,6 +174,10 @@ final class KeyboardKeys: UIView {
       size = shown.count > 1 ? 16 : faces == .digits ? 28 : (capital ? 23 : 25) - (short ? 2 : 0)
       weight = shown.count > 1 || capital || faces != .letters ? .regular : .light
       fill = key.isDown ? look.pressed : look.key
+      // The digit pad's point has no key drawn under it, as its Delete.
+      if faces == .digits {
+        if Self.under[shown] == nil { fill = .clear } else { under = Self.under[shown] }
+      }
     case .space:
       text = KeyboardLook.flat ? nil : "space"
       spoken = "space"
@@ -162,8 +186,8 @@ final class KeyboardKeys: UIView {
       symbol = shift == .off ? "shift" : shift == .once ? "shift.fill" : "capslock.fill"
       spoken = "shift"
       key.accessibilityValue = shift == .off ? nil : shift == .once ? "on" : "caps lock"
-      if shift != .off {
-        fill = .white
+      if shift != .off, !KeyboardLook.flat {
+        fill = look.shifted
         ink = .black
       }
     case .delete:
@@ -177,7 +201,8 @@ final class KeyboardKeys: UIView {
       text = title
       spoken = to == .letters ? "letters" : to == .numbers ? "numbers" : "symbols"
     case .enter:
-      if KeyboardLook.flat, returnKey == .default { symbol = "return.left" } else { text = returnKey.title }
+      if KeyboardLook.flat { symbol = returnKey.symbol }
+      if symbol == nil { text = returnKey.title }
       spoken = returnKey.title
       if returnKey.finishes, returnEnabled {
         fill = key.isDown ? look.specialPressed : .systemBlue
@@ -189,7 +214,7 @@ final class KeyboardKeys: UIView {
       fill = .clear
     }
     key.show(
-      text: text, symbol: symbol, font: .systemFont(ofSize: size, weight: weight), ink: ink, fill: fill,
+      text: text, under: under, symbol: symbol, font: .systemFont(ofSize: size, weight: weight), ink: ink, fill: fill,
       shadow: KeyboardLook.flat || fill == .clear ? nil : look.shadow)
     key.isAccessibilityElement = key.spec.kind != .blank
     key.accessibilityLabel = spoken
@@ -202,15 +227,16 @@ final class KeyboardKeys: UIView {
     let left = inset.left + look.side
     let unit = (bounds.width - left - inset.right - look.side) / KeyboardLayout.row
     guard unit > 0 else { return }
+    let gapY = faces == .digits ? look.digitsGapY : look.gapY
     for (y, row) in rows.enumerated() {
       var x = left + (KeyboardLayout.row - row.reduce(0) { $0 + $1.spec.width }) * unit / 2
       for key in row {
         let width = key.spec.width * unit
         key.frame = CGRect(
           x: x + look.gapX / 2 + key.spec.blankBefore * unit,
-          y: CGFloat(y) * look.height + look.gapY / 2,
+          y: CGFloat(y) * look.height + gapY / 2,
           width: width - look.gapX - (key.spec.blankBefore + key.spec.blankAfter) * unit,
-          height: look.height - look.gapY)
+          height: look.height - gapY)
         key.radius = look.radius(unit)
         x += width
       }
@@ -233,48 +259,50 @@ final class KeyboardKeys: UIView {
   // ---- touch -------------------------------------------------------------------
 
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-    super.hitTest(point, with: event) == nil ? nil : self
+    guard super.hitTest(point, with: event) != nil else { return nil }
+    // The system looks for its touches on the control it is told of.
+    if let key = key(at: point), key.spec.kind == .globe { return key }
+    return self
+  }
+
+  @objc private func globeTouched(_ key: UIControl, event: UIEvent) {
+    delegate?.keysGlobe(from: key, with: event)
   }
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
     for touch in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
       // A second finger finishes what the first was on: fast typing
-      // overlaps, and the letters must come out in the order pressed.
-      for held in presses { if case .text = held.press.key.spec.kind { finish(held.press) } }
+      // overlaps, and what is typed must come out in the order pressed.
+      for held in presses where held.press.types { finish(held.press) }
       let point = touch.location(in: self)
       guard let key = key(at: point) else { continue }
       let press = Press(key: key, x: point.x)
       presses.append((touch, press))
-      down(press, event)
+      down(press)
     }
   }
 
   override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
     for held in presses where touches.contains(held.touch) {
-      move(held.press, to: held.touch.location(in: self), event)
+      move(held.press, to: held.touch.location(in: self))
     }
   }
 
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-    lift(touches, event) { finish($0) }
+    lift(touches) { finish($0) }
   }
 
   override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-    lift(touches, event) { release($0) }
+    lift(touches) { release($0) }
   }
 
-  private func lift(_ touches: Set<UITouch>, _ event: UIEvent?, _ end: (Press) -> Void) {
+  private func lift(_ touches: Set<UITouch>, _ end: (Press) -> Void) {
     let lifted = presses.filter { touches.contains($0.touch) }
     presses.removeAll { touches.contains($0.touch) }
-    for held in lifted {
-      if held.press.key.spec.kind == .globe, let event {
-        delegate?.keysGlobe(from: held.press.key, with: event)
-      }
-      end(held.press)
-    }
+    for held in lifted { end(held.press) }
   }
 
-  private func down(_ press: Press, _ event: UIEvent?) {
+  private func down(_ press: Press) {
     let key = press.key
     key.isDown = true
     UIDevice.current.playInputClick()
@@ -299,10 +327,7 @@ final class KeyboardKeys: UIView {
         press.dragging = true
         self.dim(true)
       }
-    case .globe:
-      press.spent = true
-      if let event { delegate?.keysGlobe(from: key, with: event) }
-    case .enter, .blank:
+    case .enter, .globe, .blank:
       break
     }
     show(key)
@@ -323,10 +348,8 @@ final class KeyboardKeys: UIView {
     press.timer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { _ in run() }
   }
 
-  private func move(_ press: Press, to point: CGPoint, _ event: UIEvent?) {
+  private func move(_ press: Press, to point: CGPoint) {
     switch press.key.spec.kind {
-    case .globe:
-      if let event { delegate?.keysGlobe(from: press.key, with: event) }
     case .space where press.dragging:
       let step: CGFloat = 9
       let by = Int((point.x - press.x) / step)
@@ -444,11 +467,12 @@ final class KeyboardKeys: UIView {
 
 // ---- one key ---------------------------------------------------------------------
 
-private final class KeyView: UIView {
+private final class KeyView: UIControl {
   let spec: KeySpec
   var isDown = false
   var pressed: (() -> Void)?
   private let words = UILabel()
+  private let small = UILabel()
   private let image = UIImageView()
 
   var radius: CGFloat = 5 {
@@ -461,6 +485,7 @@ private final class KeyView: UIView {
   var faded = false {
     didSet {
       words.alpha = faded ? 0 : 1
+      small.alpha = faded ? 0 : 1
       image.alpha = faded ? 0 : 1
     }
   }
@@ -474,15 +499,25 @@ private final class KeyView: UIView {
     words.textAlignment = .center
     words.adjustsFontSizeToFitWidth = true
     words.minimumScaleFactor = 0.6
+    small.textAlignment = .center
     image.contentMode = .center
     addSubview(words)
+    addSubview(small)
     addSubview(image)
   }
 
   required init?(coder: NSCoder) { nil }
 
-  func show(text: String?, symbol: String?, font: UIFont, ink: UIColor, fill: UIColor, shadow: UIColor?) {
+  func show(
+    text: String?, under: String?, symbol: String?, font: UIFont, ink: UIColor, fill: UIColor, shadow: UIColor?
+  ) {
     words.text = text
+    small.isHidden = under == nil
+    small.attributedText = under.map {
+      NSAttributedString(
+        string: $0, attributes: [.font: UIFont.systemFont(ofSize: 10, weight: .bold), .kern: 2, .foregroundColor: ink])
+    }
+    setNeedsLayout()
     words.font = font
     words.textColor = ink
     image.image = symbol.flatMap {
@@ -498,6 +533,10 @@ private final class KeyView: UIView {
   override func layoutSubviews() {
     super.layoutSubviews()
     words.frame = bounds.insetBy(dx: 2, dy: 0)
+    if !small.isHidden {
+      words.frame.size.height = bounds.height * 0.72
+      small.frame = CGRect(x: 0, y: bounds.height * 0.64, width: bounds.width, height: bounds.height * 0.26)
+    }
     image.frame = bounds
     layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
   }

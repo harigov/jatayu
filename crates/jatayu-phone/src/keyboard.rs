@@ -78,11 +78,6 @@ impl<R: Runtime> Phone<R> {
         self.run("keyboardConnection", NO_ARGS).await
     }
 
-    /// Which paired connection the stored keyboard belongs to, if any.
-    pub async fn keyboard_connection_id(&self) -> Result<Option<String>> {
-        Ok(self.keyboard_state().await?.connection().map(str::to_string))
-    }
-
     /// Ask for the microphone, which the keyboard uses under the app's
     /// permission and cannot ask for itself. Answers once the person has;
     /// says nothing when they were asked before.
