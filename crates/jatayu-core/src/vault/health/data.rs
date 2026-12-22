@@ -1033,7 +1033,9 @@ impl Vault {
             .iter()
             .map(|(&date, &minutes)| MindfulDay {
                 date,
-                minutes,
+                // Added up from shares of quarter hours, which leaves 12
+                // minutes a hair over 12.
+                minutes: (minutes * 100.0).round() / 100.0,
                 sessions: sessions_by_day.get(&date).copied().unwrap_or(0),
             })
             .collect();
