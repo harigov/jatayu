@@ -93,8 +93,9 @@ pub const AUTO_STOP_QUIET: Duration = Duration::from_secs(120);
 /// How long past the event's end, still recording, before the UI is asked
 /// whether to keep going (`meeting-still-on`), and how long until it is
 /// asked again. Also how long both tracks must stay quiet while another
-/// application still has the microphone: a call can be on and quiet, but one
-/// with no sound at all for this long is a program that never let go.
+/// application still has the microphone -- a call can be on and quiet, but one
+/// with no sound at all for this long is a program that never let go -- and
+/// how long the microphone must where there is no system track to go by.
 pub const AUTO_STOP_ASK_AFTER: Duration = Duration::from_secs(30 * 60);
 
 /// How often [`run`] tries to reopen the system track once it has failed --
@@ -601,10 +602,11 @@ pub enum AutoStopDecision {
 /// if this recording has one -- without it, auto-stop never acts, because
 /// there is nothing to measure "past" against. Only quiet since then counts:
 /// a lull before the scheduled end says nothing about a meeting that runs
-/// over. `call_on`: another application still has the microphone, so the
-/// call is most likely not over however quiet it is; its end is
-/// [`crate::offers::on_mic_ended`]'s to notice, and only
-/// [`AUTO_STOP_ASK_AFTER`] of quiet overrules it. `quiet`: how long both
+/// over. `doubtful`: the quiet proves less than it should -- another
+/// application still has the microphone, so the call is most likely not over
+/// (its end is [`crate::offers::on_mic_ended`]'s to notice), or the system
+/// track is not being heard -- and only [`AUTO_STOP_ASK_AFTER`] of it is
+/// enough. `quiet`: how long both
 /// tracks must stay silent before acting -- [`AUTO_STOP_QUIET`] in
 /// production, threaded through explicitly rather than read from the
 /// constant so a test can shorten it without changing production's own
@@ -614,14 +616,14 @@ pub fn auto_stop_decision(
     now: Timestamp,
     mic_silent_ms: u64,
     system_silent_ms: u64,
-    call_on: bool,
+    doubtful: bool,
     quiet: Duration,
 ) -> AutoStopDecision {
     let Some(end) = event_end else { return AutoStopDecision::Continue };
     if now < end {
         return AutoStopDecision::Continue;
     }
-    let quiet = quiet_needed(quiet, call_on);
+    let quiet = quiet_needed(quiet, doubtful);
     if quiet_since_end(end, now, mic_silent_ms, system_silent_ms) >= quiet {
         return AutoStopDecision::Stop;
     }
@@ -635,8 +637,8 @@ pub fn auto_stop_decision(
 }
 
 /// How long both tracks must stay quiet: see [`auto_stop_decision`].
-fn quiet_needed(quiet: Duration, call_on: bool) -> Duration {
-    if call_on { quiet.max(AUTO_STOP_ASK_AFTER) } else { quiet }
+fn quiet_needed(quiet: Duration, doubtful: bool) -> Duration {
+    if doubtful { quiet.max(AUTO_STOP_ASK_AFTER) } else { quiet }
 }
 
 /// How long both tracks have been quiet, counted from the event's `end` at
@@ -653,14 +655,14 @@ fn quiet_since_end(
 
 /// When auto-stop *will* act, if both tracks are currently silent past the
 /// event's end -- `CaptureStatus::auto_stop_at`. `None` unless armed: past
-/// the event's end, and both tracks silent right now. `call_on` and `quiet`:
+/// the event's end, and both tracks silent right now. `doubtful` and `quiet`:
 /// see [`auto_stop_decision`].
 pub fn auto_stop_at(
     event_end: Option<Timestamp>,
     now: Timestamp,
     mic_silent_ms: u64,
     system_silent_ms: u64,
-    call_on: bool,
+    doubtful: bool,
     quiet: Duration,
 ) -> Option<Timestamp> {
     let end = event_end?;
@@ -668,7 +670,7 @@ pub fn auto_stop_at(
         return None;
     }
     let so_far = quiet_since_end(end, now, mic_silent_ms, system_silent_ms);
-    now.checked_sub(so_far).ok()?.checked_add(quiet_needed(quiet, call_on)).ok()
+    now.checked_sub(so_far).ok()?.checked_add(quiet_needed(quiet, doubtful)).ok()
 }
 
 // ---- driving cpal ---------------------------------------------------------
@@ -1410,14 +1412,19 @@ fn run(
                 if mic_stream.is_some() { mic.silence.silent_for_ms(now_ms) } else { 0 };
             let system_silent =
                 if system_stream.is_some() { system.silence.silent_for_ms(now_ms) } else { 0 };
-            let call_on = call_is_on(&app);
+            // With no system track the microphone decides alone, on the longer
+            // quiet: a room that has emptied still ends the recording.
+            let (others_silent, doubtful) = match &system_stream {
+                Some(_) => (system_silent, call_is_on(&app)),
+                None => (mic_silent, true),
+            };
             let auto_stop_at_value = match auto_stop_quiet {
                 Some(quiet) => auto_stop_at(
                     recording.event_end,
                     now,
                     mic_silent,
-                    system_silent,
-                    call_on,
+                    others_silent,
+                    doubtful,
                     quiet,
                 ),
                 None => None,
@@ -1446,8 +1453,8 @@ fn run(
                     recording.event_end,
                     now,
                     mic_silent,
-                    system_silent,
-                    call_on,
+                    others_silent,
+                    doubtful,
                     quiet,
                 ) {
                     AutoStopDecision::Stop => {
@@ -1577,7 +1584,10 @@ fn run(
 }
 
 /// Whether another application is in a call on the microphone, where that is
-/// watched (see [`crate::micwatch`]); `false` where it is not.
+/// watched (see [`crate::micwatch`]); `false` where it is not. Any call, not
+/// only one `offers` has linked to this recording: one joined late is not
+/// linked, and cutting it off costs more than recording an empty room for
+/// [`AUTO_STOP_ASK_AFTER`].
 fn call_is_on(app: &Option<AppHandle>) -> bool {
     app.as_ref()
         .and_then(|app| app.try_state::<crate::micwatch::MicWatch>())

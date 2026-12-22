@@ -126,7 +126,7 @@ section and the plan disagree, this section wins:
   The scheduled end by itself stops nothing: a meeting that runs over is
   recorded to its end. Two minutes of quiet on both tracks, counted from the
   scheduled end, stop the recording -- or thirty, while an application still
-  has the microphone.
+  has the microphone or the computer's own sound cannot be heard.
 - **Back-to-back meetings are still offered.** An offer that arrives while
   another meeting is being recorded is held back, not dropped, and made when
   that recording ends -- as a question, even under "Always". Locking the
