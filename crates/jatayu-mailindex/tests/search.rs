@@ -176,6 +176,7 @@ fn an_inclusive_date_range_includes_the_boundary_days() {
             ],
         }],
         accounts: Vec::new(),
+        threads: None,
     };
     let hits = mi.search(&query, 10, None).unwrap();
     assert_eq!(keys(&hits), ["jan"]);
@@ -965,4 +966,29 @@ fn rebuild_empty_on_a_healthy_index_still_leaves_it_usable() {
     index_and_commit(&mi, vec![Doc::new("m2", date_ts(2024, 1, 2)).build()]);
     let hits = mi.search(&MailQuery::parse("hello"), 10, None).unwrap();
     assert_eq!(keys(&hits), ["m2"]);
+}
+
+#[test]
+fn a_thread_restriction_narrows_the_query_to_those_threads() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mi = open(tmp.path());
+    let mut one = Doc::new("m1", date_ts(2024, 1, 3));
+    one.thread = "t1";
+    let mut two = Doc::new("m2", date_ts(2024, 1, 2));
+    two.thread = "t2";
+    let mut three = Doc::new("m3", date_ts(2024, 1, 1));
+    three.thread = "t1";
+    index_and_commit(&mi, vec![one.build(), two.build(), three.build()]);
+
+    let just_t1 = MailQuery::parse("").with_threads(vec!["t1".into()]);
+    assert_eq!(keys(&mi.search(&just_t1, 10, None).unwrap()), ["m1", "m3"]);
+
+    let with_text = MailQuery::parse("hello").with_threads(vec!["t2".into()]);
+    assert_eq!(keys(&mi.search(&with_text, 10, None).unwrap()), ["m2"]);
+
+    let none = MailQuery::parse("").with_threads(vec!["missing".into()]);
+    assert!(mi.search(&none, 10, None).unwrap().hits.is_empty());
+
+    let empty = MailQuery::parse("").with_threads(vec![]);
+    assert!(mi.search(&empty, 10, None).unwrap().hits.is_empty());
 }

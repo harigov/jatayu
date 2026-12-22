@@ -442,7 +442,7 @@ fn a_fresh_database_opens_at_the_baseline_and_reopening_keeps_it() {
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
-        assert_eq!(v, 8);
+        assert_eq!(v, 9);
     }
 }
 
@@ -595,6 +595,31 @@ fn a_version_4_database_steps_up_and_gains_the_body_checkins_table() {
         )
         .unwrap();
     assert_eq!(n, 1, "body_checkins must exist after the step");
+}
+
+#[test]
+fn a_version_8_database_steps_up_and_gains_the_thread_invite_index() {
+    // A vault made before the clear invitation-marker table: opening it adds
+    // the table without touching any mail row.
+    let dir = tempfile::tempdir().unwrap();
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    {
+        let db = raw(dir.path());
+        db.execute_batch("DROP TABLE thread_invite;").unwrap();
+        db.pragma_update(None, "user_version", 8i64).unwrap();
+    }
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    let db = raw(dir.path());
+    let v = db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(v, SCHEMA_VERSION);
+    let n: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'thread_invite'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(n, 1, "thread_invite must exist after the step");
 }
 
 #[test]
@@ -1481,6 +1506,7 @@ fn deleting_a_note_takes_its_transcript_and_clears_the_recording_pointer() {
             end_ms: 1_000,
             speaker: 0,
             text: "let's ship on friday".into(),
+            level_db: None,
         }],
         room: false,
         created_at: now,
@@ -1536,6 +1562,7 @@ fn an_autosave_keeps_the_note_s_transcript_searchable() {
             end_ms: 1_000,
             speaker: 0,
             text: "let's ship on friday".into(),
+            level_db: None,
         }],
         room: false,
         created_at: now,
@@ -1589,6 +1616,7 @@ fn the_database_file_contains_no_readable_meeting_text() {
             end_ms: 1_000,
             speaker: 0,
             text: "a word nobody should see".into(),
+            level_db: None,
         }],
         room: false,
         created_at: now,

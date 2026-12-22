@@ -91,6 +91,12 @@ pub(crate) struct HealthStatus {
     pub feature: FeatureStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_id: Option<String>,
+    /// iPhone 26+: Apple Health medications can be chosen (per-object).
+    pub medications_available: bool,
+    /// The person has been asked to share Apple Health medications.
+    pub medications_permitted: bool,
+    /// Dose events the computer could not match in the last sync.
+    pub unmatched_doses: u64,
     /// What the native side said about Health ("Health Connect needs to be
     /// installed or updated"), for the Health page.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -145,6 +151,9 @@ mod tests {
             health: HealthStatus {
                 feature: FeatureStatus::new(true, true, true, &failing),
                 source_id: Some("hsrc_1".into()),
+                medications_available: false,
+                medications_permitted: false,
+                unmatched_doses: 0,
                 note: None,
             },
             note: None,
@@ -169,6 +178,9 @@ mod tests {
                     "enabled": true, "available": true, "permitted": true,
                     "lastError": "The vault on the computer is locked",
                     "sourceId": "hsrc_1",
+                    "medicationsAvailable": false,
+                    "medicationsPermitted": false,
+                    "unmatchedDoses": 0,
                 },
             })
         );
@@ -192,6 +204,9 @@ mod tests {
             health: HealthStatus {
                 feature: off,
                 source_id: None,
+                medications_available: false,
+                medications_permitted: false,
+                unmatched_doses: 0,
                 note: Some("Health data is not available on this device".into()),
             },
             note: Some("Run xcodegen generate".into()),

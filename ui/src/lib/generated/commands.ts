@@ -332,7 +332,6 @@ import type {
   ProposalQuery,
   ProposedRecord,
   ProviderInfo,
-  PushHeaders,
   PushPhone,
   PushPhones,
   PushPreview,
@@ -470,6 +469,7 @@ import type {
   UsageSummary,
   VaultStatus,
   VisitBrief,
+  Voice,
   VoiceConfig,
   VoiceLearningView,
   VoiceSample,
@@ -492,7 +492,7 @@ import type {
 } from '../types'
 
 /** The command surface this build of the interface was generated against. */
-export const PROTOCOL = 3
+export const PROTOCOL = 4
 
 /** What each command takes and gives back. */
 export interface Commands {
@@ -1114,6 +1114,7 @@ export interface Commands {
   meetingBrief: { args: { calendarId: CalendarId; uid: string }; result: MeetingBrief | null }
   meetingNow: { args: { app?: string | null }; result: MeetingNow }
   meetingSettings: { args: Record<string, never>; result: MeetingSettingsView }
+  meetingVoices: { args: { noteId: NoteId }; result: Voice[] }
   mergeTrackers: { args: { from: TrackerId; into: TrackerId }; result: number }
   mindSummary: { args: { from: string; to: string }; result: MindSummary }
   modelSettings: { args: Record<string, never>; result: ModelSettingsView }
@@ -1235,10 +1236,6 @@ export interface Commands {
   rebuildMailIndex: { args: { id?: AccountId }; result: void }
   recategorizeMail: { args: { account?: AccountId | null }; result: RecategorizeResult }
   recommended: { args: { limit?: number | null }; result: Recommendation[] }
-  recordHealthPush: {
-    args: { sourceId: HealthSourceId; headers: PushHeaders; body: unknown }
-    result: HealthIngestReport
-  }
   recordPhoneHealth: {
     args: { sourceId: HealthSourceId; batch: PhoneHealthBatch }
     result: HealthIngestReport
@@ -1497,7 +1494,6 @@ export interface Commands {
   setFileEncrypted: { args: { id: string; encrypted: boolean }; result: FileEntry }
   setFileThumbnail: { args: { id: string; image: string }; result: FileEntry }
   setForgetKey: { args: { seconds: number }; result: void }
-  setHealthSourceToken: { args: { sourceId: HealthSourceId; tokenId: string }; result: void }
   setItemProgress: {
     args: { id: ItemId; position: number; total?: number | null; log: boolean }
     result: Item
@@ -2017,6 +2013,7 @@ export const COMMAND_NAMES = {
   meetingBrief: 'meeting_brief',
   meetingNow: 'meeting_now',
   meetingSettings: 'meeting_settings',
+  meetingVoices: 'meeting_voices',
   mergeTrackers: 'merge_trackers',
   mindSummary: 'mind_summary',
   modelSettings: 'model_settings',
@@ -2103,7 +2100,6 @@ export const COMMAND_NAMES = {
   rebuildMailIndex: 'rebuild_mail_index',
   recategorizeMail: 'recategorize_mail',
   recommended: 'recommended',
-  recordHealthPush: 'record_health_push',
   recordPhoneHealth: 'record_phone_health',
   recordProgress: 'record_progress',
   recordScreenTime: 'record_screen_time',
@@ -2253,7 +2249,6 @@ export const COMMAND_NAMES = {
   setFileEncrypted: 'set_file_encrypted',
   setFileThumbnail: 'set_file_thumbnail',
   setForgetKey: 'set_forget_key',
-  setHealthSourceToken: 'set_health_source_token',
   setItemProgress: 'set_item_progress',
   setItemStatus: 'set_item_status',
   setMemoryOrigin: 'set_memory_origin',
@@ -2757,6 +2752,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'meeting_brief',
   'meeting_now',
   'meeting_settings',
+  'meeting_voices',
   'merge_trackers',
   'mind_summary',
   'model_settings',
@@ -2843,7 +2839,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'rebuild_mail_index',
   'recategorize_mail',
   'recommended',
-  'record_health_push',
   'record_phone_health',
   'record_progress',
   'record_screen_time',
@@ -2992,7 +2987,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'set_file_encrypted',
   'set_file_thumbnail',
   'set_forget_key',
-  'set_health_source_token',
   'set_item_progress',
   'set_item_status',
   'set_memory_origin',
@@ -3314,7 +3308,6 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'push_public_key',
   'rebuild_mail_index',
   'recategorize_mail',
-  'record_health_push',
   'record_phone_health',
   'record_progress',
   'record_screen_time',
@@ -3442,7 +3435,6 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'set_file_encrypted',
   'set_file_thumbnail',
   'set_forget_key',
-  'set_health_source_token',
   'set_item_progress',
   'set_item_status',
   'set_memory_origin',
@@ -3683,7 +3675,6 @@ export const CHANGE_KINDS = {
   new_draft: 'draft',
   openrouter_connect_finish: 'settings',
   openrouter_use_everywhere: 'settings',
-  record_health_push: 'healthSample',
   record_phone_health: 'healthSample',
   record_progress: 'consumption',
   record_screen_time: 'screenSpan',
@@ -3802,7 +3793,6 @@ export const CHANGE_KINDS = {
   set_file_encrypted: 'file',
   set_file_thumbnail: 'file',
   set_forget_key: 'settings',
-  set_health_source_token: 'healthSource',
   set_item_progress: 'item',
   set_item_status: 'item',
   set_memory_origin: 'memory',

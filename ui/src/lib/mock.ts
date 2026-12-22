@@ -6240,7 +6240,7 @@ export const mockInvoke = async <T>(
   // The domains with a file of their own -- backups, connections, money, screen
   // time, health -- are listed in `mock-registry.ts`: each says which of its
   // commands want the vault open and answers them itself. `pick_folder`,
-  // `screentime_*` and `health_push_*` are the shell's, answered locked or not.
+  // `screentime_*` and `health_import_apple` are the shell's, answered locked or not.
   const domain = mockDomainFor(cmd)
   if (domain) {
     if (domain.needsVault(cmd)) requireUnlocked()

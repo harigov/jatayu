@@ -36,10 +36,11 @@
 mod multi;
 pub use multi::Authenticated;
 
+use crate::host::{Host, UserRuntime};
 use axum::http::{HeaderMap, header};
 use jatayu_core::id::UserId;
 use jatayu_service::ctx::{Caller, Ctx, Scope};
-use jatayu_service::error::{CommandError, CommandResult};
+use jatayu_service::error::{CommandError, CommandResult, codes};
 use rand::TryRngCore;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -1344,9 +1345,6 @@ pub(crate) enum Leniency {
     /// non-empty: the screen-time collectors, which are not built from this
     /// workspace.
     Trimmed,
-    /// The scheme in any case, the token trimmed and non-empty: a phone's
-    /// automation, whose header field was typed by hand.
-    AnyCase,
 }
 
 /// The token in `Authorization: Bearer <token>`, read as `how` says.
@@ -1357,11 +1355,6 @@ pub(crate) fn bearer(headers: &HeaderMap, how: Leniency) -> Option<&str> {
         Leniency::Trimmed => {
             Some(value.strip_prefix("Bearer ")?.trim()).filter(|token| !token.is_empty())
         }
-        Leniency::AnyCase => {
-            let (scheme, token) = value.split_once(' ')?;
-            let token = token.trim();
-            (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
-        }
     }
 }
 
@@ -1371,7 +1364,7 @@ impl Registry {
     /// token minted for an MCP client, only if it names `scope` itself.
     ///
     /// An MCP token is issued [`Scope::All`] when its owner did not narrow it,
-    /// and `All` is not consent to be a collector or a health push. Refused
+    /// and `All` is not consent to be a collector. Refused
     /// with `forbidden` and `refusal` as the message.
     pub(crate) fn authenticate_for(
         self: &Arc<Self>,
@@ -1390,6 +1383,50 @@ impl Registry {
         }
         Ok(ctx)
     }
+}
+
+/// `Registry::authenticate_for` for a [`Host`]: the token's caller if it may
+/// use a route that only a token naming `scope` may, and the runtime of whose
+/// token it is. Shared with [`crate::screentime`], which has the same rule.
+///
+/// On a personal server that is exactly `authenticate_for` and the one
+/// runtime. On a server holding several people it is the person the device
+/// row names, and it fails closed: a row with no person, an administrator's
+/// token, and a person with no runtime (switched off or removed) are all the
+/// `401` an unknown token is -- and the scope rule is the same one, so a token
+/// minted for an MCP client still has to name `scope` itself. A person whose
+/// runtime is not up yet has it opened here ([`Host::runtime_for`]).
+pub(crate) async fn authenticate_scoped(
+    host: &Host,
+    token: &str,
+    scope: Scope,
+    refusal: &str,
+) -> CommandResult<(Ctx, Arc<UserRuntime>)> {
+    let unauthorized = || CommandError::new("unauthorized", "this device is not paired");
+    if !host.is_multi() {
+        let ctx = host.registry().authenticate_for(token, scope, refusal)?;
+        let rt = host.sole().ok_or_else(unauthorized)?;
+        return Ok((ctx, rt));
+    }
+    let known = host.registry().authenticate_user(token)?;
+    let user = known.user.filter(|_| !known.admin).ok_or_else(unauthorized)?;
+    // Opened if nobody has yet: after a restart no person's runtime is up
+    // until something asks, and a valid token must then reach the (locked)
+    // vault and be told so, as on a personal server, not be told it is
+    // unknown -- a collector reads that as a revoked code. A person who is
+    // switched off or removed is still the `401` an unknown token gets.
+    let rt = host.runtime_for(&user).await?;
+    let mut ctx = known.ctx;
+    ctx.user = Some(user);
+    let minted_for_mcp = matches!(
+        &ctx.caller,
+        Caller::Device(id) if jatayu_core::agent::tools::is_mcp_device_id(id)
+    );
+    let allowed = if minted_for_mcp { ctx.names(scope) } else { ctx.holds(scope) };
+    if !allowed {
+        return Err(CommandError::new(codes::FORBIDDEN, refusal));
+    }
+    Ok((ctx, rt))
 }
 
 #[cfg(test)]

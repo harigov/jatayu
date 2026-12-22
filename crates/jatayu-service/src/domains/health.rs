@@ -1,45 +1,38 @@
-//! Health: every command the Health app, the phone's push and the import
-//! are reached through. See `docs/plans/health.md` and the command table in
-//! its "Contract" section.
+//! Health: every command the Health app, the phone app and the import are
+//! reached through. See `docs/plans/health.md` and the command table in its
+//! "Contract" section.
 //!
 //! Thin, as Money's and Screen time's are: the vault checks and files; this
 //! decides only what the edge can decide cheaply -- sizes, ranges -- and
-//! which scope reaches what. `record_health_push` and `record_phone_health`
-//! are the two commands under
+//! which scope reaches what. `record_phone_health` is the command under
 //! [`Scope::HealthIngest`](crate::ctx::Scope::HealthIngest); setting or
-//! clearing the food-lookup keys and binding a source to a minted token need
-//! `all`; everything else, `connect_phone_health` included, wants
+//! clearing the food-lookup keys need `all`; everything else,
+//! `connect_phone_health` included, wants
 //! [`Scope::Health`](crate::ctx::Scope::Health).
 //!
 //! # Two scopes that do not imply each other
 //!
-//! A `healthIngest` token is what Health Auto Export keeps on a phone, so it
-//! is the token most likely to leak. It can push readings and nothing else:
-//! not one report, not one medication, not the list of sources. The other
-//! way round, a client allowed to read somebody's health has no business
-//! posing as their phone, so `health` does not reach `record_health_push`
-//! or `record_phone_health`.
+//! A `healthIngest` token is write-only and cannot read a report, a
+//! medication or the list of sources. The other way round, a client allowed
+//! to read somebody's health has no business posing as their phone, so
+//! `health` does not reach `record_phone_health`.
 //!
-//! # Two ways a phone sends
+//! # How a phone sends
 //!
-//! Health Auto Export, an app of somebody else's, pushes its own JSON over
-//! web access with a token minted for one source on the computer
-//! (`set_health_source_token`, operator only). This app's own phone build
-//! reads HealthKit or Health Connect itself and sends what it read with
-//! `record_phone_health`, over the connection it paired with. It binds its
-//! source to itself with `connect_phone_health`, which only a paired device
-//! that is not an MCP client may call and which binds the caller's own
-//! device id, never one it was sent: a phone can bind nothing but itself, so
-//! the reason the other binding is the operator's does not arise.
+//! This app's own phone build reads HealthKit or Health Connect itself and
+//! sends what it read with `record_phone_health`, over the connection it
+//! paired with. It binds its source to itself with `connect_phone_health`,
+//! which only a paired device that is not an MCP client may call and which
+//! binds the caller's own device id, never one it was sent: a phone can bind
+//! nothing but itself.
 //!
 //! # A phone is told `locked`, not something vaguer
 //!
-//! Both pushes want an unlocked vault and say so with the `locked` code
-//! before the vault is asked anything: samples are sealed like everything
-//! else, so a locked vault could not take them, and a phone that hears
-//! `locked` knows its next "Previous 7 Days" run -- or, for this app's own,
-//! its next read from the cursor it has not moved -- brings the same data
-//! again. The route in `jatayu-server` turns that code into `409`.
+//! A push wants an unlocked vault and says so with the `locked` code before
+//! the vault is asked anything: samples are sealed like everything else, so
+//! a locked vault could not take them, and a phone that hears `locked` knows
+//! its next read from the cursor it has not moved brings the same data
+//! again.
 //!
 //! # What the edge refuses
 //!
@@ -79,7 +72,6 @@ use crate::health::{body, brief, extract, food, import, label, photo};
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::error::Error;
-use jatayu_core::health::connect::hae;
 use jatayu_core::health::connect::phone::{self, PhoneHealthBatch};
 use jatayu_core::health::metric::{self, MetricEntry};
 use jatayu_core::health::micros::{self, MicroInfo};
@@ -92,10 +84,10 @@ use jatayu_core::health::{
     HealthDashboard, HealthDay, HealthDocument, HealthEntry, HealthIngestReport, HealthKeys,
     HealthKeysInfo, HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend, Latest,
     MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse, Medication,
-    Metric, MindSummary, NutritionDay, OwnExercise, PushHeaders, Readiness, RuleAlert, SamplePoint,
-    SeriesQuery, SeriesResult, SleepNight, SourceStatus, SupplementLabel, TemplateChoice,
-    TemplateInfo, TemplateKey, TrainingRoutine, TrainingSummary, VisitBrief, Workout,
-    WorkoutDetail, WorkoutZones,
+    Metric, MindSummary, NutritionDay, OwnExercise, Readiness, RuleAlert, SamplePoint, SeriesQuery,
+    SeriesResult, SleepNight, SourceStatus, SupplementLabel, TemplateChoice, TemplateInfo,
+    TemplateKey, TrainingRoutine, TrainingSummary, VisitBrief, Workout, WorkoutDetail,
+    WorkoutZones,
 };
 use jatayu_core::id::{
     AllergyId, BodyCheckinId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
@@ -230,23 +222,6 @@ pub struct SaveTrainingRoutine {
 #[serde(rename_all = "camelCase")]
 pub struct SaveSource {
     pub source: HealthSource,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Push {
-    pub source_id: HealthSourceId,
-    pub headers: PushHeaders,
-    /// What the phone posted, already parsed as JSON.
-    pub body: serde_json::Value,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SourceToken {
-    pub source_id: HealthSourceId,
-    /// The registry id of the token minted for the source; empty clears it.
-    pub token_id: String,
 }
 
 #[derive(Deserialize)]
@@ -846,36 +821,13 @@ async fn delete_health_source(
     svc.on_vault(move |vault| vault.delete_health_source(args.id)).await
 }
 
-// ---- the phone's push ------------------------------------------------------
+// ---- the phone app's own health ---------------------------------------------
 
-/// Take one push from Health Auto Export: parsed, then filed.
-///
-/// A body that is not a push is noted on its source -- so Settings can say
-/// the phone is sending something this cannot read, rather than that it has
-/// gone quiet -- and answered `invalid`. A source that does not exist is
-/// `not_found` either way.
-async fn record_health_push(
-    svc: Arc<Service>,
-    ctx: Ctx,
-    args: Push,
-) -> CommandResult<HealthIngestReport> {
-    let vault = svc.require_unlocked()?;
-    let Push { source_id, headers, body } = args;
-    blocking(move || {
-        bound(&vault, source_id, &ctx.caller)?;
-        push(&vault, source_id, &headers, &body)
-    })
-    .await
-}
-
-/// Is `caller` the token this source was set up with? A phone's token is
-/// minted for one source (`health_push_setup` in the shell) and is good for
-/// that one only: a leaked token cannot write into another phone's source,
-/// and one whose source was deleted or set up again opens nothing. A device
-/// paired as a desk is held to the same: it may connect a phone's Health of
-/// its own (`connect_phone_health` -- a phone paired with a desk's code) and
-/// then sends to that source, never to another phone's. The owner's own
-/// process -- this window, the CLI socket -- is not a token and may push
+/// Is `caller` the token this source was set up with? A phone's source is
+/// bound to that phone's own device token by `connect_phone_health`, and the
+/// same device may send to that source only: one phone's token cannot write
+/// into another source's. A paired desktop is held to the same. The owner's
+/// own process -- this window, the CLI socket -- is not a token and may write
 /// anywhere, as it may do anything else.
 fn bound(vault: &Vault, source: HealthSourceId, caller: &Caller) -> CommandResult<()> {
     let (Caller::Device(token) | Caller::Desktop(token)) = caller else { return Ok(()) };
@@ -889,54 +841,6 @@ fn bound(vault: &Vault, source: HealthSourceId, caller: &Caller) -> CommandResul
     Ok(())
 }
 
-/// Bind a source to the token minted for its phone, or clear the binding.
-/// Only from the owner at a computer of their own (this one's window, the
-/// local socket, or a paired desktop with a fresh password proof): a paired
-/// phone binding a token of its choosing would defeat the binding. The token
-/// itself is minted by the host's registry, which is why the shell asks.
-async fn set_health_source_token(
-    svc: Arc<Service>,
-    ctx: Ctx,
-    args: SourceToken,
-) -> CommandResult<()> {
-    if !ctx.is_operator() {
-        return Err(CommandError::new(
-            codes::FORBIDDEN,
-            "a source's phone token is set up from a computer of your own",
-        ));
-    }
-    ctx.require_trusted(svc.now())?;
-    if args.token_id.chars().count() > 200 {
-        return Err(CommandError::new(codes::INVALID, "that is not a token id"));
-    }
-    svc.on_vault(move |vault| vault.set_health_source_token(args.source_id, &args.token_id)).await
-}
-
-fn push(
-    vault: &Vault,
-    source: HealthSourceId,
-    headers: &PushHeaders,
-    body: &serde_json::Value,
-) -> CommandResult<HealthIngestReport> {
-    match hae::parse(body, headers) {
-        Ok(batch) => Ok(vault.ingest_health(source, batch, Some(headers))?),
-        Err(e) => {
-            let message = match e {
-                Error::Invalid(why) => why,
-                other => other.to_string(),
-            };
-            match vault.record_health_push_failure(source, &message) {
-                Ok(()) => {}
-                Err(e @ Error::NotFound { .. }) => return Err(e.into()),
-                // Noting it is a courtesy: the phone is told what was wrong
-                // with its push whether or not it could be written down.
-                Err(e) => tracing::warn!(code = e.code(), "could not note a refused health push"),
-            }
-            Err(CommandError::new(codes::INVALID, message))
-        }
-    }
-}
-
 // ---- the phone app's own health ---------------------------------------------
 
 /// The source this app's own phone build sends its health data to, bound
@@ -947,10 +851,9 @@ fn push(
 ///
 /// Only from a paired device, and not one minted for an MCP client: what is
 /// bound is the caller's own device id, taken from the token it came with,
-/// so a phone can bind a source to nothing but itself. That is why this,
-/// unlike `set_health_source_token`, needs no operator: the binding that
-/// command guards is a token of the caller's choosing, and here there is no
-/// choice to make. This computer's own window and socket have no phone to
+/// so a phone can bind a source to nothing but itself. That is why this
+/// needs no operator check: there is no choice of token to make. This
+/// computer's own window and socket have no phone to
 /// bind; an MCP client is not a phone. A device paired as a desk is let in
 /// too: a phone can be paired with a desk's code (the pairing screen does not
 /// ask what is being paired), and was then told "only the phone app" from
@@ -1000,10 +903,9 @@ async fn connect_phone_health(
 /// build: mapped from HealthKit's or Health Connect's terms
 /// (`phone::parse`), then filed as every connector's data is.
 ///
-/// From the phone the source is bound to, as a Health Auto Export push is
-/// from its token ([`bound`]); and only into a phone's own source, so a
-/// batch read the phone's way is never filed under an export or under Health
-/// Auto Export, whose source a person set up for something else. The
+/// From the phone the source is bound to, checked by [`bound`]; and only into
+/// a phone's own source, so a batch read the phone's way is never filed under
+/// an export or another source a person set up for something else. The
 /// mapping never fails -- what it cannot place is counted in the report --
 /// so, unlike a push, there is no unreadable body to note on the source.
 ///
@@ -1041,7 +943,7 @@ async fn record_phone_health(
         if held.paused {
             return Err(paused());
         }
-        match vault.ingest_health(source_id, phone::parse(&batch), None) {
+        match vault.ingest_health(source_id, phone::parse(&batch)) {
             Ok(report) => Ok(report),
             // Paused on the computer between the look above and the write.
             Err(Error::Invalid(why)) if why == "paused" => Err(paused()),
@@ -1170,7 +1072,7 @@ async fn import_health_file(
                 samples: samples.by_ref().take(MAX_BATCH_SAMPLES).collect(),
                 ..HealthBatch::default()
             };
-            report.absorb(vault.ingest_health(source, part, None)?);
+            report.absorb(vault.ingest_health(source, part)?);
         }
         Ok(report)
     })
@@ -2193,36 +2095,13 @@ pub static COMMANDS: &[crate::command::Command] = &[
         signature: &[("id", "HealthSourceId", true)],
         run: delete_health_source,
     },
-    // ---- the phone's push ----
-    //
-    // The only command a healthIngest token reaches. Never with an id:
-    // samples are written by the thousand, and what a window does about any
-    // of them is reload what it shows.
-    command! {
-        name: "record_health_push", scope: HealthIngest, effect: Write,
-        change: HealthSample / Updated,
-        args: Push, returns: "HealthIngestReport",
-        signature: &[
-            ("sourceId", "HealthSourceId", true),
-            ("headers", "PushHeaders", true),
-            ("body", "unknown", true),
-        ],
-        run: record_health_push,
-    },
-    command! {
-        name: "set_health_source_token", scope: All, effect: Write,
-        change: HealthSource / Updated,
-        id: |a: &SourceToken| Some(a.source_id.to_string()),
-        args: SourceToken, returns: "void",
-        signature: &[("sourceId", "HealthSourceId", true), ("tokenId", "string", true)],
-        run: set_health_source_token,
-    },
     // ---- the phone app's own health ----
     //
     // A phone binds a source to itself, then sends what it read into it.
     // Connecting announces the sources list without an id: the source it
     // answers may be new, and its id is not known until it is made.
-    // Recording is as `record_health_push`: never with an id.
+    // Recording is never with an id: samples are written by the thousand,
+    // and what a window does about any of them is reload what it shows.
     command! {
         name: "connect_phone_health", scope: Health, effect: Write,
         change: HealthSource / Updated,

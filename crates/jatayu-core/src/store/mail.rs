@@ -85,6 +85,11 @@ pub struct SortFilter {
     pub or_kind: Option<Category>,
 }
 
+/// The one-off backfill's name for the clear `thread_sort` table.
+pub const THREAD_SORT_BACKFILL: &str = "thread_sort";
+/// The one-off backfill's name for the clear `thread_invite` table.
+pub const THREAD_INVITE_BACKFILL: &str = "thread_invite";
+
 /// Filters for [`MailStore::list_threads`]. `None` on any field means "do
 /// not filter on this at all"; every set field is ANDed with the rest.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -491,6 +496,37 @@ pub trait MailStore: Send + Sync {
         cursor: Option<&str>,
         limit: u32,
     ) -> Result<ThreadPage>;
+
+    /// The ids of every thread in `accounts` (every account when `None`)
+    /// that any of `sorts` places in its category -- the same sorted-category
+    /// and fallback-kind rule [`ThreadFilter::sort`] applies to a list.
+    /// Unordered.
+    fn thread_ids_in_sorts(
+        &self,
+        accounts: Option<&[AccountId]>,
+        sorts: &[SortFilter],
+    ) -> Result<Vec<ThreadId>>;
+
+    /// The ids of every thread in `accounts` (every account when `None`)
+    /// carrying [`Thread::invite`]. Unordered.
+    fn thread_ids_with_invite(&self, accounts: Option<&[AccountId]>) -> Result<Vec<ThreadId>>;
+
+    /// The ids of every thread in `accounts` (every account when `None`)
+    /// currently listed in any of `mailboxes` -- the `thread_mailboxes`
+    /// rows, so an optimistic archive or Trash hide has already removed it
+    /// from its old mailbox. Unordered.
+    fn thread_ids_in_mailboxes(
+        &self,
+        accounts: Option<&[AccountId]>,
+        mailboxes: &[MailboxId],
+    ) -> Result<Vec<ThreadId>>;
+
+    /// Which mailboxes each of `threads` is currently listed in, from
+    /// `thread_mailboxes` -- hidden markers applied. Each pair once.
+    fn thread_mailbox_memberships(
+        &self,
+        threads: &[ThreadId],
+    ) -> Result<Vec<(ThreadId, MailboxId)>>;
 
     // ---- thread detail ------------------------------------------------------
 
@@ -1374,6 +1410,11 @@ pub trait MailStore: Send + Sync {
     /// `sorted_as`, paging through thread rows. Returns how many rows were
     /// written.
     fn reconcile_thread_sort(&self) -> Result<u32>;
+
+    /// Bring `thread_invite` in line with every stored thread's sealed
+    /// invitation mark, paging through thread rows. Returns how many rows
+    /// carried an invitation.
+    fn reconcile_thread_invite(&self) -> Result<u32>;
 
     /// Save one tidy run. Replacing the same id is an update.
     fn put_tidy_run(&self, run: &TidyRun) -> Result<()>;

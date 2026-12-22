@@ -81,7 +81,7 @@ targets:
         # merged in from crates/jatayu-app/Info.ios.plist on every build.
     # Kept by hand, with no `properties:` here, so XcodeGen leaves the file
     # alone: HealthKit (reading only; no clinical records, so an empty access
-    # list); push notifications (`aps-environment`, `development` here; Xcode's
+    # list) with background delivery for observer queries; push notifications (`aps-environment`, `development` here; Xcode's
     # export signs a build for the store with `production`), through a Focus
     # when urgent (time-sensitive); and the App Group, where the key to sealed
     # notifications is shared with NotificationService. Screen Time's

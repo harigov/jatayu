@@ -450,8 +450,17 @@ checksummed local model does the recognising, entirely offline. Pick
 `server`, Speaches, anything else that speaks OpenAI's transcription API)
 and speech — never silence, cut out locally first — is uploaded in chunks
 as the call happens. Either way, the audio is deleted the instant the note
-is written; what stays is the transcript, with its timings and its
-speakers.
+is written; what stays is the transcript, with its timings, its speakers and
+how loud each line was.
+
+**Who spoke, and how loud.** The card that says the notes are ready shows, under
+the action items, each person's share of the words and their typical level while
+speaking, and the transcript shows the same on each name. The level is in dBFS,
+measured from the recording before it is deleted: 0 is the loudest a recording
+can hold, and it is not a sound level in a room. Yours is set against your own
+other meetings, never against the others on the call, who were recorded
+separately and at another gain. A room heard on one microphone, where the voices
+were not told apart, shows neither.
 
 **Voices are optional, biometric, and never leave the vault.** Off by
 default. Turned on, a voice heard on a call is matched against a
@@ -1415,7 +1424,7 @@ Today, Activity, Sleep, Vitals, Nutrition, Medications, Conditions and
 Records are its panes.
 
 **Getting data in.** An Apple Watch's data lives in Apple Health on the
-iPhone, which only an iPhone app can read, so it arrives three ways:
+iPhone, which only an iPhone app can read, so it arrives two ways:
 
 - **History**, from Apple Health's own export (Health → your picture →
   Export All Health Data). Settings → Health → **Choose export.zip** reads
@@ -1424,19 +1433,19 @@ iPhone, which only an iPhone app can read, so it arrives three ways:
   that Syncthing brought into your files folder is imported from its menu in
   Files (**Import into Health**), and a browser on another machine uploads
   one in pieces.
-- **Every hour after that**, from the **Health Auto Export** iOS app, whose
-  REST API automations post to this computer over web access (the phone has
-  to be on your tailnet). **Connect your iPhone** in Settings → Health makes
-  a token that can add readings to that one source and do nothing else, and
-  says exactly how to set up the automations. Summarize Data must be off.
 - **From Jatayu's own phone app**, which reads Apple Health on an iPhone and
-  Health Connect on Android and sends what is new each time it syncs, into a
-  source of the phone's own (Health → Sources → Connect Apple Health /
-  Connect Health Connect, on the phone). See `docs/mobile.md`.
+  Health Connect on Android -- including Apple Health medications/dose
+  events and workout routes/elevation on iOS -- and sends what is new each
+  time it syncs, into a source of the phone's own (Health → Sources → Connect
+  Apple Health / Connect Health Connect, on the phone). On iOS it uploads in
+  the background when the system allows (usually hourly, when the phone is
+  unlocked), with catch-up on the next foreground sync. See `docs/mobile.md`.
+  The retired Health Auto Export push endpoint answers 410 and old tokens are
+  revoked at startup.
 
-All three are connectors behind one door, so the same reading arriving
-from the export and from the phone is stored once, a re-import changes
-nothing, and Oura, Withings, Dexcom or FIT files would be a module each.
+Both are connectors behind one door, so the same reading arriving from the
+export and from the phone is stored once, a re-import changes nothing, and
+Oura, Withings, Dexcom or FIT files would be a module each.
 When two devices count the same steps, only the one first on your list
 counts in each quarter hour (the Watch, unless you say otherwise). A reading
 you delete stays deleted when the phone sends the week again.

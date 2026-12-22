@@ -1892,6 +1892,7 @@ this note fills in by itself when the summary is ready._"
             start_ms,
             end_ms: start_ms + 1000,
             text: text.into(),
+            level_db: None,
         };
         let transcript = Transcript {
             id: jatayu_core::id::TranscriptId::new(),

@@ -132,6 +132,19 @@ struct BadgeArgs: Decodable {
   let count: Int
 }
 
+struct HealthReadArgs: Decodable {
+  let limit: Int?
+  let includeRoutes: Bool?
+}
+
+struct HealthEnabledArgs: Decodable {
+  let enabled: Bool
+}
+
+struct HealthKindArgs: Decodable {
+  let kind: String
+}
+
 struct CommitArgs: Decodable {
   let cursor: String
 }
@@ -197,6 +210,8 @@ struct NativeStatusOut: Encodable {
   var picked: [String: String] = [:]
   var healthAvailable = false
   var healthPermitted = false
+  var healthMedicationsAvailable = false
+  var healthMedicationsPermitted = false
   /// What is wrong with app usage, the guard or Screen Time.
   var note: String?
   /// What is wrong with Health alone, shown with Health's settings rather
@@ -239,6 +254,7 @@ class PhonePlugin: Plugin {
     Notifications.shared.install()
     Calls.shared.start()
     BackgroundWork.register()
+    HealthBackground.shared.start(healthStore: healthStore)
   }
 
   override func load(webview: WKWebView) {
@@ -287,12 +303,37 @@ class PhonePlugin: Plugin {
         do {
           try await self.healthStore.requestAuthorization(toShare: [], read: HealthTypes.readSet)
           HealthAsked.remember()
+          // Routes are a new kind readSet asks for: re-read them from the
+          // route window because an old anchor may have skipped them.
+          HealthCursor.clearRouteAnchor()
         } catch {
           note = "Health could not ask for access: \(error.localizedDescription)."
         }
         let status = await self.currentStatus(healthExtra: note)
         invoke.resolve(status)
       }
+    case "healthMedications":
+      #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+          Task {
+            var note: String?
+            do {
+              try await self.healthStore.requestPerObjectReadAuthorization(
+                for: HKObjectType.userAnnotatedMedicationType(), predicate: nil)
+              HealthMedicationsAsked.remember()
+              HealthCursor.clearAnchor(HKObjectType.medicationDoseEventType().identifier)
+            } catch {
+              note = "Health could not ask for medications: \(error.localizedDescription)."
+            }
+            let status = await self.currentStatus(healthExtra: note)
+            invoke.resolve(status)
+          }
+        } else {
+          invoke.reject("Apple Health medications need iOS 26", code: "unsupported")
+        }
+      #else
+        invoke.reject("Apple Health medications need iOS 26", code: "unsupported")
+      #endif
     default:
       invoke.reject("An iPhone has no \(args.kind) permission to ask for", code: "unsupported")
     }
@@ -387,6 +428,12 @@ class PhonePlugin: Plugin {
       let access = await healthAccess()
       out.healthPermitted = access.permitted
       if let more = access.note { healthNotes.append(more) }
+      #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+          out.healthMedicationsAvailable = true
+          out.healthMedicationsPermitted = HealthMedicationsAsked.known
+        }
+      #endif
     }
 
     let note = notes.filter { !$0.isEmpty }.joined(separator: " ")
@@ -546,10 +593,15 @@ class PhonePlugin: Plugin {
       invoke.reject("Health data is not available on this device", code: "unsupported")
       return
     }
+    let args = try invoke.parseArgs(HealthReadArgs.self)
+    let limit = args.limit ?? PhonePlugin.healthBudget
+    let includeRoutes = args.includeRoutes ?? true
     Task {
       do {
-        let read = try await self.readHealth()
+        let read = try await self.readHealth(limit: limit, includeRoutes: includeRoutes)
         invoke.resolve(read)
+      } catch HealthReadError.locked {
+        invoke.reject("The iPhone is locked; Health is read when it is unlocked", code: "locked")
       } catch {
         invoke.reject(error.localizedDescription)
       }
@@ -573,6 +625,19 @@ class PhonePlugin: Plugin {
   @objc public func healthReset(_ invoke: Invoke) throws {
     HealthCursor.reset()
     HealthAsked.forget()
+    HealthMedicationsAsked.forget()
+    invoke.resolve(Self.emptyAnswer)
+  }
+
+  @objc public func healthResetKind(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(HealthKindArgs.self)
+    HealthCursor.reset(kind: args.kind)
+    invoke.resolve(Self.emptyAnswer)
+  }
+
+  @objc public func healthBackground(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(HealthEnabledArgs.self)
+    HealthBackground.shared.setEnabled(args.enabled, healthStore: healthStore)
     invoke.resolve(Self.emptyAnswer)
   }
 

@@ -167,9 +167,6 @@ const scrollTo =
     await settle()
   }
 
-/** A phone's setup: the key is made once the person has agreed to a new one. */
-const openPush = steps(openSettings, tapButton('Phone setup…'), tapButton('Make a new key'))
-
 /** Start again with more in the address: `ios` for the mock's phone to be an
  *  iPhone, `phonehealth` for the vault to have another phone's source,
  *  `nohealth` for the phone to have no health store to read. */
@@ -485,19 +482,15 @@ export default {
       ),
     },
 
-    // Health's settings: the sources connected, the phone's setup, and the
-    // history to import.
+    // Health's settings: the sources connected and the history to import.
     { name: 'settings', run: openSettings },
     { name: 'settings-rename', run: steps(openSettings, tapButton(/^Rename /)) },
-    { name: 'settings-push-ask', run: steps(openSettings, tapButton('Phone setup…')) },
-    { name: 'settings-push', run: openPush },
-    { name: 'settings-push-bottom', run: steps(openPush, scrollEnd) },
     { name: 'settings-import', run: steps(openSettings, scrollTo('#import-head')) },
     { name: 'settings-bottom', run: steps(openSettings, scrollEnd) },
 
     // The phone's own health store as a source. `settings` above is an
-    // Android phone before it connects ("Connect Health Connect" first, Health
-    // Auto Export second); these are after, stopped, paused on the computer,
+    // Android phone before it connects ("Connect Health Connect"); these are
+    // after, stopped, paused on the computer,
     // deleting it, a phone without Health Connect, and the same on an iPhone.
     // On a desktop they are skipped.
     { name: 'settings-phone-connected', run: connectAndroid },

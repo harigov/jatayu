@@ -97,8 +97,6 @@ import type {
   Medication,
   MedicationId,
   Metric,
-  PushHeaders,
-  PushSetup,
   SeriesQuery,
   TemplateChoice,
   TemplateKey,
@@ -117,6 +115,7 @@ import type {
   GrowthSettings,
   GrowthView,
   TalkStats,
+  Voice,
   CurrentPriorities,
   Pause,
   PriorityHorizon,
@@ -950,6 +949,7 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_enable',
   'phone_permission',
   'phone_sync',
+  'phone_health_reset',
   'phone_pick_apps',
   'phone_set_device',
   // The camera, reading the code another computer shows to pair with.
@@ -2582,6 +2582,7 @@ export const api = {
     call('saveGrowthSettings', { settings }),
   saveGrowthFocus: (focus: string[]): Promise<GrowthFocus[]> => call('saveGrowthFocus', { focus }),
   /** The person's part in the meeting whose words are in `noteId`; null when it cannot tell. */
+  meetingVoices: (noteId: string): Promise<Voice[]> => call('meetingVoices', { noteId }),
   talkStats: (noteId: string): Promise<TalkStats | null> => call('talkStats', { noteId }),
 
   // ── The models ────────────────────────────────────────────────────────
@@ -3406,6 +3407,9 @@ export const api = {
   phonePermission: (kind: PhonePermission) => invoke<PhoneStatus>('phone_permission', { kind }),
   /** Send what is new now, and hand the guard the latest limits. */
   phoneSync: () => invoke<PhoneStatus>('phone_sync'),
+  /** Send one kind of Health data again without forgetting permissions. */
+  phoneHealthReset: (kind: 'medications' | 'routes') =>
+    invoke<PhoneStatus>('phone_health_reset', { kind }),
   /** iPhone: choose which apps, categories and sites a limit covers there. */
   phonePickApps: (limitId: string, name: string) =>
     invoke<PhoneStatus>('phone_pick_apps', { limitId, name }),
@@ -3580,10 +3584,6 @@ export const api = {
   // canonical unit, and `lib/health.ts` converts for display. `from` and `to`
   // are local dates (`YYYY-MM-DD`) except where a comment says instants, and
   // `tz` is the reader's IANA zone.
-  //
-  // `record_health_push` has a method here for completeness and no caller:
-  // the phone's automations post to it through the web-access route, with a
-  // write-only token, and no window sends one.
 
   healthCatalog: () => call('healthCatalog', {}),
   /** Every vitamin, mineral and other nutrient the app knows, with its daily
@@ -3626,8 +3626,6 @@ export const api = {
   saveHealthSource: (source: HealthSource) => call('saveHealthSource', { source }),
   /** What the source brought stays. */
   deleteHealthSource: (id: HealthSourceId) => call('deleteHealthSource', { id }),
-  recordHealthPush: (sourceId: HealthSourceId, headers: PushHeaders, body: unknown) =>
-    call('recordHealthPush', { sourceId, headers, body }),
   /** Start importing an Apple `export.zip` by path. The shell's picker
    *  (`healthImportApple`) is how a window gets one; this is the vault's half. */
   importAppleHealth: (path: string, sourceId: HealthSourceId | null = null) =>
@@ -3789,18 +3787,10 @@ export const api = {
   healthVisitBrief: (conditionId: ConditionId | null, since: string, tz: string) =>
     call('healthVisitBrief', { conditionId: conditionId ?? undefined, since, tz }),
 
-  // This machine's half: the phone's push address and token, and the file
-  // dialog an Apple export is picked in. By name, not through `call`: they
-  // are the shell's own, and the path of the chosen file never reaches the
-  // webview.
+  // This machine's half: the file dialog an Apple export is picked in. By
+  // name, not through `call`: it is the shell's own, and the path of the
+  // chosen file never reaches the webview.
 
-  /** Mint (or re-mint, revoking the old) the write-only token for a source.
-   *  The token is shown once. */
-  healthPushSetup: (sourceId: HealthSourceId) =>
-    invoke<PushSetup>('health_push_setup', { sourceId }),
-  /** Answers whether there was a token to revoke. */
-  healthPushRevoke: (sourceId: HealthSourceId) =>
-    invoke<boolean>('health_push_revoke', { sourceId }),
   /** Ask for an `export.zip` and start importing it; `null` when nothing was picked. */
   healthImportApple: () => invoke<ImportStatus | null>('health_import_apple'),
 

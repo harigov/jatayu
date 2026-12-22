@@ -11,7 +11,9 @@
 //! once. Once every one is decided the card says so and goes a moment later.
 //! Nobody deciding is an answer too: after Settings' time the card goes, and
 //! what was not decided stays a proposal, where the main window lists it. A
-//! note with no action items is a short card that offers to open it.
+//! note with no action items is a short card that offers to open it. Under
+//! either, where the voices could be told apart, the card says who spoke how
+//! much and how loud ([`voice_rows`]).
 //!
 //! A card that goes without the person having touched it hands the
 //! notification it stood in for on to the window then, as it would have gone
@@ -29,6 +31,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
+use jatayu_core::meeting::talk::{Voice, VoiceLevel};
 use jatayu_service::Ctx;
 use jatayu_service::events::{MeetingNotesNotice, NoticeCard, Notification};
 use jiff::Timestamp;
@@ -39,7 +42,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::panel::settings::Route;
 use crate::panel::{
-    self, Action, Block, Decision, Expiry, Kind, NoteCard, Owner, Panel, Proposal, Tone,
+    self, Action, Block, Decision, Expiry, Kind, NoteCard, Owner, Panel, Proposal, Tone, VoiceShare,
 };
 use crate::state::AppState;
 
@@ -63,6 +66,9 @@ const EXCERPT_CHARS: usize = 320;
 
 /// How much of a task's notes stands under its title.
 const DETAIL_CHARS: usize = 120;
+
+/// The most rows of who spoke: a card is read at a glance.
+const MOST_VOICES: usize = 4;
 
 // ---- what this module keeps ---------------------------------------------------
 
@@ -451,6 +457,10 @@ fn card(held: &Held) -> Panel {
             }
         }
     }
+    let voices = voice_rows(&notice.voices);
+    if !voices.is_empty() {
+        panel.blocks.push(Block::Voices { heading: Some("Who spoke".into()), voices });
+    }
     panel.busy = !held.deciding.is_empty();
     if let Some(trouble) = &held.trouble {
         panel.tone = Tone::Trouble;
@@ -461,6 +471,94 @@ fn card(held: &Held) -> Panel {
 
 fn expiry(after_ms: u64) -> Expiry {
     Expiry { after_ms, action: EXPIRE.into(), remaining_ms: 0, held: false }
+}
+
+/// The rows of who spoke, from `voices` (most first). With more than
+/// [`MOST_VOICES`], the last row is everybody left over, counted together
+/// with no level: theirs do not add up to one. The person themself always
+/// has a row of their own, taking the last named place if need be, since
+/// their own part is what they look for.
+fn voice_rows(voices: &[Voice]) -> Vec<VoiceShare> {
+    if voices.len() <= MOST_VOICES {
+        return voices.iter().map(voice_row).collect();
+    }
+    let named = MOST_VOICES - 1;
+    let mut shown: Vec<usize> = (0..named).collect();
+    if let Some(you) = voices.iter().position(|v| v.you).filter(|&i| i >= named) {
+        shown[named - 1] = you;
+    }
+    let mut rows: Vec<VoiceShare> = shown.iter().map(|&i| voice_row(&voices[i])).collect();
+    let share = voices
+        .iter()
+        .enumerate()
+        .filter(|(i, v)| !shown.contains(i) && v.share.is_finite())
+        .map(|(_, v)| v.share)
+        .sum();
+    rows.push(VoiceShare {
+        name: format!("{} others", voices.len() - named),
+        you: false,
+        percent: percent(share),
+        level: None,
+        note: None,
+    });
+    rows
+}
+
+/// One person's row.
+fn voice_row(voice: &Voice) -> VoiceShare {
+    let level = voice.level.filter(|l| {
+        [l.median_db, l.low_db, l.high_db, l.usual_db.unwrap_or_default()]
+            .iter()
+            .all(|db| db.is_finite())
+    });
+    let name = match voice.name.trim() {
+        "" => "Unknown",
+        name => name,
+    };
+    VoiceShare {
+        name: name.to_string(),
+        you: voice.you,
+        percent: percent(voice.share),
+        level: level.map(|l| level_words(l.median_db)),
+        note: level.and_then(|l| level_note(l, voice.you)),
+    }
+}
+
+/// A share of 0 to 1 in whole per cent; nothing for one that is not a number.
+fn percent(share: f32) -> u8 {
+    // The cast takes NaN to 0.
+    (share * 100.0).round().clamp(0.0, 100.0) as u8
+}
+
+/// "\u{2212}24 dB": whole decibels, with a true minus sign and never "-0".
+fn level_words(db: f32) -> String {
+    let db = db.round();
+    let sign = if db < 0.0 { "\u{2212}" } else { "" };
+    format!("{sign}{} dB", db.abs())
+}
+
+/// What a level comes to, in a word or two. The person is set beside their
+/// own usual level where there is one; otherwise, as everybody else is, by
+/// how far their quiet and loud lines are apart. Never one person's level
+/// beside another's: the microphones differ.
+fn level_note(level: VoiceLevel, you: bool) -> Option<String> {
+    if let Some(usual) = level.usual_db.filter(|_| you) {
+        let by = (level.median_db - usual).round();
+        return Some(if by.abs() <= 2.0 {
+            "as usual".into()
+        } else {
+            let way = if by > 0.0 { "louder" } else { "quieter" };
+            format!("{} dB {way} than usual", by.abs())
+        });
+    }
+    let spread = level.spread_db()?;
+    if spread < 6.0 {
+        Some("steady".into())
+    } else if spread > 12.0 {
+        Some("up and down".into())
+    } else {
+        None
+    }
 }
 
 /// The action items to show, from the proposals read: in the order the notice
@@ -566,6 +664,7 @@ mod tests {
             title: "Design sync".into(),
             summary: Some("We agreed the new layout.".into()),
             proposals: vec!["p1".into(), "p2".into()],
+            voices: Vec::new(),
         }
     }
 
@@ -790,6 +889,144 @@ mod tests {
         assert_eq!(due_words(on(12, 4), today), "Fri 4 Dec");
         assert_eq!(due_words(on(11, 2), today), "Mon 2 Nov");
         assert_eq!(due_words(jiff::civil::date(2027, 1, 8), today), "8 Jan 2027");
+    }
+
+    fn voice(name: &str, share: f32) -> Voice {
+        Voice { key: 0, name: name.into(), you: false, words: 100, share, level: None }
+    }
+
+    fn level(median_db: f32, low_db: f32, high_db: f32, usual_db: Option<f32>) -> VoiceLevel {
+        VoiceLevel { median_db, low_db, high_db, lines: 9, usual_db }
+    }
+
+    fn row(you: bool, level: VoiceLevel) -> VoiceShare {
+        voice_row(&Voice { you, level: Some(level), ..voice("Ada", 0.5) })
+    }
+
+    #[test]
+    fn a_line_or_two_is_not_called_steady() {
+        let few = VoiceLevel { lines: 1, ..level(-24.0, -24.0, -24.0, None) };
+        let row = row(false, few);
+        assert_eq!((row.level.as_deref(), row.note), (Some("\u{2212}24 dB"), None));
+    }
+
+    fn names(rows: &[VoiceShare]) -> Vec<&str> {
+        rows.iter().map(|r| r.name.as_str()).collect()
+    }
+
+    #[test]
+    fn who_spoke_stands_under_the_note_and_the_action_items() {
+        let mut spoken = held(vec![item("p1", Decision::Pending)]);
+        spoken.notice.voices = vec![voice("Ada", 0.6), voice("Grace", 0.4)];
+        let block = Block::Voices {
+            heading: Some("Who spoke".into()),
+            voices: voice_rows(&spoken.notice.voices),
+        };
+        let panel = card(&spoken);
+        assert_eq!(panel.blocks.len(), 3);
+        assert_eq!(panel.blocks[2], block);
+
+        spoken.items[0].state = Decision::Accepted;
+        assert_eq!(card(&spoken).blocks[2], block, "all sorted");
+        spoken.trouble = Some("That proposal has expired".into());
+        assert_eq!(card(&spoken).blocks[2], block, "trouble");
+
+        spoken.items.clear();
+        assert_eq!(card(&spoken).blocks[1], block, "nothing to decide");
+    }
+
+    #[test]
+    fn there_is_no_block_for_voices_that_could_not_be_told_apart() {
+        let panel = card(&held(vec![item("p1", Decision::Pending)]));
+        assert!(!panel.blocks.iter().any(|b| matches!(b, Block::Voices { .. })));
+    }
+
+    #[test]
+    fn four_voices_each_have_a_row_and_more_are_counted_together() {
+        let mut voices = vec![voice("A", 0.4), voice("B", 0.3), voice("C", 0.15), voice("D", 0.1)];
+        assert_eq!(names(&voice_rows(&voices)), ["A", "B", "C", "D"]);
+
+        voices.push(Voice { level: Some(level(-20.0, -30.0, -10.0, None)), ..voice("E", 0.05) });
+        let rows = voice_rows(&voices);
+        assert_eq!(names(&rows), ["A", "B", "C", "2 others"]);
+        assert_eq!(rows[3].percent, 15);
+        assert_eq!((&rows[3].level, &rows[3].note, rows[3].you), (&None, &None, false));
+    }
+
+    #[test]
+    fn the_person_keeps_a_row_of_their_own() {
+        let mut voices = vec![
+            voice("A", 0.4),
+            voice("B", 0.3),
+            voice("C", 0.15),
+            voice("D", 0.1),
+            voice("Me", 0.05),
+        ];
+        voices[4].you = true;
+        let rows = voice_rows(&voices);
+        assert_eq!(names(&rows), ["A", "B", "Me", "2 others"]);
+        assert!(rows[2].you);
+        assert_eq!(rows[3].percent, 25, "the third joins the others");
+
+        voices[4].you = false;
+        voices[1].you = true;
+        assert_eq!(names(&voice_rows(&voices)), ["A", "B", "C", "2 others"]);
+    }
+
+    #[test]
+    fn a_voice_reads_as_a_name_and_a_whole_percentage() {
+        assert_eq!(voice_row(&voice("  Ada ", 0.426)).name, "Ada");
+        assert_eq!(voice_row(&voice("  ", 0.426)).name, "Unknown");
+        assert_eq!(voice_row(&voice("Ada", 0.426)).percent, 43);
+        assert_eq!(percent(1.7), 100);
+        assert_eq!(percent(-0.2), 0);
+        assert_eq!(percent(f32::NAN), 0);
+    }
+
+    #[test]
+    fn levels_are_whole_decibels_with_a_true_minus() {
+        assert_eq!(level_words(-23.6), "\u{2212}24 dB");
+        assert_eq!(level_words(-0.4), "0 dB");
+        assert_eq!(level_words(3.2), "3 dB");
+    }
+
+    #[test]
+    fn the_person_is_set_beside_their_own_usual_level() {
+        let said = |median| row(true, level(median, -40.0, -10.0, Some(-24.0))).note;
+        assert_eq!(said(-22.0).as_deref(), Some("as usual"));
+        assert_eq!(said(-26.0).as_deref(), Some("as usual"));
+        assert_eq!(said(-21.0).as_deref(), Some("3 dB louder than usual"));
+        assert_eq!(said(-28.0).as_deref(), Some("4 dB quieter than usual"));
+    }
+
+    #[test]
+    fn otherwise_a_level_is_said_to_be_steady_or_up_and_down() {
+        let spread = |you, high, usual| row(you, level(-24.0, -30.0, high, usual)).note;
+        assert_eq!(spread(false, -25.0, None).as_deref(), Some("steady"));
+        assert_eq!(spread(false, -24.0, None), None);
+        assert_eq!(spread(false, -18.0, None), None);
+        assert_eq!(spread(false, -17.0, None).as_deref(), Some("up and down"));
+        assert_eq!(spread(true, -25.0, None).as_deref(), Some("steady"), "no usual yet");
+        assert_eq!(
+            spread(false, -25.0, Some(-10.0)).as_deref(),
+            Some("steady"),
+            "a usual level is only the person's own"
+        );
+    }
+
+    #[test]
+    fn without_a_level_that_is_a_number_nothing_is_said_about_it() {
+        let silent = voice_row(&voice("Ada", 0.5));
+        assert_eq!((silent.level, silent.note), (None, None));
+        for broken in [
+            level(f32::NAN, -30.0, -20.0, None),
+            level(-24.0, f32::NEG_INFINITY, -20.0, None),
+            level(-24.0, -30.0, f32::NAN, None),
+            level(-24.0, -30.0, -20.0, Some(f32::NAN)),
+        ] {
+            let got = row(true, broken);
+            assert_eq!((got.level, got.note), (None, None), "{broken:?}");
+        }
     }
 
     #[test]

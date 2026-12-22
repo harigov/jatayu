@@ -6,12 +6,12 @@
 // the mock already does, and what is worth checking here is the round trip --
 // a pane that loads what is on screen and only the newest answer, the dose
 // that shows at once, the meal that is saved and read back, the destructive
-// act that asks first, the phone's token revoked before its source goes, and
+// act that asks first, the phone source's pairing token never revoked, and
 // the import that is asked after until it is done.
 //
 // Written against the mock's seed: sixty days of one person with type 2
 // diabetes and an underactive thyroid -- a CGM, a watch, three medications,
-// two documents, an allergy, a Health Auto Export source and an Apple export.
+// two documents, an allergy, an iPhone-app source and an Apple export.
 // What it asserts about a window that has to be full of data is asserted
 // about last month, which is inside the seed whenever the test is run.
 
@@ -170,7 +170,7 @@ assert.ok(health.micros.length >= 20, 'the vitamin and mineral catalogue is read
 }
 assert.equal(health.settings?.units.glucose, 'mg/dL')
 assert.equal(health.sources.length, 2)
-assert.equal(health.sources.filter((s) => s.connector === 'healthAutoExport').length, 1)
+assert.equal(health.sources.filter((s) => s.connector === 'appleHealth').length, 1)
 assert.equal(health.keys?.fdcKeySet, false)
 assert.equal(health.importStatus?.state, 'idle')
 assert.equal(health.today?.date, today)
@@ -1350,37 +1350,25 @@ assert.equal(health.keys.fdcKeySet, false)
 
 const calls = []
 {
-  const revoke = api.healthPushRevoke
   const drop = api.deleteHealthSource
-  api.healthPushRevoke = async (id) => {
-    calls.push(`revoke:${id}`)
-    return revoke(id)
-  }
   api.deleteHealthSource = async (id) => {
     calls.push(`delete:${id}`)
     return drop(id)
   }
 
-  const hae = health.sources.find((s) => s.connector === 'healthAutoExport')
-  const setup = await health.pushSetup(hae.id)
-  assert.ok(setup.url.endsWith(`/v1/health/hae/${hae.id}`))
-  assert.match(setup.token, /^mock-token-/)
-  assert.equal(setup.webOn, true)
-  await health.reload()
-  assert.equal(health.sources.find((s) => s.id === hae.id).tokenId, setup.token)
+  const iphone = health.sources.find((s) => s.connector === 'appleHealth')
 
   // Pausing is a person's choice, saved; what arrival learned is not touched.
-  await health.saveSource({ ...hae, name: ' Sam’s phone ', paused: true })
+  await health.saveSource({ ...iphone, name: ' Sam’s phone ', paused: true })
   {
-    const now = health.sources.find((s) => s.id === hae.id)
+    const now = health.sources.find((s) => s.id === iphone.id)
     assert.equal(now.name, 'Sam’s phone')
     assert.equal(now.paused, true)
-    assert.equal(now.status.samplesTotal, hae.status.samplesTotal)
-    assert.equal(now.status.automations.length, 2)
+    assert.equal(now.status.samplesTotal, iphone.status.samplesTotal)
   }
-  await health.saveSource({ ...hae, name: 'Sam’s phone', paused: false })
+  await health.saveSource({ ...iphone, name: 'Sam’s phone', paused: false })
 
-  // The Apple export has no token: deleting it never calls for a revoke.
+  // The Apple export is only deleted; no token is minted for it.
   const apple = health.sources.find((s) => s.connector === 'appleExport')
   health.deleteSource(apple)
   assert.ok(health.question)
@@ -1389,37 +1377,34 @@ const calls = []
   assert.deepEqual(calls, [`delete:${apple.id}`])
   assert.equal(health.sources.length, 1)
 
-  // A phone's source is revoked first, and only then deleted.
+  // The iPhone app's source is deleted without revoking its pairing token.
   calls.length = 0
-  health.deleteSource(health.sources.find((s) => s.id === hae.id))
+  health.deleteSource(health.sources.find((s) => s.id === iphone.id))
   await health.question.run()
-  assert.deepEqual(
-    calls,
-    [`revoke:${hae.id}`, `delete:${hae.id}`],
-    'the token goes before the source',
-  )
+  assert.deepEqual(calls, [`delete:${iphone.id}`], 'no revoke for a source bound to a phone')
   assert.equal(health.sources.length, 0)
 
-  // If the token cannot be revoked the source stays.
-  const second = await health.createSource('healthAutoExport', '  Second phone ')
+  // A saved source with no name of its own is refused; a named one is kept.
+  const second = await callCommand('save_health_source', {
+    source: {
+      id: 'src-second',
+      connector: 'manual',
+      name: '  Second phone  ',
+      paused: false,
+      tokenId: '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+  })
   assert.equal(second.name, 'Second phone')
   assert.equal(second.paused, false)
+  await health.reload()
   assert.equal(health.sources.length, 1)
   calls.length = 0
-  api.healthPushRevoke = async (id) => {
-    calls.push(`revoke:${id}`)
-    throw new Error('the shell is not answering')
-  }
   health.deleteSource(second)
   await health.question.run()
-  assert.deepEqual(calls, [`revoke:${second.id}`], 'a refusal stops the delete')
-  assert.equal(health.sources.length, 1, 'and the source is still there')
-  api.healthPushRevoke = revoke
-  health.deleteSource(second)
-  await health.question.run()
+  assert.deepEqual(calls, [`delete:${second.id}`])
   assert.equal(health.sources.length, 0)
-
-  await health.revokePush('nobody')
 
   // The phone app's own source is bound to the phone's pairing, not to a token
   // minted for it: its `tokenId` is the id the whole app on that phone uses,
@@ -1461,7 +1446,17 @@ const calls = []
   })
   assert.equal(resumed.id, mine.id)
   assert.equal(resumed.paused, false, 'connecting again resumes it')
-  const other = await health.createSource('healthAutoExport', 'Third phone')
+  const other = await callCommand('save_health_source', {
+    source: {
+      id: 'src-other',
+      connector: 'manual',
+      name: 'Third phone',
+      paused: false,
+      tokenId: '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+  })
   await assert.rejects(
     callCommand('record_phone_health', { sourceId: other.id, batch: { platform: 'ios' } }),
     /not one the phone app connected/,
@@ -1494,12 +1489,6 @@ const calls = []
   assert.deepEqual(ids(health.importedConnectors), ['libreView'], 'a connector to import with')
   assert.equal(health.connectorInfo('libre').name, 'FreeStyle Libre')
   assert.equal(health.connectorInfo('no-such'), undefined)
-
-  // A name nobody gave is the connector's own.
-  const typed = await health.createSource('manual', '  ')
-  assert.equal(typed.name, 'Typed in here')
-  await api.deleteHealthSource(typed.id)
-  await health.reload()
 
   const fields = (email, password) => ({ email, password })
   // Refused in the service's words, kept for the form; nothing is stored.
@@ -1575,12 +1564,17 @@ const calls = []
 // ── importing an Apple export ────────────────────────────────────────
 
 {
-  await health.createSource('appleExport', '')
-  assert.equal(
-    health.sources.at(-1).name,
-    'Apple Health export',
-    'a source with no name is called what it is',
-  )
+  await callCommand('save_health_source', {
+    source: {
+      id: 'src-export',
+      connector: 'appleExport',
+      name: 'Apple Health export',
+      paused: false,
+      tokenId: '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+  })
   health.pollMs = 40
   await health.importApple()
   assert.equal(health.importStatus.state, 'running', 'it is asked after until it is done')

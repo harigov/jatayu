@@ -40,8 +40,15 @@ pub struct Wake {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Foreground {
     foreground: bool,
+    #[serde(default = "protected_data_available")]
+    protected_data_available: bool,
+}
+
+fn protected_data_available() -> bool {
+    true
 }
 
 fn event(body: &InvokeResponseBody) -> Option<BackgroundEvent> {
@@ -95,6 +102,20 @@ impl<R: Runtime> Phone<R> {
         let answer: Foreground = self.run("appForeground", NO_ARGS).await?;
         Ok(answer.foreground)
     }
+
+    /// Whether the app is in front and the phone's protected data (HealthKit,
+    /// keychain) is readable.
+    pub async fn app_state(&self) -> Result<(bool, bool)> {
+        let answer: Foreground = self.run("appForeground", NO_ARGS).await?;
+        Ok((answer.foreground, answer.protected_data_available))
+    }
+
+    /// Stop asking for background passes (iOS cancels its refresh and
+    /// overnight tasks; Android's worker is a no-op).
+    pub async fn background_cancel(&self) -> Result<()> {
+        let _: Value = self.run("backgroundCancel", NO_ARGS).await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -115,6 +136,17 @@ mod tests {
         assert_eq!(read(r#"{"kind":"foreground"}"#), Some(BackgroundEvent::Foreground));
         assert_eq!(read(r#"{"kind":"background"}"#), Some(BackgroundEvent::Background));
         assert_eq!(read("nonsense"), None);
+    }
+
+    #[test]
+    fn the_native_foreground_answer_reads_camel_case_and_protected_data() {
+        let answer: Foreground =
+            serde_json::from_str(r#"{"foreground":true,"protectedDataAvailable":false}"#).unwrap();
+        assert!(answer.foreground);
+        assert!(!answer.protected_data_available);
+        let old: Foreground = serde_json::from_str(r#"{"foreground":false}"#).unwrap();
+        assert!(!old.foreground);
+        assert!(old.protected_data_available, "an older phone's answer defaults to readable");
     }
 
     #[test]

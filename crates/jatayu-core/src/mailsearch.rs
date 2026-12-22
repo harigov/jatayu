@@ -284,6 +284,16 @@ pub struct MailQuery {
     /// exist) sets this after parsing, from whatever the caller is allowed
     /// to see. See [`MailQuery::with_accounts`].
     pub accounts: Vec<String>,
+    /// Which threads to search, as thread keys: `None` searches every
+    /// thread, `Some` restricts to those keys (and `Some(vec![])` matches
+    /// none).
+    ///
+    /// Never set by [`MailQuery::parse`]: like [`MailQuery::accounts`], it
+    /// is a restriction a caller applies afterwards, not syntax a person
+    /// types. `jatayu_service::domains::mailsearch::search_mail` sets it to
+    /// the threads a `category:`, `has:invite` or `in:` check can accept,
+    /// because those are settled against the vault rather than the index.
+    pub threads: Option<Vec<String>>,
 }
 
 /// One AND-ed group of a [`MailQuery`].
@@ -440,12 +450,18 @@ impl MailQuery {
         }
         groups.push(current);
         groups.retain(|g| !g.clauses.is_empty());
-        MailQuery { any_of: groups, accounts: Vec::new() }
+        MailQuery { any_of: groups, accounts: Vec::new(), threads: None }
     }
 
     /// Restrict the query to `accounts`. See [`MailQuery::accounts`].
     pub fn with_accounts(mut self, accounts: Vec<String>) -> Self {
         self.accounts = accounts;
+        self
+    }
+
+    /// Restrict the query to `threads`. See [`MailQuery::threads`].
+    pub fn with_threads(mut self, threads: Vec<String>) -> Self {
+        self.threads = Some(threads);
         self
     }
 

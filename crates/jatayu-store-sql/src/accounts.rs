@@ -131,6 +131,7 @@ impl AccountStore for SqlStore {
             &account,
         )?;
         tx.execute("DELETE FROM thread_sort WHERE account_id = ?1", &account)?;
+        tx.execute("DELETE FROM thread_invite WHERE account_id = ?1", &account)?;
         tx.execute("DELETE FROM screener_held WHERE account_id = ?1", &account)?;
         tx.execute("DELETE FROM mail_messages WHERE account_id = ?1", &account)?;
         tx.execute("DELETE FROM mail_message_keys WHERE account_id = ?1", &account)?;
@@ -189,6 +190,7 @@ const ACCOUNT_KEYED_MAIL_TABLES: &[&str] = &[
     "mail_messages",
     "threads",
     "thread_sort",
+    "thread_invite",
     "drafts",
     "ops",
     "mail_packs",
@@ -227,12 +229,13 @@ pub fn run_account_delete_cascade_regression(store: &SqlStore) {
 
     let thread_id = ThreadId::new();
     let message_id = MailMessageId::new();
+    let date = jiff::Timestamp::now();
     let message = Message {
         id: message_id,
         account_id,
         thread_id,
         message_id_header: format!("<{message_id}@cascade.example>"),
-        date: jiff::Timestamp::now(),
+        date,
         from: Address::bare("someone@example.com"),
         to: Vec::new(),
         cc: Vec::new(),
@@ -260,6 +263,19 @@ pub fn run_account_delete_cascade_regression(store: &SqlStore) {
             "receipts",
             jatayu_core::mail::SortedBy::Model,
             None,
+        )
+        .unwrap();
+    store
+        .set_thread_invite(
+            thread_id,
+            Some(jatayu_core::mail::ThreadInvite {
+                message: message_id,
+                method: jatayu_core::mail::InviteMethod::Request,
+                start: date,
+                end: date,
+                all_day: false,
+                my_response: None,
+            }),
         )
         .unwrap();
 

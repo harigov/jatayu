@@ -1,34 +1,44 @@
-//! **Work while the app is closed**, for a vault this phone keeps itself
-//! (`docs/plans/phone-own-vault.md`, "Work while the app is closed").
+//! **Work while the app is closed**: for a vault the phone keeps itself
+//! (`docs/plans/phone-own-vault.md`) and, headlessly, Health sync from a
+//! remote vault without attaching a session or unlocking the computer.
 //!
 //! The phone's system hands the app time when it decides: iOS's background
-//! tasks, Android's WorkManager. The native side says so through the
-//! background channel; this runs a pass of the service
-//! ([`jatayu_service::background::pass`]) in the time given, answers, and asks
-//! for the next turn at the service's [`next_wake`]. While the app is in
-//! front the native side hears what job or routine is running, so that when
-//! the app goes behind it can have the system keep it going at once (iOS's
-//! grace period and continued processing, Android's foreground service);
-//! behind, it hears the moment that ends. A vault on a computer needs none of this: the
-//! computer's own loops run all the time.
-//!
-//! [`next_wake`]: jatayu_service::background::next_wake
+//! tasks and HealthKit background delivery, Android's WorkManager. The native
+//! side says so through the background channel; this runs the pass in the
+//! time given, answers, and asks for the next turn. While the app is in front
+//! the native side hears what job or routine is running, so that when the app
+//! goes behind it can have the system keep it going at once; behind, it hears
+//! the moment that ends.
 
-use std::sync::Arc;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use jatayu_phone::{BackgroundEvent, PhoneExt, Wake};
 use jatayu_service::service::{Service, blocking};
+use jiff::Timestamp;
 use tauri::{AppHandle, Manager};
+use tokio::sync::watch;
 
 use super::native::{NATIVE_LIMIT, ask};
-use crate::state::AppState;
+use super::platform;
+use super::status::said;
+use crate::state::{AppState, SessionHandle};
 
-/// Whether the app is in front, as the native side last said. In front until
-/// told otherwise: the app starts in front, except for a background launch,
-/// which says so before anything is raised.
+/// Whether the app is in front, as the native side last said. Initialised
+/// from the native state at startup (a cold background launch starts behind).
 static IN_FRONT: AtomicBool = AtomicBool::new(true);
+
+/// One background pass at a time: a HealthKit observer firing while a
+/// scheduled pass runs joins it rather than starting another.
+static PASSING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Cancellation senders for running passes, by id, so `Expired` can stop one.
+fn passes() -> &'static Mutex<HashMap<String, watch::Sender<bool>>> {
+    static PASSES: OnceLock<Mutex<HashMap<String, watch::Sender<bool>>>> = OnceLock::new();
+    PASSES.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 /// Whether a watch on work that keeps going behind the app is running.
 static KEEPING: AtomicBool = AtomicBool::new(false);
@@ -43,8 +53,7 @@ const KEEP_LOOK: Duration = Duration::from_secs(10);
 
 /// How often what is running is looked at while the app is in front. iOS
 /// takes a request to keep work going only while the app is in front, so the
-/// native side has to know before the person leaves (see [`tell_in_front`]);
-/// work begun less than this before they do is asked for late, as it leaves.
+/// native side has to know before the person leaves (see [`tell_in_front`]).
 const FRONT_LOOK: Duration = Duration::from_secs(5);
 
 /// Whether the app is in front now.
@@ -52,9 +61,23 @@ pub(crate) fn in_front() -> bool {
     IN_FRONT.load(Ordering::Relaxed)
 }
 
+/// The native side's answer now, falling back to the last event.
+pub(crate) async fn foreground_now(app: &AppHandle) -> bool {
+    let foreground = app.phone().app_foreground().await.unwrap_or_else(|_| in_front());
+    IN_FRONT.store(foreground, Ordering::Relaxed);
+    foreground
+}
+
 /// Listen to the background channel, for the life of the process.
 pub(crate) fn start(app: &AppHandle) {
-    tell_in_front(app);
+    let initial = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let foreground = initial.phone().app_foreground().await.unwrap_or(true);
+        IN_FRONT.store(foreground, Ordering::Relaxed);
+        if foreground {
+            tell_in_front(&initial);
+        }
+    });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let heard = app.clone();
@@ -75,13 +98,16 @@ pub(crate) fn start(app: &AppHandle) {
 
 /// The service holding a vault on this phone, when the app is looking at one.
 fn local(app: &AppHandle) -> Option<Arc<Service>> {
-    app.state::<AppState>().local_service()
+    app.try_state::<AppState>().and_then(|state| state.local_service())
 }
 
 async fn on_event(app: &AppHandle, event: BackgroundEvent) {
     match event {
         BackgroundEvent::Pass { id, seconds } => {
-            let ok = run_pass(app, seconds).await;
+            let (tx, rx) = watch::channel(false);
+            passes().lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), tx);
+            let ok = run_pass(app, seconds, rx).await;
+            passes().lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
             let done = ask(app, Some(NATIVE_LIMIT), move |app| async move {
                 app.phone().background_done(&id, ok).await
             })
@@ -89,11 +115,16 @@ async fn on_event(app: &AppHandle, event: BackgroundEvent) {
             if let Err(e) = done {
                 tracing::debug!(error = %e, "phone: the end of a background pass was not heard");
             }
+            reschedule(app).await;
         }
-        // The pass goes on until its own end; whatever it was doing is
-        // written down as it goes, and what was left is picked up next time.
+        // iOS wants its time back: signal the pass to stop; whatever it was
+        // doing is written down as it goes, and what was left is picked up
+        // next time.
         BackgroundEvent::Expired { id } => {
             tracing::debug!(%id, "phone: the system took a background pass's time back");
+            if let Some(tx) = passes().lock().unwrap_or_else(|e| e.into_inner()).get(&id) {
+                let _ = tx.send(true);
+            }
         }
         BackgroundEvent::Foreground => {
             IN_FRONT.store(true, Ordering::Relaxed);
@@ -102,51 +133,176 @@ async fn on_event(app: &AppHandle, event: BackgroundEvent) {
                 service.wake_scheduler();
                 service.wake_jobs();
             }
-            // The native side let go of any work it was keeping going as the
-            // app came back; from now on it hears what is running for the
-            // moment the app next leaves.
+            if let SessionHandle::Remote(remote) = app.state::<AppState>().session() {
+                crate::remote::settle_pending(app, &remote).await;
+            }
             tell_in_front(app);
+            reschedule(app).await;
         }
         BackgroundEvent::Background => {
             IN_FRONT.store(false, Ordering::Relaxed);
             if local(app).is_some() {
                 super::notify_shell::schedule_here(app).await;
-                schedule_next(app).await;
                 keep_going(app);
             }
+            reschedule(app).await;
         }
     }
 }
 
-/// A pass in the `seconds` the system gave: open the vault if this launch has
-/// not yet, run the service's pass, schedule what is coming up and ask for the
-/// next turn. Whether it ran.
-async fn run_pass(app: &AppHandle, seconds: u64) -> bool {
-    if local(app).is_none() {
-        return false;
-    }
-    // A background launch may have started the app for this alone.
-    super::local::open(app).await;
-    let Some(service) = local(app) else { return false };
+/// A pass in the `seconds` the system gave. One pass at a time; a second
+/// arriving meanwhile is answered `ok` because the running pass reads the
+/// latest data. Cancellation from `Expired` or the outer timeout drops the
+/// in-flight work before any uncommitted cursor is written.
+async fn run_pass(app: &AppHandle, seconds: u64, mut cancel: watch::Receiver<bool>) -> bool {
+    let Ok(_only_one) = PASSING.try_lock() else {
+        tracing::debug!("phone: a background pass is already running");
+        return true;
+    };
     // A few seconds kept back for answering and asking for the next turn.
     let budget = Duration::from_secs(seconds.saturating_sub(3).max(1));
-    let report = jatayu_service::background::pass(&service, budget).await;
-    super::notify_shell::schedule_here(app).await;
-    schedule_next(app).await;
-    report.ran
+    let work = run_pass_inner(app, budget);
+    tokio::select! {
+        result = tokio::time::timeout(budget + Duration::from_secs(2), work) => {
+            match result {
+                Ok(ok) => ok,
+                Err(_) => {
+                    tracing::debug!("phone: a background pass ran out of time");
+                    false
+                }
+            }
+        }
+        _ = cancel.changed() => {
+            tracing::debug!("phone: a background pass was cancelled");
+            false
+        }
+    }
 }
 
-/// Ask the system for time again when this vault next has something to do.
-async fn schedule_next(app: &AppHandle) {
-    let Some(service) = local(app) else { return };
-    let at = blocking(move || Ok(jatayu_service::background::next_wake(&service))).await;
-    let wake = Wake { at: at.ok().flatten().map(|t| t.as_second()), overnight: true };
-    let asked = ask(app, Some(NATIVE_LIMIT), move |app| async move {
-        app.phone().background_schedule(wake).await
-    })
-    .await;
-    if let Err(e) = asked {
-        tracing::debug!(error = %e, "phone: the next background pass was not asked for");
+async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
+    let session = app.try_state::<AppState>().map(|state| state.session());
+    let has_remote_session = matches!(session, Some(SessionHandle::Remote(_)));
+    let has_local_vault = super::local::has_vault(app);
+    let is_ios = platform::NAME == "ios";
+    let (foreground, protected) = app.phone().app_state().await.unwrap_or((false, false));
+    let _ = foreground;
+    let shell = app.try_state::<super::sync::Shell>();
+    let config = shell.as_ref().map(|s| s.snapshot());
+    let disconnected = config.as_ref().is_some_and(|c| c.disconnected);
+    let has_source = config.as_ref().is_some_and(|c| c.health_source.is_some());
+    let server = config.as_ref().map(|c| c.server.clone()).unwrap_or_default();
+
+    match super::plan::pass_path(
+        has_remote_session,
+        has_local_vault,
+        is_ios,
+        protected,
+        disconnected,
+        has_source,
+    ) {
+        super::plan::PassPath::Skip => true,
+        super::plan::PassPath::Local => {
+            // A background launch may have started the app for this alone.
+            super::local::open(app).await;
+            let Some(service) = local(app) else { return false };
+            let report = jatayu_service::background::pass(&service, budget).await;
+            super::notify_shell::schedule_here(app).await;
+            report.ran
+        }
+        super::plan::PassPath::RemoteSession => {
+            let Some(SessionHandle::Remote(remote)) = session else { return false };
+            let deadline = tokio::time::Instant::now() + budget;
+            super::sync::sync_health_headless(app, remote.client.clone(), deadline).await
+        }
+        super::plan::PassPath::Headless => {
+            if server.is_empty() {
+                return true;
+            }
+            let client = match crate::remote::resume(&server).await {
+                Ok(client) => client,
+                Err(e) if crate::phone::plan::quiet_error(&e.code) => {
+                    tracing::debug!(code = %e.code, "phone: background resume skipped quietly");
+                    return true;
+                }
+                Err(e) => {
+                    super::sync::note_health_failure(app, said(&e));
+                    return false;
+                }
+            };
+            let deadline = tokio::time::Instant::now() + budget;
+            super::sync::sync_health_headless(app, Arc::new(client), deadline).await
+        }
+    }
+}
+
+/// Ask the system for the next wake, or cancel it. The wanted wake is the
+/// earlier of a local vault's next turn and one hour from now when remote
+/// Health is on (and not paused/disconnected). HealthKit background delivery
+/// is turned on/off alongside.
+pub(crate) async fn reschedule(app: &AppHandle) {
+    let local_active = super::local::has_vault(app);
+    let local_at = if local_active {
+        match local(app) {
+            Some(service) => blocking(move || Ok(jatayu_service::background::next_wake(&service)))
+                .await
+                .ok()
+                .flatten()
+                .map(|t| t.as_second()),
+            None => None,
+        }
+    } else {
+        None
+    };
+    let config = app.try_state::<super::sync::Shell>().map(|s| s.snapshot());
+    let is_ios = platform::NAME == "ios";
+    let remote_health = is_ios
+        && config.as_ref().is_some_and(|c| {
+            c.health
+                && !c.health_paused
+                && !c.disconnected
+                && c.health_source.is_some()
+                && !c.server.is_empty()
+        });
+    let choice = super::plan::reschedule(
+        local_active,
+        local_at,
+        remote_health,
+        Timestamp::now().as_second(),
+    );
+    if is_ios {
+        let asked = ask(app, Some(NATIVE_LIMIT), move |app| async move {
+            app.phone().set_health_background(remote_health).await
+        })
+        .await;
+        if let Err(e) = asked {
+            tracing::debug!(error = %e, "phone: Health background delivery could not be set");
+        }
+    }
+    if choice.cancel {
+        let asked =
+            ask(
+                app,
+                Some(NATIVE_LIMIT),
+                |app| async move { app.phone().background_cancel().await },
+            )
+            .await;
+        if let Err(e) = asked {
+            tracing::debug!(error = %e, "phone: background wakes could not be cancelled");
+        }
+    } else {
+        let wake = Wake { at: choice.at, overnight: choice.overnight };
+        let asked = ask(app, Some(NATIVE_LIMIT), move |app| async move {
+            app.phone().background_schedule(wake).await
+        })
+        .await;
+        if let Err(e) = asked {
+            tracing::debug!(error = %e, "phone: the next background pass was not asked for");
+        }
+    }
+    // Keep the local notification schedule in step when a vault is on this
+    // phone; harmless otherwise.
+    if local_active {
+        super::notify_shell::schedule_here(app).await;
     }
 }
 
@@ -169,9 +325,7 @@ async fn busy(app: &AppHandle, label: Option<String>) {
 
 /// While the app is in front, tell the native side what is running each time
 /// that changes, so the moment the person leaves it can ask the system to
-/// keep it going without waiting on Rust: iOS takes that request only from
-/// an app still in front, and Android starts a foreground service most
-/// readily then. In front, the native side only remembers what it is told.
+/// keep it going without waiting on Rust.
 fn tell_in_front(app: &AppHandle) {
     if TELLING.swap(true, Ordering::SeqCst) {
         return;

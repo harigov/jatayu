@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
+use jatayu_core::meeting::talk::{owner_level_db, voices};
 use jatayu_core::meeting::{Recording, Stage, Transcript};
 use jatayu_core::speech::SpeechConfig;
 use jatayu_core::{RecordingId, TranscriptId, Vault};
 use jiff::Timestamp;
 
 use crate::ctx::Scope;
+use crate::domains::growth::usual_level;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, MeetingNotesNotice, NoticeCard, Notification, Op};
 use crate::service::blocking;
@@ -793,6 +795,18 @@ pub(crate) async fn summarise_and_write_from(
         );
     }
 
+    // Who spoke how much, for the notice, with the person's usual level to
+    // set theirs against. Without one, or if it cannot be worked out, the
+    // notice still goes.
+    let usual = match owner_level_db(transcript) {
+        Some(_) => {
+            let vault = vault.clone();
+            blocking(move || Ok(usual_level(&vault, note_id))).await.ok().flatten()
+        }
+        None => None,
+    };
+    let voices = voices(transcript, usual);
+
     events.notify(
         Notification::new(crate::events::Level::Info, format!("Notes from {meeting} are ready"))
             .domain(Scope::Meetings)
@@ -804,6 +818,7 @@ pub(crate) async fn summarise_and_write_from(
                 title: title.clone(),
                 summary: glance(&answer),
                 proposals: proposals.unwrap_or_default().iter().map(ToString::to_string).collect(),
+                voices,
             })),
     );
 

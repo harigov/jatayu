@@ -23,6 +23,7 @@
     LOCK_MS,
     MAX_SHOWN,
     blocksBudget,
+    mostBlocks,
     boxOpen,
     cardChrome,
     checkKey,
@@ -789,6 +790,7 @@
             window.screen.availHeight,
             view.shown.length,
             cardChrome(card, (input: PanelInput) => isOpen(card, input)),
+            mostBlocks(card),
           )}
           checkOf={(check: PanelCheck) =>
             checkView(check, checks[checkKey(card.id, check.action)], now)}

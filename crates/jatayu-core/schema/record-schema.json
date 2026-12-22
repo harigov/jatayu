@@ -6230,7 +6230,7 @@
       },
       "staleHours": {
         "default": 24,
-        "description": "Warn when nothing has arrived for this many hours from a source that\nsends by itself -- Health Auto Export, this app's own phone build, or a\nconnector fetching on a timer ([`HealthSource::arrives_unasked`],\nsilence measured from [`HealthSource::heard_at`]). A paused source is\nnever warned of. 0 never warns.",
+        "description": "Warn when nothing has arrived for this many hours from a source that\nsends by itself -- this app's own phone build, or a\nconnector fetching on a timer ([`HealthSource::arrives_unasked`],\nsilence measured from [`HealthSource::heard_at`]). A paused source is\nnever warned of. 0 never warns.",
         "format": "uint32",
         "minimum": 0,
         "type": "integer"
@@ -6307,7 +6307,7 @@
         "properties": {
           "automations": {
             "default": [],
-            "description": "Health Auto Export automations heard from, by `automation-id`.",
+            "description": "Legacy field: Health Auto Export automations heard from, by\n`automation-id`. No longer written; kept so old vaults read.",
             "items": {
               "$ref": "#/$defs/AutomationSeen"
             },
@@ -6393,7 +6393,7 @@
       },
       "tokenId": {
         "default": "",
-        "description": "The registry id of the token minted for this source's phone push\n(`health_push_setup`), or, for [`Connector::APPLE_HEALTH`] and\n[`Connector::HEALTH_CONNECT`], of the paired phone that bound it to\nitself; empty when none. A push is accepted only from that token, so\none phone's token cannot write into another source. Written only by\n`Vault::set_health_source_token` and, when it makes a phone's source,\n`Vault::connect_phone_health_source`.",
+        "description": "For [`Connector::APPLE_HEALTH`] and [`Connector::HEALTH_CONNECT`], the\nregistry id of the paired phone that bound this source to itself;\nempty when none. A push is accepted only from that device, so one\nphone's token cannot write into another source. Written only by\n`Vault::connect_phone_health_source`.",
         "type": "string"
       },
       "updatedAt": {
@@ -20570,6 +20570,14 @@
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
+          },
+          "levelDb": {
+            "description": "How loud the line was while it was being said, in dBFS -- see\n[`loudness::speech_level_db`]. Measured before the recording's audio\nis deleted; `None` for a transcript written before levels were kept,\nand for a line with nothing loud enough to measure.",
+            "format": "float",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "speaker": {
             "format": "uint16",

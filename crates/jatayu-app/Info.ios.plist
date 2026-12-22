@@ -43,7 +43,7 @@
   <key>NSFaceIDUsageDescription</key>
   <string>Jatayu uses Face ID to check it is you before it opens, if you turn that on in Settings.</string>
   <key>NSHealthShareUsageDescription</key>
-  <string>Jatayu reads your activity, heart, body measurements, sleep, nutrition, mindful minutes and workouts from Health, and sends them only to the computer that holds your vault, for its Health app.</string>
+  <string>Jatayu reads Apple Health data you choose -- activity, sleep, vitals, workouts (including their routes and precise location), and medications and dose events -- and sends what it reads to the computer that holds your vault.</string>
   <key>NSHealthUpdateUsageDescription</key>
   <string>Jatayu does not write anything to Health. It only reads the data you allow, to show in its own Health app on your computer.</string>
   <!--

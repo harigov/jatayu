@@ -1,5 +1,15 @@
 # Health: activity, sleep, vitals, medications, meals and medical records
 
+> **Update (21 Dec 2026):** Health Auto Export push support was retired in
+> favour of this app's own phone build, which covers Health Auto Export's
+> metrics, workouts (with routes/elevation) and Apple Health medications/dose
+> events, and uploads in the background on iOS when the system allows. The
+> `record_health_push`/`set_health_source_token` commands, the
+> `/v1/health/hae/{source}` route (now 410 Gone), the shell's
+> `health_push_setup`/`health_push_revoke`, and the setup UI are gone; old
+> tokens are revoked at startup. The sections below describing Health Auto
+> Export are historical.
+>
 > **Delivered** (15 Nov 2026), not yet tried against a real phone or a real
 > export. Built by fifteen agents against the contract below, laid down and
 > compiled first. What went beyond the plan, each for a reason:
@@ -281,12 +291,10 @@ walked by `collect_garbage`; pages and photos are kept by the files catalog.
 ### Scopes and gates
 
 `health` (the app) and `healthIngest` (write-only push). Setting the food
-keys needs `all`. `record_health_push` and `record_phone_health` are the two
-`healthIngest` commands; neither is reached by `health`, and each pushes
-only into a source bound to the caller's own token. `connect_phone_health`
-is `health`, and only a paired device that is not an MCP client may call
-it, binding itself; `set_health_source_token` (Health Auto Export's
-binding, a token of the caller's choosing) stays with the operator.
+keys needs `all`. `record_phone_health` is the `healthIngest` command; it is
+not reached by `health` and pushes only into a source bound to the caller's
+own phone. `connect_phone_health` is `health`, and only a paired device that
+is not an MCP client may call it, binding itself.
 `record_phone_health` does not defer the auto-lock: health arriving from a
 watch overnight is not somebody at the vault. MCP reaches health tools only
 with `health` named in the token. Research jobs are never offered Health. A health read taints the
@@ -303,9 +311,8 @@ names and a device's name reach the model as untrusted text.
 | `list_health_sources` | read | | | `HealthSource[]` |
 | `save_health_source` | write | healthSource/updated | `source` | `HealthSource` |
 | `delete_health_source` | destructive | healthSource/deleted | `id` | void |
-| `record_health_push` (**healthIngest**) | write | healthSample/updated | `sourceId`, `headers: PushHeaders`, `body` (JSON) | `HealthIngestReport` |
 | `connect_phone_health` (a paired phone only) | write | healthSource/updated | `connector` (`appleHealth` / `healthConnect`), `name` | `HealthSource` |
-| `record_phone_health` (**healthIngest**) | write | healthSample/updated | `sourceId`, `batch: PhoneHealthBatch` | `HealthIngestReport` |
+| `record_phone_health` (**healthIngest**) | write | healthSample/updated | `sourceId`, `batch: PhoneHealthBatch` (records, workouts with route/elevation, doses, retract) | `HealthIngestReport` |
 | `import_apple_health` | write | healthSample/updated | `path`, `sourceId?` | `ImportStatus` |
 | `import_apple_health_file` | write | healthSample/updated | `file: FileId`, `sourceId?`, `trashAfter?` | `ImportStatus` |
 | `apple_import_status` | read | | | `ImportStatus` |
@@ -356,9 +363,8 @@ names and a device's name reach the model as untrusted text.
 | `meal_response` | read | | `id` | `MealResponse` |
 | `health_visit_brief` | read | | `conditionId?`, `since`, `tz` | `VisitBrief` |
 
-Shell commands (`jatayu-app/src/health.rs`): `health_push_setup
-{sourceId}` → `PushSetup`, `health_push_revoke {sourceId}` → boolean,
-`health_import_apple` → `ImportStatus | null`.
+Shell commands (`jatayu-app/src/health.rs`): `health_import_apple` →
+`ImportStatus | null`.
 
 ### The interface
 

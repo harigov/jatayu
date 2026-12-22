@@ -217,6 +217,8 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
       .put("picked", JSObject())
       .put("healthAvailable", healthAvailable)
       .put("healthPermitted", healthAvailable && health.permitted())
+      .put("healthMedicationsAvailable", false)
+      .put("healthMedicationsPermitted", false)
     health.note(sdk)?.let { out.put("healthNote", it) }
     return out
   }
@@ -463,6 +465,16 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.reject("Could not start health reading over: ${describe(e)}")
       }
     }
+  }
+
+  @Command
+  fun healthResetKind(invoke: Invoke) {
+    invoke.resolve(JSObject())
+  }
+
+  @Command
+  fun healthBackground(invoke: Invoke) {
+    invoke.resolve(JSObject())
   }
 
   /**
@@ -1134,8 +1146,17 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun backgroundCancel(invoke: Invoke) {
+    invoke.resolve(JSObject())
+  }
+
+  @Command
   fun appForeground(invoke: Invoke) {
-    invoke.resolve(JSObject().put("foreground", Background.foreground))
+    invoke.resolve(
+      JSObject()
+        .put("foreground", Background.foreground)
+        .put("protectedDataAvailable", true),
+    )
   }
 
   @Command

@@ -35,18 +35,18 @@ use crate::health::chunk::{
 };
 use crate::health::report::{self, ACTIVITY_METRICS};
 use crate::health::{
-    Activity, ActivityDay, ActivityGoals, AutomationSeen, BucketSize, CONNECTOR_STATE_OWNER_KIND,
-    Condition, ConditionStatus, Connector, DayTimeline, EntryKind, ExerciseLog, GlucoseReport,
+    Activity, ActivityDay, ActivityGoals, BucketSize, CONNECTOR_STATE_OWNER_KIND, Condition,
+    ConditionStatus, Connector, DayTimeline, EntryKind, ExerciseLog, GlucoseReport,
     HEALTH_KEY_LABEL, HEALTH_KEYS_OWNER_KIND, HealthBatch, HealthDashboard, HealthDay,
     HealthIngestReport, HealthKeys, HealthKeysInfo, HealthProfile, HealthSettings, HealthSource,
     Insight, InsightInputs, Instrument, LabDue, LabResult, Latest, LatestCheckin,
     MAX_BATCH_SAMPLES, MAX_CONNECTOR_STATE, MAX_RANGE_DAYS, MAX_SAMPLE_SECS, ManualReading,
     Medication, Metric, MindSummary, MindfulDay, MoodDay, Nutrients, NutritionCoverage,
-    NutritionDay, OwnExercise, PushHeaders, RawSample, RawWorkout, Readiness, ReadinessDay,
-    ReadinessInputs, RoutePoint, RoutineItem, SCAN_SOURCE, SamplePoint, SeriesDay, SeriesPoint,
-    SeriesQuery, SeriesResult, SeriesSummary, SleepNight, SourceStatus, Stat, TrainingRoutine,
-    TrainingSummary, TrendPoint, TrendReference, TrendSeries, WorkSet, Workout, WorkoutDetail,
-    WorkoutZones, glucose, insights, mind, readiness, sleep, templates, training, units,
+    NutritionDay, OwnExercise, RawSample, RawWorkout, Readiness, ReadinessDay, ReadinessInputs,
+    RoutePoint, RoutineItem, SCAN_SOURCE, SamplePoint, SeriesDay, SeriesPoint, SeriesQuery,
+    SeriesResult, SeriesSummary, SleepNight, SourceStatus, Stat, TrainingRoutine, TrainingSummary,
+    TrendPoint, TrendReference, TrendSeries, WorkSet, Workout, WorkoutDetail, WorkoutZones,
+    glucose, insights, mind, readiness, sleep, templates, training, units,
 };
 use crate::id::{BlobId, HealthSourceId, WorkoutId};
 use crate::record::RecordKind;
@@ -73,11 +73,6 @@ const MAX_PRIORITY_NAMES: usize = 50;
 const MAX_STALE_HOURS: u32 = 720;
 /// The most device names a source's status keeps.
 const MAX_DEVICES: usize = 50;
-/// The most automations a source's status keeps.
-const MAX_AUTOMATIONS: usize = 50;
-/// The longest a header Health Auto Export sent is kept. Outside text, so
-/// cut rather than refused.
-const MAX_HEADER: usize = 200;
 /// The longest push failure a source's status keeps.
 const MAX_ERROR: usize = 500;
 /// The longest food-lookup key that is taken as one. api.data.gov's are
@@ -256,11 +251,10 @@ impl Vault {
 
     /// Create a source, or rename or pause one. `status` and `token_id` are
     /// never taken from the caller: the first is what arrival learned and the
-    /// second is the registry token minted for the phone's push (see
-    /// [`Vault::set_health_source_token`]), so a stored source keeps its own
-    /// and a new one starts with none. A stored source keeps its connector
-    /// and its creation time too: what a connection is does not change under
-    /// a rename.
+    /// second is the phone's device id bound by `connect_phone_health_source`,
+    /// so a stored source keeps its own and a new one starts with none. A
+    /// stored source keeps its connector and its creation time too: what a
+    /// connection is does not change under a rename.
     pub fn save_health_source(&self, source: &HealthSource) -> Result<HealthSource> {
         self.writable()?;
         let name = name_text("a connection's name", &source.name)?;
@@ -289,22 +283,6 @@ impl Vault {
         Ok(saved)
     }
 
-    /// Record which registry token was minted for `id`'s phone push, so it
-    /// can be revoked with it; an empty `token_id` clears it. Writes that one
-    /// field and nothing else.
-    pub fn set_health_source_token(&self, id: HealthSourceId, token_id: &str) -> Result<()> {
-        self.writable()?;
-        let token_id = capped(token_id, MAX_NAME);
-        self.write_in(&self.gates.health, |u| {
-            let health = u.health()?;
-            let mut held = health.get_source(id)?;
-            held.token_id = token_id;
-            health.put_source(&held)
-        })?;
-        self.wrote(RecordKind::HealthSource, id);
-        Ok(())
-    }
-
     /// The source a phone's own health reading feeds -- Apple Health on an
     /// iPhone, Health Connect on Android -- bound to that phone: the one of
     /// `connector` whose `token_id` is `device_id`, as it is, or a new one
@@ -320,14 +298,12 @@ impl Vault {
     ///
     /// `device_id` is the phone's own registry id, which the service takes
     /// from the authenticated caller and never from what it was sent: a
-    /// phone can bind only itself, so this needs none of the operator's
-    /// care [`Vault::set_health_source_token`] does. One phone has one
-    /// source per connector; two phones have one each, and their readings
-    /// meet in the series, where the same reading is stored once.
+    /// phone can bind only itself. One phone has one source per connector;
+    /// two phones have one each, and their readings meet in the series,
+    /// where the same reading is stored once.
     ///
-    /// Refused with `Invalid` for any other connector -- an export or Health
-    /// Auto Export source is set up from the computer -- and for an empty
-    /// device id or name.
+    /// Refused with `Invalid` for any other connector -- an export source is
+    /// imported from the computer -- and for an empty device id or name.
     pub fn connect_phone_health_source(
         &self,
         connector: Connector,
@@ -543,9 +519,9 @@ impl Vault {
     /// name, note and activity a person gave it.
     ///
     /// The heart rate a workout carries (`RawWorkout::heart_rate`) is
-    /// ignored: Health Auto Export sends it as per-minute aggregates, which
-    /// would be counted beside the watch's own raw samples. The workout's
-    /// detail reads the raw samples over its span instead.
+    /// ignored: a source sending per-minute aggregates would double-count
+    /// beside the watch's own raw samples. The workout's detail reads the
+    /// raw samples over its span instead.
     ///
     /// Readings the batch takes back ([`HealthBatch::retract`]: a record
     /// changed on an Android phone) are made canonical as its samples are,
@@ -564,7 +540,6 @@ impl Vault {
         &self,
         source: HealthSourceId,
         batch: HealthBatch,
-        headers: Option<&PushHeaders>,
     ) -> Result<HealthIngestReport> {
         self.writable()?;
         if batch.samples.len() + batch.retract.len() > MAX_BATCH_SAMPLES {
@@ -591,7 +566,6 @@ impl Vault {
                 rejected,
                 profile,
             } = batch;
-            let carried = (samples.len() + workouts.len() + doses.len() + documents.len()) as u64;
             let mut tally =
                 HealthIngestReport { skipped, samples_rejected: rejected, ..Default::default() };
             let mut workout_range: Option<(Timestamp, Timestamp)> = None;
@@ -660,9 +634,6 @@ impl Vault {
                     status.devices.push(name);
                 }
             }
-            if let Some(headers) = headers {
-                note_automation(&mut status.automations, headers, carried, now);
-            }
             health.put_source(&connection)?;
             Ok((tally, touched, workout_range))
         })?;
@@ -679,21 +650,6 @@ impl Vault {
             }
         }
         Ok(tally)
-    }
-
-    /// Note on the source that a push could not be read. The source is not
-    /// counted as heard from: nothing arrived.
-    pub fn record_health_push_failure(&self, source: HealthSourceId, error: &str) -> Result<()> {
-        self.writable()?;
-        let error = capped(error, MAX_ERROR);
-        self.write_in(&self.gates.health, |u| {
-            let health = u.health()?;
-            let mut held = health.get_source(source)?;
-            held.status.last_error = error;
-            health.put_source(&held)
-        })?;
-        self.wrote(RecordKind::HealthSource, source);
-        Ok(())
     }
 
     // ---- series ---------------------------------------------------------
@@ -1489,7 +1445,7 @@ impl Vault {
     /// failing the whole screen.
     ///
     /// A source is stale when it is a connection that sends by itself
-    /// ([`HealthSource::arrives_unasked`]: Health Auto Export, this app's own
+    /// ([`HealthSource::arrives_unasked`]: this app's own
     /// phone build reading Apple Health or Health Connect, or a connector
     /// fetching on a timer) that is not
     /// paused, has been heard from, and has not been for `stale_hours`; 0
@@ -2805,50 +2761,6 @@ fn source_fields(
     workout.route = route.or(workout.route);
 }
 
-/// Record that Health Auto Export's automation `headers` named just pushed
-/// `carried` items. Nothing is recorded for a push that named none. The
-/// list is bounded: a new automation past [`MAX_AUTOMATIONS`] replaces the
-/// one heard from longest ago.
-fn note_automation(
-    seen: &mut Vec<AutomationSeen>,
-    headers: &PushHeaders,
-    carried: u64,
-    now: Timestamp,
-) {
-    let id = capped(&headers.automation_id, MAX_HEADER);
-    if id.is_empty() {
-        return;
-    }
-    let known = seen.iter().position(|a| a.id == id);
-    let at = match known {
-        Some(at) => at,
-        None => {
-            if seen.len() >= MAX_AUTOMATIONS
-                && let Some(oldest) = (0..seen.len()).min_by_key(|&i| seen[i].last_at)
-            {
-                seen.remove(oldest);
-            }
-            seen.push(AutomationSeen { id, ..Default::default() });
-            seen.len() - 1
-        }
-    };
-    let entry = &mut seen[at];
-    keep(&mut entry.name, &headers.automation_name);
-    keep(&mut entry.period, &headers.automation_period);
-    keep(&mut entry.aggregation, &headers.automation_aggregation);
-    entry.last_at = Some(now);
-    entry.last_count = carried;
-}
-
-/// Replace `field` with `value`, trimmed and cut, unless it is blank: a
-/// later push that omits a header does not erase what an earlier one said.
-fn keep(field: &mut String, value: &str) {
-    let value = capped(value, MAX_HEADER);
-    if !value.is_empty() {
-        *field = value;
-    }
-}
-
 // ---- validation -------------------------------------------------------------
 
 /// Fill only the profile fields that are still empty from `incoming`,
@@ -3427,44 +3339,5 @@ mod tests {
         assert!(or_nothing(none).unwrap().is_empty());
         let broken: Result<Vec<u8>> = Err(Error::Invalid("no".into()));
         assert_eq!(or_nothing(broken).unwrap_err().code(), "invalid");
-    }
-
-    #[test]
-    fn an_automation_is_recorded_by_id_and_a_missing_header_keeps_what_was_known() {
-        let now = Timestamp::from_second(1_700_000_000).unwrap();
-        let mut seen = Vec::new();
-        let mut headers = PushHeaders {
-            automation_id: " abc ".into(),
-            automation_name: "Hourly".into(),
-            automation_period: "Since Last Sync".into(),
-            automation_aggregation: String::new(),
-            session_id: String::new(),
-        };
-        note_automation(&mut seen, &headers, 12, now);
-        headers.automation_name = String::new();
-        note_automation(&mut seen, &headers, 3, now);
-        assert_eq!(seen.len(), 1);
-        let only = &seen[0];
-        assert_eq!(
-            (only.id.as_str(), only.name.as_str(), only.period.as_str(), only.last_count),
-            ("abc", "Hourly", "Since Last Sync", 3)
-        );
-        headers.automation_id = String::new();
-        note_automation(&mut seen, &headers, 1, now);
-        assert_eq!(seen.len(), 1, "a push that names no automation records none");
-    }
-
-    #[test]
-    fn an_automation_list_never_grows_past_its_bound() {
-        let mut seen = Vec::new();
-        for i in 0..(MAX_AUTOMATIONS + 5) {
-            let headers = PushHeaders { automation_id: format!("a{i}"), ..Default::default() };
-            let at = Timestamp::from_second(1_700_000_000 + i as i64).unwrap();
-            note_automation(&mut seen, &headers, 1, at);
-        }
-        assert_eq!(seen.len(), MAX_AUTOMATIONS);
-        let newest = format!("a{}", MAX_AUTOMATIONS + 4);
-        assert!(seen.iter().any(|a| a.id == newest), "the newest is kept");
-        assert!(!seen.iter().any(|a| a.id == "a0"), "the longest quiet went");
     }
 }

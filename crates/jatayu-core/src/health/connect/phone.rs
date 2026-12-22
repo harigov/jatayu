@@ -68,8 +68,12 @@
 //!
 //! Nothing here logs a value.
 
-use super::super::{Activity, HealthBatch, Metric, RawSample, RawWorkout, SleepStage};
+use super::super::{
+    Activity, Code, DoseStatus, HealthBatch, Metric, RawDose, RawSample, RawWorkout, RoutePoint,
+    SleepStage,
+};
 use super::apple::percent;
+use super::fhir;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -77,6 +81,10 @@ use serde::{Deserialize, Serialize};
 /// characters. A platform names its types in a few dozen; what a phone
 /// sends is outside text, and the counts go back to it in the report.
 const MAX_SKIPPED_NAME: usize = 100;
+
+/// The most route points one workout may carry. A long watch workout can have
+/// tens of thousands; thinning keeps a batch small enough for the call body.
+pub const MAX_PHONE_ROUTE_POINTS: usize = 5_000;
 
 /// The name an [`Activity::Other`] workout gets when the phone sent none.
 const OTHER_WORKOUT: &str = "Workout";
@@ -183,6 +191,12 @@ pub struct PhoneHealthBatch {
     pub records: Vec<PhoneRecord>,
     #[serde(default)]
     pub workouts: Vec<PhoneWorkout>,
+    /// Dose events read on the phone (HealthKit's medication log). HealthKit
+    /// names a medication by concept; the phone resolves it to its display
+    /// name, optional nickname and clinical codes, leaving status as a plain
+    /// word this side validates.
+    #[serde(default)]
+    pub doses: Vec<PhoneDose>,
     /// Readings this phone sent before and now takes back, each exactly as
     /// it was sent, because the record they came from changed: see "A record
     /// changed on the phone" in the module doc. Only an Android phone sends
@@ -192,15 +206,48 @@ pub struct PhoneHealthBatch {
 }
 
 impl PhoneHealthBatch {
-    /// Records, workouts and readings taken back, together: what a size
-    /// limit counts.
+    /// Records, workouts (plus their route points), doses and readings taken
+    /// back, together: what a size limit counts.
     pub fn len(&self) -> usize {
-        self.records.len() + self.workouts.len() + self.retract.len()
+        self.records.len()
+            + self.doses.len()
+            + self.retract.len()
+            + self.workouts.iter().map(|w| 1 + w.route.len()).sum::<usize>()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.records.is_empty() && self.workouts.is_empty() && self.retract.is_empty()
+        self.records.is_empty()
+            && self.workouts.is_empty()
+            && self.doses.is_empty()
+            && self.retract.is_empty()
     }
+}
+
+/// One dose event the phone read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneDose {
+    /// The medication's own display name.
+    #[serde(default)]
+    pub name: String,
+    /// A HealthKit nickname, if any: matched against but never the key.
+    #[serde(default)]
+    pub nickname: String,
+    #[serde(default)]
+    pub codes: Vec<Code>,
+    pub at: Timestamp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scheduled_at: Option<Timestamp>,
+    /// `taken` or `skipped`; other values are counted as skipped, not filed.
+    #[serde(default)]
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<f64>,
+    #[serde(default)]
+    pub unit: String,
+    #[serde(default)]
+    pub source: String,
 }
 
 /// One value the phone read.
@@ -260,6 +307,10 @@ pub struct PhoneWorkout {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distance_m: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elevation_up_m: Option<f64>,
+    #[serde(default)]
+    pub route: Vec<RoutePoint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avg_hr: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_hr: Option<f64>,
@@ -300,6 +351,11 @@ pub fn parse(batch: &PhoneHealthBatch) -> HealthBatch {
             out.retract.push(sample);
         }
     }
+    for dose in &batch.doses {
+        if let Some(dose) = raw_dose(dose, &mut out) {
+            out.doses.push(dose);
+        }
+    }
     for workout in &batch.workouts {
         let activity = workout.activity.trim();
         if activity.is_empty() {
@@ -316,6 +372,66 @@ pub fn parse(batch: &PhoneHealthBatch) -> HealthBatch {
         }
     }
     out
+}
+
+/// One phone dose as a [`RawDose`], or `None` when it was skipped/rejected
+/// (counted in `out`).
+fn raw_dose(dose: &PhoneDose, out: &mut HealthBatch) -> Option<RawDose> {
+    let name = dose.name.trim();
+    if name.is_empty() {
+        out.rejected += 1;
+        return None;
+    }
+    let status = match dose.status.trim().to_ascii_lowercase().as_str() {
+        "taken" => DoseStatus::Taken,
+        "skipped" => DoseStatus::Skipped,
+        other => {
+            let label = if other.is_empty() { "unspecified" } else { other };
+            out.skip(&skipped_name(&format!("medication:{label}")));
+            return None;
+        }
+    };
+    let mut codes: Vec<Code> = dose
+        .codes
+        .iter()
+        .filter_map(|c| {
+            let system = fhir::short_system(c.system.trim());
+            let code = c.code.trim();
+            (!code.is_empty()).then(|| Code {
+                system,
+                code: code.to_string(),
+                display: name.to_string(),
+            })
+        })
+        .collect();
+    // `HKClinicalCoding` comes in a Set, whose order varies between reads.
+    // The vault keys a dose by its first code, so sort deterministically,
+    // RxNorm first.
+    codes.sort_by(|a, b| {
+        (a.system != "rxnorm", a.system.as_str(), a.code.as_str()).cmp(&(
+            b.system != "rxnorm",
+            b.system.as_str(),
+            b.code.as_str(),
+        ))
+    });
+    codes.dedup_by(|a, b| a.system == b.system && a.code == b.code);
+    let nickname = dose.nickname.trim();
+    let aliases = if !nickname.is_empty() && !nickname.eq_ignore_ascii_case(name) {
+        vec![nickname.to_string()]
+    } else {
+        Vec::new()
+    };
+    Some(RawDose {
+        name: name.to_string(),
+        aliases,
+        codes,
+        at: dose.at,
+        scheduled_at: dose.scheduled_at,
+        status,
+        amount: dose.amount.filter(|a| a.is_finite()),
+        unit: dose.unit.trim().to_string(),
+        source: dose.source.trim().to_string(),
+    })
 }
 
 /// What became of one record.
@@ -491,16 +607,38 @@ fn raw_workout(workout: &PhoneWorkout, activity: Activity) -> RawWorkout {
         active_energy_kcal: workout.active_energy_kcal,
         total_energy_kcal: workout.total_energy_kcal,
         distance_m: workout.distance_m,
-        elevation_up_m: None,
+        elevation_up_m: workout.elevation_up_m.filter(|v| v.is_finite()),
         avg_hr: workout.avg_hr,
         max_hr: workout.max_hr,
         effort: None,
         indoor: workout.indoor,
         source: workout.source.clone(),
         external_id: workout.external_id.clone(),
-        route: Vec::new(),
+        route: thin_route(&workout.route),
         heart_rate: Vec::new(),
     }
+}
+
+/// Valid route points, thinned evenly to [`MAX_PHONE_ROUTE_POINTS`] with
+/// both ends kept.
+fn thin_route(route: &[RoutePoint]) -> Vec<RoutePoint> {
+    let valid: Vec<RoutePoint> = route
+        .iter()
+        .copied()
+        .filter(|p| {
+            p.lat.is_finite()
+                && p.lon.is_finite()
+                && (-90.0..=90.0).contains(&p.lat)
+                && (-180.0..=180.0).contains(&p.lon)
+                && p.alt.is_none_or(f64::is_finite)
+        })
+        .collect();
+    if valid.len() <= MAX_PHONE_ROUTE_POINTS {
+        return valid;
+    }
+    let last = valid.len() - 1;
+    let out_len = MAX_PHONE_ROUTE_POINTS;
+    (0..out_len).map(|i| valid[i * last / (out_len - 1)]).collect()
 }
 
 /// `name`, cut to [`MAX_SKIPPED_NAME`] characters.
@@ -541,6 +679,8 @@ mod tests {
             active_energy_kcal: Some(250.0),
             total_energy_kcal: Some(310.0),
             distance_m: Some(5000.0),
+            elevation_up_m: None,
+            route: Vec::new(),
             avg_hr: Some(150.0),
             max_hr: Some(171.0),
             indoor: Some(false),
@@ -550,7 +690,13 @@ mod tests {
     }
 
     fn batch(platform: PhonePlatform, records: Vec<PhoneRecord>) -> PhoneHealthBatch {
-        PhoneHealthBatch { platform, records, workouts: Vec::new(), retract: Vec::new() }
+        PhoneHealthBatch {
+            platform,
+            records,
+            workouts: Vec::new(),
+            doses: Vec::new(),
+            retract: Vec::new(),
+        }
     }
 
     fn ios(records: Vec<PhoneRecord>) -> HealthBatch {
@@ -617,6 +763,7 @@ mod tests {
             platform: PhonePlatform::Ios,
             records: vec![full],
             workouts: vec![workout("37")],
+            doses: Vec::new(),
             retract: Vec::new(),
         })
         .unwrap();
@@ -959,6 +1106,7 @@ mod tests {
             platform: PhonePlatform::Ios,
             records: Vec::new(),
             workouts,
+            doses: Vec::new(),
             retract: Vec::new(),
         });
         assert_eq!(out.workouts.len(), table.len());
@@ -992,6 +1140,7 @@ mod tests {
                 workout("Running"),
                 workout(""),
             ],
+            doses: Vec::new(),
             retract: Vec::new(),
         });
         assert_eq!(out.workouts.len(), 3);
@@ -1039,6 +1188,7 @@ mod tests {
             platform: PhonePlatform::Android,
             records: Vec::new(),
             workouts,
+            doses: Vec::new(),
             retract: Vec::new(),
         });
         assert_eq!(out.workouts.len(), words.len() + 1);
@@ -1061,6 +1211,7 @@ mod tests {
                 record("HKQuantityTypeIdentifierStepCount", 2.0, "count"),
             ],
             workouts: vec![workout("37"), workout("nonsense")],
+            doses: Vec::new(),
             retract: Vec::new(),
         });
         let values: Vec<f64> = out.samples.iter().map(|s| s.value).collect();
@@ -1069,5 +1220,119 @@ mod tests {
         assert_eq!(out.skipped.values().sum::<u64>(), 2);
         assert!(out.doses.is_empty() && out.documents.is_empty());
         assert!(parse(&batch(PhonePlatform::Android, Vec::new())).is_empty());
+    }
+
+    #[test]
+    fn a_phone_dose_is_normalised_and_unknown_statuses_are_counted_not_fatal() {
+        let codes = vec![
+            Code {
+                system: "http://www.nlm.nih.gov/research/umls/rxnorm".into(),
+                code: "10582".into(),
+                display: String::new(),
+            },
+            Code {
+                system: "http://snomed.info/sct".into(),
+                code: "  ".into(),
+                display: String::new(),
+            },
+            Code {
+                system: "http://www.nlm.nih.gov/research/umls/rxnorm".into(),
+                code: "10582".into(),
+                display: String::new(),
+            },
+            Code {
+                system: "http://hl7.org/fhir/sid/ndc".into(),
+                code: "123".into(),
+                display: String::new(),
+            },
+        ];
+        let dose = PhoneDose {
+            name: "  Levothyroxine ".into(),
+            nickname: " Thyroid pill ".into(),
+            codes,
+            at: at("2026-11-01T08:00:00Z"),
+            scheduled_at: Some(at("2026-11-01T07:55:00Z")),
+            status: "Taken".into(),
+            amount: Some(50.0),
+            unit: " mg ".into(),
+            source: "Health".into(),
+        };
+        let unknown =
+            PhoneDose { name: "Levothyroxine".into(), status: "snoozed".into(), ..dose.clone() };
+        let nameless = PhoneDose { name: "   ".into(), ..dose.clone() };
+        let out = parse(&PhoneHealthBatch {
+            platform: PhonePlatform::Ios,
+            records: Vec::new(),
+            workouts: Vec::new(),
+            doses: vec![dose, unknown, nameless],
+            retract: Vec::new(),
+        });
+        assert_eq!(out.doses.len(), 1, "{out:?}");
+        let d = &out.doses[0];
+        assert_eq!(d.name, "Levothyroxine");
+        assert_eq!(d.aliases, ["Thyroid pill"]);
+        assert_eq!(d.status, DoseStatus::Taken);
+        assert_eq!(d.scheduled_at, Some(at("2026-11-01T07:55:00Z")));
+        assert_eq!((d.amount, d.unit.as_str(), d.source.as_str()), (Some(50.0), "mg", "Health"));
+        // RxNorm first, shortened, deduplicated, deterministic; display is the name.
+        assert_eq!(d.codes.len(), 2, "{:?}", d.codes);
+        assert_eq!((d.codes[0].system.as_str(), d.codes[0].code.as_str()), ("rxnorm", "10582"));
+        assert_eq!(d.codes[0].display, "Levothyroxine");
+        assert_eq!(d.codes[1].system, "http://hl7.org/fhir/sid/ndc");
+        assert_eq!(out.skipped.get("medication:snoozed"), Some(&1));
+        assert_eq!(out.rejected, 1, "a dose needs a name");
+
+        let skipped = PhoneDose {
+            name: "Levothyroxine".into(),
+            nickname: String::new(),
+            codes: Vec::new(),
+            at: at("2026-11-01T08:00:00Z"),
+            scheduled_at: None,
+            status: "skipped".into(),
+            amount: None,
+            unit: String::new(),
+            source: String::new(),
+        };
+        let out = parse(&PhoneHealthBatch {
+            platform: PhonePlatform::Ios,
+            records: Vec::new(),
+            workouts: Vec::new(),
+            doses: vec![skipped],
+            retract: Vec::new(),
+        });
+        assert_eq!(out.doses[0].status, DoseStatus::Skipped);
+    }
+
+    #[test]
+    fn workout_routes_are_validated_thinned_and_counted_in_the_batch_limit() {
+        let point = |i: usize| RoutePoint {
+            at: at("2026-11-01T07:00:00Z"),
+            lat: 51.0 + i as f64 / 100_000.0,
+            lon: -0.1,
+            alt: Some(10.0),
+        };
+        let mut route: Vec<RoutePoint> = (0..(MAX_PHONE_ROUTE_POINTS * 2)).map(point).collect();
+        route.push(RoutePoint { at: at("2026-11-01T07:00:00Z"), lat: 200.0, lon: 0.0, alt: None });
+        let mut w = workout("37");
+        w.elevation_up_m = Some(123.0);
+        w.route = route;
+        let batch = PhoneHealthBatch {
+            platform: PhonePlatform::Ios,
+            records: Vec::new(),
+            workouts: vec![w],
+            doses: Vec::new(),
+            retract: Vec::new(),
+        };
+        assert_eq!(batch.len(), 1 + MAX_PHONE_ROUTE_POINTS * 2 + 1);
+        let out = parse(&batch);
+        let w = &out.workouts[0];
+        assert_eq!(w.elevation_up_m, Some(123.0));
+        assert_eq!(w.route.len(), MAX_PHONE_ROUTE_POINTS);
+        assert_eq!(w.route.first().unwrap().lat, 51.0);
+        assert_eq!(
+            w.route.last().unwrap().lat,
+            51.0 + (MAX_PHONE_ROUTE_POINTS * 2 - 1) as f64 / 100_000.0
+        );
+        assert!(w.route.iter().all(|p| p.lat <= 90.0), "the off-globe point is dropped");
     }
 }

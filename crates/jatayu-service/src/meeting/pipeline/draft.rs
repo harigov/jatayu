@@ -200,6 +200,7 @@ fn provisional(vault: &Vault, recording: &Recording) -> (Vec<Speaker>, Vec<Segme
                 end_ms: s.end_ms,
                 speaker: if owner { owner_key } else { others_key },
                 text: s.text.trim().to_string(),
+                level_db: None,
             }
         })
         .collect();

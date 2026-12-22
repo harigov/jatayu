@@ -7,12 +7,12 @@ use std::collections::HashSet;
 use jatayu_core::error::Result;
 use jatayu_core::id::{AccountId, MailboxId, ThreadId};
 use jatayu_core::mail::{Category, Thread};
-use jatayu_core::store::mail::{ThreadFilter, ThreadPage, thread_aad};
+use jatayu_core::store::mail::{SortFilter, ThreadFilter, ThreadPage, thread_aad};
 
 use super::write::IN_CHUNK;
 use crate::conn::{Row, Sql, SqlExt, Value, Where};
 use crate::keyset::{Dir, KeyCursor};
-use crate::{SqlStore, from_us, to_us};
+use crate::{SqlStore, from_us, to_us, vals};
 
 /// The order every mailbox list runs in: newest activity first, ties broken
 /// by thread id. Within one mailbox a thread has one row, so this is total.
@@ -310,6 +310,231 @@ pub(super) fn threads_in_category(
     )?;
     let rows = store.read().query(&sql, &args)?;
     decode_page(store, &rows, limit)
+}
+
+/// See [`jatayu_core::store::mail::MailStore::thread_ids_in_sorts`].
+pub(super) fn thread_ids_in_sorts(
+    store: &SqlStore,
+    accounts: Option<&[AccountId]>,
+    sorts: &[SortFilter],
+) -> Result<Vec<ThreadId>> {
+    if sorts.is_empty() || accounts.is_some_and(|a| a.is_empty()) {
+        return Ok(Vec::new());
+    }
+    let mut parts = Vec::with_capacity(sorts.len());
+    let mut args: Vec<Value> = Vec::new();
+    for sort in sorts {
+        args.push(Value::Text(sort.category.clone()));
+        let category = args.len();
+        match sort.or_kind {
+            Some(kind) => {
+                args.push(Value::Text(kind.as_str().to_string()));
+                let kind = args.len();
+                parts.push(format!(
+                    "(ts.category_id = ?{category} OR \
+                     (ts.category_id IS NULL AND t.category = ?{kind}))"
+                ));
+            }
+            None => parts.push(format!("ts.category_id = ?{category}")),
+        }
+    }
+    let mut sql = format!(
+        "SELECT DISTINCT t.id FROM threads t \
+         LEFT JOIN thread_sort ts ON ts.thread_id = t.id WHERE ({})",
+        parts.join(" OR ")
+    );
+    if let Some(accounts) = accounts {
+        let holes: Vec<String> = accounts
+            .iter()
+            .map(|account| {
+                args.push(Value::Text(account.to_string()));
+                format!("?{}", args.len())
+            })
+            .collect();
+        sql.push_str(&format!(" AND t.account_id IN ({})", holes.join(", ")));
+    }
+    store
+        .read()
+        .query(&sql, &args)?
+        .into_iter()
+        .map(|row| {
+            row.text(0)?.parse().map_err(|e: <ThreadId as std::str::FromStr>::Err| {
+                jatayu_core::error::Error::Invalid(e.to_string())
+            })
+        })
+        .collect()
+}
+
+/// See [`jatayu_core::store::mail::MailStore::thread_ids_with_invite`].
+///
+/// Uses the clear `thread_invite` table once its one-off backfill has run.
+/// Before that -- a vault just migrated and not yet walked, or a read-only
+/// process that never runs backfills -- walks the sealed thread records
+/// instead, so a search is still exact rather than empty.
+pub(super) fn thread_ids_with_invite(
+    store: &SqlStore,
+    accounts: Option<&[AccountId]>,
+) -> Result<Vec<ThreadId>> {
+    use jatayu_core::store::mail::THREAD_INVITE_BACKFILL;
+
+    if accounts.is_some_and(|a| a.is_empty()) {
+        return Ok(Vec::new());
+    }
+    let backfilled = store
+        .read()
+        .query_opt("SELECT 1 FROM mail_backfills WHERE name = ?1", &vals![THREAD_INVITE_BACKFILL])?
+        .is_some();
+    if !backfilled {
+        return thread_ids_with_invite_scan(store, accounts);
+    }
+    let mut args: Vec<Value> = Vec::new();
+    let mut sql = "SELECT thread_id FROM thread_invite".to_string();
+    if let Some(accounts) = accounts {
+        let holes: Vec<String> = accounts
+            .iter()
+            .map(|account| {
+                args.push(Value::Text(account.to_string()));
+                format!("?{}", args.len())
+            })
+            .collect();
+        sql.push_str(&format!(" WHERE account_id IN ({})", holes.join(", ")));
+    }
+    store
+        .read()
+        .query(&sql, &args)?
+        .into_iter()
+        .map(|row| {
+            row.text(0)?.parse().map_err(|e: <ThreadId as std::str::FromStr>::Err| {
+                jatayu_core::error::Error::Invalid(e.to_string())
+            })
+        })
+        .collect()
+}
+
+/// [`thread_ids_with_invite`]'s fallback before the backfill has run.
+fn thread_ids_with_invite_scan(
+    store: &SqlStore,
+    accounts: Option<&[AccountId]>,
+) -> Result<Vec<ThreadId>> {
+    let mut out = Vec::new();
+    let mut after = String::new();
+    loop {
+        let mut sql = "SELECT id, data FROM threads WHERE id > ?1".to_string();
+        let mut args = vec![Value::Text(after.clone())];
+        if let Some(accounts) = accounts {
+            let holes: Vec<String> = accounts
+                .iter()
+                .map(|account| {
+                    args.push(Value::Text(account.to_string()));
+                    format!("?{}", args.len())
+                })
+                .collect();
+            sql.push_str(&format!(" AND account_id IN ({})", holes.join(", ")));
+        }
+        sql.push_str(" ORDER BY id LIMIT 500");
+        let rows = store.read().records(&sql, &args)?;
+        if rows.is_empty() {
+            break;
+        }
+        let last_page = rows.len() < 500;
+        for (id, data) in &rows {
+            after = id.clone();
+            let thread_id: ThreadId =
+                id.parse().map_err(|e: <ThreadId as std::str::FromStr>::Err| {
+                    jatayu_core::error::Error::Invalid(e.to_string())
+                })?;
+            let thread: Thread = match store.unseal(&thread_aad(thread_id), data) {
+                Ok(thread) => thread,
+                Err(e) => {
+                    tracing::warn!(error = %e, thread = %thread_id, "skipping an unreadable thread in the invite search fallback");
+                    continue;
+                }
+            };
+            if thread.invite.is_some() {
+                out.push(thread_id);
+            }
+        }
+        if last_page {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+/// See [`jatayu_core::store::mail::MailStore::thread_ids_in_mailboxes`].
+pub(super) fn thread_ids_in_mailboxes(
+    store: &SqlStore,
+    accounts: Option<&[AccountId]>,
+    mailboxes: &[MailboxId],
+) -> Result<Vec<ThreadId>> {
+    if mailboxes.is_empty() || accounts.is_some_and(|a| a.is_empty()) {
+        return Ok(Vec::new());
+    }
+    let mut args: Vec<Value> = Vec::new();
+    let mailbox_holes: Vec<String> = mailboxes
+        .iter()
+        .map(|mailbox| {
+            args.push(Value::Text(mailbox.to_string()));
+            format!("?{}", args.len())
+        })
+        .collect();
+    let mut sql = format!(
+        "SELECT DISTINCT tm.thread_id FROM thread_mailboxes tm \
+         JOIN threads t ON t.id = tm.thread_id WHERE tm.mailbox_id IN ({})",
+        mailbox_holes.join(", ")
+    );
+    if let Some(accounts) = accounts {
+        let account_holes: Vec<String> = accounts
+            .iter()
+            .map(|account| {
+                args.push(Value::Text(account.to_string()));
+                format!("?{}", args.len())
+            })
+            .collect();
+        sql.push_str(&format!(" AND t.account_id IN ({})", account_holes.join(", ")));
+    }
+    store
+        .read()
+        .query(&sql, &args)?
+        .into_iter()
+        .map(|row| {
+            row.text(0)?.parse().map_err(|e: <ThreadId as std::str::FromStr>::Err| {
+                jatayu_core::error::Error::Invalid(e.to_string())
+            })
+        })
+        .collect()
+}
+
+/// See [`jatayu_core::store::mail::MailStore::thread_mailbox_memberships`].
+pub(super) fn thread_mailbox_memberships(
+    store: &SqlStore,
+    threads: &[ThreadId],
+) -> Result<Vec<(ThreadId, MailboxId)>> {
+    let mut out = Vec::new();
+    for chunk in threads.chunks(IN_CHUNK) {
+        let holes: Vec<String> = (1..=chunk.len()).map(|i| format!("?{i}")).collect();
+        let args: Vec<Value> = chunk.iter().map(|t| Value::Text(t.to_string())).collect();
+        let rows = store.read().query(
+            &format!(
+                "SELECT DISTINCT thread_id, mailbox_id FROM thread_mailboxes \
+                 WHERE thread_id IN ({})",
+                holes.join(", ")
+            ),
+            &args,
+        )?;
+        for row in rows {
+            let thread: ThreadId =
+                row.text(0)?.parse().map_err(|e: <ThreadId as std::str::FromStr>::Err| {
+                    jatayu_core::error::Error::Invalid(e.to_string())
+                })?;
+            let mailbox: MailboxId =
+                row.text(1)?.parse().map_err(|e: <MailboxId as std::str::FromStr>::Err| {
+                    jatayu_core::error::Error::Invalid(e.to_string())
+                })?;
+            out.push((thread, mailbox));
+        }
+    }
+    Ok(out)
 }
 
 /// Decrypt the rows of a three-column listing (`id, last_date_us, data`, in

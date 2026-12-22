@@ -61,7 +61,11 @@ use std::time::Instant;
 /// 3: Jatayu 1.0 -- `bring_in_attachments` and `set_transcriber_key` are gone
 /// (the speech model's key is `set_model_key`), and `files_status` no longer
 /// has `legacy`.
-pub const PROTOCOL: u32 = 3;
+///
+/// 4: phone Health sends medication doses, workout routes and elevation, and
+/// the Health Auto Export push commands (`record_health_push`,
+/// `set_health_source_token`) are gone.
+pub const PROTOCOL: u32 = 4;
 
 /// How often a calendar that is failing is tried again. The refresher looks
 /// every minute, which is right for one that works -- it is how a reminder's

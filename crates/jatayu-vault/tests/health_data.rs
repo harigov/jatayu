@@ -18,9 +18,8 @@ use jatayu_core::health::connect::{apple, phone as native};
 use jatayu_core::health::{
     Activity, BucketSize, Connector, EntryKind, ExerciseLog, HealthBatch, HealthEntry,
     HealthIngestReport, HealthKeys, HealthSettings, HealthSource, ManualReading, Meal, MealItem,
-    Metric, Nutrients, OwnExercise, PushHeaders, RawSample, RawWorkout, RoutePoint, RoutineItem,
-    SamplePoint, SeriesQuery, SeriesResult, SetKind, SourceStatus, Stat, TrainingRoutine, WorkSet,
-    Workout,
+    Metric, Nutrients, OwnExercise, RawSample, RawWorkout, RoutePoint, RoutineItem, SamplePoint,
+    SeriesQuery, SeriesResult, SetKind, SourceStatus, Stat, TrainingRoutine, WorkSet, Workout,
 };
 use jatayu_core::{
     Error, HealthEntryId, HealthSourceId, MealId, ReadingQuery, Tracker, TrackerKind,
@@ -83,7 +82,7 @@ fn phone(vault: &Vault) -> HealthSource {
 }
 
 fn ingest(vault: &Vault, source: &HealthSource, samples: Vec<RawSample>) -> HealthIngestReport {
-    vault.ingest_health(source.id, HealthBatch { samples, ..Default::default() }, None).unwrap()
+    vault.ingest_health(source.id, HealthBatch { samples, ..Default::default() }).unwrap()
 }
 
 fn values(points: &[SamplePoint]) -> Vec<f64> {
@@ -197,7 +196,7 @@ fn what_a_batch_could_not_place_is_reported_and_a_nameless_sample_takes_its_conn
     batch.skip("HKQuantityTypeIdentifierMadeUp");
     batch.skip("HKQuantityTypeIdentifierMadeUp");
 
-    let report = vault.ingest_health(phone.id, batch, None).unwrap();
+    let report = vault.ingest_health(phone.id, batch).unwrap();
 
     assert_eq!(report.skipped["HKQuantityTypeIdentifierMadeUp"], 2);
     assert_eq!((report.samples_added, report.samples_rejected), (1, 2));
@@ -218,13 +217,13 @@ fn a_paused_source_is_refused_and_files_nothing() {
         ..Default::default()
     };
 
-    let refused = vault.ingest_health(paused.id, batch(), None).unwrap_err();
+    let refused = vault.ingest_health(paused.id, batch()).unwrap_err();
     assert!(matches!(&refused, Error::Invalid(why) if why == "paused"), "{refused}");
     assert!(heart_rate(&vault, 5, 6).is_empty());
     assert_eq!(vault.health_source(paused.id).unwrap().status.last_received_at, None);
 
     vault.save_health_source(&HealthSource { paused: false, ..paused }).unwrap();
-    assert_eq!(vault.ingest_health(phone.id, batch(), None).unwrap().samples_added, 1);
+    assert_eq!(vault.ingest_health(phone.id, batch()).unwrap().samples_added, 1);
 }
 
 #[test]
@@ -232,7 +231,7 @@ fn a_push_to_a_source_that_is_not_there_is_not_found() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
     let unknown = HealthSourceId::new();
-    let err = vault.ingest_health(unknown, HealthBatch::default(), None).unwrap_err();
+    let err = vault.ingest_health(unknown, HealthBatch::default()).unwrap_err();
     assert_eq!(err.code(), "not_found");
 }
 
@@ -241,23 +240,13 @@ fn a_source_keeps_the_status_arrival_gave_it() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
     let phone = phone(&vault);
-    let headers = PushHeaders {
-        automation_id: "auto-1".into(),
-        automation_name: "Hourly".into(),
-        automation_period: "Since Last Sync".into(),
-        automation_aggregation: "false".into(),
-        session_id: String::new(),
-    };
     let batch = HealthBatch {
         samples: vec![sample(Metric::HeartRate, at(5, 8), 61.0, "Watch")],
         ..Default::default()
     };
-    vault.ingest_health(phone.id, batch, Some(&headers)).unwrap();
+    vault.ingest_health(phone.id, batch).unwrap();
     let stored = vault.health_source(phone.id).unwrap();
-    assert_eq!(stored.status.automations.len(), 1);
-    assert_eq!(stored.status.automations[0].id, "auto-1");
-    assert_eq!(stored.status.automations[0].name, "Hourly");
-    assert_eq!(stored.status.automations[0].last_count, 1);
+    assert_eq!(stored.status.samples_total, 1);
 
     // A person renames it; whatever status they send is not taken.
     let tampered = HealthSource {
@@ -272,30 +261,14 @@ fn a_source_keeps_the_status_arrival_gave_it() {
     let blank = HealthSource { name: "   ".into(), ..stored.clone() };
     assert_eq!(vault.save_health_source(&blank).unwrap_err().code(), "invalid");
 
-    // The registry token minted for the phone is the vault's to record, and
-    // the caller of a save cannot change it.
-    vault.set_health_source_token(phone.id, "token-1").unwrap();
+    // The binding of a phone source is the vault's to record, and the caller
+    // of a save cannot change it.
     let meddled = HealthSource { token_id: "another".into(), ..stored.clone() };
-    assert_eq!(vault.save_health_source(&meddled).unwrap().token_id, "token-1");
-    assert_eq!(vault.health_source(phone.id).unwrap().token_id, "token-1");
-    vault.set_health_source_token(phone.id, "").unwrap();
-    assert_eq!(vault.health_source(phone.id).unwrap().token_id, "");
-    let unknown = HealthSourceId::new();
-    assert_eq!(vault.set_health_source_token(unknown, "x").unwrap_err().code(), "not_found");
-
-    // A push that could not be read is noted, but is not hearing from it.
-    vault.record_health_push_failure(phone.id, "  the body was not JSON ").unwrap();
-    let failed = vault.health_source(phone.id).unwrap().status;
-    assert_eq!(failed.last_error, "the body was not JSON");
-    assert_eq!(failed.last_received_at, stored.status.last_received_at);
-
-    // The next good one clears it.
-    ingest(&vault, &phone, vec![sample(Metric::HeartRate, at(5, 9), 62.0, "Watch")]);
-    assert_eq!(vault.health_source(phone.id).unwrap().status.last_error, "");
+    assert_eq!(vault.save_health_source(&meddled).unwrap().token_id, "");
 
     vault.delete_health_source(phone.id).unwrap();
     assert!(vault.health_sources().unwrap().is_empty());
-    assert_eq!(heart_rate(&vault, 5, 6), [61.0, 62.0], "what it brought stays");
+    assert_eq!(heart_rate(&vault, 5, 6), [61.0], "what it brought stays");
 }
 
 // ---- workouts -----------------------------------------------------------------
@@ -324,7 +297,7 @@ fn run(name: &str, kcal: f64) -> RawWorkout {
 
 fn workouts(vault: &Vault, source: &HealthSource, list: Vec<RawWorkout>) -> HealthIngestReport {
     let batch = HealthBatch { workouts: list, ..Default::default() };
-    vault.ingest_health(source.id, batch, None).unwrap()
+    vault.ingest_health(source.id, batch).unwrap()
 }
 
 fn listed(vault: &Vault) -> Vec<Workout> {
@@ -388,6 +361,37 @@ fn a_workout_is_upserted_by_what_it_is_and_keeps_the_name_a_person_gave_it() {
     let fourth = workouts(&vault, &phone, vec![rerouted]);
     assert_eq!((fourth.workouts_added, fourth.workouts_updated), (0, 0));
     assert_eq!(listed(&vault)[0].route, original.route);
+}
+
+#[test]
+fn a_phone_workout_sent_again_with_a_route_fills_the_missing_route_and_elevation() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let source = connect(&vault, Connector::APPLE_HEALTH, "iPhone", "a-phone");
+    let mut first = run("Outdoor Run", 400.0);
+    first.external_id = "phone-run-1".into();
+    first.elevation_up_m = None;
+    first.route = Vec::new();
+    let batch = || HealthBatch { workouts: vec![first.clone()], ..Default::default() };
+    assert_eq!(vault.ingest_health(source.id, batch()).unwrap().workouts_added, 1);
+
+    let mut with_route = first;
+    with_route.external_id = "phone-run-1".into();
+    with_route.elevation_up_m = Some(52.0);
+    with_route.route = vec![
+        RoutePoint { at: at(5, 7), lat: 51.5, lon: -0.12, alt: Some(10.0) },
+        RoutePoint { at: plus(at(5, 7), 600), lat: 51.6, lon: -0.13, alt: Some(62.0) },
+    ];
+    let report = vault
+        .ingest_health(source.id, HealthBatch { workouts: vec![with_route], ..Default::default() })
+        .unwrap();
+    assert_eq!((report.workouts_added, report.workouts_updated), (0, 1), "{report:?}");
+    let listed = listed(&vault);
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].elevation_up_m, Some(52.0));
+    let detail = vault.workout_detail(listed[0].id).unwrap();
+    assert_eq!(detail.route.len(), 2);
+    assert_eq!((detail.route[0].lat, detail.route[1].alt), (51.5, Some(62.0)));
 }
 
 #[test]
@@ -1121,12 +1125,11 @@ fn two_phones_get_a_source_each_and_one_phone_one_per_connector() {
     assert_ne!(other.id, a.id, "one source per connector");
     assert_eq!(vault.health_sources().unwrap().len(), 3);
 
-    // A source of Health Auto Export bound to the same device is not a
-    // phone's own connection, and is not handed back for one.
-    let hae = phone(&vault);
-    vault.set_health_source_token(hae.id, "phone-c").unwrap();
+    // A source of another connector is not a phone's own connection, and is
+    // not handed back for one.
+    let other_connector = phone(&vault);
     let c = connect(&vault, Connector::APPLE_HEALTH, "iPhone", "phone-c");
-    assert_ne!(c.id, hae.id);
+    assert_ne!(c.id, other_connector.id);
 }
 
 #[test]
@@ -1155,7 +1158,7 @@ fn a_phones_connection_keeps_its_binding_when_renamed_or_paused() {
         samples: vec![sample(Metric::Weight, at(5, 8), 80.0, "Scale")],
         ..Default::default()
     };
-    assert_eq!(vault.ingest_health(held.id, batch, None).unwrap().samples_added, 1);
+    assert_eq!(vault.ingest_health(held.id, batch).unwrap().samples_added, 1);
 }
 
 #[test]
@@ -1201,7 +1204,7 @@ fn an_export_fills_only_the_profile_fields_that_were_still_empty() {
 
     let mut report = HealthIngestReport::default();
     for batch in from_export(PROFILE_EXPORT) {
-        report.absorb(vault.ingest_health(export.id, batch, None).unwrap());
+        report.absorb(vault.ingest_health(export.id, batch).unwrap());
     }
     assert_eq!(report.profile_filled, ["sex", "birthDate", "skinTone"]);
     let profile = vault.health_settings().unwrap().profile;
@@ -1212,7 +1215,7 @@ fn an_export_fills_only_the_profile_fields_that_were_still_empty() {
     // A second import changes nothing and says so.
     let mut again = HealthIngestReport::default();
     for batch in from_export(PROFILE_EXPORT) {
-        again.absorb(vault.ingest_health(export.id, batch, None).unwrap());
+        again.absorb(vault.ingest_health(export.id, batch).unwrap());
     }
     assert!(again.profile_filled.is_empty());
 
@@ -1224,7 +1227,7 @@ fn an_export_fills_only_the_profile_fields_that_were_still_empty() {
     vault.save_health_settings(&settings).unwrap();
     let mut third = HealthIngestReport::default();
     for batch in from_export(PROFILE_EXPORT) {
-        third.absorb(vault.ingest_health(export.id, batch, None).unwrap());
+        third.absorb(vault.ingest_health(export.id, batch).unwrap());
     }
     assert_eq!(third.profile_filled, ["birthDate"]);
     let profile = vault.health_settings().unwrap().profile;
@@ -1296,12 +1299,15 @@ fn from_the_phone() -> native::PhoneHealthBatch {
             active_energy_kcal: Some(280.0),
             total_energy_kcal: None,
             distance_m: Some(4800.0),
+            elevation_up_m: None,
+            route: Vec::new(),
             avg_hr: None,
             max_hr: None,
             indoor: Some(false),
             source: "Apple Watch".into(),
             external_id: "6A1B2C3D-0000-4000-8000-000000000001".into(),
         }],
+        doses: Vec::new(),
         retract: Vec::new(),
     }
 }
@@ -1315,13 +1321,13 @@ fn a_reading_from_healthkit_and_the_same_in_an_export_are_stored_once() {
 
     let mut imported = HealthIngestReport::default();
     for batch in from_export(EXPORT) {
-        imported.absorb(vault.ingest_health(export.id, batch, None).unwrap());
+        imported.absorb(vault.ingest_health(export.id, batch).unwrap());
     }
     assert_eq!((imported.samples_added, imported.workouts_added), (3, 1), "{imported:?}");
 
     let batch = native::parse(&from_the_phone());
     assert_eq!((batch.samples.len(), batch.workouts.len(), batch.rejected), (3, 1, 0));
-    let pushed = vault.ingest_health(iphone.id, batch, None).unwrap();
+    let pushed = vault.ingest_health(iphone.id, batch).unwrap();
     assert_eq!(
         (pushed.samples_added, pushed.samples_duplicate, pushed.samples_rejected),
         (0, 3, 0),
@@ -1382,6 +1388,7 @@ fn from_android(
         platform: native::PhonePlatform::Android,
         records,
         workouts: Vec::new(),
+        doses: Vec::new(),
         retract,
     })
 }
@@ -1397,12 +1404,12 @@ fn a_reading_taken_back_goes_without_a_tombstone_and_may_be_sent_again() {
     let pixel = connect(&vault, Connector::HEALTH_CONNECT, "Pixel", "a-phone");
     let hour = |h: i8, value: f64| record("Steps", at(5, h), 3600, value, "count");
     let first = from_android(vec![hour(14, 800.0), hour(15, 300.0)], Vec::new());
-    assert_eq!(vault.ingest_health(pixel.id, first, None).unwrap().samples_added, 2);
+    assert_eq!(vault.ingest_health(pixel.id, first).unwrap().samples_added, 2);
 
     // The app went on counting the two o'clock hour and wrote the record
     // again: the phone takes back the 800 it sent and sends 1,500.
     let changed = from_android(vec![hour(14, 1500.0)], vec![hour(14, 800.0)]);
-    let report = vault.ingest_health(pixel.id, changed, None).unwrap();
+    let report = vault.ingest_health(pixel.id, changed).unwrap();
     let counts = (report.samples_added, report.samples_duplicate, report.samples_rejected);
     assert_eq!(counts, (1, 0, 0), "{report:?}");
     assert_eq!(steps_on_5th(&vault), [1500.0, 300.0], "the hour once, not 2,300");
@@ -1411,7 +1418,7 @@ fn a_reading_taken_back_goes_without_a_tombstone_and_may_be_sent_again() {
     // Changed back, the 800 is a reading like any other: taking it back
     // left nothing to refuse it with.
     let back = from_android(vec![hour(14, 800.0)], vec![hour(14, 1500.0)]);
-    assert_eq!(vault.ingest_health(pixel.id, back, None).unwrap().samples_added, 1);
+    assert_eq!(vault.ingest_health(pixel.id, back).unwrap().samples_added, 1);
     assert_eq!(steps_on_5th(&vault), [800.0, 300.0]);
 
     // Only the exact reading goes: not one of another value or length, and
@@ -1422,7 +1429,7 @@ fn a_reading_taken_back_goes_without_a_tombstone_and_may_be_sent_again() {
         Vec::new(),
         vec![hour(14, 801.0), record("Steps", at(5, 14), 1800, 800.0, "count"), hour(16, 400.0)],
     );
-    let report = vault.ingest_health(pixel.id, wrong, None).unwrap();
+    let report = vault.ingest_health(pixel.id, wrong).unwrap();
     assert_eq!((report.samples_added, report.samples_duplicate), (0, 0));
     assert_eq!(steps_on_5th(&vault), [800.0, 300.0, 400.0]);
 }
@@ -1433,12 +1440,12 @@ fn a_day_left_with_nothing_once_a_reading_is_taken_back_goes() {
     let vault = vault(dir.path());
     let pixel = connect(&vault, Connector::HEALTH_CONNECT, "Pixel", "a-phone");
     let weighed = record("Weight", at(7, 8), 0, 80.4, "kg");
-    vault.ingest_health(pixel.id, from_android(vec![weighed.clone()], Vec::new()), None).unwrap();
+    vault.ingest_health(pixel.id, from_android(vec![weighed.clone()], Vec::new())).unwrap();
     assert_eq!(vault.health_extents().unwrap().len(), 1);
 
     // An edit on the phone moved the weighing to the day before.
     let moved = record("Weight", at(6, 20), 0, 80.4, "kg");
-    vault.ingest_health(pixel.id, from_android(vec![moved], vec![weighed]), None).unwrap();
+    vault.ingest_health(pixel.id, from_android(vec![moved], vec![weighed])).unwrap();
     let held = vault.health_samples(Metric::Weight, at(6, 0), at(8, 0)).unwrap();
     assert_eq!(held.len(), 1, "{held:?}");
     assert_eq!(held[0].start, at(6, 20));
@@ -1460,11 +1467,11 @@ fn the_days_basal_rate_measured_again_replaces_the_first() {
         vault.health_daily(Metric::BasalEnergy, Stat::Sum, day(5), day(5), "UTC").unwrap()
     };
 
-    vault.ingest_health(pixel.id, from_android(vec![rate(1600.0)], Vec::new()), None).unwrap();
+    vault.ingest_health(pixel.id, from_android(vec![rate(1600.0)], Vec::new())).unwrap();
     assert!((resting(&vault)[&day(5)] - 1600.0).abs() < 1e-6, "{:?}", resting(&vault));
 
     let again = from_android(vec![rate(1650.0)], vec![rate(1600.0)]);
-    assert_eq!(vault.ingest_health(pixel.id, again, None).unwrap().samples_added, 1);
+    assert_eq!(vault.ingest_health(pixel.id, again).unwrap().samples_added, 1);
     let day_total = resting(&vault)[&day(5)];
     assert!((day_total - 1650.0).abs() < 1e-6, "the second reading, not 3,250: {day_total}");
     let held = vault.health_samples(Metric::BasalEnergy, at(5, 0), at(6, 0)).unwrap();
@@ -1778,7 +1785,7 @@ fn a_logged_session_first_is_moved_onto_a_pushed_workout_and_reingesting_keeps_i
     assert_eq!(logged.exercises.len(), 1);
 
     let batch = HealthBatch { workouts: vec![strength_raw(start, end)], ..Default::default() };
-    let report = vault.ingest_health(phone.id, batch, None).unwrap();
+    let report = vault.ingest_health(phone.id, batch).unwrap();
     assert_eq!(report.workouts_added, 1);
     let held = listed(&vault);
     assert_eq!(held.len(), 1, "the logged one was deleted: {held:?}");
@@ -1797,7 +1804,6 @@ fn a_logged_session_first_is_moved_onto_a_pushed_workout_and_reingesting_keeps_i
         .ingest_health(
             phone.id,
             HealthBatch { workouts: vec![strength_raw(start, end)], ..Default::default() },
-            None,
         )
         .unwrap();
     assert_eq!(again.workouts_added, 0);
@@ -1823,7 +1829,7 @@ fn a_pushed_workout_first_takes_a_logged_session_saved_over_it() {
         }],
         ..Default::default()
     };
-    vault.ingest_health(phone.id, batch, None).unwrap();
+    vault.ingest_health(phone.id, batch).unwrap();
     let source = listed(&vault)[0].clone();
 
     let logged = logged_session(
@@ -1869,7 +1875,7 @@ fn a_pushed_workout_first_takes_a_logged_session_saved_over_it() {
     run.activity = Activity::Running;
     run.external_id = "run-1".into();
     vault
-        .ingest_health(phone.id, HealthBatch { workouts: vec![run], ..Default::default() }, None)
+        .ingest_health(phone.id, HealthBatch { workouts: vec![run], ..Default::default() })
         .unwrap();
     let separate = logged_session(
         at(6, 7).checked_add(SignedDuration::from_mins(5)).unwrap(),

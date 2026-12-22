@@ -4816,6 +4816,34 @@
           "CREATE UNIQUE INDEX templates_pkey ON <schema>.templates USING btree (id)"
         ]
       },
+      "thread_invite": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "thread_id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "account_id",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (thread_id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE INDEX thread_invite_account ON <schema>.thread_invite USING btree (account_id)",
+          "CREATE UNIQUE INDEX thread_invite_pkey ON <schema>.thread_invite USING btree (thread_id)"
+        ]
+      },
       "thread_mailboxes": {
         "columns": [
           {

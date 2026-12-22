@@ -499,7 +499,18 @@ class AppState {
         last &&
         !this.stayAway
       ) {
-        await this.reconnectRemote(last.id)
+        // A background launch may run the page; do not attach a session or
+        // send the device key until the app is actually visible.
+        if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+          await this.reconnectRemote(last.id)
+        } else {
+          const onceVisible = () => {
+            if (document.visibilityState !== 'visible') return
+            document.removeEventListener('visibilitychange', onceVisible)
+            void this.reconnectRemote(last.id)
+          }
+          document.addEventListener('visibilitychange', onceVisible)
+        }
         return
       }
       if (!boot.vaultExists && !boot.remote) this.screen = 'setup'

@@ -214,6 +214,8 @@ export function isEmpty(block: PanelBlock): boolean {
     case 'list':
     case 'proposals':
       return block.items.length === 0
+    case 'voices':
+      return block.voices.length === 0
     case 'choices':
       return block.choices.length === 0
     case 'text':
@@ -319,6 +321,21 @@ export function sticksToBottom(body: readonly Keyed[]): boolean {
  */
 export const MOST_OF_AREA = 0.8
 
+/** The most a card's blocks are given, however much room there is. */
+export const MOST_BLOCKS = 440
+
+/**
+ * The most this card's blocks are given: more for a meeting's notes that say
+ * who spoke, which comes last, under the action items, and would otherwise
+ * start just past the cut on a screen with room for all of it.
+ */
+export function mostBlocks(card: Pick<Panel, 'blocks'>): number {
+  return (card.blocks ?? []).some((b) => b.type === 'voices' && !isEmpty(b)) ? 580 : MOST_BLOCKS
+}
+
+/** The least a card's blocks are given before they scroll: enough to read one by. */
+export const LEAST_BLOCKS = 96
+
 /**
  * How tall one card's blocks may grow before they scroll, so a long brief on a
  * short screen never pushes the buttons and the box below the edge of the
@@ -328,21 +345,22 @@ export const MOST_OF_AREA = 0.8
  * (`cardChrome`). Never so little that a block cannot be read; when even that
  * is too much, the stack scrolls.
  */
-/** The least a card's blocks are given before they scroll: enough to read one by. */
-export const LEAST_BLOCKS = 96
-
-export function blocksBudget(screenHeight: number, cards: number, chrome: number): number {
-  const MOST = 440
+export function blocksBudget(
+  screenHeight: number,
+  cards: number,
+  chrome: number,
+  most = MOST_BLOCKS,
+): number {
   const LEAST = LEAST_BLOCKS
   /** The stack's padding, above and below: `.cards.up` in `PanelStack.svelte`. */
   const PADDING = 32
   const GAP = 10
   // A webview that will not say how tall the screen is gets the roomiest answer.
-  if (!(screenHeight > 0)) return MOST
+  if (!(screenHeight > 0)) return most
   const n = Math.max(1, cards)
   const share = (screenHeight * MOST_OF_AREA - PADDING - GAP * (n - 1)) / n
   const rest = Number.isFinite(chrome) ? Math.max(0, chrome) : 0
-  return Math.max(LEAST, Math.min(MOST, Math.floor(share - rest)))
+  return Math.max(LEAST, Math.min(most, Math.floor(share - rest)))
 }
 
 /**

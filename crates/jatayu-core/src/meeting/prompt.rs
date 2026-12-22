@@ -968,6 +968,7 @@ mod tests {
                     end_ms: at + 1000,
                     speaker: key_of(name),
                     text: text.to_string(),
+                    level_db: None,
                 };
                 at += 1000;
                 seg
