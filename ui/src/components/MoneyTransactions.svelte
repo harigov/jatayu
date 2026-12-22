@@ -27,6 +27,7 @@
   import { money } from '../lib/money.svelte'
   import { formatMoney, parseMoney, shownPayee } from '../lib/money'
   import { dateFormat } from '../lib/format'
+  import { todayIso } from '../lib/time'
   import { focusOnMount, trapFocus } from '../lib/focus'
   import { isTyping } from '../lib/keys'
   import { menu } from '../lib/menu.svelte'
@@ -77,9 +78,13 @@
   // ── Rows ────────────────────────────────────────────────────────────
 
   const dayFormat = dateFormat({ month: 'short', day: 'numeric' })
+  const yearFormat = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' })
+  const thisYear = $derived(todayIso().slice(0, 4))
 
   function rowDate(t: Txn): string {
-    return dayFormat.format(new Date(`${t.date}T00:00:00`))
+    // Over every month, "Dec 15" is not a day: last year's says its year.
+    const format = money.everyMonth && t.date.slice(0, 4) !== thisYear ? yearFormat : dayFormat
+    return format.format(new Date(`${t.date}T00:00:00`))
   }
 
   function rowKey(t: Txn): string {
@@ -320,7 +325,9 @@
   {:else if rows.length === 0}
     {#if narrowed}
       <EmptyState lead="Nothing matches.">
-        {#snippet note()}Nothing this month fits these filters.{/snippet}
+        {#snippet note()}{money.everyMonth
+            ? 'Nothing fits these filters.'
+            : 'Nothing this month fits these filters.'}{/snippet}
         {#snippet action()}
           <button class="btn" onclick={clearFilters}>Clear the filters</button>
         {/snippet}
@@ -388,7 +395,7 @@
       onclick={(e) => clickRow(e, t)}
       oncontextmenu={(e) => menu.show(e, rowMenu(t))}
     >
-      <span class="date">{rowDate(t)}</span>
+      <span class="date" class:dated={money.everyMonth}>{rowDate(t)}</span>
       <span class="who">
         <span class="payee">{name}</span>
         {#if t.pending}<span class="tag pending">Pending</span>{/if}
@@ -610,6 +617,10 @@
     font-size: var(--text-sm);
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
+  }
+  /* Room for a year. */
+  .date.dated {
+    width: 6.6em;
   }
   .who {
     flex: 1 1 0;

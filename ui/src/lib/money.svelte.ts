@@ -82,6 +82,7 @@ import type {
   PlaidEnvironment,
   PlaidSetup,
   Recurring,
+  StockId,
   Txn,
   TxnId,
   TxnPage,
@@ -95,6 +96,8 @@ export const MONEY_VIEWS = [
   'overview',
   'transactions',
   'budget',
+  'subscriptions',
+  'stocks',
   'reports',
   'accounts',
   'rules',
@@ -182,6 +185,12 @@ class MoneyState {
   view = $state<MoneyView>('overview')
   /** `YYYY-MM`: the month the budget, the overview and the list show. */
   month = $state<string>(thisMonth())
+  /**
+   * The list is of every month rather than `month`: somebody asked for one
+   * payee's charges, which a month at a time would mostly hide. Stepping to a
+   * month or clearing the search ends it.
+   */
+  everyMonth = $state(false)
   /** The search bar's text, over payee, description and note. */
   query = $state('')
   accountFilter = $state<BankAccountId | null>(null)
@@ -228,6 +237,10 @@ class MoneyState {
    * copy instead.
    */
   linkOpened = $state(true)
+  /** The stock open beside the list on the Stocks pane. */
+  stockOpen = $state<StockId | null>(null)
+  /** "Add a stock" was asked for: its sheet is open. */
+  stockAdding = $state(false)
   /** The question a destructive act is waiting on, or `null`. See `MoneyQuestion`. */
   question = $state.raw<MoneyQuestion | null>(null)
   /** How often a sign-in in flight is asked about, in milliseconds. A test shortens it. */
@@ -344,6 +357,7 @@ class MoneyState {
     this.#syncs = 0
     this.#anchor = null
     this.month = thisMonth()
+    this.everyMonth = false
     this.query = ''
     this.accountFilter = null
     this.categoryFilter = null
@@ -370,6 +384,8 @@ class MoneyState {
     this.note = null
     this.adding = false
     this.linkOpened = true
+    this.stockOpen = null
+    this.stockAdding = false
   }
 
   /** Reload what the current view shows (links, accounts, categories, the list, the reports). */
@@ -416,13 +432,58 @@ class MoneyState {
       this.#closeList()
       this.adding = false
     }
+    if (view !== 'stocks') {
+      this.stockOpen = null
+      this.stockAdding = false
+    }
     void this.#loadExtras(true)
+  }
+
+  /** Open a stock on the Stocks pane, or with `null` close the one open. */
+  openStock(id: StockId | null): void {
+    if (id !== null) this.setView('stocks')
+    this.stockOpen = id
+  }
+
+  /** Go to the Stocks pane with the sheet for a new one open. */
+  addStock(): void {
+    this.setView('stocks')
+    this.stockAdding = true
+  }
+
+  /**
+   * Show the transactions behind a figure: a category (`'none'` for the
+   * unsorted), an account, a payee searched for, a month. What is not named
+   * is cleared, so the list is what was clicked and nothing narrower; the
+   * month left out is this one, or every one when it is a payee's.
+   */
+  async showTransactions(
+    filters: {
+      category?: CategoryFilter
+      account?: BankAccountId | null
+      query?: string
+      month?: string
+    } = {},
+  ): Promise<void> {
+    this.#queryDebounce.cancel()
+    const month = filters.month && isMonth(filters.month) ? filters.month : thisMonth()
+    const moved = month !== this.month
+    this.month = month
+    this.everyMonth = !filters.month && !!filters.query?.trim()
+    this.categoryFilter = filters.category ?? null
+    this.accountFilter = filters.account ?? null
+    this.query = filters.query ?? ''
+    this.#closeList()
+    this.setView('transactions')
+    this.note = null
+    await Promise.all([this.#loadList(true), moved ? this.#loadSummary(false) : undefined])
   }
 
   /** Show `month` (`YYYY-MM`) and reload what depends on it. */
   async setMonth(month: string): Promise<void> {
     if (!isMonth(month)) return
     this.month = month
+    this.everyMonth = false
     this.#closeList()
     this.note = null
     await Promise.all([
@@ -446,6 +507,7 @@ class MoneyState {
    */
   setQuery(query: string): void {
     this.query = query
+    if (!query.trim()) this.everyMonth = false
     if (query.trim() && this.view !== 'transactions') this.setView('transactions')
     this.#queryDebounce.call()
   }
@@ -494,7 +556,9 @@ class MoneyState {
    * the Accounts pane, where one is started or a bank connected.
    */
   create(): void {
-    if (this.accounts.some((a) => !a.linkId && !a.hidden)) {
+    if (this.view === 'stocks') {
+      this.addStock()
+    } else if (this.accounts.some((a) => !a.linkId && !a.hidden)) {
       this.setView('transactions')
       this.adding = true
     } else {
@@ -1255,8 +1319,10 @@ class MoneyState {
     const month = monthLabel(this.month)
     const where: Record<MoneyView, string> = {
       overview: `the overview for ${month}`,
-      transactions: `transactions for ${month}`,
+      transactions: this.everyMonth ? 'transactions from every month' : `transactions for ${month}`,
       budget: `the budget for ${month}`,
+      subscriptions: 'their subscriptions',
+      stocks: 'the stocks they follow',
       reports: 'reports: cash flow, spending by category and net worth',
       accounts: 'their accounts and linked banks',
       rules: 'the rules that sort transactions',
@@ -1372,8 +1438,9 @@ class MoneyState {
 
   /** The list on screen as a query: the month, and whatever narrows it. */
   #query(offset: number, limit: number): TxnQuery {
-    const { from, to } = monthRange(this.month)
-    const query: TxnQuery = { from, to, offset, limit }
+    const query: TxnQuery = this.everyMonth
+      ? { offset, limit }
+      : { ...monthRange(this.month), offset, limit }
     if (this.accountFilter) query.accounts = [this.accountFilter]
     if (this.categoryFilter === 'none') query.uncategorized = true
     else if (this.categoryFilter) query.categories = [this.categoryFilter]

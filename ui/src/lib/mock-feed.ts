@@ -39,6 +39,7 @@
 
 import type { BodyOrigin } from './feed'
 import { mockCatalogFile, mockFilesInvoke, mockTextFile } from './mock-files'
+import { mockUnfollowResults } from './mock-stocks'
 import type {
   AddedBy,
   ConsumedQuery,
@@ -137,6 +138,7 @@ const DOWNLOAD = 'src-download'
 const ALGORITHM = 'src-algorithm'
 const TLDR = 'src-tldr'
 const LETTERS = 'src-newsletters'
+const RESULTS = 'src-earnings'
 
 function source(
   partial: Partial<NewsSource> & Pick<NewsSource, 'id' | 'kind' | 'title'>,
@@ -254,6 +256,16 @@ const sources: NewsSource[] = [
     title: 'Newsletters',
     images: false,
     sortOrder: 9,
+  }),
+  // Made by Money once a stock's results are followed. It fetches nothing
+  // here: its two filings are part of the seed.
+  source({
+    id: RESULTS,
+    kind: { type: 'earnings' },
+    title: 'Company results',
+    images: false,
+    automation: { summarize: true },
+    sortOrder: 10,
   }),
 ]
 
@@ -744,6 +756,26 @@ const PARAGRAPHS = [
   'What would have been different, if they had stopped? That is the question the rest of this piece is a long way of declining to answer, and then answering.',
 ]
 
+// A company's filings, read already so they sit quietly at the bottom.
+for (const [id, company, title, daysAgo] of [
+  ['st-results-1', 'Apple Inc.', 'Apple (AAPL): results for the latest quarter', 40],
+  ['st-results-2', 'Microsoft Corporation', 'Microsoft (MSFT): quarterly report', 55],
+] as const) {
+  stories.push(
+    story({
+      id,
+      sourceId: RESULTS,
+      title,
+      url: `https://www.sec.gov/Archives/edgar/data/${id}.htm`,
+      author: company,
+      publishedAt: ago(24 * daysAgo),
+      summary: `${company} reported its quarter: revenue, earnings and what it expects next.`,
+      read: true,
+      hasBody: true,
+    }),
+  )
+}
+
 /** A body of `count` paragraphs, with a picture after the first. */
 function articleBody(item: Story, count: number): string {
   const picture =
@@ -1168,6 +1200,7 @@ export function mockSaveNewsSource(updated: NewsSource): void {
 export function mockDeleteNewsSource(id: NewsSourceId): void {
   const gone = sourceById(id)
   removeSource(id)
+  if (gone.kind.type === 'earnings') mockUnfollowResults()
   // Unfollowing a newsletter that was found is saying it is not one, so the
   // next message from it does not bring it back.
   if (gone.found && gone.kind.type === 'mail') turnDown(gone.kind)
@@ -1357,7 +1390,8 @@ function refreshOne(src: NewsSource): RefreshReport {
   const now = new Date().toISOString()
   // The Newsletters source stores nothing under itself: what it brings goes to
   // the source that claims each message, and those are refreshed as themselves.
-  if (src.kind.type === 'newsletters') {
+  // Company results have nothing new to find here either.
+  if (src.kind.type === 'newsletters' || src.kind.type === 'earnings') {
     state.lastOk = now
     state.nextAt = new Date(Date.now() + 30 * 60_000).toISOString()
     return { sourceId: src.id, inserted: 0, notModified: true, error: null }

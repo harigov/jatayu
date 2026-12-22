@@ -6692,6 +6692,92 @@
           }
         }
       },
+      "stock_book": {
+        "checks": [
+          "CHECK (id = 1)"
+        ],
+        "columns": [
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "data",
+            "notnull": 1,
+            "pk": 0,
+            "type": "BLOB"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": {}
+      },
+      "stock_prices": {
+        "checks": [],
+        "columns": [
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "stock_id",
+            "notnull": 1,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "data",
+            "notnull": 1,
+            "pk": 0,
+            "type": "BLOB"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": {
+          "<pk:stock_id>": {
+            "columns": [
+              {
+                "coll": "BINARY",
+                "column": "stock_id",
+                "desc": 0
+              }
+            ],
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        }
+      },
+      "subscription_book": {
+        "checks": [
+          "CHECK (id = 1)"
+        ],
+        "columns": [
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "data",
+            "notnull": 1,
+            "pk": 0,
+            "type": "BLOB"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": {}
+      },
       "tasks": {
         "checks": [],
         "columns": [
@@ -7699,5 +7785,5 @@
     "triggers": {},
     "views": {}
   },
-  "user_version": 9
+  "user_version": 10
 }

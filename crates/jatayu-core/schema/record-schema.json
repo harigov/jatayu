@@ -1298,6 +1298,16 @@
           }
         ]
       },
+      "money": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/BoardPage"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "overview": {
         "anyOf": [
           {
@@ -10224,6 +10234,19 @@
               "type"
             ],
             "type": "object"
+          },
+          {
+            "description": "The quarterly results of every stock in Money marked to be followed,\nfrom the SEC: a company's earnings releases and its quarterly and\nannual reports. One source for all of them, made when the first is\nfollowed; which companies is [`crate::money::stocks::Stock`]'s to\nsay, never this record's. See `jatayu-service::news::earnings`.",
+            "properties": {
+              "type": {
+                "const": "earnings",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -17808,6 +17831,198 @@
     "title": "Skill",
     "type": "object"
   },
+  "Stock": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "One stock (or fund) somebody watches or owns.",
+    "properties": {
+      "alertAbove": {
+        "description": "Say so when the price rises to or past this, in ten-thousandths.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "alertBelow": {
+        "description": "Say so when the price falls to or past this.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "cik": {
+        "description": "The company's number at the SEC, which is what its filings are listed\nunder. Filled in by the refresher; `None` for a fund or a company\nthat does not file there.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "cost": {
+        "description": "What they cost altogether, in minor units. `None` when not said, and\nthen no gain is worked out.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "currency": {
+        "default": "",
+        "description": "ISO 4217, upper case. Empty until known, like `name`.",
+        "type": "string"
+      },
+      "exchange": {
+        "default": "",
+        "description": "The exchange's MIC (`XNGS`), so a ticker used on two exchanges means\none of them. Empty means the provider's first choice.",
+        "type": "string"
+      },
+      "followEarnings": {
+        "default": false,
+        "description": "Bring its quarterly results into the Feed.",
+        "type": "boolean"
+      },
+      "heldIn": {
+        "description": "The account that already counts them -- a linked brokerage, whose\nbalance includes them. Set, they are left out of net worth.",
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "heldSince": {
+        "description": "Since when they have been owned: the first day they count in the net\nworth and portfolio lines. `None` is the day the stock was added.",
+        "format": "date",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "name": {
+        "default": "",
+        "description": "The company or fund. Empty until the first price arrives, for one the\nassistant added by ticker alone.",
+        "type": "string"
+      },
+      "shares": {
+        "description": "How many are owned, in millionths. `None` is watched, not owned.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "symbol": {
+        "description": "The ticker, upper case: `AAPL`, `BRK.B`.",
+        "type": "string"
+      },
+      "updatedAt": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "symbol",
+      "createdAt",
+      "updatedAt"
+    ],
+    "title": "Stock",
+    "type": "object"
+  },
+  "StockPrices": {
+    "$defs": {
+      "DayPrice": {
+        "description": "One day's closing price, in ten-thousandths, adjusted for splits.",
+        "properties": {
+          "close": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "close"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "What the refresher knows about one stock's price. Machine-owned: written\nonly by the refresher, never by a person.",
+    "properties": {
+      "closes": {
+        "default": [],
+        "description": "Oldest first, one a day, at most five years. The last one is the\nnewest price there is: today's, while the market is open.",
+        "items": {
+          "$ref": "#/$defs/DayPrice"
+        },
+        "type": "array"
+      },
+      "failures": {
+        "default": 0,
+        "description": "Failures in a row, for the backoff.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "fetchedAt": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "lastError": {
+        "description": "Why the last fetch failed, in words for a person, with no key and no\naddress in it. `None` after a success.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "nextAt": {
+        "description": "When to ask next.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "stockId": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "toldAbove": {
+        "description": "The alert already said, so a price sitting past it is said once. Each\nis cleared when the price comes back across, or the alert is changed.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "toldBelow": {
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "stockId",
+      "nextAt"
+    ],
+    "title": "StockPrices",
+    "type": "object"
+  },
   "Story": {
     "$defs": {
       "AdBreak": {
@@ -18191,6 +18406,58 @@
       "fetchedAt"
     ],
     "title": "Story",
+    "type": "object"
+  },
+  "SubscriptionMark": {
+    "$defs": {
+      "SubscriptionVerdict": {
+        "description": "What the person said about one.",
+        "oneOf": [
+          {
+            "const": "confirmed",
+            "description": "Yes, it is one, and they are keeping it.",
+            "type": "string"
+          },
+          {
+            "const": "dismissed",
+            "description": "It is not a subscription. Never offered again.",
+            "type": "string"
+          },
+          {
+            "const": "cancelled",
+            "description": "They cancelled it. A charge after that day is worth saying.",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "One thing said about one subscription.",
+    "properties": {
+      "key": {
+        "description": "Which one: [`key_of`].",
+        "type": "string"
+      },
+      "on": {
+        "description": "The day it was said; for a cancelled one, the day after which a\ncharge is unexpected.",
+        "format": "date",
+        "type": "string"
+      },
+      "updatedAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "verdict": {
+        "$ref": "#/$defs/SubscriptionVerdict"
+      }
+    },
+    "required": [
+      "key",
+      "verdict",
+      "on",
+      "updatedAt"
+    ],
+    "title": "SubscriptionMark",
     "type": "object"
   },
   "Task": {

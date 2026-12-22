@@ -184,3 +184,5 @@ export const healthBoard = new AppBoard('health')
 export const mailBoard = new AppBoard('mail')
 /** The Feed's home: the reading pane with no story open. */
 export const feedBoard = new AppBoard('feed')
+/** Money's overview. */
+export const moneyBoard = new AppBoard('money')

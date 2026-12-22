@@ -11,9 +11,10 @@
 // clippy's thousands grouping would.
 #![allow(clippy::inconsistent_digit_grouping)]
 
-use super::support::{call, call_err, ctx, vault};
+use super::support::{TODAY, call, call_err, ctx, vault};
 use jatayu_core::agent::onscreen::{App, OnScreen, Shown, describe};
 use jatayu_core::agent::tools::{self, Domain, Effect};
+use jatayu_core::money::stocks::{DayPrice, PRICE_SCALE, SHARES_SCALE, Stock, StockPrices};
 use jatayu_core::money::{
     AccessToken, AccountKind, BankLink, CategorizedBy, CategoryKind, LinkProvider, MoneyCategory,
     PlaidEnvironment, SyncDelta, SyncedAccount, SyncedTxn, Txn, TxnQuery,
@@ -280,6 +281,9 @@ fn no_result_carries_a_provider_id_a_dedupe_key_or_a_credential() {
         call(&vault, "spending_summary", json!({ "months": 3 })),
         call(&vault, "list_money_categories", json!({})),
         call(&vault, "list_recurring", json!({})),
+        call(&vault, "list_subscriptions", json!({})),
+        call(&vault, "spending_by_payee", json!({})),
+        call(&vault, "list_stocks", json!({})),
         call(
             &vault,
             "categorize_transactions",
@@ -760,7 +764,7 @@ fn a_hidden_account_is_left_out_and_a_bank_that_wants_a_new_sign_in_says_so() {
 }
 
 #[test]
-fn the_money_tools_are_five_reads_and_four_writes_of_the_persons_half() {
+fn the_money_tools_are_these_and_only_removing_a_stock_is_asked_about() {
     // Asserted by name, so adding a money tool -- and deciding what it may
     // touch -- is a deliberate edit here.
     let money: Vec<(&str, Effect)> = tools::catalog()
@@ -780,6 +784,190 @@ fn the_money_tools_are_five_reads_and_four_writes_of_the_persons_half() {
             ("update_transactions", Effect::Write),
             ("set_budget", Effect::Write),
             ("create_money_rule", Effect::Write),
+            ("list_subscriptions", Effect::Read),
+            ("mark_subscription", Effect::Write),
+            ("spending_by_payee", Effect::Read),
+            ("list_stocks", Effect::Read),
+            ("stock_history", Effect::Read),
+            ("save_stock", Effect::Write),
+            ("remove_stock", Effect::Destructive),
         ]
+    );
+}
+
+#[test]
+fn spending_by_payee_keeps_the_payee_apart_and_amounts_plain() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    seed(&vault);
+
+    let out = call(&vault, "spending_by_payee", json!({}));
+    assert_eq!(out["currency"], "USD");
+    let first = &out["payees"][0];
+    assert_eq!(first["untrusted_text"]["payee"], "Corner Grocer");
+    assert_eq!(first["spent"], "67.17");
+    assert_eq!(first["count"], 2);
+    assert!(first.get("payee").is_none(), "{first}");
+}
+
+/// Three monthly charges from one well-known payee, marked and taken back.
+#[test]
+fn a_subscription_is_marked_by_the_id_its_list_gave() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let bank = seed(&vault);
+    let upserts = [6, 7, 8]
+        .map(|month| {
+            let id = format!("txn-PLAID-SUB-{month}");
+            line(CHECKING, &id, (month, 2), -15_49, "Netflix", "NETFLIX.COM")
+        })
+        .to_vec();
+    let delta = SyncDelta { accounts: Vec::new(), upserts, removed: Vec::new() };
+    vault.apply_bank_sync(bank.link, &delta).unwrap();
+
+    let netflix = |out: &Value| -> Value {
+        out["subscriptions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["untrusted_text"]["payee"] == "Netflix")
+            .unwrap_or_else(|| panic!("no Netflix in {out}"))
+            .clone()
+    };
+    let row = netflix(&call(&vault, "list_subscriptions", json!({})));
+    assert_eq!(row["amount"], "15.49");
+    assert_eq!(row["cadence"], "monthly");
+    assert_eq!(row["state"], "found");
+
+    for (verdict, state) in [("cancelled", "cancelled"), ("clear", "found")] {
+        let out = call(&vault, "mark_subscription", json!({ "id": row["id"], "verdict": verdict }));
+        assert_eq!(out["kind"], "subscription");
+        assert_eq!(out["untrusted_text"]["payee"], "Netflix");
+        assert_eq!(netflix(&call(&vault, "list_subscriptions", json!({})))["state"], state);
+    }
+
+    let err = call_err(&vault, "mark_subscription", json!({ "id": row["id"], "verdict": "no" }));
+    assert!(err.contains("dismissed"), "{err}");
+    let unknown = TxnId::new().to_string();
+    let err =
+        call_err(&vault, "mark_subscription", json!({ "id": unknown, "verdict": "confirmed" }));
+    assert!(err.contains("list_subscriptions"), "{err}");
+}
+
+#[test]
+fn a_stock_is_saved_in_plain_units_and_a_change_to_one_field_keeps_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+
+    let out = call(
+        &vault,
+        "save_stock",
+        json!({
+            "symbol": "aapl",
+            "shares": "1.5",
+            "average_price": 150.5,
+            "currency": "usd",
+            "alert_above": "350",
+            "follow_results": true,
+        }),
+    );
+    assert_eq!(out["action"], "added");
+    assert_eq!(out["symbol"], "AAPL");
+    assert_eq!(out["shares"], "1.5");
+    assert_eq!(out["total_cost"], "225.75");
+    assert_eq!(out["alert_above"], "350.00");
+
+    let out = call(&vault, "save_stock", json!({ "symbol": "AAPL", "alert_below": 99.25 }));
+    assert_eq!(out["action"], "updated");
+    let stock = &vault.stocks().unwrap()[0];
+    assert_eq!(stock.shares, Some(1_500_000));
+    assert_eq!(stock.cost, Some(225_75));
+    assert_eq!(stock.alert_above, Some(3_500_000));
+    assert_eq!(stock.alert_below, Some(992_500));
+    assert!(stock.follow_earnings);
+
+    let id = stock.id.to_string();
+    call(
+        &vault,
+        "save_stock",
+        json!({ "id": id, "shares": null, "total_cost": null, "alert_above": null }),
+    );
+    let stock = &vault.stocks().unwrap()[0];
+    assert_eq!(stock.shares, Some(1_500_000), "null changes nothing");
+    assert_eq!(stock.cost, Some(225_75));
+    assert_eq!(stock.alert_above, Some(3_500_000));
+
+    call(&vault, "save_stock", json!({ "id": id, "alert_above": "none" }));
+    let stock = &vault.stocks().unwrap()[0];
+    assert_eq!(stock.alert_above, None);
+    assert_eq!(stock.alert_below, Some(992_500));
+
+    call(&vault, "save_stock", json!({ "symbol": "AAPL", "shares": "none" }));
+    let stock = &vault.stocks().unwrap()[0];
+    assert_eq!((stock.shares, stock.cost), (None, None));
+
+    let err = call_err(&vault, "save_stock", json!({ "symbol": "AAPL", "total_cost": "10" }));
+    assert!(err.contains("shares"), "{err}");
+    let err = call_err(&vault, "save_stock", json!({ "symbol": "AAPL", "shares": "lots" }));
+    assert!(err.contains("`shares`") && !err.contains("lots"), "{err}");
+    let err = call_err(&vault, "stock_history", json!({ "stock": "MSFT" }));
+    assert!(err.contains("AAPL"), "lists the ones there are: {err}");
+}
+
+#[test]
+fn a_symbol_on_two_exchanges_asks_which_and_a_stock_card_takes_either_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    for exchange in ["XNYS", "XLON"] {
+        call(&vault, "save_stock", json!({ "symbol": "SHEL", "exchange": exchange }));
+    }
+    assert_eq!(vault.stocks().unwrap().len(), 2);
+    let err = call_err(&vault, "remove_stock", json!({ "stock": "SHEL" }));
+    assert!(err.contains("XNYS") && err.contains("XLON"), "{err}");
+
+    let card = json!({ "board": "money", "action": "add", "card": "stockPrice" });
+    let mut named = card.clone();
+    named["subject"] = json!("TSLA");
+    let err = call_err(&vault, "arrange_board", named);
+    assert!(err.contains("SHEL"), "lists the ones there are: {err}");
+
+    call(&vault, "remove_stock", json!({ "stock": "shel", "exchange": "XLON" }));
+    assert_eq!(vault.stocks().unwrap().len(), 1);
+    let mut named = card;
+    named["subject"] = json!("shel");
+    call(&vault, "arrange_board", named);
+    let shown = call(&vault, "show_board", json!({ "board": "money" }));
+    let id = vault.stocks().unwrap()[0].id.to_string();
+    assert!(
+        shown["cards"].as_array().unwrap().iter().any(|c| c["subject"] == id.as_str()),
+        "{shown}"
+    );
+}
+
+/// Shares no account counts are part of the net worth the accounts tool
+/// gives, by the vault's own rule.
+#[test]
+fn net_worth_counts_shares_that_are_in_no_account_and_says_how_much() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let bank = seed(&vault);
+    for (symbol, held_in) in [("AAPL", None), ("MSFT", Some(bank.checking))] {
+        let mut stock = Stock::new(symbol);
+        stock.currency = "USD".into();
+        stock.shares = Some(2 * SHARES_SCALE);
+        stock.held_since = Some(date(2026, 1, 2));
+        stock.held_in = held_in;
+        let stock = vault.save_stock(&stock).unwrap();
+        let mut prices = StockPrices::new(stock.id);
+        prices.closes = vec![DayPrice { day: date(2026, 9, 4), close: 150 * PRICE_SCALE }];
+        vault.save_stock_prices(&prices).unwrap();
+    }
+
+    let held = vault.money_holdings(TODAY, TODAY).unwrap();
+    assert_eq!(held.last().unwrap().value, 300_00, "only the one no account counts");
+    let out = call(&vault, "list_bank_accounts", json!({}));
+    assert_eq!(
+        out["net_worth"],
+        json!([{ "currency": "USD", "amount": "1140.00", "stocks": "300.00" }])
     );
 }

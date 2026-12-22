@@ -428,6 +428,8 @@ fn assert_declared_matches_touched(
             | Kind::Trash
             | Kind::Notice
             | Kind::Board
+            | Kind::Stock
+            | Kind::Subscription
     ) {
         return;
     }

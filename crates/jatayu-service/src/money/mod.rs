@@ -11,6 +11,12 @@
 //!              Plaid script ever runs in this application's webview
 //!   refresh    one link's sync, and the supervised loop that gives every
 //!              link its turn
+//!   prices     the price provider's API (Twelve Data), as calls and
+//!              answers: daily closes and symbol search
+//!   stocks     the supervised loop that keeps every stock's prices current
+//!              and says when one crosses an alert
+//!   subscriptions  saying what is new about the subscriptions, once, after
+//!              transactions arrive
 //!   import     OFX/QFX and CSV, pure: text in, `ImportedTxn`s out
 //! ```
 //!
@@ -27,7 +33,10 @@
 pub mod import;
 pub mod link;
 pub mod plaid;
+pub mod prices;
 pub mod refresh;
+pub mod stocks;
+pub mod subscriptions;
 
 use crate::service::Service;
 use jatayu_core::Vault;
@@ -82,6 +91,8 @@ pub struct MoneyRuntime {
     pub(crate) sessions: Mutex<HashMap<String, link::Session>>,
     sync_turns: Mutex<HashMap<BankLinkId, Arc<tokio::sync::Mutex<()>>>>,
     reported: Mutex<HashSet<BankLinkId>>,
+    /// The prices loop's pacing, and its one turn at a time.
+    pub(crate) stocks: stocks::Runtime,
 }
 
 impl MoneyRuntime {
@@ -108,6 +119,19 @@ impl MoneyRuntime {
         // quick unlock would hand the refresher a fresh lock for the same
         // link and let the two race its cursor.
         self.reported.lock().unwrap_or_else(|p| p.into_inner()).clear();
+        self.stocks.on_lock();
+    }
+}
+
+/// A written amount with its currency, for a notice: the symbol for the three
+/// most seen, the code after the number for the rest.
+pub(crate) fn with_currency(number: &str, currency: &str) -> String {
+    match currency {
+        "USD" => format!("${number}"),
+        "GBP" => format!("£{number}"),
+        "EUR" => format!("€{number}"),
+        "" => number.to_string(),
+        code => format!("{number} {code}"),
     }
 }
 

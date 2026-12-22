@@ -150,7 +150,8 @@ export function looksLikeAddress(text: string): boolean {
 /** The page a source belongs to, for "Open site". Empty for mail, which has none. */
 export function siteOf(source: NewsSource): string {
   const kind = source.kind
-  if (kind.type === 'mail' || kind.type === 'newsletters') return ''
+  // Company results are many companies' filings, not one site.
+  if (kind.type === 'mail' || kind.type === 'newsletters' || kind.type === 'earnings') return ''
   const own = source.siteUrl.trim()
   if (isWebUrl(own)) return own
   if (kind.type === 'hackerNews') return 'https://news.ycombinator.com'
@@ -176,6 +177,7 @@ export function sourceLabel(source: NewsSource): string {
   if (kind.type === 'hackerNews') return HN_LIST_LABELS[kind.list]
   if (kind.type === 'mail') return kind.name?.trim() || kind.sender
   if (kind.type === 'newsletters') return 'Newsletters'
+  if (kind.type === 'earnings') return 'Company results'
   return hostOf(kind.url) || kind.url
 }
 
@@ -368,7 +370,9 @@ export function unfollowDetail(source: NewsSource): string {
       : isPodcastSource(source)
         ? 'Episodes already downloaded stay in your files, and so does anything you added to the Library.'
         : 'Anything you added to the Library stays there.'
-  return `Its stories are removed from this device, saved ones included. ${kept}`
+  const money =
+    source.kind.type === 'earnings' ? ' Results stop being followed for every stock in Money.' : ''
+  return `Its stories are removed from this device, saved ones included. ${kept}${money}`
 }
 
 // ── Stopping several at once ─────────────────────────────────────────────
@@ -575,9 +579,12 @@ export function clearDetail(articles: number | null, anyNewsletter: boolean): st
 /** What the confirmation before unfollowing several feeds at once says. */
 export function unfollowManyDetail(sources: readonly NewsSource[]): string {
   const letters = sources.some((s) => s.kind.type === 'mail' || s.kind.type === 'newsletters')
+  const money = sources.some((s) => s.kind.type === 'earnings')
+    ? ' Results stop being followed for every stock in Money.'
+    : ''
   return `Their stories are removed from this device, saved ones included.${
     letters ? ' A newsletter’s emails stay in Mail.' : ''
-  } Nobody is asked to stop sending.`
+  } Nobody is asked to stop sending.${money}`
 }
 
 /** What the toast says once articles have been deleted. */

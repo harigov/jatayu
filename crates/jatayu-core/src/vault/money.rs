@@ -32,6 +32,7 @@ use crate::error::{Error, Result};
 use crate::id::{BankAccountId, BankLinkId, MoneyCategoryId, MoneyRuleId, TxnId};
 use crate::money::recurring::{self, Recurring};
 use crate::money::report::{self, CashFlowMonth, MonthSummary, NetWorthPoint};
+use crate::money::stocks::{self, PortfolioPoint};
 use crate::money::{
     AccessToken, AccountKind, BANK_LINK_SECRET_OWNER_KIND, BalanceSnapshot, BankAccount, BankLink,
     CategorizedBy, CategoryKind, CurrencySum, ImportReport, ImportedTxn, LinkState, LinkSummary,
@@ -46,7 +47,7 @@ use crate::trash::Trashed;
 use crate::trash::health::{TrashedMoneyCategory, TrashedMoneyRule};
 use jiff::civil::Date;
 use jiff::{Span, Timestamp};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// The longest name a person may give an account or a category, or a
 /// payee: in characters, after trimming.
@@ -1194,12 +1195,31 @@ impl Vault {
             return Ok(Vec::new());
         }
         let lookback = from.checked_sub(Span::new().years(1)).unwrap_or(from);
-        self.with_money(|m| {
+        let points = self.with_money(|m| {
             let accounts = visible_accounts(m)?;
             let currency = report::main_currency(&accounts);
             let snapshots = m.balances(lookback, to)?;
             Ok(report::net_worth(from, to, &currency, &accounts, &snapshots))
-        })
+        })?;
+        Ok(with_holdings(points, &self.money_holdings(from, to)?))
+    }
+
+    /// The part of net worth that is shares: what the holdings no account
+    /// already counts came to on each day of `from..=to`, in the main
+    /// currency.
+    pub fn money_holdings(&self, from: Date, to: Date) -> Result<Vec<PortfolioPoint>> {
+        let (currency, account_ids) = self.with_money(|m| {
+            let currency = report::main_currency(&visible_accounts(m)?);
+            // Hidden ones too: what is in a hidden account is left out with
+            // it, and must not come back as shares.
+            let ids: HashSet<BankAccountId> = m.list_accounts()?.iter().map(|a| a.id).collect();
+            Ok((currency, ids))
+        })?;
+        // Shares an account already counts are in its balance. Once that
+        // account is gone they count here again.
+        Ok(stocks::history(&currency, &self.owned_stocks()?, from, to, |s| {
+            s.held_in.is_none_or(|id| !account_ids.contains(&id))
+        }))
     }
 
     /// What repeats, over the last fifteen months of transactions in
@@ -1212,6 +1232,32 @@ impl Vault {
             Ok(recurring::detect(&txns, today))
         })
     }
+}
+
+/// The accounts' net worth with the shares' value added to what is owned: a
+/// point on every day either of them has one, each carried forward over the
+/// other's days.
+fn with_holdings(points: Vec<NetWorthPoint>, holdings: &[PortfolioPoint]) -> Vec<NetWorthPoint> {
+    if holdings.is_empty() {
+        return points;
+    }
+    let days: BTreeSet<Date> =
+        points.iter().map(|p| p.day).chain(holdings.iter().map(|h| h.day)).collect();
+    let (mut next_point, mut next_holding) = (0, 0);
+    let (mut assets, mut liabilities, mut shares) = (0_i64, 0_i64, 0_i64);
+    days.into_iter()
+        .map(|day| {
+            while let Some(point) = points.get(next_point).filter(|p| p.day <= day) {
+                (assets, liabilities) = (point.assets, point.liabilities);
+                next_point += 1;
+            }
+            while let Some(holding) = holdings.get(next_holding).filter(|h| h.day <= day) {
+                shares = holding.value;
+                next_holding += 1;
+            }
+            NetWorthPoint { day, assets: assets.saturating_add(shares), liabilities }
+        })
+        .collect()
 }
 
 /// `#rgb` or `#rrggbb`: the only shape a category's colour may take.

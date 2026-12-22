@@ -39,6 +39,7 @@ pub mod consumed;
 pub mod directory;
 pub mod discover;
 pub mod downloads;
+pub mod earnings;
 pub mod extract;
 pub mod fetch;
 pub mod hn;

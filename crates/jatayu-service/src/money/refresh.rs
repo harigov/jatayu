@@ -281,6 +281,9 @@ async fn pass<L: Ledger>(
     if turns.iter().any(|turn| turn.report.changed() || turn.health_changed) {
         svc.events().changed(Change::new(Kind::Txn, Op::Updated));
     }
+    if turns.iter().any(|turn| turn.report.added > 0) {
+        super::subscriptions::check(svc).await;
+    }
     let next = blocking({
         let ledger = ledger.clone();
         move || Ok(ledger.next_due()?)

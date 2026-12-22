@@ -105,6 +105,8 @@ const KINDS = [
   'txn',
   'moneyCategory',
   'moneyRule',
+  'stock',
+  'subscription',
   'screenApp',
   'screenCategory',
   'screenSpan',
@@ -199,6 +201,8 @@ assert.deepEqual(targetsFor(['bankLink', 'bankAccount', 'txn', 'moneyCategory', 
   'money',
 ])
 assert.deepEqual(targetsFor(['txn', 'txn', 'txn'], true), ['money'], 'a sync is one reload')
+assert.deepEqual(targetsFor(['stock']), ['stocks'], 'a price or a stock reads the stocks')
+assert.deepEqual(targetsFor(['subscription']), ['subscriptions'])
 
 // Screen time: a label and a category are one reload of what is on screen;
 // heartbeats -- a `screenSpan` change every half minute from every machine

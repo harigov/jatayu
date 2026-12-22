@@ -439,7 +439,9 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
     };
 
     let tz = svc.zone_name();
-    blocking(move || {
+    let service = svc.clone();
+    let stocks_written = crate::agent::writes_stocks(&args.name);
+    let result = blocking(move || {
         // Held for the call: `Service::mail_index` hands back an `Arc`, and
         // `mail_search` below borrows from it.
         let mail_index = svc.mail_index();
@@ -541,8 +543,10 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
         // depends on which tool it named rather than being fixed at the
         // table.
         if let Some((kind, op)) = mail_tool_change_kind(&args.name) {
-            if kind == Kind::Settings || kind == Kind::Board || dispatched.is_empty() {
-                // Settings and Board have no `RecordKind` for `emit_touched`
+            if matches!(kind, Kind::Settings | Kind::Board | Kind::Stock | Kind::Subscription)
+                || dispatched.is_empty()
+            {
+                // These four have no `RecordKind` for `emit_touched`
                 // to filter by, and a sender rule swept through the vault may
                 // have touched no thread row the collector saw -- both still
                 // announce themselves, as their direct command does.
@@ -563,6 +567,10 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
                 );
             }
         }
+        // Unfollowing company results turns them off on every stock.
+        if args.name == "unfollow_source" {
+            svc.events().changed(Change::new(Kind::Stock, Op::Updated));
+        }
         // A job queued from a script or an MCP client is picked up now, the
         // way one the rail's assistant starts is, rather than at the worker's
         // next fallback look.
@@ -571,7 +579,11 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
         }
         Ok(result)
     })
-    .await
+    .await?;
+    if stocks_written {
+        crate::agent::after_stock_write(&service).await;
+    }
+    Ok(result)
 }
 
 /// The `(Kind, Op)` equivalent, for a mail tool run through [`run_tool`], to
@@ -610,6 +622,9 @@ fn mail_tool_change_kind(name: &str) -> Option<(Kind, Op)> {
         | "trash_thread" | "file_mail_from" | "screen_sender" => Some((Kind::Thread, Op::Updated)),
         "save_mail_category" | "delete_mail_category" => Some((Kind::Settings, Op::Updated)),
         "arrange_board" => Some((Kind::Board, Op::Updated)),
+        "save_stock" => Some((Kind::Stock, Op::Updated)),
+        "remove_stock" => Some((Kind::Stock, Op::Deleted)),
+        "mark_subscription" => Some((Kind::Subscription, Op::Updated)),
         _ => None,
     }
 }

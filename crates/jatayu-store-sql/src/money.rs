@@ -49,13 +49,15 @@
 //! order it walks a batch in.
 
 use jatayu_core::error::{Error, Result};
-use jatayu_core::id::{BankAccountId, BankLinkId, MoneyCategoryId, MoneyRuleId, TxnId};
+use jatayu_core::id::{BankAccountId, BankLinkId, MoneyCategoryId, MoneyRuleId, StockId, TxnId};
+use jatayu_core::money::stocks::{StockBook, StockPrices};
+use jatayu_core::money::subscriptions::SubscriptionBook;
 use jatayu_core::money::{
     BalanceSnapshot, BankAccount, BankLink, LinkState, MoneyCategory, MoneyRule, Txn,
 };
 use jatayu_core::store::money::{
     MoneyStore, balance_aad, bank_account_aad, bank_link_aad, link_state_aad, money_category_aad,
-    money_rule_aad, txn_aad,
+    money_rule_aad, stock_book_aad, stock_prices_aad, subscription_book_aad, txn_aad,
 };
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -624,6 +626,47 @@ impl MoneyStore for SqlStore {
         // says a rule chose it; which rule no longer matters to anything.
         self.delete_by_id::<MoneyRule>(id)?;
         Ok(())
+    }
+
+    // ---- stocks and subscriptions ---------------------------------------
+
+    fn stock_book(&self) -> Result<Option<StockBook>> {
+        self.get_singleton("stock_book", &stock_book_aad())
+    }
+
+    fn put_stock_book(&self, book: &StockBook) -> Result<()> {
+        self.put_singleton("stock_book", &stock_book_aad(), book)
+    }
+
+    fn stock_prices(&self, id: StockId) -> Result<Option<StockPrices>> {
+        let sealed = self
+            .read()
+            .sealed("SELECT data FROM stock_prices WHERE stock_id = ?1", &vals![id.to_string()])?;
+        sealed.map(|sealed| self.unseal(&stock_prices_aad(id), &sealed)).transpose()
+    }
+
+    fn put_stock_prices(&self, prices: &StockPrices) -> Result<()> {
+        let data = self.seal(&stock_prices_aad(prices.stock_id), prices)?;
+        self.write().execute(
+            "INSERT INTO stock_prices (stock_id, data) VALUES (?1, ?2)
+             ON CONFLICT (stock_id) DO UPDATE SET data = ?2",
+            &vals![prices.stock_id.to_string(), data],
+        )?;
+        Ok(())
+    }
+
+    fn delete_stock_prices(&self, id: StockId) -> Result<()> {
+        self.write()
+            .execute("DELETE FROM stock_prices WHERE stock_id = ?1", &vals![id.to_string()])?;
+        Ok(())
+    }
+
+    fn subscription_book(&self) -> Result<Option<SubscriptionBook>> {
+        self.get_singleton("subscription_book", &subscription_book_aad())
+    }
+
+    fn put_subscription_book(&self, book: &SubscriptionBook) -> Result<()> {
+        self.put_singleton("subscription_book", &subscription_book_aad(), book)
     }
 }
 

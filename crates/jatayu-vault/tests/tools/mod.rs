@@ -222,6 +222,7 @@ fn the_catalogue_marks_exactly_the_tools_the_confirmation_gate_must_catch() {
             "delete_skill",
             "delete_mail_category",
             "unfollow_source",
+            "remove_stock",
             "trash_files",
         ]
     );

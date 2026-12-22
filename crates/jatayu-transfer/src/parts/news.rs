@@ -304,7 +304,7 @@ fn unusable(source: &NewsSource) -> Option<&'static str> {
                 return Some("a feed's address must start with https:// or http://");
             }
         }
-        SourceKind::HackerNews { .. } | SourceKind::Newsletters => {}
+        SourceKind::HackerNews { .. } | SourceKind::Newsletters | SourceKind::Earnings => {}
         SourceKind::Mail { sender, .. } => {
             if !sender.contains('@') {
                 return Some("a newsletter source needs the sender's address");
