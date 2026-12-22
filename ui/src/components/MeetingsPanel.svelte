@@ -388,7 +388,7 @@
 
         <label class="check-row">
           <input type="checkbox" bind:checked={draft.autoStop} />
-          <span>Stop automatically when the calendar event ends</span>
+          <span>Stop automatically once the meeting is over, even if it runs past its time</span>
         </label>
 
         <label class="setting">
