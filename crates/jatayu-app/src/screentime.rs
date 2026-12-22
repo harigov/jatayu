@@ -1183,6 +1183,7 @@ pub fn spawn(app: &AppHandle) {
         tracing::debug!("screentime: switched off by JATAYU_NO_SCREENTIME");
         return;
     }
+    tauri::async_runtime::spawn_blocking(platform::update_extension);
     let state = app.state::<ScreenTime>();
     if state.shared.config().tracking {
         state.start_watcher(app);

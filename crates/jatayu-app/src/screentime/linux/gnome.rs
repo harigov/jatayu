@@ -71,6 +71,26 @@ pub fn write_files() -> CommandResult<PathBuf> {
     Ok(dir)
 }
 
+/// Bring an installed extension up to the one in this binary, for the Shell to
+/// load at the next login. One that is not there is not put there: that is the
+/// person's to ask for.
+pub fn update_files() {
+    let Some(dir) = extensions_dir().map(|dir| dir.join(UUID)).filter(|dir| dir.is_dir()) else {
+        return;
+    };
+    let current =
+        [("metadata.json", METADATA), ("extension.js", EXTENSION_JS)].iter().all(|(name, text)| {
+            std::fs::read(dir.join(name)).is_ok_and(|on_disk| on_disk == text.as_bytes())
+        });
+    if current {
+        return;
+    }
+    match write_files() {
+        Ok(_) => tracing::info!("the GNOME extension was updated; it loads at the next login"),
+        Err(e) => tracing::warn!(error = %e.message, "the GNOME extension could not be updated"),
+    }
+}
+
 /// What the running Shell says about the extension.
 pub struct ShellInfo {
     /// The Shell has discovered it (it has been there since login).

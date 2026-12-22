@@ -2310,6 +2310,13 @@ pub fn on_notice_action(app: &AppHandle, key: &str, action: &str) {
             crate::meeting::stop_from_tray(app.clone());
             return;
         }
+        // A click on "there is a new version" goes to where it is installed.
+        _ if key == crate::updates::NOTICE_KEY => {
+            if let Err(e) = crate::windows::show_settings(app, "general") {
+                tracing::warn!(error = %e.message, "could not show Settings");
+            }
+            return;
+        }
         // "default", and anything a daemon invents: a click on the body.
         _ => {
             crate::tray::raise_window(app);

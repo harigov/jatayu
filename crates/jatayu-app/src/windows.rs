@@ -54,6 +54,9 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Windo
 
 use crate::SAVE_AND_CLOSE;
 
+pub mod keep;
+mod places;
+
 /// Every app window's label starts with this, and nothing else's does.
 const PREFIX: &str = "app-";
 
@@ -134,7 +137,13 @@ impl AppWindows {
 /// showing it.
 #[tauri::command]
 pub async fn open_app_window(app: AppHandle, section: String) -> CommandResult<()> {
-    let (section, name) = app_named(&section)?;
+    open(&app, &section, true).await
+}
+
+/// [`open_app_window`], and the same for a window opened again at startup,
+/// which is not to take the keyboard from the main one (`focus`).
+async fn open(app: &AppHandle, section: &str, focus: bool) -> CommandResult<()> {
+    let (section, name) = app_named(section)?;
     let label = format!("{PREFIX}{section}");
     // One that was closed a moment ago may still be saving, and is going
     // whatever happens next: bringing it forward would show a window about to
@@ -154,25 +163,30 @@ pub async fn open_app_window(app: AppHandle, section: String) -> CommandResult<(
         return Ok(());
     }
 
+    // Where it was last time, if there was one: see `keep`.
+    let put = keep::place_for(app, &label).await;
     // The main window's settings, less the ones that are about being the
     // main window: no centring over it, and a size for one app rather than
     // for an app bar, a sidebar and an app. Not a smaller minimum than the
     // main window's, though: every app's layout was made to fit that, and
     // without an app bar beside it there is only a little more room.
-    let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
         .title(format!("{name} \u{2014} Jatayu"))
         .inner_size(960.0, 720.0)
         .min_inner_size(720.0, 520.0)
         .resizable(true)
+        .focused(focus)
         // The main window's `dragDropEnabled: false`: a picture dropped on a
         // message is the interface's to take, not the webview's to open.
         .disable_drag_drop_handler()
-        .on_navigation(crate::navigation::guard(crate::navigation::dev_url(&app)))
+        .on_navigation(crate::navigation::guard(crate::navigation::dev_url(app)))
         .on_new_window(crate::navigation::new_window(app.clone()));
     // Framed as the main window is. See `frame`.
-    crate::frame::frame(builder)
+    let window = crate::frame::frame(keep::build(builder, put.as_ref(), app))
         .build()
         .map_err(|e| CommandError::new("window_failed", e.to_string()))?;
+    keep::built(app, &window, put.as_ref());
+    keep::opened(app, section);
     Ok(())
 }
 
@@ -253,6 +267,13 @@ pub fn open_item(app: &AppHandle, kind: &str, id: &str) -> CommandResult<()> {
     )
 }
 
+/// Bring the main window forward with Settings open at `tab`: what a click on
+/// a notification about the app itself does.
+pub fn show_settings(app: &AppHandle, tab: &str) -> CommandResult<()> {
+    let settings = Some(tab.to_string());
+    raise_main(app, ShowInMain { section: None, settings, part: None, open: None })
+}
+
 /// Bring the main window forward showing the app called `section`: what
 /// [`show_in_main`] does for a window of one app, for the assistant opening
 /// "Mail" or "Files" for somebody at this computer (`crate::desk`).
@@ -280,6 +301,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         WindowEvent::CloseRequested { api, .. } => {
             if windows.begin_closing(window.label()) {
                 api.prevent_close();
+                keep::closed_by_hand(window.app_handle(), window.label());
                 ask_to_close(window);
             }
         }
@@ -288,8 +310,9 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     }
 }
 
-/// Ask every app window to save and close: the application is quitting, or is
-/// about to look at a vault on another computer.
+/// Ask every app window to save and close: the application is quitting, and
+/// opens them again next time, or is about to look at a vault on another
+/// computer, and does not (`commands::desktop::close_app_windows`).
 pub fn close_all(app: &AppHandle) {
     let Some(windows) = app.try_state::<AppWindows>() else { return };
     for (label, window) in app.webview_windows() {

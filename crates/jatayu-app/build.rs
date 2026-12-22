@@ -181,6 +181,7 @@ const APP_COMMANDS: &[&str] = &[
     "set_badge",
     // An app in a window of its own.
     "open_app_window",
+    "reopen_app_windows",
     "show_in_main",
     // Meeting notes: hearing a call.
     "meeting_start",

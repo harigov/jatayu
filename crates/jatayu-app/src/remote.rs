@@ -218,7 +218,11 @@ impl Remote {
                 let lock_owner = weak.clone();
                 let me = me.clone();
                 let stream = client.events(move |event| match event {
-                    ServerEvent::Notify(notification) => sink_for_stream.notify(notification),
+                    ServerEvent::Notify(notification) => {
+                        if shell::wants(&notification) {
+                            sink_for_stream.notify(notification)
+                        }
+                    }
                     ServerEvent::Changed(mut change) => {
                         change.origin = localize_origin(&me, change.origin.take());
                         // A file changed by anybody but the mirror asks it

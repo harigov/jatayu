@@ -2583,6 +2583,25 @@ and coming back after a miss earns Karma of its own. A day can lose at most
 never fall, and **Siddhis** mark real change — a goal reached, four weeks
 kept, coming back three times — never time spent in the application.
 
+## Windows come back where they were
+
+An app can have a window of its own. The ones open when Jatayu quits, updates
+itself or crashes are opened again at the next start, once the vault is
+unlocked, each on the monitor and at the place and size it had; closing one
+yourself is what makes it stay closed. This is kept per computer
+(`windows.json` beside the other settings, not in the vault), and per
+arrangement of monitors: a window moved to what is left when a monitor goes
+keeps its place for when Jatayu next starts with that monitor there.
+
+| Desktop | Size | Place and monitor |
+|---|---|---|
+| Windows, macOS, Linux on X11 | yes | yes |
+| GNOME on Wayland | yes | with our GNOME extension, which is asked over D-Bus |
+| other Wayland desktops | yes | no: a program is neither told nor allowed to choose |
+
+`crates/jatayu-app/src/windows/keep.rs` watches and restores;
+`windows/places.rs` is the arithmetic.
+
 ## One vault, many windows
 
 A vault can be served to other copies of this application. A client is not a

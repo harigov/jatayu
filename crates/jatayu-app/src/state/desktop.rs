@@ -218,4 +218,10 @@ impl AppState {
     pub fn is_quitting(&self) -> bool {
         self.shell.quitting.load(Ordering::SeqCst)
     }
+
+    /// Whether the app is on its way out: told to quit, or its main window is
+    /// closing rather than hiding.
+    pub fn is_going(&self) -> bool {
+        self.is_quitting() || self.shell.closing.load(Ordering::SeqCst)
+    }
 }

@@ -18,6 +18,8 @@ pub(super) async fn extension_status(
     (None, None)
 }
 
+pub(super) fn update_extension() {}
+
 impl ScreenTime {
     pub(super) async fn install_gnome(&self, _app: &AppHandle) -> CommandResult<()> {
         Err(CommandError::new("unsupported", "the GNOME Shell extension is for GNOME on Linux"))

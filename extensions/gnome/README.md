@@ -7,6 +7,10 @@ small extension is the collector: it watches the focused window, the idle
 time and the lock screen, and posts runs of "this application, from then to
 then" to the app every thirty seconds. See `docs/plans/screentime.md`.
 
+It does one more thing GNOME on Wayland keeps from programs: it tells Jatayu
+where its own windows are, and puts them back there when the app starts (see
+"Windows" below).
+
 ## Installing
 
 From the app: **Settings → Screen time → Install the GNOME extension**. The
@@ -50,5 +54,22 @@ to the app on loopback.
   of at most 2000 heartbeats in memory while the app is unreachable.
 - Draws nothing. It stays enabled on the lock screen (`unlock-dialog`) only so
   that a lock does not throw away the queue; while locked it counts nothing.
+
+## Windows
+
+The extension serves `app.jatayu.Windows` at `/app/jatayu/Windows` on the
+Shell's bus name, `org.gnome.Shell`:
+
+- `Look() -> s`: the monitors, and the title and frame of each of the caller's
+  windows, as JSON.
+- `Place(s title, i x, i y, b maximized)`: puts the caller's window of that
+  title there, now or when it appears within fifteen seconds.
+
+"The caller's" is by process id, as the bus reports it: no program learns of, or
+moves, a window that is not its own. The app's half is
+`crates/jatayu-app/src/windows/keep/linux/gnome.rs`.
+
+An update of the app writes the new extension over an installed one as it
+starts; the Shell loads it at the next login.
 
 Logs go to the shell's journal: `journalctl --user -b /usr/bin/gnome-shell | grep "Jatayu"`.

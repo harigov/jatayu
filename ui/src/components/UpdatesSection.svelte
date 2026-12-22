@@ -130,8 +130,8 @@
       <span>
         <b>Look for new versions</b>
         <small>
-          Once a day, Jatayu asks GitHub for the newest release. Nothing about you or your vault is
-          sent, and nothing is downloaded until you say so.
+          Once a day, Jatayu asks GitHub for the newest release and tells you once if there is a new
+          one. Nothing about you or your vault is sent, and nothing is downloaded until you say so.
         </small>
       </span>
     </label>

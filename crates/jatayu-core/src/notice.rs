@@ -1084,6 +1084,13 @@ pub const SOURCES: &[SourceInfo] = &[
         own_action: false,
     },
     SourceInfo {
+        key: "versions",
+        name: "New versions of Jatayu",
+        urgency: Urgency::Low,
+        about: "A newer version of the app on your computer.",
+        own_action: false,
+    },
+    SourceInfo {
         key: "app",
         name: "What you just did",
         urgency: Urgency::Low,
@@ -1140,6 +1147,7 @@ pub fn source(key: &str) -> Option<&'static SourceInfo> {
 /// | `money:{link}` | a bank link failed or needs signing in (`money::refresh`) | money |
 /// | `news:{source}` | a Feed source failed or paused (`news::refresh`) | feed |
 /// | `backup` | backups failing / working again (`backup::task`) | backup |
+/// | `app-version` | a newer version of the desktop app (the desktop's `updates`) | versions |
 /// | `helpers:{connection}:…` | a followed helper (`jobs::follow`) | helpers |
 /// | `question:…`, `ask:…`, `confirm:…` | a question a turn waits on | questions |
 /// | `contact:…` | the assistant reaching out on its own | assistant |
@@ -1165,6 +1173,7 @@ pub fn source_for_key(key: Option<&str>, domain: Option<&str>) -> &'static str {
         "money" => Some("money"),
         "news" => Some("feed"),
         "backup" => Some("backup"),
+        "app-version" => Some("versions"),
         "helpers" => Some("helpers"),
         "question" | "questions" | "ask" | "confirm" => Some("questions"),
         "contact" => Some("assistant"),
@@ -1209,8 +1218,8 @@ pub fn app_for_key(key: Option<&str>, domain: Option<&str>) -> Option<&'static s
         // and a message already sent that did not go, which the outbox still
         // sends with Mail switched off, so the person must still hear of it.
         "mail-send" | "timer" | "account" | "calendars" | "remote" | "job" | "update"
-        | "routine" | "backup" | "helpers" | "question" | "questions" | "ask" | "confirm"
-        | "contact" | "notice" => return None,
+        | "routine" | "backup" | "app-version" | "helpers" | "question" | "questions" | "ask"
+        | "confirm" | "contact" | "notice" => return None,
         _ => None,
     };
     if by_key.is_some() {

@@ -158,6 +158,13 @@ const SOURCES: readonly NoticeSource[] = [
     ownAction: false,
   },
   {
+    key: 'versions',
+    name: 'New versions of Jatayu',
+    urgency: 'low',
+    about: 'A newer version of the app on your computer.',
+    ownAction: false,
+  },
+  {
     key: 'app',
     name: 'What you just did',
     urgency: 'low',

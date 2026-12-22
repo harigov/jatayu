@@ -125,6 +125,7 @@
     "allow-set-tray-meeting",
     "allow-set-badge",
     "allow-open-app-window",
+    "allow-reopen-app-windows",
     "allow-show-in-main",
     "allow-meeting-start",
     "allow-meeting-stop",

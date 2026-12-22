@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { api, isWeb, mobileShell, onSaveAndClose } from './lib/api'
   import { closesOnBack, details, phone } from './lib/phone.svelte'
-  import { appleKeyboard } from './lib/platform'
+  import { appleKeyboard, inShell } from './lib/platform'
   import { keysLabel } from './lib/keys'
   // The stores, then the components, rather than the two interleaved.
   //
@@ -14,7 +14,7 @@
   //
   // App bar order first, then what every app shares, then the window's own.
   import { app } from './lib/state.svelte'
-  import { APPS } from './lib/apps'
+  import { APP_ORDER, APPS } from './lib/apps'
   import { pinned } from './lib/appwindow'
   import './lib/notes.svelte'
   import { todo } from './lib/todo.svelte'
@@ -97,7 +97,15 @@
   // and meeting offers: one of each per process, and a window of one
   // app (`appwindow.ts`) posting every notification a second time is two of
   // it.
-  if (!pinned) notify.listenToShell()
+  if (!pinned) {
+    notify.listenToShell((key) =>
+      // A new version of the app: this is the page that installs it. Only on
+      // the computer it is a version of, not on a phone that is told too.
+      key === 'app-version' && inShell && !mobileShell
+        ? { label: 'See the update', run: () => panels.openSettings('general') }
+        : undefined,
+    )
+  }
   // The web app on a phone: its service worker for notifications, and a
   // call or a conversation a tapped notification opened it on. The desktop
   // and phone apps hear calls through the shell's own events instead.
@@ -301,6 +309,15 @@
     // front. Installed once; asked again after each unlock, since a
     // permission may have been taken away in the system's settings meanwhile.
     void phoneSync.load()
+  })
+
+  // The apps that had a window of their own when the app last ran, where they
+  // were. Once the vault is open, so that starting up is one lock screen, and
+  // once: the shell ignores every ask but the first.
+  $effect(() => {
+    if (app.screen !== 'main' || pinned || !inShell || mobileShell) return
+    const shown = untrack(() => APP_ORDER.filter((section) => app.canShow(section)))
+    void api.reopenAppWindows(shown).catch(() => {})
   })
 
   // Each app tints the window with the accent of whatever it has selected:

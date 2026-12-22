@@ -1,9 +1,14 @@
-// Jatayu Screen time: which application had your attention, reported to
-// the Jatayu app as heartbeats.
+// What the Jatayu app needs of GNOME Shell and cannot do from outside it: to
+// know which application had your attention, reported to the app as
+// heartbeats, and to put the app's own windows back where they were.
 //
 // GNOME on Wayland tells no ordinary program which window has focus, so the
-// app cannot watch it from outside; code running inside gnome-shell can. This
-// is that code, and nothing more: it watches the focused window, the idle
+// app cannot watch it from outside; code running inside gnome-shell can. Nor
+// does it tell a program where its windows are, or let it move them: the
+// second half, `Windows` below, answers that over D-Bus, to each program about
+// its own windows alone.
+//
+// The first half watches the focused window, the idle
 // time and the lock screen, joins what it sees into runs, and posts the runs
 // every thirty seconds. What it watches, when and why is decided here, by the
 // same rule every collector applies -- focused, not idle, not locked -- so the
@@ -29,6 +34,7 @@
 
 import GLib from "gi://GLib";
 import Gio from "gi://Gio";
+import Meta from "gi://Meta";
 import Soup from "gi://Soup?version=3.0";
 import Shell from "gi://Shell";
 
@@ -51,8 +57,30 @@ const MAX_QUEUE = 2000;
 const DEFAULT_IDLE_MINUTES = 3;
 const COLLECTOR = "gnome";
 
+// Where windows are, for the program whose windows they are. Its other half is
+// `crates/jatayu-app/src/windows/keep/linux/gnome.rs`.
+const WINDOWS_PATH = "/app/jatayu/Windows";
+const WINDOWS_INTERFACE = `
+<node>
+  <interface name="app.jatayu.Windows">
+    <method name="Look">
+      <arg type="s" direction="out" name="json"/>
+    </method>
+    <method name="Place">
+      <arg type="s" direction="in" name="title"/>
+      <arg type="i" direction="in" name="x"/>
+      <arg type="i" direction="in" name="y"/>
+      <arg type="b" direction="in" name="maximized"/>
+    </method>
+  </interface>
+</node>`;
+// How long a window asked for before it appeared is waited for.
+const PLACE_WITHIN_MS = 15 * 1000;
+
 export default class ScreenTimeExtension extends Extension {
   enable() {
+    this._windows = new Windows();
+
     // The config as last read (null until there is one), and its text, so
     // an unchanged file is not reparsed.
     this._config = null;
@@ -115,6 +143,8 @@ export default class ScreenTimeExtension extends Extension {
   }
 
   disable() {
+    this._windows?.destroy();
+    this._windows = null;
     if (this._focusId) global.display.disconnect(this._focusId);
     for (const id of [
       this._tickId,
@@ -372,6 +402,170 @@ export default class ScreenTimeExtension extends Extension {
     );
     this._toldFailing = true;
   }
+}
+
+// --- The app's windows -----------------------------------------------------
+
+// Serves `app.jatayu.Windows` on the Shell's own connection to the session
+// bus. Any program may call it and is answered about its own windows: the ones
+// whose process is the caller's, which the bus vouches for. So it tells nobody
+// anything about anybody else's windows, and moves none of theirs.
+class Windows {
+  constructor() {
+    this._cancellable = new Gio.Cancellable();
+    // Windows not there yet: { pid, title, x, y, maximized, until }.
+    this._waiting = [];
+    // The actors of windows that are to be placed and are not drawn yet.
+    this._drawing = new Set();
+    this._object = Gio.DBusExportedObject.wrapJSObject(WINDOWS_INTERFACE, this);
+    this._object.export(Gio.DBus.session, WINDOWS_PATH);
+    this._createdId = global.display.connect("window-created", (_, win) =>
+      this._created(win),
+    );
+  }
+
+  destroy() {
+    global.display.disconnect(this._createdId);
+    this._cancellable.cancel();
+    for (const actor of this._drawing) actor.disconnectObject(this);
+    this._drawing.clear();
+    this._object.unexport();
+    this._waiting = [];
+  }
+
+  // The monitors, and where each of the caller's windows is, as JSON.
+  LookAsync(_params, invocation) {
+    this._caller(invocation, (pid) => {
+      const screens = [];
+      for (let i = 0; i < global.display.get_n_monitors(); i++) {
+        screens.push({
+          bounds: plain(global.display.get_monitor_geometry(i)),
+          work: plain(Main.layoutManager.getWorkAreaForMonitor(i)),
+        });
+      }
+      const windows = this._of(pid).map((win) => ({
+        title: win.get_title() ?? "",
+        frame: plain(win.get_frame_rect()),
+      }));
+      const primary = Math.max(0, global.display.get_primary_monitor());
+      const json = JSON.stringify({ screens, primary, windows });
+      return new GLib.Variant("(s)", [json]);
+    });
+  }
+
+  // Put the caller's window called `title` at `x`, `y`: now, or as it appears.
+  PlaceAsync([title, x, y, maximized], invocation) {
+    this._caller(invocation, (pid) => {
+      const asked = { title, x, y, maximized };
+      const win = this._of(pid).find((w) => w.get_title() === title);
+      if (win && isDrawn(win)) {
+        put(win, asked);
+        return null;
+      }
+      const now = Date.now();
+      this._waiting = this._waiting.filter(
+        (w) => w.until > now && !(w.pid === pid && w.title === title),
+      );
+      this._waiting.push({ ...asked, pid, until: now + PLACE_WITHIN_MS });
+      if (win) this._watch(win);
+      return null;
+    });
+  }
+
+  // Answer `invocation` with what `work` makes of the caller's process id.
+  _caller(invocation, work) {
+    const cancellable = this._cancellable;
+    Gio.DBus.session.call(
+      "org.freedesktop.DBus",
+      "/org/freedesktop/DBus",
+      "org.freedesktop.DBus",
+      "GetConnectionUnixProcessID",
+      new GLib.Variant("(s)", [invocation.get_sender()]),
+      new GLib.VariantType("(u)"),
+      Gio.DBusCallFlags.NONE,
+      -1,
+      cancellable,
+      (bus, result) => {
+        try {
+          const [pid] = bus.call_finish(result).deepUnpack();
+          if (cancellable.is_cancelled()) return;
+          invocation.return_value(work(pid));
+        } catch (e) {
+          invocation.return_dbus_error("app.jatayu.Windows.Failed", e.message);
+        }
+      },
+    );
+  }
+
+  _of(pid) {
+    return global
+      .get_window_actors()
+      .map((actor) => actor.meta_window)
+      .filter(
+        (win) =>
+          win?.get_pid() === pid &&
+          win.get_window_type() === Meta.WindowType.NORMAL,
+      );
+  }
+
+  // A window appeared, with no title yet to know it by.
+  _created(win) {
+    const pid = win.get_pid();
+    if (this._waiting.some((w) => w.pid === pid)) this._watch(win);
+  }
+
+  // Put `win` in its place, if one was asked for, once it has been drawn.
+  // Until then it has no size, and the Shell chooses a place for it as it
+  // gets one, over any it was given before. This is the same frame it is
+  // first shown in.
+  _watch(win) {
+    const pid = win.get_pid();
+    const actor = win.get_compositor_private();
+    if (!actor || this._drawing.has(actor)) return;
+    const gone = () => {
+      actor.disconnectObject(this);
+      this._drawing.delete(actor);
+    };
+    const drawn = () => {
+      gone();
+      const now = Date.now();
+      const title = win.get_title();
+      const at = this._waiting.findIndex(
+        (w) => w.pid === pid && w.title === title,
+      );
+      if (at < 0) return;
+      const [asked] = this._waiting.splice(at, 1);
+      if (asked.until > now) put(win, asked);
+    };
+    this._drawing.add(actor);
+    actor.connectObject("first-frame", drawn, "destroy", gone, this);
+  }
+}
+
+// Move `win`, which keeps its size, to where `asked` says.
+function put(win, asked) {
+  // A maximised window is moved by unmaximising it first; GNOME 49 took the
+  // directions away from both calls.
+  const flags = Meta.MaximizeFlags ? [Meta.MaximizeFlags.BOTH] : [];
+  const call = (name) => win[name](...(win[name].length ? flags : []));
+  if (isMaximized(win)) call("unmaximize");
+  win.move_frame(true, asked.x, asked.y);
+  if (asked.maximized) call("maximize");
+}
+
+function isDrawn(win) {
+  const { width, height } = win.get_frame_rect();
+  return width > 0 && height > 0;
+}
+
+function isMaximized(win) {
+  return win.is_maximized
+    ? win.is_maximized()
+    : win.maximized_horizontally && win.maximized_vertically;
+}
+
+function plain(rect) {
+  return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 }
 
 // --- Pure helpers: the same joining the app's shell does -------------------
