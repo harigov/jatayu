@@ -4675,6 +4675,95 @@
           "CREATE UNIQUE INDEX skills_pkey ON <schema>.skills USING btree (id)"
         ]
       },
+      "stock_book": {
+        "columns": [
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "CHECK ((id = 1))",
+            "type": "c"
+          },
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX stock_book_pkey ON <schema>.stock_book USING btree (id)"
+        ]
+      },
+      "stock_prices": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "stock_id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (stock_id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX stock_prices_pkey ON <schema>.stock_prices USING btree (stock_id)"
+        ]
+      },
+      "subscription_book": {
+        "columns": [
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "CHECK ((id = 1))",
+            "type": "c"
+          },
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX subscription_book_pkey ON <schema>.subscription_book USING btree (id)"
+        ]
+      },
       "tasks": {
         "columns": [
           {

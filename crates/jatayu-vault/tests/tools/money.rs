@@ -764,7 +764,7 @@ fn a_hidden_account_is_left_out_and_a_bank_that_wants_a_new_sign_in_says_so() {
 }
 
 #[test]
-fn the_money_tools_are_five_reads_and_four_writes_of_the_persons_half() {
+fn the_money_tools_are_these_and_only_removing_a_stock_is_asked_about() {
     // Asserted by name, so adding a money tool -- and deciding what it may
     // touch -- is a deliberate edit here.
     let money: Vec<(&str, Effect)> = tools::catalog()
@@ -784,6 +784,13 @@ fn the_money_tools_are_five_reads_and_four_writes_of_the_persons_half() {
             ("update_transactions", Effect::Write),
             ("set_budget", Effect::Write),
             ("create_money_rule", Effect::Write),
+            ("list_subscriptions", Effect::Read),
+            ("mark_subscription", Effect::Write),
+            ("spending_by_payee", Effect::Read),
+            ("list_stocks", Effect::Read),
+            ("stock_history", Effect::Read),
+            ("save_stock", Effect::Write),
+            ("remove_stock", Effect::Destructive),
         ]
     );
 }
