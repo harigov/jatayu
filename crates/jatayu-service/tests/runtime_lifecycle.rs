@@ -342,7 +342,6 @@ async fn close_clears_routine_feed_and_remote_image_bookkeeping_even_while_a_cla
 #[tokio::test]
 async fn close_and_locked_never_clear_meeting_session_state() {
     let (svc, _dir) = encrypted_service();
-    let vault = svc.get().unwrap();
     let recording = RecordingId::new();
     let calendar = CalendarId::new();
 
@@ -353,7 +352,7 @@ async fn close_and_locked_never_clear_meeting_session_state() {
     assert!(svc.meeting_offer_seen(calendar, "uid-1"), "first ask is new");
     assert!(svc.meeting_expiry_warn_once(recording), "first warning is new");
 
-    vault.lock();
+    svc.get().unwrap().lock();
     svc.locked().await;
 
     assert!(

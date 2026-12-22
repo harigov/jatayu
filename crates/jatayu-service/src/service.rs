@@ -73,6 +73,10 @@ pub const PROTOCOL: u32 = 4;
 /// server that has just said no, most of all somebody else's feed.
 const FEED_RETRY_SECS: i64 = 5 * 60;
 
+/// How long [`Service::close`] waits for work already running to let go of
+/// the vault.
+const LET_GO_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// Holds the open vault, if any.
 ///
 /// `None` means no vault has been opened this session. A vault that is open but
@@ -1255,10 +1259,12 @@ impl Service {
     /// conflicts with itself: without this, choosing the currently-open vault
     /// from the picker would quietly reopen it read-only.
     ///
-    /// Only this handle is dropped. A command already running still holds its
-    /// own `Arc`, and the lock goes when that finishes -- which is why the open
-    /// that follows must tolerate losing the race and coming up read-only
-    /// rather than failing.
+    /// Only this handle is dropped. Work already running on the blocking pool
+    /// -- a command, or the read a task just stopped was in the middle of --
+    /// still holds its own `Arc`, and the lock goes when that finishes. So
+    /// this waits for them, up to [`LET_GO_WAIT`]; the open that follows must
+    /// still tolerate one that takes longer, and come up read-only rather than
+    /// failing.
     ///
     /// `async`, and stops every one of this session's supervised tasks
     /// before anything else -- the same ordering [`Service::locked`] keeps,
@@ -1315,6 +1321,16 @@ impl Service {
             // of sealed files that other programs were given, and the staged
             // sealed uploads: see `Vault::lock`.
             vault.lock();
+            // Stopping a task drops its future, not a closure the blocking
+            // pool has already started.
+            let waited = tokio::time::Instant::now();
+            while Arc::strong_count(vault) > 1 {
+                if waited.elapsed() >= LET_GO_WAIT {
+                    tracing::debug!("something still holds the closed vault; its lock goes later");
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
         }
         drop(previous);
     }

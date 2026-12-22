@@ -371,6 +371,21 @@ impl Kit {
                 "physique",
                 "progress photo",
                 "gains",
+                "cardio",
+                "marathon",
+                "stretching",
+                "mobility",
+                "macros",
+                "fiber",
+                "fibre",
+                "fasting",
+                "hypertension",
+                "diabetes",
+                "thyroid",
+                "insulin",
+                "asthma",
+                "chronic",
+                "side effect",
             ],
             Kit::Money => &[
                 "spent",
@@ -396,6 +411,14 @@ impl Kit {
                 "ticker",
                 "investment",
                 "earnings",
+                "debt",
+                "savings",
+                "loan",
+                "mortgage",
+                "emergency fund",
+                "investing",
+                "retirement",
+                "pension",
             ],
             Kit::Feed => &[
                 "podcast",
@@ -1269,6 +1292,8 @@ mod tests {
         assert_eq!(kits("how is my physique"), vec![Kit::Health]);
         assert!(kits("my progress photo").contains(&Kit::Health));
         assert_eq!(kits("my gains"), vec![Kit::Health]);
+        assert_eq!(kits("build me a cardio plan"), vec![Kit::Health]);
+        assert_eq!(kits("is this a side effect?"), vec![Kit::Health]);
         assert_eq!(kits("How much did I spend on food last month?"), vec![Kit::Money]);
         for asked in [
             "how are my stocks doing",
@@ -1280,6 +1305,8 @@ mod tests {
         ] {
             assert_eq!(kits(asked), vec![Kit::Money], "{asked}");
         }
+        assert_eq!(kits("which of my debts comes first"), vec![Kit::Money]);
+        assert_eq!(kits("should I overpay the mortgage or save for retirement"), vec![Kit::Money]);
         // A podcast's words are searched like any recording's, which is Files'.
         assert_eq!(kits("What was in that podcast episode?"), vec![Kit::Feed, Kit::Files]);
         assert_eq!(kits("What is on slide 3 of the pptx?"), vec![Kit::Files]);

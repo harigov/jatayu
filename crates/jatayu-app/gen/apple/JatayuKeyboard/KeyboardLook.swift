@@ -197,6 +197,12 @@ struct KeyboardLook {
   /// Shift while it is on, before iOS 26; since then only its arrow fills.
   var shifted: UIColor { dark ? UIColor(white: 1, alpha: 0.815) : .white }
 
+  /// The bar's buttons: what the keys are made of, without their shadow.
+  var chip: UIColor {
+    if Self.flat { return key }
+    return dark ? UIColor(white: 1, alpha: 0.16) : .white
+  }
+
   /// Return, where it finishes something.
   var finish: UIColor { UIColor(red: dark ? 0.04 : 0, green: dark ? 0.52 : 0.478, blue: 1, alpha: 1) }
 
@@ -204,6 +210,64 @@ struct KeyboardLook {
   var ink: UIColor { dark ? .white : .black }
   var quiet: UIColor { dark ? UIColor(white: 1, alpha: 0.6) : UIColor(white: 0, alpha: 0.55) }
   var shadow: UIColor { dark ? UIColor(white: 0, alpha: 0.35) : UIColor(red: 0.537, green: 0.541, blue: 0.553, alpha: 1) }
+}
+
+/// What marks Jatayu's own buttons off from the keys: one run of colour, from
+/// blue through violet to pink, over a symbol or behind it.
+enum KeyboardGlint {
+  private static let colors = [
+    UIColor(red: 0.16, green: 0.50, blue: 0.98, alpha: 1).cgColor,
+    UIColor(red: 0.55, green: 0.36, blue: 0.96, alpha: 1).cgColor,
+    UIColor(red: 0.93, green: 0.30, blue: 0.60, alpha: 1).cgColor,
+  ]
+  /// Drawn once each: the bar is brought up to date with every word heard.
+  private static var drawn: [String: UIImage] = [:]
+
+  private static func paint(_ context: CGContext, _ size: CGSize) {
+    guard let run = CGGradient(
+      colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray, locations: [0, 0.5, 1])
+    else { return }
+    context.drawLinearGradient(run, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+  }
+
+  static func symbol(_ name: String, size: CGFloat) -> UIImage? {
+    let id = "\(name) \(size)"
+    if let made = drawn[id] { return made }
+    let style = UIImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+    guard let shape = UIImage(systemName: name, withConfiguration: style) else { return nil }
+    let made = UIGraphicsImageRenderer(size: shape.size).image { drawing in
+      // The shape first, then the colours only where it is: a symbol draws
+      // inside its own edges, and what is outside them would stay.
+      shape.draw(at: .zero)
+      drawing.cgContext.setBlendMode(.sourceIn)
+      paint(drawing.cgContext, shape.size)
+    }.withRenderingMode(.alwaysOriginal)
+    drawn[id] = made
+    return made
+  }
+
+  /// The microphone in its circle: the bar's own colour at rest, and all of
+  /// the glint while it listens.
+  static func microphone(listening: Bool, chip: UIColor) -> UIImage {
+    let size = CGSize(width: 32, height: 32)
+    return UIGraphicsImageRenderer(size: size).image { drawing in
+      let circle = CGRect(origin: .zero, size: size)
+      UIBezierPath(ovalIn: circle).addClip()
+      let glyph: UIImage?
+      if listening {
+        paint(drawing.cgContext, size)
+        let style = UIImage.SymbolConfiguration(pointSize: 12, weight: .bold)
+        glyph = UIImage(systemName: "stop.fill", withConfiguration: style)?
+          .withTintColor(.white, renderingMode: .alwaysOriginal)
+      } else {
+        chip.setFill()
+        UIRectFill(circle)
+        glyph = symbol("mic", size: 15)
+      }
+      guard let glyph else { return }
+      glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2, y: (size.height - glyph.size.height) / 2))
+    }.withRenderingMode(.alwaysOriginal)
+  }
 }
 
 extension UIReturnKeyType {

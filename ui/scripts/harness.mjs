@@ -61,6 +61,24 @@ export async function load(paths, opts = {}) {
 }
 
 /**
+ * Make it `when` now, and let time go on from there: for a test whose data is
+ * counted back from today, which otherwise passes on some days and fails on
+ * others. Call it before `load`.
+ */
+export function setClock(when) {
+  const Real = Date
+  const ahead = when.getTime() - Real.now()
+  globalThis.Date = class extends Real {
+    constructor(...args) {
+      super(...(args.length ? args : [Real.now() + ahead]))
+    }
+    static now() {
+      return Real.now() + ahead
+    }
+  }
+}
+
+/**
  * Enough of a browser for a store written for one to evaluate outside it.
  *
  * Every key is opt-in, and `true` asks for the shape most of these files had

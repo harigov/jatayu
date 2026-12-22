@@ -1975,21 +1975,28 @@ pub(super) fn correct_categories_in(
     )
 }
 
+/// How long a catch-up leaves the write lock alone between two pages. Taken
+/// again at once it is as good as never let go, and a person's own write
+/// would wait for the whole of the catch-up.
+const BETWEEN_PAGES: std::time::Duration = std::time::Duration::from_millis(2);
+
 /// Bring `thread_sort` in line with every stored thread's sealed
 /// `sorted_as`, once per vault.
 pub(super) fn reconcile_thread_sort(store: &SqlStore) -> Result<u32> {
     let mut after = String::new();
     let mut written = 0u32;
     loop {
-        let rows = store.read().records(
+        let mut conn = store.write();
+        let mut tx = conn.begin()?;
+        // Read under the write lock: a thread filed between the read and the
+        // write would otherwise have its index row put back to what it was.
+        let rows = tx.records(
             "SELECT id, data FROM threads WHERE id > ?1 ORDER BY id LIMIT 500",
             &vals![after.clone()],
         )?;
         if rows.is_empty() {
             break;
         }
-        let mut conn = store.write();
-        let mut tx = conn.begin()?;
         for (id, data) in &rows {
             after = id.clone();
             let thread_id: ThreadId = id
@@ -2002,9 +2009,11 @@ pub(super) fn reconcile_thread_sort(store: &SqlStore) -> Result<u32> {
             write_thread_indexes(tx.as_mut(), &thread)?;
         }
         tx.commit()?;
+        drop(conn);
         if rows.len() < 500 {
             break;
         }
+        std::thread::sleep(BETWEEN_PAGES);
     }
     Ok(written)
 }
@@ -2015,15 +2024,17 @@ pub(super) fn reconcile_thread_invite(store: &SqlStore) -> Result<u32> {
     let mut after = String::new();
     let mut written = 0u32;
     loop {
-        let rows = store.read().records(
+        let mut conn = store.write();
+        let mut tx = conn.begin()?;
+        // Read under the write lock: a thread filed between the read and the
+        // write would otherwise have its index row put back to what it was.
+        let rows = tx.records(
             "SELECT id, data FROM threads WHERE id > ?1 ORDER BY id LIMIT 500",
             &vals![after.clone()],
         )?;
         if rows.is_empty() {
             break;
         }
-        let mut conn = store.write();
-        let mut tx = conn.begin()?;
         for (id, data) in &rows {
             after = id.clone();
             let thread_id: ThreadId = match id.parse() {
@@ -2046,9 +2057,11 @@ pub(super) fn reconcile_thread_invite(store: &SqlStore) -> Result<u32> {
             backfill_thread_invite(tx.as_mut(), &thread)?;
         }
         tx.commit()?;
+        drop(conn);
         if rows.len() < 500 {
             break;
         }
+        std::thread::sleep(BETWEEN_PAGES);
     }
     Ok(written)
 }

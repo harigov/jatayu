@@ -750,7 +750,7 @@ async fn mind_entries_are_checked_and_meditation_is_a_mindful_sample() {
     let seen = events.seen();
     assert_eq!((seen[0].0, seen[0].1), (Kind::HealthSample, Op::Updated));
 
-    let today = now.to_zoned(TimeZone::UTC).date().to_string();
+    let today = now.to_zoned(TimeZone::system()).date().to_string();
     let summary = call(&svc, "mind_summary", json!({ "from": today, "to": today })).await;
     assert_eq!(summary["sessions"], 1, "{summary}");
     assert_eq!(summary["mindfulByDay"][0]["minutes"], 12.0, "{summary}");
