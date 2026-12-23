@@ -1,0 +1,79 @@
+<script lang="ts">
+  // How far through each open goal its tasks have got.
+
+  import { formatMinutes, plural } from '../../lib/format'
+  import { purpose } from '../../lib/goals/purpose.svelte'
+  import { app } from '../../lib/state.svelte'
+  import { todo } from '../../lib/todo/todo.svelte'
+  import Meter from '../ui/Meter.svelte'
+  import { openGoal } from '../../lib/cards/open'
+
+  /** Open goals, freshest first, with how far through their tasks they are. */
+  const goalRows = $derived(
+    purpose.goals
+      .filter((g) => g.status === 'active' || g.status === 'paused')
+      .map((goal) => {
+        const a = purpose.activity.get(goal.id)
+        const total = (a?.openTasks ?? 0) + (a?.doneTasks ?? 0)
+        return {
+          goal,
+          area: purpose.area(goal.areaId),
+          done: a?.doneTasks ?? 0,
+          total,
+          value: total === 0 ? 0 : (a?.doneTasks ?? 0) / total,
+          minutes: a?.actualMinutes ?? 0,
+        }
+      })
+      .sort((a, b) => b.total - a.total || a.goal.title.localeCompare(b.goal.title))
+      .slice(0, 8),
+  )
+
+  /** The Todo app's goals page, for a card that has none to show. */
+  async function openGoals() {
+    if (!(await app.goTo('todo'))) return
+    await todo.setScope({ kind: 'goals' })
+  }
+</script>
+
+<!-- ── Goals under way ───────────────────────────────────────────── -->
+{#if goalRows.length === 0}
+  <p class="dim">No goals are open. They live in the Todo app, under Goals.</p>
+  <button class="btn btn-sm action" onclick={() => void openGoals()}>Open Goals</button>
+{:else}
+  <div class="meters">
+    {#each goalRows as row (row.goal.id)}
+      <Meter
+        label={row.goal.title}
+        value={row.value}
+        color={row.area?.color ?? 'var(--accent)'}
+        note={row.total === 0
+          ? row.minutes > 0
+            ? `${formatMinutes(row.minutes)} recorded, no tasks yet`
+            : 'Nothing points at this yet'
+          : `${row.done} of ${plural(row.total, 'task')} done`}
+        onpick={() => void openGoal(row.goal.id)}
+      />
+    {/each}
+  </div>
+{/if}
+
+<style>
+  /* A card's one action, as a button: a faint footnote link is for the
+     second thing on a card, not the only thing on it. */
+  .action {
+    margin-top: var(--sp-2);
+  }
+
+  .dim {
+    margin: 0;
+    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  .meters {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+</style>

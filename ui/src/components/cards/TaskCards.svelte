@@ -1,0 +1,214 @@
+<script lang="ts">
+  // The tasks of today, ready to tick, and of the week, counted.
+
+  import { formatClock, friendlyDate, plural } from '../../lib/format'
+  import { overview } from '../../lib/overview/overview.svelte'
+  import { app } from '../../lib/state.svelte'
+  import { todo } from '../../lib/todo/todo.svelte'
+  import { currentDay } from '../../lib/today.svelte'
+  import { tasksForToday } from '../../lib/boards/dashboard'
+  import type { Widget } from '../../lib/boards/dashboard'
+  import ColumnChart from '../ui/ColumnChart.svelte'
+  import StatTile from '../ui/StatTile.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import { rowsInList } from '../../lib/cards/rows'
+
+  const { widget }: { widget: Widget } = $props()
+
+  // Followed across midnight: an Overview left open overnight counts the
+  // week and the streak up to the day it is, not the day it was opened.
+  const today = $derived(currentDay())
+
+  /** The week's tasks, and what was finished on each of its days. */
+  const weekTasks = $derived.by(() => {
+    const rows = overview.weekTasks
+    const done = rows.filter((t) => t.status === 'done')
+    const perDay = overview.weekDays.map((date) => ({
+      date,
+      value: done.filter((t) => (t.completedAt ?? '').slice(0, 10) === date).length,
+      label: '',
+    }))
+    for (const point of perDay) point.label = plural(point.value, 'task')
+    return { scheduled: rows.length, done: done.length, perDay }
+  })
+
+  /** Rows a list card draws: a few when narrow, a page's worth across. */
+  const listRows = $derived(rowsInList(widget.size))
+
+  /** "Tasks for today", what slipped first. Ticked rows stay until the next load. */
+  const todayRows = $derived(tasksForToday(overview.todayTasks, today))
+
+  async function openTask(id: string) {
+    // Today's scope, which is where every one of these is listed: due today
+    // or before, and open when the card was drawn.
+    if (!(await app.goTo('todo'))) return
+    await todo.setScope({ kind: 'today' })
+    await todo.open(id)
+  }
+</script>
+
+<!-- ── This week, in tasks ───────────────────────────────────────── -->
+{#if widget.type === 'weekTasks'}
+  <StatTile
+    value="{weekTasks.done} of {weekTasks.scheduled}"
+    note={weekTasks.scheduled === 0
+      ? 'Nothing is dated to this week.'
+      : 'dated to this week, and done'}
+  />
+  {#if weekTasks.scheduled > 0}
+    <ColumnChart points={weekTasks.perDay} height={64} />
+  {/if}
+  <!-- ── Tasks for today ───────────────────────────────────────────── -->
+  <!-- The tick is the todo store's own (`overview.tickTask` hands it on),
+       and a ticked row stays, struck through, until the next load -- so the
+       same box takes a mistaken tick back. -->
+{:else if widget.type === 'todayTasks'}
+  {#if !app.supportsTasks}
+    <p class="dim">Tasks aren’t available on this device.</p>
+  {:else if todayRows.length === 0}
+    <p class="dim">
+      {overview.loading ? 'Reading the list…' : 'Nothing is due today, and nothing has slipped.'}
+    </p>
+  {:else}
+    <ul class="plain">
+      {#each todayRows.slice(0, listRows) as row (row.task.id)}
+        {@const done = row.task.status === 'done'}
+        {@const title = row.task.title.trim() || 'Untitled task'}
+        <li class="task-row" class:done>
+          <button
+            class="tick"
+            class:on={done}
+            title={done ? 'Mark as not done' : 'Mark as done'}
+            aria-label={done ? `Mark ${title} as not done` : `Mark ${title} as done`}
+            onclick={() => void overview.tickTask(row.task)}
+          >
+            <Icon name={done ? 'check' : 'circle'} size={16} weight={1.6} />
+          </button>
+          <button class="notelink" onclick={() => void openTask(row.task.id)}>
+            <span class="nname">{title}</span>
+            {#if row.overdue && !done}
+              <span class="late" title="Was due {friendlyDate(row.task.dueDate!)}">
+                {widget.size === 'small'
+                  ? 'Overdue'
+                  : `Overdue · ${friendlyDate(row.task.dueDate!)}`}
+              </span>
+            {:else if row.task.dueTime}
+              <span class="dim">{formatClock(row.task.dueTime)}</span>
+            {/if}
+          </button>
+        </li>
+      {/each}
+    </ul>
+    {#if todayRows.length > listRows}
+      <p class="footnote">And {plural(todayRows.length - listRows, 'more task')}.</p>
+    {/if}
+  {/if}
+{/if}
+
+<style>
+  .dim {
+    margin: 0;
+    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  .footnote {
+    margin: var(--sp-3) 0 0;
+    color: var(--fg-faint);
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
+  }
+
+  .plain {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .notelink {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-3);
+    width: 100%;
+    padding: var(--sp-1) var(--sp-2);
+    margin: 0 calc(var(--sp-2) * -1);
+    border-radius: var(--radius-sm);
+    text-align: left;
+    color: var(--fg-muted);
+    font-size: var(--text-base);
+  }
+  .notelink:hover {
+    background: var(--bg-hover);
+  }
+  .nname {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg);
+  }
+
+  /* Tasks for today: a circle to tick, and the row beside it to open.
+     Two buttons rather than one, so a click meant for the title can never
+     tick the task by landing a few pixels left. */
+  .task-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+  .task-row .notelink {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+  }
+  /* The todo list's own tick (`TaskRow`), a size smaller for a card. */
+  .tick {
+    display: flex;
+    flex: none;
+    /* A 16 px circle is a hard target; the padding makes the button 28 px
+       and the negative margin gives the row its height back. */
+    padding: 6px;
+    margin: -6px;
+    color: var(--fg-faint);
+    transition:
+      color var(--fast) var(--ease),
+      scale var(--fast) var(--ease);
+  }
+  .tick:hover {
+    color: var(--accent);
+    scale: 1.08;
+  }
+  .tick.on {
+    color: var(--accent);
+  }
+  .task-row.done .nname {
+    color: var(--fg-faint);
+    text-decoration: line-through;
+  }
+  .late {
+    flex: none;
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
+
+  /* A phone: a pointer's target is not a fingertip's. */
+  :global([data-phone]) .notelink {
+    min-height: 40px;
+  }
+  :global([data-phone]) .notelink:not(.mail-row) {
+    align-items: center;
+  }
+  :global([data-phone]) .tick {
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin: 0 -6px 0 -10px;
+  }
+</style>
