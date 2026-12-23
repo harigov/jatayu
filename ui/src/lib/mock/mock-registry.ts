@@ -60,6 +60,7 @@ import { MOCK_JOURNAL_COMMANDS, mockJournals } from './mock-journals'
 import { MOCK_NOTE_COMMANDS, mockNotes } from './mock-notes'
 import { MOCK_ROUTINE_COMMANDS, mockRoutines } from './mock-routines'
 import { MOCK_PROPOSAL_COMMANDS, mockProposals } from './mock-proposals'
+import { MOCK_TRACKING_COMMANDS, mockTracking } from './mock-tracking'
 
 /** One file's worth of the mock: the commands it answers, and how. */
 export interface MockDomain {
@@ -123,6 +124,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_NOTE_COMMANDS, NONE, mockNotes),
   domain(MOCK_ROUTINE_COMMANDS, NONE, mockRoutines),
   domain(MOCK_PROPOSAL_COMMANDS, NONE, mockProposals),
+  domain(MOCK_TRACKING_COMMANDS, NONE, mockTracking),
 ]
 
 /** The domain that answers `cmd`, if one does. */
