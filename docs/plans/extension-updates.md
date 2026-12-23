@@ -51,9 +51,10 @@ inside, because that folder's contents are the vault's Files.
   the manifest last, in one step. Until then the browser has the old version,
   whole. A refresh that fails is tried again ten minutes later, and one that was
   cut off at the next start: files are compared by content.
-- The version before the current one stays, for browsers that have not reloaded.
-  Older ones are deleted: only folders with a name of that form, and nothing
-  else that is in there.
+- The version before the current one and the three newest others stay, for
+  browsers that have not reloaded: a drawer can be left open through more than
+  one update. Older ones are deleted: only folders with a name of that form, and
+  nothing else that is in there.
 - It is ours when the `name` in its `manifest.json` is, or, with no manifest to
   read, when there is nothing in it but versions. Anything else with that name
   is left alone, and Settings says so.

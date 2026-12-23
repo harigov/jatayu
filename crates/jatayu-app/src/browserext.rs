@@ -6,6 +6,7 @@
 //! reloads itself (`extensions/browser/update.js`). Why it is done this way,
 //! and what is promised about the folder: `docs/plans/extension-updates.md`.
 
+use std::cmp::Reverse;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -31,6 +32,10 @@ const MANIFEST: &str = "manifest.json";
 /// In the home folder and not hidden: a browser installed as a snap cannot
 /// read a hidden folder there. Not in `~/Jatayu`, whose contents are Files.
 const FOLDER: &str = "Jatayu browser extension";
+
+/// How many versions stay besides this one and the one before it. A browser
+/// can go on running an old one for days, with the drawer open.
+const SPARE: usize = 3;
 
 /// The key of the notice about new permissions.
 pub const NOTICE_KEY: &str = "browser-extension";
@@ -166,8 +171,7 @@ fn find(dir: &Path) -> Found {
     if empty { Found::Nothing } else { Found::Ours(None) }
 }
 
-fn numbers(manifest: &Value) -> Vec<u32> {
-    let version = manifest["version"].as_str().unwrap_or("");
+fn numbers(version: &str) -> Vec<u32> {
     version.split('.').map(|part| part.parse().unwrap_or(0)).collect()
 }
 
@@ -178,7 +182,8 @@ fn holds(path: &Path, bytes: &[u8]) -> bool {
 /// Where a folder of ours stands against this app's version.
 fn standing(dir: &Path, there: Option<&Value>) -> State {
     let ours = manifest();
-    if there.is_some_and(|there| numbers(there) > numbers(&ours)) {
+    let version = |manifest: &Value| numbers(manifest["version"].as_str().unwrap_or(""));
+    if there.is_some_and(|there| version(there) > version(&ours)) {
         return State::Newer;
     }
     // By content, so that a version cut off half way is finished.
@@ -236,23 +241,29 @@ fn put(dir: &Path, there: Option<&Value>) -> CommandResult<Vec<String>> {
     let ours = manifest();
     let text = format!("{ours:#}\n");
     fsutil::write_atomic(&dir.join(MANIFEST), text.as_bytes(), &fsutil::unique_tag())?;
-    // The version before this one stays, for browsers still running it.
-    let before = there.and_then(edition_of);
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let name = entry.file_name();
-        let Some(name) = name.to_str().filter(|name| is_edition(name)) else { continue };
+    tidy(dir, there.and_then(edition_of));
+    tracing::info!(version = %ours["version"], "the browser extension was put in its folder");
+    Ok(there.map(|there| added(there, &ours)).unwrap_or_default())
+}
+
+/// Delete the versions that are long past: all but this one, the
+/// one `before` it, and the [`SPARE`] newest others.
+fn tidy(dir: &Path, before: Option<&str>) {
+    let mut others: Vec<String> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
         // Not through a link, which would not be ours.
-        let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
-        if folder
-            && name != *EDITION
-            && Some(name) != before
-            && let Err(e) = fs::remove_dir_all(entry.path())
-        {
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| is_edition(name) && *name != *EDITION && Some(&**name) != before)
+        .collect();
+    others.sort_by_key(|name| Reverse(name.split_once('-').map(|(version, _)| numbers(version))));
+    for name in others.iter().skip(SPARE) {
+        if let Err(e) = fs::remove_dir_all(dir.join(name)) {
             tracing::warn!(error = %e, name, "an old version of the extension stays");
         }
     }
-    tracing::info!(version = %ours["version"], "the browser extension was put in its folder");
-    Ok(there.map(|there| added(there, &ours)).unwrap_or_default())
 }
 
 /// What `new` may do that `old` could not.
@@ -435,18 +446,21 @@ mod tests {
     #[test]
     fn an_older_one_is_brought_up_to_date_beside_the_one_that_may_be_running() {
         let (_home, dir) = home();
-        let first = older(&dir, "0.9.9.7", |_| ());
-        let second = older(&dir, "0.9.9.10", |_| ());
+        // Ten is more than nine, which text would deny.
+        let old = ["0.9.9.10", "0.9.9.7", "0.9.9.9", "0.9.9.8", "0.9.9.6"]
+            .map(|version| older(&dir, version, |_| ()));
+        let last = older(&dir, "0.9.9.2", |_| ());
         fs::write(dir.join("notes.txt"), "the person's own").unwrap();
         fs::create_dir(dir.join("backup-2026")).unwrap();
         assert_eq!(state(&dir), State::Older);
-        assert_eq!(describe(&dir).version.as_deref(), Some("the 0.9.9.10"));
+        assert_eq!(describe(&dir).version.as_deref(), Some("the 0.9.9.2"));
 
         assert_eq!(refresh(&dir).unwrap(), Vec::<String>::new());
         assert_eq!(state(&dir), State::Current);
-        let kept = fs::read(dir.join(second).join("background.js")).unwrap();
-        assert_eq!(kept, b"0.9.9.10", "what a browser may be running is not touched");
-        assert!(!dir.join(first).exists(), "the one before that is gone");
+        let kept = fs::read(dir.join(last).join("background.js")).unwrap();
+        assert_eq!(kept, b"0.9.9.2", "what a browser may be running is not touched");
+        let stay = old.map(|edition| dir.join(edition).exists());
+        assert_eq!(stay, [true, false, true, true, false], "and the newest three others");
         assert!(dir.join("notes.txt").exists() && dir.join("backup-2026").exists());
     }
 
@@ -485,8 +499,7 @@ mod tests {
     #[test]
     fn a_newer_one_is_left_alone_until_the_button_is_pressed() {
         let (_home, dir) = home();
-        // Ten is more than nine, which text would deny.
-        let last = numbers(&chrome()).last().unwrap() + 100;
+        let last = numbers(chrome()["version"].as_str().unwrap()).last().unwrap() + 100;
         let later = older(&dir, &format!("1.0.0.{last}"), |_| ());
         assert_eq!(state(&dir), State::Newer);
         refresh(&dir).unwrap();
