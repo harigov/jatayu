@@ -1,0 +1,155 @@
+# Design notes, by area
+
+One note per feature: what was asked for, what was decided and why, and often
+the contract it was built to. Read the notes for the area you are changing
+before you change it.
+
+**A note is true of the day it was written.** Most are built and kept as they
+were, so names, paths and Settings pages in them may have moved since. Where a
+note and the code disagree, the code is right. How things are now is in
+[`../design.md`](../design.md). Many notes open with what went differently from
+the plan: read that part first.
+
+**Rules that still hold for every change** are in [settings.md](settings.md)
+(where a setting goes and how it is drawn), [architecture-refactor.md](architecture-refactor.md)
+(what a refactor may not change), "Platforms: the convention" in
+[architecture-review.md](architecture-review.md), and [../mobile.md](../mobile.md)
+(the phone layout).
+
+Adding a note: put it here, say its status and date at the top, and add its
+line below. When a later note replaces one, say so on both lines.
+
+## The whole application
+
+| Note                                                               | What it covers                                                                                      |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| [architecture-refactor.md](architecture-refactor.md)               | The first pass over the structure, and the rule that a refactor changes no stored byte or wire name |
+| [architecture-review.md](architecture-review.md)                   | The second pass, November 2026: what was found and left, and the convention for platform code       |
+| [platforms-and-builtin-speech.md](platforms-and-builtin-speech.md) | CI for every platform, and the speech that comes with the system                                    |
+| [ux-review.md](ux-review.md)                                       | A product and design review of every app, November 2026                                             |
+| [settings.md](settings.md)                                         | Settings: where each setting goes, which control, how long its words are, how it saves              |
+| [screen-and-chrome.md](screen-and-chrome.md)                       | What the assistant knows is on screen; folding sidebars; the one search bar                         |
+| [time-sensitive-filing-glance.md](time-sensitive-filing-glance.md) | Time-sensitive tasks, automatic filing, the counts in the top bar                                   |
+| [panels-library.md](panels-library.md)                             | One catalogue of cards, and app pages made of them                                                  |
+| [layouts-in-vault.md](layouts-in-vault.md)                         | Those pages kept in the vault, and arranged by the assistant                                        |
+| [onboarding.md](onboarding.md)                                     | The setup wizard and the soul interview                                                             |
+| [trash.md](trash.md)                                               | Recently deleted                                                                                    |
+| [templates.md](templates.md)                                       | Templates for the journal, notes and meeting notes                                                  |
+| [updates.md](updates.md)                                           | How the desktop app finds and installs its next version                                             |
+
+## The assistant
+
+| Note                                       | What it covers                                                                                                       |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| [assistant.md](assistant.md)               | The assistant living in the service: notes, routines, its own app                                                    |
+| [behaviour-change.md](behaviour-change.md) | Coaching and ADHD support. Build from its first section; the rest is research                                        |
+| [growth.md](growth.md)                     | Feedback: the assistant as mentor                                                                                    |
+| [understanding.md](understanding.md)       | Memory by topic, and judgments with their evidence. Its driven goals became [goals-and-plans.md](goals-and-plans.md) |
+| [dreaming.md](dreaming.md)                 | Thinking overnight: proposals and inferred memory                                                                    |
+| [jobs.md](jobs.md)                         | Long work in the background                                                                                          |
+| [watches.md](watches.md)                   | Work that sleeps and wakes, projects, and updates on both                                                            |
+| [briefs.md](briefs.md)                     | The morning, evening and weekly briefs                                                                               |
+| [notices.md](notices.md)                   | One way for Jatayu to reach a person, on any device                                                                  |
+| [reminders.md](reminders.md)               | Reminders on tasks, and tasks the assistant gives itself                                                             |
+| [prompt-review.md](prompt-review.md)       | The house rules for prompts, and why. Each area's detail is in [prompt-review/](prompt-review/)                      |
+| [pictures.md](pictures.md)                 | Pictures sent to the assistant                                                                                       |
+| [making-pictures.md](making-pictures.md)   | Pictures it makes                                                                                                    |
+| [making-documents.md](making-documents.md) | Documents, slides and spreadsheets it makes and changes                                                              |
+| [desk.md](desk.md)                         | Acting on this computer: opening, searching, media, volume                                                           |
+| [screen.md](screen.md)                     | Seeing the screen, and using the mouse and keyboard                                                                  |
+| [browser.md](browser.md)                   | A browser of its own for pages that need one                                                                         |
+
+## Models, connections and other agents
+
+| Note                                           | What it covers                                                    |
+| ---------------------------------------------- | ----------------------------------------------------------------- |
+| [models.md](models.md)                         | Large, Medium and Small, and what runs on each                    |
+| [quick-model.md](quick-model.md)               | The first small model. Replaced in part by [models.md](models.md) |
+| [connections.md](connections.md)               | Jatayu using other services, as an MCP client                     |
+| [mcp.md](mcp.md)                               | Other agents using Jatayu, through its MCP server                 |
+| [mcp-protocol-notes.md](mcp-protocol-notes.md) | Reference for the MCP revision of 2026-07-28                      |
+
+## Voice and speech
+
+| Note                                         | What it covers                                                      |
+| -------------------------------------------- | ------------------------------------------------------------------- |
+| [voice.md](voice.md)                         | Talking to the assistant: hearing, speaking, being interrupted      |
+| [voice-reliability.md](voice-reliability.md) | Waking, ending, hearing and typing: four complaints and their fixes |
+| [wake-word.md](wake-word.md)                 | Calling it by name                                                  |
+| [mic-filtering.md](mic-filtering.md)         | Leaving out noise and other people's voices                         |
+| [voice-typing.md](voice-typing.md)           | Speaking into any text field                                        |
+| [writing-tools.md](writing-tools.md)         | Rewriting selected text in any application                          |
+| [listen.md](listen.md)                       | Listening to mail and articles, and writing mail by voice           |
+
+## Mail and accounts
+
+| Note                               | What it covers                                                      |
+| ---------------------------------- | ------------------------------------------------------------------- |
+| [mail.md](mail.md)                 | The Mail app, accounts, and calendars that sign in                  |
+| [mail-sorting.md](mail-sorting.md) | Sorting on a decision model                                         |
+| [mail-control.md](mail-control.md) | Later: one category list with settings, the Screener, the mail home |
+| [unsubscribe.md](unsubscribe.md)   | Unsubscribing, and mail that is not a newsletter                    |
+
+## Meetings and people
+
+| Note                                 | What it covers                                        |
+| ------------------------------------ | ----------------------------------------------------- |
+| [meeting-notes.md](meeting-notes.md) | Recording a call and writing its notes                |
+| [panel.md](panel.md)                 | The panel in the corner, meeting briefs, the talk key |
+| [keep-in-touch.md](keep-in-touch.md) | Keeping up with family and friends                    |
+
+## Goals and habits
+
+| Note                                     | What it covers                                                                                 |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [goals-and-plans.md](goals-and-plans.md) | Goals, plans, sessions, experiments and targets as they are now                                |
+| [planning.md](planning.md)               | Planning a week, month, quarter or year with the assistant                                     |
+| [overview.md](overview.md)               | The first goals and the Overview. Its roles are called areas now, and its screens have changed |
+| [karma.md](karma.md)                     | Points for each day's deeds                                                                    |
+
+## Feed, reading and files
+
+| Note                                       | What it covers                                               |
+| ------------------------------------------ | ------------------------------------------------------------ |
+| [feed.md](feed.md)                         | The Feed app and its sources                                 |
+| [feed-reading.md](feed-reading.md)         | An article's text, read cleanly                              |
+| [feed-usability.md](feed-usability.md)     | One list of feeds, an episode's tabs, clean-up               |
+| [feed-in-progress.md](feed-in-progress.md) | In progress, and teaching the Feed what somebody wants       |
+| [podcasts.md](podcasts.md)                 | Podcasts, Up Next, and the memory of what was read and heard |
+| [podcast-topics.md](podcast-topics.md)     | Topics and ads in episodes, and progress that is kept        |
+| [native-player.md](native-player.md)       | The phone's own player for podcasts and recordings           |
+| [files.md](files.md)                       | The Files app and its folder                                 |
+| [reading.md](reading.md)                   | Documents read with the assistant                            |
+| [extraction.md](extraction.md)             | Getting the words out of every kind of file                  |
+| [catalogue.md](catalogue.md)               | Files put on Library shelves by themselves                   |
+
+## Health, money and screen time
+
+| Note                                         | What it covers                                                                                                              |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| [health.md](health.md)                       | The Health app as first built: its records and privacy rules                                                                |
+| [health-v2.md](health-v2.md)                 | Photo meals, training, the mind, the dashboard. Read [health.md](health.md) first                                           |
+| [health-connectors.md](health-connectors.md) | The contract every health source meets                                                                                      |
+| [libre.md](libre.md)                         | FreeStyle Libre. Its wiring was replaced by [health-connectors.md](health-connectors.md); what it says of LibreLinkUp holds |
+| [body-checkins.md](body-checkins.md)         | Photo check-ins, and a body that looks like yours                                                                           |
+| [body-composition.md](body-composition.md)   | Body scans, worked-out figures and healthy ranges                                                                           |
+| [money.md](money.md)                         | Banks, transactions and budgets                                                                                             |
+| [money-dashboard.md](money-dashboard.md)     | Money's page of cards, subscriptions and stocks                                                                             |
+| [screentime.md](screentime.md)               | Recording which app and site had somebody's attention                                                                       |
+| [browser-extension.md](browser-extension.md) | The browser extension: clipping, limits, asking                                                                             |
+
+## Phones, servers and security
+
+| Note                                                     | What it covers                                            |
+| -------------------------------------------------------- | --------------------------------------------------------- |
+| [phone.md](phone.md)                                     | App usage, the focus guard and health data on a phone     |
+| [phone-own-vault.md](phone-own-vault.md)                 | A phone that keeps the vault itself                       |
+| [phone-notifications.md](phone-notifications.md)         | Notifications in the phone app                            |
+| [phone-web-app.md](phone-web-app.md)                     | The web app on a phone: voice, notifications, calls       |
+| [app-lock.md](app-lock.md)                               | Face ID and fingerprint on a phone                        |
+| [web-access.md](web-access.md)                           | Jatayu in a browser on another device                     |
+| [server-and-actions.md](server-and-actions.md)           | Serving a vault to other windows, and the command palette |
+| [multi-user.md](multi-user.md)                           | Several people on one server                              |
+| [self-hosting-container.md](self-hosting-container.md)   | A household's server in Docker                            |
+| [backup.md](backup.md)                                   | Sealed copies on a schedule                               |
+| [security-fixes-dec-2026.md](security-fixes-dec-2026.md) | What the December 2026 security review changed            |
