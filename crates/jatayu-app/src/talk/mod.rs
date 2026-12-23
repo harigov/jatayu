@@ -203,6 +203,8 @@ struct Live {
     /// Which conversation this is, so that a timer set for one never acts on
     /// the next.
     seq: u64,
+    /// When the press, or whatever else began it, came.
+    began: Instant,
     conversation: ConversationId,
     posture: key::Posture,
     card: card::State,
@@ -246,6 +248,7 @@ impl Live {
     ) -> Self {
         let mut live = Self {
             seq,
+            began: now,
             conversation,
             posture,
             card,
@@ -582,11 +585,17 @@ async fn linger(app: AppHandle, seq: u64, wait: Duration) {
 
 /// The talk key went down (`pressed`) or came up. `token` is the activation
 /// token the desktop sent with it, on Wayland; `stamp` is when the desktop
-/// says it happened, where it says.
-pub fn key(app: &AppHandle, pressed: bool, token: Option<String>, stamp: Option<Duration>) {
+/// says it happened, where it says, and `now` when it did by this process's
+/// clock.
+pub fn key(
+    app: &AppHandle,
+    pressed: bool,
+    token: Option<String>,
+    stamp: Option<Duration>,
+    now: Instant,
+) {
     // Read before the lock: the hotkeys take a lock of their own.
     let releases = app.state::<Hotkeys>().reports_releases();
-    let now = Instant::now();
     // A desktop that stamps nothing may send zero.
     let stamp = stamp.filter(|s| !s.is_zero());
     let mut inner = lock();
@@ -602,6 +611,27 @@ pub fn key(app: &AppHandle, pressed: bool, token: Option<String>, stamp: Option<
         return;
     }
     edge_happened(app, inner, edge, now, releases);
+}
+
+/// The press at `at` was half of a combination, not the key: end the
+/// conversation if it began one, or shut the microphone again if it opened it.
+/// A conversation it ended stays ended.
+// Only a Mac has Fn; compiled everywhere so that it is checked everywhere.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn take_back(app: &AppHandle, at: Instant) {
+    let mut inner = lock();
+    inner.down = None;
+    if let Some(live) = active_mut(&mut inner) {
+        let act = if live.began == at {
+            key::Act::End
+        } else if live.posture == (key::Posture::Held { since: at }) {
+            key::Act::Mute
+        } else {
+            return;
+        };
+        let fx = transition(live, act, at);
+        apply(app, live, fx);
+    }
 }
 
 /// A held key, let go modifier first, says nothing of being let go -- but its

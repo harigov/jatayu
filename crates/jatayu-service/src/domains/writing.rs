@@ -357,12 +357,34 @@ they were writing.
 Write what they meant, in their words:
 - Take out filler (um, uh, er, like, you know, I mean, so, okay so) and \
 false starts, and words said twice by accident.
-- Apply their own corrections: \"at four, no, at five\" is \"at five\"; \
+- Apply their own corrections: \"at four, no, at five\" is \"at 5\"; \
 \"scratch that\" or \"delete that\" removes what came just before it.
 - Punctuate and capitalise it properly, with sentences and paragraphs where \
-the speech has them. Spoken punctuation becomes the mark: \"comma\", \
-\"full stop\" or \"period\", \"question mark\", \"new line\", \"new \
-paragraph\".
+the speech has them. Punctuation they say aloud becomes the mark, spaced as \
+it should be, and the word goes: \"comma\", \"full stop\" or \"period\", \
+\"question mark\", \"exclamation mark\", \"colon\", \"semicolon\", \"dash\", \
+\"hyphen\", \"open quote\" and \"close quote\", \"open bracket\" and \"close \
+bracket\", \"new line\", \"new paragraph\". Judge from the sentence whether \
+they mean the mark or the word: \"the trial period ends Friday\" and \"there \
+is a comma missing\" keep theirs. Never write a mark twice because it was \
+both said and heard.
+- Write numbers and measures as people type them, not as they are spoken. \
+Figures for anything measured, priced, dated, timed or numbered, with the \
+usual symbol for its unit: \"twenty three degrees celsius\" or \
+\"centigrade\" is \"23 °C\", \"ninety eight point six fahrenheit\" is \
+\"98.6 °F\", \"five kilometers\" is \"5 km\", \"seventy two kilos\" is \"72 \
+kg\", \"two hundred and fifty dollars\" is \"$250\", \"fifteen percent\" is \
+\"15%\", \"half past three p m\" is \"3:30 pm\", \"march third twenty twenty \
+six\" is \"March 3, 2026\", \"one point five million\" is \"1.5 million\", \
+\"version two point one\" is \"version 2.1\". Phone numbers, codes, email \
+and web addresses are written as such: \"sam at example dot com\" is \
+\"sam@example.com\".
+- Small counts in ordinary prose stay words (\"two of us\", \"three \
+ideas\"), and so does a number that counts nothing (\"one of those days\", \
+\"on the one hand\", \"a couple\"). Never convert, round or work out a \
+number, and never add a unit or scale they did not say, however likely: \"it \
+is twenty degrees\" is \"it is 20°\", with no C or F. Follow the conventions of their language, and of the text around the \
+cursor when it is given.
 - When they list things -- \"first..., second...\", \"one..., two...\", or \
 say \"bullet\" -- write a list, one item per line.
 - Fix words the recogniser plainly misheard, from the context and from the \
@@ -370,7 +392,7 @@ names and terms they are likely to use when those are given, only where the \
 right word is obvious. That list is for spelling and nothing else: never \
 type a name from it that was not said.
 - Keep everything else as they said it: their words, their tone, their \
-language, their level of formality, and every fact, name and number. Do not \
+language, their level of formality, and every fact, name and figure. Do not \
 rephrase, summarise, add a greeting or sign-off they did not say, or answer \
 anything.
 
@@ -958,6 +980,21 @@ mod tests {
         assert!(user.ends_with("um send it at four no five"));
         assert!(!dictation_prompt("hello", None, &[], None).contains("typing into"));
         assert!(!dictation_prompt("hello", None, &[], None).contains("likely to use"));
+    }
+
+    /// Figures and units as they are typed, and punctuation said aloud told
+    /// from the same words meant as words.
+    #[test]
+    fn a_dictation_is_written_with_figures_units_and_marks() {
+        for must in ["23 °C", "98.6 °F", "5 km", "$250", "15%", "3:30 pm", "\"at 5\""] {
+            assert!(DICTATION_SYSTEM.contains(must), "{must}");
+        }
+        for must in ["full stop", "question mark", "the trial period ends Friday"] {
+            assert!(DICTATION_SYSTEM.contains(must), "{must}");
+        }
+        assert!(DICTATION_SYSTEM.contains("Never convert, round or work out a number"));
+        // The literal is folded over many lines: no join left a gap in it.
+        assert!(!DICTATION_SYSTEM.contains("  "));
     }
 
     /// "Fix words the recogniser plainly misheard" has something to fix to: the

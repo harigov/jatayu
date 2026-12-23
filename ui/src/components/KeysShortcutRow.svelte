@@ -11,6 +11,8 @@
     current,
     draft = $bindable(),
     placeholder,
+    hint,
+    info,
     busy,
     onuse,
   }: {
@@ -21,6 +23,10 @@
     current: string
     draft: string
     placeholder: string
+    /** What may be typed in the box. */
+    hint: string
+    /** The (i)'s text, about keys worth choosing. */
+    info?: string | null
     busy: boolean
     onuse: () => unknown
   } = $props()
@@ -30,12 +36,13 @@
   <SettingRow
     label="Shortcut"
     hint="The desktop keeps this key. Change it in the desktop’s keyboard settings."
+    {info}
     child
   >
     <span class="set-value">{keyStatus.shortcut || current}</span>
   </SettingRow>
 {:else}
-  <SettingRow label="Shortcut" child>
+  <SettingRow label="Shortcut" {hint} {info} child>
     <form
       class="set-inline"
       onsubmit={(e) => {
