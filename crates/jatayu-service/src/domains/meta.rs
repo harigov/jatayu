@@ -256,6 +256,7 @@ pub fn scope_of(domain: tools::Domain) -> Scope {
         tools::Domain::ScreenTime => Scope::ScreenTime,
         tools::Domain::Files => Scope::Files,
         tools::Domain::Health => Scope::Health,
+        tools::Domain::Practice => Scope::Practice,
     }
 }
 

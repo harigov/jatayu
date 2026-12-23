@@ -113,6 +113,8 @@ pub fn bundle() -> Value {
         schema_of::<crate::money::subscriptions::SubscriptionMark>("SubscriptionMark"),
         schema_of::<crate::board::BoardPage>("BoardPage"),
         schema_of::<crate::board::Boards>("Boards"),
+        schema_of::<crate::practice::PracticeTopic>("PracticeTopic"),
+        schema_of::<crate::practice::PracticeItem>("PracticeItem"),
     ];
     Value::Object(types.into_iter().collect())
 }

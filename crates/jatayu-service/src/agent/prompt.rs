@@ -1431,6 +1431,7 @@ pub(super) fn prompt_context_withholding(
     add(vault.supports_trackers(), "habits and trackers");
     add(vault.supports_library(), "a library");
     add(vault.supports_health() && allowed(tools::Domain::Health), "health records");
+    add(vault.supports_practice() && allowed(tools::Domain::Practice), "practice");
     add(vault.supports_money() && allowed(tools::Domain::Money), "money");
     add(vault.supports_files() && allowed(tools::Domain::Files) && may_look_at_files, "files");
     add(vault.supports_news() && allowed(tools::Domain::News), "the Feed");

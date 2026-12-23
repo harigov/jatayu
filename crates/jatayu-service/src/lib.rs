@@ -91,6 +91,7 @@ pub mod money;
 pub mod news;
 pub mod notices;
 pub mod pictures;
+pub mod practice;
 pub mod push;
 pub mod quick;
 pub(crate) mod reach;

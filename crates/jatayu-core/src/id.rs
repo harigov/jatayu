@@ -179,6 +179,12 @@ typed_id!(MealId, "meal");
 typed_id!(BodyCheckinId, "body_checkin");
 typed_id!(HealthEntryId, "hentry");
 
+// Practice: something somebody wants to be better at, and one thing in it to
+// practise -- a card, a case, a round of questions or a chapter. `ItemId`
+// already belongs to the library. See `crate::practice`.
+typed_id!(PracticeTopicId, "practice_topic");
+typed_id!(PracticeItemId, "practice_item");
+
 // The tracking domain. A `TrackerId` names a thing you decided to record --
 // a habit, a supplement, a symptom -- and is a vault record in its own right,
 // not a setting of any one journal; a `ReadingId` names one recorded value. The split matters more here than

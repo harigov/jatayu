@@ -12,7 +12,9 @@ use crate::files::{
     Album, Facet, FileEntry, FileFilter, FilePage, FileQuery, FileStorage, FileUse, FilesFacets,
     FilesUsage, FolderInfo, FolderListing, RefKind, RefOwner, StatusFilter,
 };
-use crate::id::{EntryId, FileId, HealthDocumentId, ItemId, MealId, NoteId, StoryId};
+use crate::id::{
+    EntryId, FileId, HealthDocumentId, ItemId, MealId, NoteId, PracticeItemId, StoryId,
+};
 use crate::store::agent::ConversationQuery;
 use jiff::Timestamp;
 use std::collections::{BTreeMap, BTreeSet};
@@ -277,6 +279,25 @@ impl Vault {
                                 },
                                 when: Some(st.published_at),
                                 parent: Some(st.source_id.to_string()),
+                            }),
+                            Err(Error::NotFound { .. }) => {}
+                            Err(e) => return Err(e),
+                        }
+                    }
+                    RefKind::PracticeItem => {
+                        let (Ok(item_id), Some(practice)) =
+                            (PracticeItemId::parse(&owner.id), u.store.practice())
+                        else {
+                            continue;
+                        };
+                        match practice.get_practice_item(item_id) {
+                            // Its topic's id rides along so the interface can
+                            // open the topic the item is in.
+                            Ok(i) => uses.push(FileUse {
+                                owner,
+                                title: i.title(),
+                                when: Some(i.created_at),
+                                parent: i.topic_id.map(|topic| topic.to_string()),
                             }),
                             Err(Error::NotFound { .. }) => {}
                             Err(e) => return Err(e),

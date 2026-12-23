@@ -303,6 +303,7 @@ fn kinds_of(part: &str) -> &'static [Kind] {
         "assistant" => &[Kind::Conversation, Kind::Routine, Kind::Memory],
         "feed" => &[Kind::NewsSource, Kind::Story],
         "money" => &[Kind::BankAccount, Kind::Txn, Kind::MoneyCategory, Kind::MoneyRule],
+        "practice" => &[Kind::PracticeTopic, Kind::PracticeItem],
         "screentime" => &[Kind::ScreenApp, Kind::ScreenCategory, Kind::ScreenSpan],
         "files" => &[Kind::File, Kind::Album],
         "health" => &[

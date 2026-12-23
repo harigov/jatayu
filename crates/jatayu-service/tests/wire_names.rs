@@ -96,6 +96,8 @@ fn all_kinds() -> Vec<Kind> {
         Kind::BodyCheckin,
         Kind::HealthEntry,
         Kind::HealthSample,
+        Kind::PracticeTopic,
+        Kind::PracticeItem,
         Kind::Board,
         Kind::Settings,
         Kind::AssistantBook,
@@ -175,6 +177,8 @@ fn assert_every_kind_is_named(k: Kind) {
         | Kind::BodyCheckin
         | Kind::HealthEntry
         | Kind::HealthSample
+        | Kind::PracticeTopic
+        | Kind::PracticeItem
         | Kind::Board
         | Kind::Settings
         | Kind::AssistantBook
@@ -222,6 +226,7 @@ fn capabilities_baseline() -> Capabilities {
         screentime: false,
         files: false,
         health: false,
+        practice: false,
     }
 }
 
@@ -255,6 +260,7 @@ fn capabilities_all_true() -> Capabilities {
         screentime: true,
         files: true,
         health: true,
+        practice: true,
     }
 }
 

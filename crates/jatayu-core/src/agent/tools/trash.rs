@@ -40,6 +40,7 @@ const EVERY_DOMAIN: &[Domain] = &[
     Domain::ScreenTime,
     Domain::Files,
     Domain::Health,
+    Domain::Practice,
 ];
 
 /// What `restore_deleted` says of an event, which has to be made again on its
@@ -82,11 +83,12 @@ pub(super) static TOOLS: &[Tool] = &[
 
 /// Whether putting this entry back brings back words later turns read as the
 /// person's wishes or the assistant's instructions -- a memory, a skill, a
-/// routine, a goal, an area, a tracker's name and target, and a task given to
-/// the assistant or with a reminder set (alone or anywhere in a project). Such a restore is a
-/// [keep](Keeps): after a stranger's words it is put to the person with what
-/// would come back, as making one new would be, so a mail cannot have the
-/// assistant revive a memory the person deleted on purpose.
+/// routine, a goal, an area, a tracker's name and target, a practice topic's
+/// aim and notes, and a task given to the assistant or with a reminder set
+/// (alone or anywhere in a project). Such a restore is a [keep](Keeps): after a
+/// stranger's words it is put to the person with what would come back, as
+/// making one new would be, so a mail cannot have the assistant revive a memory
+/// the person deleted on purpose.
 fn restores_what_steers(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
     let Ok(id) = args.id::<TrashId>("id", "deleted item") else { return false };
     ctx.vault.trash_entry(id).is_ok_and(|e| {
@@ -104,6 +106,7 @@ fn restores_what_steers(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
                     | TrashKind::Goal
                     | TrashKind::Area
                     | TrashKind::Tracker
+                    | TrashKind::PracticeTopic
             ),
         }
     })
