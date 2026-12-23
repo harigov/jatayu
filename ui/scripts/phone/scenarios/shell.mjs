@@ -317,7 +317,7 @@ export default {
       section: 'overview',
       run: async ({ page, settle }) => {
         if (desktop()) {
-          await press(page.locator('.foot .barbtn[title^="Lock"]'))
+          await press(page.locator('.foot .barbtn[data-shortcut="app:lock"]'))
         } else {
           await press(page.getByRole('button', { name: 'More', exact: true }))
           await settle()

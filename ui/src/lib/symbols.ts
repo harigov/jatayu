@@ -121,6 +121,13 @@ export const SYMBOLS: Partial<Record<SymbolName, SymbolArt>> = {
       '<path d="M12 21.5 4.6 14.2C2.9 12.6 2 10.9 2 8.9 2 5.9 4.3 3.5 7.3 3.5c1.8 0 3.3.9 4.7 2.6 1.4-1.7 2.9-2.6 4.7-2.6 3 0 5.3 2.4 5.3 5.4 0 2-.9 3.7-2.6 5.3Z"/>',
     cut: '<path class="s" style="stroke-width:1.9" d="M5.5 12.4h3.6l1.3-2.1 2.2 5 2.3-7.2 1.5 4.3h2.6"/>',
   },
+  flashcards: {
+    back: '<rect x="7" y="2" width="15" height="16" rx="3"/>',
+    front: '<rect x="2.5" y="6" width="15" height="16" rx="3"/>',
+    cut:
+      '<path class="s" style="stroke-width:1.9" d="M7.6 11.6a2.4 2.4 0 1 1 3.4 2.2c-.7.3-1 .8-1 1.5"/>' +
+      '<circle cx="10" cy="18.4" r="1.2"/>',
+  },
   notebook: {
     back: '<rect x="15" y="3.5" width="5.5" height="17" rx="2"/>',
     front: '<rect x="3.5" y="2" width="15" height="20" rx="3"/>',

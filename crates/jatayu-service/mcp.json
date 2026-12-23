@@ -117,6 +117,198 @@
       "title": "Add pause"
     },
     {
+      "domain": "practice",
+      "effect": "write",
+      "name": "add_practice_cards",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "cards": {
+            "description": "The cards.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "passage": {
+                  "description": "The words around it, when they help.",
+                  "type": "string"
+                },
+                "questions": {
+                  "description": "Up to one for each rung. Practice writes the ones left out.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "answer": {
+                        "description": "A strong answer.",
+                        "type": "string"
+                      },
+                      "ask": {
+                        "type": "string"
+                      },
+                      "mistakes": {
+                        "description": "What people commonly get wrong.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "rung": {
+                        "enum": [
+                          "recall",
+                          "explain",
+                          "apply"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "rung",
+                      "ask",
+                      "answer"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "statement": {
+                  "description": "What to remember, in a sentence or two.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "statement"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "source": {
+            "description": "The book, page, mail or document the words come from, when they are somebody else's. Omit for what you wrote yourself.",
+            "type": "string"
+          },
+          "topic": {
+            "description": "A topic's id or name. A name is found whatever its case, and the topic is made when there is none. Omit for no topic.",
+            "type": "string"
+          },
+          "waiting": {
+            "description": "True for a long list: the cards are kept, and not asked until they begin them.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cards"
+        ],
+        "type": "object"
+      },
+      "scope": "practice",
+      "sensitivity": "ordinary",
+      "title": "Add practice cards"
+    },
+    {
+      "domain": "practice",
+      "effect": "write",
+      "name": "add_practice_case",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "brief": {
+            "description": "The situation as they first hear it, in Markdown.",
+            "type": "string"
+          },
+          "counterpart": {
+            "additionalProperties": false,
+            "description": "talk and teach: who is across the table.",
+            "properties": {
+              "hides": {
+                "description": "What they will not say unprompted; in teach, their wrong idea.",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "wants": {
+                "description": "What they are after. Hidden.",
+                "type": "string"
+              },
+              "who": {
+                "description": "Who they are and how they come across. They are told this.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "who"
+            ],
+            "type": "object"
+          },
+          "facts": {
+            "description": "decide: what there is to find out, one fact each. Each is told only when asked about.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "body": {
+                  "description": "The fact.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "What it is about, never the fact itself: \"how much money is left\".",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "body"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "guide": {
+            "description": "What it is marked against: strong reasoning, the traps, the best case for each side. They do not see it until then.",
+            "type": "string"
+          },
+          "judged_on": {
+            "description": "Teach: the points a good explanation makes. Otherwise the three to five skills it calls for, needed when the topic has no skills of its own and left out when it has.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "decide: they find out facts, then make a call. talk: a hard conversation with somebody you describe. teach: they explain to a beginner with one wrong idea.",
+            "enum": [
+              "decide",
+              "talk",
+              "teach"
+            ],
+            "type": "string"
+          },
+          "role": {
+            "description": "Who they are in it, starting \"You are\".",
+            "type": "string"
+          },
+          "title": {
+            "description": "A few words.",
+            "type": "string"
+          },
+          "topic": {
+            "description": "A topic's id or name. A name is found whatever its case, and the topic is made when there is none. Omit for no topic.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "title",
+          "brief",
+          "guide"
+        ],
+        "type": "object"
+      },
+      "scope": "practice",
+      "sensitivity": "ordinary",
+      "title": "Add practice case"
+    },
+    {
       "domain": "tasks",
       "effect": "write",
       "name": "add_talking_point",
@@ -3469,6 +3661,51 @@
       "title": "List notes"
     },
     {
+      "domain": "practice",
+      "effect": "read",
+      "name": "list_practice_cards",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "due_only": {
+            "description": "Only what Practice would ask next, in the order to ask it: a few at a time. `due` in the answer counts all that is due.",
+            "type": "boolean"
+          },
+          "limit": {
+            "description": "Most rows to return. Defaults to 50, capped at 200.",
+            "type": "integer"
+          },
+          "search": {
+            "description": "Words to find in a card's statement, passage or question.",
+            "type": "string"
+          },
+          "topic": {
+            "description": "A topic's id or name, from list_practice_topics.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "practice",
+      "sensitivity": "ordinary",
+      "title": "List practice cards"
+    },
+    {
+      "domain": "practice",
+      "effect": "read",
+      "name": "list_practice_topics",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "scope": "practice",
+      "sensitivity": "ordinary",
+      "title": "List practice topics"
+    },
+    {
       "domain": "tasks",
       "effect": "read",
       "name": "list_projects",
@@ -5823,6 +6060,50 @@
       "scope": "news",
       "sensitivity": "ordinary",
       "title": "Recall"
+    },
+    {
+      "domain": "practice",
+      "effect": "write",
+      "name": "record_practice_answer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "card_id": {
+            "description": "Id of the card, from list_practice_cards.",
+            "type": "string"
+          },
+          "grade": {
+            "description": "How it went. Be strict: vague is not gotIt.",
+            "enum": [
+              "missed",
+              "partly",
+              "gotIt"
+            ],
+            "type": "string"
+          },
+          "rung": {
+            "description": "The `rung` of the question you asked. Defaults to the card's current one.",
+            "enum": [
+              "recall",
+              "explain",
+              "apply"
+            ],
+            "type": "string"
+          },
+          "said": {
+            "description": "What they answered, in their words.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "grade"
+        ],
+        "type": "object"
+      },
+      "scope": "practice",
+      "sensitivity": "ordinary",
+      "title": "Record practice answer"
     },
     {
       "domain": "agent",

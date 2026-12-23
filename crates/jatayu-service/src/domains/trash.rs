@@ -112,6 +112,8 @@ pub(crate) fn changed_kind(kind: TrashKind) -> Option<Kind> {
         TrashKind::Food => Kind::Food,
         TrashKind::Workout => Kind::Workout,
         TrashKind::HealthEntry => Kind::HealthEntry,
+        TrashKind::PracticeTopic => Kind::PracticeTopic,
+        TrashKind::PracticeItem => Kind::PracticeItem,
         TrashKind::MoneyCategory => Kind::MoneyCategory,
         TrashKind::MoneyRule => Kind::MoneyRule,
         TrashKind::Event => Kind::Event,

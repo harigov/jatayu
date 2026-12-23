@@ -12,6 +12,9 @@ export interface Opened {
   notice?: string
   /** An app to show, by its section id -- for the caller to know or not. */
   app?: string
+  /** A record to show in that app, for the one app whose notifications name
+   *  one: Practice. */
+  item?: string
 }
 
 /** The shape every id has: letters, digits, dashes and underscores. */
@@ -45,7 +48,10 @@ export function openedBy(address: string, base: string): Opened | null {
   const notice = params.get('notice')
   if (notice && ID.test(notice)) return { notice }
   const app = params.get('app')
-  if (app && ID.test(app)) return { app }
+  if (app && ID.test(app)) {
+    const item = params.get('item')
+    return app === 'practice' && item && ID.test(item) ? { app, item } : { app }
+  }
   return null
 }
 
@@ -74,12 +80,14 @@ const APP_OF_KEY: Readonly<Record<string, string>> = {
   update: 'assistant',
   routine: 'assistant',
   contact: 'assistant',
+  practice: 'practice',
 }
 
 /**
  * Where a tap goes on a notification this app posts itself, by the key it is
- * posted under: the notice it is, or the app it is about. Null for one about
- * neither, which only brings the app to the front.
+ * posted under: the notice it is, or the app it is about -- with the case or
+ * round itself for one about Practice. Null for one about neither, which only
+ * brings the app to the front.
  */
 export function addressForKey(key: string | null): string | null {
   if (!key) return null
@@ -88,13 +96,16 @@ export function addressForKey(key: string | null): string | null {
   const id = at < 0 ? '' : key.slice(at + 1)
   if (kind === 'notice') return ID.test(id) ? `/?notice=${id}` : null
   const app = Object.hasOwn(APP_OF_KEY, kind) ? APP_OF_KEY[kind] : undefined
-  return app ? `/?app=${app}` : null
+  if (!app) return null
+  return app === 'practice' && ID.test(id) ? `/?app=${app}&item=${id}` : `/?app=${app}`
 }
 
 /** `search` without what has been acted on, for the page's own address afterwards. */
 export function withoutOpening(search: string): string {
   const params = new URLSearchParams(search)
-  for (const key of ['call', 'token', 'conversation', 'notice', 'app']) params.delete(key)
+  for (const key of ['call', 'token', 'conversation', 'notice', 'app', 'item']) {
+    params.delete(key)
+  }
   const rest = params.toString()
   return rest ? `?${rest}` : ''
 }

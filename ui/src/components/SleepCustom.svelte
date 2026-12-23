@@ -18,8 +18,8 @@
     valid ? timeOfDay(new Date(Date.now() + Math.round(minutes!) * 60_000)) : '',
   )
 
-  function start(e: SubmitEvent) {
-    e.preventDefault()
+  function start(e?: SubmitEvent) {
+    e?.preventDefault()
     if (!valid) return
     sleep.set(minutes!)
     sleep.asking = false
@@ -30,9 +30,8 @@
   }
 </script>
 
-<Sheet label="Sleep timer" fit onclose={close}>
-  <form onsubmit={start}>
-    <h2 class="sheet-title">Stop playing in</h2>
+<Sheet title="Stop playing in" label="Sleep timer" onclose={close} onsubmit={() => start()}>
+  <form id="sleep-custom" onsubmit={start}>
     <label class="amount">
       <input
         type="number"
@@ -51,12 +50,15 @@
         ? `${minutesLabel(Math.round(minutes!))}, at about ${when}.`
         : `Between a minute and ${minutesLabel(SLEEP_MAX_MINUTES)}.`}
     </p>
-    <div class="sheet-row">
-      <span class="spacer"></span>
-      <button type="button" class="btn" onclick={close}>Cancel</button>
-      <button type="submit" class="btn btn-primary" disabled={!valid}>Start</button>
-    </div>
   </form>
+
+  {#snippet footer()}
+    <span class="spacer"></span>
+    <button type="button" class="btn" onclick={close}>Cancel</button>
+    <button type="submit" class="btn btn-primary" form="sleep-custom" disabled={!valid}
+      >Start</button
+    >
+  {/snippet}
 </Sheet>
 
 <style>
@@ -64,7 +66,7 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    margin: var(--sp-3) 0 var(--sp-1);
+    margin: 0 0 var(--sp-1);
     color: var(--fg-muted);
   }
   input {

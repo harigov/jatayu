@@ -1,21 +1,24 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { macPlatform } from '../lib/platform'
   import type { Editor } from '@tiptap/core'
   import Icon from './Icon.svelte'
-  import { focusOnMount, trapFocus } from '../lib/focus'
+  import Sheet from './Sheet.svelte'
+  import { focusOnMount } from '../lib/focus'
   import type { IconName } from '../lib/icons'
   import { menu } from '../lib/menu.svelte'
   import { phone } from '../lib/phone.svelte'
+  import { practice } from '../lib/practice.svelte'
+  import { app } from '../lib/state.svelte'
   import { notify } from '../lib/notify.svelte'
   import { templates } from '../lib/templates.svelte'
-  import type { Template, TemplateUse } from '../lib/types'
+  import type { PracticeSource, Template, TemplateUse } from '../lib/types'
 
   let {
     editor,
     templateFor,
     oninsert,
     markdown,
+    source,
   }: {
     editor: Editor | null
     /**
@@ -32,6 +35,11 @@
      * and the caller owns the title, which is not in the editor.
      */
     markdown?: () => string
+    /**
+     * Offer "Keep in Practice" for the selected words, saying where they are
+     * from as the caller names its page. Asked for at the press.
+     */
+    source?: () => PracticeSource
   } = $props()
 
   $effect(() => {
@@ -81,23 +89,26 @@
     return editor?.isActive(name, attrs) ?? false
   }
 
-  // Tooltips should quote the key the reader actually presses.
-  const MAC = macPlatform
-  const MOD = MAC ? '⌘' : 'Ctrl+'
-  const SHIFT = MAC ? '⇧' : 'Shift+'
+  // ── Keep in Practice ───────────────────────────────────────────────────
+
+  /** The selected words; empty with a bare caret. */
+  function selectedWords(): string {
+    void tick
+    if (!editor || editor.state.selection.empty) return ''
+    const { from, to } = editor.state.selection
+    return editor.state.doc.textBetween(from, to, '\n\n').trim()
+  }
+
+  const selected = $derived(selectedWords() !== '')
 
   type Tool = {
     label: string
     icon: IconName
     run: () => void
     on?: () => boolean
-    keys?: string
-    /** The shortcut is the modifier *and* Shift: Strikethrough's is Mod+Shift+S. */
-    shift?: boolean
+    /** Its row in `editor-keys.ts`, for the tooltip. */
+    keys: string
   }
-
-  const tip = (tool: Tool) =>
-    tool.keys ? `${tool.label}  ${MOD}${tool.shift ? SHIFT : ''}${tool.keys}` : tool.label
 
   /** Ordered groups; the gaps between them are the only separators. */
   const groups = (): Tool[][] => {
@@ -108,35 +119,35 @@
         {
           label: 'Bold',
           icon: 'bold',
-          keys: 'B',
+          keys: 'bold',
           run: () => c().toggleBold().run(),
           on: () => active('bold'),
         },
         {
           label: 'Italic',
           icon: 'italic',
-          keys: 'I',
+          keys: 'italic',
           run: () => c().toggleItalic().run(),
           on: () => active('italic'),
         },
         {
           label: 'Underline',
           icon: 'underline',
-          keys: 'U',
+          keys: 'underline',
           run: () => c().toggleUnderline().run(),
           on: () => active('underline'),
         },
         {
           label: 'Strikethrough',
           icon: 'strike',
-          keys: 'S',
-          shift: true,
+          keys: 'strike',
           run: () => c().toggleStrike().run(),
           on: () => active('strike'),
         },
         {
           label: 'Highlight',
           icon: 'highlight',
+          keys: 'highlight',
           run: () => c().toggleHighlight().run(),
           on: () => active('highlight'),
         },
@@ -145,19 +156,21 @@
         {
           label: 'Heading',
           icon: 'heading',
+          keys: 'heading',
           run: () => c().toggleHeading({ level: 2 }).run(),
           on: () => active('heading', { level: 2 }),
         },
         {
           label: 'Quote',
           icon: 'quote',
+          keys: 'quote',
           run: () => c().toggleBlockquote().run(),
           on: () => active('blockquote'),
         },
         {
           label: 'Code',
           icon: 'code',
-          keys: 'E',
+          keys: 'code',
           run: () => c().toggleCode().run(),
           on: () => active('code'),
         },
@@ -166,25 +179,33 @@
         {
           label: 'Bullet list',
           icon: 'bulletList',
+          keys: 'bullets',
           run: () => c().toggleBulletList().run(),
           on: () => active('bulletList'),
         },
         {
           label: 'Numbered list',
           icon: 'orderedList',
+          keys: 'numbers',
           run: () => c().toggleOrderedList().run(),
           on: () => active('orderedList'),
         },
         {
           label: 'Checklist',
           icon: 'taskList',
+          keys: 'checklist',
           run: () => c().toggleTaskList().run(),
           on: () => active('taskList'),
         },
       ],
       [
-        { label: 'Divider', icon: 'divider', run: () => c().setHorizontalRule().run() },
-        { label: 'Link', icon: 'link', keys: 'K', run: promptLink, on: () => active('link') },
+        {
+          label: 'Divider',
+          icon: 'divider',
+          keys: 'divider',
+          run: () => c().setHorizontalRule().run(),
+        },
+        { label: 'Link', icon: 'link', keys: 'link', run: promptLink, on: () => active('link') },
       ],
     ]
   }
@@ -248,6 +269,25 @@
     linkOpen = true
   }
 
+  // Ctrl/Cmd Shift U, with the caret in the text. The editor's own keys come
+  // from its extensions; this one opens a sheet, which is this component's.
+  // Heard on the way down and stopped there: Underline takes Shift U as well as
+  // U, and would underline the words before the sheet opened.
+  $effect(() => {
+    const page = editor?.view.dom
+    if (!page) return
+    const key = (e: KeyboardEvent) => {
+      if (!page.contains(e.target as Node)) return
+      if (e.key.toLowerCase() !== 'u' || !e.shiftKey || !(e.ctrlKey || e.metaKey) || e.altKey)
+        return
+      e.preventDefault()
+      e.stopPropagation()
+      promptLink()
+    }
+    document.addEventListener('keydown', key, true)
+    return () => document.removeEventListener('keydown', key, true)
+  })
+
   function closeLink() {
     linkOpen = false
     editor?.commands.focus()
@@ -290,8 +330,8 @@
         <button
           class="tool"
           class:on
-          title={tip(tool)}
           aria-label={tool.label}
+          data-shortcut="write:{tool.keys}"
           aria-pressed={on}
           onclick={tool.run}
         >
@@ -303,13 +343,7 @@
   {#if editor && oninsert && offered.length > 0}
     <span class="sep" aria-hidden="true"></span>
     <div class="group">
-      <button
-        class="tool"
-        title="Insert template"
-        aria-label="Insert template"
-        aria-haspopup="menu"
-        onclick={pickTemplate}
-      >
+      <button class="tool" aria-label="Insert template" aria-haspopup="menu" onclick={pickTemplate}>
         <Icon name="layers" size={19} weight={1.6} />
       </button>
     </div>
@@ -317,12 +351,7 @@
   {#if editor && markdown}
     <span class="sep" aria-hidden="true"></span>
     <div class="group">
-      <button
-        class="tool"
-        title="Copy as Markdown"
-        aria-label="Copy as Markdown"
-        onclick={() => void copyMarkdown()}
-      >
+      <button class="tool" aria-label="Copy as Markdown" onclick={() => void copyMarkdown()}>
         <Icon name={copied ? 'tick' : 'copy'} size={19} weight={1.6} />
       </button>
       <!-- Always in the page, so the reader's screen reader has a region to
@@ -331,13 +360,38 @@
       <span class="sr-only" role="status" aria-live="polite">{copied ? 'Copied' : ''}</span>
     </div>
   {/if}
+  {#if editor && source && app.canShow('practice')}
+    <span class="sep" aria-hidden="true"></span>
+    <div class="group keep" class:ready={selected}>
+      <button
+        class="tool"
+        aria-label="Keep in Practice"
+        disabled={!selected}
+        onclick={() => void practice.keep(selectedWords(), source())}
+      >
+        <Icon name="flashcards" size={19} weight={1.6} />
+      </button>
+    </div>
+  {/if}
 </div>
 
+{#snippet linkButtons()}
+  {#if editor?.isActive('link')}
+    <button class="btn btn-ghost-danger" type="button" onclick={removeLink}>Remove</button>
+  {/if}
+  <span class="spacer"></span>
+  <button class="btn" type="button" onclick={closeLink}>Cancel</button>
+  <button class="btn btn-primary" type="submit" form="link-form">Apply</button>
+{/snippet}
+
 {#if linkOpen}
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="scrim" onclick={closeLink}></div>
-  <div class="sheet" role="dialog" aria-label="Link address" aria-modal="true" use:trapFocus>
-    <form onsubmit={applyLink}>
+  <Sheet
+    title={editor?.isActive('link') ? 'Edit the link' : 'Add a link'}
+    onclose={closeLink}
+    onsubmit={() => applyLink()}
+    footer={linkButtons}
+  >
+    <form id="link-form" onsubmit={applyLink}>
       <label class="field-label" for="link-href">Link address</label>
       <input
         id="link-href"
@@ -349,23 +403,9 @@
         spellcheck="false"
         autocapitalize="off"
         autocomplete="off"
-        onkeydown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault()
-            closeLink()
-          }
-        }}
       />
-      <div class="sheet-row">
-        {#if editor?.isActive('link')}
-          <button class="btn btn-ghost-danger" type="button" onclick={removeLink}>Remove</button>
-        {/if}
-        <span class="spacer"></span>
-        <button class="btn" type="button" onclick={closeLink}>Cancel</button>
-        <button class="btn btn-primary" type="submit">Apply</button>
-      </div>
     </form>
-  </div>
+  </Sheet>
 {/if}
 
 <style>
@@ -415,6 +455,10 @@
   .tool:active {
     background: var(--bg-active);
   }
+  .tool:disabled {
+    background: none;
+    opacity: 0.4;
+  }
 
   /* Active marks read as accent-on-tint rather than as a grey box, so the
      caret's current formatting is legible at a glance across the row. */
@@ -458,5 +502,12 @@
   }
   :global([data-phone]) .sep {
     margin: 0 var(--sp-1);
+  }
+  /* The end of the strip is off the screen. While there is something to keep,
+     the button that keeps it stays in reach. */
+  :global([data-phone]) .keep.ready {
+    position: sticky;
+    right: 0;
+    background: var(--bg-raised);
   }
 </style>

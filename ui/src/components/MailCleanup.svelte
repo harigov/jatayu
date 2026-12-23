@@ -38,7 +38,7 @@
 
   import { untrack } from 'svelte'
   import { accounts } from '../lib/accounts.svelte'
-  import { focusOnMount, trapFocus } from '../lib/focus'
+  import { focusOnMount } from '../lib/focus'
   import { plural } from '../lib/format'
   import { senderMatches } from '../lib/mail'
   import * as mailApi from '../lib/mail-api'
@@ -47,7 +47,6 @@
   import { menu } from '../lib/menu.svelte'
   import { notify } from '../lib/notify.svelte'
   import { openExternal } from '../lib/open-external'
-  import { closesOnBack } from '../lib/phone.svelte'
   import { sorting } from '../lib/sorting.svelte'
   import { handle } from '../lib/state.svelte'
   import type {
@@ -69,9 +68,12 @@
   } from '../lib/unsubscribe'
   import ChoiceDialog from './ChoiceDialog.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
+  import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import MailRemoveAll from './MailRemoveAll.svelte'
+  import Sheet from './Sheet.svelte'
   import UnsubscribeResults from './UnsubscribeResults.svelte'
 
   let {
@@ -154,20 +156,8 @@
    *  MailRemoveAll's own dialog, since its counts are the whole mailbox's. */
   let removingAll = $state<SenderRef[] | null>(null)
 
-  // A phone's back button closes the question over the dialog first, then
-  // the dialog, as Escape does.
-  closesOnBack(
-    () => true,
-    () => onclose(),
-  )
-  closesOnBack(
-    () => asking !== null,
-    () => (asking = null),
-  )
-
   let dialog = $state<HTMLElement>()
   let selectAll = $state<HTMLInputElement>()
-  let search = $state<HTMLInputElement>()
   let scroller = $state<HTMLElement>()
 
   /** Which ask is current, so a slow answer for "1 year" cannot land on top
@@ -283,6 +273,14 @@
   function turnTo(next: number) {
     page = next
     scroller?.scrollTo({ top: 0 })
+    // On a phone the sheet's middle scrolls, controls and all, not the list.
+    dialog?.parentElement?.scrollTo({ top: 0 })
+  }
+
+  /** What the lead says is read out with the dialog's name. `Sheet` draws the
+   *  element that takes the attribute, so it is set from inside it. */
+  function describesDialog(node: HTMLElement) {
+    node.closest('[role="dialog"]')?.setAttribute('aria-describedby', node.id)
   }
 
   function typed() {
@@ -686,332 +684,320 @@
   })
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    // A question or a list over the dialog takes its own Escape.
-    if (e.key !== 'Escape' || asking || unsubscribing || leftOver) return
-    // The first Escape in the filter box empties it, as a search field's
-    // does; the next one closes.
-    if (e.target === search && query) {
-      e.preventDefault()
-      query = ''
-      typed()
-      return
-    }
-    onclose()
-  }}
-/>
+{#snippet pager()}
+  <span class="range">
+    {(at * PAGE + 1).toLocaleString()}–{(at * PAGE + shown.length).toLocaleString()} of
+    {rows.length >= ALL ? `the top ${ALL.toLocaleString()}` : rows.length.toLocaleString()}
+  </span>
+  <span class="spacer"></span>
+  <IconButton
+    icon="chevron"
+    label="Previous page"
+    class="cleanup-prev"
+    disabled={at === 0}
+    onclick={() => turnTo(at - 1)}
+  />
+  <IconButton
+    icon="chevron"
+    label="Next page"
+    disabled={at >= pages - 1}
+    onclick={() => turnTo(at + 1)}
+  />
+{/snippet}
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="scrim" onclick={onclose}></div>
-<div
-  class="sheet cleanup"
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="mail-cleanup-title"
-  aria-describedby="mail-cleanup-lead"
-  tabindex="-1"
-  bind:this={dialog}
-  use:trapFocus
+<Sheet
+  title="Quick cleanup"
+  size="large"
+  sheetClass="cleanup-sheet"
+  {onclose}
+  footer={pages > 1 ? pager : undefined}
 >
-  <header>
-    <div>
-      <h2 id="mail-cleanup-title">Quick cleanup</h2>
-      <p class="lead" id="mail-cleanup-lead">
-        {#if older}
-          Who has the most mail older than {period.label} still in your inbox. A conversation with anything
-          newer is left alone.
-        {:else}
-          Who filled your inbox most{period.within ? ` in ${period.within}` : ''}, counting only
-          what is still there. Archived mail is not counted, but the buttons move whole
-          conversations.
-        {/if}
-      </p>
-    </div>
-    <button class="close" aria-label="Close" title="Close" onclick={onclose}>
-      <Icon name="close" size={14} />
-    </button>
-  </header>
+  <div class="cleanup" tabindex="-1" bind:this={dialog}>
+    <p class="lead" id="mail-cleanup-lead" use:describesDialog>
+      {#if older}
+        Who has the most mail older than {period.label} still in your inbox. A conversation with anything
+        newer is left alone.
+      {:else}
+        Who filled your inbox most{period.within ? ` in ${period.within}` : ''}, counting only what
+        is still there. Archived mail is not counted, but the buttons move whole conversations.
+      {/if}
+    </p>
 
-  <div class="controls">
-    <div class="seg-group" role="radiogroup" aria-label="Which mail">
-      <button
-        class="seg-opt"
-        class:on={!older}
-        role="radio"
-        aria-checked={!older}
-        disabled={busy}
-        onclick={() => turn(false)}
-      >
-        Last
-      </button>
-      <button
-        class="seg-opt"
-        class:on={older}
-        role="radio"
-        aria-checked={older}
-        disabled={busy}
-        onclick={() => turn(true)}
-      >
-        Older than
-      </button>
-    </div>
-    <div class="seg-group" role="radiogroup" aria-label={older ? 'Older than' : 'Over the last'}>
-      {#each PERIODS.filter((p) => !older || p.days !== null) as p (p.label)}
+    <div class="controls">
+      <div class="seg-group" role="radiogroup" aria-label="Which mail">
         <button
           class="seg-opt"
-          class:on={days === p.days}
+          class:on={!older}
           role="radio"
-          aria-checked={days === p.days}
+          aria-checked={!older}
           disabled={busy}
-          onclick={() => {
-            days = p.days
-            restart()
-          }}
+          onclick={() => turn(false)}
         >
-          {p.label}
+          Last
         </button>
-      {/each}
-    </div>
-    {#if mailAccounts.length > 1}
-      <label class="scope">
-        <Icon name="inbox" size={12} />
-        <select bind:value={account} aria-label="Which account" disabled={busy} onchange={restart}>
-          <option value={null}>All accounts</option>
-          {#each mailAccounts as a (a.id)}
-            <option value={a.id}>{a.address}</option>
-          {/each}
-        </select>
-      </label>
-    {:else}
-      <span class="scope" title="Looking through {scopeLabel}">
-        <Icon name="inbox" size={12} />
-        {scopeLabel}
-      </span>
-    {/if}
-  </div>
-
-  <div class="controls narrow">
-    <label class="find">
-      <Icon name="search" size={13} />
-      <input
-        type="search"
-        placeholder="Filter by name or address"
-        aria-label="Filter senders by name or address"
-        spellcheck="false"
-        autocomplete="off"
-        bind:this={search}
-        bind:value={query}
-        oninput={typed}
-        use:focusOnMount
-      />
-    </label>
-    <select
-      class="kind"
-      class:on={sort !== ''}
-      bind:value={sort}
-      aria-label="Which kind of mail"
-      disabled={busy}
-      onchange={restart}
-    >
-      <option value="">All categories</option>
-      {#each ownCategories as c (c.id)}
-        <option value="own:{c.id}">{c.name || 'Unnamed category'}</option>
-      {/each}
-    </select>
-  </div>
-  {#if sortNote}
-    <p class="note">{sortNote}</p>
-  {/if}
-
-  <div class="bulk">
-    <label class="all">
-      <input
-        type="checkbox"
-        bind:this={selectAll}
-        checked={pageSelected}
-        disabled={busy || shown.length === 0}
-        onchange={togglePage}
-      />
-      <span>
-        {chosen.length > 0 ? `${chosen.length} selected` : pages > 1 ? 'Select page' : 'Select all'}
-      </span>
-    </label>
-    {#if pageSelected && chosen.length < rows.length}
-      <button class="every" disabled={busy} onclick={selectEvery}>
-        Select all {rows.length.toLocaleString()}
-      </button>
-    {/if}
-    <span class="spacer"></span>
-    <button
-      class="btn"
-      disabled={busy || loading || unsubscribable.length === 0}
-      title={unsubscribable.length > 0
-        ? `Ask ${plural(unsubscribable.length, 'sender')} to take you off their list`
-        : chosen.length > 0
-          ? 'None of these senders says how to unsubscribe'
-          : 'Tick a sender first'}
-      onclick={() => askUnsubscribe(chosen)}
-    >
-      <Icon name="mail-x" size={13} />
-      Unsubscribe
-    </button>
-    <button
-      class="btn"
-      aria-haspopup="menu"
-      disabled={busy || loading || chosen.length === 0}
-      title={chosen.length > 0
-        ? `File ${plural(chosen.length, 'sender')} under another kind of mail`
-        : 'Tick a sender first'}
-      onclick={(e) => menu.show(e, moveItems())}
-    >
-      <Icon name="tag" size={13} />
-      Move to…
-    </button>
-    <button
-      class="btn"
-      disabled={busy || loading || chosenThreads.length === 0}
-      title={chosenThreads.length > 0
-        ? `Archive ${plural(chosenThreads.length, 'conversation')}`
-        : 'Tick a sender first'}
-      onclick={() => bulk('archive')}
-    >
-      <Icon name="layers" size={13} />
-      Archive selected{chosenThreads.length > 0 ? ` (${chosenThreads.length})` : ''}
-    </button>
-    <button
-      class="btn btn-ghost-danger"
-      disabled={busy || loading || chosenThreads.length === 0}
-      title={chosenThreads.length > 0
-        ? `Move ${plural(chosenThreads.length, 'conversation')} to Trash`
-        : 'Tick a sender first'}
-      onclick={() => bulk('trash')}
-    >
-      <Icon name="trash" size={13} />
-      Trash selected{chosenThreads.length > 0 ? ` (${chosenThreads.length})` : ''}
-    </button>
-  </div>
-
-  <div class="scroll body" aria-busy={loading} bind:this={scroller}>
-    {#if rows.length === 0}
-      {#if loading}
-        <Loading label="Reading your mail…" centred />
-      {:else if failed}
-        <p class="hint">Could not ask just now. Try another period, or again in a moment.</p>
-      {:else if loaded}
-        <p class="hint">{emptyHint}</p>
+        <button
+          class="seg-opt"
+          class:on={older}
+          role="radio"
+          aria-checked={older}
+          disabled={busy}
+          onclick={() => turn(true)}
+        >
+          Older than
+        </button>
+      </div>
+      <div class="seg-group" role="radiogroup" aria-label={older ? 'Older than' : 'Over the last'}>
+        {#each PERIODS.filter((p) => !older || p.days !== null) as p (p.label)}
+          <button
+            class="seg-opt"
+            class:on={days === p.days}
+            role="radio"
+            aria-checked={days === p.days}
+            disabled={busy}
+            onclick={() => {
+              days = p.days
+              restart()
+            }}
+          >
+            {p.label}
+          </button>
+        {/each}
+      </div>
+      {#if mailAccounts.length > 1}
+        <label class="scope">
+          <Icon name="inbox" size={12} />
+          <select
+            bind:value={account}
+            aria-label="Which account"
+            disabled={busy}
+            onchange={restart}
+          >
+            <option value={null}>All accounts</option>
+            {#each mailAccounts as a (a.id)}
+              <option value={a.id}>{a.address}</option>
+            {/each}
+          </select>
+        </label>
+      {:else}
+        <span class="scope" title="Looking through {scopeLabel}">
+          <Icon name="inbox" size={12} />
+          {scopeLabel}
+        </span>
       {/if}
-    {:else}
-      <ul class="senders" class:stale={loading}>
-        {#each shown as s (s.email)}
-          {@const on = selected.has(s.email)}
-          <li class="sender" class:on class:plain={!s.unsubscribe && !s.unsubscribedAt}>
-            <label class="pick">
-              <input
-                type="checkbox"
-                checked={on}
-                disabled={busy}
-                onchange={() => toggle(s.email)}
-              />
-              <span class="who">
-                <span class="name">{nameOf(s)}</span>
-                {#if s.name}<span class="email">{s.email}</span>{/if}
+    </div>
+
+    <div class="controls narrow">
+      <label class="find">
+        <Icon name="search" size={13} />
+        <input
+          type="search"
+          placeholder="Filter by name or address"
+          aria-label="Filter senders by name or address"
+          spellcheck="false"
+          autocomplete="off"
+          bind:value={query}
+          oninput={typed}
+          onkeydown={(e) => {
+            // The first Escape in the filter box empties it, as a search
+            // field's does; prevented, so the sheet waits for the next one.
+            if (e.key !== 'Escape' || !query) return
+            e.preventDefault()
+            query = ''
+            typed()
+          }}
+          use:focusOnMount
+        />
+      </label>
+      <select
+        class="kind"
+        class:on={sort !== ''}
+        bind:value={sort}
+        aria-label="Which kind of mail"
+        disabled={busy}
+        onchange={restart}
+      >
+        <option value="">All categories</option>
+        {#each ownCategories as c (c.id)}
+          <option value="own:{c.id}">{c.name || 'Unnamed category'}</option>
+        {/each}
+      </select>
+    </div>
+    {#if sortNote}
+      <p class="note">{sortNote}</p>
+    {/if}
+
+    <div class="bulk">
+      <label class="all">
+        <input
+          type="checkbox"
+          bind:this={selectAll}
+          checked={pageSelected}
+          disabled={busy || shown.length === 0}
+          onchange={togglePage}
+        />
+        <span>
+          {chosen.length > 0
+            ? `${chosen.length} selected`
+            : pages > 1
+              ? 'Select page'
+              : 'Select all'}
+        </span>
+      </label>
+      {#if pageSelected && chosen.length < rows.length}
+        <button class="every" disabled={busy} onclick={selectEvery}>
+          Select all {rows.length.toLocaleString()}
+        </button>
+      {/if}
+      <span class="spacer"></span>
+      <button
+        class="btn"
+        disabled={busy || loading || unsubscribable.length === 0}
+        title={unsubscribable.length > 0
+          ? `Ask ${plural(unsubscribable.length, 'sender')} to take you off their list`
+          : chosen.length > 0
+            ? 'None of these senders says how to unsubscribe'
+            : 'Tick a sender first'}
+        onclick={() => askUnsubscribe(chosen)}
+      >
+        <Icon name="mail-x" size={13} />
+        Unsubscribe
+      </button>
+      <button
+        class="btn"
+        aria-haspopup="menu"
+        disabled={busy || loading || chosen.length === 0}
+        title={chosen.length > 0
+          ? `File ${plural(chosen.length, 'sender')} under another kind of mail`
+          : 'Tick a sender first'}
+        onclick={(e) => menu.show(e, moveItems())}
+      >
+        <Icon name="tag" size={13} />
+        Move to…
+      </button>
+      <button
+        class="btn"
+        disabled={busy || loading || chosenThreads.length === 0}
+        title={chosenThreads.length > 0
+          ? `Archive ${plural(chosenThreads.length, 'conversation')}`
+          : 'Tick a sender first'}
+        onclick={() => bulk('archive')}
+      >
+        <Icon name="archive" size={13} />
+        {chosenThreads.length > 0
+          ? `Archive ${plural(chosenThreads.length, 'conversation')}`
+          : 'Archive selected'}
+      </button>
+      <button
+        class="btn btn-ghost-danger"
+        disabled={busy || loading || chosenThreads.length === 0}
+        title={chosenThreads.length > 0
+          ? `Move ${plural(chosenThreads.length, 'conversation')} to Trash`
+          : 'Tick a sender first'}
+        onclick={() => bulk('trash')}
+      >
+        <Icon name="trash" size={13} />
+        {chosenThreads.length > 0
+          ? `Trash ${plural(chosenThreads.length, 'conversation')}`
+          : 'Trash selected'}
+      </button>
+    </div>
+
+    <div class="scroll body" aria-busy={loading} bind:this={scroller}>
+      {#if rows.length === 0}
+        {#if loading}
+          <Loading label="Reading your mail…" centred />
+        {:else if failed}
+          <EmptyState lead="Could not ask just now.">
+            {#snippet note()}Try another period, or again in a moment.{/snippet}
+          </EmptyState>
+        {:else if loaded}
+          <EmptyState lead={emptyHint} />
+        {/if}
+      {:else}
+        <ul class="senders" class:stale={loading}>
+          {#each shown as s (s.email)}
+            {@const on = selected.has(s.email)}
+            <li class="sender" class:on class:plain={!s.unsubscribe && !s.unsubscribedAt}>
+              <label class="pick">
+                <input
+                  type="checkbox"
+                  checked={on}
+                  disabled={busy}
+                  onchange={() => toggle(s.email)}
+                />
+                <span class="who">
+                  <span class="name">{nameOf(s)}</span>
+                  {#if s.name}<span class="email">{s.email}</span>{/if}
+                </span>
+              </label>
+              <span class="tally">
+                {plural(s.messages, 'email')} · {s.unread.toLocaleString()} unread
               </span>
-            </label>
-            <span class="tally">
-              {plural(s.messages, 'email')} · {s.unread.toLocaleString()} unread
-            </span>
-            <!-- Asked already: said quietly, and pressed again to ask again
-                 (a list that kept writing, or a page never finished). -->
-            {#if s.unsubscribedAt}
-              {@const asked = askedLine(s.unsubscribedAt) ?? 'You asked to unsubscribe'}
-              {#if s.unsubscribe}
+              <!-- Asked already: said quietly, and pressed again to ask again
+                   (a list that kept writing, or a page never finished). -->
+              {#if s.unsubscribedAt}
+                {@const asked = askedLine(s.unsubscribedAt) ?? 'You asked to unsubscribe'}
+                {#if s.unsubscribe}
+                  <button
+                    class="act out asked"
+                    title="{asked}. Press to ask again."
+                    disabled={busy || loading}
+                    onclick={() => askUnsubscribe([s])}
+                  >
+                    <Icon name="check" size={13} />
+                    Unsubscribed
+                  </button>
+                {:else}
+                  <span class="mark out" title={asked}>
+                    <Icon name="check" size={13} />
+                    Unsubscribed
+                  </span>
+                {/if}
+              {:else if s.unsubscribe}
                 <button
-                  class="act out asked"
-                  title="{asked}. Press to ask again."
+                  class="act out"
+                  title={wayTitle(s.unsubscribe)}
                   disabled={busy || loading}
                   onclick={() => askUnsubscribe([s])}
                 >
-                  <Icon name="check" size={13} />
-                  Unsubscribed
+                  <Icon name="mail-x" size={13} />
+                  Unsubscribe
                 </button>
-              {:else}
-                <span class="mark out" title={asked}>
-                  <Icon name="check" size={13} />
-                  Unsubscribed
-                </span>
               {/if}
-            {:else if s.unsubscribe}
               <button
-                class="act out"
-                title={wayTitle(s.unsubscribe)}
+                class="act"
+                title="Archive {plural(s.threads.length, 'conversation')}"
                 disabled={busy || loading}
-                onclick={() => askUnsubscribe([s])}
+                onclick={() => void act('archive', [s])}
               >
-                <Icon name="mail-x" size={13} />
-                Unsubscribe
+                <Icon name="archive" size={13} />
+                Archive
               </button>
-            {/if}
-            <button
-              class="act"
-              title="Archive {plural(s.threads.length, 'conversation')}"
-              disabled={busy || loading}
-              onclick={() => void act('archive', [s])}
-            >
-              <Icon name="layers" size={13} />
-              Archive
-            </button>
-            <button
-              class="act danger"
-              title="Move to Trash"
-              disabled={busy || loading}
-              onclick={() => void act('trash', [s])}
-            >
-              <Icon name="trash" size={13} />
-              Trash
-            </button>
-            <button
-              class="act remove"
-              title="Remove all from {nameOf(s)} in every folder…"
-              disabled={busy || loading}
-              onclick={() => removeAllFrom(s)}
-            >
-              <Icon name="trash" size={13} />
-              Remove all…
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+              <button
+                class="act danger"
+                title="Move to Trash"
+                disabled={busy || loading}
+                onclick={() => void act('trash', [s])}
+              >
+                <Icon name="trash" size={13} />
+                Trash
+              </button>
+              <button
+                class="act remove"
+                title="Remove all from {nameOf(s)} in every folder…"
+                disabled={busy || loading}
+                onclick={() => removeAllFrom(s)}
+              >
+                <Icon name="trash" size={13} />
+                Remove all…
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
   </div>
-
-  {#if pages > 1}
-    <footer class="pager">
-      <span>
-        {(at * PAGE + 1).toLocaleString()}–{(at * PAGE + shown.length).toLocaleString()} of
-        {rows.length >= ALL ? `the top ${ALL.toLocaleString()}` : rows.length.toLocaleString()}
-      </span>
-      <button
-        class="act prev"
-        aria-label="Previous page"
-        title="Previous page"
-        disabled={at === 0}
-        onclick={() => turnTo(at - 1)}
-      >
-        <Icon name="chevron" size={13} />
-      </button>
-      <button
-        class="act"
-        aria-label="Next page"
-        title="Next page"
-        disabled={at >= pages - 1}
-        onclick={() => turnTo(at + 1)}
-      >
-        <Icon name="chevron" size={13} />
-      </button>
-    </footer>
-  {/if}
-</div>
+</Sheet>
 
 {#if asking}
   <ConfirmDialog
@@ -1071,55 +1057,39 @@
 {/if}
 
 <style>
-  /* Wider and taller than a confirmation, the way `AddWidgetDialog` is: a
-     twenty-row list with two buttons a row would be a column of wrapping
-     lines in the shared 420px sheet. */
-  .cleanup {
-    top: 10%;
+  /* A fixed height, so the dialog does not move as the list arrives or is
+     narrowed. The controls stay put and the senders scroll under them. */
+  :global(.sheet.cleanup-sheet) {
+    height: min(760px, calc(100dvh - var(--sp-10)));
+  }
+  :global(.sheet.cleanup-sheet > .sheet-body) {
     display: flex;
     flex-direction: column;
-    /* Room for the which-mail toggle, the periods and the account menu on
-       one line, so switching between Last and Older than does not move
-       the account menu down a row and back. */
-    width: min(720px, calc(100vw - var(--sp-8)));
-    max-height: 80vh;
+    overflow: hidden;
     padding: 0;
+  }
+  .cleanup {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
   .cleanup:focus {
     outline: none;
   }
-
-  header {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-3);
-    padding: var(--sp-4) var(--sp-4) var(--sp-3);
-  }
-  header > div {
-    flex: 1;
-  }
-  h2 {
-    margin: 0;
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
   .lead {
-    margin: var(--sp-1) 0 0;
+    margin: 0;
+    padding: 0 var(--sp-5) var(--sp-3);
     color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
-  .close {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
+  .range {
+    font-size: var(--text-xs);
     color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
   }
-  .close:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
+  :global(.icon-button.cleanup-prev > svg) {
+    transform: rotate(180deg);
   }
 
   .controls {
@@ -1127,7 +1097,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
-    padding: 0 var(--sp-4) var(--sp-3);
+    padding: 0 var(--sp-5) var(--sp-3);
   }
   /* The shared `.seg-group`, kept to its words on the one line. */
   .controls .seg-opt {
@@ -1226,7 +1196,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-2) var(--sp-4);
+    padding: var(--sp-2) var(--sp-5);
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
   }
@@ -1240,7 +1210,7 @@
   }
   .note {
     margin: 0;
-    padding: 0 var(--sp-4) var(--sp-3);
+    padding: 0 var(--sp-5) var(--sp-3);
     font-size: var(--text-xs);
     color: var(--fg-subtle);
   }
@@ -1270,10 +1240,8 @@
   .body {
     flex: 1;
     min-height: 0;
-  }
-  .body .hint {
-    margin: 0;
-    padding: var(--sp-4);
+    display: flex;
+    flex-direction: column;
   }
 
   .senders {
@@ -1291,7 +1259,7 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    padding: 6px var(--sp-4);
+    padding: 6px var(--sp-5);
   }
   .sender:hover,
   .sender.on {
@@ -1373,56 +1341,26 @@
     color: var(--fg-faint);
   }
 
-  .pager {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--sp-1);
-    padding: var(--sp-2) var(--sp-4);
-    border-top: 1px solid var(--border);
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
-    font-variant-numeric: tabular-nums;
-  }
-  .pager span {
-    margin-right: var(--sp-2);
-  }
-  .prev :global(svg) {
-    transform: rotate(180deg);
-  }
-
   /* ── On a phone ─────────────────────────────────────────────────────
-     The whole screen between the bars, not a box in the middle of it: the
-     controls stacked, each sender a name over a line of its numbers and two
-     buttons, every one a finger tall. (The bar of apps stays: it is above a
-     sheet, and the question this asks over itself has to be above this.)
-     Under `data-phone`; the desktop's sheet is as it was. */
-  :global([data-phone]) .cleanup {
-    inset: calc(var(--topbar-h) + var(--safe-top)) var(--safe-right) 0 var(--safe-left);
-    translate: none;
-    width: auto;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
+     The whole height: the controls stacked, each sender a name over a line
+     of its numbers and two buttons, every one a finger tall. The controls
+     take most of a screen, so they scroll away with the list rather than
+     leaving it a row and a half. Under `data-phone`; the desktop's sheet is
+     as it was. */
+  :global([data-phone] .sheet.cleanup-sheet) {
+    height: 100dvh;
   }
-  /* Down to the foot, its end clear of the floating bar. */
-  :global([data-phone]) .cleanup .body {
-    padding-bottom: 0;
+  :global([data-phone] .sheet.cleanup-sheet > .sheet-body) {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0;
   }
-  :global([data-phone]) .cleanup::after {
-    content: '';
-    flex: none;
-    height: var(--bar-clear);
+  :global([data-phone]) .lead {
+    padding-inline: var(--sp-4);
   }
-  :global([data-phone]) .cleanup header {
-    align-items: center;
-    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
-  }
-  :global([data-phone]) .cleanup .close {
-    align-self: flex-start;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
+  :global([data-phone]) .body {
+    overflow: visible;
   }
   :global([data-phone]) .controls {
     padding: 0 var(--sp-4) var(--sp-2);
@@ -1449,7 +1387,7 @@
   }
   :global([data-phone]) .controls select {
     height: 44px;
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .narrow {
     flex-wrap: wrap;
@@ -1459,7 +1397,7 @@
     height: 44px;
   }
   :global([data-phone]) .find input {
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .narrow .kind {
     flex: 1 1 100%;
@@ -1491,9 +1429,6 @@
   :global([data-phone]) input[type='checkbox'] {
     width: 22px;
     height: 22px;
-  }
-  :global([data-phone]) .body {
-    overscroll-behavior: contain;
   }
   /* The way out of a sender's list sits beside their name: the line under
      it already holds the numbers and two buttons. A sender with none has
@@ -1555,14 +1490,5 @@
   :global([data-phone]) .sender .mark {
     height: 40px;
     font-size: var(--text-sm);
-  }
-  :global([data-phone]) .pager {
-    padding: var(--sp-1) var(--sp-3);
-  }
-  :global([data-phone]) .pager .act {
-    width: 44px;
-    height: 44px;
-    justify-content: center;
-    padding: 0;
   }
 </style>

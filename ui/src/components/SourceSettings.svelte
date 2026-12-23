@@ -7,8 +7,8 @@
   // Everything here is the source's own and nothing is applied until Save, the
   // way a calendar's or an account's is not -- except that those are switches
   // with one effect each, and this is a form with a dozen, so it is split into
-  // tabs under a compact header, with Save and Cancel held at the foot while
-  // only a tab's body scrolls. The record saved is
+  // tabs under a line saying what the source is, with Save and Cancel held at
+  // the foot while the rest scrolls. The record saved is
   // the one the store holds *now* with these fields laid over it, not the copy
   // this dialog opened with: a refresh can have given the source its icon
   // while the dialog was open, and writing the old copy back would take it
@@ -56,8 +56,7 @@
     unsubscribeDetail,
     unsubscribeTitle,
   } from '../lib/feed'
-  import { focusOnMount, trapFocus } from '../lib/focus'
-  import { closesOnBack } from '../lib/phone.svelte'
+  import { focusOnMount } from '../lib/focus'
   import { PLAYER_SPEEDS } from '../lib/player.svelte'
   import {
     downloadPolicyLabel,
@@ -72,6 +71,7 @@
   import type { MailCategory, NewsSource } from '../lib/types'
   import ChoiceDialog from './ChoiceDialog.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
+  import Sheet from './Sheet.svelte'
   import SourceIcon from './SourceIcon.svelte'
   import SubTabs from './SubTabs.svelte'
 
@@ -261,12 +261,6 @@
     void feed.markNotNewsletters([original.id], category)
   }
 
-  // A phone's back button is its Escape.
-  closesOnBack(
-    () => true,
-    () => onclose(),
-  )
-
   /**
    * Draw this over the window rather than where it is declared. It is raised
    * from the Feed's sidebar, which on a phone is a drawer, and a drawer that
@@ -289,34 +283,21 @@
   }
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key === 'Escape' && asking === null) onclose()
-  }}
-/>
-
 <div class="portal" use:portal>
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="scrim phone-fit" onclick={onclose}></div>
-  <div
-    class="sheet wide phone-fit"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Settings for {sourceLabel(original)}"
-    use:trapFocus
+  <Sheet
+    title={sourceLabel(original)}
+    label="Settings for {sourceLabel(original)}"
+    size="medium"
+    {onclose}
+    onsubmit={() => void save()}
   >
-    <!-- A compact header, tabs for the sections, and a footer that never
-         scrolls away: only the tab's body does. -->
-    <header class="top">
+    <div class="top">
       <span class="top-icon"><SourceIcon source={original} size={28} /></span>
-      <div class="top-text">
-        <h2>{sourceLabel(original)}</h2>
-        <p class="hint line" title={following}>
-          <span class="kind">{kindName}</span>{#if following}<span class="dot">·</span
-            >{following}{/if}{#if found}<span class="dot">·</span>Found among your newsletters{/if}
-        </p>
-      </div>
-    </header>
+      <p class="hint line" title={following}>
+        <span class="kind">{kindName}</span>{#if following}<span class="dot">·</span
+          >{following}{/if}{#if found}<span class="dot">·</span>Found among your newsletters{/if}
+      </p>
+    </div>
 
     <SubTabs
       {tabs}
@@ -324,323 +305,319 @@
       label="Settings for this source"
     />
 
-    <div class="body">
-      {#if shownTab === 'general'}
-        <div class="pair">
-          <div class="cell grow">
-            <label class="field-label" for="src-title">Name</label>
-            <input
-              id="src-title"
-              class="field"
-              placeholder={sourceLabel({ ...original, title: '' })}
-              bind:value={title}
-              use:focusOnMount
-            />
-          </div>
-          {#if isWeb}
-            <div class="cell">
-              <label class="field-label" for="src-category">Categorize as</label>
-              <select
-                id="src-category"
-                class="field"
-                value={category}
-                onchange={(e) => chooseCategory(e.currentTarget.value as 'feed' | 'podcast')}
-              >
-                <option value="feed">Feed</option>
-                <option value="podcast">Podcast</option>
-              </select>
-            </div>
-          {/if}
+    {#if shownTab === 'general'}
+      <div class="pair">
+        <div class="cell grow">
+          <label class="field-label" for="src-title">Name</label>
+          <input
+            id="src-title"
+            class="field"
+            placeholder={sourceLabel({ ...original, title: '' })}
+            bind:value={title}
+            use:focusOnMount
+          />
         </div>
         {#if isWeb}
-          <p class="hint under">
-            {#if isShow}
-              A show: its episodes can be downloaded, lined up in Up Next and transcribed.
-            {:else}
-              A feed of articles. Choose Podcast for a show whose stories are audio or video.
-            {/if}
-          </p>
+          <div class="cell">
+            <label class="field-label" for="src-category">Categorize as</label>
+            <select
+              id="src-category"
+              class="field"
+              value={category}
+              onchange={(e) => chooseCategory(e.currentTarget.value as 'feed' | 'podcast')}
+            >
+              <option value="feed">Feed</option>
+              <option value="podcast">Podcast</option>
+            </select>
+          </div>
         {/if}
-        {#if kind.type === 'earnings'}
-          <p class="hint under">
-            The companies are chosen in Money: turn on Follow results on a stock.
-          </p>
-        {/if}
-
-        <div class="switches">
-          <label class="check-row">
-            <input type="checkbox" bind:checked={images} />
-            <span>
-              <b>Load pictures</b>
-              <small>
-                Fetched when a story is opened and kept on this device. The site that published them
-                sees the request.
-              </small>
-            </span>
-          </label>
-
-          {#if isWeb && !isShow}
-            <label class="check-row">
-              <input type="checkbox" bind:checked={fullText} />
-              <span>
-                <b>Always fetch the full article</b>
-                <small>
-                  For feeds that carry only a few lines. Each new story's page is fetched and read
-                  for you; otherwise the button on a story does it when you ask.
-                </small>
-              </span>
-            </label>
-          {/if}
-
-          {#if isMail}
-            <label class="check-row">
-              <input type="checkbox" bind:checked={keepOutOfInbox} />
-              <span>
-                <b>Keep these out of the inbox</b>
-                <small>
-                  New issues are archived in your mail as they arrive, so they live here and not in
-                  your inbox. Your mail server sees that move.
-                </small>
-              </span>
-            </label>
-          {/if}
-
-          <label class="check-row">
-            <input type="checkbox" bind:checked={paused} />
-            <span>
-              <b>Pause</b>
-              <small
-                >A paused source is not refreshed. What it already fetched stays readable.</small
-              >
-            </span>
-          </label>
-        </div>
-      {:else if shownTab === 'automation'}
-        <div class="switches first">
-          <label class="check-row">
-            <input
-              type="checkbox"
-              bind:checked={auto.summarize}
-              onchange={() => (autoEdited = true)}
-            />
-            <span>
-              <b>{isShow ? 'Write an article from each transcript' : 'Summarise new stories'}</b>
-              <small>
-                {#if isShow}
-                  Once an episode has a transcript, an article is written from it and kept in Files:
-                  the Summary tab. A show does this unless it is turned off.
-                {:else}
-                  Each new story is summarised as it arrives, and the summary is kept in Files.
-                  Otherwise the Summary tab makes it when you ask.
-                {/if}
-              </small>
-            </span>
-          </label>
-
-          {#if !isShow}
-            <label class="check-row">
-              <input type="checkbox" bind:checked={auto.audio} />
-              <span>
-                <b>Make each new article into audio</b>
-                <small>
-                  Each new article is recorded and kept in Files, so it plays from Up Next without
-                  asking.
-                </small>
-              </span>
-            </label>
-          {/if}
-        </div>
-      {:else if shownTab === 'podcast'}
-        <div class="pair">
-          <div class="cell grow">
-            <label class="field-label" for="pod-download">Download episodes</label>
-            <div class="choice">
-              <select id="pod-download" class="field" bind:value={form.download}>
-                <option value="default">
-                  {useDefault(defaults ? downloadPolicyLabel(defaults.download) : null)}
-                </option>
-                <option value="off">Off</option>
-                <option value="newest">The newest</option>
-                <option value="all">Every episode</option>
-              </select>
-              {#if form.download === 'newest'}
-                <input
-                  class="field days"
-                  type="number"
-                  min="1"
-                  max="999"
-                  aria-label="How many of the newest episodes to download"
-                  bind:value={form.downloadCount}
-                />
-                <span class="hint">episodes</span>
-              {/if}
-            </div>
-          </div>
-
-          <div class="cell grow">
-            <label class="field-label" for="pod-keep">Keep downloaded episodes</label>
-            <div class="choice">
-              <select id="pod-keep" class="field" bind:value={form.keep}>
-                <option value="default">
-                  {useDefault(defaults ? keepPolicyLabel(defaults.keep) : null)}
-                </option>
-                <option value="forever">Forever</option>
-                <option value="afterPlayed">For a while after they are played</option>
-                <option value="newest">Only the newest</option>
-              </select>
-              {#if form.keep === 'afterPlayed'}
-                <input
-                  class="field days"
-                  type="number"
-                  min="1"
-                  max="365"
-                  aria-label="Days to keep an episode after it is played to the end"
-                  bind:value={form.keepNumber}
-                />
-                <span class="hint">days</span>
-              {:else if form.keep === 'newest'}
-                <input
-                  class="field days"
-                  type="number"
-                  min="1"
-                  max="999"
-                  aria-label="How many of the newest episodes to keep"
-                  bind:value={form.keepNumber}
-                />
-                <span class="hint">episodes</span>
-              {/if}
-            </div>
-          </div>
-        </div>
+      </div>
+      {#if isWeb}
         <p class="hint under">
-          An episode is fetched into your files folder, and plays from there. Favourites, saved
-          stories and what is in Up Next are never removed. Transcripts are kept.
-        </p>
-
-        <div class="pair spaced">
-          <div class="cell grow">
-            <label class="field-label" for="pod-transcribe">Transcribe</label>
-            <select id="pod-transcribe" class="field" bind:value={form.transcribe}>
-              <option value="default">
-                {useDefault(defaults ? transcribePolicyLabel(defaults.transcribe) : null)}
-              </option>
-              <option value="off">{transcribePolicyLabel('off')}</option>
-              <option value="whenDownloaded">{transcribePolicyLabel('whenDownloaded')}</option>
-              <option value="whenPlayed">{transcribePolicyLabel('whenPlayed')}</option>
-            </select>
-          </div>
-
-          <div class="cell grow">
-            <label class="field-label" for="pod-queue">Put new episodes in Up Next</label>
-            <select id="pod-queue" class="field" bind:value={form.queueNew}>
-              <option value="default">
-                {useDefault(defaults ? (defaults.queueNew ? 'Yes' : 'No') : null)}
-              </option>
-              <option value="yes">Yes</option>
-              <option value="no">No</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="pair spaced">
-          <div class="cell grow">
-            <label class="field-label" for="pod-speed">Speed</label>
-            <select id="pod-speed" class="field" bind:value={form.speed}>
-              <option value={null}>The player's own</option>
-              {#each PLAYER_SPEEDS as speed (speed)}
-                <option value={speed}>{speedLabel(speed)}</option>
-              {/each}
-            </select>
-          </div>
-
-          <div class="cell grow">
-            <label class="field-label" for="pod-skip">Skip the intro</label>
-            <div class="choice">
-              <input
-                id="pod-skip"
-                class="field days"
-                type="number"
-                min="0"
-                max="600"
-                bind:value={form.skipIntroS}
-              />
-              <span class="hint">seconds. 0 plays from the start.</span>
-            </div>
-          </div>
-        </div>
-        <p class="hint under">Skipping applies to an episode not started yet.</p>
-      {:else}
-        <label class="field-label" for="src-clean">Clean up after</label>
-        <div class="choice">
-          <select id="src-clean" class="field" bind:value={keepChoice, chooseKeep}>
-            <option value="default">Use the default ({retentionLabel(keepDefault)})</option>
-            <option value="custom">Choose for this source</option>
-          </select>
-          {#if keep.custom}
-            <input
-              class="field days"
-              type="number"
-              min="1"
-              max={MAX_RETENTION_DAYS}
-              aria-label="Days to keep a story after it is read"
-              bind:value={keep.readDays}
-              oninput={() => (keepEdited = true)}
-            />
-            <span class="hint">days once read, and</span>
-            <input
-              class="field days"
-              type="number"
-              min="1"
-              max={MAX_RETENTION_DAYS}
-              aria-label="Days to keep a story that was never read"
-              bind:value={keep.unreadDays}
-              oninput={() => (keepEdited = true)}
-            />
-            <span class="hint">days if not.</span>
-          {/if}
-        </div>
-        <p class="hint under">
-          {#if fromSender}
-            An old issue is removed from the Feed; its email stays in Mail unless you say otherwise
-            below.
-          {:else if isMail}
-            An old issue is removed from the Feed; its email stays in Mail.
+          {#if isShow}
+            A show: its episodes can be downloaded, lined up in Up Next and transcribed.
           {:else}
-            An old story is removed from the Feed.
+            A feed of articles. Choose Podcast for a show whose stories are audio or video.
           {/if}
-          Saved stories are kept for good.
-        </p>
-
-        {#if fromSender}
-          <div class="switches">
-            <label class="check-row">
-              <input type="checkbox" bind:checked={trashMail} />
-              <span>
-                <b>Also move each issue’s email to Trash when it is cleaned up</b>
-                <small>
-                  Starred ones stay. The email goes to Trash in Mail like any other you delete,
-                  where it can be got back.
-                </small>
-              </span>
-            </label>
-          </div>
-        {/if}
-
-        <label class="field-label spaced" for="src-mute">Mute words</label>
-        <input
-          id="src-mute"
-          class="field"
-          placeholder="sponsored, giveaway"
-          spellcheck="false"
-          bind:value={mute}
-        />
-        <p class="hint under">
-          Separated by commas. A story with one of them in its title is dropped as it arrives.
         </p>
       {/if}
-    </div>
+      {#if kind.type === 'earnings'}
+        <p class="hint under">
+          The companies are chosen in Money: turn on Follow results on a stock.
+        </p>
+      {/if}
 
-    <div class="sheet-row ends foot">
+      <div class="switches">
+        <label class="check-row">
+          <input type="checkbox" bind:checked={images} />
+          <span>
+            <b>Load pictures</b>
+            <small>
+              Fetched when a story is opened and kept on this device. The site that published them
+              sees the request.
+            </small>
+          </span>
+        </label>
+
+        {#if isWeb && !isShow}
+          <label class="check-row">
+            <input type="checkbox" bind:checked={fullText} />
+            <span>
+              <b>Always fetch the full article</b>
+              <small>
+                For feeds that carry only a few lines. Each new story's page is fetched and read for
+                you; otherwise the button on a story does it when you ask.
+              </small>
+            </span>
+          </label>
+        {/if}
+
+        {#if isMail}
+          <label class="check-row">
+            <input type="checkbox" bind:checked={keepOutOfInbox} />
+            <span>
+              <b>Keep these out of the inbox</b>
+              <small>
+                New issues are archived in your mail as they arrive, so they live here and not in
+                your inbox. Your mail server sees that move.
+              </small>
+            </span>
+          </label>
+        {/if}
+
+        <label class="check-row">
+          <input type="checkbox" bind:checked={paused} />
+          <span>
+            <b>Pause</b>
+            <small>A paused source is not refreshed. What it already fetched stays readable.</small>
+          </span>
+        </label>
+      </div>
+    {:else if shownTab === 'automation'}
+      <div class="switches first">
+        <label class="check-row">
+          <input
+            type="checkbox"
+            bind:checked={auto.summarize}
+            onchange={() => (autoEdited = true)}
+          />
+          <span>
+            <b>{isShow ? 'Write an article from each transcript' : 'Summarise new stories'}</b>
+            <small>
+              {#if isShow}
+                Once an episode has a transcript, an article is written from it and kept in Files:
+                the Summary tab. A show does this unless it is turned off.
+              {:else}
+                Each new story is summarised as it arrives, and the summary is kept in Files.
+                Otherwise the Summary tab makes it when you ask.
+              {/if}
+            </small>
+          </span>
+        </label>
+
+        {#if !isShow}
+          <label class="check-row">
+            <input type="checkbox" bind:checked={auto.audio} />
+            <span>
+              <b>Make each new article into audio</b>
+              <small>
+                Each new article is recorded and kept in Files, so it plays from Up Next without
+                asking.
+              </small>
+            </span>
+          </label>
+        {/if}
+      </div>
+    {:else if shownTab === 'podcast'}
+      <div class="pair">
+        <div class="cell grow">
+          <label class="field-label" for="pod-download">Download episodes</label>
+          <div class="choice">
+            <select id="pod-download" class="field" bind:value={form.download}>
+              <option value="default">
+                {useDefault(defaults ? downloadPolicyLabel(defaults.download) : null)}
+              </option>
+              <option value="off">Off</option>
+              <option value="newest">The newest</option>
+              <option value="all">Every episode</option>
+            </select>
+            {#if form.download === 'newest'}
+              <input
+                class="field days"
+                type="number"
+                min="1"
+                max="999"
+                aria-label="How many of the newest episodes to download"
+                bind:value={form.downloadCount}
+              />
+              <span class="hint">episodes</span>
+            {/if}
+          </div>
+        </div>
+
+        <div class="cell grow">
+          <label class="field-label" for="pod-keep">Keep downloaded episodes</label>
+          <div class="choice">
+            <select id="pod-keep" class="field" bind:value={form.keep}>
+              <option value="default">
+                {useDefault(defaults ? keepPolicyLabel(defaults.keep) : null)}
+              </option>
+              <option value="forever">Forever</option>
+              <option value="afterPlayed">For a while after they are played</option>
+              <option value="newest">Only the newest</option>
+            </select>
+            {#if form.keep === 'afterPlayed'}
+              <input
+                class="field days"
+                type="number"
+                min="1"
+                max="365"
+                aria-label="Days to keep an episode after it is played to the end"
+                bind:value={form.keepNumber}
+              />
+              <span class="hint">days</span>
+            {:else if form.keep === 'newest'}
+              <input
+                class="field days"
+                type="number"
+                min="1"
+                max="999"
+                aria-label="How many of the newest episodes to keep"
+                bind:value={form.keepNumber}
+              />
+              <span class="hint">episodes</span>
+            {/if}
+          </div>
+        </div>
+      </div>
+      <p class="hint under">
+        An episode is fetched into your files folder, and plays from there. Favourites, saved
+        stories and what is in Up Next are never removed. Transcripts are kept.
+      </p>
+
+      <div class="pair spaced">
+        <div class="cell grow">
+          <label class="field-label" for="pod-transcribe">Transcribe</label>
+          <select id="pod-transcribe" class="field" bind:value={form.transcribe}>
+            <option value="default">
+              {useDefault(defaults ? transcribePolicyLabel(defaults.transcribe) : null)}
+            </option>
+            <option value="off">{transcribePolicyLabel('off')}</option>
+            <option value="whenDownloaded">{transcribePolicyLabel('whenDownloaded')}</option>
+            <option value="whenPlayed">{transcribePolicyLabel('whenPlayed')}</option>
+          </select>
+        </div>
+
+        <div class="cell grow">
+          <label class="field-label" for="pod-queue">Put new episodes in Up Next</label>
+          <select id="pod-queue" class="field" bind:value={form.queueNew}>
+            <option value="default">
+              {useDefault(defaults ? (defaults.queueNew ? 'Yes' : 'No') : null)}
+            </option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="pair spaced">
+        <div class="cell grow">
+          <label class="field-label" for="pod-speed">Speed</label>
+          <select id="pod-speed" class="field" bind:value={form.speed}>
+            <option value={null}>The player's own</option>
+            {#each PLAYER_SPEEDS as speed (speed)}
+              <option value={speed}>{speedLabel(speed)}</option>
+            {/each}
+          </select>
+        </div>
+
+        <div class="cell grow">
+          <label class="field-label" for="pod-skip">Skip the intro</label>
+          <div class="choice">
+            <input
+              id="pod-skip"
+              class="field days"
+              type="number"
+              min="0"
+              max="600"
+              bind:value={form.skipIntroS}
+            />
+            <span class="hint">seconds. 0 plays from the start.</span>
+          </div>
+        </div>
+      </div>
+      <p class="hint under">Skipping applies to an episode not started yet.</p>
+    {:else}
+      <label class="field-label" for="src-clean">Clean up after</label>
+      <div class="choice">
+        <select id="src-clean" class="field" bind:value={keepChoice, chooseKeep}>
+          <option value="default">Use the default ({retentionLabel(keepDefault)})</option>
+          <option value="custom">Choose for this source</option>
+        </select>
+        {#if keep.custom}
+          <input
+            class="field days"
+            type="number"
+            min="1"
+            max={MAX_RETENTION_DAYS}
+            aria-label="Days to keep a story after it is read"
+            bind:value={keep.readDays}
+            oninput={() => (keepEdited = true)}
+          />
+          <span class="hint">days once read, and</span>
+          <input
+            class="field days"
+            type="number"
+            min="1"
+            max={MAX_RETENTION_DAYS}
+            aria-label="Days to keep a story that was never read"
+            bind:value={keep.unreadDays}
+            oninput={() => (keepEdited = true)}
+          />
+          <span class="hint">days if not.</span>
+        {/if}
+      </div>
+      <p class="hint under">
+        {#if fromSender}
+          An old issue is removed from the Feed; its email stays in Mail unless you say otherwise
+          below.
+        {:else if isMail}
+          An old issue is removed from the Feed; its email stays in Mail.
+        {:else}
+          An old story is removed from the Feed.
+        {/if}
+        Saved stories are kept for good.
+      </p>
+
+      {#if fromSender}
+        <div class="switches">
+          <label class="check-row">
+            <input type="checkbox" bind:checked={trashMail} />
+            <span>
+              <b>Also move each issue’s email to Trash when it is cleaned up</b>
+              <small>
+                Starred ones stay. The email goes to Trash in Mail like any other you delete, where
+                it can be got back.
+              </small>
+            </span>
+          </label>
+        </div>
+      {/if}
+
+      <label class="field-label spaced" for="src-mute">Mute words</label>
+      <input
+        id="src-mute"
+        class="field"
+        placeholder="sponsored, giveaway"
+        spellcheck="false"
+        bind:value={mute}
+      />
+      <p class="hint under">
+        Separated by commas. A story with one of them in its title is dropped as it arrives.
+      </p>
+    {/if}
+
+    {#snippet footer()}
       {#if fromSender}
         <button class="btn btn-ghost-danger" onclick={() => (asking = 'unsubscribe')}>
           Unsubscribe…
@@ -655,8 +632,8 @@
       <span class="spacer"></span>
       <button class="btn" onclick={onclose}>Cancel</button>
       <button class="btn btn-primary" disabled={saving} onclick={() => void save()}>Save</button>
-    </div>
-  </div>
+    {/snippet}
+  </Sheet>
 
   {#if asking === 'unfollow'}
     <ConfirmDialog
@@ -692,36 +669,7 @@
   .portal {
     display: contents;
   }
-  /* A newsletter's two ways out beside Cancel and Save can be more than a
-     narrow window's width: the row wraps rather than squeezing them. */
-  .ends {
-    flex-wrap: wrap;
-  }
-  /* Centred rather than hung from the shared sheet's 22%. The sheet is a
-     column: header and tabs on top, the footer under, and only the body
-     between them scrolls, so Save is always in reach. */
-  .wide {
-    top: 50%;
-    translate: -50% -50%;
-    width: min(560px, calc(100vw - var(--sp-8)));
-    max-height: min(80vh, calc(100vh - var(--sp-8)));
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .body {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 2px 2px var(--sp-2);
-  }
-  .foot {
-    flex: none;
-    margin-top: var(--sp-3);
-  }
-
   .top {
-    flex: none;
     display: flex;
     align-items: center;
     gap: var(--sp-3);
@@ -732,18 +680,6 @@
     display: grid;
     place-items: center;
   }
-  .top-text {
-    min-width: 0;
-  }
-  h2 {
-    margin: 0;
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .kind {
     font-weight: 600;
   }
@@ -751,6 +687,7 @@
     margin: 0 0.35em;
   }
   .line {
+    min-width: 0;
     margin: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -810,14 +747,9 @@
     width: 76px;
   }
 
-  /* A phone: a tick to hit, and fields at the size that keeps iOS from
-     zooming into them. */
+  /* A phone: a tick to hit. */
   :global([data-phone]) .check-row input {
     width: 24px;
     height: 24px;
-  }
-  :global([data-phone]) .sheet input:not([type='checkbox']),
-  :global([data-phone]) .sheet select {
-    font-size: max(16px, 1em);
   }
 </style>

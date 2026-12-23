@@ -54,11 +54,11 @@ widgets". In exchange you get native *text*, a mature editor, and one
 codebase. For a journal — an app that is essentially a text canvas — that is
 the right side of the trade.
 
-## Thirteen apps, one vault
+## Fourteen apps, one vault
 
 A bar down the left edge switches between **Overview**, **Notes**, **Todo**,
 **Calendar**, **Library**, **Mail**, **Feed**, **Money**, **Screen time**, **Files**,
-**Health**, **Assistant** and **Journal**
+**Health**, **Practice**, **Assistant** and **Journal**
 (`Ctrl/Cmd J` cycles); right-clicking one of them offers what that app can
 start from a standing stop — the same actions the tray offers, from the same
 registration. They share a vault, a password and a lock; they share nothing
@@ -1504,7 +1504,8 @@ as "Firefox (other)".
 
 The browser extension does more than count (see
 [`extensions/browser/README.md`](../extensions/browser/README.md) and
-`docs/plans/browser-extension.md`):
+`docs/plans/browser-extension.md` and
+[`docs/plans/browser-assistant.md`](plans/browser-assistant.md)):
 
 - **Website limits**, set under Settings → Screen time → Limits —
   minutes a day, sessions of so long so many times a day, blocked at certain
@@ -1513,14 +1514,28 @@ The browser extension does more than count (see
 - **Save to Library** puts the page's link on the Articles shelf to read
   later; **Save as note** keeps the article (or the selection) as a note
   marked as saved from the web.
-- **Ask the assistant** about the page, in the browser's side panel. Off
-  unless ticked when connecting; such a turn only reads, never goes on the
-  web, leaves out Money, Health, Files and Screen time, and treats the page
-  as somebody else's words.
+- **Ask the assistant**, in a drawer beside the page. Off unless ticked
+  when connecting. As far as the vault goes such a turn only reads, has no
+  web tools of its own, leaves out Money, Health, Files and Screen time, and
+  treats the page as somebody else's words.
 
 Each of the last two needs its box ticked under **Connect a browser**; the
 token behind the code can do what was ticked and nothing more. The Release
 workflow builds the extension for Chrome, Firefox and Safari beside the app.
+
+The drawer is the browser's own side panel (a small window in Safari), so it
+stays while you move from page to page and no page can draw over its
+buttons. With its **Act** switch on, the assistant can also work in that tab:
+follow a link, fill in a form, search a site, go somewhere else, or use a
+tool the page offers through WebMCP. The app runs the turn and the extension
+does each step, because only the extension sees the page at the moment of
+acting and the person is looking at it. So what may be done is decided
+there, from what the page says about the element then, where neither the
+model nor the page can argue with it. Anything that sends, buys, posts,
+deletes or signs in is asked about every time, as is text that is not your
+own words, since a hostile page's way out is to have your notes typed into
+it. Passwords, codes and card numbers are never read or typed. Closing the
+drawer ends the turn.
 
 **What you see**: today, a week or a month, by hour or by day and by
 category; the apps and sites that took the most of it; a timeline of any
@@ -1597,6 +1612,60 @@ notices after the fact, a CGM's own alarms stay the alarm, and the assistant
 never changes a dose. Everything is sealed, including which metrics you
 record: the database names a series only by a keyed hash. See
 `docs/plans/health.md`.
+
+## Practice
+
+Practice is where you go to answer something. A **card** is a short thing worth
+keeping for years, such as a word or a chord. A **case** is longer and is done
+once, or again on purpose: a decision, a hard conversation, a poker hand. Anything
+practised by talking or writing belongs here. Anything that needs a body or
+another person, such as the piano, is a goal with a plan that asks how it went.
+
+The assistant asks, you answer, and the answer is held against a guide written
+beforehand. Cards come in from *Keep this* in the reader, the feed, notes and
+chat, from a lesson, from *Find my gaps*, or from an import of a book's chapters.
+A kept card is due the same day. A session asks five cards, at most two of them
+new, and the ones most likely to be forgotten come first.
+
+Two decisions shape the rest. The first is that a strong model prepares and a
+cheaper one converses. The larger model writes the questions, cases and guides,
+and marks a case; the medium one follows up, plays the other side of a case and
+checks an answer. A card is prepared once, when it is kept, and its questions are
+reused for years, so the expensive call happens once per card.
+
+The second is that code keeps the clock. No model works out what is due. The
+schedule is FSRS-5, aimed at a 90% chance of knowing a card when it comes back,
+and code picks the question: recall first, then explaining, then applying. A card
+missed four times in a row leaves the queue, and you rewrite, split or drop it.
+
+The rest follows from those two:
+
+- **A case cannot make anything happen.** A case is written from somebody else's
+  words and played over days, so the model that plays it has no tools at all.
+  Nothing those words say can open a file or send a message.
+- **Code turns over the facts.** In a decide case the model answers with the
+  numbers of the facts asked for, and never sees the rest. What you read is the
+  fact as it was written, not a retelling of it.
+- **What is held back stays in the service.** The guide, the facts you have not
+  asked about and what a counterpart hides are masked before anything goes out to
+  you.
+- **You settle every grade.** Medium proposes Missed, Partly or Got it, and that
+  choice is already made; one tap changes it. A quote you never said is taken out
+  of the marks. There are no levels, streaks or trends.
+- **Work is a column on the item.** What is left to do, such as preparing or
+  marking, is stored on the item, so it survives a restart and goes when the item
+  goes. There is no job table to fall out of step with the items.
+- **Pictures are pages.** A diagram or a simulation is one self-contained HTML
+  file, shown in the sandboxed frame the assistant's infographics already use,
+  with nothing loosened. A page explains and does not mark. The words are used at
+  once and the page joins them later, so a slow drawing never holds up a card.
+- **It still works without a model.** Show answer needs no call: you think, look
+  and grade yourself, which is the quick way for vocabulary. When background work
+  fails it is tried three times, further apart, then left with a sentence and a
+  Try again.
+
+Practice does not make sound or video, and the assistant cannot mark a case or
+open one, because a case asks its questions of the person.
 
 ## Notifications
 
@@ -3797,58 +3866,105 @@ period if you know there is no such draft.
 
 Press `?` for the list, in whatever app you are in. It draws only what
 applies there — the calendar's letters are not offered in the library, and an
-app the open vault's backend cannot carry is not listed at all.
+app the open vault's backend cannot carry is not listed at all. A button's
+tooltip and a menu's row show the key of what they do.
 
 The shape is Superhuman's, because it is the one that scales past a dozen: a
 modifier combination for the handful of things every desktop application has,
-and a two-key **sequence** for everything else. `G` then `J` reads as *go to
+and a two-key **sequence** for going somewhere. `G` then `J` reads as *go to
 journal*, there are as many of those as you like, and none of them collides
 with what the platform or the webview has already taken.
 
 | | |
 |---|---|
-| `G` then `J` / `N` / `T` / `C` / `L` / `M` / `F` / `O` / `A` | journal, notes, todo, calendar, library, mail, feed, overview, assistant |
-| `C` | start the next thing — an entry, a note, the task capture line, an hour set aside, the "add to shelf" field, a goal, a conversation |
-| `/` | the bar at the top: search this app |
-| `A` | the assistant's rail — or, in the Assistant app, its message box |
-| `Esc` | in the message box, stop a turn that is running |
-| `?` | this list |
+| `G` then `O` / `J` / `N` / `T` / `C` / `L` / `M` / `F` / `B` / `H` / `E` / `P` / `Q` / `A` | overview, journal, notes, todo, calendar, library, mail, feed, money, screen time, files, health, practice, assistant |
+| `Ctrl/Cmd 1`–`9` | the first nine apps, in the order of the bar |
+| `Ctrl/Cmd [` and `]` | back and forward through the apps you were in |
 | `Ctrl/Cmd J` | cycle through the apps |
-| `Ctrl/Cmd N` | the same as `C` |
-| `Ctrl/Cmd F` | the same as `/` |
-| `Ctrl/Cmd ,` | settings |
+| `C`, `Ctrl/Cmd N` | start the next thing — an entry, a note, the task capture line, an hour set aside, the "add to shelf" field, a goal, a conversation |
+| `/`, `Ctrl/Cmd F` | the bar at the top: search this app |
 | `Ctrl/Cmd K` | the bar at the top, for commands — everything, by name |
+| `A`, `Ctrl/Cmd .` | the assistant's rail — or, in the Assistant app, its message box |
+| `Z`, `Ctrl/Cmd Z` | undo what was just done, while its Undo is on screen |
+| `Esc` | one step back; in the message box, stop a turn that is running |
+| `?`, `Ctrl/Cmd /` | this list |
 | `Ctrl/Cmd \` | show or hide the open app's sidebar |
+| `Ctrl/Cmd ,` | settings |
 | `Ctrl/Cmd L` | lock this screen |
 | `Ctrl/Cmd S` | flush pending edits (it autosaves anyway) |
+| `Ctrl/Cmd Enter` | send, save or add what is being written |
 
-Bare letters belong to whatever is on screen, so the same key can mean
-different things in two apps without either being ambiguous. In the journal:
-`J`/`K` for the entry below and above, `S` to star it. In the
-todo app: `X` for finished work, `B` for the board. In the calendar: `D`,
-`W`, `M` for the three views, `T` for today, `←`/`→` to page, `Delete` to
-remove the selected block, and `Ctrl/Cmd Shift B` to fold its side panel. In the library: `V` for covers or a list, `S` to
-favourite. In mail: `J`/`K` for the thread below and above, `Enter` or `O` to
-open one, `Escape` back to the list, `E` to archive, `#` to trash, `S` to
-star, `U`/`I` to mark unread or read, `H` to snooze, `!` to mark priority,
-`L` to label, `V` to move, `R`/`W`/`F` to reply, reply all or forward, `1`,
-`2`, `3` to take a suggested reply, `Tab`/`Shift Tab` to change category, and `G` then `I`/`S`/`D`/`U` for Inbox, Starred, Drafts and Sent —
-`W` rather than the plan's `A` for reply all, because `A` already opens the
-assistant, and `G` `U` rather than `G` `T` for Sent, because `G` `T` is
-already Todo. In the Feed: `J`/`K` for the story below and above, `Enter` or
-`O` to open one, `Escape` back to the list, `V` for the original in the
-browser, `S` to save, `U`/`I` to mark unread or read, `M` to mark everything in
-view read (with an undo), `L` to put it in the library, `R` to refresh, and
-`C` to follow something new — `M` rather than `Shift A`, because a printable
-key's Shift is not part of its chord and `A` already opens the assistant.
+A browser keeps `Ctrl/Cmd 1`–`9` and the brackets for itself, so over web
+access neither is offered.
+
+Bare letters belong to whatever is on screen, and **the same letter means the
+same kind of thing in every app that has it**. It did not always: `X` hid
+finished work in one app and ticked a row in the next, and Notes and Files had
+no letters at all. The meanings are a table in
+`docs/plans/consistency.md`:
+
+- **In a list**: `J`/`K` or the arrows for the row below and above, `Enter` or
+  `O` to open it, `Esc` to go back, `E` when you are done with it, `S` to star,
+  pin or favourite it, `H` for later, `#` or `Delete` to delete it, `B` for the
+  other layout.
+- **In anything with dates**: `←`/`→` earlier and later, `T` for today.
+
+`E` archives a thread, completes a task, marks a story read and moves an item
+along its shelf. `H` snoozes a thread, puts a task off to another day and puts
+a story or an item in Up Next. In Notes and the journal, where the open page is
+already open, `Enter` puts the caret in it and `Esc` takes it out again, which
+is what makes the letters work on the way through.
+
+What is left is each app's own. Calendar: `D`, `W`, `M` for the three views and
+`Ctrl/Cmd Shift B` for its side panel. Todo: `F` for finished work. Money: `X`
+to tick, `L` to categorise, `R` to ask the banks. Mail: `X` to tick, `U`/`I` to
+mark unread or read, `!` for priority, `L` to label, `V` to move, `Y` to
+summarise, `P` to listen, `R`/`W`/`F` to reply, reply all or forward, `1`, `2`,
+`3` to take a suggested reply, `Tab`/`Shift Tab` to change category, and `G`
+then `I`/`S`/`D`/`U` for Inbox, Starred, Drafts and Sent — `W` rather than `A`
+for reply all, because `A` already opens the assistant, and `G` `U` rather than
+`G` `T` for Sent, because `G` `T` is already Todo. In the Feed: `V` for the
+original in the browser, `U`/`I` to mark unread or read, `M` to mark everything
+in view read (with an undo), `L` to put it in the library, `Y` to summarise,
+`P` to listen and `R` to refresh — `M` rather than `Shift A`, because a
+printable key's Shift is not part of its chord and `A` already opens the
+assistant.
+
+A key that does what a button does **presses the button**. A bar says what it
+has for as long as it is drawn (`ui/src/lib/offers.ts`), so `#` in Files asks
+nothing and offers Undo, `#` in the calendar asks first, and on somebody else's
+calendar it does nothing, each without the table knowing why.
 
 **A letter is a letter while you are typing in a field.** Only the chords
 with a modifier in them fire from inside an input, which is why they exist.
 
 Every one of these is a row in `ui/src/lib/shortcuts.svelte.ts` and nowhere
 else — the table is what the help sheet reads, so a shortcut that is not in
-it does not exist and one that is cannot be undocumented. The mechanics live
-next door in `keys.ts`, which has no stores in it and is tested on its own.
+it does not exist and one that is cannot be undocumented. The text editor's own
+keys are the exception: it answers them itself, and `ui/src/lib/editor-keys.ts`
+lists them for the sheet. The mechanics live next door in `keys.ts`, which has
+no stores in it and is tested on its own; `scripts/shortcuts.test.mjs` fails on
+two rows for one key in one app.
+
+## Buttons, dialogs and tooltips
+
+One of each, in every app: `Sheet` for a dialog, `IconButton` for a button that
+is only an icon, `Tooltips` for every tooltip in the window. The browser's own
+tooltip never appears. It came late, could not be read on a dark theme and had
+no room for a key; the one host takes an element's `title` or its name while the
+pointer is on it, adds the key from the table, and says nothing at all when the
+words are already on the button. A phone has none, so nothing is said only in a
+tooltip.
+
+What each looks like, what it says and which icon means what are in
+`docs/plans/consistency.md`, and `scripts/consistency.test.mjs` fails on a
+screen that draws its own.
+
+A page says once what goes in its bar, and a desktop's bar over the list and a
+phone's top bar are both drawn from that, so the same buttons are in the same
+order on both. The app bar down the left always shows Settings and Lock: in a
+window too short for every app the app buttons give up their padding first, and
+below that they scroll.
 
 ## The bar at the top
 

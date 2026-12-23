@@ -458,7 +458,7 @@
   </ul>
 {/if}
 {#if finished.length > 0}
-  <h3>Finished</h3>
+  <h3 class="eyebrow">Finished</h3>
   <ul class="list">
     {#each finished as x (x.id)}{@render row(x)}{/each}
   </ul>
@@ -475,139 +475,136 @@
 {/if}
 
 {#if starting}
-  <Sheet label="Try something" onclose={() => (starting = false)}>
-    <div class="sheet-scroll">
-      <h2 class="sheet-title">Try something</h2>
-      <p class="hint">Pick a change and what to watch. The app compares before with after.</p>
+  <Sheet
+    title="Try something"
+    size="medium"
+    onclose={() => (starting = false)}
+    onsubmit={() => void start()}
+  >
+    <p class="hint intro">Pick a change and what to watch. The app compares before with after.</p>
 
-      <label class="field-label" for="x-question">What do you want to find out?</label>
-      <input
-        id="x-question"
-        class="field"
-        maxlength="300"
-        placeholder="Does magnesium help my sleep?"
-        bind:value={question}
-      />
+    <label class="field-label" for="x-question">What do you want to find out?</label>
+    <input
+      id="x-question"
+      class="field"
+      maxlength="300"
+      placeholder="Does magnesium help my sleep?"
+      bind:value={question}
+    />
 
-      {#if metrics.length > 0}
-        <span class="field-label gap">What to watch</span>
-        <div class="checks">
-          {#each metrics as m (m.id)}
-            <label class="check">
-              <input
-                type="checkbox"
-                checked={watch.includes(m.id)}
-                onchange={() => toggleWatch(m.id)}
-              />
-              {m.name}
-            </label>
-          {/each}
-        </div>
-        {#if watch.length > 1}
-          <label class="field-label gap" for="x-decides">Which one decides</label>
-          <select
-            id="x-decides"
-            class="field"
-            value={deciding}
-            onchange={(e) => (picked = e.currentTarget.value)}
-          >
-            {#each metrics.filter((m) => watch.includes(m.id)) as m (m.id)}
-              <option value={m.id}>{m.name}</option>
-            {/each}
-          </select>
-        {/if}
-      {/if}
-
-      <span class="field-label gap" id="x-base">The days before</span>
-      <div class="seg-group" role="radiogroup" aria-labelledby="x-base">
-        <button
-          class="seg-opt"
-          class:on={base === 'collect'}
-          role="radio"
-          aria-checked={base === 'collect'}
-          onclick={() => (base = 'collect')}>Collect them first</button
-        >
-        <button
-          class="seg-opt"
-          class:on={base === 'window'}
-          role="radio"
-          aria-checked={base === 'window'}
-          onclick={() => (base = 'window')}>Use days I have</button
-        >
+    {#if metrics.length > 0}
+      <span class="field-label gap">What to watch</span>
+      <div class="checks">
+        {#each metrics as m (m.id)}
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={watch.includes(m.id)}
+              onchange={() => toggleWatch(m.id)}
+            />
+            {m.name}
+          </label>
+        {/each}
       </div>
-      {#if base === 'collect'}
-        <label class="inline">
-          Collect for
-          <input
-            class="field num"
-            type="number"
-            min={before.least}
-            max="60"
-            bind:value={days}
-            oninput={() => (daysTouched = true)}
-          />
-          days
-        </label>
-      {:else}
-        <div class="inline">
-          <input class="field" type="date" aria-label="From" max={today} bind:value={from} />
-          to
-          <input class="field" type="date" aria-label="To" max={today} bind:value={to} />
-        </div>
-      {/if}
-
-      <label class="field-label gap" for="x-by">Look again on</label>
-      <input
-        id="x-by"
-        class="field"
-        type="date"
-        min={addDays(today, 1)}
-        bind:value={checkBy}
-        oninput={() => (checkByTouched = true)}
-      />
-
-      <label class="field-label gap" for="x-change">What is changing</label>
-      <select id="x-change" class="field" bind:value={changeKind}>
-        <option value="none">I will say when it starts</option>
-        {#if hasPlan}<option value="plan">A change to the plan</option>{/if}
-        {#if meds.length > 0}<option value="medication">A medicine or supplement</option>{/if}
-        {#if taskList.length > 0}<option value="task">A to-do</option>{/if}
-      </select>
-      {#if changeKind === 'medication'}
-        <select class="field gap-s" aria-label="Which medicine" bind:value={medicationId}>
-          <option value="">Pick one…</option>
-          {#each meds.filter((m) => m.status === 'active') as m (m.id)}
+      {#if watch.length > 1}
+        <label class="field-label gap" for="x-decides">Which one decides</label>
+        <select
+          id="x-decides"
+          class="field"
+          value={deciding}
+          onchange={(e) => (picked = e.currentTarget.value)}
+        >
+          {#each metrics.filter((m) => watch.includes(m.id)) as m (m.id)}
             <option value={m.id}>{m.name}</option>
           {/each}
         </select>
-      {:else if changeKind === 'task'}
-        <select class="field gap-s" aria-label="Which to-do" bind:value={taskId}>
-          <option value="">Pick one…</option>
-          {#each taskList as t (t.id)}
-            <option value={t.id}>{t.title}</option>
-          {/each}
-        </select>
       {/if}
+    {/if}
 
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button class="btn" onclick={() => (starting = false)}>Cancel</button>
-        <button class="btn btn-primary" disabled={!draft || saving} onclick={() => void start()}>
-          Start
-        </button>
-      </div>
+    <span class="field-label gap" id="x-base">The days before</span>
+    <div class="seg-group" role="radiogroup" aria-labelledby="x-base">
+      <button
+        class="seg-opt"
+        class:on={base === 'collect'}
+        role="radio"
+        aria-checked={base === 'collect'}
+        onclick={() => (base = 'collect')}>Collect them first</button
+      >
+      <button
+        class="seg-opt"
+        class:on={base === 'window'}
+        role="radio"
+        aria-checked={base === 'window'}
+        onclick={() => (base = 'window')}>Use days I have</button
+      >
     </div>
+    {#if base === 'collect'}
+      <label class="inline">
+        Collect for
+        <input
+          class="field num"
+          type="number"
+          min={before.least}
+          max="60"
+          bind:value={days}
+          oninput={() => (daysTouched = true)}
+        />
+        days
+      </label>
+    {:else}
+      <div class="inline">
+        <input class="field" type="date" aria-label="From" max={today} bind:value={from} />
+        to
+        <input class="field" type="date" aria-label="To" max={today} bind:value={to} />
+      </div>
+    {/if}
+
+    <label class="field-label gap" for="x-by">Look again on</label>
+    <input
+      id="x-by"
+      class="field"
+      type="date"
+      min={addDays(today, 1)}
+      bind:value={checkBy}
+      oninput={() => (checkByTouched = true)}
+    />
+
+    <label class="field-label gap" for="x-change">What is changing</label>
+    <select id="x-change" class="field" bind:value={changeKind}>
+      <option value="none">I will say when it starts</option>
+      {#if hasPlan}<option value="plan">A change to the plan</option>{/if}
+      {#if meds.length > 0}<option value="medication">A medicine or supplement</option>{/if}
+      {#if taskList.length > 0}<option value="task">A to-do</option>{/if}
+    </select>
+    {#if changeKind === 'medication'}
+      <select class="field gap-s" aria-label="Which medicine" bind:value={medicationId}>
+        <option value="">Pick one…</option>
+        {#each meds.filter((m) => m.status === 'active') as m (m.id)}
+          <option value={m.id}>{m.name}</option>
+        {/each}
+      </select>
+    {:else if changeKind === 'task'}
+      <select class="field gap-s" aria-label="Which to-do" bind:value={taskId}>
+        <option value="">Pick one…</option>
+        {#each taskList as t (t.id)}
+          <option value={t.id}>{t.title}</option>
+        {/each}
+      </select>
+    {/if}
+
+    {#snippet footer()}
+      <span class="spacer"></span>
+      <button class="btn" onclick={() => (starting = false)}>Cancel</button>
+      <button class="btn btn-primary" disabled={!draft || saving} onclick={() => void start()}>
+        Start
+      </button>
+    {/snippet}
   </Sheet>
 {/if}
 
 <style>
   h3 {
     margin: var(--sp-5) 0 var(--sp-2);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
   }
   .bar {
     display: flex;
@@ -761,12 +758,8 @@
   }
 
   /* The start dialog */
-  .sheet-title {
-    font-size: var(--text-md);
-    font-weight: 620;
-  }
-  .sheet-title + .hint {
-    margin: var(--sp-1) 0 var(--sp-3);
+  .intro {
+    margin: 0 0 var(--sp-3);
   }
   .gap {
     margin-top: var(--sp-3);

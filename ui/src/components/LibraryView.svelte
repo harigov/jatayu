@@ -10,8 +10,6 @@
   import { pullToRefresh } from '../lib/pull-refresh'
   import { untrack } from 'svelte'
   import { files } from '../lib/files.svelte'
-  import { keysLabel } from '../lib/keys'
-  import { userAgentMac } from '../lib/platform'
   import { article, plural } from '../lib/format'
   import { FILTERS, coverRatio, library, type Filter } from '../lib/library.svelte'
   import { menu } from '../lib/menu.svelte'
@@ -106,7 +104,7 @@
       target && {
         label: `Add ${article(target.singular)} ${target.singular.toLowerCase()}`,
         icon: 'plus',
-        hint: keysLabel('mod+n', userAgentMac),
+        shortcut: 'app:new',
         run: () => library.focusCapture(),
       },
       SEP,
@@ -502,6 +500,7 @@
       oncontextmenu={(e) => menu.show(e, shelfMenu())}
       onfocusin={focusIn}
       onfocusout={focusOut}
+      data-key-list
       use:rovingFocus={roving}
     >
       {#each catchUps as p (p.id)}
@@ -911,7 +910,7 @@
     :global([data-phone]) .main {
       overflow-y: auto;
     }
-    :global([data-phone]) .main > * {
+    :global([data-phone]) .main > :global(*) {
       flex: none;
     }
     :global([data-phone]) .body {

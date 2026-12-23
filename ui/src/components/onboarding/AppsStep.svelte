@@ -33,6 +33,7 @@
     screentime: 'Where your time on screens goes.',
     files: 'Plain files, kept sealed.',
     health: 'Trackers, records and documents.',
+    practice: 'Cards and cases for what you want to get better at.',
     assistant: 'Talk to Jatayu and see what it did.',
     journal: 'A page for each day. Always on.',
   }

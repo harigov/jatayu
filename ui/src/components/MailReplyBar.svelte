@@ -273,9 +273,7 @@
   const mainName = $derived(way === 'all' ? 'Reply all' : 'Reply')
 
   const spec = $derived<ActionPaneSpec>({
-    back: phone.on
-      ? undefined
-      : { label: 'Back to the list (Escape)', run: () => mail.closeThread() },
+    back: phone.on ? undefined : { label: 'Back to the list', run: () => mail.closeThread() },
     listen:
       canListen || readsMessage
         ? {
@@ -290,7 +288,8 @@
     main: newest
       ? {
           id: 'reply',
-          label: way === 'all' ? 'Reply all (W)' : 'Reply (R)',
+          label: mainName,
+          shortcut: way === 'all' ? 'mail:reply-all' : 'mail:reply',
           icon: way === 'all' ? 'reply-all' : 'reply',
           run: () => answer(way),
         }
@@ -369,7 +368,6 @@
         {#if stuck}
           <button
             class="write"
-            title="Try again"
             aria-label="Try again"
             onclick={() => stuck && void writeFrom(stuck.text)}
           >
@@ -380,7 +378,6 @@
             class="write"
             disabled={opening || dictation.state === 'finishing' || !hearing}
             onclick={finish}
-            title="Write reply"
             aria-label="Write the reply from what you said"
           >
             <Icon name="sparkle" size={20} />

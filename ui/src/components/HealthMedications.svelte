@@ -19,12 +19,12 @@
   import { addDays, isoDate, todayIso } from '../lib/time'
   import { formatInstantTime, friendlyDate, plural } from '../lib/format'
   import type { Dose, DueDose, Medication, MedStatus } from '../lib/types'
-  import { phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import HealthAllergies from './HealthAllergies.svelte'
   import HealthMedicationEditor from './HealthMedicationEditor.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Meter from './Meter.svelte'
 
   const accent = 'var(--app-health, var(--accent))'
@@ -234,15 +234,6 @@
 
 <div class="meds scroll">
   <div class="page">
-    {#if !phone.on}
-      <div class="bar">
-        <span class="grow"></span>
-        <button class="btn btn-primary" onclick={add}>
-          <Icon name="plus" size={14} /> Add medication
-        </button>
-      </div>
-    {/if}
-
     <!-- Due today -->
     {#if due.length > 0}
       <section class="card page-card" aria-labelledby="med-due">
@@ -316,7 +307,8 @@
         </ul>
         {#if stopped.length > 0}
           <button class="link toggle" onclick={() => (showStopped = !showStopped)}>
-            {showStopped ? 'Hide' : 'Show'} stopped ({stopped.length})
+            {showStopped ? 'Hide' : 'Show'}
+            {stopped.length} stopped
           </button>
           {#if showStopped}
             <ul class="list">
@@ -374,14 +366,13 @@
                   </span>
                   {#if d.note}<span class="dose-note">{d.note}</span>{/if}
                   <span class="grow"></span>
-                  <button
-                    class="icon-btn danger"
-                    aria-label="Delete this {nameOf(d.medicationId)} entry"
-                    title="Delete a mistaken entry"
+                  <IconButton
+                    icon="trash"
+                    size="small"
+                    danger
+                    label="Delete this {nameOf(d.medicationId)} entry"
                     onclick={() => (deleting = d)}
-                  >
-                    <Icon name="trash" size={13} />
-                  </button>
+                  />
                 </li>
               {/each}
             </ul>
@@ -433,11 +424,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-4);
-  }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
   }
   .grow {
     flex: 1;
@@ -693,20 +679,6 @@
     color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
-  .icon-btn {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    color: var(--fg-faint);
-  }
-  .icon-btn.danger:hover {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
-  }
-
   /* ── A phone ────────────────────────────────────────────────────────
      The links and the delete buttons a finger has to hit are a finger's
      size without making their rows any taller than the text beside them
@@ -736,9 +708,5 @@
   }
   :global([data-phone]) .dose-time {
     width: 5em;
-  }
-  :global([data-phone]) .icon-btn {
-    width: 40px;
-    height: 40px;
   }
 </style>

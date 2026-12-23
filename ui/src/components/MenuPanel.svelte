@@ -7,9 +7,11 @@
   // it is, and only it knows that. `placeMenu` decides the rest.
 
   import { dismissable } from '../lib/dismiss'
+  import { keysFor } from '../lib/key-hints'
   import { placeMenu, placeSubmenu, type MenuAction, type MenuItem } from '../lib/menu'
   import { phone } from '../lib/phone.svelte'
   import Icon from './Icon.svelte'
+  import Kbd from './Kbd.svelte'
   import Self from './MenuPanel.svelte'
 
   let {
@@ -251,6 +253,9 @@
     // window behind them all.
     e.stopPropagation()
   }
+
+  /** The key a row can be done with, beside a pointer: a phone has none. */
+  const keysOf = (row: { shortcut?: string }) => (phone.on ? undefined : keysFor(row.shortcut))
 </script>
 
 <div
@@ -283,6 +288,7 @@
       {:else if item.kind === 'heading'}
         <div class="head"><span class="eyebrow">{item.label}</span></div>
       {:else}
+        {@const keys = keysOf(item)}
         <button
           bind:this={rows[i]}
           class="item"
@@ -307,7 +313,11 @@
             {/if}
           </span>
           <span class="label">{item.label}</span>
-          {#if item.hint}<span class="hint">{item.hint}</span>{/if}
+          {#if item.hint}
+            <span class="hint">{item.hint}</span>
+          {:else if keys}
+            <Kbd {keys} plain />
+          {/if}
           <!-- A swatch keeps the gutter, so the colour in force is ticked on
              the other side rather than having its colour hidden by the tick
              that says it is the one. -->

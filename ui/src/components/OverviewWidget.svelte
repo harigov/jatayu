@@ -65,6 +65,8 @@
   import { currentDay } from '../lib/today.svelte'
   import { formatValue } from '../lib/tracker'
   import { formatMoney } from '../lib/money'
+  import { rowLine, sessionLine } from '../lib/practice'
+  import { practice } from '../lib/practice.svelte'
   import { durationText } from '../lib/health'
   import { formatDuration, itemName } from '../lib/screentime'
   import {
@@ -335,6 +337,11 @@
     if (!(await app.goTo('todo'))) return
     purpose.selected = id
     await todo.setScope({ kind: 'goals' })
+  }
+
+  /** The same Start as the Practice page's own, on the page it starts. */
+  async function startPractice() {
+    if (await app.goTo('practice')) await practice.startSession(null)
   }
 
   /**
@@ -1562,7 +1569,7 @@
       Write it again
     </button>
   {:else if composing}
-    <p class="footnote">Reading the week…</p>
+    <Loading label="Reading the week…" />
   {:else if quick.enabled('overview.week')}
     <button class="btn btn-sm action" onclick={() => void writeTheWeek()}>
       <Icon name="sparkle" size={12} /> Write the week
@@ -2139,6 +2146,44 @@
     </StatTile>
   {/if}
 
+  <!-- ── Practice ──────────────────────────────────────────────────── -->
+{:else if widget.type === 'practice'}
+  {#if !app.supportsPractice}
+    <p class="dim">Practice isn’t available on this device.</p>
+  {:else if !app.canShow('practice')}
+    <p class="dim">Practice is turned off.</p>
+  {:else if !overview.practiceHome}
+    {#if overview.loading}
+      <Loading label="Looking at what is due…" />
+    {:else}
+      <p class="dim">Nothing to show for today yet.</p>
+    {/if}
+  {:else}
+    {@const home = overview.practiceHome}
+    {@const cases = home.open.filter((row) => row.kind === 'case').slice(0, 2)}
+    <p class="words">{sessionLine(home.session)}</p>
+    {#if cases.length > 0}
+      <ul class="plain cases">
+        {#each cases as row (row.id)}
+          <li>
+            <button class="case" onclick={() => void practice.reveal(row.id)}>
+              <span class="case-title">{row.title}</span>
+              <span class="case-line">{rowLine(row)}</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if home.session.cards > 0}
+      <button class="btn btn-sm btn-primary action start" onclick={() => void startPractice()}>
+        Start
+      </button>
+    {:else}
+      <button class="card-link foot" onclick={() => void app.goTo('practice')}>Open Practice</button
+      >
+    {/if}
+  {/if}
+
   <!-- ── Health today ──────────────────────────────────────────────── -->
 {:else if widget.type === 'healthToday'}
   {#if !app.supportsHealth}
@@ -2572,6 +2617,38 @@
   }
   .facts + .card-link.foot {
     margin-top: var(--sp-3);
+  }
+
+  /* Practice: a case left open, its name over where it has got to. */
+  .cases {
+    margin-top: var(--sp-2);
+  }
+  .case {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: var(--sp-1) 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .case-title {
+    color: var(--fg);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .case:hover .case-title {
+    color: var(--accent);
+  }
+  .case-line {
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+  }
+  .start {
+    align-self: flex-start;
+  }
+  :global([data-phone]) .case {
+    min-height: 44px;
+    justify-content: center;
   }
 
   /* A card's one action, as a button: a faint footnote link is for the

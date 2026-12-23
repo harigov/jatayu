@@ -278,7 +278,7 @@
     stroke-width: 1;
   }
   .tick {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     fill: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }

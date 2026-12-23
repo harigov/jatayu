@@ -10,8 +10,10 @@
   import { barActions, type ListBarSpec, type ListBarView } from '../lib/list-bar'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
+  import { offer } from '../lib/offers'
   import { phone } from '../lib/phone.svelte'
-  import { asMenuItem, type TopBarAction } from '../lib/topbar'
+  import { app } from '../lib/state.svelte'
+  import { asMenuItem, shortcutOf, startsNew, type TopBarAction } from '../lib/topbar'
   import Icon from './Icon.svelte'
 
   let { spec }: { spec: ListBarSpec } = $props()
@@ -34,10 +36,20 @@
   })
   const rest = $derived(actions.filter((a) => !shown.includes(a)))
   const views = $derived(spec.views && spec.views.length > 1 ? spec.views : null)
+  /** More views than fit in one row with their numbers: those not open say
+   *  only that there is something new, and the tooltip says how much. */
+  const slim = $derived(!!spec.compact && !!views && views.length > 6)
   const active = $derived(spec.active ?? [])
 
+  // For the keys that press them: see `lib/offers.ts`.
+  $effect(() => offer(() => actions))
+
   function moreMenu(): MenuItem[] {
-    return tidyMenu([...rest.map(asMenuItem), rest.length > 0 && SEP, ...(spec.more?.() ?? [])])
+    return tidyMenu([
+      ...rest.map((a) => asMenuItem(a, app.section)),
+      rest.length > 0 && SEP,
+      ...(spec.more?.() ?? []),
+    ])
   }
 
   function press(e: MouseEvent, action: TopBarAction) {
@@ -72,7 +84,6 @@
               role="tab"
               aria-selected={v.on}
               aria-label={v.count !== undefined ? `${v.label}, ${v.count}` : v.label}
-              title={v.label}
               aria-haspopup={v.menu ? 'menu' : undefined}
               data-view={v.id}
               onclick={(e) => pick(e, v)}
@@ -82,7 +93,11 @@
               {#if v.icon && spec.compact}<Icon name={v.icon} size={14} />{/if}
               {#if !(spec.compact && v.icon && !v.on)}<span>{v.label}</span>{/if}
               {#if v.count !== undefined && v.count !== 0}
-                <span class="n" class:fresh={v.fresh}>{v.count}</span>
+                {#if slim && !v.on}
+                  {#if v.fresh}<span class="mark" aria-hidden="true"></span>{/if}
+                {:else}
+                  <span class="n" class:fresh={v.fresh}>{v.count}</span>
+                {/if}
               {/if}
             </button>
           {/each}
@@ -122,8 +137,8 @@
         <div class="step" role="group" aria-label="Earlier and later">
           <button
             class="slot back"
-            title={spec.step.prev.label}
             aria-label={spec.step.prev.label}
+            data-shortcut="{app.section}:prev"
             disabled={spec.step.prev.disabled}
             onclick={() => void spec.step!.prev.run()}
           >
@@ -132,6 +147,7 @@
           {#if spec.step.today}
             <button
               class="today"
+              data-shortcut="{app.section}:today"
               disabled={spec.step.today.disabled}
               onclick={() => void spec.step!.today!.run()}>{spec.step.today.label}</button
             >
@@ -140,14 +156,14 @@
           {/if}
           <button
             class="slot"
-            title={spec.step.next.label}
             aria-label={spec.step.next.label}
+            data-shortcut="{app.section}:next-stretch"
             disabled={spec.step.next.disabled}
             onclick={() => void spec.step!.next.run()}
           >
             <Icon name="chevron" size={16} />
           </button>
-          {#if spec.step.today && spec.step.label}
+          {#if spec.step.today && spec.step.label && spec.step.label !== spec.step.today.label}
             <span class="step-label">{spec.step.label}</span>
           {/if}
         </div>
@@ -159,8 +175,10 @@
             class="main"
             class:busy={a.busy}
             data-action={a.id}
+            data-shortcut={startsNew(a)
+              ? `${shortcutOf(a, app.section)} app:new`
+              : shortcutOf(a, app.section)}
             disabled={a.disabled}
-            title={a.label}
             aria-label={a.label}
             aria-haspopup={a.menu ? 'menu' : undefined}
             onclick={(e) => press(e, a)}
@@ -174,8 +192,8 @@
             class:busy={a.busy}
             class:danger={a.danger}
             data-action={a.id}
+            data-shortcut={shortcutOf(a, app.section)}
             disabled={a.disabled}
-            title={a.label}
             aria-label={a.label}
             aria-pressed={a.on}
             aria-haspopup={a.menu ? 'menu' : undefined}
@@ -190,7 +208,6 @@
         <button
           class="slot"
           data-action="more"
-          title="More"
           aria-label="More"
           aria-haspopup="menu"
           onclick={openMore}
@@ -308,7 +325,7 @@
     border-radius: 8px;
     background: var(--accent);
     color: var(--fg-on-accent);
-    font-size: 10px;
+    font-size: var(--text-2xs);
     font-weight: 700;
     line-height: 15px;
     text-align: center;
@@ -341,7 +358,18 @@
     background: var(--dot);
   }
   .filter.icon-only {
+    position: relative;
     padding: 0 var(--sp-2);
+  }
+  /* Something new in it, where there is no room to say how much. */
+  .mark {
+    position: absolute;
+    top: 5px;
+    right: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
   }
   .filter .n.fresh {
     color: var(--accent);

@@ -42,7 +42,14 @@ if (
   typeof ScreenTimeLib === "undefined" &&
   typeof importScripts === "function"
 ) {
-  importScripts("lib.js", "limits.js", "pagelib.js", "enforce.js", "clip.js");
+  importScripts(
+    "lib.js",
+    "limits.js",
+    "pagelib.js",
+    "enforce.js",
+    "clip.js",
+    "drawer.js",
+  );
 }
 const L = globalThis.ScreenTimeLib;
 
@@ -664,6 +671,9 @@ ext.runtime.onInstalled.addListener(() => {
 // these.
 globalThis.JatayuEnforce.listen();
 globalThis.JatayuClip.listen();
+// What the toolbar button does (drawer.js). It adds its click listener here,
+// in this first run, like the others.
+globalThis.JatayuDrawer.start(ext);
 
 ext.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // Only this extension's own pages.

@@ -14,14 +14,13 @@
   // sorted is the store's `note`, shown under the pane.
 
   import { money } from '../lib/money.svelte'
-  import { phone } from '../lib/phone.svelte'
   import { formatMoney, parseMoney, plainMoney } from '../lib/money'
   import { focusOnMount } from '../lib/focus'
   import { alsoInTopBar } from '../lib/topbar.svelte'
   import type { MoneyCategoryId, MoneyRule, MoneyRuleId } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import EmptyState from './EmptyState.svelte'
-  import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import MoneyCategoryPicker from './MoneyCategoryPicker.svelte'
 
   const currency = $derived(money.mainCurrency)
@@ -106,7 +105,7 @@
     edit(blank)
   }
 
-  // What a phone's top bar adds for this pane: see `MoneyView`.
+  // What this pane adds to its page's bar: see `MoneyView`.
   alsoInTopBar(() => [
     {
       id: 'new-rule',
@@ -119,7 +118,7 @@
     {
       id: 'run-rules',
       label: running ? 'Sorting…' : 'Run on everything unsorted',
-      icon: 'refresh',
+      icon: 'tag',
       busy: running,
       disabled: running || rules.length === 0,
       run: () => void apply(null),
@@ -289,20 +288,6 @@
           New transactions are sorted by the first rule that matches. A category you choose by hand
           always stands; rules only fill in what is still open.
         </p>
-        <!-- A phone has these in its top bar: `alsoInTopBar`, above. -->
-        {#if !phone.on}
-          <button class="btn btn-outline" disabled={!!fresh} onclick={startNew}>
-            <Icon name="plus" size={14} /> New rule
-          </button>
-          <button
-            class="btn btn-outline"
-            disabled={running || rules.length === 0}
-            onclick={() => void apply(null)}
-          >
-            <Icon name="refresh" size={14} />
-            {running ? 'Sorting…' : 'Run on everything unsorted'}
-          </button>
-        {/if}
       </div>
 
       <ol class="list">
@@ -318,24 +303,21 @@
               {@render editor(rule)}
             {:else}
               <div class="order">
-                <button
-                  class="icon-btn"
+                <IconButton
+                  icon="arrow-up"
+                  label="Move up"
+                  size="small"
                   disabled={i === 0}
-                  aria-label="Move up"
-                  title="Move up: tried sooner"
                   onclick={() => void move(i, -1)}
-                >
-                  <span class="up"><Icon name="chevron" size={12} /></span>
-                </button>
-                <button
-                  class="icon-btn"
+                />
+                <IconButton
+                  icon="arrow-up"
+                  label="Move down"
+                  size="small"
+                  class="down"
                   disabled={i === rules.length - 1}
-                  aria-label="Move down"
-                  title="Move down: tried later"
                   onclick={() => void move(i, 1)}
-                >
-                  <span class="down"><Icon name="chevron" size={12} /></span>
-                </button>
+                />
               </div>
 
               <p class="sentence">
@@ -361,31 +343,26 @@
               </p>
 
               <div class="actions">
-                <button
-                  class="icon-btn"
+                <IconButton
+                  icon="refresh"
+                  label="Run this rule"
+                  size="small"
                   disabled={running}
-                  aria-label="Run this rule"
-                  title="Run this rule on everything unsorted"
                   onclick={() => void apply(rule.id)}
-                >
-                  <Icon name="refresh" size={14} />
-                </button>
-                <button
-                  class="icon-btn"
-                  aria-label="Edit this rule"
-                  title="Edit"
+                />
+                <IconButton
+                  icon="pencil"
+                  label="Edit this rule"
+                  size="small"
                   onclick={() => edit(rule)}
-                >
-                  <Icon name="pencil" size={14} />
-                </button>
-                <button
-                  class="icon-btn danger"
-                  aria-label="Delete this rule"
-                  title="Delete"
+                />
+                <IconButton
+                  icon="trash"
+                  label="Delete this rule"
+                  size="small"
+                  danger
                   onclick={() => (deleting = rule)}
-                >
-                  <Icon name="trash" size={14} />
-                </button>
+                />
               </div>
             {/if}
           </li>
@@ -433,11 +410,6 @@
     flex: 1;
     margin: 0;
   }
-  .intro .btn {
-    flex: none;
-    height: 32px;
-    font-size: var(--text-sm);
-  }
 
   .list {
     margin: 0;
@@ -467,16 +439,13 @@
     display: flex;
     flex-direction: column;
   }
-  .up,
-  .down {
-    display: grid;
-    place-items: center;
+  .order :global(.icon-button) {
+    width: 24px;
+    height: 20px;
+    border-radius: var(--radius-sm);
   }
-  .up {
-    rotate: -90deg;
-  }
-  .down {
-    rotate: 90deg;
+  .order :global(.down svg) {
+    rotate: 180deg;
   }
 
   .sentence {
@@ -521,31 +490,6 @@
     opacity: 0.35;
     transition: opacity var(--fast) var(--ease);
   }
-  .icon-btn {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .order .icon-btn {
-    width: 22px;
-    height: 18px;
-    border-radius: var(--radius-sm);
-  }
-  .icon-btn:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .icon-btn.danger:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
-  }
-  .icon-btn:disabled {
-    opacity: 0.3;
-  }
-
   .editor {
     display: flex;
     flex-direction: column;
@@ -639,8 +583,7 @@
     justify-content: flex-end;
     opacity: 1;
   }
-  :global([data-phone]) .icon-btn,
-  :global([data-phone]) .order .icon-btn {
+  :global([data-phone]) .rule :global(.icon-button) {
     width: 44px;
     height: 44px;
     border-radius: var(--radius);

@@ -57,6 +57,7 @@ pub mod notices;
 pub mod openrouter;
 pub mod phones;
 pub mod podcasts;
+pub mod practice;
 pub mod proactive;
 pub mod proposals;
 pub mod purpose;
@@ -166,6 +167,7 @@ pub fn catalog() -> &'static [&'static Command] {
             routines::COMMANDS,
             briefs::COMMANDS,
             jobs::COMMANDS,
+            practice::COMMANDS,
             proposals::COMMANDS,
             signin::COMMANDS,
             speech::COMMANDS,

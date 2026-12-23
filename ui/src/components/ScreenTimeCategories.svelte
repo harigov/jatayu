@@ -17,7 +17,9 @@
   import { dismissable } from '../lib/dismiss'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import type { ScreenCategory, ScreenCategoryId } from '../lib/types'
+  import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   const categories = $derived([...screentime.categories].sort((a, b) => a.sortOrder - b.sortOrder))
 
@@ -106,7 +108,9 @@
     </p>
 
     {#if categories.length === 0}
-      <p class="quiet">No categories yet. Make one below.</p>
+      <EmptyState lead="No categories yet." centred={false}>
+        {#snippet note()}Make one below.{/snippet}
+      </EmptyState>
     {:else}
       <ol class="rows">
         {#each categories as c, i (c.id)}
@@ -137,7 +141,6 @@
                       style:background={color}
                       aria-label="Colour {n + 1}"
                       aria-pressed={color.toLowerCase() === c.color.toLowerCase()}
-                      title={color}
                       onclick={() => pickColor(c, color)}
                     ></button>
                   {/each}
@@ -159,32 +162,28 @@
             >
 
             <div class="tools">
-              <button
-                class="icon-btn"
-                aria-label="Move {c.name} up"
-                title="Move up"
+              <IconButton
+                icon="arrow-up"
+                label="Move {c.name} up"
+                size="small"
                 disabled={i === 0}
                 onclick={() => void screentime.moveCategory(c, -1)}
-              >
-                <Icon name="arrow-up" size={14} />
-              </button>
-              <button
-                class="icon-btn down"
-                aria-label="Move {c.name} down"
-                title="Move down"
+              />
+              <IconButton
+                icon="arrow-up"
+                label="Move {c.name} down"
+                size="small"
+                class="down"
                 disabled={i === categories.length - 1}
                 onclick={() => void screentime.moveCategory(c, 1)}
-              >
-                <Icon name="arrow-up" size={14} />
-              </button>
-              <button
-                class="icon-btn danger"
-                aria-label="Delete {c.name}"
-                title="Delete…"
+              />
+              <IconButton
+                icon="trash"
+                label="Delete {c.name}"
+                size="small"
+                danger
                 onclick={() => screentime.deleteCategory(c)}
-              >
-                <Icon name="trash" size={14} />
-              </button>
+              />
             </div>
           </li>
         {/each}
@@ -229,8 +228,7 @@
     gap: var(--sp-4);
   }
 
-  .lead,
-  .quiet {
+  .lead {
     margin: 0;
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
@@ -338,27 +336,8 @@
     display: flex;
     gap: 2px;
   }
-  .icon-btn {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .icon-btn:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .icon-btn:disabled {
-    opacity: 0.3;
-  }
-  .icon-btn.down :global(svg) {
+  .tools :global(.down svg) {
     rotate: 180deg;
-  }
-  .icon-btn.danger:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
   }
 
   .new {
@@ -373,12 +352,30 @@
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
-     Each row's swatch and three buttons are a finger's size; the colours
+     A row is the swatch, the name with how much it holds under it, and the
+     three buttons: beside each other the count left no room for the name.
+     The swatch and buttons are a finger's size; the colours
      are a sheet under the status bar over a scrim, six to a row at a size
      one can choose between, rather than a popover of 22 px squares. */
   :global([data-phone]) .row {
-    gap: var(--sp-2);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'swatch name tools'
+      'swatch uses tools';
+    column-gap: var(--sp-2);
     padding: var(--sp-1) var(--sp-2);
+  }
+  :global([data-phone]) .swatch-host {
+    grid-area: swatch;
+  }
+  :global([data-phone]) .row .name {
+    grid-area: name;
+    width: 100%;
+  }
+  :global([data-phone]) .uses {
+    grid-area: uses;
+    padding-left: 7px;
   }
   :global([data-phone]) button.swatch {
     width: 40px;
@@ -388,9 +385,10 @@
     border: 11px solid transparent;
   }
   :global([data-phone]) .tools {
+    grid-area: tools;
     gap: 0;
   }
-  :global([data-phone]) .icon-btn {
+  :global([data-phone]) .tools :global(.icon-button) {
     width: 38px;
     height: 40px;
   }
@@ -404,7 +402,7 @@
   }
   :global([data-phone]) .palette {
     position: fixed;
-    z-index: 66;
+    z-index: 68;
     top: calc(var(--safe-top) + var(--sp-4));
     right: auto;
     left: 50%;

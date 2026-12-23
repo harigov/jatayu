@@ -35,11 +35,10 @@
   }
 </script>
 
-<Sheet label="Rate your meetings" sheetClass="rate-meetings" fit {onclose}>
-  <h2>Rate your meetings</h2>
+<Sheet title="Rate your meetings" size="medium" {onclose}>
   <p class="hint">How well did you put it in each? 1 to 10.</p>
   {#if problem}<p class="error" role="alert">{sentence(problem)}</p>{/if}
-  <ul class="sheet-scroll">
+  <ul>
     {#each meetings as m (m.noteId)}
       <li>
         <button class="meeting" onclick={() => void open(m.noteId)}>
@@ -60,23 +59,13 @@
       </li>
     {/each}
   </ul>
-  <div class="sheet-row">
+  {#snippet footer()}
     <span class="spacer"></span>
     <button class="btn btn-primary" onclick={onclose}>Done</button>
-  </div>
+  {/snippet}
 </Sheet>
 
 <style>
-  /* Thirty meetings are taller than any window: the list scrolls and the way
-     out stays in reach. A phone's height is the shared sheet's. */
-  :global(:root:not([data-phone]) .sheet.rate-meetings) {
-    top: 10vh;
-    max-height: 80vh;
-  }
-  h2 {
-    margin: 0 0 var(--sp-1);
-    font-size: var(--text-lg);
-  }
   ul {
     margin: var(--sp-3) 0 0;
     padding: 0;

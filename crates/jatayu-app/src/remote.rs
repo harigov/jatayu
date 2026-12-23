@@ -714,8 +714,21 @@ impl Session {
         args: serde_json::Value,
         sink: jatayu_service::agent::Sink,
     ) -> CommandResult<()> {
+        self.send_message_from(ctx, args, sink, None).await
+    }
+
+    /// [`Session::send_message`] with the browser tab it was asked from, which
+    /// only a vault in this process can be lent: another machine's turn has
+    /// no way to reach into a browser here, and is run without one.
+    pub async fn send_message_from(
+        &self,
+        ctx: Ctx,
+        args: serde_json::Value,
+        sink: jatayu_service::agent::Sink,
+        tab: Option<Arc<dyn jatayu_service::tab::Tab>>,
+    ) -> CommandResult<()> {
         match self {
-            Session::Local(service) => service.send_message(ctx, args, sink).await,
+            Session::Local(service) => service.send_message_from(ctx, args, sink, tab).await,
             Session::Remote(remote) => remote.client.send_message(&ctx, args, sink).await,
         }
     }

@@ -157,6 +157,7 @@ mod news;
 mod notes;
 mod period_plans;
 mod plan;
+mod practice;
 mod proposals;
 mod purpose;
 mod routines;
@@ -263,6 +264,9 @@ pub enum Domain {
     /// labs, documents and meals -- see `agent::tools::health`. Never a
     /// dose change or a diagnosis.
     Health,
+    /// Practice: what somebody is getting better at, and the cards and cases
+    /// for it -- see `agent::tools::practice`.
+    Practice,
 }
 
 /// The domains private enough that an MCP client reaches them only through a
@@ -298,13 +302,14 @@ impl Domain {
             Domain::ScreenTime => "Screen time",
             Domain::Files => "Files",
             Domain::Health => "Health",
+            Domain::Practice => "Practice",
         }
     }
 
     /// Every domain there is, in no particular order. Exists so a test that
     /// means "every domain" can say so, rather than enumerating them by hand
     /// and silently going stale the day one is added.
-    pub const ALL: [Domain; 17] = [
+    pub const ALL: [Domain; 18] = [
         Domain::Journals,
         Domain::Notes,
         Domain::Tasks,
@@ -322,6 +327,7 @@ impl Domain {
         Domain::ScreenTime,
         Domain::Files,
         Domain::Health,
+        Domain::Practice,
     ];
 
     /// The app whose switch takes this domain's tools away from the assistant
@@ -349,6 +355,7 @@ impl Domain {
             Domain::ScreenTime => Some("screentime"),
             Domain::Files => Some("files"),
             Domain::Health => Some("health"),
+            Domain::Practice => Some("practice"),
             Domain::Journals
             | Domain::Library
             | Domain::Trackers
@@ -382,6 +389,7 @@ impl Domain {
                 Domain::ScreenTime => vault.supports_screen_time(),
                 Domain::Files => vault.supports_files(),
                 Domain::Health => vault.supports_health(),
+                Domain::Practice => vault.supports_practice(),
             }
     }
 
@@ -467,6 +475,11 @@ impl Domain {
             // model as untrusted text. No tool changes a dose or a plan
             // without the person. See `agent::tools::health`.
             | Domain::Health => Sensitivity::Ordinary,
+            // What somebody is learning and keeps getting wrong: private, but
+            // the person's own and the point of asking. A card may have been
+            // kept from a stranger's words, so what a tool reads back is
+            // marked with where it came from. See `agent::tools::practice`.
+            Domain::Practice => Sensitivity::Ordinary,
         }
     }
 }
@@ -534,6 +547,7 @@ impl TryFrom<RecordKind> for Domain {
             | RecordKind::Meal
             | RecordKind::BodyCheckin
             | RecordKind::HealthEntry => Ok(Domain::Health),
+            RecordKind::PracticeTopic | RecordKind::PracticeItem => Ok(Domain::Practice),
             // Proposed work, not a domain a tool list is offered for.
             RecordKind::Proposal => Err(()),
             // No tools read writing help yet. The feedback pass that will is
@@ -1924,6 +1938,7 @@ fn all() -> &'static [Tool] {
             documents::TOOLS,
             making::TOOLS,
             health::TOOLS,
+            practice::TOOLS,
             proactive::TOOLS,
             growth::TOOLS,
             trash::TOOLS,
@@ -2180,6 +2195,7 @@ pub fn draws_from(tool: &Tool) -> &'static [Domain] {
             Domain::ScreenTime => &Domain::ScreenTime,
             Domain::Files => &Domain::Files,
             Domain::Health => &Domain::Health,
+            Domain::Practice => &Domain::Practice,
         })
     } else {
         tool.draws_from
@@ -2565,6 +2581,8 @@ mod tests {
             (RecordKind::Meal, Domain::Health),
             (RecordKind::BodyCheckin, Domain::Health),
             (RecordKind::HealthEntry, Domain::Health),
+            (RecordKind::PracticeTopic, Domain::Practice),
+            (RecordKind::PracticeItem, Domain::Practice),
         ] {
             assert_eq!(Domain::try_from(kind), Ok(domain), "{kind:?}");
         }

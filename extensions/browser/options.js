@@ -72,23 +72,43 @@
     show($("last-error"), problem);
   }
 
-  // The three things a connection may do, from `status.can`.
+  // What a connection may do, from `status.can`.
   function renderAbilities(status) {
     const can = Array.isArray(status.can) ? status.can : [];
     const rows = {
       "can-heartbeats": can.includes("heartbeats") || can.length === 0,
       "can-clip": can.includes("clip"),
       "can-ask": can.includes("ask"),
+      "can-act": can.includes("act"),
     };
     let missing = false;
     for (const [id, on] of Object.entries(rows)) {
       const row = $(id);
       row.querySelector(".state").textContent = on ? "on" : "off";
       row.classList.toggle("off", !on);
-      if (!on) missing = true;
+      // Acting comes with asking, from an app new enough: no code adds it.
+      if (!on && id !== "can-act") missing = true;
     }
     $("abilities-how").hidden = !missing;
+    // Without the assistant the button can only open the menu.
+    $("button-choice").hidden = !can.includes("ask");
+    refreshButton();
     refreshReading();
+  }
+
+  const buttonChoices = () => document.querySelectorAll('input[name="button"]');
+
+  async function refreshButton() {
+    const got = await ext.storage.local.get("button");
+    const chosen = got.button === "menu" ? "menu" : "drawer";
+    for (const input of buttonChoices()) input.checked = input.value === chosen;
+  }
+
+  // The background acts on the change (drawer.js).
+  for (const input of buttonChoices()) {
+    input.addEventListener("change", () => {
+      if (input.checked) ext.storage.local.set({ button: input.value });
+    });
   }
 
   async function hasReadPermission() {

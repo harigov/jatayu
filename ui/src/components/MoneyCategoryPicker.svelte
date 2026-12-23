@@ -473,7 +473,7 @@
      over its scrim; everything in it at a finger's size. */
   :global([data-phone]) .pop {
     position: fixed;
-    z-index: 66;
+    z-index: 68;
     top: calc(var(--safe-top) + max(8dvh, var(--sp-4)));
     left: calc(var(--safe-left) + var(--sp-3));
     right: calc(var(--safe-right) + var(--sp-3));

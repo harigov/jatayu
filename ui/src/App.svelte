@@ -2,8 +2,7 @@
   import { untrack } from 'svelte'
   import { api, isWeb, mobileShell, onSaveAndClose } from './lib/api'
   import { closesOnBack, details, phone } from './lib/phone.svelte'
-  import { appleKeyboard, inShell } from './lib/platform'
-  import { keysLabel } from './lib/keys'
+  import { inShell } from './lib/platform'
   // The stores, then the components, rather than the two interleaved.
   //
   // Importing a store is also what *constructs* it, and construction is what
@@ -14,7 +13,7 @@
   //
   // App bar order first, then what every app shares, then the window's own.
   import { app } from './lib/state.svelte'
-  import { APP_ORDER, APPS } from './lib/apps'
+  import { APP_ORDER, APPS, hasSidebar } from './lib/apps'
   import { pinned } from './lib/appwindow'
   import './lib/notes.svelte'
   import { todo } from './lib/todo.svelte'
@@ -29,6 +28,7 @@
   import { screentime } from './lib/screentime.svelte'
   import { files } from './lib/files.svelte'
   import { health, type HealthQuestion } from './lib/health.svelte'
+  import { practice } from './lib/practice.svelte'
   import { phoneSync } from './lib/phonesync.svelte'
   import { assistant } from './lib/assistant.svelte'
   import { proposals } from './lib/proposals.svelte'
@@ -42,7 +42,7 @@
   import { menu } from './lib/menu.svelte'
   import { notify } from './lib/notify.svelte'
   import { panels } from './lib/panels.svelte'
-  import { hintFor, shortcuts } from './lib/shortcuts.svelte'
+  import { shortcuts } from './lib/shortcuts.svelte'
   import { sidebar } from './lib/sidebar.svelte'
   import { tray } from './lib/tray.svelte'
   import { updates } from './lib/updates.svelte'
@@ -75,6 +75,7 @@
   import { phoneNotify } from './lib/phone-notify.svelte'
   import MailSendUndo from './components/MailSendUndo.svelte'
   import ContextMenu from './components/ContextMenu.svelte'
+  import Tooltips from './components/Tooltips.svelte'
   import ChoiceDialog from './components/ChoiceDialog.svelte'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
   import ProofDialog from './components/ProofDialog.svelte'
@@ -338,7 +339,17 @@
   // grown a clause per app and quietly gave any new one the *journal's*
   // accent, which is the one answer that is wrong everywhere.
   const accent = $derived(
-    APPS[app.section].accent({ app, todo, library, feed, money, screentime, files, health }),
+    APPS[app.section].accent({
+      app,
+      todo,
+      library,
+      feed,
+      money,
+      screentime,
+      files,
+      health,
+      practice,
+    }),
   )
 
   // Health's question is the one not already shaped for `ChoiceDialog`: it
@@ -363,7 +374,7 @@
   // Settings over it) puts one away.
   // Always, on a phone: there the sidebar is a drawer, out over the app when
   // the top bar's button opens it. See `Sidebar.svelte`.
-  const folded = $derived(stage !== 'overview' && (phone.on || sidebar.folded(stage)))
+  const folded = $derived(hasSidebar(stage) && (phone.on || sidebar.folded(stage)))
   $effect(() => {
     void app.section
     void panels.settings
@@ -551,19 +562,16 @@
 <!-- Also outside the screen switch, and mounted once: there is one context
      menu in the window, and every list opens it through the store. -->
 <ContextMenu />
+<!-- And one tooltip: every element says what it is, and this shows it. -->
+<Tooltips />
 <!-- The password, when a server asks for it again before a change that would
      outlast a paired desktop (see `lib/proof.svelte.ts`). -->
 <ProofDialog />
 <!-- This copy is too old for the computer holding the vault: the update,
      over whatever is on screen. -->
 {#if updates.needed}
-  <Sheet label="Update Jatayu" sheetClass="small" fit onclose={() => (updates.needed = false)}>
-    <h2>Jatayu needs an update</h2>
+  <Sheet title="Jatayu needs an update" onclose={() => (updates.needed = false)}>
     <VersionGap gap="here" />
-    <div class="sheet-row">
-      <span class="spacer"></span>
-      <button class="btn" onclick={() => (updates.needed = false)}>Close</button>
-    </div>
   </Sheet>
 {/if}
 <!-- The vault could not be copied before an update. Here because the button
@@ -593,6 +601,13 @@
      names what goes, so it reads anywhere. -->
 {#if money.question}
   {@const q = money.question}
+  <ChoiceDialog title={q.title} detail={q.detail} options={q.options} oncancel={q.cancel} />
+{/if}
+
+<!-- Practice's "are you sure": deleting a topic, which takes its cards and
+     cases with it. Asked by the store (`practice.question`), as Money's is. -->
+{#if practice.question}
+  {@const q = practice.question}
   <ChoiceDialog title={q.title} detail={q.detail} options={q.options} oncancel={q.cancel} />
 {/if}
 
@@ -709,11 +724,12 @@
             {@render unloadedView('Settings', 'settings')}
           </div>
         {:else}
-          <!-- The Overview has no sidebar. Its half used to be the widget
-               catalogue, a column spent on every visit on a list somebody
-               reads when rearranging; that is the Add button's dialog now,
-               and the page gets the width. -->
-          {#if stage !== 'overview'}
+          <!-- The Overview and Practice are one page each and have no
+               sidebar (`hasSidebar`). The Overview's half used to be the
+               widget catalogue, a column spent on every visit on a list
+               somebody reads when rearranging; that is the Add button's
+               dialog now, and the page gets the width. -->
+          {#if hasSidebar(stage)}
             <!-- Folded, the sidebar is out of the row and a strip along the
                  app's left edge stands in for it: resting the pointer there
                  draws it over the app for a quick choice. The fold button in
@@ -794,7 +810,7 @@
             bind:this={fab}
             style:color={fabInk}
             onclick={() => void agent.toggle()}
-            title="Assistant ({keysLabel(hintFor('assistant:open') ?? 'a', appleKeyboard)})"
+            data-shortcut="assistant:open"
             aria-label="Open the assistant"
           >
             <!-- The assistant is Jatayu: its wing, filled, reads at this size where

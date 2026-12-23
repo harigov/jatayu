@@ -9,7 +9,8 @@
   //
   // If the page does not load in a few seconds -- an old server, a route
   // blocked -- the picture of it, which the tool keeps beside it, is shown
-  // instead, so the reply is never an empty box.
+  // instead, so the reply is never an empty box. A page kept without a
+  // picture, as some of Practice's are, is described in words instead.
 
   import { onDestroy } from 'svelte'
   import { frameHeight, pageUrl } from '../lib/infographic'
@@ -19,6 +20,7 @@
     page,
     title,
     stillSrc = '',
+    alt = '',
     onpicture,
   }: {
     /** The page's id in the files catalog. */
@@ -27,8 +29,11 @@
     title: string
     /** Where the picture is, for when the page cannot be shown. */
     stillSrc?: string
-    /** Open the picture in the viewer. */
-    onpicture: () => void
+    /** What the page shows, in words, for when there is neither page nor
+     *  picture. */
+    alt?: string
+    /** Open the picture in the viewer. Left out where there is no picture. */
+    onpicture?: () => void
   } = $props()
 
   const src = $derived(pageUrl(page))
@@ -77,9 +82,11 @@
 
 <figure class="infographic" bind:this={figure}>
   {#if failed && stillSrc}
-    <button class="still" onclick={onpicture} {title}>
+    <button class="still" onclick={onpicture} disabled={!onpicture} {title}>
       <img src={stillSrc} alt={title} loading="lazy" />
     </button>
+  {:else if failed && alt}
+    <p class="words">{alt}</p>
   {:else if !failed}
     <iframe
       bind:this={frame}
@@ -95,18 +102,17 @@
   <figcaption class="bar">
     <span class="name">{title}</span>
     {#if !failed}
-      <button type="button" class="btn" onclick={() => (expanded = true)}>Open</button>
+      <button type="button" class="btn btn-sm" onclick={() => (expanded = true)}>Open</button>
     {/if}
-    <button type="button" class="btn" onclick={onpicture}>Picture</button>
+    {#if onpicture}
+      <button type="button" class="btn btn-sm" onclick={onpicture}>Picture</button>
+    {/if}
   </figcaption>
 </figure>
 
 {#if expanded}
-  <Sheet label={title} onclose={() => (expanded = false)} sheetClass="infographic-sheet">
-    <div class="big">
-      <iframe {src} sandbox="allow-scripts" referrerpolicy="no-referrer" {title}></iframe>
-      <button type="button" class="btn close" onclick={() => (expanded = false)}>Close</button>
-    </div>
+  <Sheet {title} size="large" onclose={() => (expanded = false)} sheetClass="infographic-sheet">
+    <iframe class="big" {src} sandbox="allow-scripts" referrerpolicy="no-referrer" {title}></iframe>
   </Sheet>
 {/if}
 
@@ -138,13 +144,19 @@
     height: auto;
     margin: 0 auto;
   }
+  .words {
+    margin: 0;
+    padding: var(--sp-3);
+    color: var(--fg-muted);
+    overflow-wrap: anywhere;
+  }
   .bar {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
     padding: var(--sp-1) var(--sp-3);
     border-top: 1px solid var(--border);
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .name {
     flex: 1;
@@ -152,27 +164,26 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--text-muted, inherit);
+    color: var(--fg-muted);
   }
-  .bar button,
-  .close {
-    padding: 2px var(--sp-2);
-    border-radius: var(--radius-md, 6px);
-    cursor: pointer;
+  /* The page is looked at large: most of the window, the frame filling what
+     is under the heading. */
+  :global(.sheet.large.infographic-sheet) {
+    width: min(1100px, calc(100vw - var(--sp-6)));
+    height: min(800px, calc(100dvh - var(--sp-10)));
+    max-height: calc(100dvh - var(--sp-10));
   }
-  .big {
+  :global([data-phone] .sheet.large.infographic-sheet) {
+    height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--sp-6));
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--sp-6));
+  }
+  :global(.sheet.infographic-sheet > .sheet-body) {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
-    width: min(1100px, 92vw);
-    height: min(800px, 86vh);
   }
-  .big iframe {
+  .big {
     flex: 1;
     min-height: 0;
     border-radius: var(--radius-lg);
-  }
-  .close {
-    align-self: flex-end;
   }
 </style>

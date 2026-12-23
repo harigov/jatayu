@@ -224,10 +224,10 @@
     cursor: default;
   }
   .step.small {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .step.large {
-    font-size: 20px;
+    font-size: var(--text-lg);
   }
   .px {
     min-width: 44px;
@@ -258,7 +258,7 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
     font-family: var(--font-read);
-    font-size: 15px;
+    font-size: var(--text-md);
     font-weight: 600;
   }
   .page.on .paper {
@@ -287,7 +287,7 @@
      as the album picker is. */
   :global([data-phone]) .pop {
     position: fixed;
-    z-index: 66;
+    z-index: 68;
     top: calc(var(--safe-top) + max(8dvh, var(--sp-4)));
     left: calc(var(--safe-left) + var(--sp-3));
     right: calc(var(--safe-right) + var(--sp-3));

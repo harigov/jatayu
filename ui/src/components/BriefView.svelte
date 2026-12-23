@@ -63,6 +63,7 @@
   import BriefWeek from './BriefWeek.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
 
   const { panel = 'brief' }: { panel?: string } = $props()
@@ -290,23 +291,22 @@
         {/if}
         {#if run}
           <div class="step" role="group" aria-label="Brief history">
-            <button
-              class="btn btn-sm"
-              aria-label="An older brief"
+            <IconButton
+              icon="chevron"
+              label="An older brief"
+              size="small"
+              class="back"
               disabled={!older}
               onclick={() => older && (picked = older.id)}
-            >
-              <span class="back"><Icon name="chevron" size={13} /></span>
-            </button>
+            />
             <span class="when">{brief ? friendlyDate(brief.day) : ''}</span>
-            <button
-              class="btn btn-sm"
-              aria-label="A newer brief"
+            <IconButton
+              icon="chevron"
+              label="A newer brief"
+              size="small"
               disabled={!newer}
               onclick={() => newer && (picked = newer.id)}
-            >
-              <Icon name="chevron" size={13} />
-            </button>
+            />
             {#if newer}
               <button class="btn btn-sm" onclick={() => (picked = null)}>Latest</button>
             {/if}
@@ -669,9 +669,8 @@
     font-size: var(--text-sm);
     text-align: center;
   }
-  .back {
-    display: grid;
-    place-items: center;
+  /* The one chevron, turned round to point back. */
+  .step :global(.icon-button.back) {
     rotate: 180deg;
   }
   .btn:disabled {
@@ -770,7 +769,7 @@
     margin: 0;
     color: var(--fg);
     font-family: var(--font-read);
-    font-size: clamp(var(--text-xl), 2.8vw + 12px, 38px);
+    font-size: clamp(var(--text-xl), 2.8vw + var(--text-xs), 38px);
     font-weight: 600;
     letter-spacing: -0.018em;
     line-height: 1.22;

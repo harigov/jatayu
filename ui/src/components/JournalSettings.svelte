@@ -27,7 +27,7 @@
   import { keepUp } from '../lib/keep-up'
   import { HABIT_LIMIT, defaultKarma, signed } from '../lib/karma'
   import { TRACKER_ICON_GROUPS } from '../lib/tracker-icons'
-  import { focusOnMount, trapFocus } from '../lib/focus'
+  import { focusOnMount } from '../lib/focus'
   import { closesOnBack } from '../lib/phone.svelte'
   import { DEFAULT_COLORS, colorName } from '../lib/colors'
   import type {
@@ -43,6 +43,8 @@
   import TrackerIcon from './TrackerIcon.svelte'
   import MeasuredTrackers from './MeasuredTrackers.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
+  import IconButton from './IconButton.svelte'
+  import Sheet from './Sheet.svelte'
 
   let { journal, onclose }: { journal: Journal; onclose: () => void } = $props()
 
@@ -480,16 +482,26 @@
     )
   }
 
-  // A phone's back button is its Escape: the icon picker, then an open rule,
-  // then the sheet.
+  // Escape and a phone's back step out of what is open inside the sheet
+  // before the sheet itself: the icon picker, then the tracker being edited.
+  // Both layers open after the sheet's own, so back reaches them first.
   closesOnBack(
-    () => true,
-    () => {
-      if (pickingIcon) pickingIcon = false
-      else if (editing) editing = null
-      else if (!pendingDelete && !pendingJournalDelete) onclose()
-    },
+    () => editing !== null,
+    () => (editing = null),
   )
+  closesOnBack(
+    () => pickingIcon && editing !== null,
+    () => (pickingIcon = false),
+  )
+
+  /** Ahead of the sheet's own Escape, which would close the whole of it. */
+  function escapeInside(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return
+    if (pendingDelete || pendingJournalDelete || !editing) return
+    e.preventDefault()
+    if (pickingIcon) pickingIcon = false
+    else editing = null
+  }
 </script>
 
 {#snippet dayPicker(days: number[], allowNone: boolean, set: (days: number[]) => void)}
@@ -500,7 +512,6 @@
         class:on={days.includes(n)}
         aria-pressed={days.includes(n)}
         aria-label={long}
-        title={long}
         onclick={() => {
           const next = flipDay(days, n, allowNone)
           if (next) set(next)
@@ -510,714 +521,673 @@
   </div>
 {/snippet}
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key !== 'Escape') return
-    if (pickingIcon) pickingIcon = false
-    else if (editing) editing = null
-    else if (!pendingDelete && !pendingJournalDelete) onclose()
-  }}
-/>
+<svelte:window onkeydowncapture={escapeInside} />
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="scrim phone-fit" onclick={onclose}></div>
-<div
-  class="sheet wide phone-fit"
-  role="dialog"
-  aria-modal="true"
-  aria-label="Journal settings"
-  use:trapFocus
+<Sheet
+  title={draft.name ? `${draft.icon} ${draft.name}` : 'Journal settings'}
+  label="Journal settings"
+  size="medium"
+  {onclose}
 >
-  <header class="head">
-    <span class="glyph" style="--c: {draft.color}">{draft.icon}</span>
-    <h2>{draft.name || 'Journal settings'}</h2>
-    <button class="x" aria-label="Close" title="Close" onclick={onclose}
-      ><Icon name="close" size={16} /></button
-    >
-  </header>
-
-  <div class="body scroll">
-    <!-- ── The journal itself ──────────────────────────────────────── -->
-    <section>
-      <div class="row two">
-        <label class="lbl">
-          Name
-          <input
-            class="text"
-            bind:value={draft.name}
-            use:focusOnMount
-            onchange={saveName}
-            readonly={draft.plans}
-            aria-describedby={draft.plans ? 'plans-name-why' : undefined}
-          />
-        </label>
-        <label class="lbl narrow">
-          Symbol (an emoji)
-          <input class="text mid" bind:value={draft.icon} onchange={save} maxlength="4" />
-        </label>
-      </div>
-
-      {#if draft.plans}
-        <p class="hint" id="plans-name-why">
-          Plans keeps its name: it is where you and the assistant keep your plans.
-        </p>
-      {/if}
-
+  <!-- ── The journal itself ──────────────────────────────────────── -->
+  <section>
+    <div class="row two">
       <label class="lbl">
-        Description
+        Name
         <input
           class="text"
-          bind:value={draft.description}
-          onchange={save}
-          placeholder="What goes in here"
+          bind:value={draft.name}
+          use:focusOnMount
+          onchange={saveName}
+          readonly={draft.plans}
+          aria-describedby={draft.plans ? 'plans-name-why' : undefined}
         />
       </label>
+      <label class="lbl narrow">
+        Symbol (an emoji)
+        <input class="text mid" bind:value={draft.icon} onchange={save} maxlength="4" />
+      </label>
+    </div>
 
-      <div class="lbl">
-        Colour
-        <div class="swatches" role="radiogroup" aria-label="Colour">
-          {#each DEFAULT_COLORS as c (c)}
-            <button
-              class="swatch"
-              class:on={draft.color.toLowerCase() === c.toLowerCase()}
-              style="--c: {c}"
-              role="radio"
-              aria-checked={draft.color.toLowerCase() === c.toLowerCase()}
-              aria-label={colorName(c)}
-              title={colorName(c)}
-              onclick={() => {
-                draft.color = c
-                void save()
-              }}
-            ></button>
-          {/each}
-        </div>
-      </div>
-    </section>
-
-    <!-- ── The assistant ───────────────────────────────────────────── -->
     {#if draft.plans}
-      <section>
-        <h3>The assistant</h3>
-        <p class="hint">The assistant always reads your plans.</p>
-      </section>
-    {:else if agent.supported}
-      <section>
-        <h3>The assistant</h3>
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={draft.assistantLearns ?? false}
-            onchange={(e) => {
-              draft.assistantLearns = e.currentTarget.checked
+      <p class="hint" id="plans-name-why">
+        Plans keeps its name: it is where you and the assistant keep your plans.
+      </p>
+    {/if}
+
+    <label class="lbl">
+      Description
+      <input
+        class="text"
+        bind:value={draft.description}
+        onchange={save}
+        placeholder="What goes in here"
+      />
+    </label>
+
+    <div class="lbl">
+      Colour
+      <div class="swatches" role="radiogroup" aria-label="Colour">
+        {#each DEFAULT_COLORS as c (c)}
+          <button
+            class="swatch"
+            class:on={draft.color.toLowerCase() === c.toLowerCase()}
+            style="--c: {c}"
+            role="radio"
+            aria-checked={draft.color.toLowerCase() === c.toLowerCase()}
+            aria-label={colorName(c)}
+            onclick={() => {
+              draft.color = c
               void save()
             }}
-          />
-          <span>
-            <b>The assistant may learn from this journal</b>
-            <small>
-              When it works on its own — dreaming, feedback, keeping in touch — it may read new
-              pages here and remember what they show, naming the page. It never quotes one to
-              anybody. Off until you turn it on.
-            </small>
-          </span>
-        </label>
-        {#if agent.settings?.learnFromJournals === false}
-          <p class="hint">
-            Learning from journals is switched off for all of them, so this does nothing yet.
-            <button class="inline" onclick={openAssistantSettings}
-              >Change it in the assistant's settings</button
-            >
-          </p>
-        {/if}
-      </section>
-    {/if}
+          ></button>
+        {/each}
+      </div>
+    </div>
+  </section>
 
-    <!-- ── Template ────────────────────────────────────────────────── -->
-    {#if templates.enabled && !draft.plans}
-      <section>
-        <h3>Template</h3>
+  <!-- ── The assistant ───────────────────────────────────────────── -->
+  {#if draft.plans}
+    <section>
+      <h3>The assistant</h3>
+      <p class="hint">The assistant always reads your plans.</p>
+    </section>
+  {:else if agent.supported}
+    <section>
+      <h3>The assistant</h3>
+      <label class="check-row">
+        <input
+          type="checkbox"
+          checked={draft.assistantLearns ?? false}
+          onchange={(e) => {
+            draft.assistantLearns = e.currentTarget.checked
+            void save()
+          }}
+        />
+        <span>
+          <b>The assistant may learn from this journal</b>
+          <small>
+            When it works on its own — dreaming, feedback, keeping in touch — it may read new pages
+            here and remember what they show, naming the page. It never quotes one to anybody. Off
+            until you turn it on.
+          </small>
+        </span>
+      </label>
+      {#if agent.settings?.learnFromJournals === false}
         <p class="hint">
-          What a new day's entry starts with. The first rule that matches the day wins; any other
-          day starts from the default.
-          <button class="inline" onclick={openTemplates}>Edit templates</button>
-        </p>
-
-        <label class="lbl">
-          {rules.length ? 'Any other day' : 'Every day'}
-          <select
-            class="text"
-            value={jt.default ?? ''}
-            onchange={(e) => void setTemplates({ ...jt, default: e.currentTarget.value || null })}
+          Learning from journals is switched off for all of them, so this does nothing yet.
+          <button class="inline" onclick={openAssistantSettings}
+            >Change it in the assistant's settings</button
           >
-            <option value="">A blank page</option>
-            {#each choices(jt.default) as t (t.id)}
-              <option value={t.id}>{t.name}</option>
-            {/each}
-          </select>
-        </label>
-
-        {#if rules.length}
-          <ul class="rules">
-            {#each rules as rule, i (i)}
-              {@const w = rule.when}
-              <li class="rule">
-                <div class="when">
-                  <select
-                    class="text"
-                    aria-label="When"
-                    value={w.kind}
-                    onchange={(e) =>
-                      setRule(i, {
-                        ...rule,
-                        when: freshWhen(e.currentTarget.value as When['kind']),
-                      })}
-                  >
-                    {#each WHEN_KINDS as k (k.kind)}
-                      <option value={k.kind}>{k.label}</option>
-                    {/each}
-                  </select>
-
-                  {#if w.kind === 'weekdays'}
-                    {@render dayPicker(w.days, false, (days) =>
-                      setRule(i, { ...rule, when: { ...w, days } }),
-                    )}
-                  {:else if w.kind === 'everyWeeks'}
-                    <div class="params">
-                      every
-                      <input
-                        class="text num"
-                        type="number"
-                        min="1"
-                        max="52"
-                        aria-label="Weeks apart"
-                        value={w.every}
-                        onchange={(e) =>
-                          setRule(i, {
-                            ...rule,
-                            when: { ...w, every: clampInt(e.currentTarget.value, 1, 52, w.every) },
-                          })}
-                      />
-                      weeks, counting from the week of
-                      <input
-                        class="text date"
-                        type="date"
-                        aria-label="Counting from"
-                        value={w.from}
-                        onchange={(e) =>
-                          e.currentTarget.value &&
-                          setRule(i, { ...rule, when: { ...w, from: e.currentTarget.value } })}
-                      />
-                    </div>
-                    {@render dayPicker(w.days, true, (days) =>
-                      setRule(i, { ...rule, when: { ...w, days } }),
-                    )}
-                  {:else if w.kind === 'monthDay'}
-                    <div class="params">
-                      <select
-                        class="text"
-                        aria-label="Day of the month"
-                        value={w.day}
-                        onchange={(e) =>
-                          setRule(i, {
-                            ...rule,
-                            when: { ...w, day: Number(e.currentTarget.value) },
-                          })}
-                      >
-                        {#each Array.from({ length: 31 }, (_, n) => n + 1) as n (n)}
-                          <option value={n}>The {n}{ordinal(n)}</option>
-                        {/each}
-                        <option value={-1}>The last day</option>
-                      </select>
-                    </div>
-                  {:else if w.kind === 'nthWeekday'}
-                    <div class="params">
-                      <select
-                        class="text"
-                        aria-label="Which one"
-                        value={w.nth}
-                        onchange={(e) =>
-                          setRule(i, {
-                            ...rule,
-                            when: { ...w, nth: Number(e.currentTarget.value) },
-                          })}
-                      >
-                        {#each NTH as [n, label] (n)}<option value={n}>{label}</option>{/each}
-                      </select>
-                      <select
-                        class="text"
-                        aria-label="Weekday"
-                        value={w.day}
-                        onchange={(e) =>
-                          setRule(i, {
-                            ...rule,
-                            when: { ...w, day: Number(e.currentTarget.value) },
-                          })}
-                      >
-                        {#each WEEKDAYS as [n, , long] (n)}<option value={n}>{long}</option>{/each}
-                      </select>
-                    </div>
-                  {:else if w.kind === 'yearDay'}
-                    <div class="params">
-                      <select
-                        class="text"
-                        aria-label="Month"
-                        value={w.month}
-                        onchange={(e) => {
-                          const month = Number(e.currentTarget.value)
-                          const last = new Date(2024, month, 0).getDate()
-                          setRule(i, { ...rule, when: { ...w, month, day: Math.min(w.day, last) } })
-                        }}
-                      >
-                        {#each MONTH_NAMES as name, m (name)}<option value={m + 1}>{name}</option
-                          >{/each}
-                      </select>
-                      <input
-                        class="text num"
-                        type="number"
-                        min="1"
-                        max={new Date(2024, w.month, 0).getDate()}
-                        aria-label="Day"
-                        value={w.day}
-                        onchange={(e) =>
-                          setRule(i, {
-                            ...rule,
-                            when: {
-                              ...w,
-                              day: clampInt(
-                                e.currentTarget.value,
-                                1,
-                                new Date(2024, w.month, 0).getDate(),
-                                w.day,
-                              ),
-                            },
-                          })}
-                      />
-                    </div>
-                  {/if}
-                </div>
-
-                <div class="use">
-                  <span class="dim">start from</span>
-                  <select
-                    class="text"
-                    aria-label="Template"
-                    value={rule.template}
-                    onchange={(e) => setRule(i, { ...rule, template: e.currentTarget.value })}
-                  >
-                    {#if !templates.byId(rule.template)}
-                      <option value={rule.template}>A deleted template</option>
-                    {/if}
-                    {#each choices(rule.template) as t (t.id)}
-                      <option value={t.id}>{t.name}</option>
-                    {/each}
-                  </select>
-                  <button
-                    class="mini"
-                    aria-label="Move up"
-                    title="Move up"
-                    disabled={i === 0}
-                    onclick={() => moveRule(i, -1)}
-                  >
-                    <span class="up"><Icon name="chevron" size={13} /></span>
-                  </button>
-                  <button
-                    class="mini"
-                    aria-label="Move down"
-                    title="Move down"
-                    disabled={i === rules.length - 1}
-                    onclick={() => moveRule(i, 1)}
-                  >
-                    <span class="down"><Icon name="chevron" size={13} /></span>
-                  </button>
-                  <button
-                    class="mini"
-                    aria-label="Remove rule"
-                    title="Remove rule"
-                    onclick={() => removeRule(i)}
-                  >
-                    <Icon name="close" size={13} />
-                  </button>
-                </div>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-
-        {#if templates.loaded && templates.for('journal').length === 0}
-          <p class="hint">
-            No template is offered for the journal yet.
-            <button class="inline" onclick={openTemplates}>Make one</button>
-          </p>
-        {:else}
-          <button
-            class="btn btn-outline"
-            disabled={templates.for('journal').length === 0}
-            onclick={addRule}
-          >
-            <Icon name="plus" size={13} /> Add a rule for some days
-          </button>
-        {/if}
-      </section>
-    {/if}
-
-    <!-- ── Tracking ────────────────────────────────────────────────── -->
-    {#if enabled}
-      <section>
-        <h3>Tracking</h3>
-        <p class="hint">
-          Anything you want to record beside an entry — a habit, a dose, a symptom, a number.
-          Trackers belong to the vault rather than to one journal, so the tick beside each says
-          whether <em>this</em> journal offers its chip. Unticking one keeps it and every reading it has
-          ever made.
         </p>
+      {/if}
+    </section>
+  {/if}
 
-        {#if live.length}
-          <ul class="trackers">
-            {#each live as tracker, i (tracker.id)}
-              <li class="tracker" class:off={!shown(tracker.id)}>
-                <button
-                  class="ghost tick"
-                  class:on={shown(tracker.id)}
-                  role="switch"
-                  aria-checked={shown(tracker.id)}
-                  title={shown(tracker.id)
-                    ? `Shown on ${draft.name}`
-                    : `Not shown on ${draft.name}`}
-                  onclick={() => toggleShown(tracker.id)}
+  <!-- ── Template ────────────────────────────────────────────────── -->
+  {#if templates.enabled && !draft.plans}
+    <section>
+      <h3>Template</h3>
+      <p class="hint">
+        What a new day's entry starts with. The first rule that matches the day wins; any other day
+        starts from the default.
+        <button class="inline" onclick={openTemplates}>Edit templates</button>
+      </p>
+
+      <label class="lbl">
+        {rules.length ? 'Any other day' : 'Every day'}
+        <select
+          class="text"
+          value={jt.default ?? ''}
+          onchange={(e) => void setTemplates({ ...jt, default: e.currentTarget.value || null })}
+        >
+          <option value="">A blank page</option>
+          {#each choices(jt.default) as t (t.id)}
+            <option value={t.id}>{t.name}</option>
+          {/each}
+        </select>
+      </label>
+
+      {#if rules.length}
+        <ul class="rules">
+          {#each rules as rule, i (i)}
+            {@const w = rule.when}
+            <li class="rule">
+              <div class="when">
+                <select
+                  class="text"
+                  aria-label="When"
+                  value={w.kind}
+                  onchange={(e) =>
+                    setRule(i, {
+                      ...rule,
+                      when: freshWhen(e.currentTarget.value as When['kind']),
+                    })}
                 >
-                  <Icon name={shown(tracker.id) ? 'check' : 'circle'} size={15} />
-                </button>
-                <TrackerIcon name={tracker.icon} color={tracker.color} size={30} />
-                <div class="what">
-                  <span class="tname">{tracker.name}</span>
-                  <span class="sub">{describe(tracker)}</span>
-                </div>
-                <button
-                  class="ghost"
-                  class:on={tracker.onCalendar}
-                  title={tracker.onCalendar ? 'Shown on the calendar' : 'Not shown on the calendar'}
-                  aria-pressed={tracker.onCalendar}
-                  onclick={() => toggleCalendar(tracker)}
-                >
-                  <Icon name="calendar" size={15} />
-                </button>
-                <div class="order">
-                  <button
-                    class="ghost tiny"
-                    aria-label="Move up"
-                    title="Move up"
-                    disabled={i === 0}
-                    onclick={() => move(tracker, -1)}
-                  >
-                    <span class="up"><Icon name="chevron" size={13} /></span>
-                  </button>
-                  <button
-                    class="ghost tiny"
-                    aria-label="Move down"
-                    title="Move down"
-                    disabled={i === live.length - 1}
-                    onclick={() => move(tracker, 1)}
-                  >
-                    <span class="down"><Icon name="chevron" size={13} /></span>
-                  </button>
-                </div>
-                <button
-                  class="ghost"
-                  aria-label="Edit"
-                  title="Edit"
-                  onclick={() => {
-                    editing = structuredClone($state.snapshot(tracker))
-                    adding = false
-                  }}
-                >
-                  <Icon name="settings" size={15} />
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
+                  {#each WHEN_KINDS as k (k.kind)}
+                    <option value={k.kind}>{k.label}</option>
+                  {/each}
+                </select>
 
-        <!-- The editor, inline rather than a second dialog: what is being
-             changed stays visible in the list behind it. -->
-        {#if editing}
-          <div class="editor" style="--c: {editing.color}">
-            <div class="row">
-              <button
-                class="iconbtn"
-                aria-label="Choose an icon"
-                title="Choose an icon"
-                onclick={() => (pickingIcon = !pickingIcon)}
-              >
-                <TrackerIcon name={editing.icon} color={editing.color} size={38} />
-              </button>
-              <input class="text" bind:value={editing.name} placeholder="What are you recording?" />
-            </div>
-
-            {#if pickingIcon}
-              <div class="picker scroll">
-                {#each TRACKER_ICON_GROUPS as group (group.label)}
-                  <p class="glabel">{group.label}</p>
-                  <div class="icons">
-                    {#each group.icons as name (name)}
-                      <button
-                        class="pick"
-                        class:on={editing.icon === name}
-                        aria-label={name}
-                        onclick={() => {
-                          if (editing) editing.icon = name
-                          pickingIcon = false
-                        }}
-                      >
-                        <TrackerIcon {name} color={editing.color} size={30} />
-                      </button>
-                    {/each}
-                  </div>
-                {/each}
-              </div>
-            {/if}
-
-            <div class="kinds">
-              {#each TRACKER_KINDS as kind (kind)}
-                <button
-                  class="kind"
-                  class:on={editing.kind === kind}
-                  title={KIND_COPY[kind].hint}
-                  onclick={() => setKind(kind)}
-                >
-                  <span class="klabel">{KIND_COPY[kind].label}</span>
-                  <span class="khint">{KIND_COPY[kind].hint}</span>
-                </button>
-              {/each}
-            </div>
-
-            <div class="swatches">
-              {#each PALETTE as c (c)}
-                <button
-                  class="swatch"
-                  class:on={editing.color.toLowerCase() === c}
-                  style="--c: {c}"
-                  aria-label={PALETTE_NAMES[c] ?? c}
-                  title={PALETTE_NAMES[c] ?? c}
-                  onclick={() => editing && (editing.color = c)}
-                ></button>
-              {/each}
-            </div>
-
-            {#if editing.kind !== 'check'}
-              <div class="row three">
-                {#if editing.kind !== 'scale'}
-                  <label class="lbl narrow">
-                    Unit
-                    <input class="text mid" bind:value={editing.unit} placeholder="mg" />
-                  </label>
-                  <label class="lbl narrow">
-                    Usual
+                {#if w.kind === 'weekdays'}
+                  {@render dayPicker(w.days, false, (days) =>
+                    setRule(i, { ...rule, when: { ...w, days } }),
+                  )}
+                {:else if w.kind === 'everyWeeks'}
+                  <div class="params">
+                    every
                     <input
-                      class="text mid"
-                      type="number"
-                      min="0"
-                      step="any"
-                      bind:value={editing.defaultValue}
-                    />
-                  </label>
-                {:else}
-                  <label class="lbl narrow">
-                    Worst is
-                    <input
-                      class="text mid"
+                      class="text num"
                       type="number"
                       min="1"
-                      max="100"
-                      bind:value={editing.scaleMax}
+                      max="52"
+                      aria-label="Weeks apart"
+                      value={w.every}
+                      onchange={(e) =>
+                        setRule(i, {
+                          ...rule,
+                          when: { ...w, every: clampInt(e.currentTarget.value, 1, 52, w.every) },
+                        })}
                     />
-                  </label>
+                    weeks, counting from the week of
+                    <input
+                      class="text date"
+                      type="date"
+                      aria-label="Counting from"
+                      value={w.from}
+                      onchange={(e) =>
+                        e.currentTarget.value &&
+                        setRule(i, { ...rule, when: { ...w, from: e.currentTarget.value } })}
+                    />
+                  </div>
+                  {@render dayPicker(w.days, true, (days) =>
+                    setRule(i, { ...rule, when: { ...w, days } }),
+                  )}
+                {:else if w.kind === 'monthDay'}
+                  <div class="params">
+                    <select
+                      class="text"
+                      aria-label="Day of the month"
+                      value={w.day}
+                      onchange={(e) =>
+                        setRule(i, {
+                          ...rule,
+                          when: { ...w, day: Number(e.currentTarget.value) },
+                        })}
+                    >
+                      {#each Array.from({ length: 31 }, (_, n) => n + 1) as n (n)}
+                        <option value={n}>The {n}{ordinal(n)}</option>
+                      {/each}
+                      <option value={-1}>The last day</option>
+                    </select>
+                  </div>
+                {:else if w.kind === 'nthWeekday'}
+                  <div class="params">
+                    <select
+                      class="text"
+                      aria-label="Which one"
+                      value={w.nth}
+                      onchange={(e) =>
+                        setRule(i, {
+                          ...rule,
+                          when: { ...w, nth: Number(e.currentTarget.value) },
+                        })}
+                    >
+                      {#each NTH as [n, label] (n)}<option value={n}>{label}</option>{/each}
+                    </select>
+                    <select
+                      class="text"
+                      aria-label="Weekday"
+                      value={w.day}
+                      onchange={(e) =>
+                        setRule(i, {
+                          ...rule,
+                          when: { ...w, day: Number(e.currentTarget.value) },
+                        })}
+                    >
+                      {#each WEEKDAYS as [n, , long] (n)}<option value={n}>{long}</option>{/each}
+                    </select>
+                  </div>
+                {:else if w.kind === 'yearDay'}
+                  <div class="params">
+                    <select
+                      class="text"
+                      aria-label="Month"
+                      value={w.month}
+                      onchange={(e) => {
+                        const month = Number(e.currentTarget.value)
+                        const last = new Date(2024, month, 0).getDate()
+                        setRule(i, { ...rule, when: { ...w, month, day: Math.min(w.day, last) } })
+                      }}
+                    >
+                      {#each MONTH_NAMES as name, m (name)}<option value={m + 1}>{name}</option
+                        >{/each}
+                    </select>
+                    <input
+                      class="text num"
+                      type="number"
+                      min="1"
+                      max={new Date(2024, w.month, 0).getDate()}
+                      aria-label="Day"
+                      value={w.day}
+                      onchange={(e) =>
+                        setRule(i, {
+                          ...rule,
+                          when: {
+                            ...w,
+                            day: clampInt(
+                              e.currentTarget.value,
+                              1,
+                              new Date(2024, w.month, 0).getDate(),
+                              w.day,
+                            ),
+                          },
+                        })}
+                    />
+                  </div>
                 {/if}
               </div>
-            {/if}
 
-            <!-- A reading nothing else measures is taken by asking. The
-                 assistant asks it on the day; the answer is the reading. -->
-            {#if isManual(editing) && agent.supported}
-              <label class="lbl">
-                The assistant asks
-                <input
+              <div class="use">
+                <span class="dim">start from</span>
+                <select
                   class="text"
-                  value={editing.question ?? ''}
-                  placeholder="How was the evening with the kids, 0 to 5?"
-                  onchange={(e) => {
-                    if (editing) editing.question = e.currentTarget.value.trim() || null
-                  }}
+                  aria-label="Template"
+                  value={rule.template}
+                  onchange={(e) => setRule(i, { ...rule, template: e.currentTarget.value })}
+                >
+                  {#if !templates.byId(rule.template)}
+                    <option value={rule.template}>A deleted template</option>
+                  {/if}
+                  {#each choices(rule.template) as t (t.id)}
+                    <option value={t.id}>{t.name}</option>
+                  {/each}
+                </select>
+                <IconButton
+                  class="up"
+                  icon="chevron"
+                  label="Move up"
+                  size="small"
+                  disabled={i === 0}
+                  onclick={() => moveRule(i, -1)}
                 />
-                <small class="hint">
-                  Optional. The question it asks to take this reading on the day, then it records
-                  your answer. Leave it empty and it never asks.
-                </small>
-              </label>
-            {/if}
+                <IconButton
+                  class="down"
+                  icon="chevron"
+                  label="Move down"
+                  size="small"
+                  disabled={i === rules.length - 1}
+                  onclick={() => moveRule(i, 1)}
+                />
+                <IconButton
+                  icon="close"
+                  label="Remove rule"
+                  size="small"
+                  onclick={() => removeRule(i)}
+                />
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {/if}
 
-            <!-- What it is meant to come to is a target, and a target belongs to
+      {#if templates.loaded && templates.for('journal').length === 0}
+        <p class="hint">
+          No template is offered for the journal yet.
+          <button class="inline" onclick={openTemplates}>Make one</button>
+        </p>
+      {:else}
+        <button
+          class="btn btn-outline"
+          disabled={templates.for('journal').length === 0}
+          onclick={addRule}
+        >
+          <Icon name="plus" size={13} /> Add a rule for some days
+        </button>
+      {/if}
+    </section>
+  {/if}
+
+  <!-- ── Tracking ────────────────────────────────────────────────── -->
+  {#if enabled}
+    <section>
+      <h3>Tracking</h3>
+      <p class="hint">
+        Anything you want to record beside an entry — a habit, a dose, a symptom, a number. Trackers
+        belong to the vault rather than to one journal, so the tick beside each says whether <em
+          >this</em
+        > journal offers its chip. Unticking one keeps it and every reading it has ever made.
+      </p>
+
+      {#if live.length}
+        <ul class="trackers">
+          {#each live as tracker, i (tracker.id)}
+            <li class="tracker" class:off={!shown(tracker.id)}>
+              <IconButton
+                class="tick"
+                icon={shown(tracker.id) ? 'check' : 'circle'}
+                label="Show {tracker.name} in this journal"
+                size="small"
+                role="switch"
+                aria-checked={shown(tracker.id)}
+                onclick={() => toggleShown(tracker.id)}
+              />
+              <TrackerIcon name={tracker.icon} color={tracker.color} size={30} />
+              <div class="what">
+                <span class="tname">{tracker.name}</span>
+                <span class="sub">{describe(tracker)}</span>
+              </div>
+              <IconButton
+                icon="calendar"
+                label="Show on the calendar"
+                size="small"
+                on={tracker.onCalendar}
+                onclick={() => toggleCalendar(tracker)}
+              />
+              <div class="order">
+                <IconButton
+                  class="up"
+                  icon="chevron"
+                  label="Move up"
+                  size="small"
+                  disabled={i === 0}
+                  onclick={() => move(tracker, -1)}
+                />
+                <IconButton
+                  class="down"
+                  icon="chevron"
+                  label="Move down"
+                  size="small"
+                  disabled={i === live.length - 1}
+                  onclick={() => move(tracker, 1)}
+                />
+              </div>
+              <IconButton
+                icon="pencil"
+                label="Edit"
+                size="small"
+                onclick={() => {
+                  editing = structuredClone($state.snapshot(tracker))
+                  adding = false
+                }}
+              />
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
+      <!-- The editor, inline rather than a second dialog: what is being
+             changed stays visible in the list behind it. -->
+      {#if editing}
+        <div class="editor" style="--c: {editing.color}">
+          <div class="row">
+            <button
+              class="chooser"
+              aria-label="Choose an icon"
+              onclick={() => (pickingIcon = !pickingIcon)}
+            >
+              <TrackerIcon name={editing.icon} color={editing.color} size={38} />
+            </button>
+            <input class="text" bind:value={editing.name} placeholder="What are you recording?" />
+          </div>
+
+          {#if pickingIcon}
+            <div class="picker scroll">
+              {#each TRACKER_ICON_GROUPS as group (group.label)}
+                <p class="eyebrow glabel">{group.label}</p>
+                <div class="icons">
+                  {#each group.icons as name (name)}
+                    <button
+                      class="pick"
+                      class:on={editing.icon === name}
+                      aria-label={name}
+                      onclick={() => {
+                        if (editing) editing.icon = name
+                        pickingIcon = false
+                      }}
+                    >
+                      <TrackerIcon {name} color={editing.color} size={30} />
+                    </button>
+                  {/each}
+                </div>
+              {/each}
+            </div>
+          {/if}
+
+          <div class="kinds">
+            {#each TRACKER_KINDS as kind (kind)}
+              <button class="kind" class:on={editing.kind === kind} onclick={() => setKind(kind)}>
+                <span class="klabel">{KIND_COPY[kind].label}</span>
+                <span class="khint">{KIND_COPY[kind].hint}</span>
+              </button>
+            {/each}
+          </div>
+
+          <div class="swatches">
+            {#each PALETTE as c (c)}
+              <button
+                class="swatch"
+                class:on={editing.color.toLowerCase() === c}
+                style="--c: {c}"
+                aria-label={PALETTE_NAMES[c] ?? c}
+                onclick={() => editing && (editing.color = c)}
+              ></button>
+            {/each}
+          </div>
+
+          {#if editing.kind !== 'check'}
+            <div class="row three">
+              {#if editing.kind !== 'scale'}
+                <label class="lbl narrow">
+                  Unit
+                  <input class="text mid" bind:value={editing.unit} placeholder="mg" />
+                </label>
+                <label class="lbl narrow">
+                  Usual
+                  <input
+                    class="text mid"
+                    type="number"
+                    min="0"
+                    step="any"
+                    bind:value={editing.defaultValue}
+                  />
+                </label>
+              {:else}
+                <label class="lbl narrow">
+                  Worst is
+                  <input
+                    class="text mid"
+                    type="number"
+                    min="1"
+                    max="100"
+                    bind:value={editing.scaleMax}
+                  />
+                </label>
+              {/if}
+            </div>
+          {/if}
+
+          <!-- A reading nothing else measures is taken by asking. The
+                 assistant asks it on the day; the answer is the reading. -->
+          {#if isManual(editing) && agent.supported}
+            <label class="lbl">
+              The assistant asks
+              <input
+                class="text"
+                value={editing.question ?? ''}
+                placeholder="How was the evening with the kids, 0 to 5?"
+                onchange={(e) => {
+                  if (editing) editing.question = e.currentTarget.value.trim() || null
+                }}
+              />
+              <small class="hint">
+                Optional. The question it asks to take this reading on the day, then it records your
+                answer. Leave it empty and it never asks.
+              </small>
+            </label>
+          {/if}
+
+          <!-- What it is meant to come to is a target, and a target belongs to
                  a goal: "at least 3 days a week" is part of reaching
                  something. So this says where to find it. -->
-            {#if !adding}
-              {@const users = goalsUsing(editing)}
-              <div class="lbl">
-                Targets live on the goal
-                {#if users.length > 0}
-                  <span class="goal-links">
-                    {#each users as g (g.id)}
-                      <button class="link" onclick={() => void openGoal(g.id)}>{g.title}</button>
-                    {/each}
-                  </span>
-                {:else}
-                  <small class="hint">
-                    No goal aims for this yet. Add it as a target on a goal, with how much and how
-                    often, and Karma for it is set there too. Until then it can have Karma of its
-                    own below.
-                  </small>
-                {/if}
-              </div>
-            {/if}
+          {#if !adding}
+            {@const users = goalsUsing(editing)}
+            <div class="lbl">
+              Targets live on the goal
+              {#if users.length > 0}
+                <span class="goal-links">
+                  {#each users as g (g.id)}
+                    <button class="link" onclick={() => void openGoal(g.id)}>{g.title}</button>
+                  {/each}
+                </span>
+              {:else}
+                <small class="hint">
+                  No goal aims for this yet. Add it as a target on a goal, with how much and how
+                  often, and Karma for it is set there too. Until then it can have Karma of its own
+                  below.
+                </small>
+              {/if}
+            </div>
+          {/if}
 
-            <!-- What a day of it is worth. With a goal aiming for it, Karma is
+          <!-- What a day of it is worth. With a goal aiming for it, Karma is
                  set on that goal's target; otherwise it is the tracker's own,
                  so a habit being broken -- a drink, a cigarette -- can still
                  cost on a day it happens. -->
-            {#if goalsUsing(editing).length > 0}
-              <small class="hint">
-                Karma for this is set on the target in {goalsUsing(editing)
-                  .map((g) => g.title)
-                  .join(', ')}.
-              </small>
-            {:else}
-              <label class="lbl">
-                Karma
-                <select
-                  class="text"
-                  value={editing.karma == null ? '' : String(editing.karma)}
-                  onchange={(e) => {
-                    const v = e.currentTarget.value
-                    if (editing) editing.karma = v === '' ? null : Number(v)
-                  }}
-                >
-                  <option value="">Default ({karmaChoice(defaultKarma(editing))})</option>
-                  {#each karmaChoices(editing.karma) as k (k)}
-                    <option value={String(k)}>{karmaChoice(k)}</option>
-                  {/each}
-                </select>
-              </label>
-            {/if}
-
-            <label class="check">
-              <input type="checkbox" bind:checked={editing.onCalendar} />
-              <span>
-                Show on the calendar
-                <em
-                  >Only worth it when the time of day is real — a migraine at 14:20, not a box
-                  ticked at bedtime for the whole day.</em
-                >
-              </span>
-            </label>
-
-            <div class="editor-foot">
-              {#if !adding}
-                <button class="link" onclick={archiveFromEditor}>
-                  {editing.archived ? 'Unarchive' : 'Archive'}
-                </button>
-                <button
-                  class="link danger"
-                  onclick={() => {
-                    pendingDelete = editing
-                    editing = null
-                  }}>Delete…</button
-                >
-              {/if}
-              <span class="spacer"></span>
-              <button
-                class="btn"
-                onclick={() => {
-                  editing = null
-                  adding = false
-                  pickingIcon = false
-                }}>Cancel</button
+          {#if goalsUsing(editing).length > 0}
+            <small class="hint">
+              Karma for this is set on the target in {goalsUsing(editing)
+                .map((g) => g.title)
+                .join(', ')}.
+            </small>
+          {:else}
+            <label class="lbl">
+              Karma
+              <select
+                class="text"
+                value={editing.karma == null ? '' : String(editing.karma)}
+                onchange={(e) => {
+                  const v = e.currentTarget.value
+                  if (editing) editing.karma = v === '' ? null : Number(v)
+                }}
               >
-              <button class="btn btn-primary" onclick={commitEdit}>Done</button>
-            </div>
-          </div>
-        {/if}
-
-        <div class="add">
-          <input
-            class="text"
-            bind:value={newName}
-            placeholder="Track something new…"
-            onkeydown={(e) => {
-              if (e.key === 'Enter') void addNamed()
-            }}
-          />
-          <button class="btn" disabled={!newName.trim()} onclick={addNamed}>
-            <Icon name="plus" size={14} /> Add
-          </button>
-        </div>
-
-        <p class="glabel">Or start from one of these</p>
-        <div class="presets">
-          {#each TRACKER_PRESETS as preset (preset.name)}
-            {@const already = tracking.trackers.some(
-              (t) => t.name.toLowerCase() === preset.name.toLowerCase(),
-            )}
-            <button
-              class="preset"
-              disabled={already}
-              style="--c: {preset.color}"
-              title={KIND_COPY[preset.kind].hint}
-              onclick={() => addPreset(preset)}
-            >
-              <TrackerIcon name={preset.icon} color={preset.color} size={22} />
-              {preset.name}
-            </button>
-          {/each}
-        </div>
-
-        <MeasuredTrackers />
-
-        {#if archived.length}
-          <button class="link" onclick={() => (showArchived = !showArchived)}>
-            {showArchived ? 'Hide' : 'Show'}
-            {archived.length} archived
-          </button>
-          {#if showArchived}
-            <ul class="trackers muted">
-              {#each archived as tracker (tracker.id)}
-                <li class="tracker">
-                  <TrackerIcon name={tracker.icon} color={tracker.color} size={30} />
-                  <div class="what">
-                    <span class="tname">{tracker.name}</span>
-                    <span class="sub">Archived — its readings are kept</span>
-                  </div>
-                  <button class="link" onclick={() => toggleArchived(tracker)}>Restore</button>
-                </li>
-              {/each}
-            </ul>
+                <option value="">Default ({karmaChoice(defaultKarma(editing))})</option>
+                {#each karmaChoices(editing.karma) as k (k)}
+                  <option value={String(k)}>{karmaChoice(k)}</option>
+                {/each}
+              </select>
+            </label>
           {/if}
-        {/if}
-      </section>
-    {/if}
 
-    {#if !draft.plans}
-      <section>
-        <h3>Delete</h3>
-        <p class="hint">
-          Removes the journal, its entries and everything recorded in it. It goes to Recently
-          deleted first, where it can be put back.
-        </p>
-        <button class="btn btn-danger" onclick={() => (pendingJournalDelete = true)}>
-          Delete this journal
+          <label class="check-row on-calendar">
+            <input type="checkbox" bind:checked={editing.onCalendar} />
+            <span>
+              <b>Show on the calendar</b>
+              <small>
+                Only worth it when the time of day is real — a migraine at 14:20, not a box ticked
+                at bedtime for the whole day.
+              </small>
+            </span>
+          </label>
+
+          <div class="editor-foot">
+            {#if !adding}
+              <button
+                class="btn btn-ghost-danger"
+                onclick={() => {
+                  pendingDelete = editing
+                  editing = null
+                }}>Delete…</button
+              >
+              <button class="btn" onclick={archiveFromEditor}>
+                {editing.archived ? 'Unarchive' : 'Archive'}
+              </button>
+            {/if}
+            <span class="spacer"></span>
+            <button
+              class="btn"
+              onclick={() => {
+                editing = null
+                adding = false
+                pickingIcon = false
+              }}>Cancel</button
+            >
+            <button class="btn btn-primary" onclick={commitEdit}>Done</button>
+          </div>
+        </div>
+      {/if}
+
+      <div class="add">
+        <input
+          class="text"
+          bind:value={newName}
+          placeholder="Track something new…"
+          onkeydown={(e) => {
+            if (e.key === 'Enter') void addNamed()
+          }}
+        />
+        <button class="btn" disabled={!newName.trim()} onclick={addNamed}>
+          <Icon name="plus" size={14} /> Add
         </button>
-      </section>
-    {/if}
-  </div>
-</div>
+      </div>
+
+      <p class="eyebrow glabel">Or start from one of these</p>
+      <div class="presets">
+        {#each TRACKER_PRESETS as preset (preset.name)}
+          {@const already = tracking.trackers.some(
+            (t) => t.name.toLowerCase() === preset.name.toLowerCase(),
+          )}
+          <button
+            class="preset"
+            disabled={already}
+            style="--c: {preset.color}"
+            title={KIND_COPY[preset.kind].hint}
+            onclick={() => addPreset(preset)}
+          >
+            <TrackerIcon name={preset.icon} color={preset.color} size={22} />
+            {preset.name}
+          </button>
+        {/each}
+      </div>
+
+      <MeasuredTrackers />
+
+      {#if archived.length}
+        <button class="btn btn-sm btn-outline" onclick={() => (showArchived = !showArchived)}>
+          {showArchived ? 'Hide' : 'Show'}
+          {archived.length} archived
+        </button>
+        {#if showArchived}
+          <ul class="trackers muted">
+            {#each archived as tracker (tracker.id)}
+              <li class="tracker">
+                <TrackerIcon name={tracker.icon} color={tracker.color} size={30} />
+                <div class="what">
+                  <span class="tname">{tracker.name}</span>
+                  <span class="sub">Archived — its readings are kept</span>
+                </div>
+                <button class="btn btn-sm" onclick={() => toggleArchived(tracker)}>Restore</button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+    </section>
+  {/if}
+
+  {#if !draft.plans}
+    <section>
+      <h3>Delete</h3>
+      <p class="hint">
+        Removes the journal, its entries and everything recorded in it. It goes to Recently deleted
+        first, where it can be put back.
+      </p>
+      <button class="btn btn-danger" onclick={() => (pendingJournalDelete = true)}>
+        Delete this journal
+      </button>
+    </section>
+  {/if}
+</Sheet>
 
 {#if pendingDelete}
   <ConfirmDialog
@@ -1244,60 +1214,6 @@
 {/if}
 
 <style>
-  .wide {
-    width: min(560px, calc(100vw - var(--sp-8)));
-    /* In the middle of the window: hung from a fifth of the way down, as a
-       short sheet is, one this tall ends below the window's foot. */
-    top: max(var(--sp-5), calc((100vh - 760px) / 2));
-    max-height: min(760px, calc(100vh - var(--sp-10)));
-    display: flex;
-    flex-direction: column;
-    padding: 0;
-  }
-
-  .head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    padding: var(--sp-4) var(--sp-5);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .glyph {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--c) 16%, transparent);
-    font-size: 14px;
-  }
-
-  h2 {
-    flex: 1;
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
-
-  .x {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-subtle);
-  }
-  .x:hover {
-    color: var(--fg);
-    background: var(--bg-hover);
-  }
-
-  .body {
-    padding: var(--sp-4) var(--sp-5) var(--sp-5);
-    overflow-y: auto;
-  }
-
   section + section {
     margin-top: var(--sp-6);
     padding-top: var(--sp-5);
@@ -1442,24 +1358,6 @@
     color: var(--fg-subtle);
   }
 
-  .mini {
-    display: inline-grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-subtle);
-  }
-
-  .mini:hover:not(:disabled) {
-    color: var(--fg);
-    background: var(--bg-hover);
-  }
-
-  .mini:disabled {
-    opacity: 0.35;
-  }
-
   .inline {
     color: var(--accent);
     font: inherit;
@@ -1512,7 +1410,7 @@
     opacity: 0.55;
   }
 
-  .tick.on {
+  .tracker :global(.icon-button.tick[aria-checked='true']) {
     color: var(--accent);
   }
 
@@ -1546,40 +1444,21 @@
     color: var(--fg-subtle);
   }
 
-  .ghost {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    flex: none;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .ghost:hover:not(:disabled) {
-    color: var(--fg);
-    background: var(--bg-active);
-  }
-  .ghost.on {
-    color: var(--accent);
-  }
-  .ghost:disabled {
-    opacity: 0.3;
-  }
-  .ghost.tiny {
-    width: 20px;
-    height: 16px;
-  }
-
+  /* One over the other, so the two ways cost the row one button's width. */
   .order {
     display: flex;
     flex-direction: column;
   }
-  .up {
-    display: block;
+  .order :global(.icon-button.small) {
+    height: 22px;
+  }
+  /* One chevron, turned to point the way it moves the row. */
+  .tracker :global(.icon-button.up svg),
+  .use :global(.icon-button.up svg) {
     transform: rotate(-90deg);
   }
-  .down {
-    display: block;
+  .tracker :global(.icon-button.down svg),
+  .use :global(.icon-button.down svg) {
     transform: rotate(90deg);
   }
 
@@ -1593,11 +1472,11 @@
     background: var(--bg-panel);
   }
 
-  .iconbtn {
+  .chooser {
     border-radius: var(--radius);
     padding: 2px;
   }
-  .iconbtn:hover {
+  .chooser:hover {
     background: var(--bg-active);
   }
 
@@ -1611,11 +1490,6 @@
   }
 
   .glabel {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    color: var(--fg-faint);
     margin: var(--sp-3) 0 var(--sp-2);
   }
   .picker .glabel:first-child {
@@ -1678,20 +1552,8 @@
     line-height: 1.3;
   }
 
-  .check {
-    display: flex;
-    gap: var(--sp-2);
-    align-items: flex-start;
+  .on-calendar {
     margin-top: var(--sp-3);
-    font-size: var(--text-sm);
-    color: var(--fg);
-  }
-  .check em {
-    display: block;
-    font-style: normal;
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
-    line-height: 1.35;
   }
 
   .editor-foot {
@@ -1712,9 +1574,6 @@
   }
   .link:hover {
     color: var(--fg);
-  }
-  .link.danger:hover {
-    color: var(--danger);
   }
   .goal-links {
     display: flex;
@@ -1765,24 +1624,11 @@
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────
-     The sheet itself is placed by `phone-fit` (ConfirmDialog.svelte). What
-     is inside is fingers' work: the way out, the fields (sixteen pixels or
-     more, which a field's own size here would undercut), the days of the
-     week, the buttons that order and remove a rule, the colours, and a tick
-     to hit. */
-  :global([data-phone]) .head {
-    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
-  }
-  :global([data-phone]) .x {
-    width: 44px;
-    height: 44px;
-  }
-  :global([data-phone]) .body {
-    padding: var(--sp-3) var(--sp-4) var(--sp-4);
-  }
+     Fingers' work: the fields (sixteen pixels or more, which a field's own
+     size here would undercut), the days of the week, and the colours. */
   :global([data-phone]) .text {
     height: 44px;
-    font-size: max(16px, 1em);
+    font-size: max(var(--text-md), 1em);
   }
   :global([data-phone]) .row {
     flex-wrap: wrap;
@@ -1794,15 +1640,6 @@
   :global([data-phone]) .day {
     width: 40px;
     height: 40px;
-  }
-  :global([data-phone]) .mini,
-  :global([data-phone]) .ghost {
-    width: 44px;
-    height: 44px;
-  }
-  :global([data-phone]) .ghost.tiny {
-    width: 44px;
-    height: 22px;
   }
   :global([data-phone]) .swatches {
     gap: 10px;

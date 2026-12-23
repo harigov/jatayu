@@ -153,6 +153,14 @@
       ],
       editorProps: {
         attributes: { class: 'ed-content', spellcheck: 'true' },
+        // Escape lets go of the text, so `j` and `k` move through the list and
+        // the other single keys work; Enter comes back to it. Here because the
+        // editor takes the press before the shortcut table sees it.
+        handleKeyDown: (view, event) => {
+          if (event.key !== 'Escape' || event.isComposing) return false
+          view.dom.blur()
+          return true
+        },
         // Files first, as a browser and the webviews on macOS and Windows
         // bring a pasted picture. WebKitGTK does not: see `pastePicture`.
         handlePaste: (view, event) =>

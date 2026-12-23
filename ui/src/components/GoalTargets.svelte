@@ -40,6 +40,7 @@
   import { fromMeasurePreset, offeredMeasurePresets } from '../lib/tracker-presets'
   import type { Activity, Goal, GoalTarget, Tracker, WorkoutMeasure } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Meter from './Meter.svelte'
   import TargetEditor from './TargetEditor.svelte'
   import TrackerIcon from './TrackerIcon.svelte'
@@ -377,17 +378,15 @@
 </script>
 
 <div class="head">
-  <h3>Targets</h3>
+  <h3 class="eyebrow">Targets</h3>
   {#if counted.length > 0 && !adding}
-    <button
-      class="quiet"
-      title="Edit targets"
-      aria-label="Edit targets"
-      aria-pressed={editing}
+    <IconButton
+      size="small"
+      icon="pencil"
+      label="Edit targets"
+      on={editing}
       onclick={toggleEditing}
-    >
-      <Icon name="pencil" size={13} />
-    </button>
+    />
   {/if}
 </div>
 
@@ -569,24 +568,6 @@
   }
   h3 {
     margin: 0;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-  .quiet {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .quiet:hover,
-  .quiet[aria-pressed='true'] {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
   .dim {
     color: var(--fg-faint);
@@ -670,14 +651,10 @@
     color: var(--fg);
   }
 
-  :global([data-phone]) .quiet {
-    width: 44px;
-    height: 44px;
-  }
   :global([data-phone]) select,
   :global([data-phone]) input {
     min-height: 44px;
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
   :global([data-phone]) .more {
     min-height: 44px;

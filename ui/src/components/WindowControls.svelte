@@ -11,17 +11,16 @@
 
 {#if win.drawn}
   <div class="controls">
-    <button onclick={() => win.minimize()} aria-label="Minimise" title="Minimise">
+    <button onclick={() => win.minimize()} aria-label="Minimise">
       <Icon name="minus" size={15} weight={1.6} />
     </button>
     <button
       onclick={() => win.toggleMaximize()}
       aria-label={win.maximized ? 'Restore' : 'Maximise'}
-      title={win.maximized ? 'Restore' : 'Maximise'}
     >
       <Icon name={win.maximized ? 'restore' : 'maximize'} size={15} weight={1.6} />
     </button>
-    <button class="close" onclick={() => win.close()} aria-label="Close" title="Close">
+    <button class="quit" onclick={() => win.close()} aria-label="Close">
       <Icon name="close" size={15} weight={1.6} />
     </button>
   </div>
@@ -48,7 +47,7 @@
     background: var(--bg-hover);
     color: var(--fg);
   }
-  .close:hover {
+  .quit:hover {
     background: var(--danger);
     color: var(--fg-on-danger);
   }

@@ -180,11 +180,14 @@ pub trait Forward: Send + Sync + 'static {
     ) -> BoxFuture<'static, CommandResult<Value>>;
     /// Run a read-only assistant turn under the token's `ctx`, its events
     /// going to `sink`. `args` are `send_message`'s, already made read-only.
+    /// `tab` is the browser tab the panel lent it, if it did: see
+    /// [`jatayu_service::tab`].
     fn ask(
         &self,
         ctx: Ctx,
         args: Value,
         sink: jatayu_service::agent::Sink,
+        tab: Option<Arc<dyn jatayu_service::tab::Tab>>,
     ) -> BoxFuture<'static, CommandResult<()>>;
 }
 
@@ -192,6 +195,16 @@ pub trait Forward: Send + Sync + 'static {
 pub struct Listener {
     pub forward: Arc<dyn Forward>,
     pub registry: Arc<Registry>,
+    /// What running turns are waiting for a browser tab to answer.
+    pub(crate) tab_calls: Arc<crate::extension::TabCalls>,
+}
+
+impl Listener {
+    /// A listener handing what it hears to `forward`, for the devices in
+    /// `registry`.
+    pub fn new(forward: Arc<dyn Forward>, registry: Arc<Registry>) -> Arc<Self> {
+        Arc::new(Self { forward, registry, tab_calls: Arc::default() })
+    }
 }
 
 // ---- what both doors share ------------------------------------------------
@@ -386,6 +399,7 @@ fn router(listener: Arc<Listener>) -> Router {
         .route(path::EXTENSION_LINK, post(crate::extension::loopback_link).options(preflight))
         .route(path::EXTENSION_NOTE, post(crate::extension::loopback_note).options(preflight))
         .route(path::EXTENSION_ASK, post(crate::extension::loopback_ask).options(preflight))
+        .route(path::EXTENSION_RESULT, post(crate::extension::loopback_result).options(preflight))
         .layer(middleware::from_fn(guard))
         .with_state(listener)
 }
@@ -565,7 +579,7 @@ pub async fn start(
             format!("the screen-time listener only listens on a loopback address, not {listen}"),
         ));
     }
-    let state = Arc::new(Listener { forward, registry });
+    let state = Listener::new(forward, registry);
     let socket = tokio::net::TcpListener::bind(listen)
         .await
         .map_err(|e| CommandError::new(codes::IO, format!("could not listen on {listen}: {e}")))?;
@@ -703,6 +717,7 @@ mod router_tests {
             _ctx: Ctx,
             _args: Value,
             _sink: jatayu_service::agent::Sink,
+            _tab: Option<Arc<dyn jatayu_service::tab::Tab>>,
         ) -> BoxFuture<'static, CommandResult<()>> {
             Box::pin(async { Ok(()) })
         }
@@ -718,7 +733,7 @@ mod router_tests {
         let dir = tempfile::tempdir().unwrap();
         let registry = Arc::new(Registry::open(dir.path().join("devices.json")).unwrap());
         let fake = Arc::new(Fake::default());
-        let listener = Arc::new(Listener { forward: fake.clone(), registry });
+        let listener = Listener::new(fake.clone(), registry);
         Rig { fake, listener, _dir: dir }
     }
 

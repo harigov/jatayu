@@ -156,6 +156,10 @@ pub enum RecordKind {
     BodyCheckin,
     /// A mood, check-in, pain or injury -- see [`crate::health::HealthEntry`].
     HealthEntry,
+    /// Something to get better at -- see [`crate::practice::PracticeTopic`].
+    PracticeTopic,
+    /// One thing to practise -- see [`crate::practice::PracticeItem`].
+    PracticeItem,
 }
 
 impl RecordKind {
@@ -231,6 +235,8 @@ impl RecordKind {
             RecordKind::Meal => "meal",
             RecordKind::BodyCheckin => "body_checkin",
             RecordKind::HealthEntry => "health_entry",
+            RecordKind::PracticeTopic => "practice_topic",
+            RecordKind::PracticeItem => "practice_item",
         }
     }
 
@@ -290,7 +296,9 @@ impl RecordKind {
             | RecordKind::ScreenApp
             | RecordKind::ScreenCategory
             | RecordKind::File
-            | RecordKind::Album => None,
+            | RecordKind::Album
+            | RecordKind::PracticeTopic
+            | RecordKind::PracticeItem => None,
             RecordKind::HealthSource
             | RecordKind::Workout
             | RecordKind::Medication
@@ -360,7 +368,9 @@ impl RecordKind {
             | RecordKind::ScreenApp
             | RecordKind::ScreenCategory
             | RecordKind::File
-            | RecordKind::Album => None,
+            | RecordKind::Album
+            | RecordKind::PracticeTopic
+            | RecordKind::PracticeItem => None,
             RecordKind::HealthSource
             | RecordKind::Workout
             | RecordKind::Medication
@@ -379,8 +389,9 @@ impl RecordKind {
     /// The word an "X not found" [`crate::error::Error`] names this kind
     /// with — `jatayu-store-sql`'s old `Record::KIND` constant.
     ///
-    /// Equal to [`aad_word`](RecordKind::aad_word) for every kind but two.
-    /// An area seals as `role`, the word it went by when its label was fixed,
+    /// Equal to [`aad_word`](RecordKind::aad_word) for every kind but four.
+    /// The two Practice records are said in words, "practice topic" and
+    /// "practice item". An area seals as `role`, the word it went by when its label was fixed,
     /// and is reported as the `"area"` the interface calls it. And a piece of
     /// mail seals as `mail_message` but has always been reported
     /// as a plain `"message"` not found, because `store-sql`'s `Record for
@@ -454,6 +465,8 @@ impl RecordKind {
             RecordKind::Meal => "meal",
             RecordKind::BodyCheckin => "body_checkin",
             RecordKind::HealthEntry => "health_entry",
+            RecordKind::PracticeTopic => "practice topic",
+            RecordKind::PracticeItem => "practice item",
         }
     }
 }
@@ -550,6 +563,8 @@ record_descriptors! {
     crate::health::Meal, Meal, crate::id::MealId, crate::store::health::meal_aad;
     crate::health::BodyCheckin, BodyCheckin, crate::id::BodyCheckinId, crate::store::health::body_checkin_aad;
     crate::health::HealthEntry, HealthEntry, crate::id::HealthEntryId, crate::store::health::health_entry_aad;
+    crate::practice::PracticeTopic, PracticeTopic, crate::id::PracticeTopicId, crate::store::practice::practice_topic_aad;
+    crate::practice::PracticeItem, PracticeItem, crate::id::PracticeItemId, crate::store::practice::practice_item_aad;
 }
 
 #[cfg(test)]
@@ -640,6 +655,8 @@ mod tests {
         check::<crate::health::Meal>(id());
         check::<crate::health::BodyCheckin>(id());
         check::<crate::health::HealthEntry>(id());
+        check::<crate::practice::PracticeTopic>(id());
+        check::<crate::practice::PracticeItem>(id());
     }
 
     #[test]
@@ -651,6 +668,8 @@ mod tests {
             } else if kind == RecordKind::Area {
                 assert_eq!(kind.not_found_noun(), "area");
                 assert_eq!(kind.aad_word(), "role");
+            } else if matches!(kind, RecordKind::PracticeTopic | RecordKind::PracticeItem) {
+                assert_eq!(kind.not_found_noun(), kind.aad_word().replace('_', " "));
             } else {
                 assert_eq!(kind.not_found_noun(), kind.aad_word(), "{kind:?}");
             }
@@ -660,7 +679,7 @@ mod tests {
     /// Every kind, for the test above. Not `pub` -- nothing outside this
     /// module needs "all of them" as a list; `RecordDescriptor` impls are
     /// looked up by type, not iterated.
-    const ALL: [RecordKind; 59] = [
+    const ALL: [RecordKind; 61] = [
         RecordKind::Journal,
         RecordKind::Entry,
         RecordKind::Note,
@@ -720,5 +739,7 @@ mod tests {
         RecordKind::Meal,
         RecordKind::BodyCheckin,
         RecordKind::HealthEntry,
+        RecordKind::PracticeTopic,
+        RecordKind::PracticeItem,
     ];
 }

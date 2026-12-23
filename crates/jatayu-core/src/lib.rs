@@ -21,6 +21,7 @@
 //!     +-- RoutineStore   optional (crate::store::routines)
 //!     +-- AgentStore     optional (crate::store::agent)
 //!     +-- MeetingStore   optional (crate::store::meetings)
+//!     +-- PracticeStore  optional (crate::store::practice)
 //!     |
 //!   Cipher             trait: XChaCha20-Poly1305 or none (crate::crypto)
 //! ```
@@ -46,6 +47,8 @@
 //!   habits, doses, symptoms, counts.
 //! - [`purpose`] — the areas of your life and the goals under them, which is what
 //!   lets any of the above answer "what was this *for*".
+//! - [`practice`] — what you want to be better at, and the cards, cases and
+//!   rounds of questions that get you there.
 //! - [`routine`] — the assistant's standing work, and the log of what it did.
 //! - [`agent`] — the assistant itself: its configuration, the threads you
 //!   have had with it, and what you asked it to remember. The only domain
@@ -128,6 +131,7 @@ pub mod packstore;
 pub mod period_numbers;
 pub mod period_plan;
 pub mod plan;
+pub mod practice;
 pub mod profile;
 pub mod prompt;
 pub mod proposal;
@@ -186,10 +190,10 @@ pub use id::{
     DoseId, DraftId, EntryId, EventId, FileId, FoodId, GoalId, HealthDocumentId, HealthEntryId,
     HealthSourceId, ItemId, JobId, JournalId, KindId, LabResultId, LogId, MailMessageId, MailboxId,
     MealId, MedicationId, MemoryId, MemoryTopicId, MessageId, MoneyCategoryId, MoneyRuleId,
-    NewsSourceId, NoteId, NoticeId, OpId, PackId, ProjectId, ProposalId, QueueEntryId, ReadingId,
-    RecordingId, RoutineId, RoutineRunId, ScreenAppId, ScreenCategoryId, ScreenSpanId, SkillId,
-    StoryId, TaskId, TemplateId, ThreadId, TrackerId, TranscriptId, TrashId, TxnId, VoiceprintId,
-    WorkoutId, WritingId,
+    NewsSourceId, NoteId, NoticeId, OpId, PackId, PracticeItemId, PracticeTopicId, ProjectId,
+    ProposalId, QueueEntryId, ReadingId, RecordingId, RoutineId, RoutineRunId, ScreenAppId,
+    ScreenCategoryId, ScreenSpanId, SkillId, StoryId, TaskId, TemplateId, ThreadId, TrackerId,
+    TranscriptId, TrashId, TxnId, VoiceprintId, WorkoutId, WritingId,
 };
 pub use job::{Job, JobKind, JobOutput, JobRules, JobStatus, JobUpdate, Observed, Probe};
 pub use library::{

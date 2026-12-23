@@ -222,6 +222,8 @@
   // scheduled, as one spec: the list bar beside a pointer, the top bar on a
   // phone. The pages laid over the grid say their own bar.
   const listSpec = $derived<ListBarSpec>({
+    // Where this is comes first, as in every app; the steps follow it.
+    title: heading,
     detail: calendar.syncNote ?? summary,
     views: VIEWS.map((v) => ({
       id: v.id,
@@ -235,7 +237,6 @@
       prev: { label: 'Previous', run: () => calendar.step(-1) },
       next: { label: 'Next', run: () => calendar.step(1) },
       today: { label: 'Today', disabled: !awayFromToday, run: () => calendar.goToday() },
-      label: heading,
     },
     main: { id: 'new', label: 'New event', icon: 'plus', run: startEvent },
     // Beside a pointer the list is the rail's own, shown whenever nothing

@@ -84,6 +84,7 @@ const APPS: &[(&str, &str)] = &[
     ("screentime", "Screen time"),
     ("files", "Files"),
     ("health", "Health"),
+    ("practice", "Practice"),
     ("assistant", "Assistant"),
     ("journal", "Journal"),
 ];

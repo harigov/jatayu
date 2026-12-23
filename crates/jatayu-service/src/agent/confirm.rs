@@ -166,6 +166,10 @@ pub struct Reach {
     /// [`crate::desk`] for who is handed it, and [`TurnMeta::desk_here`] for
     /// the turns that are offered its tools.
     pub desk: Option<Arc<dyn crate::desk::Desk>>,
+    /// The browser tab this turn was asked from, when the extension's panel
+    /// lent it: what the assistant can act in. See [`crate::tab`], and
+    /// [`TurnMeta::tab_here`] for the turns that are offered its tools.
+    pub tab: Option<Arc<dyn crate::tab::Tab>>,
     /// The reply is the only thing drawn of this turn. The panel card that
     /// asked does not draw tools, so a turn that would end without a sentence
     /// is asked for one, a question goes to [`Reach::asker`] rather than a
@@ -222,6 +226,26 @@ impl RunningTurn {
     /// The receiving end of this turn's stop switch, for [`stream`].
     pub(super) fn stop_signal(&self) -> watch::Receiver<bool> {
         self.stop.clone()
+    }
+
+    /// Stop this turn once `gone` resolves, and this turn only: another on
+    /// the same conversation, asked from somewhere else, goes on. For a turn
+    /// working in something lent to it, whose lender may leave
+    /// ([`crate::tab::Tab::gone`]).
+    pub(super) fn stop_when(&self, gone: impl Future<Output = ()> + Send + 'static) {
+        let mine = |turns: &Vec<StopSwitch>| {
+            turns.iter().find(|(token, _)| *token == self.token).map(|(_, stop)| stop.clone())
+        };
+        let running = self.pending.running.lock().unwrap();
+        let Some(stop) = running.get(&self.conversation).and_then(mine) else { return };
+        drop(running);
+        tokio::spawn(async move {
+            tokio::select! {
+                () = gone => { stop.send_replace(true); }
+                // Nobody is listening once the turn is over.
+                () = stop.closed() => {}
+            }
+        });
     }
 }
 

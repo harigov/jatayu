@@ -289,7 +289,7 @@ measures.
 
 ## Compatibility
 
-- `SCHEMA_VERSION` 11, once, in step 1, which also makes the empty table. An older
+- `SCHEMA_VERSION` 12, once, in step 1, which also makes the empty table. An older
   build that opened the vault and saved a transcript would drop what was kept from
   the sound, for good. So every copy that opens the vault itself is updated
   together.

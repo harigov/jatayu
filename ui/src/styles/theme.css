@@ -36,6 +36,8 @@
    * journal you read, a list you think in front of, and a shelf you browse.
    * At 13px every one of those asked to be leaned into. 14px is the size at
    * which a sentence of interface text is simply read. */
+  /* For a count on an icon and the figures along an axis, never for words. */
+  --text-2xs: 11px;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-base: 14px;
@@ -246,9 +248,12 @@
      saturation are the theme's, the same for every app, so no one icon is
      louder than the rest. Spaced so neighbours in the bar differ. Files
      takes the one gap the circle has left: a green leaning towards lime,
-     short of yellow. */
+     short of yellow. Practice is a sea green, between Todo and Money on the
+     wheel but nowhere near them in the bar, where it stands after Health's
+     rose and before the Journal's violet. */
   --app-files: oklch(var(--app-lightness) var(--app-chroma) 128);
   --app-todo: oklch(var(--app-lightness) var(--app-chroma) 148);
+  --app-practice: oklch(var(--app-lightness) var(--app-chroma) 160);
   --app-money: oklch(var(--app-lightness) var(--app-chroma) 172);
   --app-screentime: oklch(var(--app-lightness) var(--app-chroma) 196);
   --app-health: oklch(var(--app-lightness) var(--app-chroma) 10);

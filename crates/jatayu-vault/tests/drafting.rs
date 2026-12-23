@@ -260,6 +260,11 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     "write_period_plan",
     "agree_period_plan",
     "review_period_plan",
+    // A card or a case is added when they agree to one, and an answer is only
+    // ever one they gave: neither is something a dream proposes.
+    "add_practice_cards",
+    "add_practice_case",
+    "record_practice_answer",
     // What the assistant keeps is its own, and the deep pass writes it for real by
     // naming these in `Drafting::direct`, which bypasses drafting. Priorities
     // and pauses are only ever the person's own words, so a drafting caller

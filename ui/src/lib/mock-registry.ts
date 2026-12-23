@@ -23,6 +23,7 @@ import { MOCK_ASSISTANT_DAY_COMMANDS, mockAssistantDay } from './mock-assistant-
 import { MOCK_CONNECTION_COMMANDS, mockConnections } from './mock-connections'
 import { MOCK_OPENROUTER_COMMANDS, mockOpenRouter } from './mock-openrouter'
 import { MOCK_PLANS_COMMANDS, mockPlanCommands } from './mock-plans'
+import { MOCK_PRACTICE_COMMANDS, mockPractice } from './mock-practice'
 import { MOCK_GROWTH_COMMANDS, mockGrowth } from './mock-growth'
 import { MOCK_HEALTH_COMMANDS, MOCK_HEALTH_SHELL_COMMANDS, mockHealth } from './mock-health'
 import { MOCK_MEASURE_COMMANDS, mockMeasures } from './mock-measures'
@@ -81,6 +82,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_NOTICE_COMMANDS, NONE, mockNotices),
   domain(MOCK_SETUP_COMMANDS, MOCK_SETUP_SHELL_COMMANDS, mockSetup),
   domain(MOCK_MONEY_COMMANDS, NONE, mockMoney),
+  domain(MOCK_PRACTICE_COMMANDS, NONE, mockPractice),
   domain(MOCK_SCREENTIME_COMMANDS, MOCK_SCREENTIME_SHELL_COMMANDS, mockScreenTime),
   domain(MOCK_HEALTH_COMMANDS, MOCK_HEALTH_SHELL_COMMANDS, mockHealth),
   domain(NONE, MOCK_ADMIN_SHELL_COMMANDS, mockAdmin),

@@ -35,6 +35,23 @@
       ]
     },
     {
+      "key": "practice",
+      "label": "Practice",
+      "note": "The cards to go over today, and the cases you have open.",
+      "app": "practice",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
       "key": "priorities",
       "label": "Priorities",
       "note": "What matters this month, this week and today, in your own words. Click one to change it.",

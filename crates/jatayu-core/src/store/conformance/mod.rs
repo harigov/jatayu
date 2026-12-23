@@ -40,6 +40,7 @@ mod money;
 mod news;
 mod notes;
 mod observations;
+mod practice;
 mod proposals;
 mod purpose;
 mod routines;
@@ -64,6 +65,7 @@ pub use money::run_money_suite;
 pub use news::run_news_suite;
 pub use notes::run_note_suite;
 pub use observations::run_observation_suite;
+pub use practice::run_practice_suite;
 pub use proposals::run_proposal_suite;
 pub use purpose::run_purpose_suite;
 pub use routines::run_routine_suite;
@@ -209,6 +211,12 @@ pub fn run_all(store: &dyn JournalStore) {
     match store.proposals() {
         Some(_) => run_proposal_suite(store),
         None => eprintln!("backend {name:?} stores no proposals; skipping the proposal suite"),
+    }
+
+    // And Practice, on the same terms again.
+    match store.practice() {
+        Some(practice) => run_practice_suite(practice),
+        None => eprintln!("backend {name:?} stores no practice; skipping the practice suite"),
     }
 
     // And the assistant, on the same terms again.

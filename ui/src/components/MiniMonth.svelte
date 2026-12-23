@@ -170,7 +170,7 @@
     height: 18px;
     display: grid;
     place-items: center;
-    font-size: 11px;
+    font-size: var(--text-xs);
     font-weight: 600;
     color: var(--fg-faint);
   }

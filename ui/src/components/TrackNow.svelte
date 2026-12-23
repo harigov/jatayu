@@ -18,6 +18,7 @@
   import { formatMinutes, timeOfDay } from '../lib/format'
   import { minutesOfDay, todayIso } from '../lib/time'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import type { BlockSubject } from '../lib/types'
 
   let note = $state('')
@@ -87,9 +88,14 @@
         <span class="since">since {startedAt}</span>
       </div>
       <span class="elapsed">{elapsed}</span>
-      <button class="stop" title="Stop tracking" onclick={() => calendar.stopTimer()}>
-        <Icon name="stop" size={14} />
-      </button>
+      <IconButton
+        class="stop"
+        icon="stop"
+        label="Stop tracking"
+        size="small"
+        danger
+        onclick={() => calendar.stopTimer()}
+      />
     </div>
   {:else}
     <div class="idle">
@@ -111,9 +117,13 @@
             if (e.key === 'Enter') void startNote()
           }}
         />
-        <button class="go" disabled={!note.trim()} title="Start tracking" onclick={startNote}>
-          <Icon name="play" size={14} />
-        </button>
+        <IconButton
+          icon="play"
+          label="Start tracking"
+          size="small"
+          disabled={!note.trim()}
+          onclick={startNote}
+        />
       </div>
     </div>
   {/if}
@@ -205,20 +215,6 @@
     color: var(--c);
   }
 
-  .stop {
-    width: 28px;
-    height: 28px;
-    flex: none;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    color: var(--fg-subtle);
-  }
-  .stop:hover {
-    background: var(--bg-hover);
-    color: var(--danger);
-  }
-
   /* ── Idle ───────────────────────────────────────────────────────────── */
 
   .idle {
@@ -278,24 +274,6 @@
     background: var(--bg-raised);
   }
 
-  .go {
-    width: 28px;
-    height: 28px;
-    flex: none;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    color: var(--fg-subtle);
-  }
-  .go:hover {
-    background: var(--bg-hover);
-    color: var(--accent);
-  }
-  .go[disabled] {
-    opacity: 0.35;
-    pointer-events: none;
-  }
-
   .tally {
     margin-top: var(--sp-2);
     font-size: var(--text-xs);
@@ -310,17 +288,16 @@
   :global([data-phone]) .track {
     padding: var(--sp-2) var(--sp-3);
   }
-  :global([data-phone]) .stop,
-  :global([data-phone]) .go {
+  :global([data-phone]) .track :global(.icon-button) {
     width: 44px;
     height: 44px;
   }
-  :global([data-phone]) .stop {
+  :global([data-phone]) .track :global(.icon-button.stop) {
     color: var(--danger);
   }
   :global([data-phone]) .notefield {
     height: 44px;
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .start {
     min-height: 52px;

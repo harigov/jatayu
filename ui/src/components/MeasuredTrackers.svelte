@@ -426,7 +426,7 @@
   :global([data-phone]) input,
   :global([data-phone]) select {
     height: 44px;
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
   :global([data-phone]) .link,
   :global([data-phone]) .preset {

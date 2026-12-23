@@ -18,6 +18,7 @@
   import { formatInstantTime, formatMinutes, friendlyDate, toLocalInputValue } from '../lib/format'
   import ActionPane from './ActionPane.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import { PRIORITIES, TASK_STATUSES } from '../lib/types'
   import type {
@@ -507,12 +508,7 @@
             onchange={(e) => editDue(e.currentTarget, 'time')}
           />
           {#if locked}
-            <button
-              class="lock"
-              title="Change deadline…"
-              aria-label="Change deadline…"
-              onclick={() => (unlocking = true)}
-            >
+            <button class="lock" aria-label="Change deadline…" onclick={() => (unlocking = true)}>
               <Icon name="lock" size={13} weight={1.7} />
             </button>
           {/if}
@@ -568,13 +564,12 @@
             {task.estimateMinutes ? formatMinutes(task.estimateMinutes) : 'minutes'}
           </span>
           {#if quick.enabled('todo.estimate') && task.estimateMinutes == null}
-            <button
-              class="mini"
+            <IconButton
+              size="small"
+              icon="sparkle"
+              label="Guess from similar tasks"
               onclick={() => void suggestEstimate()}
-              title="Guess from similar tasks"
-            >
-              <Icon name="sparkle" size={11} />
-            </button>
+            />
           {/if}
         </div>
         {#if estimate != null && task.estimateMinutes == null}
@@ -723,7 +718,6 @@
             {tag}
             <button
               class="x"
-              title="Remove {tag}"
               aria-label="Remove {tag}"
               onclick={() => todo.patch(task.id, { tags: task.tags.filter((t) => t !== tag) })}
             >
@@ -758,7 +752,6 @@
               {person.name}
               <button
                 class="x"
-                title="Remove {person.name}"
                 aria-label="Remove {person.name}"
                 onclick={() => removeRaiseWith(i)}
               >
@@ -769,7 +762,6 @@
           <input
             class="tagin who"
             placeholder="Add a person"
-            title="A name or an address. Shown on the card before your next meeting with them"
             aria-label="Bring up with"
             bind:value={raiseDraft}
             onblur={addRaiseWith}
@@ -782,9 +774,7 @@
             }}
           />
         </div>
-        {#if task.raiseWith?.length}
-          <p class="hint raise">Shown on the card before your next meeting with them.</p>
-        {/if}
+        <p class="hint raise">Shown on the card before your next meeting with them.</p>
       {/if}
 
       <div class="head"><span class="eyebrow">Notes</span></div>
@@ -860,14 +850,12 @@
           <span class="len">
             {formatMinutes((Date.parse(block.end) - Date.parse(block.start)) / 60_000)}
           </span>
-          <button
-            class="x"
-            title="Remove this block"
-            aria-label="Remove this block"
+          <IconButton
+            size="small"
+            icon="close"
+            label="Remove this block"
             onclick={() => todo.removeBlock(block.id)}
-          >
-            <Icon name="close" size={11} weight={2} />
-          </button>
+          />
         </div>
       {/each}
 
@@ -1267,7 +1255,7 @@
     padding: var(--sp-2) var(--sp-4) var(--fab-clear);
   }
   :global([data-phone]) .title {
-    font-size: max(16px, var(--text-lg));
+    font-size: var(--text-lg);
   }
 
   /* The fields, one to a row of a size a finger can hit; the labels wider,
@@ -1281,7 +1269,7 @@
   }
   :global([data-phone]) .pick {
     height: 40px;
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
   :global([data-phone]) .pair .time {
     flex: 0 0 110px;

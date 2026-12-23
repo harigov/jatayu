@@ -24,6 +24,7 @@ mod events;
 mod health;
 mod library;
 mod notes;
+mod practice;
 mod tasks;
 
 use super::Vault;
@@ -83,6 +84,8 @@ impl TrashPayload for Trashed {
             Trashed::MoneyCategory(p) => p.restore(vault),
             Trashed::MoneyRule(p) => p.restore(vault),
             Trashed::Event(p) => p.restore(vault),
+            Trashed::PracticeTopic(p) => p.restore(vault),
+            Trashed::PracticeItem(p) => p.restore(vault),
         }
     }
 
@@ -121,6 +124,8 @@ impl TrashPayload for Trashed {
             Trashed::MoneyCategory(p) => p.release(vault),
             Trashed::MoneyRule(p) => p.release(vault),
             Trashed::Event(p) => p.release(vault),
+            Trashed::PracticeTopic(p) => p.release(vault),
+            Trashed::PracticeItem(p) => p.release(vault),
         }
     }
 }

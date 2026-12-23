@@ -307,11 +307,12 @@ check(
 // read of their own; twenty-eight since the assistant's priorities; twenty-nine since feedback;
 // thirty-two since Health, Mail and the Feed each brought their own panels, one
 // self-loading need per app; thirty-four since Money's page and the stocks,
-// one self-loading need each; thirty-five since Screen time's; thirty-six
-// since Speaking, which reads its own points.
+// one self-loading need each; thirty-five since Screen time's; thirty-six since
+// Practice's card, one read of what is due; thirty-seven since Speaking, which
+// reads its own points.
 ok(
   'the union of every need is bounded',
-  needsOf(WIDGET_TYPES.reduce((list, t) => addWidget(list, t), [])).size <= 36,
+  needsOf(WIDGET_TYPES.reduce((list, t) => addWidget(list, t), [])).size <= 37,
 )
 check(
   'the three shelf cards share one read with "What\'s going on"',
@@ -809,6 +810,8 @@ check('an empty list means nobody has arranged one', parseLayout('[]'), null)
   check('nor does a brief arriving: its store keeps itself current', staleAfter('routineRun'), [])
   check('a transaction moves the money card', staleAfter('txn'), ['moneyMonth'])
   check('a story moves the reading card', staleAfter('story'), ['news'])
+  check('a card answered moves the practice card', staleAfter('practiceItem'), ['practiceToday'])
+  check('so does a topic set aside', staleAfter('practiceTopic'), ['practiceToday'])
   check(
     'health samples move health and the trackers they feed',
     sorted(staleAfter('healthSample')),
@@ -824,7 +827,16 @@ check('an empty list means nobody has arranged one', parseLayout('[]'), null)
     sorted(staleAfter('screenSpan', true)),
     sorted(['screenToday', 'trackerDays', 'karma']),
   )
-  const kinds = ['thread', 'task', 'account', 'healthSample', 'screenSpan', 'txn', 'story']
+  const kinds = [
+    'thread',
+    'task',
+    'account',
+    'healthSample',
+    'screenSpan',
+    'txn',
+    'story',
+    'practiceItem',
+  ]
   ok(
     'every need named is a real need',
     kinds.every((kind) => staleAfter(kind).every((need) => NEEDS.includes(need))),

@@ -200,7 +200,7 @@
   .label {
     max-width: 100%;
     overflow: hidden;
-    font-size: 10px;
+    font-size: var(--text-2xs);
     font-weight: 600;
     line-height: 1.1;
     white-space: nowrap;
@@ -219,14 +219,15 @@
     border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--fg-on-accent);
-    font-size: 10px;
+    font-size: var(--text-2xs);
     font-weight: 700;
     line-height: 1;
   }
 
   /* A sheet up from the bar rather than the centred one `.sheet` is
-     elsewhere: the bar stays where it is, under the thumb that opened it. */
-  .moresheet {
+     elsewhere: the bar stays where it is, under the thumb that opened it.
+     Both classes, to come before the phone's own rule for every sheet. */
+  .moresheet.sheet {
     top: auto;
     bottom: calc(var(--bottombar-h) + var(--safe-bottom));
     left: 0;

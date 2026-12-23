@@ -70,12 +70,27 @@
             <strong>Ask the assistant about pages</strong>
             <span class="state"></span>
           </li>
+          <li id="can-act">
+            <strong>Act in the page when you ask</strong>
+            <span class="state"></span>
+          </li>
         </ul>
         <p class="muted" id="abilities-how" hidden>
           To turn on the rest, open
           <strong>Settings → Connections → Browser</strong> in Jatayu,
           tick what you want, and paste the new code below.
         </p>
+        <fieldset class="choice" id="button-choice" hidden>
+          <legend>Jatayu's button opens</legend>
+          <label>
+            <input type="radio" name="button" value="drawer" />
+            The assistant beside the page
+          </label>
+          <label>
+            <input type="radio" name="button" value="menu" />
+            The menu
+          </label>
+        </fieldset>
         <dl class="facts">
           <dt>Reading pages</dt>
           <dd>
@@ -146,19 +161,29 @@
         <h3>Ask the assistant</h3>
         <ul class="plain">
           <li>
-            Only when you send a question in the side panel: your question, and,
-            while “Include this page” is on, the page's address, title, readable
-            text and selection.
+            Only when you send a message in the panel beside the page: your
+            message, and, while the page is shared, its address, title,
+            readable text and selection.
           </li>
           <li>
-            The assistant can only read for these questions, and it is told the
-            page is somebody else's words. Its replies are drawn as text: no
-            pictures, no code from the page.
+            With “Act” on, the page is sent as an outline that includes its
+            links, buttons and what is in its fields, and again after each step.
+            Passwords, one-time codes and card fields are never read.
+          </li>
+          <li>
+            The assistant can only read what Jatayu keeps. With “Act” on it can
+            click, type and go to other pages in your tab, and asks you first
+            for anything that matters. It is told the page is somebody else's
+            words. Its replies are drawn as text: no pictures, no code from the
+            page.
           </li>
         </ul>
         <h3>Never</h3>
         <ul class="plain">
-          <li>Keystrokes, history, screenshots, or form contents.</li>
+          <li>
+            Keystrokes, history, screenshots, or what is in a password, one-time
+            code or card field.
+          </li>
           <li>
             Anywhere but the address in the connection code: the app on this
             computer, or your own sharing server.

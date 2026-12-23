@@ -26,6 +26,7 @@ import { SEP, tidyMenu, type MenuItem } from './menu'
 import { notes } from './notes.svelte'
 import { notify } from './notify.svelte'
 import { player } from './player.svelte'
+import { practice } from './practice.svelte'
 import { canTranscribeFile, playRequestForFile, transcriptOfFile, workLine } from './podcast'
 import { app } from './state.svelte'
 import { isoDate, todayIso } from './time'
@@ -95,6 +96,16 @@ export function pick(e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean 
 /** Nothing selected, nothing described. */
 export function clearAll() {
   files.clearSelection()
+}
+
+/** The selected files to the trash; from the trash or the missing, which asks
+ *  first, for good. What Delete does, wherever the keyboard is. */
+export function removeSelection() {
+  const ids = [...files.selection]
+  if (ids.length === 0) return
+  if (files.view === 'trash') files.deleteForever(ids)
+  else if (files.view === 'missing') files.forgetMissing(ids)
+  else void files.trash(ids)
 }
 
 /** What a menu raised on `file` acts on: the whole selection when the file is
@@ -208,6 +219,9 @@ class FilesUi {
   name = $state<NameAsk | null>(null)
   /** Files being moved: set, the folder picker is open. */
   moving = $state<FileId[] | null>(null)
+  /** Moves the cursor of whichever pane is listing files: for `j` and `k`,
+   *  which work wherever the keyboard is. */
+  step: ((by: 1 | -1) => unknown) | null = null
   /** Albums looked for once, for menus built before the store has them. */
   #albumsAsked = false
 
@@ -218,6 +232,14 @@ class FilesUi {
     upnext.onWorkDone((item) => {
       if (item.fileId) void files.changed()
     })
+  }
+
+  /** The pane's own way of moving its cursor, until the returned function. */
+  bindStep(step: (by: 1 | -1) => unknown): () => void {
+    this.step = step
+    return () => {
+      if (this.step === step) this.step = null
+    }
   }
 
   askName(ask: NameAsk) {
@@ -681,6 +703,10 @@ export async function openUse(use: FileUse): Promise<void> {
       if (await app.goTo('assistant')) await agent.openThread(thread)
       return
     }
+    case 'practiceItem':
+      // Switches to the app itself, and opens a card on its topic's page.
+      await practice.reveal(use.owner.id)
+      return
   }
 }
 
@@ -702,6 +728,8 @@ export function useShown(use: FileUse): boolean {
       return app.canShow('feed')
     case 'message':
       return app.canShow('assistant')
+    case 'practiceItem':
+      return app.canShow('practice')
   }
 }
 
@@ -715,4 +743,5 @@ export const USE_LABELS: Record<FileUse['owner']['kind'], string> = {
   bodyCheckin: 'Body check-in',
   item: 'Library item',
   story: 'Feed story',
+  practiceItem: 'Practice',
 }

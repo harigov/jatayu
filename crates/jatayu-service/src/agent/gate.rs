@@ -76,6 +76,15 @@ impl AgentHook for ConfirmGate {
             return self.browser_call(call_id, name, arguments).await;
         }
 
+        // The browser tab a question was asked from: judged, and asked about,
+        // in the extension that acts in it, which can see the page at the
+        // moment of acting and is where the person is looking -- see
+        // `crate::tab`. Nothing else is asked here.
+        if crate::tab::is_tool(&name) {
+            (self.channel)(AgentEvent::ToolStarted { call_id, name, arguments });
+            return ToolCallAction::Run;
+        }
+
         // The mouse and keyboard are judged on what the steps would do, and
         // where -- see `control_call`.
         if name == crate::desk::screen_tools::USE {
@@ -204,7 +213,10 @@ impl ConfirmGate {
         for item in content {
             let AssistantContent::ToolCall(call) = item else { continue };
             let name = call.function.name.as_str();
-            if crate::browser::is_tool(name) || crate::connections::tools::is_tool(name) {
+            if crate::browser::is_tool(name)
+                || crate::tab::is_tool(name)
+                || crate::connections::tools::is_tool(name)
+            {
                 continue;
             }
             let arguments = &call.function.arguments;

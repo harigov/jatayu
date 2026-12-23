@@ -44,6 +44,7 @@ pub mod events;
 pub mod health;
 pub mod library;
 pub mod notes;
+pub mod practice;
 pub mod tasks;
 
 use crate::id::TrashId;
@@ -89,11 +90,13 @@ pub enum TrashKind {
     MoneyCategory,
     MoneyRule,
     Event,
+    PracticeTopic,
+    PracticeItem,
 }
 
 impl TrashKind {
     /// Every kind, for a test that means "every kind".
-    pub const ALL: [TrashKind; 33] = [
+    pub const ALL: [TrashKind; 35] = [
         TrashKind::Note,
         TrashKind::Template,
         TrashKind::WritingAssist,
@@ -127,6 +130,8 @@ impl TrashKind {
         TrashKind::MoneyCategory,
         TrashKind::MoneyRule,
         TrashKind::Event,
+        TrashKind::PracticeTopic,
+        TrashKind::PracticeItem,
     ];
 
     /// What a person calls one of these, for the Recently deleted list.
@@ -165,6 +170,8 @@ impl TrashKind {
             TrashKind::MoneyCategory => "Money category",
             TrashKind::MoneyRule => "Money rule",
             TrashKind::Event => "Event",
+            TrashKind::PracticeTopic => "Practice topic",
+            TrashKind::PracticeItem => "Practice card or case",
         }
     }
 
@@ -196,6 +203,7 @@ impl TrashKind {
             | TrashKind::HealthEntry => Domain::Health,
             TrashKind::MoneyCategory | TrashKind::MoneyRule => Domain::Money,
             TrashKind::Event => Domain::Calendars,
+            TrashKind::PracticeTopic | TrashKind::PracticeItem => Domain::Practice,
         }
     }
 }
@@ -274,6 +282,8 @@ pub enum Trashed {
     MoneyCategory(health::TrashedMoneyCategory),
     MoneyRule(health::TrashedMoneyRule),
     Event(events::TrashedEvent),
+    PracticeTopic(practice::TrashedPracticeTopic),
+    PracticeItem(practice::TrashedPracticeItem),
 }
 
 impl Trashed {
@@ -313,6 +323,8 @@ impl Trashed {
             Trashed::MoneyCategory(_) => TrashKind::MoneyCategory,
             Trashed::MoneyRule(_) => TrashKind::MoneyRule,
             Trashed::Event(_) => TrashKind::Event,
+            Trashed::PracticeTopic(_) => TrashKind::PracticeTopic,
+            Trashed::PracticeItem(_) => TrashKind::PracticeItem,
         }
     }
 }

@@ -28,8 +28,6 @@
 
   import { health } from '../lib/health.svelte'
   import { parseServing, ruleText, sameDoseUnit, scaleContents, scheduleText } from '../lib/health'
-  import { trapFocus } from '../lib/focus'
-  import { closesOnBack, phone } from '../lib/phone.svelte'
   import { formatInstantTime, friendlyDate } from '../lib/format'
   import { addDays, isoDate, todayIso } from '../lib/time'
   import type {
@@ -44,6 +42,8 @@
     Supply,
   } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
+  import Sheet from './Sheet.svelte'
 
   const KINDS: { value: MedKind; label: string }[] = [
     { value: 'prescription', label: 'Prescription' },
@@ -247,12 +247,6 @@
   function close() {
     health.editingMedication = null
   }
-
-  // Back, on a phone, closes the editor as Cancel does.
-  closesOnBack(
-    () => phone.on,
-    () => close(),
-  )
 
   // Deleting asks first, through the store; once the medication is gone from
   // its list, so is this editor.
@@ -462,6 +456,7 @@
   // ── Saving ──────────────────────────────────────────────────────────────
 
   async function save() {
+    if (saving) return
     formError = ''
     const draft = $state.snapshot(med)
     draft.contents = buildContents()
@@ -535,711 +530,687 @@
   }
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key === 'Escape' && !health.question) close()
+<Sheet
+  scrimCloses={false}
+  title={stored ? 'Edit medication' : 'Add a medication'}
+  size="medium"
+  onclose={close}
+  onsubmit={() => {
+    // A field kept on leaving it is left first, as a press on the button would.
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    void save()
   }}
-/>
-
-<div class="scrim"></div>
-<div
-  class="sheet wide"
-  role="dialog"
-  aria-modal="true"
-  aria-label={stored ? 'Edit medication' : 'Add a medication'}
-  use:trapFocus
 >
-  <div class="sheet-scroll">
-    <h2 class="title">{stored ? 'Edit medication' : 'Add a medication'}</h2>
-
-    <!-- About it -->
-    <h3 class="eyebrow">About it</h3>
-    <div class="grid">
-      <div class="span2">
-        <label class="field-label" for="med-name">Name</label>
+  <!-- About it -->
+  <h3 class="eyebrow">About it</h3>
+  <div class="grid">
+    <div class="span2">
+      <label class="field-label" for="med-name">Name</label>
+      <input
+        id="med-name"
+        class="field"
+        bind:value={med.name}
+        placeholder="Levothyroxine"
+        autocomplete="off"
+      />
+    </div>
+    <div>
+      <label class="field-label" for="med-kind">Kind</label>
+      <select id="med-kind" class="field" bind:value={med.kind}>
+        {#each KINDS as k (k.value)}<option value={k.value}>{k.label}</option>{/each}
+      </select>
+    </div>
+    <div>
+      <label class="field-label" for="med-form">Form</label>
+      <input
+        id="med-form"
+        class="field"
+        list="med-forms"
+        bind:value={med.form}
+        placeholder="Tablet"
+        autocomplete="off"
+      />
+      <datalist id="med-forms">
+        {#each ['Tablet', 'Capsule', 'Injection', 'Drops', 'Liquid', 'Patch', 'Inhaler', 'Cream'] as f (f)}
+          <option value={f}></option>
+        {/each}
+      </datalist>
+    </div>
+    <div>
+      <label class="field-label" for="med-strength">Strength</label>
+      <input
+        id="med-strength"
+        class="field"
+        bind:value={med.strength}
+        placeholder="50 mcg"
+        autocomplete="off"
+      />
+    </div>
+    <div class="pair">
+      <div>
+        <label class="field-label" for="med-dose">Each time</label>
         <input
-          id="med-name"
+          id="med-dose"
           class="field"
-          bind:value={med.name}
-          placeholder="Levothyroxine"
-          autocomplete="off"
+          type="number"
+          min="0"
+          step="any"
+          inputmode="decimal"
+          bind:value={med.dose}
         />
       </div>
       <div>
-        <label class="field-label" for="med-kind">Kind</label>
-        <select id="med-kind" class="field" bind:value={med.kind}>
-          {#each KINDS as k (k.value)}<option value={k.value}>{k.label}</option>{/each}
-        </select>
-      </div>
-      <div>
-        <label class="field-label" for="med-form">Form</label>
+        <label class="field-label" for="med-unit">Unit</label>
         <input
-          id="med-form"
+          id="med-unit"
           class="field"
-          list="med-forms"
-          bind:value={med.form}
-          placeholder="Tablet"
+          bind:value={med.doseUnit}
+          placeholder="tablet"
           autocomplete="off"
         />
-        <datalist id="med-forms">
-          {#each ['Tablet', 'Capsule', 'Injection', 'Drops', 'Liquid', 'Patch', 'Inhaler', 'Cream'] as f (f)}
-            <option value={f}></option>
-          {/each}
-        </datalist>
-      </div>
-      <div>
-        <label class="field-label" for="med-strength">Strength</label>
-        <input
-          id="med-strength"
-          class="field"
-          bind:value={med.strength}
-          placeholder="50 mcg"
-          autocomplete="off"
-        />
-      </div>
-      <div class="pair">
-        <div>
-          <label class="field-label" for="med-dose">Each time</label>
-          <input
-            id="med-dose"
-            class="field"
-            type="number"
-            min="0"
-            step="any"
-            inputmode="decimal"
-            bind:value={med.dose}
-          />
-        </div>
-        <div>
-          <label class="field-label" for="med-unit">Unit</label>
-          <input
-            id="med-unit"
-            class="field"
-            bind:value={med.doseUnit}
-            placeholder="tablet"
-            autocomplete="off"
-          />
-        </div>
       </div>
     </div>
+  </div>
 
-    <!-- What one dose contains -->
-    {#if med.kind !== 'supplement'}
+  <!-- What one dose contains -->
+  {#if med.kind !== 'supplement'}
+    <button
+      type="button"
+      class="btn btn-outline btn-sm more"
+      aria-expanded={showContents}
+      onclick={() => (showContents = !showContents)}
+    >
+      <Icon name="more" size={13} />
+      {showContents ? 'Less' : 'More'}
+    </button>
+  {/if}
+  {#if med.kind === 'supplement' || showContents}
+    <div class="contents-head">
+      <h3 class="eyebrow">What one dose contains</h3>
+      <span class="dose-note">one dose: {doseNote}</span>
+    </div>
+    <p class="hint small">
+      For a supplement, what one dose holds, from its label. Vitamin D can be typed in IU and is
+      kept in µg.
+    </p>
+    <div class="label-read">
       <button
         type="button"
-        class="btn btn-outline btn-sm more"
-        aria-expanded={showContents}
-        onclick={() => (showContents = !showContents)}
+        class="btn btn-outline btn-sm"
+        disabled={readingLabel}
+        onclick={() => labelInput?.click()}
       >
-        <Icon name="more" size={13} />
-        {showContents ? 'Less' : 'More'}
+        <Icon name="image" size={13} />
+        {readingLabel ? 'Reading the label…' : 'Read from label photo'}
       </button>
-    {/if}
-    {#if med.kind === 'supplement' || showContents}
-      <div class="contents-head">
-        <h3 class="eyebrow">What one dose contains</h3>
-        <span class="dose-note">one dose: {doseNote}</span>
-      </div>
-      <p class="hint small">
-        For a supplement, what one dose holds, from its label. Vitamin D can be typed in IU and is
-        kept in µg.
-      </p>
-      <div class="label-read">
-        <button
-          type="button"
-          class="btn btn-outline btn-sm"
-          disabled={readingLabel}
-          onclick={() => labelInput?.click()}
-        >
-          <Icon name="image" size={13} />
-          {readingLabel ? 'Reading the label…' : 'Read from label photo'}
-        </button>
-        <input
-          class="hidden"
-          type="file"
-          accept="image/*"
-          tabindex="-1"
-          aria-hidden="true"
-          bind:this={labelInput}
-          onchange={(e) => void onLabelFile(e)}
-        />
-      </div>
-      {#if labelError}<p class="error" role="alert">{labelError}</p>{/if}
-      {#if servingNote}<p class="hint small">{servingNote}</p>{/if}
-      {#if notRead.length > 0}
-        <div class="not-read">
-          <ul>
-            {#each notRead as line, i (i)}
-              <li>
-                Not read: {line.name}
-                {plainNumber(line.amount)}{line.unit ? ` ${line.unit}` : ''}
-              </li>
-            {/each}
-          </ul>
-          <p class="hint small">
-            These lines were not matched to a nutrient. Enter the nutrient amount above if you know
-            it.
-          </p>
-        </div>
-      {/if}
-      {#if contentRows.length > 0}
-        <ul class="content-rows">
-          {#each contentRows as row, i (i)}
-            {@const info = catalogByKey.get(row.key)}
-            <li class="content-row">
-              <label class="sr" for="content-key-{i}">Nutrient {i + 1}</label>
-              <select
-                id="content-key-{i}"
-                class="field small grow"
-                value={row.key}
-                onchange={(e) => setRowKey(i, e.currentTarget.value)}
-              >
-                {#if !info}<option value={row.key}>{row.key}</option>{/if}
-                {#each microGroups as g (g.id)}
-                  <optgroup label={g.label}>
-                    {#each g.rows as m (m.key)}
-                      <option value={m.key} disabled={usedElsewhere(m.key, i)}>{m.label}</option>
-                    {/each}
-                  </optgroup>
-                {/each}
-              </select>
-              <input
-                class="field small amount"
-                type="number"
-                min="0"
-                step="any"
-                inputmode="decimal"
-                value={rowInput(row)}
-                aria-label="Amount of {info?.label ?? row.key}"
-                oninput={(e) => setRowAmount(i, e.currentTarget.valueAsNumber)}
-              />
-              {#if row.key === 'vitamin_d_ug'}
-                <button
-                  type="button"
-                  class="unit-toggle"
-                  aria-label="Vitamin D unit: {row.iu ? 'IU' : 'µg'}; switch unit"
-                  title="Switch between IU and µg"
-                  onclick={() => toggleIu(i)}>{row.iu ? 'IU' : 'µg'}</button
-                >
-              {:else}
-                <span class="unit">{info?.unit ?? ''}</span>
-              {/if}
-              <button
-                type="button"
-                class="icon-btn danger"
-                aria-label="Remove nutrient {i + 1}"
-                title="Remove"
-                onclick={() => removeRow(i)}
-              >
-                <Icon name="close" size={13} />
-              </button>
+      <input
+        class="hidden"
+        type="file"
+        accept="image/*"
+        tabindex="-1"
+        aria-hidden="true"
+        bind:this={labelInput}
+        onchange={(e) => void onLabelFile(e)}
+      />
+    </div>
+    {#if labelError}<p class="error" role="alert">{labelError}</p>{/if}
+    {#if servingNote}<p class="hint small">{servingNote}</p>{/if}
+    {#if notRead.length > 0}
+      <div class="not-read">
+        <ul>
+          {#each notRead as line, i (i)}
+            <li>
+              Not read: {line.name}
+              {plainNumber(line.amount)}{line.unit ? ` ${line.unit}` : ''}
             </li>
           {/each}
         </ul>
-      {/if}
-      <button
-        type="button"
-        class="btn btn-outline btn-sm add-nutrient"
-        disabled={!hasUnused}
-        onclick={addRow}
-      >
-        <Icon name="plus" size={13} /> Add nutrient
-      </button>
-    {/if}
-
-    <!-- When -->
-    <h3 class="eyebrow">When</h3>
-    <div class="grid">
-      <div class="span2">
-        <label class="field-label" for="med-sched">How often</label>
-        <select
-          id="med-sched"
-          class="field"
-          value={sched.type}
-          onchange={(e) => setScheduleType(e.currentTarget.value as MedSchedule['type'])}
-        >
-          {#each SCHEDULES as s (s.value)}<option value={s.value}>{s.label}</option>{/each}
-        </select>
-      </div>
-    </div>
-
-    {#if sched.type === 'weekly'}
-      <div class="days" role="group" aria-label="Days of the week">
-        {#each WEEKDAYS as d (d.n)}
-          <button
-            class="chip"
-            class:on={sched.days.includes(d.n)}
-            aria-pressed={sched.days.includes(d.n)}
-            onclick={() => toggleDay(d.n)}>{d.label}</button
-          >
-        {/each}
-      </div>
-    {:else if sched.type === 'everyNDays'}
-      <div class="every">
-        <label class="inline-label" for="med-every">Every</label>
-        <input
-          id="med-every"
-          class="field small num"
-          type="number"
-          min="1"
-          step="1"
-          value={sched.n}
-          oninput={(e) => setEvery(e.currentTarget.valueAsNumber)}
-        />
-        <span class="inline-label">days, starting</span>
-        <input
-          class="field small"
-          type="date"
-          aria-label="First day"
-          value={sched.from}
-          onchange={(e) => setEveryFrom(e.currentTarget.value)}
-        />
+        <p class="hint small">
+          These lines were not matched to a nutrient. Enter the nutrient amount above if you know
+          it.
+        </p>
       </div>
     {/if}
-
-    {#if sched.type !== 'asNeeded'}
-      <ul class="times">
-        {#each sched.times as t, i (i)}
-          <li>
-            <input
-              class="field small"
-              type="time"
-              aria-label="Time {i + 1}"
-              value={t.slice(0, 5)}
-              onchange={(e) => changeTime(i, e.currentTarget.value)}
-            />
-            <button
-              class="icon-btn danger"
-              aria-label="Remove time {i + 1}"
-              title="Remove this time"
-              onclick={() => removeTime(i)}
+    {#if contentRows.length > 0}
+      <ul class="content-rows">
+        {#each contentRows as row, i (i)}
+          {@const info = catalogByKey.get(row.key)}
+          <li class="content-row">
+            <label class="sr" for="content-key-{i}">Nutrient {i + 1}</label>
+            <select
+              id="content-key-{i}"
+              class="field small grow"
+              value={row.key}
+              onchange={(e) => setRowKey(i, e.currentTarget.value)}
             >
-              <Icon name="close" size={13} />
-            </button>
+              {#if !info}<option value={row.key}>{row.key}</option>{/if}
+              {#each microGroups as g (g.id)}
+                <optgroup label={g.label}>
+                  {#each g.rows as m (m.key)}
+                    <option value={m.key} disabled={usedElsewhere(m.key, i)}>{m.label}</option>
+                  {/each}
+                </optgroup>
+              {/each}
+            </select>
+            <input
+              class="field small amount"
+              type="number"
+              min="0"
+              step="any"
+              inputmode="decimal"
+              value={rowInput(row)}
+              aria-label="Amount of {info?.label ?? row.key}"
+              oninput={(e) => setRowAmount(i, e.currentTarget.valueAsNumber)}
+            />
+            {#if row.key === 'vitamin_d_ug'}
+              <button
+                type="button"
+                class="unit-toggle"
+                aria-label="Vitamin D unit: {row.iu ? 'IU' : 'µg'}; switch unit"
+                title="Switch between IU and µg"
+                onclick={() => toggleIu(i)}>{row.iu ? 'IU' : 'µg'}</button
+              >
+            {:else}
+              <span class="unit">{info?.unit ?? ''}</span>
+            {/if}
+            <IconButton
+              icon="close"
+              size="small"
+              danger
+              label="Remove nutrient {i + 1}"
+              onclick={() => removeRow(i)}
+            />
           </li>
         {/each}
-        <li>
-          <button class="btn btn-outline btn-sm" onclick={addTime}>
-            <Icon name="plus" size={13} /> Add a time
-          </button>
-        </li>
       </ul>
-    {:else}
-      <p class="hint small">Nothing is due; log a dose from the list whenever you take one.</p>
     {/if}
-    <p class="hint small">{scheduleText(med.schedule)}</p>
+    <button
+      type="button"
+      class="btn btn-outline btn-sm add-nutrient"
+      disabled={!hasUnused}
+      onclick={addRow}
+    >
+      <Icon name="plus" size={13} /> Add nutrient
+    </button>
+  {/if}
 
-    <label class="check">
-      <input type="checkbox" bind:checked={med.remind} />
-      Remind me at each time (when dose reminders are on in Settings)
-    </label>
+  <!-- When -->
+  <h3 class="eyebrow">When</h3>
+  <div class="grid">
+    <div class="span2">
+      <label class="field-label" for="med-sched">How often</label>
+      <select
+        id="med-sched"
+        class="field"
+        value={sched.type}
+        onchange={(e) => setScheduleType(e.currentTarget.value as MedSchedule['type'])}
+      >
+        {#each SCHEDULES as s (s.value)}<option value={s.value}>{s.label}</option>{/each}
+      </select>
+    </div>
+  </div>
 
-    <!-- Tags and rules -->
-    <h3 class="eyebrow">Tags and timing rules</h3>
-    <p class="hint small">
-      A tag names what it is, so a rule on another medicine can refer to it: thyroid, calcium, iron.
-    </p>
-    <div class="tags">
-      {#each med.tags as t (t)}
-        <span class="tag removable">
-          {t}
-          <button aria-label="Remove tag {t}" onclick={() => removeTag(t)}>
-            <Icon name="close" size={11} />
-          </button>
-        </span>
+  {#if sched.type === 'weekly'}
+    <div class="days" role="group" aria-label="Days of the week">
+      {#each WEEKDAYS as d (d.n)}
+        <button
+          class="chip"
+          class:on={sched.days.includes(d.n)}
+          aria-pressed={sched.days.includes(d.n)}
+          onclick={() => toggleDay(d.n)}>{d.label}</button
+        >
       {/each}
+    </div>
+  {:else if sched.type === 'everyNDays'}
+    <div class="every">
+      <label class="inline-label" for="med-every">Every</label>
       <input
-        class="field small tag-input"
-        bind:value={tagText}
-        placeholder="Add a tag"
-        aria-label="Add a tag"
-        autocomplete="off"
-        onkeydown={(e) => {
-          if (e.key === 'Enter' || e.key === ',') {
-            e.preventDefault()
-            commitTags()
-          }
-        }}
-        onblur={commitTags}
+        id="med-every"
+        class="field small num"
+        type="number"
+        min="1"
+        step="1"
+        value={sched.n}
+        oninput={(e) => setEvery(e.currentTarget.valueAsNumber)}
+      />
+      <span class="inline-label">days, starting</span>
+      <input
+        class="field small"
+        type="date"
+        aria-label="First day"
+        value={sched.from}
+        onchange={(e) => setEveryFrom(e.currentTarget.value)}
       />
     </div>
-    <div class="tags">
-      {#each COMMON_TAGS.filter((t) => !med.tags.includes(t)) as t (t)}
-        <button class="chip" onclick={() => addTag(t)}>+ {t}</button>
+  {/if}
+
+  {#if sched.type !== 'asNeeded'}
+    <ul class="times">
+      {#each sched.times as t, i (i)}
+        <li>
+          <input
+            class="field small"
+            type="time"
+            aria-label="Time {i + 1}"
+            value={t.slice(0, 5)}
+            onchange={(e) => changeTime(i, e.currentTarget.value)}
+          />
+          <IconButton
+            icon="close"
+            size="small"
+            danger
+            label="Remove time {i + 1}"
+            onclick={() => removeTime(i)}
+          />
+        </li>
+      {/each}
+      <li>
+        <button class="btn btn-outline btn-sm" onclick={addTime}>
+          <Icon name="plus" size={13} /> Add a time
+        </button>
+      </li>
+    </ul>
+  {:else}
+    <p class="hint small">Nothing is due; log a dose from the list whenever you take one.</p>
+  {/if}
+  <p class="hint small">{scheduleText(med.schedule)}</p>
+
+  <label class="check">
+    <input type="checkbox" bind:checked={med.remind} />
+    Remind me at each time (when dose reminders are on in Settings)
+  </label>
+
+  <!-- Tags and rules -->
+  <h3 class="eyebrow">Tags and timing rules</h3>
+  <p class="hint small">
+    A tag names what it is, so a rule on another medicine can refer to it: thyroid, calcium, iron.
+  </p>
+  <div class="tags">
+    {#each med.tags as t (t)}
+      <span class="tag removable">
+        {t}
+        <button aria-label="Remove tag {t}" onclick={() => removeTag(t)}>
+          <Icon name="close" size={11} />
+        </button>
+      </span>
+    {/each}
+    <input
+      class="field small tag-input"
+      bind:value={tagText}
+      placeholder="Add a tag"
+      aria-label="Add a tag"
+      autocomplete="off"
+      onkeydown={(e) => {
+        if (e.key === 'Enter' || e.key === ',') {
+          e.preventDefault()
+          commitTags()
+        }
+      }}
+      onblur={commitTags}
+    />
+  </div>
+  <div class="tags">
+    {#each COMMON_TAGS.filter((t) => !med.tags.includes(t)) as t (t)}
+      <button class="chip" onclick={() => addTag(t)}>+ {t}</button>
+    {/each}
+  </div>
+
+  {#if med.rules.length > 0}
+    <ul class="rules">
+      {#each med.rules as rule, i (i)}
+        <li>
+          <span>{ruleText(rule)}</span>
+          <IconButton
+            icon="close"
+            size="small"
+            danger
+            label="Remove rule: {ruleText(rule)}"
+            onclick={() => removeRule(i)}
+          />
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if suggestions.length > 0}
+    <div class="suggest">
+      <p class="hint small">From your conditions’ plans, for what this medicine carries:</p>
+      {#each suggestions as s (ruleText(s.rule))}
+        <div class="suggest-row">
+          <span>{ruleText(s.rule)} <span class="faint">({s.tag}, {s.from})</span></span>
+          <button class="btn btn-outline btn-sm" onclick={() => adopt(s.rule)}>Use it</button>
+        </div>
       {/each}
     </div>
+  {/if}
 
-    {#if med.rules.length > 0}
-      <ul class="rules">
-        {#each med.rules as rule, i (i)}
-          <li>
-            <span>{ruleText(rule)}</span>
-            <button
-              class="icon-btn danger"
-              aria-label="Remove rule: {ruleText(rule)}"
-              title="Remove this rule"
-              onclick={() => removeRule(i)}
-            >
-              <Icon name="close" size={13} />
-            </button>
-          </li>
-        {/each}
-      </ul>
+  <div class="add-rule">
+    <label class="sr" for="rule-kind">Kind of rule</label>
+    <select id="rule-kind" class="field small" bind:value={ruleKind}>
+      <option value="emptyStomach">Empty stomach</option>
+      <option value="withFood">With food</option>
+      <option value="apartFrom">Apart from other medicines</option>
+    </select>
+    {#if ruleKind === 'apartFrom'}
+      <input
+        class="field small num"
+        type="number"
+        min="0.5"
+        step="0.5"
+        aria-label="Hours apart"
+        bind:value={ruleHours}
+      />
+      <span class="inline-label">hours from</span>
+      <input
+        class="field small grow"
+        bind:value={ruleTags}
+        placeholder="calcium, iron"
+        aria-label="Tags to keep apart from"
+        autocomplete="off"
+      />
+    {:else}
+      <input
+        class="field small num"
+        type="number"
+        min="5"
+        max="240"
+        step="5"
+        aria-label="Minutes"
+        bind:value={ruleMinutes}
+      />
+      <span class="inline-label"
+        >minutes {ruleKind === 'emptyStomach'
+          ? 'without food after'
+          : 'either side of a meal'}</span
+      >
     {/if}
+    <button class="btn btn-outline btn-sm" onclick={addRule}>Add rule</button>
+  </div>
+  {#if ruleError}<p class="error" role="alert">{ruleError}</p>{/if}
+  <p class="hint small">
+    Rules are yours to set with your clinician. They are checked afterwards and shown as notes,
+    never as alarms. This is not medical advice.
+  </p>
 
-    {#if suggestions.length > 0}
-      <div class="suggest">
-        <p class="hint small">From your conditions’ plans, for what this medicine carries:</p>
-        {#each suggestions as s (ruleText(s.rule))}
-          <div class="suggest-row">
-            <span>{ruleText(s.rule)} <span class="faint">({s.tag}, {s.from})</span></span>
-            <button class="btn btn-outline btn-sm" onclick={() => adopt(s.rule)}>Use it</button>
-          </div>
-        {/each}
-      </div>
-    {/if}
-
-    <div class="add-rule">
-      <label class="sr" for="rule-kind">Kind of rule</label>
-      <select id="rule-kind" class="field small" bind:value={ruleKind}>
-        <option value="emptyStomach">Empty stomach</option>
-        <option value="withFood">With food</option>
-        <option value="apartFrom">Apart from other medicines</option>
+  <!-- Status -->
+  <h3 class="eyebrow">Status and dates</h3>
+  <div class="grid">
+    <div>
+      <label class="field-label" for="med-status">Status</label>
+      <select
+        id="med-status"
+        class="field"
+        value={med.status}
+        onchange={(e) => setStatus(e.currentTarget.value as MedStatus)}
+      >
+        {#each STATUSES as s (s.value)}<option value={s.value}>{s.label}</option>{/each}
       </select>
-      {#if ruleKind === 'apartFrom'}
+    </div>
+    <div>
+      <label class="field-label" for="med-started">Started</label>
+      <input
+        id="med-started"
+        class="field"
+        type="date"
+        max={todayIso()}
+        value={med.started ?? ''}
+        onchange={(e) => (med.started = e.currentTarget.value || null)}
+      />
+    </div>
+    {#if med.status !== 'active'}
+      <div class:span2={med.status !== 'stopped'}>
+        <label class="field-label" for="med-reason">
+          Why {med.status === 'stopped' ? 'stopped' : 'paused'}
+        </label>
         <input
-          class="field small num"
-          type="number"
-          min="0.5"
-          step="0.5"
-          aria-label="Hours apart"
-          bind:value={ruleHours}
-        />
-        <span class="inline-label">hours from</span>
-        <input
-          class="field small grow"
-          bind:value={ruleTags}
-          placeholder="calcium, iron"
-          aria-label="Tags to keep apart from"
+          id="med-reason"
+          class="field"
+          bind:value={med.stopReason}
+          placeholder="Changed by my doctor, side effects…"
           autocomplete="off"
         />
-      {:else}
-        <input
-          class="field small num"
-          type="number"
-          min="5"
-          max="240"
-          step="5"
-          aria-label="Minutes"
-          bind:value={ruleMinutes}
-        />
-        <span class="inline-label"
-          >minutes {ruleKind === 'emptyStomach'
-            ? 'without food after'
-            : 'either side of a meal'}</span
-        >
-      {/if}
-      <button class="btn btn-outline btn-sm" onclick={addRule}>Add rule</button>
-    </div>
-    {#if ruleError}<p class="error" role="alert">{ruleError}</p>{/if}
-    <p class="hint small">
-      Rules are yours to set with your clinician. They are checked afterwards and shown as notes,
-      never as alarms. This is not medical advice.
-    </p>
-
-    <!-- Status -->
-    <h3 class="eyebrow">Status and dates</h3>
-    <div class="grid">
-      <div>
-        <label class="field-label" for="med-status">Status</label>
-        <select
-          id="med-status"
-          class="field"
-          value={med.status}
-          onchange={(e) => setStatus(e.currentTarget.value as MedStatus)}
-        >
-          {#each STATUSES as s (s.value)}<option value={s.value}>{s.label}</option>{/each}
-        </select>
       </div>
+    {/if}
+    {#if med.status === 'stopped'}
       <div>
-        <label class="field-label" for="med-started">Started</label>
+        <label class="field-label" for="med-stopped">Stopped on</label>
         <input
-          id="med-started"
+          id="med-stopped"
           class="field"
           type="date"
           max={todayIso()}
-          value={med.started ?? ''}
-          onchange={(e) => (med.started = e.currentTarget.value || null)}
+          value={med.stopped ?? ''}
+          onchange={(e) => (med.stopped = e.currentTarget.value || null)}
         />
       </div>
-      {#if med.status !== 'active'}
-        <div class:span2={med.status !== 'stopped'}>
-          <label class="field-label" for="med-reason">
-            Why {med.status === 'stopped' ? 'stopped' : 'paused'}
-          </label>
-          <input
-            id="med-reason"
-            class="field"
-            bind:value={med.stopReason}
-            placeholder="Changed by my doctor, side effects…"
-            autocomplete="off"
-          />
-        </div>
-      {/if}
-      {#if med.status === 'stopped'}
-        <div>
-          <label class="field-label" for="med-stopped">Stopped on</label>
-          <input
-            id="med-stopped"
-            class="field"
-            type="date"
-            max={todayIso()}
-            value={med.stopped ?? ''}
-            onchange={(e) => (med.stopped = e.currentTarget.value || null)}
-          />
-        </div>
-      {/if}
-    </div>
-
-    <!-- Conditions -->
-    {#if health.conditions.length > 0}
-      <h3 class="eyebrow">What it treats</h3>
-      <div class="conditions" role="group" aria-label="Conditions it treats">
-        {#each health.conditions as c (c.id)}
-          <label class="check">
-            <input
-              type="checkbox"
-              checked={med.conditionIds.includes(c.id)}
-              onchange={() => toggleCondition(c.id)}
-            />
-            {c.name}
-          </label>
-        {/each}
-      </div>
     {/if}
+  </div>
 
-    <!-- Who and where -->
-    <h3 class="eyebrow">Who and where</h3>
+  <!-- Conditions -->
+  {#if health.conditions.length > 0}
+    <h3 class="eyebrow">What it treats</h3>
+    <div class="conditions" role="group" aria-label="Conditions it treats">
+      {#each health.conditions as c (c.id)}
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={med.conditionIds.includes(c.id)}
+            onchange={() => toggleCondition(c.id)}
+          />
+          {c.name}
+        </label>
+      {/each}
+    </div>
+  {/if}
+
+  <!-- Who and where -->
+  <h3 class="eyebrow">Who and where</h3>
+  <div class="grid">
+    <div>
+      <label class="field-label" for="med-prescriber">Prescribed by</label>
+      <input id="med-prescriber" class="field" bind:value={med.prescriber} autocomplete="off" />
+    </div>
+    <div>
+      <label class="field-label" for="med-pharmacy">Pharmacy</label>
+      <input id="med-pharmacy" class="field" bind:value={med.pharmacy} autocomplete="off" />
+    </div>
+  </div>
+
+  <!-- Steps to come -->
+  <h3 class="eyebrow">Taper or change steps</h3>
+  <p class="hint small">
+    Write the amounts ahead of time. On each date the amount changes by itself and is noted in the
+    changes of dose.
+  </p>
+  {#if steps.length > 0}
+    <ul class="steps">
+      {#each steps as st, i (i)}
+        <li class="step">
+          <div class="stepline">
+            <label class="sr" for="step-on-{i}">Date of step {i + 1}</label>
+            <input
+              id="step-on-{i}"
+              class="field small"
+              type="date"
+              value={st.on}
+              onchange={(e) => setStep(i, { on: e.currentTarget.value })}
+            />
+            <label class="sr" for="step-dose-{i}">Amount</label>
+            <input
+              id="step-dose-{i}"
+              class="field small num"
+              type="number"
+              min="0"
+              step="any"
+              inputmode="decimal"
+              value={st.dose}
+              onchange={(e) => {
+                const n = numberOf(e.currentTarget.value)
+                if (n !== null) setStep(i, { dose: n })
+              }}
+            />
+            <span class="faint">{med.doseUnit || 'each time'}</span>
+            <IconButton
+              icon="close"
+              size="small"
+              danger
+              label="Remove step {i + 1}"
+              onclick={() => removeStep(i)}
+            />
+          </div>
+          <div class="stepline">
+            <label class="sr" for="step-strength-{i}">Strength</label>
+            <input
+              id="step-strength-{i}"
+              class="field small"
+              value={st.strength}
+              placeholder="Strength, if it changes"
+              autocomplete="off"
+              onchange={(e) => setStep(i, { strength: e.currentTarget.value })}
+            />
+            <label class="sr" for="step-note-{i}">Note</label>
+            <input
+              id="step-note-{i}"
+              class="field small grow"
+              value={st.note}
+              placeholder="Note"
+              autocomplete="off"
+              onchange={(e) => setStep(i, { note: e.currentTarget.value })}
+            />
+          </div>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  <button type="button" class="btn btn-outline btn-sm" onclick={addStep}>
+    <Icon name="plus" size={13} />
+    Add a step
+  </button>
+
+  <!-- Supply -->
+  <h3 class="eyebrow">Supply</h3>
+  <label class="check">
+    <input
+      type="checkbox"
+      checked={!!med.supply}
+      onchange={(e) => trackSupply(e.currentTarget.checked)}
+    />
+    Keep count of what is left, and tell me when to refill
+  </label>
+  {#if med.supply}
     <div class="grid">
       <div>
-        <label class="field-label" for="med-prescriber">Prescribed by</label>
-        <input id="med-prescriber" class="field" bind:value={med.prescriber} autocomplete="off" />
+        <label class="field-label" for="sup-left">Left ({med.doseUnit || 'doses'})</label>
+        <input
+          id="sup-left"
+          class="field"
+          inputmode="decimal"
+          value={med.supply.remaining}
+          onchange={(e) => {
+            const n = numberOf(e.currentTarget.value)
+            if (n !== null) setSupply({ remaining: n })
+          }}
+        />
       </div>
       <div>
-        <label class="field-label" for="med-pharmacy">Pharmacy</label>
-        <input id="med-pharmacy" class="field" bind:value={med.pharmacy} autocomplete="off" />
+        <label class="field-label" for="sup-days">Remind when this many days are left</label>
+        <input
+          id="sup-days"
+          class="field"
+          inputmode="numeric"
+          value={med.supply.refillDays}
+          onchange={(e) => {
+            const n = numberOf(e.currentTarget.value)
+            if (n !== null) setSupply({ refillDays: Math.round(n) })
+          }}
+        />
+      </div>
+      <div>
+        <label class="field-label" for="sup-refill">Last refilled</label>
+        <input
+          id="sup-refill"
+          class="field"
+          type="date"
+          max={todayIso()}
+          value={med.supply.lastRefill ?? ''}
+          onchange={(e) => setSupply({ lastRefill: e.currentTarget.value || null })}
+        />
       </div>
     </div>
-
-    <!-- Steps to come -->
-    <h3 class="eyebrow">Taper or change steps</h3>
     <p class="hint small">
-      Write the amounts ahead of time. On each date the amount changes by itself and is noted in the
-      changes of dose.
+      Each dose you log as taken comes off what is left, by the amount for each time.
     </p>
-    {#if steps.length > 0}
-      <ul class="steps">
-        {#each steps as st, i (i)}
-          <li class="step">
-            <div class="stepline">
-              <label class="sr" for="step-on-{i}">Date of step {i + 1}</label>
-              <input
-                id="step-on-{i}"
-                class="field small"
-                type="date"
-                value={st.on}
-                onchange={(e) => setStep(i, { on: e.currentTarget.value })}
-              />
-              <label class="sr" for="step-dose-{i}">Amount</label>
-              <input
-                id="step-dose-{i}"
-                class="field small num"
-                type="number"
-                min="0"
-                step="any"
-                inputmode="decimal"
-                value={st.dose}
-                onchange={(e) => {
-                  const n = numberOf(e.currentTarget.value)
-                  if (n !== null) setStep(i, { dose: n })
-                }}
-              />
-              <span class="faint">{med.doseUnit || 'each time'}</span>
-              <button
-                type="button"
-                class="icon-btn danger"
-                title="Remove this step"
-                aria-label="Remove step {i + 1}"
-                onclick={() => removeStep(i)}
-              >
-                <Icon name="close" size={13} />
-              </button>
-            </div>
-            <div class="stepline">
-              <label class="sr" for="step-strength-{i}">Strength</label>
-              <input
-                id="step-strength-{i}"
-                class="field small"
-                value={st.strength}
-                placeholder="Strength, if it changes"
-                autocomplete="off"
-                onchange={(e) => setStep(i, { strength: e.currentTarget.value })}
-              />
-              <label class="sr" for="step-note-{i}">Note</label>
-              <input
-                id="step-note-{i}"
-                class="field small grow"
-                value={st.note}
-                placeholder="Note"
-                autocomplete="off"
-                onchange={(e) => setStep(i, { note: e.currentTarget.value })}
-              />
-            </div>
+  {/if}
+
+  <!-- Notes -->
+  <h3 class="eyebrow">Notes</h3>
+  <textarea
+    class="field"
+    rows="2"
+    bind:value={med.notes}
+    aria-label="Notes"
+    placeholder="Anything worth remembering about it"
+  ></textarea>
+
+  <!-- History -->
+  {#if stored}
+    <h3 class="eyebrow">Changes of dose</h3>
+    {#if changes.length === 0}
+      <p class="hint small">
+        None yet. A change of dose or strength is noted here when you save it.
+      </p>
+    {:else}
+      <ul class="log">
+        {#each changes as c (c.on + c.dose + c.strength)}
+          <li>
+            <span class="when">{friendlyDate(c.on)}</span>
+            <span
+              >{c.dose}{med.doseUnit ? ` ${med.doseUnit}` : ''}{c.strength
+                ? ` · ${c.strength}`
+                : ''}</span
+            >
+            {#if c.note}<span class="faint">{c.note}</span>{/if}
           </li>
         {/each}
       </ul>
     {/if}
-    <button type="button" class="btn btn-outline btn-sm" onclick={addStep}>
-      <Icon name="plus" size={13} />
-      Add a step
-    </button>
 
-    <!-- Supply -->
-    <h3 class="eyebrow">Supply</h3>
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={!!med.supply}
-        onchange={(e) => trackSupply(e.currentTarget.checked)}
-      />
-      Keep count of what is left, and tell me when to refill
-    </label>
-    {#if med.supply}
-      <div class="grid">
-        <div>
-          <label class="field-label" for="sup-left">Left ({med.doseUnit || 'doses'})</label>
-          <input
-            id="sup-left"
-            class="field"
-            inputmode="decimal"
-            value={med.supply.remaining}
-            onchange={(e) => {
-              const n = numberOf(e.currentTarget.value)
-              if (n !== null) setSupply({ remaining: n })
-            }}
-          />
-        </div>
-        <div>
-          <label class="field-label" for="sup-days">Remind when this many days are left</label>
-          <input
-            id="sup-days"
-            class="field"
-            inputmode="numeric"
-            value={med.supply.refillDays}
-            onchange={(e) => {
-              const n = numberOf(e.currentTarget.value)
-              if (n !== null) setSupply({ refillDays: Math.round(n) })
-            }}
-          />
-        </div>
-        <div>
-          <label class="field-label" for="sup-refill">Last refilled</label>
-          <input
-            id="sup-refill"
-            class="field"
-            type="date"
-            max={todayIso()}
-            value={med.supply.lastRefill ?? ''}
-            onchange={(e) => setSupply({ lastRefill: e.currentTarget.value || null })}
-          />
-        </div>
-      </div>
-      <p class="hint small">
-        Each dose you log as taken comes off what is left, by the amount for each time.
-      </p>
+    <h3 class="eyebrow">Recent doses</h3>
+    {#if recent.length === 0}
+      <p class="hint small">No doses logged yet.</p>
+    {:else}
+      <ul class="log">
+        {#each recent as d (d.id)}
+          <li>
+            <span class="when"
+              >{friendlyDate(isoDate(new Date(d.at)))}, {formatInstantTime(d.at)}</span
+            >
+            <span>{DOSE_WORDS[d.status]}</span>
+            {#if d.note}<span class="faint">{d.note}</span>{/if}
+          </li>
+        {/each}
+      </ul>
     {/if}
+  {/if}
 
-    <!-- Notes -->
-    <h3 class="eyebrow">Notes</h3>
-    <textarea
-      class="field"
-      rows="2"
-      bind:value={med.notes}
-      aria-label="Notes"
-      placeholder="Anything worth remembering about it"
-    ></textarea>
+  {#if formError}<p class="error" role="alert">{formError}</p>{/if}
 
-    <!-- History -->
-    {#if stored}
-      <h3 class="eyebrow">Changes of dose</h3>
-      {#if changes.length === 0}
-        <p class="hint small">
-          None yet. A change of dose or strength is noted here when you save it.
-        </p>
-      {:else}
-        <ul class="log">
-          {#each changes as c (c.on + c.dose + c.strength)}
-            <li>
-              <span class="when">{friendlyDate(c.on)}</span>
-              <span
-                >{c.dose}{med.doseUnit ? ` ${med.doseUnit}` : ''}{c.strength
-                  ? ` · ${c.strength}`
-                  : ''}</span
-              >
-              {#if c.note}<span class="faint">{c.note}</span>{/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-
-      <h3 class="eyebrow">Recent doses</h3>
-      {#if recent.length === 0}
-        <p class="hint small">No doses logged yet.</p>
-      {:else}
-        <ul class="log">
-          {#each recent as d (d.id)}
-            <li>
-              <span class="when"
-                >{friendlyDate(isoDate(new Date(d.at)))}, {formatInstantTime(d.at)}</span
-              >
-              <span>{DOSE_WORDS[d.status]}</span>
-              {#if d.note}<span class="faint">{d.note}</span>{/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    {/if}
-
-    {#if formError}<p class="error" role="alert">{formError}</p>{/if}
-  </div>
-
-  <div class="sheet-row">
+  {#snippet footer()}
     {#if stored}
       <button class="btn btn-ghost-danger" onclick={remove}>Delete</button>
     {/if}
     <span class="spacer"></span>
     <button class="btn" onclick={close}>Cancel</button>
     <button class="btn btn-primary" disabled={saving} onclick={() => void save()}>Save</button>
-  </div>
-</div>
+  {/snippet}
+</Sheet>
 
 <style>
-  .sheet.wide {
-    top: 4%;
-    width: min(680px, calc(100vw - var(--sp-8)));
-    max-height: 92vh;
-  }
-
-  .title {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
   .eyebrow {
     margin: var(--sp-5) 0 var(--sp-2);
   }
-  .title + .eyebrow {
-    margin-top: var(--sp-3);
+  .eyebrow:first-child {
+    margin-top: 0;
   }
   .field-label {
     margin-bottom: var(--sp-1);
@@ -1522,20 +1493,6 @@
     margin-top: var(--sp-3);
   }
 
-  .icon-btn {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .icon-btn.danger:hover {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
-  }
-
   .steps {
     margin: 0 0 var(--sp-2);
     padding: 0;
@@ -1589,19 +1546,8 @@
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
-     A sheet as wide as the screen under the status bar, one column of
-     fields, and every small control -- the weekday chips, the tags, the
-     times and their remove buttons -- a finger's size. */
-  :global([data-phone]) .sheet.wide {
-    top: calc(var(--safe-top) + var(--sp-3));
-    width: calc(100vw - var(--sp-6) - var(--safe-left) - var(--safe-right));
-    max-height: calc(
-      100dvh - var(--safe-top) - var(--sp-3) - var(--bottombar-h) - var(--safe-bottom) - var(--sp-3)
-    );
-  }
-  :global(:root[data-phone][data-keyboard]) .sheet.wide {
-    max-height: calc(100dvh - var(--safe-top) - var(--sp-6));
-  }
+     One column of fields, and every small control -- the weekday chips, the
+     tags, the times -- a finger's size. */
   :global([data-phone]) .grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1614,10 +1560,6 @@
   }
   :global([data-phone]) .days {
     gap: var(--sp-2);
-  }
-  :global([data-phone]) .icon-btn {
-    width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .tag.removable {
     min-height: 34px;
@@ -1660,9 +1602,5 @@
   }
   :global([data-phone]) .unit-toggle {
     height: 40px;
-  }
-  :global([data-phone]) .sheet-row {
-    flex-wrap: wrap;
-    justify-content: flex-end;
   }
 </style>

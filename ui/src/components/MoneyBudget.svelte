@@ -21,14 +21,15 @@
   import { formatMoney, monthLabel, parseMoney, plainMoney } from '../lib/money'
   import { DEFAULT_COLORS, colorName } from '../lib/colors'
   import { plural } from '../lib/format'
-  import { focusOnMount, trapFocus } from '../lib/focus'
-  import { closesOnBack } from '../lib/phone.svelte'
+  import { focusOnMount } from '../lib/focus'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { alsoInTopBar } from '../lib/topbar.svelte'
   import type { CategoryKind, CategorySpend, MoneyCategory, MoneyCategoryId } from '../lib/types'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
+  import Sheet from './Sheet.svelte'
 
   const currency = $derived(money.mainCurrency)
   const summary = $derived(money.summary)
@@ -147,19 +148,10 @@
   /** The name being typed for a new category, while one is being made. */
   let addingName = $state<string | null>(null)
 
-  // On a phone, back puts away the sheet that is open.
-  closesOnBack(
-    () => editingCategory !== null,
-    () => (editingCategory = null),
-  )
-  closesOnBack(
-    () => groups.length === 0 && addingName !== null,
-    () => (addingName = null),
-  )
   /** Which heading the new category goes under. */
   let addingTo = $state<string | null>(null)
 
-  // What a phone's top bar adds for this pane: see `MoneyView`.
+  // What this pane adds to its page's bar: see `MoneyView`.
   alsoInTopBar(() => [
     {
       id: 'new-category',
@@ -347,14 +339,14 @@
                 {/if}
               </span>
 
-              <button
-                class="more"
-                title="More"
-                aria-label="More for {c.name}"
-                onclick={(e) => menu.show(e, categoryMenu(c))}
-              >
-                <Icon name="more" size={15} />
-              </button>
+              <IconButton
+                icon="more"
+                label="More for {c.name}"
+                size="small"
+                menu
+                class="row-more"
+                onclick={(e: MouseEvent) => menu.show(e, categoryMenu(c))}
+              />
             </div>
           {/each}
 
@@ -420,10 +412,11 @@
 </div>
 
 {#if groups.length === 0 && addingName !== null}
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="scrim" onclick={() => (addingName = null)}></div>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="New category" use:trapFocus>
-    <h2>New category</h2>
+  <Sheet
+    title="New category"
+    onclose={() => (addingName = null)}
+    onsubmit={() => void addCategory('')}
+  >
     <input
       class="field"
       bind:value={addingName}
@@ -431,30 +424,25 @@
       aria-label="Category name"
       use:focusOnMount
       onkeydown={(e) => {
-        if (e.key === 'Enter') void addCategory('')
-        else if (e.key === 'Escape') addingName = null
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) void addCategory('')
       }}
     />
-    <div class="sheet-row">
+    {#snippet footer()}
       <span class="spacer"></span>
       <button class="btn" onclick={() => (addingName = null)}>Cancel</button>
       <button class="btn btn-primary" onclick={() => void addCategory('')}>Add</button>
-    </div>
-  </div>
+    {/snippet}
+  </Sheet>
 {/if}
 
 {#if editingCategory}
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="scrim" onclick={() => (editingCategory = null)}></div>
-  <div
-    class="sheet"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Edit {editingCategory.name}"
-    use:trapFocus
+  <Sheet
+    title="Edit {editingCategory.name}"
+    onclose={() => (editingCategory = null)}
+    onsubmit={() => void saveCategory()}
   >
-    <h2>{editingCategory.name}</h2>
     <form
+      id="cat-form"
       class="cat-form"
       onsubmit={(e) => {
         e.preventDefault()
@@ -499,14 +487,15 @@
           ></button>
         {/each}
       </div>
-
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button type="button" class="btn" onclick={() => (editingCategory = null)}>Cancel</button>
-        <button type="submit" class="btn btn-primary" disabled={!catName.trim()}>Save</button>
-      </div>
     </form>
-  </div>
+    {#snippet footer()}
+      <span class="spacer"></span>
+      <button class="btn" onclick={() => (editingCategory = null)}>Cancel</button>
+      <button type="submit" form="cat-form" class="btn btn-primary" disabled={!catName.trim()}>
+        Save
+      </button>
+    {/snippet}
+  </Sheet>
 {/if}
 
 <style>
@@ -584,7 +573,14 @@
     min-height: 38px;
     border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
   }
-  .row:hover .more {
+  .row :global(.row-more) {
+    color: var(--fg-faint);
+    opacity: 0;
+    transition: opacity var(--fast) var(--ease);
+  }
+  .row:hover :global(.row-more),
+  .row :global(.row-more:focus-visible),
+  .row :global(.row-more[aria-expanded='true']) {
     opacity: 1;
   }
 
@@ -709,24 +705,6 @@
     border-color: var(--danger);
   }
 
-  .more {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-faint);
-    opacity: 0;
-    transition: opacity var(--fast) var(--ease);
-  }
-  .more:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .more:focus-visible {
-    opacity: 1;
-  }
-
   .nudge {
     font-size: var(--text-xs);
     color: var(--fg-subtle);
@@ -755,18 +733,15 @@
     margin-top: var(--sp-2);
   }
 
-  .sheet h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-3);
-  }
   .cat-form {
     display: flex;
     flex-direction: column;
   }
   .cat-form .field-label {
     margin-top: var(--sp-3);
+  }
+  .cat-form .field-label:first-child {
+    margin-top: 0;
   }
   .swatches {
     display: flex;
@@ -814,11 +789,11 @@
     grid-area: limit;
     min-width: 6em;
   }
-  :global([data-phone]) .row > .more,
+  :global([data-phone]) .row > :global(.row-more),
   :global([data-phone]) .row > .more-gap {
     grid-area: more;
   }
-  :global([data-phone]) .more {
+  :global([data-phone]) .row > :global(.row-more) {
     width: 44px;
     height: 44px;
     opacity: 1;

@@ -304,6 +304,6 @@
   }
   :global([data-phone]) .choices select {
     height: 44px;
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
 </style>

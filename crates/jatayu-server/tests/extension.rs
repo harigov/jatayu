@@ -8,16 +8,21 @@
 //! which route, that nothing is read before the token checked out, that the
 //! command and arguments that reach the vault are the right ones, and that
 //! the ask route's stream starts with the conversation and can never be
-//! talked out of being read-only.
+//! talked out of being read-only. And for a turn lent the panel's tab: that
+//! a call goes down the stream, only its own connection's answer comes back
+//! to it, and closing the stream is noticed.
 
 use futures::future::BoxFuture;
 use jatayu_core::screentime::{CollectorConfig, IngestReport};
 use jatayu_server::auth::Registry;
 use jatayu_server::screentime::{self, Forward, HeartbeatBody};
 use jatayu_service::agent::{AgentEvent, Sink};
+use jatayu_service::tab::{Tab, TabCall};
 use jatayu_service::{CommandError, CommandResult, Ctx, Scope, Service};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::oneshot;
 
 const ORIGIN: &str = "chrome-extension://abcdefghijklmnop";
 
@@ -31,6 +36,17 @@ struct Fake {
     refuse_ask: Mutex<Option<CommandError>>,
     /// Fail an ask with this after it said something.
     fail_ask_late: Mutex<Option<String>>,
+    /// Whether each ask was lent a tab.
+    lent: Mutex<Vec<bool>>,
+    /// Give the next ask's tab to the test, and keep the turn running until
+    /// the test ends it.
+    hand: Mutex<Option<oneshot::Sender<Handed>>>,
+}
+
+/// A running turn, as the test holds it.
+struct Handed {
+    tab: Option<Arc<dyn Tab>>,
+    end: oneshot::Sender<()>,
 }
 
 impl Forward for Fake {
@@ -65,8 +81,16 @@ impl Forward for Fake {
         })
     }
 
-    fn ask(&self, _ctx: Ctx, args: Value, sink: Sink) -> BoxFuture<'static, CommandResult<()>> {
+    fn ask(
+        &self,
+        _ctx: Ctx,
+        args: Value,
+        sink: Sink,
+        tab: Option<Arc<dyn Tab>>,
+    ) -> BoxFuture<'static, CommandResult<()>> {
         self.asks.lock().unwrap().push(args);
+        self.lent.lock().unwrap().push(tab.is_some());
+        let hand = self.hand.lock().unwrap().take();
         let refuse = self.refuse_ask.lock().unwrap().take();
         let late = self.fail_ask_late.lock().unwrap().take();
         Box::pin(async move {
@@ -75,6 +99,11 @@ impl Forward for Fake {
             }
             sink(AgentEvent::Started { message_id: "m1".into() });
             sink(AgentEvent::Delta { text: "Hello".into() });
+            if let Some(hand) = hand {
+                let (end, ended) = oneshot::channel();
+                let _ = hand.send(Handed { tab, end });
+                let _ = ended.await;
+            }
             match late {
                 Some(message) => Err(CommandError::new("internal", message)),
                 None => Ok(()),
@@ -361,8 +390,8 @@ async fn hello_says_what_the_token_can_do() {
     let cases = [
         (vec![Scope::Heartbeats], false, json!(["heartbeats"])),
         (vec![Scope::Heartbeats, Scope::Clip], false, json!(["heartbeats", "clip"])),
-        (vec![Scope::Heartbeats, Scope::Ask], false, json!(["heartbeats", "ask"])),
-        (vec![Scope::All], false, json!(["heartbeats", "clip", "ask"])),
+        (vec![Scope::Heartbeats, Scope::Ask], false, json!(["heartbeats", "ask", "act"])),
+        (vec![Scope::All], false, json!(["heartbeats", "clip", "ask", "act"])),
         // Held by `All` is not named: an MCP token gets only what it names.
         (vec![Scope::All], true, json!(null)),
         (vec![Scope::Heartbeats, Scope::Clip], true, json!(["heartbeats", "clip"])),
@@ -385,6 +414,162 @@ async fn hello_says_what_the_token_can_do() {
         assert_eq!(hello["can"], expected, "{scopes:?}");
         assert_eq!(hello["limits"], json!([]));
     }
+    l.running.stop_and_wait().await;
+}
+
+// ---- a turn lent the panel's tab ---------------------------------------------
+
+/// The ask route's answer, read a line at a time while the turn runs.
+struct Reading {
+    response: reqwest::Response,
+    buffered: Vec<u8>,
+}
+
+impl Reading {
+    async fn line(&mut self) -> Option<Value> {
+        loop {
+            if let Some(end) = self.buffered.iter().position(|&b| b == b'\n') {
+                let line: Vec<u8> = self.buffered.drain(..=end).collect();
+                return Some(serde_json::from_slice(&line).unwrap());
+            }
+            let chunk = tokio::time::timeout(Duration::from_secs(10), self.response.chunk())
+                .await
+                .expect("a line in time")
+                .unwrap()?;
+            self.buffered.extend_from_slice(&chunk);
+        }
+    }
+}
+
+/// Ask with `act`, and take hold of the running turn and its stream, read up
+/// to what the turn has said so far.
+async fn lend(l: &Loopback, token: &str) -> (Reading, Arc<dyn Tab>, oneshot::Sender<()>) {
+    let (hand, handed) = oneshot::channel();
+    *l.fake.hand.lock().unwrap() = Some(hand);
+    let response = l
+        .post("/v1/extension/ask", Some(token))
+        .json(&json!({ "prompt": "press it", "act": true }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let mut reading = Reading { response, buffered: Vec::new() };
+    for expected in ["conversation", "started", "delta"] {
+        assert_eq!(reading.line().await.unwrap()["type"], expected);
+    }
+    let Handed { tab, end } = handed.await.unwrap();
+    (reading, tab.expect("a tab"), end)
+}
+
+async fn result(l: &Loopback, token: Option<&str>, body: &Value) -> (u16, Value) {
+    let response = l.post("/v1/extension/result", token).json(body).send().await.unwrap();
+    (response.status().as_u16(), response.json().await.unwrap())
+}
+
+fn click() -> TabCall {
+    TabCall { tool: jatayu_service::tab::CLICK, arguments: json!({ "element": "e12" }) }
+}
+
+#[tokio::test]
+async fn only_act_true_lends_the_turn_a_tab() {
+    let l = Loopback::start().await;
+    let token = l.token(vec![Scope::Ask], false);
+    let cases = [
+        (json!({ "prompt": "hi" }), false),
+        (json!({ "prompt": "hi", "act": false }), false),
+        (json!({ "prompt": "hi", "act": "true" }), false),
+        (json!({ "prompt": "hi", "act": 1 }), false),
+        (json!({ "prompt": "hi", "act": null }), false),
+        (json!({ "prompt": "hi", "act": true }), true),
+    ];
+    for (body, lent) in cases {
+        let response = l.post("/v1/extension/ask", Some(&token)).json(&body).send().await.unwrap();
+        lines(response).await;
+        assert_eq!(l.fake.lent.lock().unwrap().pop(), Some(lent), "{body}");
+        let sent = l.fake.asks.lock().unwrap().pop().unwrap();
+        assert_eq!(sent["readOnly"], true);
+        assert!(sent.get("act").is_none());
+    }
+    l.running.stop_and_wait().await;
+}
+
+#[tokio::test]
+async fn a_call_goes_down_the_stream_and_its_answer_comes_back_once() {
+    let l = Loopback::start().await;
+    let token = l.token(vec![Scope::Ask], false);
+    let other = l.token(vec![Scope::Ask], false);
+    let (mut reading, tab, end) = lend(&l, &token).await;
+
+    let asked = tokio::spawn(tab.run(click()));
+    let line = reading.line().await.unwrap();
+    let id = line["callId"].as_str().unwrap().to_string();
+    assert!(id.len() >= 32, "{id}");
+    assert_eq!(
+        line,
+        json!({
+            "type": "tab", "callId": id, "tool": "tab_click",
+            "arguments": { "element": "e12" },
+        })
+    );
+    let answer = json!({ "callId": id, "ok": true, "result": { "done": "Clicked “Next”." } });
+
+    // Not by nobody, not by a token that may not ask, not by another
+    // connection -- and not by a body that is wrong.
+    let clip = l.token(vec![Scope::Clip], false);
+    assert_eq!(result(&l, None, &answer).await.0, 401);
+    assert_eq!(result(&l, Some(&clip), &answer).await.0, 403);
+    assert_eq!(result(&l, Some(&other), &answer).await, (200, json!({ "taken": false })));
+    for wrong in [
+        json!([1]),
+        json!({ "ok": true, "result": {} }),
+        json!({ "callId": id }),
+        json!({ "callId": id, "ok": "true", "result": {} }),
+        json!({ "callId": id, "ok": true }),
+        json!({ "callId": id, "ok": true, "result": "done" }),
+        json!({ "callId": id, "ok": false }),
+    ] {
+        let (status, refusal) = result(&l, Some(&token), &wrong).await;
+        assert_eq!((status, &refusal["code"]), (400, &json!("invalid")), "{wrong}");
+    }
+    let big = json!({ "callId": id, "ok": false, "error": "x".repeat(1024 * 1024) });
+    assert_eq!(result(&l, Some(&token), &big).await.0, 413);
+    assert!(!asked.is_finished(), "still waiting");
+
+    assert_eq!(result(&l, Some(&token), &answer).await, (200, json!({ "taken": true })));
+    assert_eq!(asked.await.unwrap(), Ok(json!({ "done": "Clicked “Next”." })));
+    assert_eq!(result(&l, Some(&token), &answer).await, (200, json!({ "taken": false })));
+
+    // What was not done comes back as why, cut to a length.
+    let asked = tokio::spawn(tab.run(click()));
+    let line = reading.line().await.unwrap();
+    assert_ne!(line["callId"], json!(id), "a new id each time");
+    let no = json!({ "callId": line["callId"], "ok": false, "error": "é".repeat(900) });
+    assert_eq!(result(&l, Some(&token), &no).await, (200, json!({ "taken": true })));
+    assert_eq!(asked.await.unwrap(), Err("é".repeat(600)));
+
+    // The turn ends, and so does the stream, though the tab is still held.
+    end.send(()).unwrap();
+    assert_eq!(reading.line().await, None);
+    l.running.stop_and_wait().await;
+}
+
+#[tokio::test]
+async fn closing_the_stream_is_noticed_and_ends_what_was_waiting() {
+    let l = Loopback::start().await;
+    let token = l.token(vec![Scope::Ask], false);
+    let (mut reading, tab, _end) = lend(&l, &token).await;
+    let asked = tokio::spawn(tab.run(click()));
+    let line = reading.line().await.unwrap();
+
+    let gone = tokio::spawn(tab.gone());
+    assert!(!gone.is_finished());
+    drop(reading);
+    tokio::time::timeout(Duration::from_secs(10), gone).await.expect("noticed").unwrap();
+    let why = asked.await.unwrap().unwrap_err();
+    assert!(why.contains("drawer was closed"), "{why}");
+
+    let late = json!({ "callId": line["callId"], "ok": true, "result": {} });
+    assert_eq!(result(&l, Some(&token), &late).await, (200, json!({ "taken": false })));
     l.running.stop_and_wait().await;
 }
 
@@ -455,7 +640,9 @@ async fn the_sharing_server_has_the_same_routes_under_the_same_scopes() {
     let heartbeats = s.token(vec![Scope::Heartbeats], false);
     let mcp_everything = s.token(vec![Scope::All], true);
 
-    for route in ["/v1/extension/link", "/v1/extension/note", "/v1/extension/ask"] {
+    for route in
+        ["/v1/extension/link", "/v1/extension/note", "/v1/extension/ask", "/v1/extension/result"]
+    {
         let (status, answer) = s.post(route, None, body.clone()).await;
         assert_eq!(status, 401, "{route}: {answer}");
         for token in [&heartbeats, &mcp_everything] {
@@ -481,6 +668,14 @@ async fn the_sharing_server_has_the_same_routes_under_the_same_scopes() {
     let (status, answer) = s.post("/v1/extension/ask", Some(&ask), json!({ "prompt": "  " })).await;
     assert_eq!(status, 400, "{answer}");
 
+    // The result route is past the door for the same token, and takes
+    // nothing no turn is waiting for.
+    let (status, _) = s.post("/v1/extension/result", Some(&clip), body.clone()).await;
+    assert_eq!(status, 403);
+    let stale = json!({ "callId": "nobody", "ok": true, "result": {} });
+    let (status, answer) = s.post("/v1/extension/result", Some(&ask), stale).await;
+    assert_eq!((status, answer), (200, json!({ "taken": false })));
+
     // Hello says so.
     let both = s.token(vec![Scope::Heartbeats, Scope::Clip, Scope::Ask], false);
     let response = s
@@ -492,7 +687,7 @@ async fn the_sharing_server_has_the_same_routes_under_the_same_scopes() {
         .unwrap();
     assert_eq!(response.status(), 200);
     let hello: Value = response.json().await.unwrap();
-    assert_eq!(hello["can"], json!(["heartbeats", "clip", "ask"]));
+    assert_eq!(hello["can"], json!(["heartbeats", "clip", "ask", "act"]));
     assert_eq!(hello["limits"], json!([]));
     let response = s
         .http

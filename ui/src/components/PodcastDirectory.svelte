@@ -28,20 +28,16 @@
   import { api } from '../lib/api'
   import { feed } from '../lib/feed.svelte'
   import { hostOf, looksLikeAddress, sameFeedAddress } from '../lib/feed'
-  import { closesOnBack } from '../lib/phone.svelte'
-  import { focusOnMount, trapFocus } from '../lib/focus'
+  import { focusOnMount } from '../lib/focus'
   import { compactCount, plural } from '../lib/format'
   import { app, isLocked } from '../lib/state.svelte'
   import { debounce } from '../lib/store/debounce'
   import type { FeedHit, PodcastHit } from '../lib/types'
+  import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
-
-  // A phone's back button puts the sheet away rather than leaving the app.
-  closesOnBack(
-    () => true,
-    () => feed.closeDirectory(),
-  )
+  import Sheet from './Sheet.svelte'
+  import SubTabs from './SubTabs.svelte'
 
   type Tab = 'podcasts' | 'feeds'
   const TABS: { id: Tab; label: string }[] = [
@@ -256,46 +252,15 @@
   }
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key === 'Escape') feed.closeDirectory()
-  }}
-/>
-
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="scrim" onclick={() => feed.closeDirectory()}></div>
-<div
-  class="sheet wide"
-  role="dialog"
-  aria-modal="true"
-  aria-label="Browse podcasts and feeds"
-  use:trapFocus
+<!-- The sheet's own body does not scroll: only the results do, so the tabs and
+     the search stay put. -->
+<Sheet
+  title="Browse podcasts and feeds"
+  size="large"
+  sheetClass="directory-sheet"
+  onclose={() => feed.closeDirectory()}
 >
-  <div class="head">
-    <h2>Browse</h2>
-    <button
-      class="shut"
-      title="Close (Escape)"
-      aria-label="Close"
-      onclick={() => feed.closeDirectory()}
-    >
-      <Icon name="close" size={15} />
-    </button>
-  </div>
-
-  <div class="tabs" role="tablist" aria-label="What to look for">
-    {#each TABS as t (t.id)}
-      <button
-        class="tab"
-        class:on={tab === t.id}
-        role="tab"
-        aria-selected={tab === t.id}
-        onclick={() => choose(t.id)}
-      >
-        {t.label}
-      </button>
-    {/each}
-  </div>
+  <SubTabs tabs={TABS} bind:value={() => tab, choose} label="What to look for" />
 
   <div class="search">
     {#if tab === 'podcasts'}
@@ -368,9 +333,12 @@
       {:else if feed.directoryLoading && podcastRows.length === 0}
         <Loading label={typed === '' ? 'Loading the charts…' : 'Searching…'} />
       {:else if podcastRows.length === 0}
-        <p class="hint">
-          {typed === '' ? 'Nothing is on the charts right now.' : `No podcast matches “${typed}”.`}
-        </p>
+        <EmptyState
+          lead={typed === ''
+            ? 'Nothing is on the charts right now.'
+            : `No podcast matches “${typed}”.`}
+          centred={false}
+        />
       {:else}
         <ul class="hits" aria-label={typed === '' ? 'Top podcasts' : 'Podcasts found'}>
           {#each podcastRows as hit (hit.directoryId || hit.feedUrl)}
@@ -416,7 +384,7 @@
       {:else if feed.directoryLoading && feedRows.length === 0}
         <Loading label="Searching…" />
       {:else if feedRows.length === 0}
-        <p class="hint">No feed matches “{typed}”.</p>
+        <EmptyState lead={`No feed matches “${typed}”.`} centred={false} />
       {:else}
         <ul class="hits" aria-label="Feeds found">
           {#each feedRows as hit (hit.feedUrl)}
@@ -453,74 +421,22 @@
       <p class="hint source">Feeds are found with Feedly's search.</p>
     {/if}
   </div>
-</div>
+</Sheet>
 
 <style>
-  /* Centred rather than hung from the shared sheet's 22%, and as tall as it can
-     be: the results scroll inside it, so the search and the tabs stay put. */
-  .wide {
-    top: 50%;
-    translate: -50% -50%;
-    width: min(640px, calc(100vw - var(--sp-8)));
-    height: min(700px, calc(100vh - var(--sp-8)));
+  /* As tall as it can be, whatever has been found, so nothing moves while
+     somebody types. */
+  :global(.sheet.directory-sheet) {
+    height: min(700px, calc(100dvh - var(--sp-10)));
+  }
+  :global(.sheet.directory-sheet .sheet-body) {
     display: flex;
     flex-direction: column;
+    overflow: hidden;
   }
-
-  .head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin-bottom: var(--sp-3);
-  }
-  h2 {
-    flex: 1;
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
-  .shut {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .shut:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-
-  .tabs {
+  :global(.sheet.directory-sheet .subtabs) {
     flex: none;
-    display: flex;
-    gap: 2px;
-    padding: 2px;
     margin-bottom: var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: var(--bg-active);
-  }
-  .tab {
-    flex: 1;
-    height: 28px;
-    padding: 0 var(--sp-2);
-    border-radius: 4px;
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-subtle);
-    white-space: nowrap;
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .tab:hover {
-    color: var(--fg);
-  }
-  .tab.on {
-    background: var(--bg-raised);
-    color: var(--fg);
-    box-shadow: var(--shadow-sm);
   }
 
   .search {
@@ -676,12 +592,12 @@
   .explicit {
     display: inline-grid;
     place-items: center;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     margin-left: 4px;
     border-radius: 3px;
     background: var(--bg-active);
-    font-size: 9px;
+    font-size: var(--text-xs);
     font-weight: 700;
     color: var(--fg-subtle);
     vertical-align: 1px;
@@ -695,25 +611,8 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* As tall as the screen allows between the status bar and the bar of apps,
-     hung from the top like every sheet on a phone: the results scroll inside
-     it, so the search and the tabs stay put. */
-  :global([data-phone]) .sheet.wide {
-    top: calc(var(--safe-top) + var(--sp-3));
-    translate: -50% 0;
-    width: calc(100vw - var(--sp-6) - var(--safe-left) - var(--safe-right));
-    height: calc(
-      100dvh - var(--safe-top) - var(--sp-3) - var(--bottombar-h) - var(--safe-bottom) - var(--sp-3)
-    );
-    max-height: none;
-  }
-  :global([data-phone]) .shut {
-    width: 44px;
-    height: 44px;
-    margin: -8px -8px -8px 0;
-  }
-  :global([data-phone]) .tab {
-    height: 40px;
+  :global([data-phone] .sheet.directory-sheet) {
+    height: calc(100dvh - var(--sheet-top) - var(--safe-bottom) - var(--sp-3));
   }
   :global([data-phone]) .genre {
     height: 40px;

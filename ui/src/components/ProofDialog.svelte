@@ -12,16 +12,15 @@
     if (!proof.open) password = ''
   })
 
-  function submit(e: Event) {
-    e.preventDefault()
-    if (password) void proof.submit(password)
+  function submit(e?: Event) {
+    e?.preventDefault()
+    if (password && !proof.busy) void proof.submit(password)
   }
 </script>
 
 {#if proof.open}
-  <Sheet label="Confirm with your password" role="dialog" fit onclose={() => proof.cancel()}>
-    <form onsubmit={submit}>
-      <h2>Confirm with your password</h2>
+  <Sheet title="Confirm with your password" onclose={() => proof.cancel()} onsubmit={submit}>
+    <form id="proof" onsubmit={submit}>
       <p class="hint">
         This change is kept for you at the keyboard. Type your password to go ahead.
       </p>
@@ -34,14 +33,14 @@
         use:focusOnMount
       />
       {#if proof.error}<p class="error" role="alert">{proof.error}</p>{/if}
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button type="button" class="btn" onclick={() => proof.cancel()}>Cancel</button>
-        <button type="submit" class="btn btn-primary" disabled={proof.busy || !password}>
-          Confirm
-        </button>
-      </div>
     </form>
+    {#snippet footer()}
+      <span class="spacer"></span>
+      <button class="btn" onclick={() => proof.cancel()}>Cancel</button>
+      <button type="submit" form="proof" class="btn btn-primary" disabled={proof.busy || !password}>
+        Confirm
+      </button>
+    {/snippet}
   </Sheet>
 {/if}
 
@@ -50,9 +49,5 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-  }
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
   }
 </style>

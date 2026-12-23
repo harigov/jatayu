@@ -5861,6 +5861,7 @@ function status(): VaultStatus {
           news: true,
           money: true,
           screentime: true,
+          practice: true,
           files: true,
           health: true,
           jobs: true,

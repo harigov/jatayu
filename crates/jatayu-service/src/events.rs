@@ -439,6 +439,10 @@ pub enum Kind {
     /// [`Kind::ScreenSpan`]'s reason: a phone pushes every hour, and what a
     /// listener does about any of it is reload what it shows.
     HealthSample,
+    /// Something to get better at. See `jatayu_core::practice`.
+    PracticeTopic,
+    /// A card, a case, a round of questions or a chapter waiting to be read.
+    PracticeItem,
     /// An arranged page of cards -- the Overview, Health's dashboard, the
     /// mail home or the Feed's home. See `jatayu_core::board`.
     Board,
@@ -538,6 +542,7 @@ impl Kind {
             | Kind::BodyCheckin
             | Kind::HealthEntry
             | Kind::HealthSample => Some(Scope::Health),
+            Kind::PracticeTopic | Kind::PracticeItem => Some(Scope::Practice),
             // Pages of cards are arranged by commands every whole copy of
             // the app may call.
             Kind::Board => Some(Scope::All),
@@ -618,6 +623,8 @@ impl TryFrom<Kind> for RecordKind {
             Kind::Meal => Ok(RecordKind::Meal),
             Kind::BodyCheckin => Ok(RecordKind::BodyCheckin),
             Kind::HealthEntry => Ok(RecordKind::HealthEntry),
+            Kind::PracticeTopic => Ok(RecordKind::PracticeTopic),
+            Kind::PracticeItem => Ok(RecordKind::PracticeItem),
             Kind::ScreenSpan => Err(()),
             // Not a record kind either: samples are filed by the thousand
             // into series days.
@@ -703,6 +710,8 @@ impl TryFrom<RecordKind> for Kind {
             RecordKind::Meal => Ok(Kind::Meal),
             RecordKind::BodyCheckin => Ok(Kind::BodyCheckin),
             RecordKind::HealthEntry => Ok(Kind::HealthEntry),
+            RecordKind::PracticeTopic => Ok(Kind::PracticeTopic),
+            RecordKind::PracticeItem => Ok(Kind::PracticeItem),
             // Folded into `Kind::Thread` -- see this impl's docs.
             RecordKind::MailMessage | RecordKind::Op => Err(()),
             // Folded into `Kind::Conversation` -- see this impl's docs.
@@ -913,7 +922,7 @@ mod tests {
     //! the docs on those impls name.
     use super::*;
 
-    const RECORD_KINDS: [Kind; 54] = [
+    const RECORD_KINDS: [Kind; 56] = [
         Kind::Journal,
         Kind::Entry,
         Kind::Note,
@@ -968,13 +977,15 @@ mod tests {
         Kind::HealthEntry,
         Kind::MemoryTopic,
         Kind::Change,
+        Kind::PracticeTopic,
+        Kind::PracticeItem,
     ];
 
     #[test]
     fn every_record_backed_change_kind_round_trips_through_record_kind() {
         for kind in RECORD_KINDS {
             let record = RecordKind::try_from(kind).unwrap_or_else(|()| {
-                panic!("{kind:?} is one of the 54 record-backed kinds and should convert")
+                panic!("{kind:?} is one of the 56 record-backed kinds and should convert")
             });
             assert_eq!(Kind::try_from(record), Ok(kind), "{kind:?}");
         }

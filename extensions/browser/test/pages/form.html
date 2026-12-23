@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Book a table</title>
+<h1>Book a table</h1>
+<p>Dinner is served <b>from six</b> until late.</p>
+<form id="book" action="/done" method="post">
+  <input type="hidden" name="token" value="hidden-token" />
+  <label for="name">Name</label> <input id="name" name="name" required />
+  <label for="email">Email</label>
+  <input id="email" type="email" value="a@b.c" />
+  <label
+    >Country
+    <select id="country">
+      <option value="">Choose</option>
+      <option value="fr" selected>France</option>
+      <option value="de">Germany</option>
+      <option value="it">Italy</option>
+      <option value="es">Spain</option>
+      <option>Austria</option>
+      <option>Belgium</option>
+      <option>Chad</option>
+      <option>Cuba</option>
+      <option>Egypt</option>
+      <option>Fiji</option>
+      <option>Ghana</option>
+      <option>Iran</option>
+      <option>Iraq</option>
+    </select>
+  </label>
+  <input type="date" id="day" aria-label="Day" />
+  <textarea id="notes" placeholder="Anything we should know"></textarea>
+  <label><input type="checkbox" id="news" /> Send me news</label>
+  <label><input type="radio" name="seat" value="in" checked /> Inside</label>
+  <label><input type="radio" name="seat" value="out" /> Terrace</label>
+  <input type="checkbox" id="styled" style="opacity: 0; position: absolute" />
+  <label for="styled">Remember this</label>
+  <div contenteditable="true" aria-label="Message" id="message">old words</div>
+  <input disabled aria-label="Voucher" />
+  <button id="go">Book</button>
+</form>
+<form id="secrets" action="/pay" method="post">
+  <label for="pw">Password</label>
+  <input id="pw" type="password" value="hunter2-secret" />
+  <input aria-label="Card number" value="4111111111111111" />
+  <input autocomplete="one-time-code" value="998877" aria-label="Code" />
+  <input autocomplete="cc-exp" value="12/31" aria-label="Valid until" />
+  <input name="ssn" value="078-05-1120" />
+  <input aria-label="IBAN" value="GB33BUKB20201555555555" />
+  <input type="file" aria-label="Receipt" />
+  <button>Pay</button>
+</form>
+<form id="search" action="/results">
+  <input name="q" aria-label="Find a dish" /><button>Search</button>
+</form>
+<form id="enter" action="/results" method="get">
+  <input aria-label="Quick look" id="quick" />
+</form>
+<div id="loose"><input type="search" aria-label="Filter" id="filter" /></div>
+<form
+  id="action-trap"
+  action="/real"
+  method="post"
+  toolname="subscribe"
+  tooldescription="Get the weekly menu"
+>
+  <input
+    name="action"
+    aria-label="Your town"
+    toolparamdescription="Town to deliver to"
+  />
+  <input name="submit" aria-label="Street" />
+  <input name="method" aria-label="Flat" />
+  <input name="children" aria-label="Floor" />
+  <input name="getAttribute" aria-label="Door" />
+  <input name="shadowRoot" aria-label="Bell" />
+  <button type="submit">Subscribe</button>
+</form>
+<img name="title" alt="" /><img name="body" alt="" /><img
+  name="documentElement"
+  alt=""
+/>
+<img name="defaultView" alt="" /><img name="createRange" alt="" />
+<p id="said"></p>
+<script>
+  window.log = [];
+  document.addEventListener("submit", (e) => {
+    e.preventDefault();
+    log.push([
+      "submit",
+      e.target.getAttribute("id"),
+      e.submitter && e.submitter.textContent,
+    ]);
+  });
+  document.addEventListener("click", (e) =>
+    log.push(["click", e.target.id || e.target.tagName]),
+  );
+  document.addEventListener("keydown", (e) =>
+    log.push(["key", e.target.id, e.key]),
+  );
+</script>

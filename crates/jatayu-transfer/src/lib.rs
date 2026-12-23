@@ -146,6 +146,7 @@ pub static PARTS: &[&dyn Portable] = &[
     &parts::money::MONEY,
     &parts::screentime::SCREENTIME,
     &parts::health::HEALTH,
+    &parts::practice::PRACTICE,
     &parts::trackers::TRACKERS,
     &parts::observations::OBSERVATIONS,
     &parts::purpose::PURPOSE,

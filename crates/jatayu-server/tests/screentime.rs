@@ -63,6 +63,7 @@ impl Forward for Fake {
         _ctx: jatayu_service::Ctx,
         _args: Value,
         _sink: jatayu_service::agent::Sink,
+        _tab: Option<Arc<dyn jatayu_service::tab::Tab>>,
     ) -> BoxFuture<'static, CommandResult<()>> {
         Box::pin(async { Ok(()) })
     }

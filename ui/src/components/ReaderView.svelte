@@ -39,14 +39,18 @@
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { formatSpan } from '../lib/podcast'
   import { reader } from '../lib/reader.svelte'
+  import { practice } from '../lib/practice.svelte'
+  import { app } from '../lib/state.svelte'
+  import type { PracticeSource } from '../lib/types'
   import { inTopBar } from '../lib/topbar.svelte'
   import { askByVoice } from '../lib/action-pane.svelte'
   import type { ActionPaneSpec } from '../lib/action-pane'
   import ActionPane from './ActionPane.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
-  import { PDF_ZOOMS as ZOOMS } from '../lib/documents'
+  import { PDF_ZOOMS as ZOOMS, sectionOfBlock } from '../lib/documents'
   import PdfView from './PdfView.svelte'
   import ReaderFlow from './ReaderFlow.svelte'
   import ReaderOutline from './ReaderOutline.svelte'
@@ -167,6 +171,72 @@
     reader.setSelection(at ? { page: at.page, quote: at.quote } : null)
   }
 
+  // ── Keeping words in Practice ───────────────────────────────────────
+
+  /** The box the document is drawn in: only words selected in it are its. */
+  let docBox = $state<HTMLElement | null>(null)
+  /**
+   * What is selected, and where from. Taken after the views have told the
+   * store, and held in the action itself (`actionSpec`), so that the press
+   * that puts a selection away -- a tap, or opening the menu the action is
+   * in -- still keeps what was there.
+   */
+  let picked = $state.raw<{ words: string; source: PracticeSource } | null>(null)
+
+  function pick() {
+    const selection = document.getSelection()
+    const at = reader.selection
+    const open = reader.file
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0 || !at || !open) {
+      picked = null
+      return
+    }
+    if (!docBox?.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+      picked = null
+      return
+    }
+    // A line break in a PDF is only where a line ran out.
+    const raw = selection.toString()
+    const words = (isPdf ? raw.replace(/\s+/g, ' ') : raw).trim()
+    if (!words) {
+      picked = null
+      return
+    }
+    // The section the words are under: by block where there are blocks, and
+    // by page in a PDF, which has none.
+    const sections = outline?.sections ?? []
+    let section = sections.filter((s) => s.page <= at.page).at(-1)
+    if (outline && at.from != null) {
+      const index = sectionOfBlock(outline, at.from)
+      section = index === null ? undefined : sections[index]
+    }
+    const name = section?.title.trim()
+    picked = {
+      words,
+      source: {
+        label: name && name !== title ? `${title}, ${name}` : title,
+        link: { type: 'file', id: open.id, page: at.page, block: at.from ?? null },
+      },
+    }
+  }
+
+  // Longer than either view waits before telling the store (`PdfView`'s is
+  // the longer), so the place is the new selection's.
+  $effect(() => {
+    void reader.file?.id
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const soon = () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(pick, 250)
+    }
+    document.addEventListener('selectionchange', soon)
+    return () => {
+      document.removeEventListener('selectionchange', soon)
+      if (timer) clearTimeout(timer)
+      picked = null
+    }
+  })
+
   // ── Page ────────────────────────────────────────────────────────────
 
   let pageText = $state('1')
@@ -259,8 +329,19 @@
     back: { label: '', run: () => reader.close() },
   }))
 
+  /** The action keeps what was selected when it was drawn: see `picked`. */
+  function keepAction(at: typeof picked) {
+    return {
+      id: 'keep',
+      label: 'Keep in Practice',
+      icon: 'flashcards' as const,
+      disabled: !at,
+      run: () => at && void practice.keep(at.words, at.source),
+    }
+  }
+
   const actionSpec = $derived<ActionPaneSpec>({
-    back: phone.on ? undefined : { label: 'Close the document (Esc)', run: () => reader.close() },
+    back: phone.on ? undefined : { label: 'Close the document', run: () => reader.close() },
     voice: askByVoice(),
     actions: [
       outline && {
@@ -284,6 +365,7 @@
           icon: 'sparkle',
           run: () => reader.ask(),
         },
+      outline && app.canShow('practice') && keepAction(picked),
     ],
   })
 
@@ -387,14 +469,12 @@
       >
         <div class="side-head">
           <span class="eyebrow">{reader.panel === 'outline' ? 'Contents' : 'Search'}</span>
-          <button
-            class="side-add"
-            aria-label="Hide this pane"
-            title="Hide this pane"
+          <IconButton
+            icon="close"
+            label="Hide this pane"
+            size="small"
             onclick={() => (reader.panel = null)}
-          >
-            <Icon name="close" size={13} />
-          </button>
+          />
         </div>
         {#if reader.panel === 'outline'}
           <ReaderOutline />
@@ -404,14 +484,12 @@
       </aside>
     {/if}
 
-    <div class="doc" class:paper={isPdf && !reader.error}>
+    <div class="doc" class:paper={isPdf && !reader.error} bind:this={docBox}>
       {#if warning}
         <div class="note" role="status">
           <Icon name="info" size={15} />
           <span>{warning}</span>
-          <button class="tool small" aria-label="Dismiss" onclick={() => (warning = null)}>
-            <Icon name="close" size={13} />
-          </button>
+          <IconButton icon="close" label="Dismiss" size="small" onclick={() => (warning = null)} />
         </div>
       {/if}
 
@@ -500,27 +578,21 @@
 {#snippet zoomer()}
   {#if isPdf && pdfData}
     <div class="zoom" role="group" aria-label="Zoom">
-      <button
-        class="tool"
-        aria-label="Zoom out"
-        title="Zoom out"
+      <IconButton
+        icon="minus"
+        label="Zoom out"
         disabled={zoom <= (ZOOMS[0] ?? 0.5)}
         onclick={() => pdfView?.step(-1)}
-      >
-        <Icon name="minus" size={15} />
-      </button>
+      />
       <button class="percent" title="Fit to the window" onclick={() => pdfView?.fit()}>
         {Math.round(zoom * 100)}%
       </button>
-      <button
-        class="tool"
-        aria-label="Zoom in"
-        title="Zoom in"
+      <IconButton
+        icon="plus"
+        label="Zoom in"
         disabled={zoom >= (ZOOMS[ZOOMS.length - 1] ?? 3)}
         onclick={() => pdfView?.step(1)}
-      >
-        <Icon name="plus" size={15} />
-      </button>
+      />
     </div>
   {/if}
 {/snippet}
@@ -550,31 +622,6 @@
   }
   .bar .pane-titles {
     min-width: 8em;
-  }
-  .tool {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    min-width: 32px;
-    height: 32px;
-    padding: 0 6px;
-    border-radius: var(--radius-pill);
-    color: var(--fg-muted);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .tool:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .tool:disabled {
-    opacity: 0.4;
-  }
-  .tool.small {
-    min-width: 24px;
-    height: 24px;
   }
   .jump {
     display: flex;
@@ -672,14 +719,6 @@
     gap: var(--sp-3);
     padding: var(--sp-1) var(--sp-3) calc(var(--sp-1) + var(--bar-clear));
     border-top: 1px solid var(--border);
-  }
-  :global([data-phone]) .tool {
-    min-width: 44px;
-    height: 44px;
-  }
-  :global([data-phone]) .tool.small {
-    min-width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .percent {
     height: 44px;

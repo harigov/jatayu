@@ -3798,6 +3798,110 @@
           "CREATE UNIQUE INDEX ops_pkey ON <schema>.ops USING btree (id)"
         ]
       },
+      "practice_items": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "topic_id",
+            "nullable": "YES",
+            "ordinal_position": 2
+          },
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "kind",
+            "nullable": "NO",
+            "ordinal_position": 3
+          },
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "work",
+            "nullable": "YES",
+            "ordinal_position": 4
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "created_us",
+            "nullable": "NO",
+            "ordinal_position": 5
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "updated_us",
+            "nullable": "NO",
+            "ordinal_position": 6
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 7
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE INDEX practice_items_by_topic ON <schema>.practice_items USING btree (topic_id)",
+          "CREATE UNIQUE INDEX practice_items_pkey ON <schema>.practice_items USING btree (id)"
+        ]
+      },
+      "practice_topics": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "created_us",
+            "nullable": "NO",
+            "ordinal_position": 2
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "updated_us",
+            "nullable": "NO",
+            "ordinal_position": 3
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 4
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX practice_topics_pkey ON <schema>.practice_topics USING btree (id)"
+        ]
+      },
       "profile": {
         "columns": [
           {

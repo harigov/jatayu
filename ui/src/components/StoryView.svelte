@@ -62,6 +62,7 @@
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { openExternal } from '../lib/open-external'
   import { phone } from '../lib/phone.svelte'
+  import { practice } from '../lib/practice.svelte'
   import { downloadLine, episodeProgress, formatDuration, workLine } from '../lib/podcast'
   import { COLUMN_PX, minutesToRead, paneStyle } from '../lib/reading'
   // Named apart: `reading` is also what being read aloud is called.
@@ -395,6 +396,22 @@
     if (item) shelved = new Set([...shelved, story.id])
   }
 
+  // ── Keeping it in Practice ────────────────────────────────────────────
+
+  /**
+   * The whole story: its body is in a frame nothing can be read out of, so
+   * there is no selection to take. The title and the summary, or the text
+   * itself for a story that came with no summary.
+   */
+  function keepStory() {
+    const headline = story.title.trim()
+    const text = story.summary.trim() || (body && shownFor === story.id ? plainText(body.html) : '')
+    void practice.keep([headline, text].filter(Boolean).join('\n\n'), {
+      label: headline || host || 'a story in the Feed',
+      link: { type: 'story', id: story.id },
+    })
+  }
+
   // ── Saving it as audio ─────────────────────────────────────────────────
   //
   // Listen -- reading it aloud now -- is the pane's listen slot, which plays
@@ -449,7 +466,6 @@
   const listName = $derived(scopeTitle(feed.scope, feed.sources, feed.kind))
 
   /** A pointer's keys are in the label, as they were on the old buttons; a phone has none. */
-  const keyed = (label: string, key: string) => (phone.on ? label : `${label} (${key})`)
 
   const thisStory = $derived({ type: 'story' as const, storyId: story.id })
   const hearing = $derived(listening.isReading(thisStory))
@@ -508,9 +524,7 @@
 
   const saveAction = $derived<TopBarAction>({
     id: 'save',
-    label: story.saved
-      ? keyed('Remove from saved', 'S')
-      : keyed('Save, and keep it past its age', 'S'),
+    label: story.saved ? 'Remove from saved' : 'Save, and keep it past its age',
     icon: 'star',
     on: story.saved,
     run: () => void feed.toggleSaved(story.id),
@@ -524,7 +538,8 @@
   })
   const readAction = $derived<TopBarAction>({
     id: 'read',
-    label: story.read ? keyed('Mark unread', 'U') : keyed('Mark read', 'I'),
+    label: story.read ? 'Mark unread' : 'Mark read',
+    shortcut: story.read ? 'feed:unread' : 'feed:read',
     icon: 'tick',
     run: () => void feed.toggleRead(story.id),
   })
@@ -598,7 +613,7 @@
   )
 
   const actionSpec = $derived<ActionPaneSpec>({
-    back: phone.on ? undefined : { label: 'Back to the list (Escape)', run: () => feed.close() },
+    back: phone.on ? undefined : { label: 'Back to the list', run: () => feed.close() },
     listen: listenAction,
     main: story.media ? queueAction : saveAction,
     voice: askByVoice(),
@@ -607,21 +622,27 @@
       story.media ? playedAction : queueAction,
       app.canShow('library') && {
         id: 'library',
-        label: shelved.has(story.id) ? 'In the Library' : keyed('Add to Library', 'L'),
+        label: shelved.has(story.id) ? 'In the Library' : 'Add to Library',
         icon: 'book',
         disabled: shelved.has(story.id),
         run: () => void addToLibrary(),
       },
+      app.canShow('practice') && {
+        id: 'keep',
+        label: 'Keep in Practice',
+        icon: 'flashcards',
+        run: keepStory,
+      },
       {
         id: 'delete',
-        label: keyed('Delete', '#'),
+        label: 'Delete',
         icon: 'trash',
         danger: true,
         run: () => void feed.deleteStories([story.id], { advance: !phone.on }),
       },
       !!story.url && {
         id: 'original',
-        label: keyed('Open original', 'V'),
+        label: 'Open original',
         icon: 'link',
         run: () => void feed.openOriginal(story.id),
       },

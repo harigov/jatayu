@@ -203,6 +203,9 @@ pub(super) enum Domain {
     /// documents, allergies, foods and meals -- see [`crate::health`] and
     /// [`crate::store::health`].
     Health,
+    /// Practice: topics and what there is to practise in them -- see
+    /// [`crate::practice`] and [`crate::store::practice`].
+    Practice,
 }
 
 impl Domain {
@@ -231,6 +234,7 @@ impl Domain {
             Domain::ScreenTime => "screen time (this vault's backend stores journals only)",
             Domain::Files => "files (this vault's backend stores journals only)",
             Domain::Health => "health (this vault's backend stores journals only)",
+            Domain::Practice => "practice (this vault's backend stores journals only)",
         }
     }
 }

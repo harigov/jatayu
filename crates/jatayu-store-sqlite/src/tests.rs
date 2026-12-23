@@ -444,7 +444,7 @@ fn a_fresh_database_opens_at_the_baseline_and_reopening_keeps_it() {
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
-        assert_eq!(v, 11);
+        assert_eq!(v, 12);
     }
 }
 
@@ -669,7 +669,7 @@ fn a_measured_transcript() -> (Transcript, Observation) {
 }
 
 #[test]
-fn a_version_10_database_steps_up_and_gains_the_observations_table() {
+fn a_version_11_database_steps_up_and_gains_the_observations_table() {
     // A vault made by a build before measures: every table but observations.
     let dir = tempfile::tempdir().unwrap();
     let (transcript, observation) = a_measured_transcript();
@@ -679,7 +679,7 @@ fn a_version_10_database_steps_up_and_gains_the_observations_table() {
     {
         let db = raw(dir.path());
         db.execute_batch("DROP TABLE observations;").unwrap();
-        db.pragma_update(None, "user_version", 10i64).unwrap();
+        db.pragma_update(None, "user_version", 11i64).unwrap();
     }
 
     let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();

@@ -146,6 +146,6 @@
 
   :global([data-phone]) .pick {
     height: 40px;
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
 </style>

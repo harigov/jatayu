@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 11;
+pub const SCHEMA_VERSION: i64 = 12;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -46,7 +46,8 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (8, boards(d)),
         (9, thread_invite_index(d)),
         (10, stocks(d)),
-        (11, observations(d)),
+        (11, practice(d)),
+        (12, observations(d)),
     ]
 }
 
@@ -185,6 +186,8 @@ pub fn baseline(d: Dialect) -> Vec<String> {
         thread_invite_index(d),
         stocks(d),
         // Version 11's step, likewise.
+        practice(d),
+        // Version 12's step, likewise.
         observations(d),
     ]
     .concat()
@@ -374,6 +377,37 @@ fn stocks(d: Dialect) -> Vec<String> {
                  data     {blob} NOT NULL
              )"
         ),
+    ]
+}
+
+/// Version 11: Practice -- `jatayu_core::practice`. Topics, and the cards,
+/// cases, rounds of questions and chapters in them. In the clear only what a
+/// topic's page, a topic's delete and the background sweep are queried by:
+/// which topic an item is in, its kind, what a model still has to do to it,
+/// and when rows were made and changed.
+fn practice(d: Dialect) -> Vec<String> {
+    let (blob, int) = (d.blob(), d.int());
+    vec![
+        format!(
+            "CREATE TABLE IF NOT EXISTS practice_topics (
+                 id         TEXT PRIMARY KEY NOT NULL,
+                 created_us {int} NOT NULL,
+                 updated_us {int} NOT NULL,
+                 data       {blob} NOT NULL
+             )"
+        ),
+        format!(
+            "CREATE TABLE IF NOT EXISTS practice_items (
+                 id         TEXT PRIMARY KEY NOT NULL,
+                 topic_id   TEXT,
+                 kind       TEXT NOT NULL,
+                 work       TEXT,
+                 created_us {int} NOT NULL,
+                 updated_us {int} NOT NULL,
+                 data       {blob} NOT NULL
+             )"
+        ),
+        "CREATE INDEX IF NOT EXISTS practice_items_by_topic ON practice_items (topic_id)".into(),
     ]
 }
 
@@ -1392,8 +1426,8 @@ fn meeting_notes(d: Dialect) -> Vec<String> {
     ]
 }
 
-/// Observations -- what an app wrote down about one event: all its numbers
-/// together. See `docs/plans/measures.md` and `jatayu_core::measure`.
+/// Version 12: observations -- what an app wrote down about one event, all its
+/// numbers together. See `docs/plans/measures.md` and `jatayu_core::measure`.
 ///
 /// Keyed by the record it was made from (`transcript:<id>`). In the clear
 /// are that, the app and the day, which the record's own table already shows

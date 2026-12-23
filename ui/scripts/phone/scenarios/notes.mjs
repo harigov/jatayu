@@ -150,9 +150,10 @@ const scenarios = [
   {
     name: 'sort',
     run: async (ctx) => {
-      await barAction(ctx.page, 'sort', 'Sort', () =>
-        press(ctx.page.locator('.listbar [data-action="sort"]')),
-      )
+      await barAction(ctx.page, 'sort', 'Sort', async () => {
+        await press(ctx.page.locator('.listbar [data-action="more"]'))
+        await menuRow(ctx.page, 'Sort by')
+      })
       await menuRow(ctx.page, 'By title')
       await ctx.settle()
     },

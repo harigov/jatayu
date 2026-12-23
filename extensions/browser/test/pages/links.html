@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Links and buttons</title>
+<a href="/elsewhere">Plain</a>
+<a href="#main">Skip to content</a>
+<a href="">This page</a>
+<a href="links.html?a=1">Another query</a>
+<a href="/elsewhere" onclick="return false;">Clicked</a>
+<a href="/elsewhere" role="button">Roled</a>
+<a href="/elsewhere"><span onclick="void 0">Inner script</span></a>
+<div onclick="void 0"><a href="/elsewhere">Script outside</a></div>
+<a href="/elsewhere"><button type="button">Button inside</button></a>
+
+<input type="submit" id="s1" aria-label="Next" value="Delete account" />
+<input type="submit" id="s2" aria-label="Next step" />
+<input type="reset" id="s3" aria-label="Go back" />
+<input type="button" id="s4" aria-label="Continue" value="Pay now" />
+<input type="image" id="s5" aria-label="Next page" alt="Buy" />
+<input type="submit" id="s6" value="Save" />
+<input type="button" id="s7" aria-label="Save draft" value="Save" />
+
+<button type="button" aria-label="Deleted items">Delete</button>
+<button type="button" aria-label="Sender settings">Send</button>
+<button type="button" aria-label="Payment options">Pay</button>
+<button type="button" aria-label="Bookmarks">Book</button>
+<button type="button" aria-label="Basket to add">Add to basket</button>
+<button type="button" aria-label="Add to basket, red mug">Add to basket</button>
+
+<button type="button" id="long">
+  Continue <span id="filler"></span> and pay
+</button>
+<button type="button" id="huge">Huge <span id="more"></span></button>
+<button type="button" id="many">Many <span id="nodes"></span></button>
+<a href="/elsewhere" aria-label="Short" id="hidden-face"></a>
+<script>
+  document.getElementById("filler").textContent = "and on ".repeat(30);
+  document.getElementById("more").textContent = "and on ".repeat(400);
+  document.getElementById("hidden-face").textContent = "word ".repeat(40);
+  const nodes = document.getElementById("nodes");
+  for (let i = 0; i < 600; i++) {
+    const b = document.createElement("b");
+    b.textContent = "x";
+    nodes.append(b);
+  }
+</script>

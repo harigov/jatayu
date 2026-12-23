@@ -1026,6 +1026,7 @@ pub(crate) fn visible(n: &Notice, withheld: &[Domain]) -> bool {
         Some("mail") => Domain::Mail,
         Some("money") => Domain::Money,
         Some("health") => Domain::Health,
+        Some("practice") => Domain::Practice,
         Some("files") => Domain::Files,
         Some("screentime") => Domain::ScreenTime,
         Some("calendars") => Domain::Calendars,

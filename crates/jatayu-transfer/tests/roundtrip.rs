@@ -17,11 +17,15 @@ use jatayu_core::library::{Item, ItemStatus, Kind};
 use jatayu_core::model::{Entry, Journal};
 use jatayu_core::note::Note;
 use jatayu_core::period_plan::PLANS_JOURNAL_NAME;
+use jatayu_core::practice::{
+    PracticeBody, PracticeCard, PracticeItem, PracticeOrigin, PracticeTopic, PracticeWork,
+};
 use jatayu_core::purpose::{Area, Goal, Purpose};
 use jatayu_core::richtext::RichDoc;
 use jatayu_core::store::calendars::EventQuery;
 use jatayu_core::store::library::{ItemQuery, LogQuery};
 use jatayu_core::store::notes::NoteQuery;
+use jatayu_core::store::practice::PracticeQuery;
 use jatayu_core::store::purpose::GoalQuery;
 use jatayu_core::store::tasks::{BlockQuery, TaskQuery};
 use jatayu_core::store::trackers::ReadingQuery;
@@ -142,6 +146,15 @@ fn fill(vault: &Vault) {
         updated_at: event_start,
     };
 
+    let topic = PracticeTopic::new("Decisions", event_start);
+    let mut card = PracticeItem::new(
+        Some(topic.id),
+        PracticeOrigin::Written,
+        PracticeBody::Card(PracticeCard::new("Ask what would change your mind.")),
+        event_start,
+    );
+    card.work = Some(PracticeWork::Prepare);
+
     vault.save_journal(&journal).unwrap();
     vault
         .with_store(|store| {
@@ -164,6 +177,9 @@ fn fill(vault: &Vault) {
             let calendars = store.calendars().unwrap();
             calendars.put_calendar(&calendar)?;
             calendars.replace_events(calendar.id, std::slice::from_ref(&event))?;
+            let practice = store.practice().unwrap();
+            practice.put_practice_topic(&topic)?;
+            practice.put_practice_item(&card)?;
             Ok(())
         })
         .unwrap();
@@ -197,9 +213,17 @@ fn a_vault_comes_back_out_of_its_own_archive() {
     assert!(archive.contains("README.md"));
     let inspected = jatayu_transfer::inspect(&archive).unwrap();
     let ids: Vec<&str> = inspected.parts.iter().map(|p| p.id.as_str()).collect();
-    for expected in
-        ["journal", "notes", "templates", "todo", "calendar", "library", "trackers", "purpose"]
-    {
+    for expected in [
+        "journal",
+        "notes",
+        "templates",
+        "todo",
+        "calendar",
+        "library",
+        "practice",
+        "trackers",
+        "purpose",
+    ] {
         assert!(ids.contains(&expected), "{expected} is missing from {ids:?}");
     }
 
@@ -300,6 +324,14 @@ fn a_vault_comes_back_out_of_its_own_archive() {
             assert_eq!(events.len(), 1);
             assert_eq!(events[0].title, "Sports day");
             assert_eq!(events[0].description, "Bring a water bottle.");
+
+            let practice = store.practice().unwrap();
+            let topics = practice.list_practice_topics()?;
+            assert_eq!(topics.len(), 1);
+            let items = practice.list_practice_items(&PracticeQuery::default())?;
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].topic_id, Some(topics[0].id), "the card lost its topic");
+            assert_eq!(items[0].work, Some(PracticeWork::Prepare));
             Ok(())
         })
         .unwrap();

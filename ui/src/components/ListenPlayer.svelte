@@ -114,7 +114,6 @@
 
     <button
       class="ctl"
-      title="Back a sentence"
       aria-label="Back a sentence"
       disabled={preparing}
       onclick={() => listening.back()}
@@ -125,7 +124,6 @@
     </button>
     <button
       class="ctl main"
-      title={playing ? 'Pause' : 'Play'}
       aria-label={playing ? 'Pause' : 'Play'}
       disabled={preparing}
       onclick={() => listening.toggle()}
@@ -140,7 +138,6 @@
     </button>
     <button
       class="ctl"
-      title="Forward a sentence"
       aria-label="Forward a sentence"
       disabled={preparing}
       onclick={() => listening.forward()}
@@ -187,30 +184,19 @@
       class="ctl phone-more"
       data-menu-trigger
       aria-haspopup="menu"
-      title="Skip, speed and more"
       aria-label="Skip, speed, sleep timer and more"
       onclick={moreMenu}
     >
       <Icon name="more" size={16} weight={1.6} />
     </button>
-    <button
-      class="ctl stop"
-      title="Stop reading"
-      aria-label="Stop reading"
-      onclick={() => listening.stop()}
-    >
+    <button class="ctl stop" aria-label="Stop reading" onclick={() => listening.stop()}>
       <Icon name="close" size={14} weight={1.6} />
     </button>
   </div>
 {:else if listening.error && !listening.streamed}
   <div class="player trouble" role="alert">
     <span class="title" title={listening.error}>{listening.error}</span>
-    <button
-      class="ctl"
-      title="Dismiss"
-      aria-label="Dismiss the message"
-      onclick={() => (listening.error = null)}
-    >
+    <button class="ctl" aria-label="Dismiss the message" onclick={() => (listening.error = null)}>
       <Icon name="close" size={14} weight={1.6} />
     </button>
   </div>
