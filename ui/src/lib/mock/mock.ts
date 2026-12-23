@@ -45,10 +45,8 @@ import type {
   MeetingActivity,
   MailProviderInfo,
   MailSyncProgress,
-  MeetingSettings,
   NewSource,
   NewsSource,
-  RecordingQuery,
   EventQuery,
   Goal,
   GoalTarget,
@@ -147,7 +145,6 @@ import type {
   Skill,
   LibrarySkillEntry,
 } from '../types'
-import type { MeetingOfferAnswer } from '../api'
 import { DEFAULT_COLORS } from '../colors'
 import { addDays, blockKindFor, isoDate, minutesBetween } from '../time'
 import { periodStart, periodText } from '../goals/plans'
@@ -253,37 +250,13 @@ import { isMockFilesCommand, mockFilesInvoke, mockMadePicture } from './mock-fil
 import { mockHealth, mockHealthDaily } from './mock-health'
 import { mockFollowUps } from './mock-mail'
 import {
-  mockActiveRecording,
-  mockAddRecordingNote,
-  mockSeparateRecording,
-  mockAskRecording,
   mockBenchmarkDecisionModel,
-  mockBenchmarkSpeechModel,
   mockCancelSpeechModelDownload,
-  mockDeleteAllVoiceprints,
-  mockDeleteRecording,
   mockDeleteSpeechModel,
-  mockDeleteVoiceprint,
   mockDecisionModels,
-  mockDiscardRecording,
-  mockDismissMeetingOffer,
   mockDownloadSpeechModel,
-  mockEnrolVoice,
-  mockMicrophoneSettings,
-  mockSetMicrophoneSettings,
-  mockGetRecording,
-  mockGetTranscript,
-  mockListRecordings,
-  mockListVoiceprints,
-  mockMeetingOfferAnswer,
-  mockMeetingOffers,
-  mockMeetingSettings,
   mockMeetingsInit,
   mockMeetingsSeedNotes,
-  mockMeetingStart,
-  mockMeetingStatus,
-  mockMeetingStop,
-  mockNameSpeaker,
   mockOnMeetingCountdown,
   mockOnMeetingOffer,
   mockOnMeetingOfferFailed,
@@ -291,20 +264,9 @@ import {
   mockOnMeetingOfferSettled,
   mockOnMeetingStatus,
   mockOnMeetingStillOn,
-  mockPreviewMeetingTemplate,
-  mockRetryRecording,
-  mockRewriteMeetingNote,
-  mockSaveMeetingSettings,
-  mockSpeechModels,
-  mockTestTranscriber,
   mockMeetingsReadSpeechFrom,
   type MockSpeech,
-  mockTriggerMeetingOffer,
-  mockTriggerMicOffer,
-  mockTriggerStillOn,
-  mockTriggerSystemSilent,
 } from './mock-meetings'
-import { mockMeetingBrief, mockPrepareMeetingBrief } from './mock-meeting-brief'
 import {
   mockCancelVoiceModelDownload,
   mockDeleteVoiceModel,
@@ -6677,111 +6639,6 @@ export const mockInvoke = async <T>(
       return item.id as T
     }
 
-    // ── Meeting notes -- docs/plans/meeting-notes.md ────────────────────
-    //
-    // These are all in `surface.json` now -- `api.ts`'s own "Meeting notes"
-    // section calls every one of them through `call`, typed. This switch
-    // still matches by the wire (snake_case) name regardless, the same as
-    // every other command below: `call` resolves a typed method to its wire
-    // name before `invoke` ever reaches this file, in mock mode as much as
-    // in a real build.
-
-    case 'meeting_settings':
-      requireUnlocked()
-      return mockMeetingSettings() as T
-    case 'save_meeting_settings':
-      requireUnlocked()
-      return mockSaveMeetingSettings(args.settings as MeetingSettings) as T
-    case 'preview_meeting_template':
-      requireUnlocked()
-      return (await mockPreviewMeetingTemplate(str(args.body))) as T
-    case 'test_transcriber':
-      requireUnlocked()
-      await mockTestTranscriber()
-      return undefined as T
-
-    case 'list_recordings':
-      requireUnlocked()
-      return mockListRecordings((args.query as RecordingQuery | undefined) ?? {}) as T
-    case 'get_recording':
-      requireUnlocked()
-      return mockGetRecording(str(args.id)) as T
-    case 'active_recording':
-      requireUnlocked()
-      return mockActiveRecording() as T
-    case 'delete_recording':
-      requireUnlocked()
-      mockDeleteRecording(str(args.id))
-      return undefined as T
-    case 'retry_recording':
-      requireUnlocked()
-      return mockRetryRecording(str(args.id)) as T
-    case 'add_recording_note':
-      requireUnlocked()
-      return mockAddRecordingNote(str(args.id), str(args.text)) as T
-    case 'separate_recording':
-      requireUnlocked()
-      return mockSeparateRecording(
-        str(args.id),
-        typeof args.title === 'string' ? args.title : null,
-      ) as T
-    case 'ask_recording':
-      requireUnlocked()
-      return (await mockAskRecording(str(args.id), str(args.question))) as T
-    case 'discard_recording':
-      requireUnlocked()
-      mockDiscardRecording(str(args.id))
-      return undefined as T
-
-    case 'get_transcript':
-      requireUnlocked()
-      return mockGetTranscript(str(args.noteId)) as T
-    case 'name_speaker':
-      requireUnlocked()
-      return mockNameSpeaker({
-        noteId: str(args.noteId),
-        speakerKey: Number(args.speakerKey),
-        name: str(args.name),
-        email: (args.email as string | null | undefined) ?? null,
-      }) as T
-    case 'rewrite_meeting_note':
-      requireUnlocked()
-      return (await mockRewriteMeetingNote(str(args.noteId), str(args.templateId))) as T
-
-    case 'list_voiceprints':
-      requireUnlocked()
-      return mockListVoiceprints() as T
-    case 'delete_voiceprint':
-      requireUnlocked()
-      mockDeleteVoiceprint(str(args.id))
-      return undefined as T
-    case 'delete_all_voiceprints':
-      requireUnlocked()
-      mockDeleteAllVoiceprints()
-      return undefined as T
-    case 'enrol_voice':
-      requireUnlocked()
-      return (await mockEnrolVoice()) as T
-
-    case 'speech_models':
-      requireUnlocked()
-      return mockSpeechModels() as T
-    case 'download_speech_model':
-      requireUnlocked()
-      mockDownloadSpeechModel(str(args.id))
-      return undefined as T
-    case 'cancel_speech_model_download':
-      requireUnlocked()
-      mockCancelSpeechModelDownload(str(args.id))
-      return undefined as T
-    case 'delete_speech_model':
-      requireUnlocked()
-      mockDeleteSpeechModel(str(args.id))
-      return undefined as T
-    case 'benchmark_speech_model':
-      requireUnlocked()
-      return (await mockBenchmarkSpeechModel(str(args.id))) as T
-
     case 'voice_models':
       requireUnlocked()
       return mockVoiceModels() as T
@@ -6831,23 +6688,6 @@ export const mockInvoke = async <T>(
     case 'render_illustration':
       if (!str(args.source).trim()) throw new VaultError('invalid', 'there is nothing to draw')
       return mockGenerateImage() as T
-
-    case 'dismiss_meeting_offer':
-      requireUnlocked()
-      mockDismissMeetingOffer(
-        str(args.uid),
-        (args.series as string | null | undefined) ?? null,
-        Boolean(args.never),
-      )
-      return undefined as T
-
-    // The brief before a meeting -- `mock-meeting-brief.ts`.
-    case 'meeting_brief':
-      requireUnlocked()
-      return mockMeetingBrief(str(args.calendarId), str(args.uid), tasks) as T
-    case 'prepare_meeting_brief':
-      requireUnlocked()
-      return (await mockPrepareMeetingBrief(str(args.eventId), events, tasks)) as T
 
     // ── The shell's own tray, called by name -- see `api.ts`'s `setTrayMenu`,
     //    `hideTray` and `setTrayMeeting` ─────────────────────────────────
@@ -6924,37 +6764,6 @@ export const mockInvoke = async <T>(
     case 'panel_reset_place':
       return undefined as T
 
-    // ── The shell's half: capture, called by name -- see `api.ts`'s
-    //    "Meeting capture, in the Tauri shell" ───────────────────────────
-
-    case 'meeting_start':
-      requireUnlocked()
-      return mockMeetingStart({
-        eventId: (args.eventId as string | null | undefined) ?? null,
-        title: (args.title as string | null | undefined) ?? null,
-        templateId: (args.templateId as string | null | undefined) ?? null,
-      }) as T
-    case 'meeting_stop':
-      requireUnlocked()
-      mockMeetingStop(Boolean(args.discard))
-      return undefined as T
-    case 'meeting_status':
-      requireUnlocked()
-      return mockMeetingStatus() as T
-    case 'meeting_offers':
-      requireUnlocked()
-      return mockMeetingOffers() as T
-    case 'meeting_offer_answer':
-      requireUnlocked()
-      return mockMeetingOfferAnswer(str(args.key), args.answer as MeetingOfferAnswer) as T
-    case 'voice_enrol':
-      requireUnlocked()
-      return (await mockEnrolVoice()) as T
-    case 'microphone_settings':
-      return mockMicrophoneSettings() as T
-    case 'set_microphone_settings':
-      return mockSetMicrophoneSettings(args) as T
-
     // ── Talking to the assistant, called by name -- see `api.ts`'s
     //    `voiceStart`, which `mock-voice.ts` stands in for ───────────────
 
@@ -6966,26 +6775,6 @@ export const mockInvoke = async <T>(
       return undefined as T
     case 'voice_set_screen':
       mockVoiceSetScreen((args.onScreen as OnScreen | null | undefined) ?? null)
-      return undefined as T
-
-    // ── Dev-only triggers, mock-only -- no real command of either name.
-    //    See `mock-meetings.ts`'s own doc. ───────────────────────────────
-
-    case 'mock_trigger_meeting_offer':
-      requireUnlocked()
-      mockTriggerMeetingOffer(Boolean(args.automatic))
-      return undefined as T
-    case 'mock_trigger_mic_offer':
-      requireUnlocked()
-      mockTriggerMicOffer(Boolean(args.withEvent))
-      return undefined as T
-    case 'mock_trigger_still_on':
-      requireUnlocked()
-      mockTriggerStillOn()
-      return undefined as T
-    case 'mock_trigger_system_silent':
-      requireUnlocked()
-      mockTriggerSystemSilent()
       return undefined as T
 
     default:

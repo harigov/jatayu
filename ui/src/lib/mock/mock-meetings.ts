@@ -56,6 +56,8 @@ import type {
 import type { MeetingOfferAnswer, MeetingOfferPayload } from '../api'
 import { mockRaiseChange } from './mock-jobs'
 import { mockTemplate, mockTemplates } from './mock-templates'
+import { mockMeetingBrief, mockPrepareMeetingBrief } from './mock-meeting-brief'
+import { str, tasks, events } from './mock-db'
 
 // ── Small local helpers, independent of mock.ts's own ──────────────────
 
@@ -1297,4 +1299,223 @@ export function mockTriggerSystemSilent(): void {
   if (!activeCapture) return
   activeCapture = { ...activeCapture, systemSilentMs: 70_000 }
   emitStatus()
+}
+
+export const MOCK_MEETING_COMMANDS: ReadonlySet<string> = new Set([
+  'meeting_settings',
+  'save_meeting_settings',
+  'preview_meeting_template',
+  'test_transcriber',
+  'list_recordings',
+  'get_recording',
+  'active_recording',
+  'delete_recording',
+  'retry_recording',
+  'add_recording_note',
+  'separate_recording',
+  'ask_recording',
+  'discard_recording',
+  'get_transcript',
+  'name_speaker',
+  'rewrite_meeting_note',
+  'list_voiceprints',
+  'delete_voiceprint',
+  'delete_all_voiceprints',
+  'enrol_voice',
+  'speech_models',
+  'download_speech_model',
+  'cancel_speech_model_download',
+  'delete_speech_model',
+  'benchmark_speech_model',
+  'dismiss_meeting_offer',
+  'meeting_brief',
+  'prepare_meeting_brief',
+  'meeting_start',
+  'meeting_stop',
+  'meeting_status',
+  'meeting_offers',
+  'meeting_offer_answer',
+  'voice_enrol',
+  'mock_trigger_meeting_offer',
+  'mock_trigger_mic_offer',
+  'mock_trigger_still_on',
+  'mock_trigger_system_silent',
+])
+
+export const MOCK_MEETING_SHELL_COMMANDS: ReadonlySet<string> = new Set([
+  'microphone_settings',
+  'set_microphone_settings',
+])
+
+/** Answers the commands above, as the service would. */
+export async function mockMeetingCommands(
+  cmd: string,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  switch (cmd) {
+    // ── Meeting notes -- docs/plans/meeting-notes.md ────────────────────
+    //
+    // These are all in `surface.json` now -- `api.ts`'s own "Meeting notes"
+    // section calls every one of them through `call`, typed. This switch
+    // still matches by the wire (snake_case) name regardless, the same as
+    // every other command below: `call` resolves a typed method to its wire
+    // name before `invoke` ever reaches this file, in mock mode as much as
+    // in a real build.
+
+    case 'meeting_settings':
+      return mockMeetingSettings()
+
+    case 'save_meeting_settings':
+      return mockSaveMeetingSettings(args.settings as MeetingSettings)
+
+    case 'preview_meeting_template':
+      return await mockPreviewMeetingTemplate(str(args.body))
+
+    case 'test_transcriber':
+      await mockTestTranscriber()
+      return undefined
+
+    case 'list_recordings':
+      return mockListRecordings((args.query as RecordingQuery | undefined) ?? {})
+
+    case 'get_recording':
+      return mockGetRecording(str(args.id))
+
+    case 'active_recording':
+      return mockActiveRecording()
+
+    case 'delete_recording':
+      mockDeleteRecording(str(args.id))
+      return undefined
+
+    case 'retry_recording':
+      return mockRetryRecording(str(args.id))
+
+    case 'add_recording_note':
+      return mockAddRecordingNote(str(args.id), str(args.text))
+
+    case 'separate_recording':
+      return mockSeparateRecording(str(args.id), typeof args.title === 'string' ? args.title : null)
+
+    case 'ask_recording':
+      return await mockAskRecording(str(args.id), str(args.question))
+
+    case 'discard_recording':
+      mockDiscardRecording(str(args.id))
+      return undefined
+
+    case 'get_transcript':
+      return mockGetTranscript(str(args.noteId))
+
+    case 'name_speaker':
+      return mockNameSpeaker({
+        noteId: str(args.noteId),
+        speakerKey: Number(args.speakerKey),
+        name: str(args.name),
+        email: (args.email as string | null | undefined) ?? null,
+      })
+
+    case 'rewrite_meeting_note':
+      return await mockRewriteMeetingNote(str(args.noteId), str(args.templateId))
+
+    case 'list_voiceprints':
+      return mockListVoiceprints()
+
+    case 'delete_voiceprint':
+      mockDeleteVoiceprint(str(args.id))
+      return undefined
+
+    case 'delete_all_voiceprints':
+      mockDeleteAllVoiceprints()
+      return undefined
+
+    case 'enrol_voice':
+      return await mockEnrolVoice()
+
+    case 'speech_models':
+      return mockSpeechModels()
+
+    case 'download_speech_model':
+      mockDownloadSpeechModel(str(args.id))
+      return undefined
+
+    case 'cancel_speech_model_download':
+      mockCancelSpeechModelDownload(str(args.id))
+      return undefined
+
+    case 'delete_speech_model':
+      mockDeleteSpeechModel(str(args.id))
+      return undefined
+
+    case 'benchmark_speech_model':
+      return await mockBenchmarkSpeechModel(str(args.id))
+
+    case 'dismiss_meeting_offer':
+      mockDismissMeetingOffer(
+        str(args.uid),
+        (args.series as string | null | undefined) ?? null,
+        Boolean(args.never),
+      )
+      return undefined
+
+    // The brief before a meeting -- `mock-meeting-brief.ts`.
+    case 'meeting_brief':
+      return mockMeetingBrief(str(args.calendarId), str(args.uid), tasks)
+
+    case 'prepare_meeting_brief':
+      return await mockPrepareMeetingBrief(str(args.eventId), events, tasks)
+
+    // ── The shell's half: capture, called by name -- see `api.ts`'s
+    //    "Meeting capture, in the Tauri shell" ───────────────────────────
+
+    case 'meeting_start':
+      return mockMeetingStart({
+        eventId: (args.eventId as string | null | undefined) ?? null,
+        title: (args.title as string | null | undefined) ?? null,
+        templateId: (args.templateId as string | null | undefined) ?? null,
+      })
+
+    case 'meeting_stop':
+      mockMeetingStop(Boolean(args.discard))
+      return undefined
+
+    case 'meeting_status':
+      return mockMeetingStatus()
+
+    case 'meeting_offers':
+      return mockMeetingOffers()
+
+    case 'meeting_offer_answer':
+      return mockMeetingOfferAnswer(str(args.key), args.answer as MeetingOfferAnswer)
+
+    case 'voice_enrol':
+      return await mockEnrolVoice()
+
+    case 'microphone_settings':
+      return mockMicrophoneSettings()
+
+    case 'set_microphone_settings':
+      return mockSetMicrophoneSettings(args)
+
+    // ── Dev-only triggers, mock-only -- no real command of either name.
+    //    See `mock-meetings.ts`'s own doc. ───────────────────────────────
+
+    case 'mock_trigger_meeting_offer':
+      mockTriggerMeetingOffer(Boolean(args.automatic))
+      return undefined
+
+    case 'mock_trigger_mic_offer':
+      mockTriggerMicOffer(Boolean(args.withEvent))
+      return undefined
+
+    case 'mock_trigger_still_on':
+      mockTriggerStillOn()
+      return undefined
+
+    case 'mock_trigger_system_silent':
+      mockTriggerSystemSilent()
+      return undefined
+    default:
+      throw new VaultError('unknown', `no mock for command ${cmd}`)
+  }
 }

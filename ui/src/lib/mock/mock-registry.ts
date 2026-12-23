@@ -43,6 +43,11 @@ import {
   mockScreenTime,
 } from './mock-screentime'
 import { MOCK_MAIL_COMMANDS, mockMailCommands } from './mock-mail'
+import {
+  MOCK_MEETING_COMMANDS,
+  MOCK_MEETING_SHELL_COMMANDS,
+  mockMeetingCommands,
+} from './mock-meetings'
 
 /** One file's worth of the mock: the commands it answers, and how. */
 export interface MockDomain {
@@ -93,6 +98,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_SERVER_COMMANDS, MOCK_SERVER_SHELL_COMMANDS, mockServer),
   domain(MOCK_OPENROUTER_COMMANDS, NONE, mockOpenRouter),
   domain(MOCK_MAIL_COMMANDS, NONE, mockMailCommands),
+  domain(MOCK_MEETING_COMMANDS, MOCK_MEETING_SHELL_COMMANDS, mockMeetingCommands),
 ]
 
 /** The domain that answers `cmd`, if one does. */
