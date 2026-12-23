@@ -12080,7 +12080,7 @@
             "type": "object"
           },
           {
-            "description": "A second go at a case.",
+            "description": "A second go at a case. One that was imported stays so, since its words\nare no less somebody else's the second time.",
             "properties": {
               "item": {
                 "format": "uuid",
