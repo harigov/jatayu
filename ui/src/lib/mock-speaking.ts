@@ -55,7 +55,7 @@ const PAST_TITLES = [
 
 /** What the model makes of each, the same every time: the made-up meetings
  *  differ enough for the check to pass when rated in this order. */
-const OVERALL = [6.5, 4.5, 7, 5.5, 6, 3.5, 7.5, 5, 6.5, 4, 8, 5.5, 6, 4.5]
+export const OVERALL = [6.5, 4.5, 7, 5.5, 6, 3.5, 7.5, 5, 6.5, 4, 8, 5.5, 6, 4.5]
 
 const day = 86_400_000
 
@@ -226,6 +226,9 @@ function report(noteIds: string[]): EloquenceReport | null {
   }
 }
 
+/** A rating given once the score could be read is no longer blind, so it stands. */
+const locked = (noteId: string) => ratings.has(noteId) && scores.has(noteId)
+
 function view(): EloquenceCheckView {
   const meetings = checkMeetings()
   return {
@@ -234,6 +237,7 @@ function view(): EloquenceCheckView {
       ...m,
       scored: checked.has(`${method()}|${m.noteId}`),
       own: ratings.get(m.noteId) ?? null,
+      locked: locked(m.noteId),
     })),
     running,
     report: report(meetings.map((m) => m.noteId)),
@@ -300,6 +304,9 @@ export function mockSpeaking(cmd: string, args: Record<string, unknown>): unknow
         !checkMeetings().some((m) => m.noteId === noteId)
       ) {
         throw new VaultError('invalid', 'That meeting has no score to set a rating against.')
+      }
+      if (locked(noteId) && rating !== ratings.get(noteId)) {
+        throw new VaultError('invalid', 'Its score has been seen, so the rating stands.')
       }
       if (rating == null) ratings.delete(noteId)
       else if (Number.isInteger(rating) && rating >= 1 && rating <= 10) ratings.set(noteId, rating)

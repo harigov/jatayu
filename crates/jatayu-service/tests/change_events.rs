@@ -390,6 +390,11 @@ const SKIPPED_COMMANDS: &[(&str, &str)] = &[
         "reads the export on a thread of its own, which raises its own changes",
     ),
     ("name_speaker", "needs a transcript, which only a finished recording produces"),
+    ("leave_meeting_out", "needs a transcript; see tests/speaking.rs"),
+    ("score_eloquence", "asks a model to judge a transcript; see meeting::eloquence's own tests"),
+    ("start_eloquence_check", "asks a model in the background; see meeting::eloquence's own tests"),
+    ("rate_eloquence", "needs a scored transcript; see meeting::eloquence's own tests"),
+    ("trust_eloquence", "needs a check that passed; see meeting::eloquence's own tests"),
     ("respond_to_invite", "needs an ICS-bearing message in the local pack store, and sends"),
     (
         "rewrite_selection",

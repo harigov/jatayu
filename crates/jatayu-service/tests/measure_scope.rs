@@ -432,6 +432,17 @@ async fn no_command_tells_of_a_tracker_that_reads_a_domain_the_caller_lacks() {
     }
 }
 
+/// A target says a goal is there and what it aims at, which is Purpose's to
+/// say. Empty, not refused: the days read beside it are still theirs.
+#[tokio::test]
+async fn measured_targets_are_none_for_a_caller_without_purpose() {
+    let world = world().await;
+    let asked = |ctx| world.svc.call(ctx, "measured_targets", json!({}));
+    let owner = asked(Ctx::local()).await.unwrap();
+    assert_eq!(owner.as_array().map(Vec::len), Some(1), "{owner}");
+    assert_eq!(asked(without(Scope::Purpose)).await.unwrap(), json!([]));
+}
+
 /// The owner is told, so that silence above is the scope's doing and not an
 /// empty vault's.
 #[tokio::test]

@@ -17,10 +17,15 @@ pub(crate) struct CountedTarget {
 ///
 /// `points` are in the order they happened. Where they were not all measured
 /// one way, only those measured as the latest was are counted: two ways are
-/// never one number.
+/// never one median. What adds up counts them all. See [`Point::like_for`].
 pub(crate) fn one_number(points: &[&Point], stat: Aggregate) -> Option<(f64, u32)> {
-    let method = &points.last()?.method;
-    let values: Vec<f64> = points.iter().filter(|p| p.method == *method).map(|p| p.value).collect();
+    let latest = points.last()?;
+    let values: Vec<f64> = match latest.like_for(stat) {
+        Some(like) => {
+            points.iter().filter(|p| p.like_for(stat) == Some(like)).map(|p| p.value).collect()
+        }
+        None => vec![latest.value],
+    };
     let count = u32::try_from(values.len()).unwrap_or(u32::MAX);
     Some((reduce(&values, stat)?, count))
 }
@@ -37,13 +42,14 @@ pub(crate) fn measured_words(tracker: &Tracker, value: f64, points: u32, tally: 
         // A median of several is not worth more than one decimal place.
         Tally::Value => tracker.format_value((value * 10.0).round() / 10.0),
     };
-    format!("{number}, {points} meeting{}", if points == 1 { "" } else { "s" })
+    let event = tracker.source.measure().map_or("time", |info| info.event);
+    format!("{number}, {points} {event}{}", if points == 1 { "" } else { "s" })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tracker::TrackerKind;
+    use crate::tracker::{TrackerKind, TrackerSource};
     use jiff::civil::date;
     use std::collections::BTreeMap;
 
@@ -70,8 +76,18 @@ mod tests {
     }
 
     #[test]
+    fn what_adds_up_counts_every_one_of_them() {
+        let points = [point(40.0, "old"), point(30.0, "old"), point(20.0, "new")]
+            .map(|p| Point { measure: "meetings.minutes".into(), ..p });
+        let all: Vec<&Point> = points.iter().collect();
+        assert_eq!(one_number(&all, Aggregate::Sum), Some((90.0, 3)));
+        assert_eq!(one_number(&all, Aggregate::Median), Some((20.0, 1)));
+    }
+
+    #[test]
     fn a_measured_number_is_said_with_its_unit_and_its_meetings() {
-        let pace = Tracker::new("Pace", TrackerKind::Amount).with_unit("wpm");
+        let mut pace = Tracker::new("Pace", TrackerKind::Amount).with_unit("wpm");
+        pace.source = TrackerSource::Measure { measure: "meetings.pace".into(), only: Vec::new() };
         assert_eq!(measured_words(&pace, 142.04, 6, Tally::Value), "142 wpm, 6 meetings");
         assert_eq!(measured_words(&pace, 1.0, 1, Tally::Days), "1 day, 1 meeting");
         assert_eq!(measured_words(&pace, 0.0, 0, Tally::Value), "nothing measured");

@@ -133,6 +133,16 @@ async fn accept_proposal(svc: Arc<Service>, ctx: Ctx, args: Accept) -> CommandRe
                 origin: origin.clone(),
             });
         }
+        // What was measured in a meeting goes with its note.
+        if kind == Kind::Note && op == Op::Deleted {
+            svc.events().changed(Change {
+                kind: Kind::Observation,
+                op,
+                id: None,
+                ids: Vec::new(),
+                origin: origin.clone(),
+            });
+        }
         svc.events().changed(Change { kind, op, id: Some(saved_as), ids: Vec::new(), origin });
     }
     Ok(accepted)

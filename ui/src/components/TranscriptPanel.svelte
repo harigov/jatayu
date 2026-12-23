@@ -534,6 +534,9 @@
   .head[aria-expanded='true'] :global(svg) {
     rotate: 90deg;
   }
+  :global([data-phone]) .head {
+    min-height: 44px;
+  }
   .title {
     font-weight: 600;
     color: var(--fg);
@@ -568,6 +571,12 @@
     border-radius: var(--radius-lg);
     background: color-mix(in oklab, var(--c) 14%, transparent);
     font-size: var(--text-sm);
+  }
+  /* A name too long for the chip wraps beside its swatch, not under it. */
+  .chip > .name {
+    min-width: 0;
+    max-width: calc(100% - 14px);
+    overflow-wrap: anywhere;
   }
   .swatch {
     width: 8px;
@@ -631,6 +640,7 @@
 
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
@@ -639,7 +649,8 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    flex: 1;
+    flex: 1 1 12rem;
+    min-width: 0;
     max-width: 320px;
     height: 30px;
     padding: 0 var(--sp-2);
@@ -729,7 +740,12 @@
     font-variant-numeric: tabular-nums;
   }
   .who-name {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: color-mix(in oklab, var(--c) 70%, var(--fg));
     font-size: var(--text-sm);
     font-weight: 600;

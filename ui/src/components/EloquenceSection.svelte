@@ -9,6 +9,7 @@
   import { endpointOf, KNOWN_LLM_ENDPOINTS, providerLabel } from '../lib/accounts'
   import { isLoopback } from '../lib/agent'
   import { api } from '../lib/api'
+  import { sentence } from '../lib/backup'
   import { meetings } from '../lib/meetings.svelte'
   import { models } from '../lib/models.svelte'
   import { checkCost, checkProgress, reportLines, trustBlocked } from '../lib/speaking-format'
@@ -144,7 +145,16 @@
     chosen ? models.choicesFor('chat', endpointOf(chosen.baseUrl)).map((m) => m.id) : [],
   )
 
-  const local = $derived(isLoopback((chosen ?? models.settings?.medium)?.baseUrl ?? null))
+  // Named before the switch is pressed, so it is known where the words would go.
+  const judge = $derived(chosen ?? models.settings?.medium ?? null)
+  const local = $derived(isLoopback(judge?.baseUrl ?? null))
+  const judgeName = $derived(
+    judge?.model.trim()
+      ? `${judge.model.trim()} (${providerLabel(judge.baseUrl ?? null)})`
+      : chosen
+        ? 'the model named below'
+        : 'the assistant’s model',
+  )
   const blocked = $derived(check ? trustBlocked(check) : null)
 </script>
 
@@ -155,8 +165,8 @@
   <SwitchRow
     label="Score how well you put things"
     hint={local
-      ? 'Scored by a model on your computer, so nothing is sent.'
-      : '400 to 800 of your words a meeting, and what led to them, go to this model.'}
+      ? `Scored on your computer by ${judgeName}, so nothing is sent.`
+      : `400 to 800 of your words a meeting, and what led to them, go to ${judgeName}.`}
     checked={value.enabled}
     onchange={(on: boolean) => onchange({ ...value, enabled: on })}
   />
@@ -195,15 +205,19 @@
     {#if unsaved || !stored?.enabled}
       <p class="set-pad">Save first, then check.</p>
     {:else if check}
-      <ActionRow
-        child
-        label="Check on past meetings"
-        hint={check.method ? checkCost(check) : 'Set up a model under Models first.'}
-        button={check.running ? 'Checking…' : 'Check'}
-        busy={check.running || busy}
-        disabled={!check.method || check.meetings.every((m) => m.scored)}
-        onclick={start}
-      />
+      {#if check.method && check.meetings.length === 0}
+        <p class="set-pad">No past meeting has enough of your words yet.</p>
+      {:else}
+        <ActionRow
+          child
+          label="Check on past meetings"
+          hint={check.method ? checkCost(check) : 'Set up a model under Models first.'}
+          button={check.running ? 'Checking…' : 'Check'}
+          busy={check.running || busy}
+          disabled={!check.method || check.meetings.every((m) => m.scored)}
+          onclick={start}
+        />
+      {/if}
       {#if check.meetings.length > 0}
         <ActionRow
           child
@@ -212,10 +226,10 @@
           button="Rate meetings"
           onclick={() => (showMeetings = true)}
         />
-      {:else}
-        <p class="set-pad">No past meeting has enough of your words yet.</p>
       {/if}
-      {#if check.problem}<p class="set-pad set-problem" role="alert">{check.problem}</p>{/if}
+      {#if check.problem}
+        <p class="set-pad set-problem" role="alert">{sentence(check.problem)}</p>
+      {/if}
       {#if check.report}
         <div class="set-pad" aria-label="What the check found">
           {#each reportLines(check.report) as line (line)}<p>{line}</p>{/each}
@@ -230,7 +244,9 @@
         onchange={trust}
       />
     {/if}
-    {#if problem}<p class="set-pad set-problem" role="alert">{problem}</p>{/if}
+    {#if problem}
+      <p class="set-pad set-problem" role="alert">{sentence(problem)}</p>
+    {/if}
   {/if}
 </SettingsSection>
 

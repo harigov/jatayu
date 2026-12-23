@@ -49,13 +49,13 @@ export function isMeasured(tracker: Pick<Tracker, 'source'>): boolean {
   return tracker.source?.type === 'measure'
 }
 
+/**
+ * Loudness means something only against the same microphone
+ * (`MeasureEntry.within`): a tracker of it is for one, a goal cannot aim at
+ * it, and a chart draws the difference from the usual level on that one.
+ */
 export const LOUDNESS = 'meetings.loudness'
 
-/**
- * Loudness means something only against the same microphone: a tracker of it
- * is for one, a goal cannot aim at it, and a chart draws the difference from
- * the usual level on that one.
- */
 export function isLoudness(tracker: Pick<Tracker, 'source'>): boolean {
   return tracker.source?.type === 'measure' && tracker.source.measure === LOUDNESS
 }
@@ -64,6 +64,19 @@ export function isLoudness(tracker: Pick<Tracker, 'source'>): boolean {
 export function canAim(tracker: Pick<Tracker, 'source'>): boolean {
   return !isUnknownSource(tracker) && !isLoudness(tracker)
 }
+
+/** A score out of ten: listed in the catalogue only while scores are trusted. */
+export function isScore(measure: string): boolean {
+  return SCORES.has(measure)
+}
+
+const SCORES: ReadonlySet<string> = new Set(
+  ['eloquence', 'clarity', 'concision', 'structure', 'wording'].map((k) => `meetings.${k}`),
+)
+
+/** Said of a tracker of a score that is not on offer. */
+export const UNTRUSTED_SCORE_WORDS =
+  'Scores are not shown until they have passed their check in Settings › Meetings'
 
 // ── The catalogue ────────────────────────────────────────────────────────
 
@@ -236,9 +249,13 @@ export function bucketFor(days: number): MeasureBucket {
   return days > 60 ? 'week' : 'day'
 }
 
+/** What two numbers share when a line may join them: how they were measured,
+ *  and the microphone of a loudness (`MeasureEntry.within`). */
+const wayOf = (s: MeasureSummary | undefined) => s && `${s.method ?? ''}\u0000${s.within ?? ''}`
+
 /**
  * The summaries as the runs a line is drawn in, each one way of measuring.
- * A change of method always starts a new run, and so does a long stretch with
+ * A change of method, or of microphone for a loudness, always starts a new run, and so does a long stretch with
  * nothing in it, which a line across would claim to know about.
  */
 export function lineRuns(
@@ -253,14 +270,14 @@ export function lineRuns(
   for (let i = 0; i < sorted.length;) {
     let end = i
     while (end < sorted.length && sorted[end]!.from === sorted[i]!.from) end++
-    // Where one span holds two methods, the one already being drawn goes
-    // first, so that the break falls once.
+    // Where one span holds two ways, the one already being drawn goes first,
+    // so that the break falls once.
     const span = sorted.slice(i, end)
-    const held = run[run.length - 1]?.method
-    span.sort((a, b) => Number(b.method === held) - Number(a.method === held))
+    const held = wayOf(run[run.length - 1])
+    span.sort((a, b) => Number(wayOf(b) === held) - Number(wayOf(a) === held))
     for (const next of span) {
       const last = run[run.length - 1]
-      if (last && (last.method !== next.method || day(next.from) - day(last.from) > gap)) {
+      if (last && (wayOf(last) !== wayOf(next) || day(next.from) - day(last.from) > gap)) {
         runs.push(run)
         run = []
       }
@@ -274,7 +291,8 @@ export function lineRuns(
 
 /**
  * Of a span's summaries, the one most of its points are behind. Two methods
- * are never put into one number, so a period holding both is judged on one.
+ * are never put into one median, so a period holding both is judged on one. An
+ * amount comes as one total however its meetings were timed.
  */
 export function mainSummaries(summaries: readonly MeasureSummary[]): Map<string, number> {
   const best = new Map<string, MeasureSummary>()

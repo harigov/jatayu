@@ -84,6 +84,7 @@ pub mod openrouter;
 /// and the compiler's list of what to fix — rather than a string comparison
 /// somebody forgets in the fourth of five places.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub enum Provider {
     /// OpenAI's chat completions API, or anything that imitates it. See
@@ -195,6 +196,7 @@ fn loopback_host(host: &str) -> bool {
 /// one, which is most weeks, and invalidates nothing. It is also the half a
 /// key is found by -- see the module docs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LLMProviderConfig {
     #[serde(default)]
@@ -289,6 +291,7 @@ impl LLMProviderConfig {
 /// It carries nothing about *where* the model is, which is
 /// [`LLMProviderConfig`]'s business.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LLMModelConfig {
     /// The model name as the endpoint spells it: `gpt-5.1`, `qwen3:32b`,
@@ -537,6 +540,7 @@ impl ModelTier {
 /// request layer wants the halves separately, and a key is found by the
 /// first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LLMConfig {
     #[serde(flatten)]

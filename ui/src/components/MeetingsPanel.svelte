@@ -27,7 +27,7 @@
   import { plural, relativeTime } from '../lib/format'
   import { meetings } from '../lib/meetings.svelte'
   import { describeSpeech } from '../lib/meetings-format'
-  import { sameModel } from '../lib/speaking-format'
+  import { eloquenceProblem, sameModel } from '../lib/speaking-format'
   import { purpose } from '../lib/purpose.svelte'
   import { settingsParts } from '../lib/settings-map'
   import { takesPart } from '../lib/settings-part.svelte'
@@ -83,11 +83,8 @@
     if (!draft) return
     notice = null
     problem = null
-    const model = draft.eloquence.model
-    if (model && !model.model.trim()) {
-      problem = 'Name the eloquence model, or use the assistant’s.'
-      return
-    }
+    problem = eloquenceProblem(draft.eloquence)
+    if (problem) return
     saving = true
     try {
       // The words to spell right are Settings → Models → Speech's now. This
@@ -295,11 +292,14 @@
       {/if}
     </SettingsSection>
 
-    <EloquenceSection
-      value={draft.eloquence}
-      unsaved={eloquenceUnsaved}
-      onchange={(next: EloquenceSettings) => draft && (draft.eloquence = next)}
-    />
+    <!-- A vault served by an older version has no scoring to set. -->
+    {#if draft.eloquence}
+      <EloquenceSection
+        value={draft.eloquence}
+        unsaved={eloquenceUnsaved}
+        onchange={(next: EloquenceSettings) => draft && (draft.eloquence = next)}
+      />
+    {/if}
   {:else if sub === 'calls'}
     <SettingsSection title="Recording">
       <ChoiceRow

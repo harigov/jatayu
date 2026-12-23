@@ -87,11 +87,18 @@ const report = {
   passed: false,
   shortOn: ['Too alike.'],
 }
-assert.equal(fmt.trustBlocked(view([], { report })), 'The check has not passed. Too alike.')
+assert.equal(fmt.trustBlocked(view([], { report })), 'The check has not passed.')
 assert.equal(fmt.trustBlocked(view([], { report: { ...report, passed: true } })), null)
 assert.equal(fmt.trustBlocked(view([], { trusted: true })), null, 'it can always be turned off')
-assert.equal(fmt.reportLines(report).length, 3)
-assert.match(fmt.reportLines({ ...report, allOneNumber: 0.4 })[3], /40%/)
+assert.deepEqual(fmt.reportLines(report).slice(1), ['Too alike.'], 'why it has not passed')
+const passed = { ...report, passed: true, shortOn: [] }
+assert.equal(fmt.reportLines(passed).length, 3)
+assert.match(fmt.reportLines({ ...passed, allOneNumber: 0.4 })[3], /40%/)
+
+// An older version serves no scoring settings, which stops no save.
+assert.equal(fmt.eloquenceProblem(undefined), null)
+assert.equal(fmt.eloquenceProblem({ enabled: true }), null)
+assert.match(fmt.eloquenceProblem({ enabled: true, model: { model: ' ' } }), /Name the/)
 
 // ── the mock ──────────────────────────────────────────────────────────
 
@@ -116,6 +123,12 @@ assert.ok(!('score' in done.meetings[0]), 'the list never carries a score')
 
 const held = ask('meeting_speaking', { noteId: note })
 assert.ok(held.rateFirst && !held.eloquence, 'no score before the owner has rated it')
+const row = () => ask('eloquence_check').meetings.find((m) => m.noteId === note)
+assert.equal(row().locked, false, 'nothing seen yet')
+ask('rate_eloquence', { noteId: note, rating: 7 })
+assert.equal(row().locked, true, 'rating it shows the score')
+assert.throws(() => ask('rate_eloquence', { noteId: note, rating: 6 }), /stands/)
+assert.throws(() => ask('rate_eloquence', { noteId: note, rating: null }), /stands/)
 ask('rate_eloquence', { noteId: note, rating: 7 })
 const after = ask('meeting_speaking', { noteId: note })
 assert.ok(!after.rateFirst && after.eloquence)
@@ -123,8 +136,11 @@ assert.throws(() => ask('rate_eloquence', { noteId: note, rating: 11 }))
 
 // Rated in the order the scores put them in, the check passes.
 for (const [i, { noteId }] of done.meetings.entries()) {
-  const overall = fmt.overallScore(ask('score_eloquence', { noteId }))
-  ask('rate_eloquence', { noteId, rating: Math.min(10, Math.max(1, Math.round(overall))) })
+  if (noteId !== note) {
+    assert.equal(ask('score_eloquence', { noteId }).eloquence, null)
+    const overall = mock.OVERALL[Number(noteId.slice('n-past-'.length)) % mock.OVERALL.length]
+    ask('rate_eloquence', { noteId, rating: Math.round(overall) })
+  }
   if (i === 5) assert.equal(ask('eloquence_check').report, null, 'too few rated to say')
 }
 assert.ok(ask('eloquence_check').report.passed)

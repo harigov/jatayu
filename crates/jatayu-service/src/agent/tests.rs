@@ -1935,6 +1935,25 @@ fn a_kept_pronunciation_is_the_settings_written() {
     assert_eq!(written_in_turn(&[pronounced(true)], &trusted).len(), 1);
 }
 
+/// The Speaking card draws what was measured in meetings, and a note deleted
+/// takes that with it. A deletion that failed took nothing.
+#[test]
+fn deleting_a_note_reports_the_figures_that_went_with_it() {
+    let quiet = AtomicBool::new(false);
+    let done = |name: &str, saved: Option<&str>, ok: bool| {
+        let mut ran = ran(name);
+        ran.outcome = Some(if ok { Ok(String::new()) } else { Err(String::new()) });
+        ran.saved_kind = saved.map(Into::into);
+        let wrote = written_in_turn(&[ran], &quiet);
+        wrote.iter().any(|(kind, _)| *kind == Kind::Observation)
+    };
+    assert!(done("delete_note", None, true));
+    assert!(!done("delete_note", None, false));
+    assert!(done("accept_proposal", Some("note"), true));
+    assert!(!done("accept_proposal", Some("task"), true));
+    assert!(!done("update_note", None, true));
+}
+
 /// What `read_aloud` chose is read back from its own answer, the last
 /// that ran -- never one that failed.
 #[test]

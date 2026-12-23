@@ -195,6 +195,10 @@ pub const STILL_ON_EVENT: &str = "meeting-still-on";
 /// [`MicHeard::Mixed`]: a device that flickered by as a headset connected.
 const MIC_COUNTS_AFTER: Duration = Duration::from_secs(2);
 
+/// How often the microphone's name is asked for again where nothing says the
+/// default device moved: see [`looks_again`].
+const MIC_LOOK_AGAIN: Duration = Duration::from_secs(20);
+
 /// How long the end of a recording waits for the microphone's name.
 const MIC_NAME_WAIT: Duration = Duration::from_secs(2);
 
@@ -876,6 +880,9 @@ struct MicStretch {
     name: Receiver<Option<String>>,
     /// How much sound came while it was the one open.
     heard: Duration,
+    /// Asked only in case the device had moved, not because a stream was
+    /// opened or moved: an answer that does not come says nothing.
+    looked_again: bool,
 }
 
 /// The microphone a recording is being made with, over every stream it has
@@ -883,6 +890,8 @@ struct MicStretch {
 #[derive(Default)]
 struct MicLog {
     stretches: Vec<MicStretch>,
+    /// The latest look-up: its thread, and when it was started.
+    looking: Option<(std::thread::JoinHandle<()>, Instant)>,
 }
 
 impl MicLog {
@@ -896,14 +905,37 @@ impl MicLog {
             .default_input_device()
             .and_then(|d| d.description().ok())
             .map(|d| d.name().to_string());
+        self.look_up(device, false);
+    }
+
+    /// Ask again where the platform does not say the default device moved, so
+    /// that a switch part way through still shows. Does nothing until
+    /// [`looks_again`] says it is time.
+    fn look_again(&mut self, host: &str) {
+        let due = self
+            .looking
+            .as_ref()
+            .is_some_and(|(thread, at)| looks_again(host, at.elapsed(), !thread.is_finished()));
+        if due {
+            // No device name from the platform: where this happens it is a
+            // placeholder, which the look-up does not use.
+            self.look_up(None, true);
+        }
+    }
+
+    fn look_up(&mut self, device: Option<String>, looked_again: bool) {
         let (tx, name) = std::sync::mpsc::sync_channel(1);
         let looked = std::thread::Builder::new().name("meeting-mic-name".into()).spawn(move || {
             let _ = tx.send(crate::desk::microphone_name(device));
         });
-        if let Err(e) = looked {
-            tracing::debug!(error = %e, "meeting capture: could not look up the microphone's name");
+        match looked {
+            Ok(thread) => self.looking = Some((thread, Instant::now())),
+            Err(e) => tracing::debug!(
+                error = %e,
+                "meeting capture: could not look up the microphone's name"
+            ),
         }
-        self.stretches.push(MicStretch { name, heard: Duration::ZERO });
+        self.stretches.push(MicStretch { name, heard: Duration::ZERO, looked_again });
     }
 
     fn sound(&mut self, samples: usize, source_rate: u32) {
@@ -918,16 +950,28 @@ impl MicLog {
     /// all for names still being looked up.
     fn heard(self) -> Option<MicHeard> {
         let deadline = Instant::now() + MIC_NAME_WAIT;
-        let stretches: Vec<(Option<String>, Duration)> = self
-            .stretches
-            .into_iter()
-            .map(|s| {
-                let left = deadline.saturating_duration_since(Instant::now());
-                (s.name.recv_timeout(left).ok().flatten(), s.heard)
-            })
-            .collect();
+        let mut stretches: Vec<(Option<String>, Duration)> = Vec::new();
+        for stretch in self.stretches {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let name = stretch.name.recv_timeout(left).ok().flatten();
+            match stretches.last_mut() {
+                // Nothing said the device changed, so this sound is still
+                // that of the one before.
+                Some((_, heard)) if name.is_none() && stretch.looked_again => {
+                    *heard += stretch.heard;
+                }
+                _ => stretches.push((name, stretch.heard)),
+            }
+        }
         mic_heard(&stretches)
     }
+}
+
+/// Whether to ask for the microphone's name again: on cpal's ALSA host, which
+/// never reports that the default device moved, [`MIC_LOOK_AGAIN`] after the
+/// last look and never while that one is still `looking`.
+fn looks_again(host: &str, since_last: Duration, looking: bool) -> bool {
+    host == "ALSA" && !looking && since_last >= MIC_LOOK_AGAIN
 }
 
 /// [`MicHeard`] for the stretches of a recording, in order: each device's
@@ -1530,6 +1574,10 @@ fn run(
                     break 'outer;
                 }
             }
+        }
+
+        if mic_stream.is_some() {
+            mics.look_again(host.id().name());
         }
 
         if last_status_emit.elapsed() >= STATUS_INTERVAL {
@@ -2214,6 +2262,47 @@ mod tests {
         assert_eq!(heard(&[(Some("Jabra"), 800)]), named("Jabra"));
         assert_eq!(heard(&[(Some("Laptop"), 300), (Some("Jabra"), 1_200)]), named("Jabra"));
         assert_eq!(heard(&[(None, 800)]), None);
+    }
+
+    #[test]
+    fn the_name_is_asked_for_again_only_where_a_move_goes_unsaid() {
+        let due = MIC_LOOK_AGAIN;
+        assert!(looks_again("ALSA", due, false));
+        assert!(!looks_again("ALSA", due - Duration::from_millis(1), false));
+        assert!(!looks_again("ALSA", due * 3, true), "one look-up at a time");
+        for host in ["PipeWire", "CoreAudio", "WASAPI"] {
+            assert!(!looks_again(host, due * 3, false), "{host}");
+        }
+    }
+
+    /// A log whose look-ups have answered: each stretch's name, length in
+    /// milliseconds, and whether it was only looked again.
+    fn log(all: &[(Option<&str>, u64, bool)]) -> MicLog {
+        let stretches = all.iter().map(|&(answer, ms, looked_again)| {
+            let (tx, name) = std::sync::mpsc::sync_channel(1);
+            tx.send(answer.map(str::to_string)).unwrap();
+            MicStretch { name, heard: Duration::from_millis(ms), looked_again }
+        });
+        MicLog { stretches: stretches.collect(), looking: None }
+    }
+
+    #[test]
+    fn looking_again_finds_a_switch_and_nothing_else() {
+        let jabra = Some("Jabra");
+        let same = log(&[(jabra, 20_000, false), (jabra, 20_000, true)]);
+        assert_eq!(same.heard(), named("Jabra"));
+        let moved = log(&[(Some("Laptop"), 20_000, false), (jabra, 20_000, true)]);
+        assert_eq!(moved.heard(), Some(MicHeard::Mixed));
+    }
+
+    #[test]
+    fn a_second_look_that_fails_does_not_lose_the_name() {
+        let jabra = Some("Jabra");
+        let failed = log(&[(jabra, 20_000, false), (None, 20_000, true), (None, 20_000, true)]);
+        assert_eq!(failed.heard(), named("Jabra"));
+        // A device that did change and cannot be named is still unknown.
+        let changed = log(&[(jabra, 20_000, false), (None, 20_000, false)]);
+        assert_eq!(changed.heard(), None);
     }
 
     #[test]

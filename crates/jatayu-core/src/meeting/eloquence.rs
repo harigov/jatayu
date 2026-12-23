@@ -10,7 +10,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Segment, Transcript, words};
+use super::{Segment, Transcript, speaking, words};
 use crate::id::NoteId;
 
 /// The rubric's version, part of the method every score is kept under.
@@ -71,10 +71,14 @@ pub fn method(model: &str, rubric: u32) -> String {
 
 /// A digest of the owner's lines in `transcript`: what a score is of. It
 /// changes when a word of theirs does, or when a line becomes theirs or stops
-/// being, and not when somebody else is named.
+/// being, and not when somebody else is named. Empty, which no score was
+/// judged from, where the lines under their name may be anybody's.
 pub fn judged_from(transcript: &Transcript) -> String {
     let mut hash = blake3::Hasher::new();
     if let Some(owner) = transcript.owner() {
+        if speaking::whose_is_unsure(transcript, owner.key) {
+            return String::new();
+        }
         for line in transcript.segments.iter().filter(|s| s.speaker == owner.key) {
             hash.update(line.text.trim().as_bytes());
             hash.update(b"\n");
@@ -95,6 +99,10 @@ pub struct EloquenceCheck {
     /// What the owner gave it, 1 to 10, without having seen the score.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own: Option<u8>,
+    /// They have seen a score of this meeting since they gave it, though that
+    /// score has gone with the lines it was of.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub seen: bool,
 }
 
 /// Settings › Meetings › Eloquence.
@@ -151,6 +159,8 @@ pub struct EloquenceCheckMeeting {
     /// The owner's own mark, when they have given it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own: Option<u8>,
+    /// The mark can no longer be changed: see [`rating_locked`].
+    pub locked: bool,
 }
 
 /// Settings › Meetings › Eloquence: how checking the scores is going.
@@ -308,6 +318,9 @@ pub fn sample(transcript: &Transcript) -> Option<Sample> {
         return None;
     }
     let owner = transcript.owner()?.key;
+    if speaking::whose_is_unsure(transcript, owner) {
+        return None;
+    }
     let mut segments: Vec<&Segment> = transcript.segments.iter().collect();
     segments.sort_by_key(|s| (s.start_ms, s.end_ms));
 
@@ -551,10 +564,25 @@ pub fn parse(answer: &Value, sample: &Sample) -> Result<Judgement, String> {
 /// Is this meeting's score to be kept from the owner for now? Until scores
 /// made this way are `trusted`, they rate a meeting before they see its score:
 /// the check rests on ratings given blind, and one given after seeing the
-/// score would only agree with it.
+/// score would only agree with it. A score of other lines than these is shown
+/// to nobody, so there is nothing to rate first.
 pub fn held_back(transcript: &Transcript, trusted: Option<&str>) -> bool {
-    let rated = transcript.eloquence_check.as_ref().is_some_and(|c| c.own.is_some());
-    transcript.eloquence.as_ref().is_some_and(|e| !rated && trusted != Some(e.method().as_str()))
+    !rated(transcript)
+        && transcript.eloquence.as_ref().is_some_and(|e| {
+            trusted != Some(e.method().as_str()) && e.judged_from == judged_from(transcript)
+        })
+}
+
+/// Has the owner seen the score of a meeting they rated? A rating shows it at
+/// once, or as soon as there is one, and a mark changed after that was not
+/// given blind.
+pub fn rating_locked(transcript: &Transcript) -> bool {
+    let seen = transcript.eloquence_check.as_ref().is_some_and(|c| c.seen);
+    rated(transcript) && (seen || transcript.eloquence.is_some())
+}
+
+fn rated(transcript: &Transcript) -> bool {
+    transcript.eloquence_check.as_ref().is_some_and(|c| c.own.is_some())
 }
 
 /// One meeting scored twice, as [`report`] reads it.

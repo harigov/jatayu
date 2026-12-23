@@ -7,6 +7,7 @@ use jiff::civil::Date;
 
 use super::Vault;
 use super::session::Domain;
+use crate::agent::tools::Domain as PrivacyDomain;
 use crate::error::Result;
 use crate::id::TrackerId;
 use crate::measure::{
@@ -14,7 +15,6 @@ use crate::measure::{
     Summary, one_number,
 };
 use crate::plan::MeasuredTarget;
-use crate::purpose::GoalStatus;
 use crate::record::RecordKind;
 use crate::store::observations::ObservationStore;
 use crate::store::purpose::GoalQuery;
@@ -81,26 +81,26 @@ impl Vault {
             .into_iter()
             .flat_map(|s| measure::summary(&s.points, |_| s.stat, bucket))
             .collect();
-        out.sort_by(|a, b| {
-            (a.from, &a.measure, a.tracker_id, &a.method).cmp(&(
-                b.from,
-                &b.measure,
-                b.tracker_id,
-                &b.method,
-            ))
+        out.sort_by_cached_key(|s| {
+            (s.from, s.measure.clone(), s.tracker_id, s.method.clone(), s.within.clone())
         });
         Ok(out)
     }
 
-    /// Every active goal's targets on measured trackers, for the period each
-    /// is in: the median, the sum or whatever the measure's own is, over the
-    /// period's points and not over its days.
+    /// Every goal's targets on measured trackers, whatever the goal's status,
+    /// for the period each is in: the median, the sum or whatever the measure's
+    /// own is, over the period's points and not over its days.
+    ///
+    /// None for a caller who may not read goals: a target says one is there,
+    /// and what it aims at.
     pub fn measured_targets(&self, access: &Access, today: Date) -> Result<Vec<MeasuredTarget>> {
-        if !self.supports_purpose() || !self.supports_trackers() {
+        if !self.supports_purpose()
+            || !self.supports_trackers()
+            || !access.reads(PrivacyDomain::Purpose)
+        {
             return Ok(Vec::new());
         }
-        let goals =
-            self.goals(&GoalQuery { statuses: vec![GoalStatus::Active], ..GoalQuery::default() })?;
+        let goals = self.goals(&GoalQuery::default())?;
         Ok(self
             .target_lines(access, &goals, today)?
             .into_iter()

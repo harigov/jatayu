@@ -300,6 +300,17 @@ check(
     [['2026-03-02a', '2026-03-03a'], ['2026-03-03b'], ['2026-04-20b']],
   )
   check('nothing draws no line', m.lineRuns([], 'week'), [])
+  const on = (from, within) => ({ ...s(from, 'a'), within })
+  check(
+    'a line breaks where the microphone of a loudness does',
+    m
+      .lineRuns(
+        [on('2026-03-02', 'Desk'), on('2026-03-03', 'Headset'), on('2026-03-03', 'Desk')],
+        'day',
+      )
+      .map((r) => r.map((p) => p.within)),
+    [['Desk', 'Desk'], ['Headset']],
+  )
   check(
     'a week of two methods is judged on the one with more meetings',
     [...m.mainSummaries([s('2026-03-02', 'a', 150, 2), s('2026-03-02', 'b', 120, 5)])],
@@ -363,6 +374,21 @@ check(
     'every point is in one weekly number',
     weekly.reduce((n, w) => n + w.count, 0),
     all.length,
+  )
+  // Minutes speaking add up every meeting, however each was timed.
+  const minutes = mock.mockMeasures('measure_summary', {
+    query: { ...range, measures: [{ measure: 'meetings.minutes' }] },
+    bucket: 'year',
+  })
+  const spoken = mock.mockPoints('meetings.minutes', [], range.from, range.to)
+  check('which were timed two ways', new Set(spoken.map((p) => p.method)).size, 2)
+  check(
+    'and a year of them is one total',
+    minutes.map((s) => [s.method, s.count]),
+    [...new Set(spoken.map((p) => p.date.slice(0, 4)))].map((year) => [
+      null,
+      spoken.filter((p) => p.date.startsWith(year)).length,
+    ]),
   )
   await done()
 }

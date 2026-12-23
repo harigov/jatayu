@@ -109,7 +109,13 @@
   )
   const lone = $derived(runs.filter((r) => r.length === 1).map((r) => r[0]!))
 
-  const day = (t: number) => dateFormat({ day: 'numeric', month: 'short' }).format(new Date(t))
+  // Over most of a year the two ends read as days apart without their years.
+  const day = (t: number) =>
+    dateFormat(
+      to - from > 300 * 86_400_000
+        ? { day: 'numeric', month: 'short', year: 'numeric' }
+        : { day: 'numeric', month: 'short' },
+    ).format(new Date(t))
 
   const chosen = $derived(active === null ? null : (sorted[active] ?? null))
 
@@ -154,9 +160,9 @@
   function key(e: KeyboardEvent) {
     const n = sorted.length
     if (n === 0) return
-    const at = active ?? n - 1
-    if (e.key === 'ArrowRight') active = Math.min(n - 1, at + 1)
-    else if (e.key === 'ArrowLeft') active = Math.max(0, at - 1)
+    // With nothing chosen yet, an arrow starts at the latest.
+    if (e.key === 'ArrowRight') active = active === null ? n - 1 : Math.min(n - 1, active + 1)
+    else if (e.key === 'ArrowLeft') active = active === null ? n - 1 : Math.max(0, active - 1)
     else if (e.key === 'Home') active = 0
     else if (e.key === 'End') active = n - 1
     else if (e.key === 'Enter' && active !== null) sorted[active]?.open?.()
@@ -224,7 +230,11 @@
       {#if lineName}
         <span class="legend"><i class="key linekey"></i>{lineName}</span>
       {/if}
-      {#if unit}<span class="legend">{unit}</span>{/if}
+      {#if difference}
+        <span class="legend">{unit} from your usual</span>
+      {:else if unit}
+        <span class="legend">in {unit}</span>
+      {/if}
     {/if}
   </div>
 </div>
@@ -311,7 +321,14 @@
     text-decoration: underline;
     text-underline-offset: 2px;
   }
+  /* Room for the two or three lines a chosen dot takes, so that choosing one
+     hardly moves what is below. The button's target reaches past its line. */
+  :global([data-phone]) .readout {
+    min-height: 4.5em;
+    align-content: flex-start;
+  }
   :global([data-phone]) .open {
     min-height: 44px;
+    margin-block: -12px;
   }
 </style>

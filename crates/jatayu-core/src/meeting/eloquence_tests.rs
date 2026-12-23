@@ -1,5 +1,6 @@
 use super::*;
 use crate::id::{NoteId, TranscriptId};
+use crate::meeting::parts::TranscriptPart;
 use crate::meeting::{Attribution, Speaker};
 
 const OWNER: u16 = 0;
@@ -20,6 +21,27 @@ fn speaker(key: u16, how: Attribution) -> Speaker {
 /// `n` words, each its own: `w7-0 w7-1 ...`.
 fn saying(tag: usize, n: usize) -> String {
     (0..n).map(|i| format!("w{tag}-{i}")).collect::<Vec<_>>().join(" ")
+}
+
+/// A finished part of a call, so that lines of the owner's alone are theirs.
+fn call_part() -> TranscriptPart {
+    TranscriptPart {
+        recording_id: None,
+        offset_ms: 0,
+        started_at: Timestamp::UNIX_EPOCH,
+        ended_at: None,
+        tz: "UTC".into(),
+        is_final: true,
+        in_room: false,
+        recogniser: String::new(),
+        call_app: Some("Zoom".into()),
+        machine: None,
+        invited: None,
+        series: None,
+        mic: None,
+        mic_speech: None,
+        system_speech: None,
+    }
 }
 
 fn transcript(lines: &[(u16, String)]) -> Transcript {
@@ -44,7 +66,7 @@ fn transcript(lines: &[(u16, String)]) -> Transcript {
             })
             .collect(),
         room: false,
-        parts: Vec::new(),
+        parts: vec![call_part()],
         eloquence: None,
         eloquence_check: None,
         left_out: false,
@@ -250,9 +272,9 @@ fn a_score_is_held_back_until_rated_or_trusted() {
     assert!(held_back(&t, None));
     assert!(held_back(&t, Some("another/rubric.1")), "made another way");
     assert!(!held_back(&t, Some(&method)));
-    t.eloquence_check = Some(EloquenceCheck { again: Some([5.0; 4]), own: None });
+    t.eloquence_check = Some(EloquenceCheck { again: Some([5.0; 4]), own: None, seen: false });
     assert!(held_back(&t, None));
-    t.eloquence_check = Some(EloquenceCheck { again: None, own: Some(4) });
+    t.eloquence_check = Some(EloquenceCheck { again: None, own: Some(4), seen: false });
     assert!(!held_back(&t, None));
 }
 
@@ -277,10 +299,10 @@ fn a_check_with_everything_in_order_passes() {
 }
 
 #[test]
-fn thirty_meetings_are_needed_when_there_are_thirty_and_twelve_otherwise() {
-    let twenty_nine = &good()[..29];
-    assert!(!report(twenty_nine, 30).passed);
-    assert!(report(twenty_nine, 29).passed);
+fn nearly_all_of_thirty_meetings_are_needed_and_twelve_of_fewer() {
+    assert!(report(&good()[..25], 30).passed, "five newer ones do not undo a check");
+    assert!(!report(&good()[..24], 30).passed);
+    assert!(report(&good()[..24], 29).passed);
     assert!(report(&good()[..12], 20).passed);
     let eleven = report(&good()[..11], 20);
     assert_eq!(eleven.short_on.len(), 2, "scored and rated: {:?}", eleven.short_on);
@@ -380,4 +402,21 @@ fn a_check_of_nothing_says_so_without_dividing_by_it() {
     let r = report(&[], 0);
     assert_eq!((r.meetings, r.rated, r.spread, r.repeat, r.all_one_number), (0, 0, 0.0, 0.0, 0.0));
     assert!(!r.passed);
+}
+
+#[test]
+fn a_microphone_alone_that_nothing_says_was_a_call_is_not_judged() {
+    let mut t = transcript(&[(OWNER, saying(1, 500))]);
+    let score = parse(&answer("w1-0 w1-1 w1-2"), &sample(&t).unwrap())
+        .unwrap()
+        .into_eloquence("m".into(), Timestamp::UNIX_EPOCH);
+    t.eloquence = Some(score);
+    assert!(held_back(&t, None));
+
+    t.parts[0].call_app = None;
+    assert_eq!(sample(&t), None);
+    assert_eq!(judged_from(&t), "");
+    assert!(!held_back(&t, None), "nothing is shown, so nothing is to be rated first");
+    let method = t.eloquence.as_ref().map(Eloquence::method);
+    assert_eq!(crate::meeting::speaking::for_interface(t, method.as_deref()).eloquence, None);
 }

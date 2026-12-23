@@ -746,6 +746,13 @@ export interface MeasureEntry {
   /** The app it comes from: "Meetings". */
   app: string
   grain: MeasureGrain
+  /** What one point is of, in a sentence: "meeting", "workout", "day". */
+  event: string
+  /** What an event is known by: what a tracker of it may be narrowed by. */
+  knownBy: string[]
+  /** The one of `knownBy` its values only mean something within: a loudness's
+   *  microphone. Values from two of them are never one number or one line. */
+  within?: string | null
   /** Kept as observations, so a tracker can follow it (`source: measure`). */
   observed: boolean
 }
@@ -797,6 +804,9 @@ export interface MeasureSummary {
   /** The span's first day. */
   from: string
   method?: string | null
+  /** The one circumstance its points share, for a measure kept within one:
+   *  the microphone of a loudness. Points it is not known for are in none. */
+  within?: string | null
   value: number
   count: number
 }
@@ -6778,6 +6788,9 @@ export interface Eloquence {
 export interface EloquenceCheck {
   again?: [number, number, number, number] | null
   own?: number | null
+  /** They have seen a score since, though it has gone with the lines it was
+   *  of. Absent is no. */
+  seen?: boolean
 }
 
 /** Settings > Meetings > Eloquence. */
@@ -6813,6 +6826,8 @@ export interface EloquenceCheckMeeting {
   startedAt: string
   scored: boolean
   own?: number | null
+  /** Its score has been seen since it was rated, so the rating stands. */
+  locked: boolean
 }
 
 /** How checking the scores is going. */

@@ -187,3 +187,12 @@ export const WORKOUT_MEASURES: { id: WorkoutMeasure; label: string; unit: string
 export function workoutsName(activity: Activity | null | undefined): string {
   return activity ? `${activityName(activity)} from Health` : 'Workouts from Health'
 }
+
+/**
+ * How many days to collect before a change, as offered and at the fewest. A
+ * measure compared meeting by meeting has to have meetings on 10 days on each
+ * side before anything is said.
+ */
+export function baselineDays(byTheMeeting: boolean): { usual: number; least: number } {
+  return byTheMeeting ? { usual: 21, least: 10 } : { usual: 7, least: 3 }
+}

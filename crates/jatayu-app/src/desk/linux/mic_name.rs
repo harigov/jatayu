@@ -7,22 +7,26 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-/// How long the whole look-up gets, both of `pactl`'s questions included.
+/// How long the whole look-up gets, every question to either tool included.
 const LOOK_UP_TIME: Duration = Duration::from_secs(2);
 
 /// The default source's name, or `None` when neither tool can say.
 /// Blocking.
 pub(in crate::desk) fn default_source() -> Option<String> {
     let deadline = Instant::now() + LOOK_UP_TIME;
-    let search = std::env::var_os("PATH").unwrap_or_default();
-    if super::on_path("wpctl", &search) {
-        parse_wpctl(&ask("wpctl", &["inspect", "@DEFAULT_AUDIO_SOURCE@"], deadline)?)
-    } else if super::on_path("pactl", &search) {
-        let default = ask("pactl", &["get-default-source"], deadline)?;
-        parse_pactl(default.trim(), &ask("pactl", &["list", "sources"], deadline)?)
-    } else {
-        None
-    }
+    look_up(|program, args| ask(program, args, deadline))
+}
+
+/// `wpctl`'s answer, or else `pactl`'s: a system can have `wpctl` installed
+/// with PipeWire not the one looking after its sound. `ask` is what a tool
+/// printed, or `None` when it is not there or failed.
+fn look_up(ask: impl Fn(&str, &[&str]) -> Option<String>) -> Option<String> {
+    ask("wpctl", &["inspect", "@DEFAULT_AUDIO_SOURCE@"])
+        .and_then(|text| parse_wpctl(&text))
+        .or_else(|| {
+            let default = ask("pactl", &["get-default-source"])?;
+            parse_pactl(default.trim(), &ask("pactl", &["list", "sources"])?)
+        })
 }
 
 fn ask(program: &str, args: &[&str], deadline: Instant) -> Option<String> {
@@ -185,6 +189,32 @@ mod tests {
         \tDescription: (null)\n\
         \tProperties:\n\
         \t\tnode.nick = \"WH-1000XM5\"\n";
+
+    #[test]
+    fn pactl_is_asked_when_wpctl_cannot_say() {
+        let pactl = |args: &[&str]| match args {
+            ["get-default-source"] => Some("bluez_input.00_11_22_33_44_55.0\n".to_string()),
+            _ => Some(PACTL.to_string()),
+        };
+        // Not there or failed, then there but naming nothing.
+        for wpctl in [None, Some(""), Some(OURS)] {
+            let name = look_up(|program, args| match program {
+                "wpctl" => wpctl.map(str::to_string),
+                _ => pactl(args),
+            });
+            assert_eq!(name.as_deref(), Some("WH-1000XM5"), "{wpctl:?}");
+        }
+        assert_eq!(look_up(|_, _| None), None);
+    }
+
+    #[test]
+    fn pactl_is_left_alone_when_wpctl_names_the_microphone() {
+        let name = look_up(|program, _| {
+            assert_eq!(program, "wpctl");
+            Some(USB_HEADSET.to_string())
+        });
+        assert_eq!(name.as_deref(), Some("Jabra Evolve2 65 Mono"));
+    }
 
     #[test]
     fn pactl_names_the_default_source_and_no_other() {

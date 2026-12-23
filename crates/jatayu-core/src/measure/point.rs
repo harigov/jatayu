@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use super::{Circumstance, Only, Origin};
+use super::{Circumstance, Only, Origin, find};
 use crate::id::TrackerId;
 use crate::tracker::{Aggregate, Period};
 
@@ -33,6 +33,39 @@ pub struct Point {
     pub context: BTreeMap<String, Circumstance>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
+}
+
+/// What two points share when their values may be put into one number: how they
+/// were measured, and the circumstance their measure only means something
+/// within, where it has one.
+pub(crate) type Like<'a> = (Option<&'a str>, Option<&'a str>);
+
+impl Point {
+    /// `None` for a point that is like no other: one of a measure kept within
+    /// a circumstance that is not known, or that changed part way. Two
+    /// unknown microphones are not the same one.
+    pub(crate) fn like(&self) -> Option<Like<'_>> {
+        let within = match find(&self.measure).and_then(|info| info.within) {
+            None => None,
+            Some(key) => match self.context.get(key) {
+                Some(Circumstance::Text(name)) => Some(name.as_str()),
+                _ => return None,
+            },
+        };
+        Some((self.method.as_deref(), within))
+    }
+
+    /// [`Point::like`], for points about to be made one number by `stat`. An
+    /// amount adds up every event, however each was measured: leaving some out
+    /// would only make it short. One kept within a circumstance is still held
+    /// to it.
+    pub(crate) fn like_for(&self, stat: Aggregate) -> Option<Like<'_>> {
+        let within = find(&self.measure).and_then(|info| info.within);
+        if stat == Aggregate::Sum && within.is_none() {
+            return Some((None, None));
+        }
+        self.like()
+    }
 }
 
 /// A measure to read without a tracker for it, and what must have been true.
@@ -102,14 +135,20 @@ pub struct Summary {
     pub from: Date,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub method: Option<String>,
+    /// The one circumstance its points share, for a measure kept within one:
+    /// the microphone of a loudness.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<String>,
     pub value: f64,
     /// How many points it is made of.
     pub count: u32,
 }
 
 /// `points` as one number a `bucket`, in order of day: per measure, per
-/// tracker, and per method -- a median never spans two ways of measuring, so
-/// a day that has both has two.
+/// tracker, and per way of measuring -- a median never spans two, so a day
+/// that has both has two. A point like no other ([`Point::like`]) is in none:
+/// it can be drawn, and not counted. What adds up is one number however it was
+/// measured, and names no method.
 ///
 /// `stat` answers how each measure's values become one.
 pub fn summary(
@@ -117,14 +156,15 @@ pub fn summary(
     stat: impl Fn(&Point) -> Aggregate,
     bucket: Bucket,
 ) -> Vec<Summary> {
-    type Key<'a> = (Date, &'a str, Option<TrackerId>, Option<&'a str>);
+    type Key<'a> = (Date, &'a str, Option<TrackerId>, Like<'a>);
     let mut held: BTreeMap<Key<'_>, Vec<&Point>> = BTreeMap::new();
     for p in points {
-        let key = (bucket.start_of(p.date), p.measure.as_str(), p.tracker_id, p.method.as_deref());
+        let Some(like) = p.like_for(stat(p)) else { continue };
+        let key = (bucket.start_of(p.date), p.measure.as_str(), p.tracker_id, like);
         held.entry(key).or_default().push(p);
     }
     held.into_iter()
-        .filter_map(|((from, measure, tracker_id, method), mut points)| {
+        .filter_map(|((from, measure, tracker_id, (method, within)), mut points)| {
             points.sort_by_key(|p| (p.date, p.at));
             let values: Vec<f64> = points.iter().map(|p| p.value).collect();
             Some(Summary {
@@ -132,6 +172,7 @@ pub fn summary(
                 tracker_id,
                 from,
                 method: method.map(Into::into),
+                within: within.map(Into::into),
                 value: reduce(&values, stat(points[0]))?,
                 count: u32::try_from(values.len()).unwrap_or(u32::MAX),
             })
@@ -174,6 +215,7 @@ pub fn quantile(values: &[f64], q: f64) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{context, meetings};
     use super::*;
     use jiff::civil::date;
 
@@ -217,6 +259,43 @@ mod tests {
         let points = [point(day, 100.0, "lines.1"), point(day, 180.0, "voiced.1")];
         let days = summary(&points, |_| Aggregate::Median, Bucket::Day);
         assert_eq!(days.iter().map(|d| d.value).collect::<Vec<_>>(), [100.0, 180.0]);
+    }
+
+    #[test]
+    fn two_microphones_are_never_one_loudness_and_an_unknown_one_is_in_none() {
+        let day = date(2026, 12, 21);
+        let loud = |value: f64, mic: Option<&str>| {
+            let mut p = Point { measure: meetings::LOUDNESS.into(), ..point(day, value, "a") };
+            p.context.extend(mic.map(|m| (context::MIC.to_string(), Circumstance::from(m))));
+            p
+        };
+        let points = [
+            loud(-20.0, Some("Desk")),
+            loud(-22.0, Some("Desk")),
+            loud(-30.0, Some("Headset")),
+            loud(-40.0, None),
+            loud(-41.0, None),
+        ];
+        let days = summary(&points, |_| Aggregate::Median, Bucket::Day);
+        assert_eq!(
+            days.iter().map(|d| (d.within.as_deref(), d.value, d.count)).collect::<Vec<_>>(),
+            [(Some("Desk"), -21.0, 2), (Some("Headset"), -30.0, 1)]
+        );
+        // The same of a pace says nothing about the pace.
+        let paces = points.map(|p| Point { measure: meetings::PACE.into(), ..p });
+        assert_eq!(summary(&paces, |_| Aggregate::Median, Bucket::Day).len(), 1);
+    }
+
+    #[test]
+    fn minutes_add_up_however_each_meeting_was_timed() {
+        let day = date(2026, 12, 21);
+        let minutes = [(40.0, "lines.1"), (30.0, "lines.1"), (20.0, "voiced.1")]
+            .map(|(v, m)| Point { measure: meetings::MINUTES.into(), ..point(day, v, m) });
+        let days = summary(&minutes, |_| Aggregate::Sum, Bucket::Day);
+        assert_eq!(days.len(), 1);
+        assert_eq!((days[0].value, days[0].count, days[0].method.as_deref()), (90.0, 3, None));
+        // A median of the same meetings still never spans the two.
+        assert_eq!(summary(&minutes, |_| Aggregate::Median, Bucket::Day).len(), 2);
     }
 
     #[test]

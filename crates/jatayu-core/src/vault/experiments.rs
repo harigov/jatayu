@@ -15,8 +15,7 @@ use crate::experiment::{before_window, compare, days_in, during_window, sample};
 use crate::health::Adherence;
 use crate::id::{GoalId, TrackerId, TranscriptId};
 use crate::measure::{
-    Access, Grain, MeasureInfo, ObservationQuery, Origin, Point, PointQuery, compare as by_event,
-    workout_key,
+    Access, MeasureInfo, ObservationQuery, Origin, Point, PointQuery, compare as by_event,
 };
 use crate::plan::{
     Baseline, DateSpan, EventComparison, Experiment, ExperimentChange, ExperimentDraft,
@@ -31,7 +30,7 @@ use crate::store::tasks::TaskQuery;
 use crate::store::trackers::ReadingQuery;
 use crate::task::TaskStatus;
 use crate::timestamped::Timestamped;
-use crate::tracker::{Aggregate, Tracker, WorkoutMeasure};
+use crate::tracker::{Aggregate, Tracker};
 
 impl Vault {
     /// Starts an experiment on a goal. A collected baseline starts in
@@ -102,6 +101,25 @@ impl Vault {
             }
             named => named.or_else(|| measures.first().copied()),
         };
+        // A measure compared event by event says nothing until it has events on
+        // so many days a side, so a shorter before could never reach a verdict.
+        let days_before = match draft.baseline {
+            Baseline::Collect { days } => days,
+            Baseline::Window { from, to } => days_in(DateSpan { from, to }),
+        };
+        if (days_before as usize) < by_event::MIN_EVENT_DAYS
+            && let Some(id) = deciding
+            && let Some(tracker) = self.tracker_if_there(id)?
+            && tracker.source.measure().is_some_and(|info| info.is_observed())
+        {
+            // Not named: it may be a target's tracker, which nobody who may
+            // not see it asked for. Weeks, since most have none at weekends.
+            return Err(Error::Invalid(format!(
+                "the measure that decides needs events on {} different days before the change: \
+                 collect for about three weeks, or take a window that long already recorded",
+                by_event::MIN_EVENT_DAYS,
+            )));
+        }
         let (status, started) = match draft.baseline {
             Baseline::Collect { .. } => (ExperimentStatus::Collecting, None),
             _ => (ExperimentStatus::Running, Some(today)),
@@ -237,10 +255,12 @@ impl Vault {
                 }
                 Err(e) => return Err(e),
             };
-            let info = tracker.source.measure().filter(by_the_event);
+            // What is only worked out from an app's records, a workout among
+            // them, is compared a day at a time.
+            let info = tracker.source.measure().filter(|info| info.is_observed());
             let mut events = None;
             if let Some(info) = &info {
-                if info.is_observed() && zones.is_none() {
+                if zones.is_none() {
                     zones = Some(self.observed_zones(access, before_span, during_span)?);
                 }
                 events = Some(self.event_comparison(
@@ -255,11 +275,9 @@ impl Vault {
             // A day of a measured number is the median of what was compared,
             // so that two methods or two microphones never make one figure. An
             // amount is added up, like any other.
-            let observed = info
-                .as_ref()
-                .filter(|info| info.is_observed() && tracker.aggregate() != Aggregate::Sum);
+            let observed = info.as_ref().filter(|_| tracker.aggregate() != Aggregate::Sum);
             let (before_values, during_values) = match (observed, &events) {
-                (Some(info), Some(events)) => by_event::daily(&info.key, events),
+                (Some(_), Some(events)) => by_event::daily(events),
                 _ => (
                     daily_values(self, access, &tracker, before_span)?,
                     daily_values(self, access, &tracker, during_span)?,
@@ -319,13 +337,18 @@ impl Vault {
                 Some(ExposureNumbers { expected, done, ratio: ratio(done, expected) })
             }
         };
+        // A deciding measure that has since been deleted decides nothing, and
+        // the rest are judged as where none was named. One that is only hidden
+        // from this caller still decides.
+        let deciding = match held.deciding {
+            Some(id) if self.tracker_if_there(id)?.is_none() => None,
+            named => named,
+        };
         let inconclusive_because =
-            why_inconclusive(held.deciding, &measures, exposure.as_ref(), kept_back).or_else(
-                || {
-                    exposure_kept_back
-                        .then(|| "whether the change was made cannot be checked here".into())
-                },
-            );
+            why_inconclusive(deciding, &measures, exposure.as_ref(), kept_back).or_else(|| {
+                exposure_kept_back
+                    .then(|| "whether the change was made cannot be checked here".into())
+            });
         let other_changes = self.other_changes(access, &goal, held, during_span)?;
         Ok(ExperimentNumbers {
             experiment_id: held.id.clone(),
@@ -341,9 +364,14 @@ impl Vault {
     /// Is there a tracker under `id` that `access` keeps from its caller, as
     /// against none at all?
     fn hidden_tracker(&self, access: &Access, id: TrackerId) -> Result<bool> {
+        Ok(self.tracker_if_there(id)?.is_some_and(|tracker| !access.tracker(&tracker)))
+    }
+
+    /// The tracker under `id`, whoever may see it; `None` once it is deleted.
+    fn tracker_if_there(&self, id: TrackerId) -> Result<Option<Tracker>> {
         match self.tracker(&Access::everything(), id) {
-            Ok(tracker) => Ok(!access.tracker(&tracker)),
-            Err(Error::NotFound { .. }) => Ok(false),
+            Ok(tracker) => Ok(Some(tracker)),
+            Err(Error::NotFound { .. }) => Ok(None),
             Err(e) => Err(e),
         }
     }
@@ -386,12 +414,7 @@ impl Vault {
             .checked_sub(Span::new().days(by_event::HISTORY_DAYS))
             .unwrap_or(before.from);
         let query = PointQuery::of_tracker(tracker.id, first, before.to.max(during.to));
-        let mut points = self.measured(access, &query)?;
-        // A workout with no distance recorded is not a workout of no
-        // distance.
-        if !info.is_observed() {
-            points.retain(|p| p.value > 0.0);
-        }
+        let points = self.measured(access, &query)?;
         let own = self.zone();
         let zone = |p: &Point| {
             p.origin
@@ -667,13 +690,6 @@ fn ratio(done: u32, expected: u32) -> f64 {
     if expected == 0 { 0.0 } else { f64::from(done) / f64::from(expected) }
 }
 
-/// Does this measure's tracker come one point an event, with something to
-/// compare between them? Every workout counted is one, so a median of those
-/// says nothing.
-fn by_the_event(info: &MeasureInfo) -> bool {
-    info.grain == Grain::Event && info.key != workout_key(WorkoutMeasure::Sessions)
-}
-
 /// Why the numbers cannot support a verdict. With a measure named to decide,
 /// only its shortfall counts: the others are also looked at. Experiments from
 /// before one was named need enough of every measure.
@@ -687,7 +703,8 @@ fn why_inconclusive(
         if measures.is_empty() && kept_back {
             return Some("the measures are not available here".into());
         }
-        return inconclusive(measures, exposure);
+        return inconclusive(measures, exposure)
+            .or_else(|| measures.iter().find_map(|m| m.events.as_ref()?.too_few.clone()));
     }
     let Some(decider) = measures.iter().find(|m| m.decides) else {
         return Some("the deciding measure is not available here".into());

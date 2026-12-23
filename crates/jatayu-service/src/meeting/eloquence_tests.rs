@@ -198,7 +198,17 @@ fn meeting(svc: &Arc<Service>, k: usize, words: usize) -> NoteId {
             level_db: None,
             pitch: None,
         })
-        .collect();
+        .collect::<Vec<_>>();
+    // Somebody else's line, which makes it a call and not a room.
+    let other = Segment {
+        start_ms: segments.len() as u64 * 10_000,
+        end_ms: segments.len() as u64 * 10_000 + 8_000,
+        speaker: 1,
+        text: "right".into(),
+        level_db: None,
+        pitch: None,
+    };
+    let segments = segments.into_iter().chain([other]).collect();
     let now = Timestamp::now();
     vault
         .save_transcript(&Transcript {
@@ -239,8 +249,16 @@ async fn view_of(svc: &Arc<Service>) -> EloquenceCheckView {
     serde_json::from_value(call(svc, "eloquence_check", json!({})).await.unwrap()).unwrap()
 }
 
-/// Run the check and wait for it to finish.
+fn switch(svc: &Arc<Service>, enabled: bool) {
+    let vault = svc.require().unwrap();
+    let mut settings = vault.meeting_settings().unwrap();
+    settings.eloquence.enabled = enabled;
+    vault.save_meeting_settings(&settings).unwrap();
+}
+
+/// Switch scoring on, run the check and wait for it to finish.
 async fn run(svc: &Arc<Service>) -> EloquenceCheckView {
+    switch(svc, true);
     call(svc, "start_eloquence_check", json!({})).await.unwrap();
     for _ in 0..600 {
         let view = view_of(svc).await;
@@ -267,9 +285,13 @@ async fn one_meeting_is_scored_and_kept_without_touching_the_note_or_its_search(
     let note = meeting(&svc, 2, 420);
     let before = transcript(&svc, note).updated_at;
 
-    let score = call(&svc, "score_eloquence", json!({ "noteId": note })).await.unwrap();
-    assert_eq!(score["clarity"]["score"], 4.5);
-    assert_eq!(score["model"], "scripted");
+    // Answered as the meeting's note shows it: scored, and not how.
+    let shown = call(&svc, "score_eloquence", json!({ "noteId": note })).await.unwrap();
+    assert_eq!((&shown["rateFirst"], &shown["eloquence"]), (&json!(true), &Value::Null));
+    call(&svc, "rate_eloquence", json!({ "noteId": note, "rating": 5 })).await.unwrap();
+    let shown = call(&svc, "meeting_speaking", json!({ "noteId": note })).await.unwrap();
+    assert_eq!(shown["eloquence"]["clarity"]["score"], 4.5);
+    assert_eq!(shown["eloquence"]["model"], "scripted");
 
     let kept = transcript(&svc, note);
     assert_eq!(kept.eloquence.as_ref().map(Eloquence::overall), Some(5.0));
@@ -312,9 +334,12 @@ async fn a_second_answer_that_holds_up_is_kept() {
     assert_eq!(model.requests(), 2);
 }
 
+/// The service, and the meeting in it that is being judged.
+type Scored = (Arc<Service>, NoteId);
+
 #[tokio::test]
 async fn a_transcript_that_changes_while_it_is_judged_keeps_no_score() {
-    let meeting_in: Arc<Mutex<Option<(Arc<Service>, NoteId)>>> = Arc::default();
+    let meeting_in: Arc<Mutex<Option<Scored>>> = Arc::default();
     let during = meeting_in.clone();
     let model = fake(Arc::new(move |request| {
         if let Some((svc, note)) = during.lock().unwrap().take() {
@@ -342,11 +367,7 @@ async fn a_new_meeting_is_scored_once_and_only_when_scoring_is_on() {
     settled(&svc).await;
     assert_eq!(model.requests(), 0, "switched off");
 
-    let vault = svc.require().unwrap();
-    let mut settings = vault.meeting_settings().unwrap();
-    settings.eloquence.enabled = true;
-    vault.save_meeting_settings(&settings).unwrap();
-
+    switch(&svc, true);
     let left_out = meeting(&svc, 2, 420);
     change_transcript(&svc, left_out, |t| t.left_out = true);
     let short = meeting(&svc, 3, 100);
@@ -477,4 +498,91 @@ async fn only_a_meeting_of_the_check_can_be_rated_and_only_from_one_to_ten() {
     assert_eq!(view_of(&svc).await.meetings[0].own, Some(7));
     call(&svc, "rate_eloquence", json!({ "noteId": note, "rating": null })).await.unwrap();
     assert_eq!(transcript(&svc, note).eloquence_check, None);
+}
+
+#[tokio::test]
+async fn a_rating_given_blind_is_fixed_once_the_score_is_there() {
+    let model = fake(good()).await;
+    let (svc, _dir) = service(&model);
+    let note = meeting(&svc, 1, 420);
+    let rate =
+        |rating: Value| call(&svc, "rate_eloquence", json!({ "noteId": note, "rating": rating }));
+
+    // With no score to see, it can be changed.
+    rate(json!(3)).await.unwrap();
+    rate(json!(4)).await.unwrap();
+    assert!(!view_of(&svc).await.meetings[0].locked);
+
+    call(&svc, "score_eloquence", json!({ "noteId": note })).await.unwrap();
+    assert!(view_of(&svc).await.meetings[0].locked);
+    for other in [json!(5), Value::Null] {
+        let refused = rate(other).await.unwrap_err();
+        assert!(refused.message.contains("no longer be changed"), "{}", refused.message);
+    }
+    rate(json!(4)).await.unwrap();
+    assert_eq!(view_of(&svc).await.meetings[0].own, Some(4));
+}
+
+#[tokio::test]
+async fn a_first_rating_of_a_scored_meeting_is_taken_and_then_fixed() {
+    let model = fake(good()).await;
+    let (svc, _dir) = service(&model);
+    let note = meeting(&svc, 1, 420);
+    run(&svc).await;
+    assert!(!view_of(&svc).await.meetings[0].locked);
+
+    call(&svc, "rate_eloquence", json!({ "noteId": note, "rating": 6 })).await.unwrap();
+    assert!(view_of(&svc).await.meetings[0].locked);
+    call(&svc, "rate_eloquence", json!({ "noteId": note, "rating": 7 })).await.unwrap_err();
+    assert_eq!(transcript(&svc, note).eloquence_check.and_then(|c| c.own), Some(6));
+}
+
+#[tokio::test]
+async fn a_recording_that_may_be_of_a_room_is_neither_sent_nor_counted() {
+    let model = fake(good()).await;
+    let (svc, _dir) = service(&model);
+    let note = meeting(&svc, 1, 420);
+    call(&svc, "score_eloquence", json!({ "noteId": note })).await.unwrap();
+
+    // The other voice turns out to have said nothing.
+    change_transcript(&svc, note, |t| t.segments.retain(|s| s.speaker == 0));
+    assert_eq!(transcript(&svc, note).eloquence, None, "its score went with it");
+    switch(&svc, true);
+    score_later(&svc, note);
+    settled(&svc).await;
+    let refused = call(&svc, "score_eloquence", json!({ "noteId": note })).await.unwrap_err();
+    assert!(refused.message.contains("in a room"), "{}", refused.message);
+    assert!(view_of(&svc).await.meetings.is_empty());
+    assert_eq!(model.requests(), 1);
+}
+
+#[tokio::test]
+async fn switching_scoring_off_stops_a_check_from_sending_more() {
+    let turned_off: Arc<Mutex<Option<Arc<Service>>>> = Arc::default();
+    let during = turned_off.clone();
+    let model = fake(Arc::new(move |request| {
+        if let Some(svc) = during.lock().unwrap().take() {
+            switch(&svc, false);
+        }
+        Some(scores(about(request), 6.0))
+    }))
+    .await;
+    let (svc, _dir) = service(&model);
+    meeting(&svc, 1, 420);
+    meeting(&svc, 2, 420);
+
+    let refused = call(&svc, "start_eloquence_check", json!({})).await.unwrap_err();
+    assert!(refused.message.contains("switched off"), "{}", refused.message);
+
+    *turned_off.lock().unwrap() = Some(svc.clone());
+    switch(&svc, true);
+    call(&svc, "start_eloquence_check", json!({})).await.unwrap();
+    for _ in 0..600 {
+        if !view_of(&svc).await.running {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!view_of(&svc).await.running);
+    assert_eq!(model.requests(), 2, "the meeting in flight finishes, and no other is sent");
 }

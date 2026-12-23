@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
+use super::context;
 use crate::agent::tools::Domain;
 use crate::health::{Metric, Stat};
 use crate::tracker::{Aggregate, WorkoutMeasure};
@@ -37,6 +38,22 @@ pub struct MeasureInfo {
     /// Whose data it is, and so who may read it.
     pub domain: Domain,
     pub grain: Grain,
+    /// Is it kept as observations, rather than worked out from an app's own
+    /// records? A tracker can then follow it with
+    /// [`TrackerSource::Measure`](crate::tracker::TrackerSource::Measure).
+    pub observed: bool,
+    /// What one of its points is of, in a sentence: a "meeting".
+    pub event: &'static str,
+    /// What an event of it is known by: the keys of [`context`] a tracker may
+    /// be narrowed by, and a change may be put down to.
+    pub known_by: &'static [&'static str],
+    /// The one of `known_by` its values only mean something within. A loudness
+    /// says as much about the microphone as about the voice, so two of them
+    /// are never put into one number.
+    pub within: Option<&'static str>,
+    /// Is it put forward to be followed? False while it is kept and nobody
+    /// has yet checked that it says anything.
+    pub offered: bool,
     /// May the assistant bring it up by itself? False for scores.
     pub unprompted: bool,
 }
@@ -54,16 +71,17 @@ pub struct MeasureEntry {
     /// The app it comes from, as a person calls it: "Meetings".
     pub app: String,
     pub grain: Grain,
-    /// Kept as observations, so a tracker can follow it with
-    /// [`TrackerSource::Measure`](crate::tracker::TrackerSource::Measure).
+    /// See [`MeasureInfo::observed`], and the fields of the same names.
     pub observed: bool,
+    pub event: String,
+    pub known_by: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<String>,
 }
 
 impl MeasureInfo {
-    /// Is this kept as observations, rather than worked out from an app's own
-    /// records?
     pub fn is_observed(&self) -> bool {
-        self.key.starts_with("meetings.")
+        self.observed
     }
 
     pub fn in_range(&self, value: f64) -> bool {
@@ -80,7 +98,10 @@ impl MeasureInfo {
             high: self.range.1,
             app: self.domain.label().into(),
             grain: self.grain,
-            observed: self.is_observed(),
+            observed: self.observed,
+            event: self.event.into(),
+            known_by: self.known_by.iter().map(ToString::to_string).collect(),
+            within: self.within.map(Into::into),
         }
     }
 }
@@ -124,7 +145,24 @@ pub fn workout_key(measure: WorkoutMeasure) -> &'static str {
     }
 }
 
+/// What a meeting is known by.
+const MEETING: &[&str] = &[
+    context::MIC,
+    context::MACHINE,
+    context::GROUP,
+    context::SERIES,
+    context::PLACE,
+    context::CALL_APP,
+    context::LANGUAGE,
+    context::RECOGNISER,
+];
+
 /// Every measure there is.
+///
+/// An app with numbers of its own to keep adds its rows here and writes an
+/// [`Observation`](super::Observation) with each record they come from. The
+/// trackers, charts, targets, experiments and permissions read the rest from
+/// the row.
 pub fn catalogue() -> &'static [MeasureInfo] {
     static ALL: LazyLock<Vec<MeasureInfo>> = LazyLock::new(build);
     &ALL
@@ -151,10 +189,18 @@ fn build() -> Vec<MeasureInfo> {
         range,
         domain,
         grain,
+        observed: false,
+        event: "day",
+        known_by: &[],
+        within: None,
+        offered: true,
         unprompted: true,
     };
-    let spoken = |key, name, unit, stat, range| {
-        row(key, name, unit, stat, range, Domain::Meetings, Grain::Event)
+    let spoken = |key, name, unit, stat, range| MeasureInfo {
+        observed: true,
+        event: "meeting",
+        known_by: MEETING,
+        ..row(key, name, unit, stat, range, Domain::Meetings, Grain::Event)
     };
     let score = |key, name| MeasureInfo {
         unprompted: false,
@@ -165,9 +211,17 @@ fn build() -> Vec<MeasureInfo> {
     let mut all = vec![
         spoken(meetings::PACE, "Speaking pace", "wpm", Median, (40.0, 400.0)),
         spoken(meetings::PAUSES, "Pauses", "%", Median, (0.0, 90.0)),
-        spoken(meetings::LOUDNESS, "Loudness", "dB", Median, (-60.0, 0.0)),
+        MeasureInfo {
+            within: Some(context::MIC),
+            ..spoken(meetings::LOUDNESS, "Loudness", "dB", Median, (-60.0, 0.0))
+        },
         spoken(meetings::LOUDNESS_RANGE, "Loudness range", "dB", Median, (0.0, 60.0)),
-        spoken(meetings::PITCH_RANGE, "Pitch range", "semitones", Median, (0.0, 36.0)),
+        // Kept, since the sound it comes from is not, and not yet set against
+        // a voice anybody listened to.
+        MeasureInfo {
+            offered: false,
+            ..spoken(meetings::PITCH_RANGE, "Pitch range", "semitones", Median, (0.0, 36.0))
+        },
         spoken(meetings::MINUTES, "Minutes speaking", "min", Sum, (0.0, 1_440.0)),
         spoken(meetings::SHARE, "Share of the talking", "%", Median, (0.0, 100.0)),
         score(eloquence::OVERALL, "Eloquence"),
@@ -185,15 +239,12 @@ fn build() -> Vec<MeasureInfo> {
         (WorkoutMeasure::Minutes, "Workout minutes"),
         (WorkoutMeasure::Kilometres, "Workout distance"),
     ] {
-        all.push(row(
-            workout_key(measure),
-            name,
-            measure.unit(),
-            Sum,
-            any,
-            Domain::Health,
-            Grain::Event,
-        ));
+        let unit = measure.unit();
+        all.push(MeasureInfo {
+            event: "workout",
+            known_by: &[context::ACTIVITY],
+            ..row(workout_key(measure), name, unit, Sum, any, Domain::Health, Grain::Event)
+        });
     }
     all.extend(Metric::ALL.iter().map(|metric| {
         let info = metric.info();
@@ -205,6 +256,11 @@ fn build() -> Vec<MeasureInfo> {
             range: (info.min, info.max),
             domain: Domain::Health,
             grain: Grain::Day,
+            observed: false,
+            event: "day",
+            known_by: &[],
+            within: None,
+            offered: true,
             unprompted: true,
         }
     }));
@@ -237,6 +293,16 @@ mod tests {
             assert!(info.range.0 < info.range.1, "{}", info.key);
         }
         assert!(find("meetings.nonsense").is_none());
+    }
+
+    #[test]
+    fn what_a_row_says_of_its_events_holds_together() {
+        for info in catalogue() {
+            assert!(info.known_by.iter().all(|k| context::ALL.contains(k)), "{}", info.key);
+            assert!(info.within.is_none_or(|k| info.known_by.contains(&k)), "{}", info.key);
+            assert!(!info.observed || info.grain == Grain::Event, "{}", info.key);
+            assert_eq!(info.event == "day", info.grain == Grain::Day, "{}", info.key);
+        }
     }
 
     #[test]

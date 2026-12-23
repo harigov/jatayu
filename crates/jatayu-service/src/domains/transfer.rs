@@ -299,6 +299,7 @@ fn kinds_of(part: &str) -> &'static [Kind] {
         "calendar" => &[Kind::Calendar, Kind::Event],
         "library" => &[Kind::Shelf, Kind::Item, Kind::Log],
         "trackers" => &[Kind::Tracker, Kind::Reading],
+        "observations" => &[Kind::Observation],
         "purpose" => &[Kind::Area, Kind::Goal],
         "assistant" => &[Kind::Conversation, Kind::Routine, Kind::Memory],
         "feed" => &[Kind::NewsSource, Kind::Story],

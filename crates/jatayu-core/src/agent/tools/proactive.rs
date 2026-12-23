@@ -609,15 +609,21 @@ fn run_read_karma(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 
 /// The Siddhis earned. Karma is the owner's own total, worked out over
 /// everything, and the evidence for four weeks of a habit names its tracker:
-/// it is said only when that tracker is one this call may see.
+/// it is said only when that tracker is one this call may see. The name is the
+/// one it had when earned, so a call nothing is kept from, which sees every
+/// tracker there is, is told it even after a rename or a delete.
 fn siddhis_json(ctx: &ToolContext<'_>, earned: &[SiddhiEarned]) -> Result<Vec<Value>> {
     let seen =
         if ctx.vault.supports_trackers() { ctx.vault.trackers(&access(ctx))? } else { Vec::new() };
+    let open = ctx.withheld.is_empty()
+        && (!ctx.vault.supports_trackers()
+            || seen.len() == ctx.vault.trackers(&crate::measure::Access::everything())?.len());
     Ok(earned
         .iter()
         .map(|s| {
             let mut row = json!({ "title": s.siddhi.title(), "on": s.on.to_string() });
-            let named = s.siddhi == Siddhi::FourWeeks
+            let named = !open
+                && s.siddhi == Siddhi::FourWeeks
                 && !s
                     .evidence
                     .rsplit_once(", ")
@@ -785,20 +791,23 @@ mod tests {
         let vault =
             crate::vault::Vault::create(dir.path(), config, crate::testing::registry()).unwrap();
         let ctx = ToolContext::new(&vault, jiff::civil::date(2026, 9, 16), "UTC");
+        let kept_back = [crate::agent::tools::Domain::Health];
+        let restricted = ToolContext::new(&vault, jiff::civil::date(2026, 9, 16), "UTC")
+            .with_withheld(&kept_back);
         let earned = |siddhi, evidence: &str| SiddhiEarned {
             siddhi,
             on: jiff::civil::date(2026, 9, 1),
             evidence: evidence.into(),
         };
-        let rows = siddhis_json(
-            &ctx,
-            &[
-                earned(Siddhi::HundredTasks, "100 tasks finished"),
-                earned(Siddhi::FourWeeks, "Zq-steps, 25 of 28 days"),
-            ],
-        )
-        .unwrap();
+        // No tracker has that name now: it was renamed, or deleted, since.
+        let both = [
+            earned(Siddhi::HundredTasks, "100 tasks finished"),
+            earned(Siddhi::FourWeeks, "Zq-steps, 25 of 28 days"),
+        ];
+        let rows = siddhis_json(&restricted, &both).unwrap();
         assert_eq!(rows[0]["evidence"], "100 tasks finished");
         assert!(rows[1].get("evidence").is_none(), "{}", rows[1]);
+        let rows = siddhis_json(&ctx, &both).unwrap();
+        assert_eq!(rows[1]["evidence"], "Zq-steps, 25 of 28 days", "nothing is kept from them");
     }
 }

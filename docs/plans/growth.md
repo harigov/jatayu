@@ -81,6 +81,10 @@ back as leverage, anything from the journal or health without their say-so,
 anything at all while feedback is off. Every note carries its evidence, so a
 wrong one shows why it was wrong.
 
+Eloquence scores ([measures.md](measures.md)) are on the meeting's note and in
+charts the person makes, and never reach feedback, a brief, a digest or a
+dream.
+
 ## Where it lives
 
 - `jatayu_core::agent::growth` -- the records (`Growth` in

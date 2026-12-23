@@ -10,7 +10,7 @@ use super::measured::{day_point, progress_over_points};
 use super::session::Domain;
 use crate::error::{Error, Result};
 use crate::id::{ItemId, KindId, ReadingId, TrackerId};
-use crate::measure::{self, Access, CountedTarget, MeasureInfo, Point, one_number};
+use crate::measure::{self, Access, CountedTarget, Point, one_number};
 use crate::plan::{GoalTarget, TargetLine};
 use crate::purpose::{Goal, Purpose};
 use crate::record::RecordKind;
@@ -98,18 +98,18 @@ impl Vault {
     /// conditions there are, and never aims at a loudness.
     fn check_followed(&self, tracker: &Tracker) -> Result<()> {
         let TrackerSource::Measure { measure, only } = &tracker.source else { return Ok(()) };
-        if !measure::find(measure).is_some_and(MeasureInfo::is_observed) {
+        let Some(info) = measure::find(measure).filter(|m| m.is_observed()) else {
             return Err(Error::Invalid(format!(
                 "a tracker cannot follow \u{201c}{measure}\u{201d}: nothing writes it down"
             )));
-        }
-        if let Some(only) = only.iter().find(|o| !measure::context::ALL.contains(&o.key.as_str())) {
+        };
+        if let Some(only) = only.iter().find(|o| !info.known_by.contains(&o.key.as_str())) {
             return Err(Error::Invalid(format!(
-                "\u{201c}{}\u{201d} is not a condition a meeting is known by",
-                only.key
+                "\u{201c}{}\u{201d} is not something a {} is known by",
+                only.key, info.event
             )));
         }
-        if measure != measure::meetings::LOUDNESS {
+        if info.within.is_none() {
             return Ok(());
         }
         let aimed_at = !tracker.targets.is_empty()

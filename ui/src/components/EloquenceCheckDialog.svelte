@@ -3,6 +3,7 @@
   without seeing the model's score, so no score is drawn here.
 -->
 <script lang="ts">
+  import { sentence } from '../lib/backup'
   import { friendlyDate } from '../lib/format'
   import { isoDate } from '../lib/time'
   import { notes } from '../lib/notes.svelte'
@@ -34,21 +35,22 @@
   }
 </script>
 
-<Sheet label="Rate your meetings" fit {onclose}>
+<Sheet label="Rate your meetings" sheetClass="rate-meetings" fit {onclose}>
   <h2>Rate your meetings</h2>
   <p class="hint">How well did you put it in each? 1 to 10.</p>
-  {#if problem}<p class="error" role="alert">{problem}</p>{/if}
+  {#if problem}<p class="error" role="alert">{sentence(problem)}</p>{/if}
   <ul class="sheet-scroll">
     {#each meetings as m (m.noteId)}
       <li>
         <button class="meeting" onclick={() => void open(m.noteId)}>
           <span class="title">{m.title || 'Untitled meeting'}</span>
-          <span class="when">{dayOf(m.startedAt)}</span>
+          <span class="when">{dayOf(m.startedAt)}{m.locked ? ' · Score seen' : ''}</span>
         </button>
         <select
           class="field"
           aria-label="Your rating for {m.title || 'Untitled meeting'}, {dayOf(m.startedAt)}"
           value={m.own ?? ''}
+          disabled={m.locked}
           onchange={(e) =>
             void onrate(m.noteId, e.currentTarget.value ? Number(e.currentTarget.value) : null)}
         >
@@ -65,6 +67,12 @@
 </Sheet>
 
 <style>
+  /* Thirty meetings are taller than any window: the list scrolls and the way
+     out stays in reach. A phone's height is the shared sheet's. */
+  :global(:root:not([data-phone]) .sheet.rate-meetings) {
+    top: 10vh;
+    max-height: 80vh;
+  }
   h2 {
     margin: 0 0 var(--sp-1);
     font-size: var(--text-lg);
@@ -104,6 +112,10 @@
   select {
     flex: none;
     width: auto;
+  }
+  :global([data-phone]) .meeting,
+  :global([data-phone]) select {
+    min-height: 44px;
   }
   .error {
     color: var(--danger);

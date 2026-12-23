@@ -418,10 +418,11 @@
       {#if m}
         {@const words = describeProgress(tracker, m.progress)}
         <Meter
-          label={words.line}
+          label={words.meter?.label ?? words.line}
           value={words.ratio}
           color={words.over ? 'var(--danger)' : tracker.color}
-          note={words.status ?? undefined}
+          figure={words.meter?.figure}
+          note={words.meter?.note ?? words.status ?? undefined}
         />
       {/if}
     {/each}

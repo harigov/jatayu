@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use jatayu_core::agent::tools::Domain;
+use jatayu_core::agent::tools::{self, Domain, ToolContext};
 use jatayu_core::crypto::NullCipher;
 use jatayu_core::health::{Activity, Workout};
 use jatayu_core::measure::{
@@ -16,7 +16,7 @@ use jatayu_core::measure::{
     Origin, PointQuery, context, eloquence, meetings,
 };
 use jatayu_core::plan::GoalTarget;
-use jatayu_core::purpose::{Area, Goal};
+use jatayu_core::purpose::{Area, Goal, GoalStatus};
 use jatayu_core::store::{JournalStore, StoreContext};
 use jatayu_core::task::{Task, TaskStatus};
 use jatayu_core::tracker::{Period, Standing, Target, TrackerSource, WorkoutMeasure};
@@ -194,6 +194,69 @@ fn a_week_target_is_the_median_of_its_meetings_and_every_reader_agrees() {
     let progress = v.goal_progress(&all(), goal.id, later).unwrap();
     assert!(progress.measures[0].line.starts_with("nothing measured"));
     assert_eq!(progress.measures[0].standing.as_deref(), Some("unrecorded"));
+}
+
+#[test]
+fn a_goal_that_is_paused_still_shows_where_its_measured_target_stands() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    four_meetings(&v);
+    let pace = following(&v, "Pace", meetings::PACE, &[]);
+    let mut goal = goal_aiming(&v, &pace, Target::at_most(130.0, Period::Week));
+    goal.status = GoalStatus::Paused;
+    v.save_goal(&goal).unwrap();
+
+    let measured = v.measured_targets(&all(), SUNDAY).unwrap();
+    assert_eq!(measured.len(), 1);
+    assert_eq!((measured[0].points, measured[0].progress.value), (4, 115.0));
+
+    // Somebody who may not read goals is told of none, and is not refused.
+    let kept = Access::withholding([Domain::Purpose]);
+    assert!(v.measured_targets(&kept, SUNDAY).unwrap().is_empty());
+}
+
+#[test]
+fn a_weeks_minutes_count_every_meeting_however_each_was_timed() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    for (day, minutes, method) in
+        [(MONDAY, 40.0, "lines.1"), (MONDAY, 30.0, "lines.1"), (TUESDAY, 20.0, "voiced.1")]
+    {
+        let at = day.at(9, 0, 0, 0).in_tz("UTC").unwrap().timestamp();
+        v.put_observation(&Observation {
+            origin: Origin::transcript(TranscriptId::new()),
+            at,
+            until: None,
+            tz: "UTC".into(),
+            local_date: day,
+            values: [(
+                meetings::MINUTES.to_string(),
+                ObservedValue { value: minutes, method: method.into() },
+            )]
+            .into(),
+            context: Default::default(),
+            projector: 1,
+            origin_updated_at: at,
+        })
+        .unwrap();
+    }
+    let talking = following(&v, "Talking", meetings::MINUTES, &[]);
+    goal_aiming(&v, &talking, Target::at_most(100.0, Period::Week));
+
+    let target = &v.measured_targets(&all(), SUNDAY).unwrap()[0];
+    assert_eq!((target.points, target.progress.value), (3, 90.0));
+    let weekly = v
+        .measure_summary(&all(), &PointQuery::of_tracker(talking.id, MONDAY, SUNDAY), Bucket::Week)
+        .unwrap();
+    assert_eq!((weekly.len(), weekly[0].value, weekly[0].count), (1, 90.0, 3));
+    let days = v.tracker_days(&all(), &week()).unwrap();
+    assert_eq!(days.iter().map(|d| (d.sum, d.count)).collect::<Vec<_>>(), [(70.0, 2), (20.0, 1)]);
+    // The assistant is told the one total too.
+    let asked = serde_json::json!({ "tracker_id": talking.id, "from": MONDAY, "to": SUNDAY });
+    let ctx = ToolContext::new(&v, SUNDAY, "UTC");
+    let told = tools::dispatch(&ctx, "list_readings", &asked).unwrap().to_string();
+    assert!(told.contains("90 min over 3 meetings"), "{told}");
+    assert!(!told.contains("measured as"), "{told}");
 }
 
 #[test]

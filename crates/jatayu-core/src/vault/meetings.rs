@@ -64,7 +64,16 @@ impl Vault {
 
     pub fn save_meeting_settings(&self, settings: &MeetingSettings) -> Result<()> {
         self.writable()?;
-        self.with_meetings(|m| m.put_meeting_settings(settings))
+        let endpoint =
+            |s: &MeetingSettings| s.eloquence.model.as_ref().map(|m| m.endpoint().to_string());
+        let before = endpoint(&self.meeting_settings()?);
+        self.with_meetings(|m| m.put_meeting_settings(settings))?;
+        // The key it was reached with goes when nothing else uses it, as when
+        // a model is moved.
+        if before.is_some() && before != endpoint(settings) {
+            self.write(|u| super::llm::forget_unused_keys(u.store.as_ref()))?;
+        }
+        Ok(())
     }
 
     // ---- the spool's own bytes ---------------------------------------------
@@ -229,8 +238,11 @@ impl Vault {
         let ids = self.with_observations(|o| {
             let mut due = Vec::new();
             for (id, _) in ids {
-                if !is_current(o.get_observation(&Origin::transcript(id))?.as_ref()) {
-                    due.push(id);
+                // Figures that will not read are left to [`project_one`],
+                // which passes over that one meeting and not the whole bite.
+                match o.get_observation(&Origin::transcript(id)) {
+                    Ok(held) if is_current(held.as_ref()) => {}
+                    _ => due.push(id),
                 }
             }
             Ok(due)
@@ -327,8 +339,15 @@ impl Vault {
 
 /// `transcript`, without a score whose lines have changed since it was
 /// judged. What the owner gave it themselves stays.
+///
+/// While any part is provisional nothing is dropped: a call rejoined adds its
+/// lines before they are final, and throwing the rejoin away takes them out
+/// again. Until then the score matches no lines and is shown nowhere.
 fn without_stale_score(transcript: &Transcript) -> Cow<'_, Transcript> {
     let mut kept = Cow::Borrowed(transcript);
+    if transcript.parts.iter().any(|p| !p.is_final) {
+        return kept;
+    }
     if transcript
         .eloquence
         .as_ref()
@@ -338,6 +357,7 @@ fn without_stale_score(transcript: &Transcript) -> Cow<'_, Transcript> {
         stripped.eloquence = None;
         if let Some(check) = &mut stripped.eloquence_check {
             check.again = None;
+            check.seen |= check.own.is_some();
         }
     }
     kept

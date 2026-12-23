@@ -24,6 +24,7 @@ class Measures {
   revision = $state(0)
 
   #loading: Promise<void> | null = null
+  #reading = false
   #generation = latest()
   #byKey = $derived(new Map(this.entries.map((e) => [e.key, e])))
 
@@ -32,6 +33,7 @@ class Measures {
     app.onLock(() => {
       this.#generation.next()
       this.#loading = null
+      this.#reading = false
       this.entries = []
       this.loaded = false
     })
@@ -43,8 +45,18 @@ class Measures {
     return this.#loading
   }
 
+  /**
+   * Read it again, keeping what is held until the answer lands. Which scores
+   * are on offer changes when they are trusted, which is done elsewhere.
+   */
+  refresh(): Promise<void> {
+    if (!this.#reading) this.#loading = this.#read()
+    return this.load()
+  }
+
   async #read() {
     const mine = this.#generation.next()
+    this.#reading = true
     try {
       const entries = await api.measures()
       if (!this.#generation.isCurrent(mine)) return
@@ -54,6 +66,8 @@ class Measures {
       // Asked again by whoever next wants it.
       if (this.#generation.isCurrent(mine)) this.#loading = null
       await quietly(e)
+    } finally {
+      if (this.#generation.isCurrent(mine)) this.#reading = false
     }
   }
 

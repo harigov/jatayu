@@ -6,6 +6,7 @@ import type {
   Eloquence,
   EloquenceCheckView,
   EloquenceReport,
+  EloquenceSettings,
   LLMConfig,
   Observation,
 } from './types'
@@ -164,11 +165,17 @@ function agreementWords(agreement: number | null | undefined): string {
   return 'The scores do not agree with your order.'
 }
 
-/** The report of the check, a sentence to a line. */
+/**
+ * The report of the check, a sentence to a line. One that did not pass says
+ * what it fell short on, which the vault words with the figures that matter.
+ */
 export function reportLines(report: EloquenceReport): string[] {
-  const lines = [
+  const headline =
     `${report.passed ? 'Passed' : 'Not passed'}, on ${report.meetings} meetings, ` +
-      `${report.rated} of them rated by you.`,
+    `${report.rated} of them rated by you.`
+  if (!report.passed && report.shortOn.length > 0) return [headline, ...report.shortOn]
+  const lines = [
+    headline,
     `One meeting differs from another by ${scoreLabel(report.spread)} points; ` +
       `the same meeting scored twice, by ${scoreLabel(report.repeat)}.`,
     agreementWords(report.agreement),
@@ -185,6 +192,12 @@ export function trustBlocked(view: EloquenceCheckView): string | null {
   if (view.trusted) return null
   if (!view.method) return 'Set up a model under Models first.'
   if (!view.report) return 'Run the check and rate at least 12 of its meetings first.'
-  if (view.report.passed) return null
-  return ['The check has not passed.', ...view.report.shortOn].join(' ')
+  return view.report.passed ? null : 'The check has not passed.'
+}
+
+/** Why these settings cannot be saved, or null. A vault served by an older
+ *  version has none, which stops nothing. */
+export function eloquenceProblem(settings: EloquenceSettings | undefined): string | null {
+  const model = settings?.model
+  return model && !model.model.trim() ? 'Name the eloquence model, or use the assistant’s.' : null
 }

@@ -371,6 +371,11 @@
       tracker.id,
     )
 
+  /** Why a tracker has no chain to show, where it can have none. */
+  function noStreakWords(tracker: Tracker): string | null {
+    return isUnknownSource(tracker) ? UNKNOWN_SOURCE_WORDS : null
+  }
+
   /** The tiny amount of the tracker's habit target, when it has one. */
   function tinyOf(tracker: Tracker): number | null {
     const bounds = boundsOf(tracker)
@@ -1627,46 +1632,51 @@
   {:else}
     <ul class="plain">
       {#each streaks as row (row.tracker.id)}
-        {#if isUnknownSource(row.tracker)}
+        {@const uncounted = noStreakWords(row.tracker)}
+        {#if uncounted}
           <li class="streak-row">
             <TrackerIcon name={row.tracker.icon} color={row.tracker.color} size={18} />
             <span class="sname">{row.tracker.name}</span>
-            <span class="dim">{UNKNOWN_SOURCE_WORDS}</span>
+            <span class="dim">{uncounted}</span>
           </li>
         {:else}
           {@const c = overview.consistency(row.tracker.id)}
           <li class="streak-row">
             <TrackerIcon name={row.tracker.icon} color={row.tracker.color} size={18} />
             <span class="sname">{row.tracker.name}</span>
-            {#if c && c.of > 0}
-              <span class="kept-line">{c.kept} of last {c.of} {c.unit}</span>
-            {:else if row.summary.rate !== null}
-              <span class="dim">{Math.round(row.summary.rate * 100)}% kept</span>
-            {/if}
-            <span class="chain">
-              {describeStreak(
-                c?.streak ?? row.summary.streak,
-                streakTarget(boundsOf(row.tracker)).per,
-              )}
-            </span>
-            {#if c && c.shields > 0}
-              <span
-                class="shields"
-                title="{c.shields} of {MAX_SHIELDS} shields: a missed {c.unit === 'days'
-                  ? 'day'
-                  : 'week'} is covered"
-                role="img"
-                aria-label="{c.shields} shield{c.shields === 1 ? '' : 's'} held"
-              >
-                {#each { length: c.shields } as _, i (i)}
-                  <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-                    <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6Z" />
-                  </svg>
-                {/each}
+            <!-- Together, so that on a narrow card they wrap under one another
+                 beside their own name. -->
+            <span class="figures">
+              {#if c && c.of > 0}
+                <span class="kept-line">{c.kept} of last {c.of} {c.unit}</span>
+              {:else if row.summary.rate !== null}
+                <span class="dim">{Math.round(row.summary.rate * 100)}% kept</span>
+              {/if}
+              <span class="chain">
+                {describeStreak(
+                  c?.streak ?? row.summary.streak,
+                  streakTarget(boundsOf(row.tracker)).per,
+                )}
               </span>
-            {/if}
-            {#if c && c.best > 0}<span class="dim">best {c.best}</span>{/if}
-            {#if c && c.returns > 0}<span class="dim">came back {c.returns}×</span>{/if}
+              {#if c && c.shields > 0}
+                <span
+                  class="shields"
+                  title="{c.shields} of {MAX_SHIELDS} shields: a missed {c.unit === 'days'
+                    ? 'day'
+                    : 'week'} is covered"
+                  role="img"
+                  aria-label="{c.shields} shield{c.shields === 1 ? '' : 's'} held"
+                >
+                  {#each { length: c.shields } as _, i (i)}
+                    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                      <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6Z" />
+                    </svg>
+                  {/each}
+                </span>
+              {/if}
+              {#if c && c.best > 0}<span class="dim">best {c.best}</span>{/if}
+              {#if c && c.returns > 0}<span class="dim">came back {c.returns}×</span>{/if}
+            </span>
           </li>
         {/if}
       {/each}
@@ -2755,7 +2765,6 @@
   .quiet-row,
   .streak-row {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
     font-size: var(--text-base);
@@ -2777,6 +2786,21 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--fg);
+  }
+  .streak-row .sname {
+    flex: 1 1 8rem;
+  }
+
+  .figures {
+    max-width: 62%;
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--sp-2);
+    margin-left: auto;
+    min-width: 0;
   }
 
   .chain {

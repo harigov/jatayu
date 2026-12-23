@@ -2,12 +2,13 @@
 // points at a time, and what a week or a month of them comes to. Answers what
 // `domains/measures.rs` does.
 //
-// Ten weeks of meetings, worked out from the date alone so that two loads show
+// Over a year of meetings, worked out from the date alone so that two loads show
 // the same ones: two microphones, a weekly one-to-one among larger meetings,
 // days with none, and a change half way in how pace and pauses are measured,
 // which a chart has to draw as a break.
 
-import { meets, reduceValues } from './measures'
+import { isScore, meets, reduceValues } from './measures'
+import { mockMeetingSettings } from './mock-meetings'
 import { isoDate } from './time'
 import type {
   Circumstance,
@@ -45,6 +46,9 @@ export function mockMeasuresInit(s: MeasureStore) {
 
 // ── The catalogue ───────────────────────────────────────────────────
 
+/** What a meeting is known by. */
+const MEETING = ['mic', 'machine', 'group', 'series', 'place', 'call_app', 'language', 'recogniser']
+
 function entry(
   key: string,
   name: string,
@@ -55,7 +59,21 @@ function entry(
   grain: MeasureEntry['grain'] = 'day',
 ): MeasureEntry {
   const observed = key.startsWith('meetings.')
-  return { key, name, unit, stat, low: range[0], high: range[1], app, grain, observed }
+  const workout = key.startsWith('workouts.')
+  return {
+    key,
+    name,
+    unit,
+    stat,
+    low: range[0],
+    high: range[1],
+    app,
+    grain,
+    observed,
+    event: observed ? 'meeting' : workout ? 'workout' : 'day',
+    knownBy: observed ? [...MEETING] : workout ? ['activity'] : [],
+    within: key === 'meetings.loudness' ? 'mic' : null,
+  }
 }
 
 const spoken = (
@@ -100,7 +118,7 @@ export const MOCK_DESK_MIC = 'Jabra Evolve2 65'
 export const MOCK_LAPTOP_MIC = 'MacBook Pro Microphone'
 
 /** How many days back the meetings go. */
-const DAYS = 70
+const DAYS = 400
 /** Days ago the way pace and pauses are measured changed. */
 const METHOD_CHANGED = 40
 
@@ -145,7 +163,11 @@ function pointsOf(meeting: Meeting): Point[] {
     ],
     ['pauses', tenth(9 + settled * 6 + n(2) * 5), early ? 'lines.1' : 'voiced.1'],
     ['loudness', tenth((mic === MOCK_DESK_MIC ? -24 : -33) + n(3) * 4), 'speech.1'],
-    ['minutes', tenth(group === 'large' ? 2 + n(4) * 4 : 6 + n(4) * 14), 'lines.1'],
+    [
+      'minutes',
+      tenth(group === 'large' ? 2 + n(4) * 4 : 6 + n(4) * 14),
+      early ? 'lines.1' : 'voiced.1',
+    ],
     ['share', Math.round(group === 'one-to-one' ? 38 + n(5) * 20 : 14 + n(5) * 22), 'lines.1'],
   ]
   // Not every meeting is long enough to be scored.
@@ -191,7 +213,8 @@ function allPoints(): Point[] {
         at: when,
         series,
         group,
-        mic: noise(seed + 0.5) < 0.7 ? MOCK_DESK_MIC : MOCK_LAPTOP_MIC,
+        // Lately more on the laptop's own, which an experiment has to say.
+        mic: noise(seed + 0.5) < (ago > 14 ? 0.8 : 0.35) ? MOCK_DESK_MIC : MOCK_LAPTOP_MIC,
         transcript: `tr-mock-${ago}-${when.getHours()}`,
         ago,
         seed,
@@ -241,8 +264,10 @@ export function mockTrackerPoints(tracker: Tracker, from: string, to: string): P
 
 const statOf = (measure: string) => CATALOGUE.find((e) => e.key === measure)?.stat ?? 'median'
 
-/** The points of the method most of them were measured by. */
+/** The points that go into one number: all of them for an amount, else those of
+ *  the method most were measured by. */
 function oneMethod(points: Point[]): Point[] {
+  if (points[0] && statOf(points[0].measure) === 'sum') return points
   const counts = new Map<string, number>()
   for (const p of points) counts.set(p.method ?? '', (counts.get(p.method ?? '') ?? 0) + 1)
   const main = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]
@@ -303,11 +328,16 @@ function endOf(from: string, per: Period): string {
 function summaries(query: PointQuery, bucket: MeasureBucket): MeasureSummary[] {
   const groups = new Map<string, { head: Omit<MeasureSummary, 'value' | 'count'>; v: number[] }>()
   for (const p of points(query)) {
+    // A loudness through an unknown microphone is like no other.
+    const mic = p.context?.mic
+    const kept = p.measure === 'meetings.loudness'
+    if (kept && mic?.type !== 'text') continue
     const head = {
       measure: p.measure,
       trackerId: p.trackerId ?? null,
       from: startOf(p.date, bucket),
-      method: p.method ?? null,
+      method: statOf(p.measure) === 'sum' ? null : (p.method ?? null),
+      within: kept && mic?.type === 'text' ? mic.value : null,
     }
     const key = JSON.stringify(head)
     const held = groups.get(key)
@@ -356,8 +386,11 @@ function measuredTargets(): MeasuredTarget[] {
 
 export function mockMeasures(cmd: string, args: Record<string, unknown>): unknown {
   switch (cmd) {
-    case 'list_measures':
-      return structuredClone(CATALOGUE)
+    case 'list_measures': {
+      // A score is not on offer until its way of being given has passed.
+      const scores = !!mockMeetingSettings().settings.eloquence.trusted
+      return structuredClone(CATALOGUE.filter((e) => scores || !isScore(e.key)))
+    }
     case 'measure_points':
       return structuredClone(points(args.query as PointQuery))
     case 'measure_summary':

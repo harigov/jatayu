@@ -61,7 +61,7 @@ async fn list_measures(
         let scores = vault.eloquence_trusted()?.is_some();
         Ok(measure::catalogue()
             .iter()
-            .filter(|m| access.measure(m))
+            .filter(|m| m.offered && access.measure(m))
             .filter(|m| scores || !measure::eloquence::ALL.contains(&m.key.as_ref()))
             .map(|m| m.entry())
             .collect())

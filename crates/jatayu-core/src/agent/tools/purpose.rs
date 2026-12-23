@@ -273,14 +273,14 @@ fn run_list_goals(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     // Every target on these goals, measured once for the whole list rather
     // than once per goal. A vault without trackers has goals and no targets,
     // which is not an error.
-    let measured: Vec<crate::plan::TargetLine> = if with_activity && ctx.vault.supports_trackers() {
+    let measured = if with_activity && ctx.vault.supports_trackers() {
         // A target on a tracker this call may not see is left out: it says
         // how the person is doing in Health, say, or in their meetings.
-        ctx.vault.goal_targets_progress(&access(ctx), &goals, ctx.today)?
+        ctx.vault.target_lines(&access(ctx), &goals, ctx.today)?
     } else {
         Vec::new()
     };
-    let measured = super::trackers::target_lines_json(ctx, &measured)?;
+    let measured = super::trackers::target_lines_json(&measured);
     let rows: Vec<Value> = goals
         .into_iter()
         .map(|goal| {

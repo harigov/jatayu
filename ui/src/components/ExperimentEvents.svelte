@@ -105,9 +105,11 @@
       label="{name}, before the change and since"
     />
   {/if}
-  <p class="line">Before: {side(events.before)} · Since: {side(events.during)}</p>
+  <p class="line">Before: {side(events.before)}</p>
+  <p class="line">Since: {side(events.during)}</p>
   {#if change}<p class="line strong">{change}</p>{/if}
-  {#if events.usual}
+  <!-- Against no change at all, every stretch moved as much: nothing said. -->
+  {#if events.usual && Math.round((events.change ?? 0) * 10) !== 0}
     <p class="line">
       A change this big came up in {events.usual.asBig} of your last {events.usual.stretches} such stretches.
     </p>
@@ -117,7 +119,10 @@
     <ul>
       {#each events.alike as a (a.kind)}
         <li>
-          {a.kind}: {formatMeasure(a.before, unit)} to {formatMeasure(a.during, unit)}
+          {a.kind.charAt(0).toUpperCase() + a.kind.slice(1)}: {formatMeasure(a.before, unit)} to {formatMeasure(
+            a.during,
+            unit,
+          )}
           ({formatChange(a.change, unit)}; {a.beforeEvents} before, {a.duringEvents} since)
         </li>
       {/each}
@@ -130,7 +135,7 @@
     </ul>
   {/if}
   {#if events.tooFew}
-    <p class="line caution" role="status">Too soon to say: {events.tooFew}.</p>
+    <p class="line caution" role="status">Cannot say yet: {events.tooFew}.</p>
   {/if}
 </div>
 

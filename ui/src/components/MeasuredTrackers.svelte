@@ -8,13 +8,18 @@
   // Trackers whose source this version cannot read are listed here too, by
   // name, so that they do not look to have vanished.
 
-  import { isLoudness, isMeasured, isUnknownSource, LOUDNESS } from '../lib/measures'
   import {
     circumstanceWords,
     conditionsOf,
+    isLoudness,
+    isMeasured,
+    isScore,
+    isUnknownSource,
+    LOUDNESS,
     microphonesOf,
     sameOnly,
     UNKNOWN_SOURCE_WORDS,
+    UNTRUSTED_SCORE_WORDS,
   } from '../lib/measures'
   import { measures } from '../lib/measures.svelte'
   import { api } from '../lib/api'
@@ -45,7 +50,7 @@
   let pendingDelete = $state<Tracker | null>(null)
 
   $effect(() => {
-    void measures.load()
+    void measures.refresh()
   })
 
   async function recent(measure: string): Promise<Point[]> {
@@ -177,6 +182,10 @@
   function summary(tracker: Tracker): string {
     if (isUnknownSource(tracker)) return UNKNOWN_SOURCE_WORDS
     if (tracker.archived) return 'Archived'
+    const source = tracker.source
+    if (source?.type === 'measure' && isScore(source.measure) && measures.loaded) {
+      if (!measures.entries.some((e) => e.key === source.measure)) return UNTRUSTED_SCORE_WORDS
+    }
     const only = onlyOf(tracker)
     return only.length > 0
       ? only.map((o) => circumstanceWords(o.key, o.is, names)).join(', ')
@@ -274,7 +283,7 @@
   <div class="mics" role="group" aria-label="Which microphone">
     <span class="sub">Loudness is followed on one microphone. Which one?</span>
     {#each mics as mic (mic)}
-      <button class="btn" onclick={() => loudness && make(loudness, mic)}>{mic}</button>
+      <button class="preset" onclick={() => loudness && make(loudness, mic)}>{mic}</button>
     {/each}
     <button class="link" onclick={() => (mics = null)}>Cancel</button>
   </div>
@@ -404,6 +413,15 @@
   .preset:disabled {
     opacity: 0.5;
   }
+  /* A microphone's name stands alone in its pill, with no symbol before it. */
+  .mics .preset {
+    min-height: 30px;
+    padding-left: var(--sp-3);
+    text-align: left;
+  }
+  .mics .sub {
+    flex-basis: 100%;
+  }
 
   :global([data-phone]) input,
   :global([data-phone]) select {
@@ -411,8 +429,7 @@
     font-size: max(16px, var(--text-base));
   }
   :global([data-phone]) .link,
-  :global([data-phone]) .preset,
-  :global([data-phone]) .mics :global(.btn) {
+  :global([data-phone]) .preset {
     min-height: 44px;
   }
 </style>

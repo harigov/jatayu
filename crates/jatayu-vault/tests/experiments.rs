@@ -7,7 +7,7 @@ use jatayu_core::measure::{
 };
 use support::vault;
 
-use jatayu_core::agent::tools::Domain;
+use jatayu_core::agent::tools::{self, Domain, ToolContext};
 use jatayu_core::health::{
     Activity, DoseChange, MedKind, MedSchedule, MedStatus, Medication, Workout,
 };
@@ -685,7 +685,7 @@ fn every_meeting_is_compared_against_the_persons_own_past() {
     assert_eq!((events.before.median, events.during.median), (Some(150.0), Some(130.0)));
     assert_eq!(events.change, Some(-20.0));
     let usual = events.usual.unwrap();
-    assert_eq!((usual.stretches, usual.as_big, usual.typical), (6, 0, 0.0));
+    assert_eq!((usual.stretches, usual.as_big, usual.typical), (11, 0, 0.0));
     let kinds: Vec<_> = events.alike.iter().map(|a| a.kind.as_str()).collect();
     assert_eq!(kinds, ["Design sync", "one-to-one meetings"]);
     assert_eq!(events.else_changed, ["More of them were in the afternoon: 100%, from 0%."]);
@@ -822,10 +822,8 @@ fn what_a_caller_may_not_see_is_left_out_of_the_numbers_altogether() {
     v.start_experiment(goal.id, june("Is secret running good?", vec![minutes.id]), STARTS).unwrap();
 
     let all = numbers(&v, &Access::everything(), &goal, &experiment.id);
-    let events = all.measures[0].events.as_ref().unwrap();
-    assert_eq!((events.before.median, events.during.median), (Some(20.0), Some(30.0)));
-    assert_eq!(events.alike[0].kind, "Running");
     // Added up by the day, as an amount always was.
+    assert_eq!(all.measures[0].events, None);
     assert_eq!(all.measures[0].before.mean, Some(20.0));
     assert!(all.other_changes.join(" ").contains("secret running"));
     assert!(all.other_changes.join(" ").contains("Secretol"));
@@ -843,6 +841,137 @@ fn what_a_caller_may_not_see_is_left_out_of_the_numbers_altogether() {
     assert_eq!(some.other_changes, ["another experiment overlapped"]);
     let said = serde_json::to_string(&some).unwrap().to_lowercase();
     assert!(!said.contains("secret"), "{said}");
+}
+
+#[test]
+fn a_workout_experiment_with_a_week_before_reaches_a_verdict() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let workouts =
+        |name, measure| following(&v, name, TrackerSource::Workouts { activity: None, measure });
+    let minutes = workouts("Running", WorkoutMeasure::Minutes);
+    let goal = a_goal(&v, "Run longer");
+    let draft = ExperimentDraft {
+        baseline: Baseline::Collect { days: 7 },
+        ..june("Longer runs?", vec![minutes.id])
+    };
+    let experiment = v.start_experiment(goal.id, draft, day(2026, 6, 1)).unwrap();
+    v.advance_experiments(day(2026, 6, 8)).unwrap();
+    for i in 0..14 {
+        a_run(&v, after(day(2026, 6, 1), i), if i < 7 { 20 } else { 30 });
+    }
+    let out = v
+        .experiment_numbers(&Access::everything(), goal.id, &experiment.id, day(2026, 6, 14))
+        .unwrap();
+    let measure = &out.measures[0];
+    assert_eq!(measure.events, None);
+    assert_eq!((measure.before.days, measure.before.mean), (7, Some(20.0)));
+    assert_eq!((measure.during.days, measure.during.mean), (7, Some(30.0)));
+    assert_eq!(measure.change, Some(10.0));
+    assert_eq!(out.inconclusive_because, None);
+}
+
+#[test]
+fn a_meeting_measure_cannot_decide_on_a_before_too_short_to_say_anything() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let pace = spoken(&v, "Pace", meetings::PACE);
+    let talking = spoken(&v, "Talking", meetings::MINUTES);
+    let mood = amount_tracker(&v, "Mood", "points");
+    let goal = a_goal(&v, "Calmer");
+    let start = |measures: &[TrackerId], baseline| {
+        let draft = ExperimentDraft { baseline, ..june("Calmer?", measures.to_vec()) };
+        v.start_experiment(goal.id, draft, STARTS)
+    };
+    let nine = Baseline::Window { from: day(2026, 6, 2), to: day(2026, 6, 10) };
+
+    for decider in [pace.id, talking.id] {
+        for short in [Baseline::Collect { days: 9 }, nine] {
+            let refused = start(&[decider], short).unwrap_err().to_string();
+            assert!(refused.contains("10 different days"), "{refused}");
+            assert!(!refused.contains("Pace") && !refused.contains("Talking"), "{refused}");
+        }
+    }
+    start(&[pace.id], Baseline::Collect { days: 10 }).unwrap();
+    start(&[pace.id], june("", Vec::new()).baseline).unwrap();
+    // Only the measure that decides holds the baseline to that.
+    start(&[mood.id, pace.id], nine).unwrap();
+}
+
+#[test]
+fn a_deciding_measure_that_is_deleted_leaves_the_others_to_be_judged() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let mood = amount_tracker(&v, "Mood", "points");
+    let energy = amount_tracker(&v, "Energy", "points");
+    let goal = a_goal(&v, "Feel better");
+    for i in 0..20 {
+        reading(&v, &energy, after(day(2026, 6, 1), i), 3.0);
+    }
+    let experiment =
+        v.start_experiment(goal.id, june("Better?", vec![mood.id, energy.id]), STARTS).unwrap();
+    let out = numbers(&v, &Access::everything(), &goal, &experiment.id);
+    assert_eq!(out.inconclusive_because.as_deref(), Some("fewer than 7 days before"));
+
+    v.delete_tracker(mood.id).unwrap();
+    let out = numbers(&v, &Access::everything(), &goal, &experiment.id);
+    assert_eq!(out.measures.len(), 1);
+    assert_eq!(out.inconclusive_because, None);
+}
+
+#[test]
+fn the_assistant_is_told_how_many_meetings_there_were_and_not_each_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let pace = spoken(&v, "Pace", meetings::PACE);
+    let goal = a_goal(&v, "Slow down");
+    for i in 0..20 {
+        v.put_observation(&meeting(after(day(2026, 6, 1), i), &[(meetings::PACE, 150.0)])).unwrap();
+    }
+    let experiment = v.start_experiment(goal.id, june("Slower?", vec![pace.id]), STARTS).unwrap();
+    let ctx = ToolContext::new(&v, TODAY, "UTC");
+    let asked = serde_json::json!({ "goal": "Slow down", "experiment": experiment.id });
+    let out = tools::dispatch(&ctx, "experiment_numbers", &asked).unwrap();
+    let events = &out["measures"][0]["events"];
+    for side in ["before", "during"] {
+        assert_eq!(events[side]["count"], 10, "{events}");
+        assert_eq!(events[side]["median"], 150.0);
+        assert!(events[side].get("points").is_none(), "{events}");
+    }
+    assert!(!out.to_string().contains("headset"), "{out}");
+}
+
+/// An experiment with no measures of its own names none to decide, as every
+/// one saved before that could be named does not. It follows the goal's
+/// targets.
+#[test]
+fn an_experiment_with_no_deciding_measure_is_judged_by_the_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let minutes = following(
+        &v,
+        "Running",
+        TrackerSource::Workouts { activity: None, measure: WorkoutMeasure::Minutes },
+    );
+    let goal = a_goal(&v, "Run more");
+    let experiment = v.start_experiment(goal.id, june("Longer?", Vec::new()), STARTS).unwrap();
+    assert_eq!(experiment.deciding, None);
+    let mut goal = v.goal(goal.id).unwrap();
+    goal.targets = vec![GoalTarget {
+        metric: minutes.id,
+        target: Target::at_least(10.0, Period::Day),
+        karma: None,
+    }];
+    v.save_goal(&goal).unwrap();
+    for i in 0..20 {
+        a_run(&v, after(day(2026, 6, 1), i), 20);
+    }
+
+    let out = numbers(&v, &Access::everything(), &goal, &experiment.id);
+    assert_eq!((out.measures[0].before.days, out.measures[0].during.days), (10, 10));
+    assert!(!out.measures[0].decides);
+    assert_eq!(out.measures[0].events, None);
+    assert_eq!(out.inconclusive_because, None);
 }
 
 #[test]

@@ -12,7 +12,7 @@ use super::session::Domain;
 use super::trackers::NO_LOUDNESS_TARGET;
 use crate::error::{Error, Result};
 use crate::id::{AreaId, GoalId};
-use crate::measure::{Access, meetings};
+use crate::measure::Access;
 use crate::plan::GoalTarget;
 use crate::purpose::{
     Area, AreaEventMinutes, Goal, GoalActivity, PurposeDayMinutes, PurposeMinutes, suggested_areas,
@@ -191,7 +191,7 @@ impl Vault {
                         tracker.name
                     )));
                 }
-                TrackerSource::Measure { measure, .. } if measure == meetings::LOUDNESS => {
+                source if source.measure().is_some_and(|m| m.within.is_some()) => {
                     return Err(Error::Invalid(NO_LOUDNESS_TARGET.into()));
                 }
                 _ => {}

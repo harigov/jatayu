@@ -271,6 +271,9 @@ export interface ProgressWords {
   status: string | null
   /** Past a maximum: the one state drawn in the danger colour. */
   over: boolean
+  /** For a measured target, how a meter words it: what is asked, the figure it
+   *  came to, and where that leaves it. */
+  meter?: { label: string; figure: string; note: string }
 }
 
 /**
@@ -312,6 +315,8 @@ export function describeProgress(
   }
 }
 
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
 /**
  * A measured target's period. It is a median or the like and not a tally
  * filling up, so it is never "done" or "behind pace": it is where it stands.
@@ -324,11 +329,14 @@ function describeMeasured(
 ): ProgressWords {
   const { target, value } = p
   const amount = (v: number) => formatAmount(tracker, v, target.tally)
+  const wants = describeTarget(tracker, target)
+  const label = capital(wants)
   if (!p.points) {
     return {
       ratio: 0,
       short: 'none yet',
-      line: `No meetings yet ${THIS[target.per]} · ${describeTarget(tracker, target)}`,
+      line: `No meetings yet ${THIS[target.per]} · ${wants}`,
+      meter: { label, figure: '–', note: `No meetings yet ${THIS[target.per]}` },
       status: null,
       over: false,
     }
@@ -343,7 +351,8 @@ function describeMeasured(
   return {
     ratio: bound > 0 ? value / bound : 1,
     short: `${amount(value)}/${amount(bound)}`,
-    line: `${amount(value)} ${THIS[target.per]} · ${describeTarget(tracker, target)}`,
+    line: `${amount(value)} ${THIS[target.per]} · ${wants}`,
+    meter: { label, figure: amount(value), note: capital(`${THIS[target.per]}, ${status}`) },
     status,
     over,
   }

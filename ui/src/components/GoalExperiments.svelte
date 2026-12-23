@@ -14,7 +14,7 @@
   import { purpose } from '../lib/purpose.svelte'
   import { tracking } from '../lib/tracking.svelte'
   import { friendlyDate, plural } from '../lib/format'
-  import { experimentStatusLabel, formatEffect, outcomeLabel } from '../lib/goal-plan'
+  import { baselineDays, experimentStatusLabel, formatEffect, outcomeLabel } from '../lib/goal-plan'
   import { isMeasured, isUnknownSource } from '../lib/measures'
   import { formatNumber } from '../lib/tracker'
   import { addDays, todayIso } from '../lib/time'
@@ -197,7 +197,7 @@
     watch = counted.map((m) => m.id)
     picked = ''
     base = 'collect'
-    days = 7
+    daysTouched = false
     to = addDays(today, -1)
     from = addDays(today, -14)
     checkBy = addDays(today, 28)
@@ -213,6 +213,16 @@
       .tasks({ statuses: ['backlog', 'todo', 'doing', 'blocked'], sessions: false, limit: 200 })
       .catch(() => [])
   }
+
+  // The days before follow what decides, until they are set by hand.
+  let daysTouched = $state(false)
+  const before = $derived.by(() => {
+    const tracker = deciding ? tracking.tracker(deciding) : undefined
+    return baselineDays(!!tracker && isMeasured(tracker))
+  })
+  $effect(() => {
+    if (starting && !daysTouched) days = before.usual
+  })
 
   // The look-again day follows the baseline, until it is set by hand: a week
   // of collecting and a month of trying is one date, not two to keep in step.
@@ -237,7 +247,7 @@
       if (!from || !to || from > to) return null
       baseline = { kind: 'window', from, to }
     } else {
-      baseline = { kind: 'collect', days: Math.max(1, Math.round(days) || 7) }
+      baseline = { kind: 'collect', days: Math.max(1, Math.round(days) || before.usual) }
     }
     const changes: ExperimentChange[] = []
     let exposure: Exposure | null = null
@@ -396,9 +406,10 @@
               {#each numbers.otherChanges as c (c)}<li>{c}</li>{/each}
             </ul>
           {/if}
-          {#if numbers.inconclusiveBecause}
+          <!-- A measure with a point an event says so under its own chart. -->
+          {#if numbers.inconclusiveBecause && !numbers.measures.some((m) => m.events?.tooFew === numbers?.inconclusiveBecause)}
             <p class="line caution" role="status">
-              Too soon to say: {numbers.inconclusiveBecause}.
+              Cannot say yet: {numbers.inconclusiveBecause}.
             </p>
           {/if}
         {/if}
@@ -527,7 +538,14 @@
       {#if base === 'collect'}
         <label class="inline">
           Collect for
-          <input class="field num" type="number" min="3" max="60" bind:value={days} />
+          <input
+            class="field num"
+            type="number"
+            min={before.least}
+            max="60"
+            bind:value={days}
+            oninput={() => (daysTouched = true)}
+          />
           days
         </label>
       {:else}

@@ -16,7 +16,7 @@ use jatayu_core::meeting::eloquence::{
     self, CHECK_MEETINGS, Checked, Eloquence, EloquenceCheckMeeting, EloquenceCheckView,
     EloquenceReport, Judgement, Sample,
 };
-use jatayu_core::meeting::{Stage, Transcript, words};
+use jatayu_core::meeting::{Stage, Transcript, speaking, words};
 use jatayu_core::{NoteId, Vault};
 
 use crate::error::{CommandError, CommandResult, codes};
@@ -241,6 +241,11 @@ fn why_no_sample(transcript: &Transcript) -> String {
     let Some(owner) = transcript.owner().filter(|_| !transcript.room) else {
         return "your voice was not told apart from the others in this meeting".into();
     };
+    if speaking::whose_is_unsure(transcript, owner.key) {
+        return "nobody else was invited and no call was heard, so a meeting in a room cannot be \
+                told from you alone"
+            .into();
+    }
     let said: u32 = transcript
         .segments
         .iter()
@@ -342,8 +347,10 @@ fn report_of(meetings: &[(Transcript, String)], method: &str) -> EloquenceReport
 /// How the check is going. No score of any one meeting is in it.
 fn view(vault: &Vault) -> CommandResult<EloquenceCheckView> {
     let method = vault.eloquence_method()?;
-    let meetings = check_meetings(vault)?;
+    // Asked first: a check that ends while the meetings are read is still
+    // running here, not finished without its last scores.
     let (running, problem) = state(vault.path(), |s| (s.checking, s.problem.clone()));
+    let meetings = check_meetings(vault)?;
     // Only once there is enough to say: a figure drawn from a few meetings
     // would tell the owner what the unrated ones had been given.
     let report = method.as_deref().map(|m| report_of(&meetings, m)).filter(|r| {
@@ -366,6 +373,7 @@ fn view(vault: &Vault) -> CommandResult<EloquenceCheckView> {
                     .unwrap_or(t.created_at),
                 scored: method.as_deref().and_then(|m| checked(&t, m)).is_some(),
                 own: t.eloquence_check.as_ref().and_then(|c| c.own),
+                locked: eloquence::rating_locked(&t),
             })
             .collect(),
         running,
@@ -401,6 +409,9 @@ pub(crate) async fn start_check(svc: &Arc<Service>) -> CommandResult<EloquenceCh
     let path = vault.path().to_path_buf();
     let notes: Vec<NoteId> = blocking(move || {
         // Refused here, in words, rather than found out meeting by meeting.
+        if !vault.meeting_settings()?.eloquence.enabled {
+            return Err(CommandError::new(codes::INVALID, "eloquence scoring is switched off"));
+        }
         vault.eloquence_access()?;
         let meetings = check_meetings(&vault)?;
         if meetings.is_empty() {
@@ -465,6 +476,10 @@ async fn run_check(running: &Running, turn: &tokio::sync::Mutex<()>, notes: Vec<
 async fn check_one(svc: &Arc<Service>, path: &Path, note_id: NoteId) -> Result<bool, Unscored> {
     let vault = still_open(svc, path)?;
     let due = blocking(move || {
+        // Switched off while the check runs: no more words are sent.
+        if !vault.meeting_settings()?.eloquence.enabled {
+            return Ok(None);
+        }
         let access = vault.eloquence_access()?;
         let method = vault.eloquence_method()?.unwrap_or_default();
         let Some(transcript) = vault.transcript_for_note(note_id)? else { return Ok(None) };
@@ -522,13 +537,27 @@ pub(crate) async fn rate(
                 "that meeting has no score to set a rating against",
             ));
         }
+        // Asked of the transcript as it is written, so that a score landing
+        // meanwhile cannot be rated after it was shown.
+        let mut fixed = false;
         let kept = vault.keep_eloquence(note_id, None, |t| {
+            let own = t.eloquence_check.as_ref().and_then(|c| c.own);
+            if eloquence::rating_locked(t) && rating != own {
+                fixed = true;
+                return;
+            }
             let check = t.eloquence_check.get_or_insert_default();
             check.own = rating;
             if *check == Default::default() {
                 t.eloquence_check = None;
             }
         })?;
+        if fixed {
+            return Err(CommandError::new(
+                codes::INVALID,
+                "you have seen this meeting's score, so your rating of it can no longer be changed",
+            ));
+        }
         Ok((view(&vault)?, kept.is_some_and(|(_, projected)| projected)))
     })
     .await?;

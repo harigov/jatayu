@@ -22,11 +22,13 @@
     conditionsOf,
     formatChange,
     formatMeasure,
+    isScore,
     lineRuns,
     LOUDNESS,
     median,
     meets,
     microphonesOf,
+    UNTRUSTED_SCORE_WORDS,
   } from '../lib/measures'
   import { measures } from '../lib/measures.svelte'
   import { quietly } from '../lib/state.svelte'
@@ -71,7 +73,7 @@
   const bucket = $derived(bucketFor(days))
 
   $effect(() => {
-    void measures.load()
+    void measures.refresh()
   })
 
   /** Every point of the measure in the window, however it is narrowed. */
@@ -246,7 +248,9 @@
     </div>
   {/if}
 
-  {#if own === null}
+  {#if measures.loaded && !entry && isScore(key)}
+    <p class="dim">{UNTRUSTED_SCORE_WORDS}.</p>
+  {:else if own === null}
     <Loading />
   {:else if own.length === 0}
     <p class="dim">
@@ -268,7 +272,7 @@
       {unit}
       difference={loud}
       color={tracker?.color ?? 'var(--app-calendar)'}
-      lineName={bucket === 'day' ? "Each day's median" : "Each week's median"}
+      lineName="Each {bucket}'s {entry?.stat === 'sum' ? 'total' : 'median'}"
       label="{entry?.name ?? 'Meetings'}{loud ? `, difference from your usual on ${onMic}` : ''}"
     />
   {/if}

@@ -168,7 +168,7 @@ fn a_score_of_lines_that_have_changed_is_dropped_on_saving() {
         judged_from: jatayu_core::meeting::eloquence::judged_from(&t),
         judged_at: t.created_at,
     });
-    t.eloquence_check = Some(EloquenceCheck { again: Some([6.0; 4]), own: Some(7) });
+    t.eloquence_check = Some(EloquenceCheck { again: Some([6.0; 4]), own: Some(7), seen: false });
     v.save_transcript(&t).unwrap();
     assert!(v.transcript(t.id).unwrap().eloquence.is_some());
 
@@ -176,7 +176,10 @@ fn a_score_of_lines_that_have_changed_is_dropped_on_saving() {
     v.save_transcript(&t).unwrap();
     let kept = v.transcript(t.id).unwrap();
     assert!(kept.eloquence.is_none());
-    assert_eq!(kept.eloquence_check, Some(EloquenceCheck { again: None, own: Some(7) }));
+    // The mark stays, and cannot be changed now that its score was seen.
+    let check = EloquenceCheck { again: None, own: Some(7), seen: true };
+    assert_eq!(kept.eloquence_check, Some(check));
+    assert!(jatayu_core::meeting::eloquence::rating_locked(&kept));
 }
 
 #[test]
@@ -258,4 +261,62 @@ fn an_older_versions_figures_are_worked_out_again_and_a_newer_versions_work_is_l
     v.put_observation(&newer).unwrap();
     assert_eq!(pass(&v), 0);
     assert_eq!(observations(&v), [newer]);
+}
+
+#[test]
+fn a_rejoin_thrown_away_leaves_the_score_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let mut t = finished(legacy(&v));
+    let area = AreaScore { score: 6.0, quote: "word".into(), why: String::new() };
+    t.eloquence = Some(Eloquence {
+        clarity: area.clone(),
+        concision: area.clone(),
+        structure: area.clone(),
+        wording: area,
+        suggestion: String::new(),
+        model: "test".into(),
+        rubric: 1,
+        judged_from: jatayu_core::meeting::eloquence::judged_from(&t),
+        judged_at: t.created_at,
+    });
+    v.save_transcript(&t).unwrap();
+    let before = observations(&v);
+
+    let mut rejoined = t.clone();
+    rejoined.parts.push(TranscriptPart {
+        offset_ms: 600_000,
+        is_final: false,
+        ..t.parts[0].clone()
+    });
+    rejoined.segments.push(Segment { start_ms: 600_000, end_ms: 630_000, ..t.segments[0].clone() });
+    v.save_transcript(&rejoined).unwrap();
+    assert_eq!(v.transcript(t.id).unwrap().eloquence, t.eloquence);
+
+    v.save_transcript(&t).unwrap();
+    assert_eq!(v.transcript(t.id).unwrap().eloquence, t.eloquence);
+    assert_eq!(observations(&v), before);
+
+    // Written up for good, the new lines are what a score has to be of.
+    rejoined.parts[1].is_final = true;
+    v.save_transcript(&rejoined).unwrap();
+    assert_eq!(v.transcript(t.id).unwrap().eloquence, None);
+}
+
+#[test]
+fn figures_that_will_not_read_do_not_stop_the_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let bad = finished(legacy(&v));
+    v.save_transcript(&bad).unwrap();
+    // A number that is written as `null`, and so cannot be read back.
+    let mut unreadable = observations(&v)[0].clone();
+    unreadable.values.values_mut().for_each(|value| value.value = f64::NAN);
+    v.put_observation(&unreadable).unwrap();
+    let after = legacy(&v);
+    v.save_transcript(&after).unwrap();
+    recorded(&v, after.note_id, Stage::Done);
+
+    assert_eq!(pass(&v), 1);
+    assert_eq!(observations(&v).len(), 1, "the one after it was worked out");
 }

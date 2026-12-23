@@ -397,6 +397,7 @@ class OverviewState {
   #loadedNeeds = new Set<Need>()
   #weekStart = localeWeekStart()
   #weatherGeneration = latest()
+  #measuredGeneration = latest()
   #weatherTimer: ReturnType<typeof setInterval> | null = null
 
   constructor() {
@@ -664,26 +665,26 @@ class OverviewState {
   }
 
   /**
-   * The weekly and monthly numbers of the measured trackers whose streak is
-   * counted by the week or month: theirs cannot be worked out from days, so
-   * the core is asked. A quarter or a year has no such answer and counts no
-   * streak.
+   * The numbers of the measured trackers whose streak is counted by more than
+   * a day: a week's median cannot be worked out from its days', so the core is
+   * asked. From the start of the first period, which is whole then.
    */
   async #readMeasured(today: string) {
+    // Two refreshes can each be here, and the older one may be answered last.
+    const mine = this.#measuredGeneration.next()
     const wanted = tracking.live.flatMap((tracker) => {
       if (!isMeasured(tracker)) return []
       const { per, tally } = streakTarget(this.boundsOf(tracker.id))
-      return tally === 'value' && (per === 'week' || per === 'month')
-        ? [{ id: tracker.id, per }]
-        : []
+      return tally === 'value' && per !== 'day' ? [{ id: tracker.id, per }] : []
     })
     const read = await Promise.all(
       wanted.map(async ({ id, per }) => {
-        const query = { from: this.dataFrom, to: today, trackers: [id] }
+        const from = periodStart(this.dataFrom, per, 1)
+        const query = { from, to: today, trackers: [id] }
         return [id, mainSummaries(await api.measureSummary(query, per))] as const
       }),
     )
-    this.measuredPeriods = new Map(read)
+    if (this.#measuredGeneration.isCurrent(mine)) this.measuredPeriods = new Map(read)
   }
 
   // ── the layout ───────────────────────────────────────────────────────
@@ -911,6 +912,7 @@ class OverviewState {
     this.#fetched.clear()
     this.#dirty.clear()
     this.#weatherGeneration.next()
+    this.#measuredGeneration.next()
     this.#stopWeatherPoll()
     this.report = null
     this.habitDays = []

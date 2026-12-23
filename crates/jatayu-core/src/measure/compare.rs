@@ -10,7 +10,8 @@ use jiff::Span;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use super::{Circumstance, Point, context, median, meetings};
+use super::point::Like;
+use super::{Circumstance, Point, context, find, median};
 use crate::plan::{AlikeComparison, DateSpan, EventComparison, EventSample, UsualChange};
 
 /// Events a side needs before anything is said about the change. Fewer and one
@@ -21,13 +22,14 @@ pub const MIN_EVENTS: usize = 10;
 pub const MIN_EVENT_DAYS: usize = 10;
 /// Events an earlier stretch needs for its median to be worth setting against
 /// its neighbour's. Half what a side needs, since there are many of these and
-/// only their spread is used.
+/// only how far they moved is used.
 pub const MIN_STRETCH_EVENTS: usize = 5;
 /// Days an earlier stretch needs them on, so that one busy day is not a
 /// stretch.
 pub const MIN_STRETCH_DAYS: usize = 3;
-/// Earlier pairs of stretches needed to say what is usual: with five, "none of
-/// them moved this far" happens by luck one time in six.
+/// Moves between neighbouring stretches needed to say what is usual, which takes
+/// one stretch more than that in a row: with five, "none of them moved this
+/// far" happens by luck about one time in six.
 pub const MIN_PAIRS: usize = 6;
 /// How far back the usual is read from, before the first day compared. Further
 /// back, a person's habits are not the ones they have now.
@@ -52,25 +54,9 @@ pub struct About<'a> {
     pub series: &'a dyn Fn(&Point) -> Option<String>,
 }
 
-/// What two points have to share to be put into one number: how they were
-/// measured, and for a loudness the microphone it was measured through.
-type Like<'a> = (Option<&'a str>, Option<&'a str>);
-
-fn like<'a>(measure: &str, p: &'a Point) -> Option<Like<'a>> {
-    let mic = if measure == meetings::LOUDNESS {
-        match p.context.get(context::MIC) {
-            Some(Circumstance::Text(name)) => Some(name.as_str()),
-            _ => return None,
-        }
-    } else {
-        None
-    };
-    Some((p.method.as_deref(), mic))
-}
-
-fn counts<'a>(measure: &str, points: &[&'a Point]) -> BTreeMap<Like<'a>, usize> {
+fn counts<'a>(points: &[&'a Point]) -> BTreeMap<Like<'a>, usize> {
     let mut out = BTreeMap::new();
-    for key in points.iter().filter_map(|&p| like(measure, p)) {
+    for key in points.iter().filter_map(|p| p.like()) {
         *out.entry(key).or_insert(0) += 1;
     }
     out
@@ -96,9 +82,9 @@ fn inside(span: DateSpan, day: Date) -> bool {
     day >= span.from && day <= span.to
 }
 
-fn of_like<'a>(measure: &str, points: &[&'a Point], key: Option<Like<'_>>) -> Vec<&'a Point> {
+fn of_like<'a>(points: &[&'a Point], key: Option<Like<'_>>) -> Vec<&'a Point> {
     let Some(key) = key else { return Vec::new() };
-    points.iter().copied().filter(|p| like(measure, p) == Some(key)).collect()
+    points.iter().copied().filter(|p| p.like() == Some(key)).collect()
 }
 
 fn days_of(points: &[&Point]) -> usize {
@@ -120,17 +106,14 @@ fn day_medians(points: &[&Point]) -> Vec<f64> {
 
 /// One number a day for each side of `events`, from the points its medians are
 /// made of and no others, so that two ways of measuring never make one day.
-pub fn daily(measure: &str, events: &EventComparison) -> (Vec<f64>, Vec<f64>) {
+pub fn daily(events: &EventComparison) -> (Vec<f64>, Vec<f64>) {
     let before: Vec<&Point> = events.before.points.iter().collect();
     let during: Vec<&Point> = events.during.points.iter().collect();
-    let (in_before, in_during) = (counts(measure, &before), counts(measure, &during));
+    let (in_before, in_during) = (counts(&before), counts(&during));
     let both = shared(&in_before, &in_during);
     let before_like = both.or_else(|| commonest(&in_before));
     let during_like = both.or_else(|| commonest(&in_during));
-    (
-        day_medians(&of_like(measure, &before, before_like)),
-        day_medians(&of_like(measure, &during, during_like)),
-    )
+    (day_medians(&of_like(&before, before_like)), day_medians(&of_like(&during, during_like)))
 }
 
 /// `history`'s events before and during, and what the difference amounts to.
@@ -143,17 +126,16 @@ pub fn events(
     before: DateSpan,
     during: DateSpan,
 ) -> EventComparison {
-    let measure = about.measure;
     let mut all: Vec<&Point> = history.iter().filter(|p| p.value.is_finite()).collect();
     all.sort_by_key(|p| (p.date, p.at));
     let side = |span| all.iter().copied().filter(|p| inside(span, p.date)).collect::<Vec<_>>();
     let (before_all, during_all) = (side(before), side(during));
 
-    let (in_before, in_during) = (counts(measure, &before_all), counts(measure, &during_all));
+    let (in_before, in_during) = (counts(&before_all), counts(&during_all));
     let both = shared(&in_before, &in_during);
     // With nothing in common each side still has a number of its own.
-    let before_used = of_like(measure, &before_all, both.or_else(|| commonest(&in_before)));
-    let during_used = of_like(measure, &during_all, both.or_else(|| commonest(&in_during)));
+    let before_used = of_like(&before_all, both.or_else(|| commonest(&in_before)));
+    let during_used = of_like(&during_all, both.or_else(|| commonest(&in_during)));
     let before_median = median_of(&before_used);
     let during_median = median_of(&during_used);
     let change = match (both, before_median, during_median) {
@@ -162,13 +144,13 @@ pub fn events(
     };
 
     let usual = change.and_then(|change| {
-        let history = of_like(measure, &all, both);
+        let history = of_like(&all, both);
         let length = crate::experiment::days_in(before).min(crate::experiment::days_in(during));
         usual(&history, before.from, i64::from(length), change)
     });
     let alike = if both.is_some() { alike(about, &before_used, &during_used) } else { Vec::new() };
 
-    let noun = if measure.starts_with("meetings.") { "meeting" } else { "workout" };
+    let noun = find(about.measure).map_or("event", |info| info.event);
     let apart = both.is_none() && !before_all.is_empty() && !during_all.is_empty();
     let too_few = if apart {
         let methods =
@@ -213,14 +195,21 @@ fn short_of(points: &[&Point], noun: &str, side: &str) -> Option<String> {
 }
 
 /// How far the median moved between neighbouring stretches of `length` days,
-/// two by two, going back from the day before `from`. No stretch is in two
-/// pairs, so each difference is news of its own.
+/// each set against the one before it, going back from the day before `from`.
+///
+/// A stretch with another on both sides is in two moves, so the moves are not
+/// independent of one another. They are only counted, and their middle taken,
+/// and neither assumes that they are; pairing them off instead would ask for
+/// twice the past. A stretch with too little in it has no median, and the two
+/// beside it are not neighbours, so no move is made across it.
 fn usual(history: &[&Point], from: Date, length: i64, change: f64) -> Option<UsualChange> {
     if length <= 0 {
         return None;
     }
     let back = |days: i64| from.checked_sub(Span::new().days(days)).ok();
-    let median_between = |first: Date, last: Date| {
+    // The median of the stretch `n` back from the newest, which is number 0.
+    let median_of_stretch = |n: i64| {
+        let (first, last) = (back((n + 1) * length)?, back(n * length + 1)?);
         let stretch: Vec<&Point> =
             history.iter().copied().filter(|p| p.date >= first && p.date <= last).collect();
         if stretch.len() < MIN_STRETCH_EVENTS || days_of(&stretch) < MIN_STRETCH_DAYS {
@@ -228,18 +217,9 @@ fn usual(history: &[&Point], from: Date, length: i64, change: f64) -> Option<Usu
         }
         median_of(&stretch)
     };
-    let mut moves = Vec::new();
-    let mut newest = 0;
-    while newest + 2 * length <= HISTORY_DAYS {
-        let later = (back(newest + length)?, back(newest + 1)?);
-        let earlier = (back(newest + 2 * length)?, back(newest + length + 1)?);
-        if let (Some(a), Some(b)) =
-            (median_between(earlier.0, earlier.1), median_between(later.0, later.1))
-        {
-            moves.push((b - a).abs());
-        }
-        newest += 2 * length;
-    }
+    let medians: Vec<Option<f64>> = (0..HISTORY_DAYS / length).map(median_of_stretch).collect();
+    let moves: Vec<f64> =
+        medians.windows(2).filter_map(|pair| Some((pair[0]? - pair[1]?).abs())).collect();
     if moves.len() < MIN_PAIRS {
         return None;
     }
@@ -395,12 +375,19 @@ fn else_changed(about: &About<'_>, before: &[&Point], during: &[&Point]) -> Vec<
     };
     // A workout has no microphone or company, and saying they are not known
     // would say nothing.
-    let aspects: &[&Aspect<'_>] = if about.measure.starts_with("meetings.") {
-        &[&mic, &method, &group, &place, &time]
-    } else {
-        &[&time]
-    };
-    aspects.iter().filter_map(|aspect| sentence(aspect, before, during)).collect()
+    let info = find(about.measure);
+    let known = |key: &str| info.is_some_and(|i| i.known_by.contains(&key));
+    [
+        (known(context::MIC), &mic),
+        (info.is_some_and(|i| i.observed), &method),
+        (known(context::GROUP), &group),
+        (known(context::PLACE), &place),
+        (true, &time),
+    ]
+    .into_iter()
+    .filter(|(applies, _)| *applies)
+    .filter_map(|(_, aspect)| sentence(aspect, before, during))
+    .collect()
 }
 
 fn sentence(aspect: &Aspect<'_>, before: &[&Point], during: &[&Point]) -> Option<String> {
@@ -444,6 +431,7 @@ fn sentence(aspect: &Aspect<'_>, before: &[&Point], during: &[&Point]) -> Option
 
 #[cfg(test)]
 mod tests {
+    use super::super::meetings;
     use super::*;
     use jiff::civil::date;
 
@@ -488,7 +476,8 @@ mod tests {
 
     fn compare(measure: &str, points: &[Point], b: DateSpan, d: DateSpan) -> EventComparison {
         let about = About { measure, zone: &|_| TimeZone::UTC, series: &|_| None };
-        events(&about, points, b, d)
+        let of_it = |p: &Point| Point { measure: measure.into(), ..p.clone() };
+        events(&about, &points.iter().map(of_it).collect::<Vec<_>>(), b, d)
     }
 
     const BEFORE: DateSpan =
@@ -557,12 +546,9 @@ mod tests {
 
     #[test]
     fn a_change_is_set_against_neighbouring_stretches_earlier_on() {
-        // Six pairs, newest first, that moved 1, 2, 3, 4, 5 and 6.
-        let mut values = Vec::new();
-        for moved in 1..=6 {
-            values.extend([100.0 + f64::from(moved), 100.0]);
-        }
-        let mut points = history(&values);
+        // Seven stretches, newest first, each moved 1, 2, 3, 4, 5 and 6 from
+        // the one before.
+        let mut points = history(&[100.0, 101.0, 99.0, 102.0, 98.0, 103.0, 97.0]);
         points.extend(windows(-4.0));
         let out = compare(PACE, &points, BEFORE, DURING);
         let usual = out.usual.unwrap();
@@ -572,8 +558,8 @@ mod tests {
     }
 
     #[test]
-    fn five_pairs_are_too_few_and_overlapping_stretches_do_not_make_six() {
-        let mut points = history(&[100.0; 11]);
+    fn six_stretches_in_a_row_are_five_moves_and_too_few() {
+        let mut points = history(&[100.0; 6]);
         points.extend(windows(2.0));
         let out = compare(PACE, &points, BEFORE, DURING);
         assert_eq!(out.usual, None);
@@ -585,24 +571,39 @@ mod tests {
     }
 
     #[test]
+    fn a_gap_breaks_the_chain_rather_than_joining_what_is_either_side_of_it() {
+        // Eight stretches make seven moves. Without the fourth there are
+        // five, and would be six were the third set against the fifth.
+        let mut points = history(&[100.0; 8]);
+        points.retain(|p| p.date < on(BEFORE.from, -40) || p.date >= on(BEFORE.from, -30));
+        points.extend(windows(2.0));
+        assert_eq!(compare(PACE, &points, BEFORE, DURING).usual, None);
+        // With one more at the far end there are six again.
+        points.extend(run(on(BEFORE.from, -90), 5, 100.0));
+        assert_eq!(compare(PACE, &points, BEFORE, DURING).usual.unwrap().stretches, 6);
+    }
+
+    #[test]
     fn a_stretch_of_one_busy_day_or_four_events_does_not_count() {
-        let mut points = history(&[100.0; 14]);
-        // The newest stretch becomes one day with five events; the fourth
-        // loses an event.
+        // Nine stretches make eight moves. The newest costs one of them and the
+        // fourth two, and it takes both to leave five.
+        let mut points = history(&[100.0; 9]);
+        // The newest stretch becomes one day with five events.
         points.retain(|p| p.date < on(BEFORE.from, -10) || p.date >= BEFORE.from);
         for _ in 0..5 {
             points.push(point(on(BEFORE.from, -3), 100.0));
         }
+        // The fourth loses an event.
         let gone = on(BEFORE.from, -40);
         points.retain(|p| p.date != gone);
         points.extend(windows(0.0));
         let out = compare(PACE, &points, BEFORE, DURING);
-        assert_eq!(out.usual, None, "seven pairs, two of them short");
+        assert_eq!(out.usual, None);
     }
 
     #[test]
     fn when_nothing_ever_moves_no_change_is_usual() {
-        let mut points = history(&[100.0; 12]);
+        let mut points = history(&[100.0; 7]);
         points.extend(windows(0.0));
         let out = compare(PACE, &points, BEFORE, DURING);
         let usual = out.usual.unwrap();
@@ -620,7 +621,7 @@ mod tests {
         let mut points: Vec<Point> = run(on(BEFORE.from, -800), 800, 100.0);
         points.extend(windows(0.0));
         let out = compare(PACE, &points, BEFORE, during);
-        assert_eq!(out.usual.unwrap().stretches, 73, "730 days in pairs of ten");
+        assert_eq!(out.usual.unwrap().stretches, 145, "146 stretches in 730 days");
     }
 
     #[test]
@@ -684,7 +685,7 @@ mod tests {
         points.push(point(BEFORE.from, 110.0));
         points.extend(run(DURING.from, 1, 120.0));
         let out = compare(PACE, &points, BEFORE, DURING);
-        assert_eq!(daily(PACE, &out), (vec![105.0, 100.0], vec![120.0]));
+        assert_eq!(daily(&out), (vec![105.0, 100.0], vec![120.0]));
     }
 
     #[test]

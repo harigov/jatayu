@@ -93,10 +93,14 @@ pub fn why_none(transcript: &Transcript) -> Option<String> {
 }
 
 /// `transcript` as a window is sent it: without what was kept from the sound,
-/// which nothing there draws, and without a score the owner has yet to rate
-/// for themselves, `trusted` being the way of scoring they trust.
+/// which nothing there draws, without a score of other lines than these, and
+/// without one the owner has yet to rate for themselves, `trusted` being the
+/// way of scoring they trust.
 pub fn for_interface(mut transcript: Transcript, trusted: Option<&str>) -> Transcript {
-    if eloquence::held_back(&transcript, trusted) {
+    let stale = |e: &Eloquence| e.judged_from != eloquence::judged_from(&transcript);
+    if eloquence::held_back(&transcript, trusted)
+        || transcript.eloquence.as_ref().is_some_and(stale)
+    {
         transcript.eloquence = None;
     }
     if let Some(check) = &mut transcript.eloquence_check {
@@ -228,7 +232,7 @@ fn observe(t: &Transcript) -> Result<Observation, Short> {
 /// invited, what the microphone heard is all taken to be the owner's
 /// ([`super::heard_in_one_room`] asks for an invitation), which is right for a
 /// call and wrong for people talking across a table.
-fn whose_is_unsure(t: &Transcript, owner: u16) -> bool {
+pub fn whose_is_unsure(t: &Transcript, owner: u16) -> bool {
     let others = t.segments.iter().any(|s| s.speaker != owner && words::count(&s.text) > 0);
     let on_a_call = |p: &TranscriptPart| {
         p.invited.is_some_and(|n| n > 0)
@@ -615,6 +619,7 @@ mod tests {
             assert_eq!(why_none(t).unwrap(), why);
         };
         let mut t = call();
+        t.parts[0].invited = Some(1);
         t.segments = vec![line(0, LINE_MS, 0, 45), line(60_000, LINE_MS, 0, 45)];
         cleared(&t, "You said 90 words: 150 are needed.");
         t.segments = vec![line(0, LINE_MS, 0, 200)];
@@ -638,9 +643,31 @@ mod tests {
     }
 
     #[test]
+    fn a_microphone_alone_is_the_owners_only_where_something_says_it_was_a_call() {
+        let mut t = call();
+        t.segments.retain(|s| s.speaker == 0);
+        assert_eq!(project(&t), Projection::Clear, "it may have heard a table full of people");
+        assert!(why_none(&t).unwrap().starts_with("Nobody else was invited"));
+        t.parts[0].invited = Some(0);
+        t.parts[0].system_speech = Some(outline(&[]));
+        assert_eq!(project(&t), Projection::Clear, "nothing came out of the computer");
+
+        let says = |change: &dyn Fn(&mut TranscriptPart)| {
+            let mut t = t.clone();
+            change(&mut t.parts[0]);
+            matches!(project(&t), Projection::Write(_))
+        };
+        assert!(says(&|p| p.invited = Some(1)));
+        assert!(says(&|p| p.call_app = Some("Zoom".into())));
+        assert!(says(&|p| p.system_speech = Some(outline(&[(0, 1_000)]))));
+        assert!(says(&|p| p.in_room = true), "a room whose voices were told apart");
+    }
+
+    #[test]
     fn a_call_where_only_the_owner_spoke_has_no_share_and_no_size() {
         let mut t = call();
         t.segments.retain(|s| s.speaker == 0);
+        t.parts[0].call_app = Some("Zoom".into());
         let o = written(&t);
         assert_eq!(value(&o, meetings::SHARE), None);
         assert_eq!(is(&o, context::GROUP), None);
@@ -675,6 +702,7 @@ mod tests {
             line(600_000, LINE_MS, 0, 40),
             line(660_000, LINE_MS, 0, 40),
         ];
+        t.parts[0].call_app = Some("Zoom".into());
         // Voice for 20 seconds of each line.
         let heard = outline(&[(0, 20_000), (60_000, 80_000)]);
         t.parts[0].mic_speech = Some(heard.clone());
@@ -818,19 +846,30 @@ mod tests {
     }
 
     #[test]
-    fn a_score_counts_while_it_is_of_these_lines_and_the_owner_has_seen_it() {
+    fn a_score_counts_while_it_is_of_these_lines() {
         let mut t = call();
         t.eloquence = Some(scored(&t));
         let o = written(&t);
         assert_eq!(value(&o, scores::OVERALL), Some((5.5, scored(&t).method())));
         assert_eq!(value(&o, scores::WORDING), Some((4.0, scored(&t).method())));
-        // Held back until the owner has given their own.
-        t.eloquence_check = Some(EloquenceCheck { again: Some([5.0; 4]), own: None });
-        assert_eq!(value(&written(&t), scores::OVERALL), None);
-        t.eloquence_check = Some(EloquenceCheck { again: Some([5.0; 4]), own: Some(6) });
-        assert!(value(&written(&t), scores::OVERALL).is_some());
         t.segments[0].text.push_str(" more");
         assert_eq!(value(&written(&t), scores::OVERALL), None);
+    }
+
+    #[test]
+    fn a_window_is_not_sent_a_score_until_it_is_rated_or_trusted() {
+        let mut t = call();
+        t.eloquence = Some(scored(&t));
+        t.eloquence_check = Some(EloquenceCheck { again: Some([5.0; 4]), own: None, seen: false });
+        let sent = |t: &Transcript, trusted: Option<&str>| for_interface(t.clone(), trusted);
+        assert_eq!(sent(&t, None).eloquence, None);
+        assert!(sent(&t, Some(&scored(&t).method())).eloquence.is_some());
+        t.eloquence_check =
+            Some(EloquenceCheck { again: Some([5.0; 4]), own: Some(6), seen: false });
+        let rated = sent(&t, None);
+        assert!(rated.eloquence.is_some());
+        let check = EloquenceCheck { again: None, own: Some(6), seen: false };
+        assert_eq!(rated.eloquence_check, Some(check), "the second scoring is never sent");
     }
 
     #[test]

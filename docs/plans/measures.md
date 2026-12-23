@@ -1,7 +1,8 @@
 # Measures: one way to keep and read a number, and how you speak in meetings
 
-> Status: proposed, 22 December 2026. Nothing here is built. Reviewed twice
-> against the code by two models; what they changed is at the end.
+> Status: built, December 2026. Eloquence scores are not yet checked against
+> anybody's ratings, and nothing here has been tried on real calls. Where the
+> code differs is at the end; `docs/design.md` says how it works.
 
 ## What was asked for
 
@@ -270,8 +271,9 @@ For a measure with a point per event:
   the same measure moved between neighbouring stretches of the same length earlier
   on: "a change this big came up in 2 of your last 14 such stretches". It needs no
   assumption that days are alike, and it can be read by anybody.
-- **Enough to say:** 10 days and 10 meetings a side, and 6 earlier stretches. Under
-  that the numbers are shown and called too few.
+- **Enough to say:** 10 days and 10 meetings a side, and 6 earlier moves between
+  neighbouring stretches, which is seven stretches in a row. Under that the numbers
+  are shown and called too few.
 - **Like with like:** the same change among meetings of a kind seen on both sides
   (the same recurring one, or the same size), shown beside it.
 - **One measure decides**, named when the experiment starts
@@ -293,7 +295,8 @@ measures.
   together.
 - `PROTOCOL` stays 4: everything on the wire is an addition, and a bump would lock
   out every phone. An older phone draws a measured tracker as daily medians, and a
-  loudness one as empty.
+  loudness one as empty. For a week or a month it adds those medians up, so its
+  number for such a target is wrong until it is updated.
 - `RecordKind::Observation`, its change event (so the card refreshes) and its seal
   label; `surface.json` and the record schema made again.
 - `jatayu-transfer`: a part for observations by measure key, and the new source.
@@ -348,3 +351,47 @@ which **neither reviewer has seen**.
 **Not taken.** Leaving the other apps out of the catalogue, or their readers as they
 are: one standard for every app is what was asked for. It is a catalogue and a way
 of reading, and copies no records.
+
+## What was built differently
+
+- **A condition** is `Circumstance` in the code (`measure/observation.rs`).
+- **Blind rating** covers every score that is not yet trusted, not only the
+  meetings of the check: the note asks for a rating before it shows one.
+- **The check** reads the newest thirty meetings that can be scored and needs 25
+  of them scored twice (12 where there are fewer than thirty) and 12 rated. The
+  report gives numbers for "at least twice" and "broadly agree": a spread of
+  half a mark or more, twice the difference between two scorings, a rank
+  correlation of 0.4, and the four areas equal in at most half the meetings.
+  Passing does not turn the scores on by itself: the person does.
+- **Scoring one meeting** can be asked for by command whether or not scoring is
+  on; the note offers it only when it is.
+- **No figures** also for a recording with nobody invited, no call heard and no
+  other voice.
+- **Pitch** is kept, and its range is a measure, but its row is marked as not
+  offered, so nothing lists it (interface, commands or the assistant's tools)
+  until it has been checked against real calls.
+- **The usual level** is over the newest ten other meetings on the microphone,
+  three at least.
+- **Past meetings** are looked at each time a vault is opened, not once: those
+  whose figures are current are not opened again. They have no parts, so each is
+  given one from its recording.
+- **What else changed** also names room or call.
+- **Karma**: a measured tracker earns nothing by default, with a target or
+  without. Points can be given to one that a goal has a target on.
+- **Workouts** keep their comparison by the day in experiments. By the event, a
+  median of each one's minutes would say nothing of doing them more often, and
+  ten in ten days is more than most people do.
+- **An amount** (minutes speaking) adds up every meeting, whichever way each
+  was timed. Only medians are held to one way.
+- **A rating is fixed** once its score has been seen.
+- **Loudness** has no targets, and the interface follows it on one microphone.
+  A tracker made another way, without one, is still never summed across two:
+  its day's number is that of the microphone with the most meetings, and a
+  meeting on an unknown microphone is a dot and in no median.
+- **A catalogue row says more** than planned: whether the number is observed,
+  what an event is called, which conditions tell events apart, the condition it
+  is held within, and whether it is offered. No rule tests for an app by name.
+- **Quarters and years** can be asked for as well as days, weeks and months.
+- **Export** carries observations as a table of values (see
+  `docs/design.md`).
+

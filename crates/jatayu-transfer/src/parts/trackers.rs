@@ -29,10 +29,12 @@
 //! onto the legacy field so the migration that follows can move them onto
 //! goals. A tracker's source is `manual`, `time`, `tasksDone`, or `finished`
 //! with a shelf's id after it when it counts one shelf; a tracker counting
-//! screen time, a health metric or workouts has what it counts after the word,
-//! as JSON. A derived tracker's file holds no readings: they are worked out
-//! from the blocks, the tasks, the library log, screen time and health data,
-//! which travel on their own.
+//! screen time, a health metric, workouts or a measure has what it counts after
+//! the word, as JSON. A source written by a later version is written as that
+//! version kept it, and one this build cannot read is held as it was, never
+//! taken for `manual`. A derived tracker's file holds no readings: they are
+//! worked out from the blocks, the tasks, the library log, screen time, health
+//! data and observations, which travel on their own.
 //!
 //! Archives written before targets had a `target` column (a daily amount)
 //! and a `cadence` column (`3 per week`); both are still read.
@@ -41,12 +43,9 @@ use super::doc;
 use super::index::{Namer, index_map, owner};
 use crate::text::{Csv, Table, safe_name};
 use crate::{Files, Mode, Options, Part, Portable, Report, Spec, land};
-use jatayu_core::health::{Activity, Metric, Stat};
 use jatayu_core::store::JournalStore;
 use jatayu_core::store::trackers::{ReadingQuery, TrackerStore};
-use jatayu_core::tracker::{
-    Period, Reading, Tally, Target, Tracker, TrackerKind, TrackerSource, WorkoutMeasure,
-};
+use jatayu_core::tracker::{Period, Reading, Tally, Target, Tracker, TrackerKind, TrackerSource};
 use jatayu_core::{JournalId, KindId, ReadingId, Result, TrackerId};
 use std::collections::BTreeMap;
 
@@ -428,63 +427,64 @@ fn source_text(source: &TrackerSource) -> String {
             let what = serde_json::json!({ "activity": activity, "measure": measure });
             format!("workouts {what}")
         }
+        TrackerSource::Measure { measure, only } => {
+            let what = serde_json::json!({ "measure": measure, "only": only });
+            format!("measure {what}")
+        }
+        // A cell an import could not read goes back out as it came; one a
+        // later version kept in the vault goes out as the vault holds it.
+        TrackerSource::Unknown(held) => match held.get("exported").and_then(|e| e.as_str()) {
+            Some(cell) if held["type"] == UNREAD => cell.to_string(),
+            _ => held.to_string(),
+        },
         other => other.as_str().to_string(),
     }
 }
 
-/// Anything unrecognised reads as manual: a tracker somebody can at least
-/// go on recording, rather than one that silently counts nothing.
+/// The `type` of a source held only as the words an archive had for it. No
+/// version has a source of this name, so none reads it as one of its own.
+const UNREAD: &str = "unreadExport";
+
+/// Only `manual` and an empty cell are manual. Anything this build cannot read
+/// is [`TrackerSource::Unknown`], which keeps it for a build that can.
 fn parse_source(text: &str) -> TrackerSource {
     let text = text.trim();
+    let unread = || TrackerSource::Unknown(serde_json::json!({ "type": UNREAD, "exported": text }));
+    // The vault's own form, for a source that had no words here.
+    if text.starts_with('{') {
+        return serde_json::from_str(text).unwrap_or_else(|_| unread());
+    }
     match text.split_once(' ').map_or((text, ""), |(a, b)| (a, b.trim())) {
-        ("time", _) => TrackerSource::Time,
-        ("finished", kind) => TrackerSource::Finished { kind_id: KindId::parse(kind).ok() },
-        ("screenTime", what) => {
-            #[derive(serde::Deserialize, Default)]
-            struct What {
-                #[serde(default)]
-                category: Option<jatayu_core::ScreenCategoryId>,
-                #[serde(default)]
-                item: Option<String>,
-            }
-            let what: What = serde_json::from_str(what).unwrap_or_default();
-            TrackerSource::ScreenTime { category: what.category, item: what.item }
+        // A table written by hand may well capitalise it.
+        (word, "") if word.is_empty() || word.eq_ignore_ascii_case("manual") => {
+            TrackerSource::Manual
         }
-        ("health", what) => {
-            #[derive(serde::Deserialize)]
-            struct What {
-                metric: Metric,
-                #[serde(default)]
-                stat: Stat,
+        ("time", "") => TrackerSource::Time,
+        ("tasksDone", "") => TrackerSource::TasksDone,
+        ("finished", "") => TrackerSource::Finished { kind_id: None },
+        ("finished", kind) => match KindId::parse(kind) {
+            Ok(kind) => TrackerSource::Finished { kind_id: Some(kind) },
+            Err(_) => unread(),
+        },
+        // Every other source is a word and the rest of what the vault keeps
+        // of it, so the vault's own reader says whether it is one it knows.
+        (word, what) => match serde_json::from_str::<serde_json::Value>(what) {
+            Ok(serde_json::Value::Object(mut held)) => {
+                held.insert("type".into(), word.into());
+                serde_json::from_value(held.into()).unwrap_or_else(|_| unread())
             }
-            // A metric this build does not know reads as manual, like
-            // anything else unrecognised.
-            match serde_json::from_str::<What>(what) {
-                Ok(What { metric, stat }) => TrackerSource::Health { metric, stat },
-                Err(_) => TrackerSource::Manual,
-            }
-        }
-        ("workouts", what) => {
-            #[derive(serde::Deserialize)]
-            struct What {
-                #[serde(default)]
-                activity: Option<Activity>,
-                #[serde(default)]
-                measure: WorkoutMeasure,
-            }
-            match serde_json::from_str::<What>(what) {
-                Ok(What { activity, measure }) => TrackerSource::Workouts { activity, measure },
-                Err(_) => TrackerSource::Manual,
-            }
-        }
-        ("tasksDone", _) => TrackerSource::TasksDone,
-        _ => TrackerSource::Manual,
+            _ => unread(),
+        },
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jatayu_core::health::{Activity, Metric, Stat};
+    use jatayu_core::measure::{Circumstance, Only};
+    use jatayu_core::tracker::WorkoutMeasure;
+    use serde_json::json;
 
     #[test]
     fn an_old_archives_cadence_reads_as_a_target() {
@@ -543,14 +543,45 @@ mod tests {
                 measure: WorkoutMeasure::Kilometres,
             },
             TrackerSource::TasksDone,
+            TrackerSource::Measure { measure: "meetings.pace".into(), only: Vec::new() },
+            TrackerSource::Measure {
+                measure: "meetings.loudness".into(),
+                only: vec![
+                    Only { key: "mic".into(), is: "Desk mic".into() },
+                    Only { key: "place".into(), is: Circumstance::Mixed },
+                ],
+            },
+            TrackerSource::Unknown(json!({ "type": "sleep", "nights": [1, 2], "of": "a b" })),
         ] {
             assert_eq!(parse_source(&source_text(&source)), source);
         }
         assert_eq!(parse_source(""), TrackerSource::Manual);
-        // A metric this build has never heard of reads as manual, as
-        // anything unrecognised does.
-        assert_eq!(parse_source("health {\"metric\":\"nonsense\"}"), TrackerSource::Manual);
-        assert_eq!(parse_source("health"), TrackerSource::Manual);
+        assert_eq!(parse_source(" manual "), TrackerSource::Manual);
+        assert_eq!(parse_source("Manual"), TrackerSource::Manual);
+    }
+
+    #[test]
+    fn a_source_this_build_cannot_read_is_kept_and_not_taken_for_manual() {
+        for cell in [
+            "sleep",
+            "sleep {\"nights\":2}",
+            "health",
+            "health {\"metric\":\"nonsense\"}",
+            "workouts not json",
+            "screenTime",
+            "measure {\"only\":[]}",
+            "finished a-shelf",
+            "time of day",
+            "{broken",
+        ] {
+            let source = parse_source(cell);
+            assert!(source.is_unknown(), "{cell} read as {source:?}");
+            // What the vault saves reads back as the same source, and goes
+            // out again meaning what it meant.
+            let saved = serde_json::to_string(&source).unwrap();
+            assert_eq!(serde_json::from_str::<TrackerSource>(&saved).unwrap(), source, "{cell}");
+            assert_eq!(parse_source(&source_text(&source)), source, "{cell}");
+        }
     }
 
     #[test]

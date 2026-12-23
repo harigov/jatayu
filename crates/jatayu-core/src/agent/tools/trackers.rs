@@ -16,7 +16,8 @@ use crate::health::{Metric, Stat, units};
 use crate::id::{GoalId, KindId, ReadingId, TrackerId};
 use crate::karma::HABIT_LIMIT;
 use crate::measure::{
-    self, Bucket, Circumstance, MeasureInfo, Only, Point, PointQuery, eloquence, meetings,
+    self, Bucket, Circumstance, CountedTarget, MeasureInfo, Only, Point, PointQuery, eloquence,
+    meetings,
 };
 use crate::plan::{GoalTarget, TargetLine};
 use crate::purpose::Purpose;
@@ -415,9 +416,14 @@ pub(super) static TOOLS: &[Tool] = &[
 
 // ---- measures -------------------------------------------------------------
 
+/// Can a tracker be made that follows this as it is observed?
+fn is_followed(info: &MeasureInfo) -> bool {
+    info.observed && info.offered
+}
+
 /// The measures a tracker can follow as they are observed.
 fn observed_measures() -> impl Iterator<Item = &'static MeasureInfo> {
-    measure::catalogue().iter().filter(|m| m.is_observed())
+    measure::catalogue().iter().filter(|m| is_followed(m))
 }
 
 /// The observed measures of `keys`, as a schema's description lists them.
@@ -484,7 +490,7 @@ fn observed_measure(
     key: &str,
 ) -> Result<&'static MeasureInfo> {
     let missing = || args.bad(format!("there is no measure called {key:?}"));
-    let info = measure::find(key).filter(|m| m.is_observed()).ok_or_else(missing)?;
+    let info = measure::find(key).filter(|m| is_followed(m)).ok_or_else(missing)?;
     let allowed = access(ctx);
     if !allowed.reads(info.domain) {
         return Err(refuse_measuring(args, info.domain));
@@ -512,7 +518,7 @@ fn measure_domain(measure: &str) -> Option<Domain> {
         "screen" => Some(Domain::ScreenTime),
         "time" | "tasks_done" => Some(Domain::Tasks),
         "finished" => Some(Domain::Library),
-        key => measure::find(key).filter(|m| m.is_observed()).map(|m| m.domain),
+        key => measure::find(key).filter(|m| is_followed(m)).map(|m| m.domain),
     }
 }
 
@@ -572,12 +578,17 @@ fn tenth(v: f64) -> f64 {
 
 /// What a measured tracker's points come to by its own aggregate, never
 /// added up unless that is it: "median 142 wpm over 6 meetings". One line for
-/// each way of measuring among them, which are never put into one number.
+/// each way of measuring that may not be put into one number with another. An
+/// amount is one line, whatever way each was measured.
 fn summed_up(tracker: &Tracker, points: &[&Point]) -> Vec<String> {
     let Some(info) = tracker.source.measure() else { return Vec::new() };
     let mut by_method: BTreeMap<Option<&str>, Vec<f64>> = BTreeMap::new();
     for p in points {
-        by_method.entry(p.method.as_deref()).or_default().push(p.value);
+        let method = match p.like_for(tracker.aggregate()) {
+            Some((method, _)) => method,
+            None => p.method.as_deref(),
+        };
+        by_method.entry(method).or_default().push(p.value);
     }
     let several = by_method.len() > 1;
     by_method
@@ -643,9 +654,9 @@ fn run_list_trackers(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
     let mut measured: BTreeMap<TrackerId, Vec<Value>> = BTreeMap::new();
     if ctx.vault.supports_purpose() {
         let goals = ctx.vault.goals(&GoalQuery::default())?;
-        let mut lines = ctx.vault.goal_targets_progress(&allowed, &goals, ctx.today)?;
-        lines.retain(|line| live.iter().any(|t| t.id == line.tracker.id));
-        for (_, tracker_id, row) in target_lines_json(ctx, &lines)? {
+        let mut lines = ctx.vault.target_lines(&allowed, &goals, ctx.today)?;
+        lines.retain(|l| live.iter().any(|t| t.id == l.line.tracker.id));
+        for (_, tracker_id, row) in target_lines_json(&lines) {
             measured.entry(tracker_id).or_default().push(row);
         }
     }
@@ -702,38 +713,32 @@ fn target_line_json(line: &TargetLine) -> Value {
     row
 }
 
-/// [`target_line_json`] for each line, with the goal and tracker it is of. A
-/// measured target whose period has had no event yet says so: the nought its
-/// progress holds is no number, and it is neither short nor over.
-pub(super) fn target_lines_json(
-    ctx: &ToolContext<'_>,
-    lines: &[TargetLine],
-) -> Result<Vec<(GoalId, TrackerId, Value)>> {
-    let empty = if lines.iter().any(|l| l.tracker.source.is_measured()) {
-        let mut all = ctx.vault.measured_targets(&access(ctx), ctx.today)?;
-        all.retain(|t| t.points == 0);
-        all
-    } else {
-        Vec::new()
-    };
-    Ok(lines
+/// [`target_line_json`] for each line, with the goal and tracker it is of.
+///
+/// The nought a line holds is no number where nothing has been measured yet,
+/// or where this build cannot read what is measured: it says so, and claims
+/// neither short nor over.
+pub(super) fn target_lines_json(lines: &[CountedTarget]) -> Vec<(GoalId, TrackerId, Value)> {
+    lines
         .iter()
-        .map(|line| {
+        .map(|CountedTarget { line, points }| {
             let mut row = target_line_json(line);
-            let nothing = empty.iter().any(|t| {
-                t.goal_id == line.goal_id
-                    && t.tracker_id == line.tracker.id
-                    && t.target == line.target
-            });
-            if nothing && let Some(map) = row.as_object_mut() {
+            let instead = if line.tracker.source.is_unknown() {
+                Some("cannot be read here: this copy of Jatayu is out of date")
+            } else {
+                (*points == Some(0)).then_some("nothing measured yet")
+            };
+            if let Some(words) = instead
+                && let Some(map) = row.as_object_mut()
+            {
                 for key in ["so_far", "kept", "on_pace"] {
                     map.remove(key);
                 }
-                map.insert("standing".into(), json!("nothing measured yet"));
+                map.insert("standing".into(), json!(words));
             }
             (line.goal_id, line.tracker.id, row)
         })
-        .collect())
+        .collect()
 }
 
 /// The goal's title or the area's name a tracker is filed under.

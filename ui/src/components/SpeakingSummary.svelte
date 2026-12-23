@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
   import { api } from '../lib/api'
+  import { sentence } from '../lib/backup'
   import { meetings } from '../lib/meetings.svelte'
   import {
     opinionLine,
@@ -68,7 +69,7 @@
       await run(id)
       if (id === noteId) await load(id)
     } catch (e) {
-      if (id === noteId) problem = errorMessage(e)
+      if (id === noteId) problem = sentence(errorMessage(e))
     } finally {
       if (id === noteId) busy = null
     }
@@ -80,7 +81,7 @@
 
   const figures = $derived(spoke?.observation ? speakingFigures(spoke.observation, usualDb) : [])
   const eloquence = $derived(spoke?.rateFirst ? null : (spoke?.eloquence ?? null))
-  const trusted = $derived(meetings.view?.settings.eloquence.trusted ?? null)
+  const trusted = $derived(meetings.view?.settings.eloquence?.trusted ?? null)
   const offersLeaving = $derived(
     !!spoke && (spoke.leftOut || !!spoke.observation || !!spoke.eloquence),
   )
@@ -104,7 +105,7 @@
         {/each}
       </dl>
     {:else if spoke.whyNone}
-      <p>{spoke.whyNone}</p>
+      <p>{sentence(spoke.whyNone)}</p>
     {/if}
 
     {#if spoke.rateFirst}
@@ -132,7 +133,7 @@
         {#if eloquence.suggestion}<p>Next time: {eloquence.suggestion}</p>{/if}
         <p class="detail">{opinionLine(trusted === scoreMethod(eloquence))}</p>
       </div>
-    {:else if spoke.scoring}
+    {:else if spoke.scoring && spoke.observation}
       <div class="row">
         <button
           class="btn btn-sm btn-outline"
@@ -182,8 +183,11 @@
     gap: var(--sp-2) var(--sp-5);
     margin: 0;
   }
+  /* A long remark under one figure wraps in its own place rather than pushing
+     the others apart. */
   .figures div {
     min-width: 0;
+    max-width: 12rem;
   }
   dt {
     font-size: var(--text-xs);
@@ -246,6 +250,18 @@
     border-radius: var(--radius-sm);
     color: var(--fg);
     font-variant-numeric: tabular-nums;
+  }
+  /* Two rows of five under a finger, never nine and one. */
+  :global([data-phone]) .marks {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(44px, 1fr));
+    max-width: 20rem;
+  }
+  :global([data-phone]) .mark {
+    height: 44px;
+  }
+  :global([data-phone]) .row button {
+    min-height: 44px;
   }
   .mark:hover:not(:disabled) {
     background: var(--bg-hover);

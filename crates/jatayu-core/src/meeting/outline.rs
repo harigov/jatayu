@@ -77,9 +77,14 @@ const OVER_FLOOR_DB: f64 = 6.0;
 /// very quiet room, far above its own floor, from counting.
 const UNDER_TALK_DB: f64 = 25.0;
 
-/// A track whose talking is under this, in dBFS, with no spread over its floor
-/// is a silent one.
+/// A track whose loudest frames are under this, in dBFS, with no spread over
+/// its floor is a silent one.
 const QUIET_DBFS: f64 = -55.0;
+
+/// The furthest into a track a piece may claim to start, two days. Where one
+/// begins is what a client said, and the quiet up to there is kept frame by
+/// frame.
+const MAX_START_MS: u64 = 48 * 60 * 60 * 1000;
 
 /// The outline of `samples` (mono), the whole of a track at once.
 pub fn outline(samples: &[i16], sample_rate: u32) -> SpeechOutline {
@@ -119,14 +124,28 @@ impl OutlineBuilder {
 
     /// Samples that begin `start_ms` into the track, so that the outline's
     /// clock stays the track's: what is missing before them is quiet, and
-    /// what overlaps samples already given is left out.
+    /// what overlaps samples already given is left out. A piece said to start
+    /// more than two days in is left out altogether.
     pub fn push_at(&mut self, start_ms: u64, samples: &[i16]) {
-        let at = (start_ms * u64::from(self.sample_rate) / 1000) as usize;
-        let given = self.powers.len() * self.frame + self.filled;
-        for _ in given..at {
-            self.add(0.0);
+        if start_ms > MAX_START_MS {
+            return;
         }
-        self.push(&samples[given.saturating_sub(at).min(samples.len())..]);
+        let at = start_ms * u64::from(self.sample_rate) / 1000;
+        let given = (self.powers.len() * self.frame + self.filled) as u64;
+        self.skip(at.saturating_sub(given) as usize);
+        let overlap = given.saturating_sub(at).min(samples.len() as u64) as usize;
+        self.push(&samples[overlap..]);
+    }
+
+    /// `quiet` samples of digital silence: the same as adding that many
+    /// noughts, but by whole frames.
+    fn skip(&mut self, mut quiet: usize) {
+        while self.filled > 0 && quiet > 0 {
+            self.add(0.0);
+            quiet -= 1;
+        }
+        self.powers.resize(self.powers.len() + quiet / self.frame, 0.0);
+        self.filled += quiet % self.frame;
     }
 
     fn add(&mut self, square: f64) {
@@ -152,7 +171,10 @@ impl OutlineBuilder {
         heard.sort_by(f32::total_cmp);
         let percentile = |p: usize| db(heard[(heard.len() - 1) * p / 100]);
         let (floor, talk) = (percentile(10), percentile(90));
-        if talk - floor < OVER_FLOOR_DB && talk < QUIET_DBFS {
+        // Judged by the very loudest frames: somebody who mostly listened
+        // spoke for less than the tenth of the track that `talk` looks at.
+        let loudest = percentile(99);
+        if loudest - floor < OVER_FLOOR_DB && loudest < QUIET_DBFS {
             return SpeechOutline::default();
         }
         let threshold = (floor + OVER_FLOOR_DB).max(talk - UNDER_TALK_DB);
@@ -282,6 +304,51 @@ mod tests {
         gapped.push_at(3_900, &one);
         let starts: Vec<u64> = gapped.finish().voiced().map(|(s, _)| s).collect();
         assert_eq!(starts, vec![100, 3_600, 4_000]);
+    }
+
+    #[test]
+    fn somebody_who_mostly_listened_on_a_quiet_microphone_is_still_heard() {
+        // Five seconds of speech in two minutes, over noise at about -70 dBFS.
+        let mut audio = noise(120_000, 20.0, 7);
+        speak(&mut audio, 30_000, 5_000, 6_000.0);
+        let voiced: Vec<(u64, u64)> = outline(&audio, RATE).voiced().collect();
+        assert_eq!(voiced, vec![(30_000, 35_000)]);
+    }
+
+    #[test]
+    fn a_gap_gives_the_same_outline_as_that_many_noughts() {
+        let audio = bursts(60.0, 6_000.0);
+        // Pieces that end and begin part of the way through a frame.
+        for (first, gap) in [(1_000, 40), (1_000, 333), (16_100, 5_000), (16_000, 48_000)] {
+            let (head, tail) = audio.split_at(first);
+            let start_ms = (first + gap) as u64 / 16;
+            let gap = start_ms as usize * 16 - first;
+            let mut jumped = OutlineBuilder::new(RATE);
+            jumped.push(head);
+            jumped.push_at(start_ms, tail);
+            let mut filled = OutlineBuilder::new(RATE);
+            filled.push(head);
+            filled.push(&vec![0; gap]);
+            filled.push(tail);
+            assert_eq!(jumped.powers, filled.powers, "{first} {gap}");
+            assert_eq!(jumped.finish(), filled.finish(), "{first} {gap}");
+        }
+    }
+
+    #[test]
+    fn a_piece_that_claims_to_start_over_two_days_in_is_left_out() {
+        let audio = bursts(60.0, 6_000.0);
+        let mut builder = OutlineBuilder::new(RATE);
+        builder.push_at(0, &audio);
+        for far in [MAX_START_MS + 1, u64::MAX / 2, u64::MAX] {
+            builder.push_at(far, &audio);
+        }
+        assert_eq!(builder.powers.len(), audio.len() / builder.frame);
+        // Each a day after the last, so that no one gap gives it away.
+        for day in 1..100 {
+            builder.push_at(day * MAX_START_MS / 2, &audio[..320]);
+        }
+        assert_eq!(builder.powers.len(), (MAX_START_MS / FRAME_MS) as usize + 1);
     }
 
     /// Voiced 100..200, 300..400 and 1000..1200.

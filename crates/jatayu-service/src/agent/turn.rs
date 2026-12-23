@@ -574,6 +574,15 @@ pub(super) fn written_in_turn(ran: &[Ran], site_trusted: &AtomicBool) -> Vec<(Ki
     {
         wrote.push((Kind::Stock, Vec::new()));
     }
+    // What was measured in a meeting goes with its note, whether a tool deleted
+    // it or an accepted proposal may have.
+    if ran.iter().any(|r| {
+        matches!(r.outcome, Some(Ok(_)))
+            && (r.call.name == "delete_note"
+                || (r.call.name == "accept_proposal" && r.saved_kind.as_deref() == Some("note")))
+    }) {
+        wrote.push((Kind::Observation, Vec::new()));
+    }
     wrote
 }
 

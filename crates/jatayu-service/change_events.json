@@ -4554,6 +4554,10 @@
       "reason": "asks the medium model; see tests/mailvoicelearn.rs"
     },
     {
+      "name": "leave_meeting_out",
+      "reason": "needs a transcript; see tests/speaking.rs"
+    },
+    {
       "name": "name_speaker",
       "reason": "needs a transcript, which only a finished recording produces"
     },
@@ -4564,6 +4568,10 @@
     {
       "name": "openrouter_use_everywhere",
       "reason": "reads openrouter.ai's list of models"
+    },
+    {
+      "name": "rate_eloquence",
+      "reason": "needs a scored transcript; see meeting::eloquence's own tests"
     },
     {
       "name": "refresh_stocks",
@@ -4602,6 +4610,10 @@
       "reason": "needs a PDF, EPUB or Markdown file; keeps the place in its properties and, past page one, announces the Feed's record of reading it"
     },
     {
+      "name": "score_eloquence",
+      "reason": "asks a model to judge a transcript; see meeting::eloquence's own tests"
+    },
+    {
       "name": "send_message",
       "reason": "streams: true, unreachable through Service::call at all"
     },
@@ -4616,6 +4628,10 @@
     {
       "name": "start_bank_link",
       "reason": "asks Plaid for a Hosted Link session"
+    },
+    {
+      "name": "start_eloquence_check",
+      "reason": "asks a model in the background; see meeting::eloquence's own tests"
     },
     {
       "name": "stop_send",
@@ -4664,6 +4680,10 @@
     {
       "name": "transcribe_file",
       "reason": "starts background work that needs a speech model"
+    },
+    {
+      "name": "trust_eloquence",
+      "reason": "needs a check that passed; see meeting::eloquence's own tests"
     },
     {
       "name": "unsubscribe",

@@ -966,9 +966,6 @@ class Live {
       // trip on a connection that may be a phone's. `applied` targets need
       // nothing further -- their store already patched itself.
       const { refreshed } = planBatch(changes, app.section === 'overview', app.section === 'todo')
-      // A note deleted takes its transcript, and its numbers, with it. Only a
-      // count moves here, so this is not one of the batch's reloads.
-      if (changes.some((c) => c.kind === 'note')) measures.changed()
       for (const target of refreshed) {
         void Promise.resolve(RELOAD[target]()).catch(() => {})
       }

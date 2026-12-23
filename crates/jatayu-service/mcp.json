@@ -1380,6 +1380,23 @@
             ],
             "type": "string"
           },
+          "measure": {
+            "description": "Follow something an app measures at each event, by its key: 'meetings.pace' (speaking pace, wpm), 'meetings.pauses' (pauses, %), 'meetings.loudness' (loudness, dB), 'meetings.loudness_range' (loudness range, dB), 'meetings.minutes' (minutes speaking, min), 'meetings.share' (share of the talking, %); and, only where the person has turned scoring on, 'meetings.eloquence' (eloquence), 'meetings.clarity' (clarity), 'meetings.concision' (concision), 'meetings.structure' (structure), 'meetings.wording' (word choice).",
+            "enum": [
+              "meetings.pace",
+              "meetings.pauses",
+              "meetings.loudness",
+              "meetings.loudness_range",
+              "meetings.minutes",
+              "meetings.share",
+              "meetings.eloquence",
+              "meetings.clarity",
+              "meetings.concision",
+              "meetings.structure",
+              "meetings.wording"
+            ],
+            "type": "string"
+          },
           "name": {
             "description": "What is being recorded, e.g. 'Water', 'Creatine', 'Flossed'.",
             "type": "string"
@@ -7041,7 +7058,7 @@
             "type": "number"
           },
           "measure": {
-            "description": "Instead of `tracker`, what to count: 'time' is minutes of logged time filed under the goal; 'finished' is things finished off a shelf (a re-read counts); 'screen' is minutes of screen time from the Screen time app, all of it or narrowed by `screen_category` or `screen_item`; 'health' is a day's figure from the Health app, named by `health_metric` (or written 'health:<metric>'); 'workouts' counts workouts from the Health app -- `workout_measure` sessions (the default), minutes or kilometres, of one `activity` or of all; 'tasks_done' counts tasks finished, those filed under the goal; 'new' makes a tracker recorded by hand, named by `name`.",
+            "description": "Instead of `tracker`, what to count: 'time' is minutes of logged time filed under the goal; 'finished' is things finished off a shelf (a re-read counts); 'screen' is minutes of screen time from the Screen time app, all of it or narrowed by `screen_category` or `screen_item`; 'health' is a day's figure from the Health app, named by `health_metric` (or written 'health:<metric>'); 'workouts' counts workouts from the Health app -- `workout_measure` sessions (the default), minutes or kilometres, of one `activity` or of all; 'tasks_done' counts tasks finished, those filed under the goal; 'new' makes a tracker recorded by hand, named by `name`. Or what an app measures at each event, by its key, where a period's number is made of every event in it: 'meetings.pace' (speaking pace, wpm), 'meetings.pauses' (pauses, %), 'meetings.loudness' (loudness, dB), 'meetings.loudness_range' (loudness range, dB), 'meetings.minutes' (minutes speaking, min), 'meetings.share' (share of the talking, %); and, only where the person has turned scoring on, 'meetings.eloquence' (eloquence), 'meetings.clarity' (clarity), 'meetings.concision' (concision), 'meetings.structure' (structure), 'meetings.wording' (word choice).",
             "enum": [
               "time",
               "finished",
@@ -7049,7 +7066,17 @@
               "health",
               "workouts",
               "tasks_done",
-              "new"
+              "new",
+              "meetings.pace",
+              "meetings.pauses",
+              "meetings.loudness_range",
+              "meetings.minutes",
+              "meetings.share",
+              "meetings.eloquence",
+              "meetings.clarity",
+              "meetings.concision",
+              "meetings.structure",
+              "meetings.wording"
             ],
             "type": "string"
           },
@@ -7427,6 +7454,10 @@
           },
           "check_by": {
             "description": "The day by which the trial should be judged. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "deciding": {
+            "description": "The one of `measures` that decides the verdict, by id or exact name. Optional: the first decides when none is named.",
             "type": "string"
           },
           "exposure": {
