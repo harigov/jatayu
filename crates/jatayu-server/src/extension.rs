@@ -1,10 +1,12 @@
-//! The three routes the browser extension calls beyond screen time: save a
-//! link, save a page as a note, and ask the assistant about a page.
+//! The routes the browser extension calls beyond screen time: save a link,
+//! save a page as a note, ask the assistant about a page, and answer what the
+//! assistant asked of the page's tab.
 //!
 //! ```text
 //! POST /v1/extension/link   (scope Clip)  <= 64 KB  -> clip_link
 //! POST /v1/extension/note   (scope Clip)  <= 8 MB   -> clip_page
 //! POST /v1/extension/ask    (scope Ask)   <= 1 MB   -> send_message, read-only
+//! POST /v1/extension/result (scope Ask)   <= 1 MB   -> {taken}, to a waiting turn
 //! ```
 //!
 //! They are served by the same two doors as the screen-time routes -- the
@@ -26,6 +28,10 @@
 //! server's socket, whose caller holds everything, cannot be talked out of it
 //! either.)
 //!
+//! A fourth thing is read, `act`: the panel lends the turn its tab (see
+//! [`jatayu_service::tab`] and `docs/plans/browser-assistant.md`). It changes
+//! nothing about what the turn may do to the vault.
+//!
 //! # What the ask route answers
 //!
 //! `application/x-ndjson`, as `/v1/stream/send_message` does, with the
@@ -43,8 +49,33 @@
 //! has one rule for those (see the screen-time table), and a `200` that
 //! carried only an error would be the one place it had to look inside a
 //! stream to find out.
+//!
+//! A turn that was lent a tab says two more things:
+//!
+//! ```text
+//! {"type":"tab","callId":"...","tool":"tab_click","arguments":{...}}
+//! {"type":"waiting"}   20 seconds passed without a line
+//! ```
+//!
+//! The first is answered on the result route, `{callId, ok: true, result}`
+//! or `{callId, ok: false, error}`. `waiting` keeps a browser from dropping a
+//! response that has gone quiet while the person reads a card, and writing it
+//! is how a closed panel is found out. A panel that goes away ends the turn.
+//!
+//! # Why the token allows nothing new
+//!
+//! "Ask the assistant" already let the browser start a turn and read what it
+//! said. The acting happens in the person's own browser, by the extension
+//! they installed there, which decides what is done and what they are asked
+//! first; this end only passes the calls on, and the turn still changes
+//! nothing Jatayu keeps. The result route can only answer a call that a turn
+//! of the same connection is waiting on, named by an id nobody can guess and
+//! taken once, and what it carries is shown to the model as a stranger's
+//! words, as the page itself is.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{StatusCode, header};
@@ -52,8 +83,11 @@ use axum::response::{IntoResponse, Response};
 use jatayu_core::ConversationId;
 use jatayu_service::agent::Sink;
 use jatayu_service::error::codes;
+use jatayu_service::tab::{Tab, TabCall};
 use jatayu_service::{Caller, CommandError, CommandResult, Ctx, Scope};
 use serde_json::{Value, json};
+use tokio::sync::mpsc::{UnboundedReceiver, WeakUnboundedSender};
+use tokio::sync::{oneshot, watch};
 
 /// Largest `link` body: an address and a few lines about it.
 pub const MAX_LINK_BYTES: usize = 64 * 1024;
@@ -113,12 +147,16 @@ pub(crate) fn may(ctx: &Ctx, scope: Scope) -> bool {
 }
 
 /// What `hello` says this token can do: always heartbeats (it got this far),
-/// and clip / ask when it may.
+/// and clip / ask when it may. `act` comes with `ask`: this build can be lent
+/// a tab, which an older one cannot, and the panel shows **Act** by it.
 pub(crate) fn can(ctx: &Ctx) -> Vec<String> {
     let mut can = vec!["heartbeats".to_string()];
     for (scope, name) in [(Scope::Clip, "clip"), (Scope::Ask, "ask")] {
         if may(ctx, scope) {
             can.push(name.to_string());
+            if scope == Scope::Ask {
+                can.push("act".to_string());
+            }
         }
     }
     can
@@ -139,10 +177,20 @@ pub(crate) async fn read_clip(route: Route, body: Body) -> CommandResult<Value> 
     }
 }
 
+/// A question, as the ask route reads it.
+#[derive(Debug)]
+pub(crate) struct Asked {
+    pub(crate) conversation: ConversationId,
+    /// What `send_message` gets.
+    pub(crate) args: Value,
+    /// The panel lends the turn its tab, and will answer what is asked of it.
+    pub(crate) act: bool,
+}
+
 /// Read the ask body into the arguments `send_message` gets, and the
 /// conversation they name -- minted when the body names none. See the module
 /// doc for why only three things are taken.
-pub(crate) async fn read_ask(body: Body) -> CommandResult<(ConversationId, Value)> {
+pub(crate) async fn read_ask(body: Body) -> CommandResult<Asked> {
     let bytes = crate::routes::read_body(body, MAX_ASK_BYTES).await?;
     let given: Value = serde_json::from_slice(&bytes)
         .map_err(|e| invalid(format!("that is not a question for the assistant: {e}")))?;
@@ -168,7 +216,9 @@ pub(crate) async fn read_ask(body: Body) -> CommandResult<(ConversationId, Value
         Some(page) if page.is_object() => args["page"] = page.clone(),
         Some(_) => return Err(invalid("page is not a page")),
     }
-    Ok((conversation, args))
+    // Only the word itself, as JSON writes it: anything else is no.
+    let act = object.get("act") == Some(&Value::Bool(true));
+    Ok(Asked { conversation, args, act })
 }
 
 fn line(value: &Value) -> axum::body::Bytes {
@@ -183,22 +233,76 @@ enum Item {
     Failed(CommandError),
 }
 
+/// How long a lent turn's stream may be silent before it says `waiting`.
+const QUIET: Duration = Duration::from_secs(20);
+
+/// The reading end of a turn's lines. When it is dropped -- the panel closed,
+/// Stop pressed, or the stream simply over -- whoever holds a receiver of
+/// `_here` finds out, without holding a sender that would keep the stream
+/// open.
+struct Lines {
+    rx: UnboundedReceiver<Item>,
+    _here: watch::Sender<()>,
+}
+
 /// Run a turn through `run` and answer it: a refusal if it fails before it
 /// said anything, otherwise the NDJSON stream described in the module doc.
-pub(crate) async fn ask_response<F>(conversation: ConversationId, args: Value, run: F) -> Response
+///
+/// `lend` is set when the panel lent the turn its tab: who it is, and where
+/// the turn's calls wait for that panel's answers.
+pub(crate) async fn ask_response<F>(
+    conversation: ConversationId,
+    args: Value,
+    lend: Option<(Arc<TabCalls>, Caller)>,
+    run: F,
+) -> Response
 where
-    F: FnOnce(Value, Sink) -> futures::future::BoxFuture<'static, CommandResult<()>>
+    F: FnOnce(
+            Value,
+            Sink,
+            Option<Arc<dyn Tab>>,
+        ) -> futures::future::BoxFuture<'static, CommandResult<()>>
+        + Send
+        + 'static,
+{
+    ask_response_every(conversation, args, lend, QUIET, run).await
+}
+
+/// [`ask_response`], with the silence that earns a `waiting` line given, so a
+/// test need not sit through the real one.
+async fn ask_response_every<F>(
+    conversation: ConversationId,
+    args: Value,
+    lend: Option<(Arc<TabCalls>, Caller)>,
+    quiet: Duration,
+    run: F,
+) -> Response
+where
+    F: FnOnce(
+            Value,
+            Sink,
+            Option<Arc<dyn Tab>>,
+        ) -> futures::future::BoxFuture<'static, CommandResult<()>>
         + Send
         + 'static,
 {
     // Unbounded, as `routes.rs`'s stream is: if the client stops reading, the
     // vault's work is not what gets dropped.
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Item>();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Item>();
+    let (here, there) = watch::channel(());
+    let mut lines = Lines { rx, _here: here };
     let sender = tx.clone();
     let sink: Sink = Arc::new(move |event| {
         let _ = sender.send(Item::Event(serde_json::to_value(event).unwrap_or(Value::Null)));
     });
-    let turn = run(args, sink);
+    // Only a lent turn's stream is given anything it did not have before.
+    let quiet = lend.is_some().then_some(quiet);
+    // The tab's sender is weak: the stream ends when the turn does, however
+    // long anything goes on holding the tab.
+    let tab = lend.map(|(calls, who)| {
+        Arc::new(LentTab { calls, who, lines: tx.downgrade(), there }) as Arc<dyn Tab>
+    });
+    let turn = run(args, sink, tab);
     tokio::spawn(async move {
         if let Err(e) = turn.await {
             let _ = tx.send(Item::Failed(e));
@@ -207,7 +311,7 @@ where
 
     // Wait for the first word: until the turn has said something, failing
     // is still a refusal the extension can read by its status.
-    let first = match rx.recv().await {
+    let first = match lines.rx.recv().await {
         Some(Item::Failed(e)) => return crate::screentime::refused(e),
         Some(Item::Event(value)) => Some(value),
         None => None,
@@ -218,12 +322,19 @@ where
             .chain(first)
             .map(|value| Ok::<_, std::convert::Infallible>(line(&value))),
     );
-    let rest = futures::stream::unfold(rx, |mut rx| async move {
-        let value = match rx.recv().await? {
-            Item::Event(value) => value,
-            Item::Failed(e) => json!({ "type": "failed", "message": e.message }),
+    let rest = futures::stream::unfold(lines, move |mut lines| async move {
+        let next = match quiet {
+            None => Ok(lines.rx.recv().await),
+            Some(quiet) => tokio::time::timeout(quiet, lines.rx.recv()).await,
         };
-        Some((Ok::<_, std::convert::Infallible>(line(&value)), rx))
+        let value = match next {
+            Err(_) => json!({ "type": "waiting" }),
+            Ok(item) => match item? {
+                Item::Event(value) => value,
+                Item::Failed(e) => json!({ "type": "failed", "message": e.message }),
+            },
+        };
+        Some((Ok::<_, std::convert::Infallible>(line(&value)), lines))
     });
 
     let mut response = Response::new(Body::from_stream(futures::StreamExt::chain(head, rest)));
@@ -232,6 +343,194 @@ where
         .headers_mut()
         .insert(header::CONTENT_TYPE, header::HeaderValue::from_static("application/x-ndjson"));
     response.into_response()
+}
+
+// ---- the tab a panel lends its turn -----------------------------------------
+
+/// Largest `result` body: a page's outline.
+pub const MAX_RESULT_BYTES: usize = 1024 * 1024;
+
+/// How long a call waits for its answer. Long, because the person may be
+/// reading the card the extension put up.
+const TAB_WAIT: Duration = Duration::from_secs(10 * 60);
+
+/// The most calls one connection may have waiting at once. A turn makes one
+/// at a time, so this is only ever reached by something gone wrong.
+const MAX_WAITING: usize = 64;
+
+/// The most of an extension's error that is kept.
+const MAX_ERROR_CHARS: usize = 600;
+
+/// What the model is told when the panel is no longer there.
+const DRAWER_CLOSED: &str = "The drawer was closed, so nothing more can be done in the tab.";
+/// What the model is told when [`TAB_WAIT`] passes.
+const NO_ANSWER: &str = "The browser did not answer.";
+/// What the model is told past [`MAX_WAITING`].
+const TOO_MANY: &str = "The browser still has too many things to answer.";
+
+/// What the browser said of one call: its result, or why it was not done.
+type Answer = Result<Value, String>;
+
+/// One call a turn is waiting on.
+struct Waiting {
+    /// Whose turn asked; nobody else's answer is taken.
+    who: Caller,
+    answer: oneshot::Sender<Answer>,
+}
+
+/// What running turns are waiting for a browser tab to answer, by call id.
+#[derive(Default)]
+pub(crate) struct TabCalls {
+    waiting: Mutex<HashMap<String, Waiting>>,
+}
+
+impl TabCalls {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Waiting>> {
+        // Nothing is left half done under this lock, so a poisoned one is
+        // as good as any.
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Register a call for `who`: its id, which cannot be guessed, and where
+    /// its answer arrives. Dropping the [`Placed`] takes it off the list.
+    fn place(self: &Arc<Self>, who: &Caller) -> Option<(Placed, oneshot::Receiver<Answer>)> {
+        let mut waiting = self.lock();
+        if waiting.values().filter(|w| w.who == *who).count() >= MAX_WAITING {
+            return None;
+        }
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let (answer, answered) = oneshot::channel();
+        waiting.insert(id.clone(), Waiting { who: who.clone(), answer });
+        Some((Placed { calls: self.clone(), id }, answered))
+    }
+
+    /// Hand `answer` to call `id`, if `who` is who it is waiting on. Taken
+    /// once; `false` when nobody is waiting for it.
+    fn take(&self, who: &Caller, id: &str, answer: Answer) -> bool {
+        let mut waiting = self.lock();
+        if waiting.get(id).is_none_or(|w| w.who != *who) {
+            return false;
+        }
+        waiting.remove(id).is_some_and(|w| w.answer.send(answer).is_ok())
+    }
+}
+
+/// A call on the list, taken off it on every way out: answered, given up, or
+/// the turn cancelled.
+struct Placed {
+    calls: Arc<TabCalls>,
+    id: String,
+}
+
+impl Drop for Placed {
+    fn drop(&mut self) {
+        self.calls.lock().remove(&self.id);
+    }
+}
+
+/// The tab of one ask: calls go down its stream, answers come in on the
+/// result route.
+struct LentTab {
+    calls: Arc<TabCalls>,
+    who: Caller,
+    lines: WeakUnboundedSender<Item>,
+    /// Closed when [`Lines`] is dropped.
+    there: watch::Receiver<()>,
+}
+
+impl Tab for LentTab {
+    fn run(&self, call: TabCall) -> futures::future::BoxFuture<'static, Answer> {
+        let placed = self.calls.place(&self.who);
+        let lines = self.lines.clone();
+        let gone = self.gone();
+        Box::pin(async move {
+            let (placed, answered) = placed.ok_or_else(|| TOO_MANY.to_string())?;
+            let asked = json!({
+                "type": "tab",
+                "callId": placed.id,
+                "tool": call.tool,
+                "arguments": call.arguments,
+            });
+            let sent = lines.upgrade().is_some_and(|tx| tx.send(Item::Event(asked)).is_ok());
+            if !sent {
+                return Err(DRAWER_CLOSED.to_string());
+            }
+            tokio::select! {
+                biased;
+                answer = answered => answer.unwrap_or_else(|_| Err(DRAWER_CLOSED.to_string())),
+                () = gone => Err(DRAWER_CLOSED.to_string()),
+                () = tokio::time::sleep(TAB_WAIT) => Err(NO_ANSWER.to_string()),
+            }
+        })
+    }
+
+    fn gone(&self) -> futures::future::BoxFuture<'static, ()> {
+        let mut there = self.there.clone();
+        Box::pin(async move { while there.changed().await.is_ok() {} })
+    }
+}
+
+/// Read a result body: which call, and what came of it. Checked whole before
+/// the call is looked for, so a body that is wrong leaves it waiting.
+async fn read_result(body: Body) -> CommandResult<(String, Answer)> {
+    let bytes = crate::routes::read_body(body, MAX_RESULT_BYTES).await?;
+    let mut given: Value = serde_json::from_slice(&bytes)
+        .map_err(|e| invalid(format!("that is not an answer from a tab: {e}")))?;
+    let object = given.as_object_mut().ok_or_else(|| invalid("that is not an object"))?;
+    let id = object
+        .get("callId")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid("an answer needs a callId"))?
+        .to_string();
+    let answer = match object.get("ok").and_then(Value::as_bool) {
+        Some(true) => Ok(object
+            .remove("result")
+            .filter(Value::is_object)
+            .ok_or_else(|| invalid("an answer that is ok needs a result"))?),
+        Some(false) => Err(object
+            .get("error")
+            .and_then(Value::as_str)
+            .ok_or_else(|| invalid("an answer that is not ok needs an error"))?
+            .chars()
+            .take(MAX_ERROR_CHARS)
+            .collect()),
+        None => return Err(invalid("an answer says ok, true or false")),
+    };
+    Ok((id, answer))
+}
+
+/// The result route once the token checked out.
+async fn take_result(calls: &TabCalls, who: &Caller, body: Body) -> CommandResult<Value> {
+    let (id, answer) = read_result(body).await?;
+    Ok(json!({ "taken": calls.take(who, &id, answer) }))
+}
+
+/// `POST /v1/extension/result` on loopback.
+pub(crate) async fn loopback_result(
+    State(listener): State<Arc<Listener>>,
+    headers: axum::http::HeaderMap,
+    body: Body,
+) -> Response {
+    let (scope, refusal) = scope_of(None);
+    let outcome = async {
+        let ctx = authenticate_for(&listener.registry, &headers, scope, refusal)?;
+        take_result(&listener.tab_calls, &ctx.caller, body).await
+    };
+    answer(outcome.await)
+}
+
+/// `POST /v1/extension/result` on the sharing server.
+pub(crate) async fn shared_result(
+    State((server, transport)): Shared,
+    headers: axum::http::HeaderMap,
+    body: Body,
+) -> Response {
+    let (scope, refusal) = scope_of(None);
+    let outcome = async {
+        let (ctx, _) = shared_caller(&server, transport, &headers, scope, refusal).await?;
+        take_result(&server.tab_calls, &ctx.caller, body).await
+    };
+    answer(outcome.await)
 }
 
 // ---- the loopback listener's door -------------------------------------------
@@ -282,14 +581,17 @@ pub(crate) async fn loopback_ask(
     let (scope, refusal) = scope_of(None);
     let prepared = async {
         let ctx = authenticate_for(&listener.registry, &headers, scope, refusal)?;
-        let (conversation, args) = read_ask(body).await?;
-        Ok::<_, CommandError>((ctx, conversation, args))
+        Ok::<_, CommandError>((ctx, read_ask(body).await?))
     };
     match prepared.await {
         Err(e) => refused(e),
-        Ok((ctx, conversation, args)) => {
+        Ok((ctx, Asked { conversation, args, act })) => {
             let forward = listener.forward.clone();
-            ask_response(conversation, args, move |args, sink| forward.ask(ctx, args, sink)).await
+            let lend = act.then(|| (listener.tab_calls.clone(), ctx.caller.clone()));
+            ask_response(conversation, args, lend, move |args, sink, tab| {
+                forward.ask(ctx, args, sink, tab)
+            })
+            .await
         }
     }
 }
@@ -341,17 +643,186 @@ pub(crate) async fn shared_ask(
     let (scope, refusal) = scope_of(None);
     let prepared = async {
         let (ctx, rt) = shared_caller(&server, transport, &headers, scope, refusal).await?;
-        let (conversation, args) = read_ask(body).await?;
-        Ok::<_, CommandError>((ctx, rt, conversation, args))
+        Ok::<_, CommandError>((ctx, rt, read_ask(body).await?))
     };
     match prepared.await {
         Err(e) => refused(e),
-        Ok((ctx, rt, conversation, args)) => {
+        Ok((ctx, rt, Asked { conversation, args, act })) => {
             let service = rt.service.clone();
-            ask_response(conversation, args, move |args, sink| {
-                Box::pin(async move { service.send_message(ctx, args, sink).await })
+            let lend = act.then(|| (server.tab_calls.clone(), ctx.caller.clone()));
+            ask_response(conversation, args, lend, move |args, sink, tab| {
+                Box::pin(async move { service.send_message_from(ctx, args, sink, tab).await })
             })
             .await
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jatayu_service::agent::AgentEvent;
+
+    fn who(id: &str) -> Caller {
+        Caller::Device(id.to_string())
+    }
+
+    #[test]
+    fn a_call_is_answered_once_by_whoever_asked_and_no_more_than_so_many_wait() {
+        let calls = Arc::new(TabCalls::default());
+        let mut placed: Vec<_> =
+            (0..MAX_WAITING).map(|_| calls.place(&who("a")).unwrap()).collect();
+        assert!(calls.place(&who("a")).is_none());
+        // Another connection's calls are its own count.
+        assert!(calls.place(&who("b")).is_some());
+
+        let id = placed[0].0.id.clone();
+        assert!(!calls.take(&who("b"), &id, Err("no".into())));
+        assert!(!calls.take(&Caller::Socket, &id, Err("no".into())));
+        assert!(calls.take(&who("a"), &id, Err("no".into())));
+        assert!(!calls.take(&who("a"), &id, Err("again".into())));
+        assert_eq!(placed[0].1.try_recv().unwrap(), Err("no".to_string()));
+
+        // Given up: off the list.
+        placed.clear();
+        assert!(calls.lock().is_empty());
+    }
+
+    /// A turn that says one thing, then is silent until told to end.
+    async fn lent(
+        calls: Arc<TabCalls>,
+        caller: Caller,
+        quiet: Duration,
+    ) -> (Response, Arc<dyn Tab>, oneshot::Sender<()>) {
+        let (hand, handed) = oneshot::channel();
+        let (end, ended) = oneshot::channel::<()>();
+        let response = ask_response_every(
+            ConversationId::new(),
+            json!({}),
+            Some((calls, caller)),
+            quiet,
+            move |_, sink, tab| {
+                Box::pin(async move {
+                    sink(AgentEvent::Started { message_id: "m1".into() });
+                    let _ = hand.send(tab);
+                    let _ = ended.await;
+                    Ok(())
+                })
+            },
+        )
+        .await;
+        (response, handed.await.unwrap().unwrap(), end)
+    }
+
+    async fn next(body: &mut axum::body::BodyDataStream) -> Option<Value> {
+        let chunk = futures::StreamExt::next(body).await?.unwrap();
+        Some(serde_json::from_slice(&chunk).unwrap())
+    }
+
+    #[tokio::test]
+    async fn a_silent_lent_turn_says_it_is_waiting_and_ends_though_the_tab_is_still_held() {
+        let (response, tab, end) = lent(Arc::default(), who("a"), Duration::from_millis(20)).await;
+        let mut body = response.into_body().into_data_stream();
+        assert_eq!(next(&mut body).await.unwrap()["type"], "conversation");
+        assert_eq!(next(&mut body).await.unwrap()["type"], "started");
+        assert_eq!(next(&mut body).await.unwrap(), json!({ "type": "waiting" }));
+        assert_eq!(next(&mut body).await.unwrap(), json!({ "type": "waiting" }));
+        end.send(()).unwrap();
+        while let Some(line) = next(&mut body).await {
+            assert_eq!(line, json!({ "type": "waiting" }));
+        }
+        let call = TabCall { tool: jatayu_service::tab::LOOK, arguments: json!({}) };
+        assert_eq!(tab.run(call).await, Err(DRAWER_CLOSED.to_string()));
+    }
+
+    #[tokio::test]
+    async fn a_call_given_up_or_left_by_the_panel_is_taken_off_the_list() {
+        let calls: Arc<TabCalls> = Arc::default();
+        let (response, tab, _end) = lent(calls.clone(), who("a"), QUIET).await;
+        let call = TabCall { tool: jatayu_service::tab::BACK, arguments: json!({}) };
+
+        let mut given_up = tab.run(call.clone());
+        assert!(futures::poll!(&mut given_up).is_pending());
+        assert_eq!(calls.lock().len(), 1);
+        drop(given_up);
+        assert!(calls.lock().is_empty());
+
+        let mut left = tab.run(call);
+        assert!(futures::poll!(&mut left).is_pending());
+        drop(response);
+        assert_eq!(left.await, Err(DRAWER_CLOSED.to_string()));
+        assert!(calls.lock().is_empty());
+        tab.gone().await;
+    }
+
+    /// The sharing server's result route, over its TLS socket. The ask half
+    /// is driven here by a turn of the test's own: the real one needs a model.
+    #[tokio::test]
+    async fn the_sharing_server_takes_an_answer_to_a_call_of_the_same_token() {
+        crate::install_crypto_provider();
+        let dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        let service = Arc::new(jatayu_service::Service::new());
+        let config = crate::Config {
+            listen: "127.0.0.1:0".parse().unwrap(),
+            enabled: true,
+            allow_remote_unlock: true,
+            no_tls: false,
+        };
+        let parts = crate::prepare(config_dir.path(), &config).unwrap();
+        let cert_pem = parts.identity.as_ref().unwrap().cert_pem.clone();
+        // A vault to be served, so that there is somebody to be a token of.
+        service.set(
+            jatayu_vault::create(
+                dir.path(),
+                jatayu_core::VaultConfig {
+                    name: "Test".into(),
+                    backend: "sqlite".into(),
+                    settings: Default::default(),
+                    password: None,
+                    kdf: jatayu_core::crypto::KdfParams::insecure_fast(),
+                    auto_lock_seconds: 900,
+                    forget_key_seconds: 0,
+                },
+            )
+            .unwrap(),
+        );
+        let running = crate::start(service, parts, &config, "Test".into()).await.unwrap();
+        let http = crate::client::pinned_client(&cert_pem).unwrap();
+        let url = format!(
+            "https://localhost:{}{}",
+            running.address.port(),
+            crate::wire::path::EXTENSION_RESULT
+        );
+        let token = |name| running.server.registry.issue(name, vec![Scope::Ask], false).unwrap().0;
+        let (mine, other) = (token("Mine"), token("Other"));
+        let ctx = running.server.registry.authenticate_for(&mine, Scope::Ask, "no").unwrap();
+
+        let (response, tab, _end) = lent(running.server.tab_calls.clone(), ctx.caller, QUIET).await;
+        let mut body = response.into_body().into_data_stream();
+        next(&mut body).await;
+        next(&mut body).await;
+        let asked = tab.run(TabCall { tool: jatayu_service::tab::LOOK, arguments: json!({}) });
+        let asked = tokio::spawn(asked);
+        let line = next(&mut body).await.unwrap();
+        assert_eq!(line["tool"], "tab_look");
+
+        let given =
+            json!({ "callId": line["callId"], "ok": true, "result": { "done": "Looked." } });
+        for (token, taken) in [(&other, false), (&mine, true), (&mine, false)] {
+            let answer: Value = http
+                .post(&url)
+                .bearer_auth(token)
+                .json(&given)
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            assert_eq!(answer, json!({ "taken": taken }));
+        }
+        assert_eq!(asked.await.unwrap(), Ok(json!({ "done": "Looked." })));
+        running.stop_and_wait().await;
     }
 }

@@ -166,6 +166,10 @@ pub struct Reach {
     /// [`crate::desk`] for who is handed it, and [`TurnMeta::desk_here`] for
     /// the turns that are offered its tools.
     pub desk: Option<Arc<dyn crate::desk::Desk>>,
+    /// The browser tab this turn was asked from, when the extension's panel
+    /// lent it: what the assistant can act in. See [`crate::tab`], and
+    /// [`TurnMeta::tab_here`] for the turns that are offered its tools.
+    pub tab: Option<Arc<dyn crate::tab::Tab>>,
     /// The reply is the only thing drawn of this turn. The panel card that
     /// asked does not draw tools, so a turn that would end without a sentence
     /// is asked for one, a question goes to [`Reach::asker`] rather than a

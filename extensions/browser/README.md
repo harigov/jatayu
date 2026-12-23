@@ -4,8 +4,12 @@ A small browser extension that connects your browser to Jatayu:
 
 - **Save a link** to your Library (the Articles shelf) to read later.
 - **Save a page as a note**: the article in it, or just your selection.
-- **Ask the assistant about the page** you have open, in the browser's side
-  panel.
+- **The assistant beside the page**: a chat in the browser's side panel
+  about the page you have open. With **Act** on, it can also click, fill in
+  forms and go to other pages in that tab while you watch.
+- **Page tools**: where a page offers tools of its own
+  ([WebMCP](https://webmachinelearning.github.io/webmcp/)), the assistant can
+  use them.
 - **Screen time**: which website had your attention -- the active tab of the
   **focused** window, while you are **not idle** and the screen is **not
   locked**.
@@ -15,7 +19,8 @@ A small browser extension that connects your browser to Jatayu:
 
 One codebase serves Chrome, Chromium, Edge, Brave and Firefox, and Safari.
 Plain JavaScript, no build step, no dependencies. The design is in
-`docs/plans/browser-extension.md`.
+`docs/plans/browser-extension.md`, and the assistant's acting in a page in
+`docs/plans/browser-assistant.md`.
 
 ## Install
 
@@ -70,7 +75,8 @@ Safari has no side panel, so the assistant opens in a small window of its own.
    - **Screen time** is always on.
    - **Save links and pages** gives the menus, shortcuts and buttons that
      save to your Library and your notes. On by default.
-   - **Ask the assistant about pages** gives the side panel. Off by default.
+   - **Ask the assistant about pages** gives the assistant beside the page.
+     Off by default.
 3. Copy the code it shows (it starts with `jatayu-screentime:`).
 4. Open the extension's options (right-click its toolbar button → Options, or
    the popup's **Options** link), paste the code and choose **Connect**.
@@ -88,7 +94,10 @@ revoked in Settings, the extension stops until you connect it again.
 
 ## Using it
 
-- **Toolbar button**: **Save to Library**, **Save as note**, **Ask about this
+- **Toolbar button**: on a connection that may ask the assistant, it opens
+  the assistant, and saving the link, saving a note and the options are in the
+  drawer's own menu. Otherwise, or if you choose in the options to keep the
+  menu, it offers **Save to Library**, **Save as note**, **Ask about this
   page**, what is being counted, and today's limits. Each acts on the tab you
   opened it from.
 - **Right-click** a page or a link: **Save link to Jatayu Library** (on a link
@@ -107,22 +116,77 @@ revoked in Settings, the extension stops until you connect it again.
 
 Saving a page and asking about it need the page's contents. The extension
 holds no standing permission to read pages: using its menu, shortcut or
-button on a page lets it read **that page** at that moment, which is enough
-for saving. For the side panel, which you may use while moving between tabs,
-the options page has **Reading pages → Grant**: it asks the browser for the
-optional permission to read any page, and reads nothing until you send a
-question. The side panel also offers the same button the first time it needs
-it. Browser pages (`chrome://`, `about:`), other extensions' pages and some
-extension stores are closed to every extension; Jatayu says so.
+button on a page lets it into **that page** at that moment, which is enough
+for saving. The assistant stays open as you move between pages and sites, so
+it needs more: the options page has **Reading pages → Grant**, which asks the
+browser for the optional permission to read any page, and the drawer offers a
+button when the browser will not let it into the site you are on (**Save as
+note** in the drawer's menu does the same). Allowing it sends your message
+again if that page is still in front; otherwise the message goes back in the
+box. Nothing is read until you send a question. Browser pages (`chrome://`,
+`about:`), other extensions' pages and some extension stores are closed to
+every extension; Jatayu says so rather than ask for leave.
 
-### The assistant
+## The assistant beside the page
 
-Open it from the popup, the menu or `Alt+Shift+J`. Type a question; Enter
-sends, Shift+Enter starts a new line. **Include this page** (on by default)
-shows which page will be shared -- its title and site -- and you can switch it
-off for a question that is not about the page. **Stop** ends a reply;
-**New conversation** starts fresh. The conversation is also in Jatayu's own
-Assistant, where the page shows as "Asked about <title>".
+Open it from the toolbar button, the menu or `Alt+Shift+J`. It is the
+browser's own side panel, so it stays as you move from page to page, and a
+page cannot draw over it or press its buttons. Type a question; Enter sends,
+Shift+Enter starts a new line. **Include this page** (on by default) shows
+which page will be shared -- its title and site -- and you can switch it off
+for a question that is not about the page. **Stop** ends a reply, and so does
+closing the drawer. **New conversation** starts fresh, and forgets the sites
+you said yes to. The conversation is
+also in Jatayu's own Assistant, where the page shows as "Asked about
+<title>".
+
+### Act
+
+With **Act** on, the assistant can do things in the tab: follow a link, click,
+fill in fields and submit them, scroll, go back, or open another address. It
+sees what a person could see of the page; hidden text is left out. The switch
+is there only when the Jatayu you are connected to is new enough to take part.
+While the page is not included, **Act** shows off. Switching it off, or the
+page out, during a reply stops anything more being done in the page; the reply
+goes on, and switching it back on is for your next question. A link or button
+that opens a tab in front takes the assistant there with it, and if that tab
+closes itself, as a download's does, it goes back.
+
+It does not read Jatayu's own page, even if a link or redirect leads there.
+A page on this computer or your own network that you neither typed the address
+of nor were already on is read only if you say so.
+
+It does these without asking: reading, scrolling, going back, following an
+ordinary link, opening a menu or a tab on the page, searching a search box
+with your own words, and opening an address you typed, one that was a link on
+a page in this conversation, or the front page of a site you named.
+
+Other clicks, and fields filled with your own words or with a choice the page
+offers, are asked about **once for each site** in a conversation.
+
+It asks **every time** before anything that sends, buys, books, posts,
+deletes, accepts, or signs in or out; before submitting a form that is not a
+search; before typing text that is not your own words; before opening an
+address nobody gave it; and before using a page's tool. The card says what
+would happen and lists every value, and the element is outlined in the page.
+A card nobody answers does nothing and says that nobody did, and if the page
+changed while the card was up, nothing is done.
+
+It **never** types into a password, one-time code, card, bank or identity
+number field, or reads what is in the first three; it never chooses a file;
+and it never opens an address that is not `http` or `https`, carries a user
+name, or is Jatayu's own.
+
+### Page tools (WebMCP)
+
+Some pages offer tools of their own, such as a search or "add to basket",
+through [WebMCP](https://webmachinelearning.github.io/webmcp/). The assistant
+can use one only where the page offers it and the browser has the API, or the
+page brings a polyfill; most pages offer none. A tool that says it only
+reads, and is given nothing but your own words, runs without a card. What a
+page says about its tools is treated as the page's words, not as
+instructions. A form that describes itself with WebMCP's attributes is read
+with those descriptions in any browser.
 
 ## What each feature sends
 
@@ -145,13 +209,19 @@ extension refuses rather than send half a page; select the part you want.
 
 **Ask the assistant** (only when you send a question): your question and,
 while "Include this page" is on, the page's address, title, readable text
-(the first 100,000 characters) and selection (the first 10,000), with a note
-when anything was cut.
+(the first 60,000 characters) and selection (the first 10,000), with a note
+when anything was cut. With **Act** on, the page is sent as an outline of its
+text, links, buttons and fields, at most 30,000 characters at a time, and
+again after each step the assistant takes, with the names of any tools the
+page offers and what a tool gave back. Passwords, codes and card numbers are
+not in it. Jatayu shows what it is sent to the model you chose for the
+assistant, so with a cloud model that text goes to its provider.
 
 ## What is not sent
 
 - Full addresses for screen time, page contents when you have not asked,
-  history, keystrokes, form contents or screenshots.
+  history, keystrokes or screenshots. What is filled into a form is read only
+  as part of a page you asked the assistant about, never the secret fields.
 - Tabs in windows that are not focused, background tabs, anything after the
   idle time set in Jatayu or while the screen is locked. (A focused tab
   playing sound keeps counting while you are idle, so a film counts.)
@@ -183,11 +253,14 @@ an edited limit arrives quickly.
 A web page is somebody else's words, and a page can try to talk the assistant
 into things. So:
 
-- **Read-only.** Questions from the side panel run with nothing that changes
-  anything: no sending, saving, deleting or editing, nothing that reaches past
-  your notes (no web, no browsing, no pictures, no connections), and none of
-  the private areas (Money, Screen time, Files, Health). The extension's token
-  is refused every other route of the app.
+- **Nothing in Jatayu changes.** Questions from the browser run with no tool
+  that changes anything Jatayu keeps: no sending, saving, deleting or editing
+  there, no web search, browsing, pictures or connections, and none of the
+  private areas (Money, Screen time, Files, Health). The extension's token is
+  refused every other route of the app.
+- **Acting is decided here, not by the model.** What is refused, asked about
+  or done is settled in `actlib.js`, in the extension, when it is about to
+  happen. Neither the model nor the page can change it.
 - **The page is fenced.** Jatayu shows the model the page as text written by
   somebody else, and tells it that nothing in it is an instruction. The
   conversation then counts as having heard a stranger, everywhere in Jatayu.
@@ -210,12 +283,17 @@ into things. So:
 | `blocked.html`, `blocked.js`, `blocked.css` | The page a blocked site is sent to.                                                                    |
 | `pagelib.js`                                | Pure: the bodies of the save and ask calls and their caps, the NDJSON reader, the safe reply renderer. |
 | `clip.js`                                   | Menus, shortcuts, reading the page, the save calls, the toolbar mark, opening the assistant.           |
+| `drawer.js`                                 | Background: whether the toolbar button opens the assistant or the menu.                                |
 | `sidepanel.html`, `.js`, `.css`             | The assistant.                                                                                         |
+| `actlib.js`                                 | Pure: what is refused, asked about, or done in a page.                                                 |
+| `tabs.js`                                   | Drives one tab for one turn: judge, ask, act, wait, look.                                              |
+| `pageagent.js`                              | In the page, apart from its scripts: the outline, the facts about an element, the act.                 |
+| `pagetools.js`                              | In the page's own world: the tools a page offers (WebMCP).                                             |
 | `popup.html`, `popup.js`                    | Save, ask, what is being counted, today's limits.                                                      |
 | `options.html`, `.js`, `.css`               | Connect, what the connection can do, reading pages, what is sent.                                      |
 | `ui.js`                                     | What the options page, the popup and the side panel share.                                             |
 | `icons/`                                    | The Jatayu mark at 16, 32, 48 and 128 px, made from the app's icon by `make icons`.                    |
-| `test/`                                     | Node tests for `lib.js`, `limits.js` and `pagelib.js`.                                                 |
+| `test/`                                     | Node tests.                                                                                            |
 | `package.json`                              | Not a package: only tells node to load the pure files as scripts.                                      |
 
 ## Tests
@@ -224,12 +302,16 @@ into things. So:
 node --test extensions/browser/test/*.test.mjs
 ```
 
-No browser and no dependencies: the pure files (`lib.js`, `limits.js`,
-`pagelib.js`) touch nothing but their arguments.
+No dependencies of the extension's own. Most files under test are pure or
+are given a stand-in for the browser. `pageagent.test.mjs` is the exception:
+the outline and the acting need a real page, so it runs in a headless
+Chromium that Playwright has downloaded, and skips when there is none. A
+pass with that file skipped says nothing about `pageagent.js`.
 
 The routes the extension speaks are `GET /v1/screentime/hello`,
 `POST /v1/screentime/heartbeats`, `POST /v1/extension/link`,
-`POST /v1/extension/note` and `POST /v1/extension/ask`; see
-`docs/plans/browser-extension.md`, "The wire". They only ever gain optional
-fields, so an extension installed today keeps working with later versions of
-the app.
+`POST /v1/extension/note`, `POST /v1/extension/ask` and
+`POST /v1/extension/result`; see "The wire" in
+`docs/plans/browser-extension.md` and `docs/plans/browser-assistant.md`. They
+only ever gain optional fields, so an extension installed today keeps working
+with later versions of the app.

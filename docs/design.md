@@ -1381,7 +1381,8 @@ as "Firefox (other)".
 
 The browser extension does more than count (see
 [`extensions/browser/README.md`](../extensions/browser/README.md) and
-`docs/plans/browser-extension.md`):
+`docs/plans/browser-extension.md` and
+[`docs/plans/browser-assistant.md`](plans/browser-assistant.md)):
 
 - **Website limits**, set under Settings → Screen time → Limits —
   minutes a day, sessions of so long so many times a day, blocked at certain
@@ -1390,14 +1391,28 @@ The browser extension does more than count (see
 - **Save to Library** puts the page's link on the Articles shelf to read
   later; **Save as note** keeps the article (or the selection) as a note
   marked as saved from the web.
-- **Ask the assistant** about the page, in the browser's side panel. Off
-  unless ticked when connecting; such a turn only reads, never goes on the
-  web, leaves out Money, Health, Files and Screen time, and treats the page
-  as somebody else's words.
+- **Ask the assistant**, in a drawer beside the page. Off unless ticked
+  when connecting. As far as the vault goes such a turn only reads, has no
+  web tools of its own, leaves out Money, Health, Files and Screen time, and
+  treats the page as somebody else's words.
 
 Each of the last two needs its box ticked under **Connect a browser**; the
 token behind the code can do what was ticked and nothing more. The Release
 workflow builds the extension for Chrome, Firefox and Safari beside the app.
+
+The drawer is the browser's own side panel (a small window in Safari), so it
+stays while you move from page to page and no page can draw over its
+buttons. With its **Act** switch on, the assistant can also work in that tab:
+follow a link, fill in a form, search a site, go somewhere else, or use a
+tool the page offers through WebMCP. The app runs the turn and the extension
+does each step, because only the extension sees the page at the moment of
+acting and the person is looking at it. So what may be done is decided
+there, from what the page says about the element then, where neither the
+model nor the page can argue with it. Anything that sends, buys, posts,
+deletes or signs in is asked about every time, as is text that is not your
+own words, since a hostile page's way out is to have your notes typed into
+it. Passwords, codes and card numbers are never read or typed. Closing the
+drawer ends the turn.
 
 **What you see**: today, a week or a month, by hour or by day and by
 category; the apps and sites that took the most of it; a timeline of any

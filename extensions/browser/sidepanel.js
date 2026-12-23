@@ -1,22 +1,28 @@
-// Jatayu in the browser: the side panel, where you ask the assistant about
-// the page in front of you.
+// Jatayu in the browser: the drawer beside the page, where you ask the
+// assistant about what is in front of you, or tell it to do something there
+// (docs/plans/browser-assistant.md).
 //
-// What it does, in order, when you send a question:
+// What it does, in order, when you send a message:
 //
-//   1. If "Include this page" is on, asks the background to read the tab
-//      (`readPage`, clip.js). If the browser has not allowed that, it says
-//      so and offers the button that asks for the permission.
-//   2. Posts `{conversationId?, prompt, page?}` to `/v1/extension/ask` and
-//      reads the NDJSON stream (pagelib.js) as it arrives.
+//   1. If the page is shared, reads it: with Act on, the outline the tab's
+//      driver makes (tabs.js); with Act off, what the background reads
+//      (`readPage`, clip.js). If the browser has not allowed that, a card
+//      offers the permission and sends the message again.
+//   2. Posts `{conversationId?, prompt, page?, act?}` to `/v1/extension/ask`
+//      and reads the NDJSON stream (pagelib.js) as it arrives.
 //   3. Draws the reply as it grows -- with `createElement` and `textContent`
 //      only. The reply was written by a model that has read a stranger's
 //      page, so it is never given to `innerHTML`, a picture in it is never
 //      drawn, and a link is an anchor that opens only on a click
 //      (pagelib.js's renderer decides which; this file only builds nodes).
+//   4. With Act on, carries out each thing the assistant asks for in the tab
+//      and posts back what came of it. What may be done, and what has to be
+//      asked first, is decided in the extension (actlib.js); this file only
+//      shows the card and reports the answer.
 //
-// The panel talks to the app directly with `fetch` (the background could
+// The drawer talks to the app directly with `fetch` (the background could
 // not hold a stream open for a long answer), using the `config` the options
-// page saved. The page text goes nowhere else.
+// page saved. The page goes nowhere else.
 
 "use strict";
 
@@ -27,22 +33,88 @@
 
   // Opened as a window of its own (Safari has no side panel).
   const standalone = /[?&]window=1\b/.test(location.search);
-  const READ_ORIGINS = { origins: ["https://*/*", "http://*/*"] };
+  const SAID_KEPT = 30;
+  const SAID_CHARS = 4000;
+  // A click on a card's yes sooner than this is one that was already on its
+  // way when the card appeared under the pointer.
+  const CARD_SETTLE_MS = 400;
+  // The app waits ten minutes for an answer; the no goes a little before
+  // that, so that it is still listening.
+  const CARD_WAIT_MS = 9.5 * 60 * 1000;
+  // What a card nobody answered resolves with. Falsy like a no, and told
+  // apart from one.
+  const UNANSWERED = undefined;
+  const HALTED =
+    "The person turned Act off, so nothing more is done in the page.";
+  const KEPT_TITLE = "Share the page to let Jatayu act in it";
+  const ACT_TITLE = document.getElementById("act-label").title;
+  const TOAST_MS = 6000;
 
   let config = null;
   let windowId = null;
   let conversationId = null;
-  let tab = null; // the page in front, for the switch's label
-  let running = null; // {controller} while a question is being answered
+  let tab = null; // the page in front
+  let running = null; // the turn being answered
+  let actOn = true;
+  let said = []; // what was typed in this conversation
+  // Sites a yes covers, for this conversation. The drivers keep the links
+  // seen against it too, so a new conversation takes a new one.
+  let granted = new Set();
+  // Cards still up: a function that drops each, and whether it stands apart
+  // from any turn (a save's does).
+  const cards = new Map();
 
   const sessionArea = ext.storage.session || ext.storage.local;
   const convKey = () => "conversation:" + (standalone ? "window" : windowId);
+
+  // ----- Small builders ----------------------------------------------------
+
+  function node(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function button(text, className, onClick) {
+    const el = node("button", className, text);
+    el.type = "button";
+    el.addEventListener("click", onClick);
+    return el;
+  }
+
+  function icon(...paths) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    for (const d of paths) {
+      const path = document.createElementNS(NS, "path");
+      path.setAttribute("d", d);
+      svg.appendChild(path);
+    }
+    return svg;
+  }
+
+  const ICONS = {
+    busy: ["M12 3a9 9 0 1 0 9 9"],
+    done: ["M5 12.5l4.5 4.5L19 7.5"],
+    failed: ["M7 7l10 10M17 7L7 17"],
+  };
 
   // ----- What is on screen -------------------------------------------------
 
   function showProblem(text) {
     $("problem").textContent = text || "";
     $("problem").hidden = !text;
+  }
+
+  let toastTimer = 0;
+  function toast(text) {
+    clearTimeout(toastTimer);
+    $("toast").textContent = text || "";
+    $("toast").hidden = !text;
+    if (text) toastTimer = setTimeout(() => toast(""), TOAST_MS);
   }
 
   function can(what) {
@@ -52,8 +124,6 @@
   // Which of the three panels shows: not connected, no leave to ask, or the
   // conversation.
   function gate() {
-    const chat = $("chat");
-    const box = $("gate");
     if (!config) {
       $("gate-text").textContent =
         "Jatayu is not connected. Paste the code from Settings → Connections → Browser in this extension's options.";
@@ -64,37 +134,111 @@
       $("gate-steps").hidden = false;
     }
     const ready = !!config && can("ask");
-    box.hidden = ready;
-    chat.hidden = !ready;
+    $("gate").hidden = ready;
+    $("chat").hidden = !ready;
     $("new").hidden = !ready;
+    $("more-wrap").hidden = !ready;
+    $("save-link").hidden = !can("clip");
+    $("save-note").hidden = !can("clip");
+    $("act-label").hidden = !can("act");
   }
-
-  $("open-options").addEventListener("click", () => {
-    ext.runtime.openOptionsPage();
-  });
 
   async function loadConfig() {
     const got = await ext.storage.local.get("config");
     const c = got.config;
     config = c && c.endpoint && c.token ? c : null;
     gate();
+    void suggest();
   }
 
-  // ----- Which page -------------------------------------------------------
+  function scrollDown(force) {
+    const log = $("log");
+    const near = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    if (force || near) log.scrollTop = log.scrollHeight;
+  }
+
+  function addToLog(el) {
+    $("empty").hidden = true;
+    $("log").appendChild(el);
+    scrollDown(true);
+    return el;
+  }
+
+  // ----- Which page --------------------------------------------------------
+
+  const shareable = () => !!tab && !!P.safeHttpUrl(tab.url || "");
+  const sharing = () => shareable() && $("include").checked;
 
   async function refreshPage() {
     tab = await P.findActiveTab(ext, standalone ? undefined : windowId);
-    const shareable = !!tab && !!P.safeHttpUrl(tab.url || "");
+    $("include").disabled = !shareable();
+    showChip();
+    void showElsewhere();
+    void suggest();
+  }
+
+  function showChip() {
     const include = $("include");
-    include.disabled = !shareable;
-    if (!tab) {
-      $("page").textContent = "No page open";
-    } else if (!shareable) {
-      $("page").textContent = "This page can't be shared (not a web page)";
-    } else {
-      const d = P.describePage({ url: tab.url, title: tab.title });
-      $("page").textContent = d.title + " — " + d.host;
-      $("page").title = tab.title || "";
+    let text;
+    if (!tab) text = "No page open";
+    else if (!shareable()) text = "This page can’t be shared";
+    else if (!include.checked) text = "Page not shared";
+    else text = P.describePage({ url: tab.url, title: tab.title }).title;
+    $("page").textContent = text;
+    const title = (tab && tab.title) || "";
+    $("chip").title = shareable()
+      ? (include.checked ? "Sharing this page: " : "Not sharing this page: ") +
+        title
+      : text;
+    include.setAttribute(
+      "aria-label",
+      shareable() ? "Share this page: " + title : text,
+    );
+  }
+
+  // Acting in a page takes seeing it. The stored choice is left as it is.
+  function showAct() {
+    const kept = !$("include").checked;
+    $("act").disabled = kept;
+    $("act").checked = !kept && actOn;
+    $("act-label").title = kept ? KEPT_TITLE : ACT_TITLE;
+  }
+
+  // Acting can be taken back while a reply runs: nothing more is done in the
+  // page, and the reply goes on. It is given again with the next question.
+  function haltIfTakenBack() {
+    const turn = running;
+    if (!turn || turn.ended || !turn.driver || turn.halted) return;
+    if (actOn && $("include").checked) return;
+    turn.halted = true;
+    turn.driver.stop();
+    takeDownCards();
+    void showElsewhere();
+  }
+
+  // The turn works in one tab; say so when another is in front.
+  async function showElsewhere() {
+    const turn = running;
+    const working =
+      turn && turn.driver && !turn.halted ? turn.driver.tabId : undefined;
+    let other = null;
+    if (working !== undefined && tab && tab.id !== working) {
+      try {
+        other = await ext.tabs.get(working);
+      } catch (_) {
+        other = null;
+      }
+    }
+    if (running !== turn) return;
+    $("elsewhere").hidden = !other;
+    if (other) {
+      $("elsewhere-text").textContent =
+        "Working in “" + (other.title || other.url || "another tab") + "”";
+      $("show-tab").onclick = () => {
+        Promise.resolve(ext.tabs.update(working, { active: true })).catch(
+          () => {},
+        );
+      };
     }
   }
 
@@ -111,17 +255,82 @@
     }
   }
 
+  // ----- The empty drawer --------------------------------------------------
+
+  // Whether the page has a form worth offering to fill. Looked at only where
+  // the browser already lets the extension in: a suggestion is not a reason
+  // to ask for leave.
+  async function hasForm(tabId) {
+    try {
+      const results = await ext.scripting.executeScript({
+        target: { tabId },
+        func: () =>
+          [...document.forms].some(
+            (form) =>
+              [...form.elements].filter(
+                (el) =>
+                  /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) &&
+                  !/^(hidden|submit|button|reset|image)$/.test(el.type) &&
+                  el.getClientRects().length > 0,
+              ).length >= 2,
+          ),
+      });
+      return !!(results && results[0] && results[0].result);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  let suggestion = 0;
+  async function suggest() {
+    const mine = ++suggestion;
+    const box = $("suggestions");
+    if (!config || $("empty").hidden || !sharing()) {
+      box.textContent = "";
+      return;
+    }
+    const acting = can("act") && actOn;
+    const form = acting && (await hasForm(tab.id));
+    if (mine !== suggestion) return;
+    const now = (text) => [text, () => void send(text, false)];
+    const wanted = [
+      now("Summarise this page"),
+      now("What are the key points?"),
+    ];
+    if (form) wanted.push(now("Help me fill in this form"));
+    else if (acting) {
+      wanted.push([
+        "Find something on this page…",
+        () => {
+          $("prompt").value = "Find ";
+          grow();
+          $("prompt").focus();
+        },
+      ]);
+    }
+    // A page that loads asks again and again: a button somebody is on, or is
+    // about to press, is not swapped for another like it.
+    const same =
+      box.children.length === wanted.length &&
+      wanted.every(([words], i) => box.children[i].textContent === words);
+    if (same) return;
+    box.textContent = "";
+    for (const [words, press] of wanted) {
+      box.appendChild(button(words, "", press));
+    }
+  }
+
   // ----- Drawing a reply ---------------------------------------------------
 
   // Runs to nodes. Only text nodes and the few elements named here are ever
   // made, and their words go in through `textContent`.
   function drawRuns(parent, runs) {
     for (const run of runs) {
-      let node = document.createTextNode(run.text);
+      let made = document.createTextNode(run.text);
       const wrap = (tag, el) => {
         const outer = el || document.createElement(tag);
-        outer.appendChild(node);
-        node = outer;
+        outer.appendChild(made);
+        made = outer;
       };
       if (run.code) wrap("code");
       if (run.italic) wrap("em");
@@ -133,7 +342,7 @@
         a.rel = "noopener noreferrer";
         wrap("a", a);
       }
-      parent.appendChild(node);
+      parent.appendChild(made);
     }
   }
 
@@ -178,28 +387,333 @@
     }
   }
 
-  function addMessage(kind) {
-    $("empty").hidden = true;
-    const el = document.createElement("div");
-    el.className = "msg " + kind;
-    $("log").appendChild(el);
-    scrollDown(true);
-    return el;
+  // A reply is text and steps in the order they happened. Text that came
+  // before a step stays above it, so the reply's text is kept in pieces.
+  function createReply() {
+    const el = node("div", "msg jatayu");
+    el.setAttribute("aria-busy", "true");
+    const flow = node("div", "flow");
+    const activity = node("p", "activity", "Thinking…");
+    el.append(flow, activity);
+
+    const segments = [];
+    const dirty = new Set();
+    let current = null;
+    let frame = 0;
+
+    function segment() {
+      if (!current) {
+        current = { text: "", el: node("div", "said") };
+        segments.push(current);
+        flow.appendChild(current.el);
+      }
+      return current;
+    }
+
+    function draw() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      for (const s of dirty) {
+        s.el.textContent = "";
+        drawBlocks(s.el, P.renderMarkdown(s.text));
+        s.el.hidden = !s.text.trim();
+      }
+      dirty.clear();
+      scrollDown(false);
+    }
+
+    function changed(s) {
+      dirty.add(s);
+      if (!frame) frame = requestAnimationFrame(draw);
+    }
+
+    return {
+      el,
+      flow,
+      activity,
+      draw,
+      hasText: () => segments.some((s) => s.text.trim()),
+      add(text) {
+        if (!current && !text.trim()) return;
+        const s = segment();
+        s.text += text;
+        changed(s);
+      },
+      // The step is asked again from its start: `text` is the whole reply as
+      // it stood then, so each piece keeps what still agrees with it.
+      replace(text) {
+        let at = 0;
+        for (const s of segments) {
+          if (text.startsWith(s.text, at)) {
+            at += s.text.length;
+            continue;
+          }
+          s.text = text.slice(at);
+          at = text.length;
+          changed(s);
+        }
+        if (at < text.length) {
+          const s = segment();
+          s.text += text.slice(at);
+          changed(s);
+        }
+      },
+      addStep(words) {
+        current = null;
+        let list = flow.lastElementChild;
+        if (!list || !list.classList.contains("acts")) {
+          list = node("ul", "acts");
+          flow.appendChild(list);
+        }
+        const li = node("li", "step");
+        const line = node("div", "step-line");
+        const text = node("span", "step-text");
+        const note = node("span", "step-note");
+        note.hidden = true;
+        const body = node("span", "step-words");
+        body.append(text, note);
+        line.append(icon(), body);
+        li.appendChild(line);
+        list.appendChild(li);
+        const step = {
+          li,
+          line,
+          text,
+          note,
+          state: "",
+          allowed: false,
+          denied: false,
+          set(state, say, aside) {
+            step.state = state;
+            line.className = "step-line " + state;
+            line.replaceChild(icon(...ICONS[state]), line.firstChild);
+            if (say !== undefined) text.textContent = say;
+            note.textContent = aside || "";
+            note.hidden = !aside;
+            // "Clicked “Buy now” · You allowed it", without the full stop.
+            if (aside) text.textContent = text.textContent.replace(/\.$/, "");
+          },
+        };
+        step.set("busy", words);
+        scrollDown(false);
+        return step;
+      },
+      // Once the reply is over, a long run of steps folds away.
+      fold() {
+        if (flow.querySelectorAll("li.step").length <= 3) return;
+        for (const list of flow.querySelectorAll("ul.acts")) {
+          const n = list.children.length;
+          if (n < 2) continue;
+          const failed = list.querySelectorAll(".step-line.failed").length;
+          const details = node("details", "folded");
+          const summary = node(
+            "summary",
+            "",
+            n + " steps" + (failed ? ", " + failed + " not done" : ""),
+          );
+          list.replaceWith(details);
+          details.append(summary, list);
+        }
+      },
+      problem(message) {
+        const p = node("p", "problem", message);
+        p.setAttribute("role", "alert");
+        el.appendChild(p);
+      },
+      note(message) {
+        el.appendChild(node("p", "note", message));
+      },
+    };
   }
 
-  function addNote(text) {
-    $("empty").hidden = true;
-    const p = document.createElement("p");
-    p.className = "note";
-    p.textContent = text;
-    $("log").appendChild(p);
-    return p;
+  // ----- Cards -------------------------------------------------------------
+
+  // A card in `parent`, resolving with what was chosen, or null when it was
+  // taken down unanswered. Focus goes to the card and not to a button: a
+  // person in the middle of typing must not press yes by pressing Enter.
+  function showCard(parent, label, fill, apart) {
+    const el = node("div", "card ask");
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", label);
+    el.tabIndex = -1;
+    return new Promise((resolve) => {
+      let timer = 0;
+      const before = document.activeElement;
+      const done = (answer) => {
+        if (!cards.delete(drop)) return;
+        clearTimeout(timer);
+        const focused = el.contains(document.activeElement);
+        el.remove();
+        if (focused) giveFocusBack(before);
+        resolve(answer);
+      };
+      const drop = () => done(null);
+      cards.set(drop, !!apart);
+      timer = setTimeout(() => done(UNANSWERED), CARD_WAIT_MS);
+      fill(el, done);
+      $("empty").hidden = true;
+      parent.appendChild(el);
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: "nearest" });
+    });
   }
 
-  function scrollDown(force) {
-    const log = $("log");
-    const near = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-    if (force || near) log.scrollTop = log.scrollHeight;
+  // Where focus was before a card took it, or else the message box.
+  function giveFocusBack(before) {
+    const there =
+      before &&
+      before !== document.body &&
+      before.isConnected &&
+      !before.disabled &&
+      !before.closest("[hidden]");
+    (there ? before : $("prompt")).focus();
+  }
+
+  // The turn's cards, or with `all` every one.
+  function takeDownCards(all) {
+    for (const [drop, apart] of [...cards]) {
+      if (all || !apart) drop();
+    }
+  }
+
+  function actionCard(parent, card) {
+    return showCard(parent, card.title, (el, done) => {
+      const since = performance.now();
+      el.append(node("h3", "", card.title), node("p", "card-site", card.site));
+      const list = node("dl");
+      for (const line of card.lines || []) {
+        const value = node("dd");
+        // A long value scrolls, and the keyboard must be able to reach it.
+        const long = String(line.value).length + String(line.was || "").length;
+        value.tabIndex = long > 300 ? 0 : -1;
+        // What it will be first: a long old value must not push the new one
+        // out of sight.
+        value.appendChild(document.createTextNode(String(line.value)));
+        if (line.was) {
+          const was = node("span", "card-was", "was ");
+          was.appendChild(node("s", "", String(line.was)));
+          value.appendChild(was);
+        }
+        list.append(node("dt", "", line.label), value);
+      }
+      if (list.children.length) el.appendChild(list);
+      if (card.warning) {
+        el.appendChild(node("p", "card-warning", card.warning));
+      }
+      const actions = node("div", "card-actions");
+      actions.append(
+        button(card.yes, "primary card-yes", () => {
+          if (performance.now() - since >= CARD_SETTLE_MS) done(true);
+        }),
+        button("Don't", "card-no", () => done(false)),
+      );
+      el.appendChild(actions);
+      if (card.grants) {
+        el.appendChild(
+          node(
+            "p",
+            "card-grants",
+            "Jatayu won't ask again for ordinary clicks and your own words on " +
+              card.site +
+              " in this conversation.",
+          ),
+        );
+      }
+    });
+  }
+
+  // The browser has not let the extension into a site. `permissions.request`
+  // has to be called in the click itself, or no prompt is shown.
+  function accessCard(parent, url, apart) {
+    let parsed = null;
+    try {
+      parsed = new URL(url);
+    } catch (_) {
+      parsed = null;
+    }
+    const site = P.hostOf(url) || "this site";
+    const title = "The browser hasn't let Jatayu work on " + site + " yet.";
+    const fill = (el, done) => {
+      const problem = node("p", "card-warning");
+      problem.hidden = true;
+      const request = (origins) => () => {
+        let asked;
+        try {
+          asked = ext.permissions.request({ origins });
+        } catch (e) {
+          asked = Promise.reject(e);
+        }
+        Promise.resolve(asked).then(
+          (yes) => {
+            if (yes) return done(true);
+            problem.textContent = "The browser did not allow it.";
+            problem.hidden = false;
+          },
+          (e) => {
+            problem.textContent = (e && e.message) || String(e);
+            problem.hidden = false;
+          },
+        );
+      };
+      const actions = node("div", "card-actions");
+      // No port: a match pattern does not take one everywhere.
+      if (parsed && parsed.hostname) {
+        actions.appendChild(
+          button(
+            "Allow on this site",
+            "primary card-yes",
+            request([parsed.protocol + "//" + parsed.hostname + "/*"]),
+          ),
+        );
+      }
+      actions.append(
+        button(
+          "Allow on every site",
+          "",
+          request(["https://*/*", "http://*/*"]),
+        ),
+        button("Not now", "card-no", () => done(false)),
+      );
+      el.append(node("h3", "", title), actions, problem);
+    };
+    return showCard(parent, title, fill, apart);
+  }
+
+  // The driver's `ask`: the card stands in the step's place, and leaves one
+  // quiet line there once answered.
+  async function askPerson(turn, card) {
+    const step = turn.step;
+    if (turn.ended) return false;
+    if (step) step.line.hidden = true;
+    const answer = await actionCard(step ? step.li : $("log"), card);
+    if (step) step.line.hidden = false;
+    if (answer === null) return false;
+    const chose =
+      answer === UNANSWERED
+        ? "Not answered, so not done: "
+        : answer
+          ? "You allowed: "
+          : "You said no: ";
+    const words = chose + card.title;
+    if (step) {
+      // A step can ask twice: to do it, and then to read where it went.
+      step.allowed = step.allowed || answer === true;
+      step.denied = !answer;
+      step.set(answer ? "busy" : "failed", words);
+    } else {
+      addToLog(node("p", "note", words));
+    }
+    return answer;
+  }
+
+  async function askAccess(turn, url) {
+    const step = turn.step;
+    if (turn.ended) return false;
+    turn.askedAccess = true;
+    if (step) step.line.hidden = true;
+    const answer = await accessCard(step ? step.li : $("log"), url);
+    if (step) step.line.hidden = false;
+    return !!answer;
   }
 
   // ----- Asking ------------------------------------------------------------
@@ -207,142 +721,334 @@
   function setRunning(on) {
     $("send").hidden = on;
     $("stop").hidden = !on;
-    $("prompt").readOnly = on;
+    if (!on) $("elsewhere").hidden = true;
   }
 
-  async function send(prompt) {
+  function remember() {
+    sessionArea
+      .set({ [convKey()]: { id: conversationId, said } })
+      .catch(() => {});
+  }
+
+  // Send `prompt`; `typed` when the person wrote it, which is what makes its
+  // words theirs (a suggestion's are not). False when nothing was sent.
+  async function send(prompt, typed) {
+    if (running || !config) return false;
+    takeDownCards();
     showProblem("");
-    $("grant").hidden = true;
+    const turn = {
+      controller: new AbortController(),
+      driver: null,
+      step: null,
+      ended: false,
+      halted: false, // Act, or the page, was taken back while it ran
+      dropped: false,
+      askedAccess: false,
+      after: null, // what to do once the turn is over
+    };
+    running = turn;
+    setRunning(true);
+    try {
+      return await converse(turn, prompt, typed);
+    } finally {
+      endTurn(turn);
+      // A new conversation may have replaced this turn already.
+      if (running === turn) {
+        running = null;
+        setRunning(false);
+        $("prompt").focus();
+        // A card put up now outlives the turn, which takes its own down.
+        if (turn.after) turn.after();
+      }
+    }
+  }
+
+  function endTurn(turn) {
+    if (turn.ended) return;
+    turn.ended = true;
+    if (turn.driver) {
+      try {
+        turn.driver.stop();
+      } catch (_) {
+        // The tab may be gone already.
+      }
+    }
+    takeDownCards();
+  }
+
+  function stop() {
+    if (!running) return;
+    running.controller.abort();
+    endTurn(running);
+  }
+
+  // The page for the question, or null when none is shared.
+  async function readForQuestion(turn) {
+    // A page kept back is not one to act in either. An empty tab, or one of
+    // the browser's own pages, is: there is nothing to read, and from there
+    // the assistant can be told to go somewhere.
+    if (can("act") && actOn && tab && $("include").checked) {
+      turn.driver = globalThis.JatayuTab.create({
+        ext,
+        tabId: tab.id,
+        endpoint: config.endpoint,
+        said: () => said.slice(),
+        granted,
+        ask: (card) => askPerson(turn, card),
+        access: (url) => askAccess(turn, url),
+        moved: () => void showElsewhere(),
+      });
+      return shareable() ? turn.driver.first() : null;
+    }
+    if (!sharing()) return null;
+    const reply = await ask("readPage", { tabId: tab.id });
+    return reply.page;
+  }
+
+  // Rejects when the turn is stopped.
+  function stopped(signal) {
+    return new Promise((_, reject) => {
+      const no = () => reject(new Error("Stopped."));
+      if (signal.aborted) no();
+      else signal.addEventListener("abort", no, { once: true });
+    });
+  }
+
+  function needsPermission(e) {
+    return !!(e && (e.needsPermission || (e.reply && e.reply.needsPermission)));
+  }
+
+  async function converse(turn, prompt, typed) {
+    const signal = turn.controller.signal;
 
     // 1. The page.
     let page = null;
-    if (!$("include").disabled && $("include").checked) {
+    const asked = tab ? { id: tab.id, url: tab.url } : null;
+    for (;;) {
       try {
-        const reply = await ask("readPage", {
-          tabId: tab ? tab.id : undefined,
-        });
-        page = reply.page;
+        // Stop must not wait for a page that never answers.
+        page = await Promise.race([readForQuestion(turn), stopped(signal)]);
       } catch (e) {
-        showProblem(e.message);
-        $("grant").hidden = !(e.reply && e.reply.needsPermission);
-        return false;
+        if (signal.aborted) return false;
+        if (!turn.halted) {
+          if (needsPermission(e) && !turn.askedAccess && asked) {
+            turn.after = () => offerAccess(asked, prompt, typed);
+          } else {
+            showProblem((e && e.message) || String(e));
+          }
+          return false;
+        }
       }
+      if (signal.aborted) return false;
+      if (!turn.halted) break;
+      // A switch moved while the page was being read: read it again, as
+      // things now stand.
+      turn.halted = false;
+      turn.driver = null;
+      page = null;
     }
+    // Unticked since the question was sent: then it is not shared.
+    if (!$("include").checked) page = null;
 
     let prepared;
     try {
-      prepared = P.askBody({ conversationId, prompt, page });
+      prepared = P.askBody({
+        conversationId,
+        prompt,
+        page,
+        act: !!turn.driver,
+      });
     } catch (e) {
       showProblem(e.message);
       return false;
     }
 
     // 2. The question and the reply's place on screen.
-    addMessage("you").textContent = prompt;
-    for (const note of prepared.notes) addNote(note);
-    if (page) {
-      const d = P.describePage(page);
-      addNote("Shared: " + d.title + (d.host ? " — " + d.host : ""));
+    if (typed) {
+      said = [...said, prompt.slice(0, SAID_CHARS)].slice(-SAID_KEPT);
+      remember();
     }
-    const reply = addMessage("jatayu");
-    reply.setAttribute("aria-busy", "true");
-    const activity = document.createElement("p");
-    activity.className = "activity";
-    activity.textContent = "Thinking…";
-    const body = document.createElement("div");
-    reply.append(body, activity);
+    addToLog(node("div", "msg you", prompt));
+    for (const text of prepared.notes) addToLog(node("p", "note", text));
+    const reply = createReply();
+    addToLog(reply.el);
 
-    const controller = new AbortController();
-    running = { controller };
-    setRunning(true);
+    // 3. The reply.
+    await stream(turn, reply, prepared.body);
+    return true;
+  }
 
-    let text = "";
-    let frame = 0;
-    const draw = () => {
-      frame = 0;
-      body.textContent = "";
-      drawBlocks(body, P.renderMarkdown(text));
-      scrollDown(false);
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(draw);
-    };
-    const problem = (message) => {
-      const p = document.createElement("p");
-      p.className = "problem";
-      p.setAttribute("role", "alert");
-      p.textContent = message;
-      reply.appendChild(p);
-    };
+  // Words that were not sent go back in the box, ahead of any typed since.
+  function putBack(prompt) {
+    const box = $("prompt");
+    box.value = box.value ? prompt + "\n" + box.value : prompt;
+    grow();
+  }
 
+  // Nothing was sent for want of leave to read the page. Allowing it sends
+  // the message again -- about that page, so only while it is still in front.
+  function offerAccess(asked, prompt, typed) {
+    void accessCard($("log"), asked.url).then(async (answer) => {
+      if (answer === null) return;
+      if (!answer) {
+        if (!$("prompt").value) putBack(prompt);
+        return;
+      }
+      await refreshPage();
+      if (tab && tab.id === asked.id && tab.url === asked.url) {
+        void send(prompt, typed);
+        return;
+      }
+      putBack(prompt);
+      addToLog(
+        node(
+          "p",
+          "note",
+          "Not sent: the page in front changed while this was waiting. Your " +
+            "message is back in the box.",
+        ),
+      );
+    });
+  }
+
+  function post(turn, path, body) {
+    return fetch(config.endpoint + path, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + config.token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: turn.controller.signal,
+      cache: "no-store",
+      credentials: "omit",
+    });
+  }
+
+  // What came of a call, to the app. Once more if it does not arrive; after
+  // that the turn cannot go on, so it is stopped.
+  async function answerCall(turn, body) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await post(turn, "/v1/extension/result", body);
+        if (res.ok) return;
+      } catch (_) {
+        // Tried again, or given up below.
+      }
+      if (turn.controller.signal.aborted) return;
+    }
+    turn.dropped = true;
+    turn.controller.abort();
+  }
+
+  async function runCall(turn, reply, step, event) {
+    if (turn.ended) return;
+    turn.step = step;
+    let out;
+    try {
+      out = turn.driver
+        ? await turn.driver.run(event.tool, event.arguments || {})
+        : { ok: false, error: "This panel is not acting in pages." };
+    } catch (e) {
+      out = { ok: false, error: (e && e.message) || String(e) };
+    }
+    turn.step = null;
+    if (turn.ended) return;
+    if (turn.halted && !(out && out.ok)) out = { ok: false, error: HALTED };
+    if (out && out.ok) {
+      const done = out.result && out.result.done;
+      step.set(
+        "done",
+        done || step.text.textContent,
+        step.allowed ? "You allowed it" : "",
+      );
+    } else if (step.denied) {
+      step.set("failed");
+    } else {
+      step.set(
+        "failed",
+        (out && out.error) || "That did not work.",
+        step.allowed ? "You allowed it" : "",
+      );
+    }
+    void showElsewhere();
+    reply.activity.textContent = "Thinking…";
+    reply.activity.hidden = false;
+    scrollDown(false);
+    await answerCall(turn, {
+      callId: event.callId,
+      ...(out && out.ok
+        ? { ok: true, result: out.result }
+        : { ok: false, error: (out && out.error) || "That did not work." }),
+    });
+  }
+
+  async function stream(turn, reply, body) {
+    const signal = turn.controller.signal;
+    const activity = reply.activity;
     let finished = false;
     let failed = false;
+    let steps = 0;
+    let calls = Promise.resolve(); // answered one at a time, in order
+
+    const handle = (event) => {
+      if (signal.aborted) return;
+      switch (event.type) {
+        case "conversation":
+          if (typeof event.id === "string" && event.id) {
+            conversationId = event.id;
+            remember();
+          }
+          break;
+        case "delta":
+          if (typeof event.text === "string") {
+            reply.add(event.text);
+            activity.hidden = true;
+          }
+          break;
+        case "retrying":
+          reply.replace(typeof event.text === "string" ? event.text : "");
+          break;
+        case "thinking":
+          if (!reply.hasText()) activity.textContent = "Thinking…";
+          break;
+        case "toolPreparing":
+        case "toolStarted":
+          activity.textContent = P.describeTool(event.name);
+          activity.hidden = false;
+          break;
+        case "tab": {
+          if (typeof event.callId !== "string") break;
+          steps += 1;
+          activity.hidden = true;
+          reply.draw();
+          const step = reply.addStep(P.describeTool(event.tool));
+          calls = calls.then(() => runCall(turn, reply, step, event));
+          break;
+        }
+        case "finished":
+          finished = true;
+          break;
+        case "failed":
+          failed = true;
+          reply.problem(event.message || "Something went wrong.");
+          break;
+        default:
+      }
+    };
+
     try {
-      const res = await fetch(config.endpoint + "/v1/extension/ask", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + config.token,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(prepared.body),
-        signal: controller.signal,
-        cache: "no-store",
-        credentials: "omit",
-      });
+      const res = await post(turn, "/v1/extension/ask", body);
       if (!res.ok) {
-        const said = await P.refusalMessage(res);
-        throw new Refusal(
-          P.explainRefusal(res.status, "ask", where(), said),
-          res.status,
-        );
+        const words = await P.refusalMessage(res);
+        throw new Refusal(P.explainRefusal(res.status, "ask", where(), words));
       }
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       const lines = P.createNdjsonReader();
-
-      const handle = (event) => {
-        switch (event.type) {
-          case "conversation":
-            if (typeof event.id === "string" && event.id) {
-              conversationId = event.id;
-              sessionArea.set({ [convKey()]: event.id }).catch(() => {});
-            }
-            break;
-          case "delta":
-            if (typeof event.text === "string") {
-              text += event.text;
-              activity.hidden = true;
-              schedule();
-            }
-            break;
-          case "retrying":
-            // The step is asked again from its start: what it had said so
-            // far is replaced by what the app says it stood at.
-            text = typeof event.text === "string" ? event.text : "";
-            schedule();
-            break;
-          case "thinking":
-            if (!text) activity.textContent = "Thinking…";
-            break;
-          case "toolPreparing":
-          case "toolStarted":
-            activity.textContent = P.describeTool(event.name);
-            activity.hidden = false;
-            break;
-          case "finished":
-            finished = true;
-            break;
-          case "failed":
-            failed = true;
-            problem(event.message || "Something went wrong.");
-            break;
-          default:
-        }
-      };
       const feed = (out) => {
         for (const event of out.events) handle(event);
       };
-
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -351,42 +1057,44 @@
       feed(lines.push(decoder.decode()));
       feed(lines.end());
     } catch (e) {
-      if (controller.signal.aborted) {
-        const p = document.createElement("p");
-        p.className = "note";
-        p.textContent = "Stopped.";
-        reply.appendChild(p);
+      if (signal.aborted) {
+        // Said below.
       } else if (e instanceof Refusal) {
-        problem(e.message);
+        reply.problem(e.message);
+        failed = true;
       } else {
-        problem(
-          failed || finished
+        reply.problem(
+          failed || finished || reply.hasText() || steps
             ? "The connection dropped."
             : P.unreachable(where()),
         );
+        failed = true;
       }
     } finally {
-      if (frame) cancelAnimationFrame(frame);
-      draw();
+      endTurn(turn);
+      reply.draw();
       activity.remove();
-      if (!finished && !failed && !controller.signal.aborted && !text) {
-        problem("The reply ended before it said anything. Try again.");
+      for (const line of reply.flow.querySelectorAll(".step-line.busy")) {
+        line.className = "step-line failed";
+        line.replaceChild(icon(...ICONS.failed), line.firstChild);
+        line.querySelector(".step-text").textContent = "Not finished.";
+        line.hidden = false;
       }
-      reply.removeAttribute("aria-busy");
-      running = null;
-      setRunning(false);
-      $("prompt").focus();
+      reply.fold();
+      if (turn.dropped) {
+        reply.problem("The connection dropped.");
+      } else if (signal.aborted) {
+        reply.note("Stopped.");
+      } else if (!finished && !failed && !reply.hasText()) {
+        reply.problem("The reply ended before it said anything. Try again.");
+      }
+      reply.el.removeAttribute("aria-busy");
+      scrollDown(false);
     }
-    return true;
   }
 
   // A refusal before any stream: its words are already the person's.
-  class Refusal extends Error {
-    constructor(message, status) {
-      super(message);
-      this.status = status;
-    }
-  }
+  class Refusal extends Error {}
 
   function where() {
     const endpoint = (config && config.endpoint) || "";
@@ -395,18 +1103,34 @@
       : endpoint || "Jatayu";
   }
 
-  // ----- The composer ------------------------------------------------------
+  // ----- The chat bar ------------------------------------------------------
+
+  // The box is as tall as what is in it, up to the style sheet's eight lines.
+  function grow() {
+    const box = $("prompt");
+    box.style.height = "auto";
+    box.style.height = box.scrollHeight + "px";
+  }
 
   $("composer").addEventListener("submit", async (event) => {
     event.preventDefault();
+    // While a reply is running the words wait in the box.
     if (running || !config) return;
     const prompt = $("prompt").value.trim();
     if (!prompt) return;
     $("prompt").value = "";
-    const sent = await send(prompt);
-    // Nothing was sent: the question is still the person's to fix.
-    if (!sent) $("prompt").value = prompt;
+    grow();
+    const sent = await send(prompt, true);
+    // Nothing was sent: the message is still the person's to fix. A card
+    // that will send it again keeps it.
+    const waiting = [...cards.values()].includes(false);
+    if (!sent && !waiting && !$("prompt").value) {
+      $("prompt").value = prompt;
+      grow();
+    }
   });
+
+  $("prompt").addEventListener("input", grow);
 
   $("prompt").addEventListener("keydown", (event) => {
     if (
@@ -422,45 +1146,153 @@
     }
   });
 
-  $("stop").addEventListener("click", () => {
-    if (running) running.controller.abort();
+  $("stop").addEventListener("click", stop);
+
+  $("include").addEventListener("change", () => {
+    showChip();
+    showAct();
+    haltIfTakenBack();
+    void suggest();
   });
 
+  $("act").addEventListener("change", () => {
+    actOn = $("act").checked;
+    ext.storage.local.set({ act: actOn }).catch(() => {});
+    haltIfTakenBack();
+    void suggest();
+  });
+
+  // A drawer that closes leaves nothing outlined in the page behind it.
+  window.addEventListener("pagehide", stop);
+
   $("new").addEventListener("click", () => {
-    if (running) running.controller.abort();
+    stop();
+    running = null;
+    setRunning(false);
+    takeDownCards(true);
     conversationId = null;
+    said = [];
+    granted = new Set();
     sessionArea.remove(convKey()).catch(() => {});
     for (const el of [...$("log").children]) {
       if (el.id !== "empty") el.remove();
     }
     $("empty").hidden = false;
     showProblem("");
-    $("grant").hidden = true;
+    void suggest();
     $("prompt").focus();
   });
 
-  // In the click, so the browser will show its prompt.
-  $("grant-read").addEventListener("click", () => {
-    let asked;
-    try {
-      asked = ext.permissions.request(READ_ORIGINS);
-    } catch (e) {
-      asked = Promise.reject(e);
-    }
-    Promise.resolve(asked).then(
-      (granted) => {
-        if (granted) {
-          $("grant").hidden = true;
-          showProblem("");
-          addNote("Allowed. Send your question again.");
-        } else {
-          showProblem(
-            "The browser did not allow it. Switch off “Include this page”, or use the Jatayu button on the page first.",
-          );
-        }
-      },
-      (e) => showProblem((e && e.message) || String(e)),
+  $("open-options").addEventListener("click", () => {
+    ext.runtime.openOptionsPage();
+  });
+
+  // ----- The More menu -----------------------------------------------------
+
+  const menuItems = () =>
+    [...$("menu").querySelectorAll('[role="menuitem"]')].filter(
+      (el) => !el.hidden,
     );
+
+  function openMenu(last) {
+    $("menu").hidden = false;
+    $("more").setAttribute("aria-expanded", "true");
+    const items = menuItems();
+    items[last ? items.length - 1 : 0].focus();
+  }
+
+  function closeMenu(refocus) {
+    if ($("menu").hidden) return;
+    $("menu").hidden = true;
+    $("more").setAttribute("aria-expanded", "false");
+    if (refocus) $("more").focus();
+  }
+
+  $("more").addEventListener("click", () => {
+    if ($("menu").hidden) openMenu(false);
+    else closeMenu(true);
+  });
+
+  $("more").addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    openMenu(event.key === "ArrowUp");
+  });
+
+  $("menu").addEventListener("keydown", (event) => {
+    const items = menuItems();
+    const at = items.indexOf(document.activeElement);
+    const to = {
+      ArrowDown: (at + 1) % items.length,
+      ArrowUp: (at - 1 + items.length) % items.length,
+      Home: 0,
+      End: items.length - 1,
+    }[event.key];
+    if (to !== undefined) {
+      event.preventDefault();
+      items[to].focus();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu(true);
+    } else if (event.key === "Tab") {
+      closeMenu(false);
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!$("more-wrap").contains(event.target)) closeMenu(false);
+  });
+
+  // Save what is in the tab `on`. Where the browser keeps the extension out
+  // of the page, the button to let it in is offered, once.
+  async function save(type, wording, on, again) {
+    toast("Saving…");
+    try {
+      const reply = await ask(type, { tabId: on ? on.id : undefined });
+      toast(wording(reply));
+      return;
+    } catch (e) {
+      if (again || !on || !needsPermission(e)) {
+        toast(e.message);
+        return;
+      }
+    }
+    toast("");
+    const allowed = await accessCard($("log"), on.url, true);
+    // Nothing else was said, so the drawer is as empty as before.
+    if ($("log").children.length === 1) {
+      $("empty").hidden = false;
+      void suggest();
+    }
+    if (!allowed) return;
+    const now = await ext.tabs.get(on.id).catch(() => null);
+    if (!now || now.url !== on.url) {
+      toast("The page changed, so it was not saved.");
+      return;
+    }
+    await save(type, wording, on, true);
+  }
+
+  function saveFromMenu(type, wording) {
+    closeMenu(true);
+    void save(type, wording, tab && { id: tab.id, url: tab.url });
+  }
+
+  $("save-link").addEventListener("click", () =>
+    saveFromMenu("saveLink", (r) =>
+      r.existed
+        ? "Already in your Library: " + r.title
+        : "Saved to your Library: " + r.title,
+    ),
+  );
+
+  $("save-note").addEventListener("click", () =>
+    saveFromMenu("saveNote", (r) => "Saved as a note: " + r.title),
+  );
+
+  $("menu-options").addEventListener("click", () => {
+    closeMenu(true);
+    ext.runtime.openOptionsPage();
   });
 
   // ----- Start -------------------------------------------------------------
@@ -468,6 +1300,19 @@
   ext.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.config) void loadConfig();
   });
+
+  // Where the browser can close the drawer from its button, the background
+  // has to know it is open: the port says so for as long as it is. A worker
+  // that was stopped drops the port, so it is made again.
+  function announce() {
+    if (standalone || windowId === null || !ext.runtime.connect) return;
+    try {
+      const port = ext.runtime.connect({ name: "drawer:" + windowId });
+      port.onDisconnect.addListener(() => setTimeout(announce, 1000));
+    } catch (_) {
+      // The extension is being reloaded; this page goes with it.
+    }
+  }
 
   (async () => {
     if (!standalone) {
@@ -477,20 +1322,35 @@
         windowId = null;
       }
     }
-    await loadConfig();
-    await refreshPage();
-    watchTabs();
+    announce();
     try {
-      const got = await sessionArea.get(convKey());
-      if (typeof got[convKey()] === "string" && got[convKey()]) {
-        conversationId = got[convKey()];
-        addNote(
-          "Continuing your earlier conversation in this window. Choose “New conversation” to start fresh.",
+      const got = await ext.storage.local.get("act");
+      actOn = got.act !== false;
+    } catch (_) {
+      actOn = true;
+    }
+    showAct();
+    try {
+      const kept = (await sessionArea.get(convKey()))[convKey()];
+      // A drawer from before kept the id alone.
+      const id = typeof kept === "string" ? kept : kept && kept.id;
+      if (id) {
+        conversationId = id;
+        said = Array.isArray(kept.said) ? kept.said : [];
+        addToLog(
+          node(
+            "p",
+            "note",
+            "Continuing your earlier conversation in this window. Choose “New conversation” to start fresh.",
+          ),
         );
       }
     } catch (_) {
       // A fresh conversation, then.
     }
+    await loadConfig();
+    await refreshPage();
+    watchTabs();
     if (!$("chat").hidden) $("prompt").focus();
   })();
 })();

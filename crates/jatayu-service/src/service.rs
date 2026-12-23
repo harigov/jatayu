@@ -1816,6 +1816,20 @@ impl Service {
         args: Value,
         sink: crate::agent::Sink,
     ) -> CommandResult<()> {
+        self.send_message_from(ctx, args, sink, None).await
+    }
+
+    /// [`Service::send_message`] from the browser extension's panel, which may
+    /// lend the turn the tab it was asked from: see [`crate::tab`]. A turn
+    /// with a tab changes nothing Jatayu keeps, like any other turn from the
+    /// browser, and stops when whoever lent the tab has gone.
+    pub async fn send_message_from(
+        self: &Arc<Self>,
+        ctx: Ctx,
+        args: Value,
+        sink: crate::agent::Sink,
+        tab: Option<Arc<dyn crate::tab::Tab>>,
+    ) -> CommandResult<()> {
         // The assistant's own scope, or the browser extension's narrower
         // one -- which buys a turn that only reads, whatever it asks for.
         let asks_only = !ctx.holds(crate::ctx::Scope::Agent);
@@ -1837,7 +1851,7 @@ impl Service {
         // A page, an asked-for read-only turn, or a caller that may only ask:
         // the turn reads and answers, and does nothing else. See
         // `agent::page` for why a page always means this.
-        let read_only = args.read_only || args.page.is_some() || asks_only;
+        let read_only = args.read_only || args.page.is_some() || asks_only || tab.is_some();
         // What such a turn may not read, besides what the caller may not:
         // the private domains, which a browser has no business asking about.
         let mut caller_withheld =
@@ -1887,7 +1901,8 @@ impl Service {
         // Recordings, films and pictures handed over are read at once, so
         // their words are ready when the model reaches for them.
         crate::extract::queue::prefetch_later(self, &vault, files.clone());
-        let turned = crate::agent::run_turn_routed(crate::agent::Turn {
+        let lent = tab.clone();
+        let turn = crate::agent::run_turn_routed(crate::agent::Turn {
             caller_withheld,
             spoken_confidence: None,
             service: self.clone(),
@@ -1917,6 +1932,7 @@ impl Service {
             // phone or the web over the tailnet. See `Service::desk_for`.
             reach: crate::agent::Reach {
                 desk: self.desk_for(&ctx.caller),
+                tab,
                 ..crate::agent::Reach::default()
             },
             job: None,
@@ -1926,8 +1942,11 @@ impl Service {
             tier: None,
             read_only,
             effort: None,
-        })
-        .await?;
+        });
+        let turned = match lent {
+            None => turn.await?,
+            Some(tab) => self.until_gone(args.conversation_id, tab, turn).await?,
+        };
         // Not `ctx.origin()`: a write the assistant makes on a window's
         // behalf is not the window's own write. Stamping it with the caller's
         // origin makes that window drop the change as one it already drew,
@@ -1936,6 +1955,30 @@ impl Service {
         // somebody else, so even the one that asked refreshes what is open.
         self.announce_turn(&turned, args.conversation_id, Some("assistant".to_string()));
         Ok(())
+    }
+
+    /// Run `turn`, stopping it once whoever lent `tab` has gone: nothing goes
+    /// on acting in a browser with nobody watching. Stopped as `cancel_turn`
+    /// stops one, so what it had said is kept -- and asked again until it
+    /// ends, since a turn that is still starting has no switch to flip yet.
+    async fn until_gone<T>(
+        &self,
+        conversation: jatayu_core::ConversationId,
+        tab: Arc<dyn crate::tab::Tab>,
+        turn: impl Future<Output = CommandResult<T>>,
+    ) -> CommandResult<T> {
+        tokio::pin!(turn);
+        tokio::select! {
+            ended = &mut turn => return ended,
+            () = tab.gone() => {}
+        }
+        loop {
+            self.pending().cancel(conversation);
+            tokio::select! {
+                ended = &mut turn => return ended,
+                () = tokio::time::sleep(std::time::Duration::from_millis(250)) => {}
+            }
+        }
     }
 
     /// Say what a finished assistant turn did, to everyone who did not do it.

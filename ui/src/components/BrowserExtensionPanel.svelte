@@ -4,8 +4,8 @@
   // sending.
   //
   // What a browser sends is counted in Screen time, but connecting one is not
-  // screen time's business alone: the extension also saves links and pages and
-  // asks the assistant about them.
+  // screen time's business alone: the extension also saves links and pages,
+  // and has the assistant beside them.
   //
   // A browser's connection code is shown once, in this component's own
   // state, and gone when the tab closes: it carries a token that can add
@@ -112,8 +112,8 @@
     />
     <SwitchRow
       label="Ask the assistant about pages"
-      hint="It reads notes, tasks, calendar and mail. Anyone on that browser profile can ask."
-      info="The assistant in the browser answers from your notes, tasks, calendar and mail, but not money, health, files or screen time. It never changes anything and does not go on the web."
+      hint="Reads notes and mail, and can act in pages. Anyone on that browser profile can ask."
+      info="A chat beside the page. It reads notes, tasks, calendar and mail, never money, health, files or screen time. When asked, it clicks, types and opens pages, asking before anything sends, buys or deletes. Never types passwords or card numbers, or changes Jatayu."
       checked={ask}
       disabled={connecting}
       onchange={(on: boolean) => (ask = on)}

@@ -2267,6 +2267,7 @@ fn turn_meta(spoken: bool, typist: Option<Arc<dyn Typist>>) -> TurnMeta {
         spoken,
         typist,
         desk: None,
+        tab: None,
         typing: TypingRule::default(),
         read_only: false,
         effort: None,
@@ -6775,5 +6776,19 @@ mod heard_right {
         assert_eq!(question_text("", "delete_task"), "delete task");
         assert_eq!(card_reaches(false), vec![Channel::Desktop]);
         assert_eq!(card_reaches(true), vec![Channel::Desktop, Channel::Voice]);
+    }
+}
+
+/// A call to the browser tab is a page read like any other: the turns after it
+/// are still ones that heard a stranger, although the line the person wrote
+/// carries no fence.
+#[test]
+fn a_tab_call_earlier_in_the_thread_taints_the_turns_after_it() {
+    for name in crate::tab::TOOLS {
+        assert!(names_strangers_words(name), "{name}");
+        let conversation = ConversationId::new();
+        let asked = VaultMessage::user(conversation, "Fill that in.");
+        let called = assistant_message(conversation, &[name]);
+        assert!(thread_heard_strangers(&[asked, called]), "{name}");
     }
 }

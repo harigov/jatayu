@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Shadow</title>
+<my-card><span>slotted words</span></my-card>
+<dialog id="d">
+  <p>Accept our cookies?</p>
+  <button>Accept</button>
+</dialog>
+<iframe src="/inner.html" width="400" height="200"></iframe>
+<iframe id="other" width="400" height="100"></iframe>
+<script>
+  const root = document.querySelector("my-card").attachShadow({ mode: "open" });
+  root.innerHTML =
+    "<h2>Inside the shadow</h2><slot></slot><button>Shadow button</button>";
+  document.getElementById("other").src =
+    "http://localhost:" + location.port + "/inner.html";
+</script>
