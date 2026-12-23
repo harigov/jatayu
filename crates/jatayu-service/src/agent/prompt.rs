@@ -1,6 +1,7 @@
 use super::*;
 use jatayu_core::agent::proactive::Pass;
 use jatayu_core::agent::proactive::prompts::{DAYTIME_RUN, NIGHTLY_RUN};
+use jatayu_core::measure::Access;
 
 /// The zone to reckon a turn in: the person's, else this machine's.
 ///
@@ -1582,7 +1583,7 @@ fn priorities_of_goals(
     });
 
     let standards = if vault.supports_trackers() {
-        let trackers = vault.trackers().unwrap_or_default();
+        let trackers = vault.trackers(&Access::everything()).unwrap_or_default();
         let mut standards = Vec::new();
         for (_, goal) in &active {
             let mut grouped: Vec<(&jatayu_core::TrackerId, Vec<_>)> = Vec::new();

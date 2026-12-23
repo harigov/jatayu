@@ -21,6 +21,7 @@
 #![allow(dead_code)]
 
 use jatayu_core::files::{FileFilter, FileQuery, StatusFilter};
+use jatayu_core::measure::Access;
 use jatayu_core::money::TxnQuery;
 use jatayu_core::news::{ConsumedQuery, ContentRef};
 use jatayu_core::store::writing::WritingQuery;
@@ -127,10 +128,10 @@ pub fn dump(vault: &Vault) -> String {
         rows.push(("log", l.id.to_string(), value(&l)));
     }
 
-    for tr in vault.trackers().unwrap() {
+    for tr in vault.trackers(&Access::everything()).unwrap() {
         rows.push(("tracker", tr.id.to_string(), redact_updated_at(value(&tr))));
     }
-    for r in vault.readings(&ReadingQuery::default()).unwrap() {
+    for r in vault.readings(&Access::everything(), &ReadingQuery::default()).unwrap() {
         rows.push(("reading", r.id.to_string(), redact_updated_at(value(&r))));
     }
 

@@ -32,7 +32,7 @@ use super::Vault;
 use super::session::{Domain, Unlocked};
 use crate::error::Result;
 use crate::id::{NoteId, RecordingId, TranscriptId, VoiceprintId};
-use crate::meeting::{MeetingSettings, Recording, Transcript, Voiceprint};
+use crate::meeting::{MeetingSettings, Recording, Transcript, Voiceprint, speaking};
 use crate::record::RecordKind;
 use crate::store::meetings::{MeetingStore, RecordingQuery};
 
@@ -128,7 +128,7 @@ impl Vault {
         let note_id = transcript.note_id;
         self.write_in(&self.gates.text, |u| {
             let meetings = u.meetings()?;
-            meetings.put_transcript(transcript)?;
+            meetings.put_transcript(transcript, &speaking::project(transcript))?;
             reindex_note(u, note_id);
             Ok(())
         })?;

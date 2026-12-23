@@ -185,6 +185,9 @@ pub(super) enum Domain {
     /// Meeting notes: recordings, transcripts and voiceprints -- see
     /// [`crate::meeting`] and [`crate::store::meetings`].
     Meetings,
+    /// What apps wrote down about their events -- see [`crate::measure`] and
+    /// [`crate::store::observations`].
+    Observations,
     /// The Feed: sources, stories and their bodies -- see [`crate::news`]
     /// and [`crate::store::news`].
     News,
@@ -222,6 +225,7 @@ impl Domain {
             Domain::Accounts => "accounts (this vault's backend stores journals only)",
             Domain::Mail => "mail (this vault's backend stores journals only)",
             Domain::Meetings => "meeting notes (this vault's backend stores journals only)",
+            Domain::Observations => "measurements (this vault's backend stores journals only)",
             Domain::News => "a feed (this vault's backend stores journals only)",
             Domain::Money => "money (this vault's backend stores journals only)",
             Domain::ScreenTime => "screen time (this vault's backend stores journals only)",

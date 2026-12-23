@@ -100,6 +100,9 @@ pub enum RecordKind {
     Recording,
     Transcript,
     Voiceprint,
+    /// One event's numbers -- see [`crate::measure::Observation`]. Not a
+    /// [`RecordDescriptor`]: its key is the record it was worked out from.
+    Observation,
     /// Something followed in the Feed -- see [`crate::news::NewsSource`].
     NewsSource,
     /// A story a source brought -- see [`crate::news::Story`].
@@ -203,6 +206,7 @@ impl RecordKind {
             RecordKind::Recording => "recording",
             RecordKind::Transcript => "transcript",
             RecordKind::Voiceprint => "voiceprint",
+            RecordKind::Observation => "observation",
             RecordKind::NewsSource => "news_source",
             RecordKind::Story => "story",
             RecordKind::WritingAssist => "writing_assist",
@@ -274,6 +278,7 @@ impl RecordKind {
             | RecordKind::Recording
             | RecordKind::Transcript
             | RecordKind::Voiceprint
+            | RecordKind::Observation
             | RecordKind::NewsSource
             | RecordKind::Story
             | RecordKind::WritingAssist
@@ -344,6 +349,7 @@ impl RecordKind {
             | RecordKind::Recording
             | RecordKind::Transcript
             | RecordKind::Voiceprint
+            | RecordKind::Observation
             | RecordKind::NewsSource
             | RecordKind::Story
             | RecordKind::WritingAssist
@@ -423,6 +429,7 @@ impl RecordKind {
             RecordKind::Recording => "recording",
             RecordKind::Transcript => "transcript",
             RecordKind::Voiceprint => "voiceprint",
+            RecordKind::Observation => "observation",
             RecordKind::NewsSource => "news_source",
             RecordKind::Story => "story",
             RecordKind::WritingAssist => "writing_assist",

@@ -47,6 +47,7 @@
 //! "Weather" -- from the digest rather than from anything the model wrote. It
 //! is taken off again before the brief goes anywhere a person reads it.
 
+use crate::measure::Access;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::civil::{Date, Time, time};
@@ -4121,7 +4122,9 @@ fn goal_line(area: &str, goal: &crate::purpose::Goal) -> String {
 
 fn goals(vault: &Vault, today: Date) -> Vec<BriefGoal> {
     let Ok(goals) = vault.goals(&GoalQuery::open()) else { return Vec::new() };
-    let Ok(measured) = vault.goal_targets_progress(&goals, today) else { return Vec::new() };
+    let Ok(measured) = vault.goal_targets_progress(&Access::everything(), &goals, today) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for line in measured {
         if line.tracker.archived {

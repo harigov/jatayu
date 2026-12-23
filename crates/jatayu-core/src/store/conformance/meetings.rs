@@ -12,6 +12,7 @@
 
 use super::*;
 use crate::id::{CalendarId, NoteId, RecordingId, TemplateId, TranscriptId, VoiceprintId};
+use crate::measure::Projection;
 use crate::meeting::{
     Attribution, CalendarFilter, EventRef, MeetingSettings, Offer, Recording, Segment, Speaker,
     Stage, Transcript, Voiceprint,
@@ -70,6 +71,7 @@ fn meeting_cleanup(store: &dyn JournalStore) {
 /// ever checked against the defaults.
 fn blank_settings() -> MeetingSettings {
     MeetingSettings {
+        eloquence: Default::default(),
         enabled: false,
         offer: Offer::Ask,
         mic_offer: false,
@@ -135,8 +137,13 @@ fn transcript(note_id: NoteId) -> Transcript {
             speaker: 0,
             text: "hello".into(),
             level_db: None,
+            pitch: None,
         }],
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     }
@@ -304,7 +311,7 @@ fn transcript_round_trips_and_is_found_by_its_note(store: &dyn JournalStore) {
     let m = meetings(store);
     let note_id = NoteId::new();
     let t = transcript(note_id);
-    m.put_transcript(&t).expect("put_transcript");
+    m.put_transcript(&t, &Projection::Leave).expect("put_transcript");
 
     assert_eq!(m.get_transcript(t.id).unwrap(), t, "every field must survive");
     assert_eq!(
@@ -324,8 +331,8 @@ fn a_note_with_no_transcript_answers_none(store: &dyn JournalStore) {
 fn transcript_put_is_idempotent(store: &dyn JournalStore) {
     let m = meetings(store);
     let t = transcript(NoteId::new());
-    m.put_transcript(&t).expect("first put");
-    m.put_transcript(&t).expect("second put");
+    m.put_transcript(&t, &Projection::Leave).expect("first put");
+    m.put_transcript(&t, &Projection::Leave).expect("second put");
     assert_eq!(m.get_transcript(t.id).unwrap(), t);
     m.delete_transcript(t.id).expect("delete_transcript");
     m.delete_transcript(t.id).expect("deleting a missing transcript is a no-op");
@@ -335,7 +342,7 @@ fn deleting_a_transcript_removes_it(store: &dyn JournalStore) {
     let m = meetings(store);
     let note_id = NoteId::new();
     let t = transcript(note_id);
-    m.put_transcript(&t).expect("put_transcript");
+    m.put_transcript(&t, &Projection::Leave).expect("put_transcript");
     m.delete_transcript(t.id).expect("delete_transcript");
 
     super::assert_not_found(m.get_transcript(t.id));
@@ -407,7 +414,7 @@ fn unicode_survives_a_round_trip(store: &dyn JournalStore) {
     let note_id = NoteId::new();
     let mut t = transcript(note_id);
     t.segments[0].text = "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}".into();
-    m.put_transcript(&t).expect("put_transcript");
+    m.put_transcript(&t, &Projection::Leave).expect("put_transcript");
     assert_eq!(
         m.get_transcript(t.id).unwrap().segments[0].text,
         "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}"

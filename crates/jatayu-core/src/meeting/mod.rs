@@ -21,14 +21,19 @@ pub mod brief;
 pub mod calls;
 pub mod detect;
 pub mod echo;
+pub mod eloquence;
 pub mod filing;
 pub mod hallucination;
 pub mod identify;
 pub mod linking;
 pub mod loudness;
 pub mod merge;
+pub mod outline;
+pub mod parts;
 pub mod people;
+pub mod pitch;
 pub mod prompt;
+pub mod speaking;
 pub mod steps;
 pub mod talk;
 pub mod template;
@@ -286,6 +291,16 @@ pub struct Recording {
     /// (see [`calls::app_fits_link`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
+    /// The microphone, which the shell knows once it has finished with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mic: Option<parts::MicHeard>,
+    /// The computer it was made on, as a person would call it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    /// IANA name of the zone it was made in. Empty on one made before this was
+    /// kept.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tz: String,
     /// Whether the pipeline has already looked for the calendar meeting a
     /// recording begun without one belongs to -- so a retry does not ask
     /// the model twice. Never set on a recording begun with its meeting.
@@ -390,6 +405,9 @@ impl Recording {
             apart_from: None,
             follows: None,
             app: None,
+            mic: None,
+            machine: None,
+            tz: String::new(),
             link_checked: false,
             note_written_at: None,
             updated_at: now,
@@ -509,6 +527,10 @@ pub struct Segment {
     /// and for a line with nothing loud enough to measure.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level_db: Option<f32>,
+    /// How high the voice was -- see [`pitch`]. Lines heard on the microphone
+    /// only: nobody else's voice is measured this way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pitch: Option<pitch::PitchHistogram>,
 }
 
 /// What was said, kept after the audio is gone.
@@ -533,6 +555,18 @@ pub struct Transcript {
     /// unsure, as a call's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub room: bool,
+    /// What was kept of each recording's sound and of what was true of it, in
+    /// order. Empty for a meeting recorded before any of it was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<parts::TranscriptPart>,
+    /// How well the owner put it, when they asked for that to be judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eloquence: Option<eloquence::Eloquence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eloquence_check: Option<eloquence::EloquenceCheck>,
+    /// The owner asked for this meeting to be left out of what is measured.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_out: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -662,6 +696,7 @@ impl Transcript {
                 speaker,
                 text: seg.text.clone(),
                 level_db: seg.level_db,
+                pitch: seg.pitch.clone(),
             });
         }
         self.updated_at = Timestamp::now();
@@ -856,6 +891,8 @@ pub struct MeetingSettings {
     pub vocabulary: Vec<String>,
     /// The brief prepared before each meeting -- see [`brief`].
     pub brief: brief::MeetingBriefSettings,
+    /// Judging how well the owner spoke -- see [`eloquence`].
+    pub eloquence: eloquence::EloquenceSettings,
 }
 
 impl Default for MeetingSettings {
@@ -873,6 +910,7 @@ impl Default for MeetingSettings {
             summary_budget: None,
             vocabulary: Vec::new(),
             brief: brief::MeetingBriefSettings::default(),
+            eloquence: eloquence::EloquenceSettings::default(),
         }
     }
 }
@@ -924,7 +962,14 @@ mod tests {
     }
 
     fn said(start_ms: u64, speaker: u16, text: &str) -> Segment {
-        Segment { start_ms, end_ms: start_ms + 1_000, speaker, text: text.into(), level_db: None }
+        Segment {
+            start_ms,
+            end_ms: start_ms + 1_000,
+            speaker,
+            text: text.into(),
+            level_db: None,
+            pitch: None,
+        }
     }
 
     fn joined_transcript() -> Transcript {
@@ -942,6 +987,10 @@ mod tests {
             ],
             segments: vec![said(0, 1, "hello"), said(2_000, 2, "hi"), said(4_000, 3, "um")],
             room: false,
+            parts: Vec::new(),
+            eloquence: None,
+            eloquence_check: None,
+            left_out: false,
             created_at: now,
             updated_at: now,
         }

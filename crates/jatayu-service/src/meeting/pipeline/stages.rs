@@ -813,6 +813,7 @@ pub(crate) async fn identify_stage(
                     speaker: next_key,
                     text: seg.text.clone(),
                     level_db: *level_db,
+                    pitch: None,
                 });
             }
             next_key += 1;
@@ -828,6 +829,7 @@ pub(crate) async fn identify_stage(
                     speaker: next_key,
                     text: seg.text.clone(),
                     level_db: mic_levels[turn_idx],
+                    pitch: None,
                 });
             }
             next_key += 1;
@@ -843,6 +845,7 @@ pub(crate) async fn identify_stage(
                 speaker: next_key,
                 text: seg.text.clone(),
                 level_db: system_levels[turn_idx],
+                pitch: None,
             });
         }
         next_key += 1;

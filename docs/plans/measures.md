@@ -89,11 +89,11 @@ pub struct Observation {
     pub tz: String,
     pub local_date: Date,                       // the day it began, where it began
     pub values: BTreeMap<String, Value>,        // measure key -> { value, method }
-    pub context: BTreeMap<String, Condition>,
+    pub context: BTreeMap<String, Circumstance>,
     pub projector: u32,                         // version of the code that worked it out
     pub origin_updated_at: Timestamp,           // what it was worked out from
 }
-pub enum Condition { Text(String), Flag(bool), Mixed }
+pub enum Circumstance { Text(String), Flag(bool), Mixed }
 ```
 
 - **Table** `observations`: the origin, the app, the day, and a sealed payload.

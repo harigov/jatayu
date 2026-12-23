@@ -671,6 +671,10 @@ pub fn build(vault: &Vault, base: u128, ts_base: i64) -> Vec<u8> {
         speakers: Vec::new(),
         segments: Vec::new(),
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: clock.next(),
         updated_at: clock.next(),
     };

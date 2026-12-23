@@ -509,6 +509,10 @@ fn build_transcript(
         speakers: identified.speakers.clone(),
         segments: identified.segments.clone(),
         room: identified.room,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     }

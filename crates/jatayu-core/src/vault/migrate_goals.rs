@@ -2,6 +2,7 @@
 //! targets become fields of the goal. See `docs/plans/goals-and-plans.md`,
 //! section 4. Run on every unlock; does nothing once a vault is moved.
 
+use crate::measure::Access;
 use std::collections::{HashMap, HashSet};
 
 use super::Vault;
@@ -74,7 +75,7 @@ impl Vault {
         }
 
         let mut areas = self.areas()?;
-        let trackers = self.trackers()?;
+        let trackers = self.trackers(&Access::everything())?;
         for mut tracker in trackers {
             // A tracker with karma and no targets -- "a drink" at -20 --
             // scores every day it is logged, and there is no target for the

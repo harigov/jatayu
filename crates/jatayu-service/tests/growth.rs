@@ -147,6 +147,7 @@ async fn met(svc: &Arc<Service>, level_db: f32) -> Value {
         speaker,
         text: vec!["word"; 30].join(" "),
         level_db: Some(level_db),
+        pitch: None,
     };
     let now = jiff::Timestamp::now();
     vault
@@ -159,6 +160,10 @@ async fn met(svc: &Arc<Service>, level_db: f32) -> Value {
             speakers: vec![speaker(0, Attribution::Owner), speaker(1, Attribution::Unknown)],
             segments: vec![line(0, level_db), line(1, -35.0)],
             room: false,
+            parts: Vec::new(),
+            eloquence: None,
+            eloquence_check: None,
+            left_out: false,
             created_at: now,
             updated_at: now,
         })

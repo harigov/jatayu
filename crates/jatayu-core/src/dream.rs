@@ -88,6 +88,7 @@
 //! mail the person never opened to the assistant, or never acknowledged for
 //! this provider, to a model.
 
+use crate::measure::Access;
 use std::collections::BTreeMap;
 
 use jiff::civil::Date;
@@ -1693,12 +1694,13 @@ fn purpose_label(vault: &Vault, purpose: Option<Purpose>) -> String {
 }
 
 fn readings_section(vault: &Vault, from: Date, to: Date) -> Vec<String> {
-    let Ok(days) =
-        vault.tracker_days(&ReadingQuery { from: Some(from), to: Some(to), ..Default::default() })
-    else {
+    let Ok(days) = vault.tracker_days(
+        &Access::everything(),
+        &ReadingQuery { from: Some(from), to: Some(to), ..Default::default() },
+    ) else {
         return Vec::new();
     };
-    let trackers = vault.trackers().unwrap_or_default();
+    let trackers = vault.trackers(&Access::everything()).unwrap_or_default();
     let window_days = ((to - from).get_days() + 1).max(1) as u64;
     let mut by_tracker: BTreeMap<_, (u64, f64)> = BTreeMap::new();
     for day in &days {
@@ -1716,7 +1718,7 @@ fn readings_section(vault: &Vault, from: Date, to: Date) -> Vec<String> {
     // gave up.
     let goals = vault.goals(&crate::store::purpose::GoalQuery::open()).unwrap_or_default();
     let measured: Vec<_> = vault
-        .goal_targets_progress(&goals, to)
+        .goal_targets_progress(&Access::everything(), &goals, to)
         .unwrap_or_default()
         .into_iter()
         .filter(|line| !line.tracker.archived)

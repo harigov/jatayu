@@ -205,12 +205,11 @@ impl TrackerDay {
         match aggregate {
             Aggregate::Count => f64::from(self.count),
             Aggregate::Sum => self.sum,
-            Aggregate::Mean => {
-                if self.count == 0 {
-                    0.0
-                } else {
-                    self.sum / f64::from(self.count)
-                }
+            Aggregate::Max => self.max,
+            // A row holds no middle, last or least of its readings. A tracker
+            // that asks for one has a row already holding it, on its own.
+            Aggregate::Mean | Aggregate::Median | Aggregate::Last | Aggregate::Min => {
+                if self.count == 0 { 0.0 } else { self.sum / f64::from(self.count) }
             }
         }
     }

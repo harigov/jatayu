@@ -24,6 +24,7 @@
 //! to appear is not a thing to interrupt somebody about. The log line is for
 //! whoever is debugging it.
 
+use jatayu_core::measure::Access;
 use std::sync::Arc;
 
 use jatayu_core::agent::AgentSettings;
@@ -290,7 +291,7 @@ async fn recordable_trackers(
     let vault = vault.clone();
     blocking(move || {
         let (manual, derived): (Vec<Tracker>, Vec<Tracker>) =
-            vault.trackers()?.into_iter().partition(Tracker::is_manual);
+            vault.trackers(&Access::everything())?.into_iter().partition(Tracker::is_manual);
         Ok((manual, derived.into_iter().map(|t| t.name.to_lowercase()).collect()))
     })
     .await

@@ -169,6 +169,10 @@ fn blank_transcript(vault: &Vault, note_id: NoteId, recording: RecordingId) -> T
         speakers: Vec::new(),
         segments: Vec::new(),
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     }
@@ -201,6 +205,7 @@ fn provisional(vault: &Vault, recording: &Recording) -> (Vec<Speaker>, Vec<Segme
                 speaker: if owner { owner_key } else { others_key },
                 text: s.text.trim().to_string(),
                 level_db: None,
+                pitch: None,
             }
         })
         .collect();

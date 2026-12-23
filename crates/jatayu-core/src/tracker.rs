@@ -136,6 +136,12 @@ pub enum Aggregate {
     Sum,
     /// Averaged: two headaches of 3 and 7 is a day averaging 5.
     Mean,
+    /// The middle one: how fast somebody usually spoke that week.
+    Median,
+    /// The latest: a weight.
+    Last,
+    Min,
+    Max,
 }
 
 /// Top of a [`Scale`](TrackerKind::Scale) when the tracker does not say.
@@ -448,9 +454,13 @@ pub struct TargetProgress {
 /// Derived readings are never stored, so they cannot go stale when a block
 /// is moved or a finish date corrected, and they cannot be written: the
 /// vault refuses a reading against a derived tracker.
+///
+/// Read and written by hand ([`TrackerSource::Unknown`] is why): the derived
+/// code, which `remote = "Self"` turns into plain functions, does every other
+/// variant.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(remote = "Self", tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum TrackerSource {
     /// Readings are recorded by hand. Everything before this existed.
     #[default]
@@ -516,6 +526,48 @@ pub enum TrackerSource {
     /// is filed under nothing. "Five tasks a week on the launch" is a
     /// target on one of these.
     TasksDone,
+    /// A measure an app writes observations of (see [`crate::measure`]), by
+    /// its key: `meetings.pace`. A point for every event, and the day's
+    /// number is what the measure says several come to -- a median, for how
+    /// fast somebody spoke -- worked out when asked.
+    ///
+    /// `only` narrows it to events something was true of: pace in one-to-one
+    /// meetings, loudness on one microphone. All of them must hold.
+    Measure {
+        measure: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        only: Vec<crate::measure::Only>,
+    },
+    /// A source written by a later version, kept word for word so that saving
+    /// anything else never loses it. It has no values here, and the tracker
+    /// cannot be changed: see `Vault::save_tracker`.
+    #[serde(skip)]
+    Unknown(serde_json::Value),
+}
+
+impl Serialize for TrackerSource {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            TrackerSource::Unknown(held) => held.serialize(serializer),
+            known => TrackerSource::serialize(known, serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for TrackerSource {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let held = serde_json::Value::deserialize(deserializer)?;
+        match TrackerSource::deserialize(&held) {
+            Ok(known) => Ok(known),
+            // It names a type, so somebody wrote it: a later version's own,
+            // or one of ours with something in it this build has not heard of
+            // (a Health metric added since).
+            Err(_) if held.get("type").is_some_and(serde_json::Value::is_string) => {
+                Ok(TrackerSource::Unknown(held))
+            }
+            Err(e) => Err(serde::de::Error::custom(e)),
+        }
+    }
 }
 
 /// The longest a tracker's check-in question may be.
@@ -549,7 +601,7 @@ impl WorkoutMeasure {
 /// The unit a Health tracker's readings are shown in: a word a person would
 /// say rather than the catalogue's canonical spelling, which writes steps,
 /// floors and heart beats alike as `count`.
-fn health_unit(metric: crate::health::Metric) -> &'static str {
+pub(crate) fn health_unit(metric: crate::health::Metric) -> &'static str {
     use crate::health::Metric;
     match metric {
         Metric::Steps => "steps",
@@ -600,7 +652,44 @@ impl TrackerSource {
             TrackerSource::Health { .. } => "health",
             TrackerSource::Workouts { .. } => "workouts",
             TrackerSource::TasksDone => "tasksDone",
+            TrackerSource::Measure { .. } => "measure",
+            TrackerSource::Unknown(_) => "unknown",
         }
+    }
+
+    pub fn is_unknown(&self) -> bool {
+        matches!(self, TrackerSource::Unknown(_))
+    }
+
+    /// Does this have a value for every event, whose day is worked out from
+    /// them and is no amount to add up?
+    pub fn is_measured(&self) -> bool {
+        matches!(self, TrackerSource::Measure { .. })
+    }
+
+    /// What it measures, in the catalogue. `None` for a tracker filled in by
+    /// hand, which is its own measure, and for one this build cannot read.
+    pub fn measure(&self) -> Option<crate::measure::MeasureInfo> {
+        use crate::measure::{self, find};
+        let found = match self {
+            TrackerSource::Manual | TrackerSource::Unknown(_) => None,
+            TrackerSource::Time => find(measure::TIME),
+            TrackerSource::Finished { .. } => find(measure::FINISHED),
+            TrackerSource::ScreenTime { .. } => find(measure::SCREEN_TIME),
+            TrackerSource::TasksDone => find(measure::TASKS_DONE),
+            TrackerSource::Workouts { measure, .. } => find(measure::workout_key(*measure)),
+            TrackerSource::Measure { measure, .. } => find(measure),
+            TrackerSource::Health { metric, stat } => {
+                let mut info = find(&measure::health_key(*metric))?.clone();
+                info.stat = measure::of_stat(crate::health::report::resolve_stat(*metric, *stat));
+                if matches!(stat, crate::health::Stat::InRange { .. }) {
+                    info.unit = "%";
+                    info.range = (0.0, 100.0);
+                }
+                return Some(info);
+            }
+        };
+        found.cloned()
     }
 }
 
@@ -771,7 +860,13 @@ impl Tracker {
     /// done, and that is not a day it was done. Mirrors `recorded` in
     /// `ui/src/lib/habits.ts`.
     pub fn recorded(&self, day: &TrackerDay) -> bool {
-        if self.kind == TrackerKind::Scale { day.count > 0 } else { day.sum > 0.0 }
+        // A loudness is below nought and a share of the talking can be
+        // nought: a measured day that is there was measured.
+        if self.kind == TrackerKind::Scale || self.source.is_measured() {
+            day.count > 0
+        } else {
+            day.sum > 0.0
+        }
     }
 
     /// The number some days come to under a target's tally: days with
@@ -792,7 +887,10 @@ impl Tracker {
             return hit.len() as f64;
         }
         let sum: f64 = days.iter().map(|d| d.sum).sum();
-        if self.aggregate() != Aggregate::Mean {
+        // Anything that is no amount is the mean of its days here. For a
+        // measured tracker that is only a stand-in: `Vault` works its targets
+        // out over the points themselves.
+        if matches!(self.aggregate(), Aggregate::Sum | Aggregate::Count) {
             return sum;
         }
         let count: u32 = days.iter().map(|d| d.count).sum();
@@ -901,7 +999,7 @@ impl Tracker {
             self.kind = TrackerKind::Amount;
             self.on_calendar = false;
         }
-        match self.source {
+        match &self.source {
             TrackerSource::Time | TrackerSource::ScreenTime { .. } => self.unit = "min".into(),
             TrackerSource::Finished { .. } => self.unit = String::new(),
             // A share in range is drawn as a percentage; anything else in
@@ -909,10 +1007,15 @@ impl Tracker {
             TrackerSource::Health { stat: crate::health::Stat::InRange { .. }, .. } => {
                 self.unit = "%".into()
             }
-            TrackerSource::Health { metric, .. } => self.unit = health_unit(metric).to_string(),
+            TrackerSource::Health { metric, .. } => self.unit = health_unit(*metric).to_string(),
             TrackerSource::Workouts { measure, .. } => self.unit = measure.unit().to_string(),
             TrackerSource::TasksDone => self.unit = "tasks".into(),
-            TrackerSource::Manual => {}
+            TrackerSource::Measure { .. } => {
+                if let Some(info) = self.source.measure() {
+                    self.unit = info.unit.into();
+                }
+            }
+            TrackerSource::Manual | TrackerSource::Unknown(_) => {}
         }
         if self.kind == TrackerKind::Check {
             self.unit = String::new();
@@ -947,6 +1050,9 @@ impl Tracker {
                     _ => Aggregate::Mean,
                 }
             }
+            TrackerSource::Measure { .. } => {
+                self.source.measure().map_or(Aggregate::Median, |info| info.stat)
+            }
             _ => self.kind.aggregate(),
         }
     }
@@ -965,6 +1071,7 @@ impl Tracker {
                 }
             }
             TrackerKind::Scale => value.clamp(0.0, self.scale_max),
+            _ if self.source.is_measured() => value,
             _ => value.max(0.0),
         }
     }

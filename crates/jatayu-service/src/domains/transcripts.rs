@@ -134,6 +134,7 @@ fn sample_transcript(now: Timestamp) -> Transcript {
             speaker: *speaker,
             text: (*text).to_string(),
             level_db: None,
+            pitch: None,
         });
         at += 4_500;
     }
@@ -146,6 +147,10 @@ fn sample_transcript(now: Timestamp) -> Transcript {
         speakers,
         segments,
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     }
@@ -976,8 +981,13 @@ mod tests {
                 speaker: 0,
                 text: "hello".into(),
                 level_db: None,
+                pitch: None,
             }],
             room: false,
+            parts: Vec::new(),
+            eloquence: None,
+            eloquence_check: None,
+            left_out: false,
             created_at: now,
             updated_at: now,
         }

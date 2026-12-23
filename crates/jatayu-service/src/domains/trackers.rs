@@ -9,6 +9,7 @@ use crate::command;
 use crate::ctx::{Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::{Service, blocking};
+use jatayu_core::measure::Access;
 use jatayu_core::model::local_date_in;
 use jatayu_core::store::trackers::{ReadingQuery, TrackerDay};
 use jatayu_core::tracker::{Reading, Tracker, TrackerKind, TrackerSource};
@@ -122,7 +123,7 @@ fn ids_out_of_reach(
         return Ok(HashSet::new());
     }
     Ok(vault
-        .trackers()?
+        .trackers(&Access::everything())?
         .into_iter()
         .filter(|t| out_of_reach(ctx, &t.source))
         .map(|t| t.id)
@@ -147,7 +148,11 @@ async fn new_tracker(svc: Arc<Service>, _ctx: Ctx, args: NewTracker) -> CommandR
 async fn list_trackers(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandResult<Vec<Tracker>> {
     let vault = svc.require()?;
     blocking(move || {
-        Ok(vault.trackers()?.into_iter().filter(|t| !out_of_reach(&ctx, &t.source)).collect())
+        Ok(vault
+            .trackers(&Access::everything())?
+            .into_iter()
+            .filter(|t| !out_of_reach(&ctx, &t.source))
+            .collect())
     })
     .await
 }
@@ -160,7 +165,9 @@ async fn list_trackers(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandRe
 async fn save_tracker(svc: Arc<Service>, ctx: Ctx, args: SaveTracker) -> CommandResult<()> {
     refuse_out_of_reach(&ctx, &args.tracker.source)?;
     let id = args.tracker.id;
-    if let Some(stored) = svc.on_vault(move |vault| Ok(vault.tracker(id).ok())).await? {
+    if let Some(stored) =
+        svc.on_vault(move |vault| Ok(vault.tracker(&Access::everything(), id).ok())).await?
+    {
         refuse_out_of_reach(&ctx, &stored.source)?;
     }
     svc.on_vault(move |vault| vault.save_tracker(&args.tracker)).await
@@ -175,7 +182,7 @@ async fn merge_trackers(svc: Arc<Service>, _ctx: Ctx, args: MergeTrackers) -> Co
 async fn list_readings(svc: Arc<Service>, ctx: Ctx, args: Readings) -> CommandResult<Vec<Reading>> {
     svc.on_vault(move |vault| {
         let hidden = ids_out_of_reach(&ctx, vault)?;
-        let mut readings = vault.readings(&args.query)?;
+        let mut readings = vault.readings(&Access::everything(), &args.query)?;
         readings.retain(|r| !hidden.contains(&r.tracker_id));
         Ok(readings)
     })
@@ -193,7 +200,7 @@ async fn tracker_days(
 ) -> CommandResult<Vec<TrackerDay>> {
     svc.on_vault(move |vault| {
         let hidden = ids_out_of_reach(&ctx, vault)?;
-        let mut days = vault.tracker_days(&args.query)?;
+        let mut days = vault.tracker_days(&Access::everything(), &args.query)?;
         days.retain(|d| !hidden.contains(&d.tracker_id));
         Ok(days)
     })
@@ -234,7 +241,7 @@ async fn log_reading(svc: Arc<Service>, _ctx: Ctx, args: LogReading) -> CommandR
         // Read back rather than returned as written: the vault clamps the value
         // against the tracker's definition, and a caller should draw what was
         // stored rather than what it asked for.
-        Ok(vault.reading(reading.id)?)
+        Ok(vault.reading(&Access::everything(), reading.id)?)
     })
     .await
 }
@@ -253,7 +260,9 @@ async fn delete_reading(svc: Arc<Service>, _ctx: Ctx, args: ReadingRef) -> Comma
 /// flag set.
 async fn delete_tracker(svc: Arc<Service>, ctx: Ctx, args: TrackerRef) -> CommandResult<u64> {
     let id = args.id;
-    if let Some(stored) = svc.on_vault(move |vault| Ok(vault.tracker(id).ok())).await? {
+    if let Some(stored) =
+        svc.on_vault(move |vault| Ok(vault.tracker(&Access::everything(), id).ok())).await?
+    {
         refuse_out_of_reach(&ctx, &stored.source)?;
     }
     svc.on_vault(move |vault| vault.delete_tracker(args.id)).await

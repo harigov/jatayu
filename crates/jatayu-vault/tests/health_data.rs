@@ -12,6 +12,7 @@
 //! clock.
 
 mod support;
+use jatayu_core::measure::Access;
 use support::vault;
 
 use jatayu_core::health::connect::{apple, phone as native};
@@ -999,7 +1000,7 @@ fn health_tracker(vault: &Vault, name: &str, metric: Metric, stat: Stat) -> Trac
     let mut tracker = Tracker::new(name, TrackerKind::Amount);
     tracker.source = TrackerSource::Health { metric, stat };
     vault.save_tracker(&tracker).unwrap();
-    vault.tracker(tracker.id).unwrap()
+    vault.tracker(&Access::everything(), tracker.id).unwrap()
 }
 
 fn tracker_values(vault: &Vault, tracker: &Tracker) -> Vec<f64> {
@@ -1008,7 +1009,7 @@ fn tracker_values(vault: &Vault, tracker: &Tracker) -> Vec<f64> {
         tracker_ids: vec![tracker.id],
         ..ReadingQuery::between(today.yesterday().unwrap().yesterday().unwrap(), today)
     };
-    vault.tracker_days(&query).unwrap().iter().map(|d| d.sum).collect()
+    vault.tracker_days(&Access::everything(), &query).unwrap().iter().map(|d| d.sum).collect()
 }
 
 #[test]

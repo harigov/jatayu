@@ -59,6 +59,7 @@
 
 use super::support::{call, vault};
 use jatayu_core::agent::tools;
+use jatayu_core::measure::Access;
 use jatayu_core::{Area, Goal, Note, Purpose};
 
 /// The coverage check the plan asks for: every `update_*` tool in the real
@@ -834,13 +835,13 @@ fn update_reading_touches_only_the_named_field() {
         .unwrap()
         .to_string();
     let rid: jatayu_core::ReadingId = reading_id.parse().unwrap();
-    let mut expected = vault.reading(rid).unwrap();
+    let mut expected = vault.reading(&Access::everything(), rid).unwrap();
 
     let mut check =
         |field: &str, args: serde_json::Value, apply: &mut dyn FnMut(&mut jatayu_core::Reading)| {
             call(&vault, "update_reading", args);
             apply(&mut expected);
-            let after = vault.reading(rid).unwrap();
+            let after = vault.reading(&Access::everything(), rid).unwrap();
             expected.updated_at = after.updated_at;
             assert_eq!(after, expected, "naming only `{field}` must leave every other field alone");
         };

@@ -6061,7 +6061,7 @@ function derivedDays(q: ReadingQuery): TrackerDay[] {
     } else if (t.source.type === 'tasksDone' || t.source.type === 'workouts') {
       // Worked out from the mock's tasks and workouts: see `mock-plans.ts`.
       for (const [date, value] of mockMeasureDays(t)) if (within(date)) byDay.set(date, value)
-    } else {
+    } else if (t.source.type === 'finished') {
       const kindId = t.source.kindId ?? null
       for (const log of logs) {
         if (log.event !== 'finished' && log.event !== 'revisited') continue

@@ -97,6 +97,7 @@ let settings: MeetingSettings = {
   summaryBudget: null,
   vocabulary: ['Kubernetes', 'OKRs'],
   brief: { enabled: true, leadMinutes: 15, web: true },
+  eloquence: { enabled: false },
 }
 
 /**

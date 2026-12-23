@@ -892,7 +892,7 @@ mod tests {
     }
 
     fn voice(name: &str, share: f32) -> Voice {
-        Voice { key: 0, name: name.into(), you: false, words: 100, share, level: None }
+        Voice { key: 0, name: name.into(), you: false, words: 100, share, level: None, pace: None }
     }
 
     fn level(median_db: f32, low_db: f32, high_db: f32, usual_db: Option<f32>) -> VoiceLevel {

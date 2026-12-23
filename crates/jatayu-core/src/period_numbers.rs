@@ -7,6 +7,7 @@
 //! rather than counted as empty, because an unread calendar must never look
 //! like a free week.
 
+use crate::measure::Access;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::civil::{Date, Time, time};
@@ -718,7 +719,7 @@ impl Reader<'_> {
             // ended.
             let rows = self
                 .vault
-                .goal_targets_progress(&pursued, to)?
+                .goal_targets_progress(&Access::everything(), &pursued, to)?
                 .into_iter()
                 .filter(|line| (self.shown)(&line.tracker))
                 .map(|line| TargetRow {

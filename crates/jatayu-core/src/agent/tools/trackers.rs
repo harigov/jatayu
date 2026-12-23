@@ -1,6 +1,7 @@
 //! What a day produced in numbers rather than in prose: habits, doses,
 //! symptoms, counts.
 
+use crate::measure::Access;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -445,14 +446,20 @@ fn ids_out_of_reach(ctx: &ToolContext<'_>) -> Result<std::collections::BTreeSet<
     if ctx.withheld.is_empty() {
         return Ok(Default::default());
     }
-    Ok(ctx.vault.trackers()?.iter().filter(|t| is_out_of_reach(ctx, t)).map(|t| t.id).collect())
+    Ok(ctx
+        .vault
+        .trackers(&Access::everything())?
+        .iter()
+        .filter(|t| is_out_of_reach(ctx, t))
+        .map(|t| t.id)
+        .collect())
 }
 
 /// A tracker the caller named by id, answered as not there when it is one
 /// they may not see -- the same answer an id that names nothing gets, so
 /// asking tells a caller nothing about what the vault holds.
 fn reachable_tracker(ctx: &ToolContext<'_>, id: TrackerId) -> Result<Tracker> {
-    let tracker = ctx.vault.tracker(id)?;
+    let tracker = ctx.vault.tracker(&Access::everything(), id)?;
     if is_out_of_reach(ctx, &tracker) {
         return Err(Error::NotFound { kind: "tracker", id: id.to_string() });
     }
@@ -462,14 +469,14 @@ fn reachable_tracker(ctx: &ToolContext<'_>, id: TrackerId) -> Result<Tracker> {
 fn run_list_trackers(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
     let live: Vec<Tracker> = ctx
         .vault
-        .trackers()?
+        .trackers(&Access::everything())?
         .into_iter()
         .filter(|t| !t.archived && !is_out_of_reach(ctx, t))
         .collect();
     let mut measured: BTreeMap<TrackerId, Vec<Value>> = BTreeMap::new();
     if ctx.vault.supports_purpose() {
         let goals = ctx.vault.goals(&GoalQuery::default())?;
-        for line in ctx.vault.goal_targets_progress(&goals, ctx.today)? {
+        for line in ctx.vault.goal_targets_progress(&Access::everything(), &goals, ctx.today)? {
             if is_out_of_reach(ctx, &line.tracker) {
                 continue;
             }
@@ -569,7 +576,7 @@ pub(super) fn progress_json(tracker: &Tracker, target: &Target, p: &TargetProgre
 
 fn run_create_tracker(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let name = args.str("name")?.trim();
-    let existing = ctx.vault.trackers()?;
+    let existing = ctx.vault.trackers(&Access::everything())?;
     if let Some(dup) = find_by_name(&existing, name) {
         return Err(args.bad(format!(
             "there is already a tracker called {name:?} (id {}); log_reading against \
@@ -600,7 +607,7 @@ fn run_create_tracker(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 
     tracker.check()?;
     ctx.vault.save_tracker(&tracker)?;
-    let saved = ctx.vault.tracker(tracker.id)?;
+    let saved = ctx.vault.tracker(&Access::everything(), tracker.id)?;
     Ok(json!({
         "ok": true,
         "action": "created",
@@ -638,9 +645,9 @@ fn run_log_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     // the stored value is read back rather than echoed: a model told it
     // logged 99 when the vault stored 10 would report the wrong thing.
     ctx.vault.save_reading(&reading)?;
-    let stored = ctx.vault.reading(reading.id)?;
+    let stored = ctx.vault.reading(&Access::everything(), reading.id)?;
 
-    let name = ctx.vault.tracker(tracker_id).ok().map(|t| t.name);
+    let name = ctx.vault.tracker(&Access::everything(), tracker_id).ok().map(|t| t.name);
     Ok(json!({
         "ok": true,
         "action": "recorded",
@@ -691,8 +698,8 @@ fn reading_label(tracker: &Tracker, reading: &Reading) -> String {
 
 fn run_update_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let id: ReadingId = args.id("reading_id", "reading")?;
-    let mut reading = ctx.vault.reading(id)?;
-    let tracker = ctx.vault.tracker(reading.tracker_id)?;
+    let mut reading = ctx.vault.reading(&Access::everything(), id)?;
+    let tracker = ctx.vault.tracker(&Access::everything(), reading.tracker_id)?;
     refuse_if_derived(&tracker)?;
 
     if let Some(v) = args.opt_f64("value") {
@@ -712,7 +719,7 @@ fn run_update_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     }
 
     ctx.vault.save_reading(&reading)?;
-    let saved = ctx.vault.reading(id)?;
+    let saved = ctx.vault.reading(&Access::everything(), id)?;
     Ok(json!({
         "ok": true,
         "action": "updated",
@@ -730,8 +737,8 @@ fn run_delete_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         "reading_id",
         "reading",
         |id| {
-            let reading = ctx.vault.reading(id)?;
-            let tracker = ctx.vault.tracker(reading.tracker_id)?;
+            let reading = ctx.vault.reading(&Access::everything(), id)?;
+            let tracker = ctx.vault.tracker(&Access::everything(), reading.tracker_id)?;
             refuse_if_derived(&tracker)?;
             Ok((tracker, reading))
         },
@@ -746,8 +753,8 @@ fn describe_delete_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<Str
         "reading_id",
         "reading",
         |id| {
-            let reading = ctx.vault.reading(id)?;
-            let tracker = ctx.vault.tracker(reading.tracker_id)?;
+            let reading = ctx.vault.reading(&Access::everything(), id)?;
+            let tracker = ctx.vault.tracker(&Access::everything(), reading.tracker_id)?;
             Ok((tracker, reading))
         },
         |(tracker, reading)| reading_label(&tracker, &reading),
@@ -768,7 +775,7 @@ fn run_tracker_summary(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
     // tracker by id alone, and a tracker since deleted is still owed its
     // days -- which a query naming only the trackers left would lose.
     let hidden = ids_out_of_reach(ctx)?;
-    let mut days = ctx.vault.tracker_days(&query)?;
+    let mut days = ctx.vault.tracker_days(&Access::everything(), &query)?;
     days.retain(|d| !hidden.contains(&d.tracker_id));
 
     // A day's one number depends on what the tracker *is*: doses sum, a
@@ -777,7 +784,7 @@ fn run_tracker_summary(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
     // own tracker's aggregate -- and the aggregate is named in the reply, so
     // the model can say "3 doses" rather than "3".
     let aggregates: BTreeMap<TrackerId, crate::tracker::Aggregate> =
-        ctx.vault.trackers()?.iter().map(|t| (t.id, t.aggregate())).collect();
+        ctx.vault.trackers(&Access::everything())?.iter().map(|t| (t.id, t.aggregate())).collect();
 
     Ok(json!({
         "from": from.to_string(),
@@ -822,12 +829,12 @@ fn effective_tally(tracker: &Tracker, args: &Args<'_>) -> Result<Tally> {
 pub(super) fn lookup_tracker(ctx: &ToolContext<'_>, args: &Args<'_>, raw: &str) -> Result<Tracker> {
     let raw = raw.trim();
     if let Ok(id) = raw.parse::<TrackerId>() {
-        return ctx.vault.tracker(id);
+        return ctx.vault.tracker(&Access::everything(), id);
     }
     let wanted = raw.to_lowercase();
     let mut found: Vec<Tracker> = ctx
         .vault
-        .trackers()?
+        .trackers(&Access::everything())?
         .into_iter()
         .filter(|t| !t.archived && t.name.trim().to_lowercase() == wanted)
         .collect();
@@ -998,7 +1005,7 @@ fn existing_for(
     let Some(measure) = args.opt_str("measure").map(|m| m.trim().to_lowercase()) else {
         return Ok(None);
     };
-    let live = ctx.vault.trackers()?.into_iter().filter(|t| !t.archived);
+    let live = ctx.vault.trackers(&Access::everything())?.into_iter().filter(|t| !t.archived);
     let found = match measure.as_str() {
         "time" if purpose.is_some() => {
             live.into_iter().find(|t| t.source == TrackerSource::Time && t.purpose == purpose)
@@ -1384,6 +1391,8 @@ fn counts_words(source: &TrackerSource) -> &'static str {
         TrackerSource::Health { .. } => "a measurement from the Health app",
         TrackerSource::Workouts { .. } => "workouts from the Health app",
         TrackerSource::TasksDone => "tasks finished",
+        TrackerSource::Measure { .. } => "what an app measures",
+        TrackerSource::Unknown(_) => "something only a newer version of the app can read",
     }
 }
 
@@ -1492,14 +1501,14 @@ fn run_list_readings(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     // Names, once, so a hundred rows do not each carry one -- and so the
     // model can say "swimming" rather than a uuid.
     let names: BTreeMap<TrackerId, String> =
-        ctx.vault.trackers()?.into_iter().map(|t| (t.id, t.name)).collect();
+        ctx.vault.trackers(&Access::everything())?.into_iter().map(|t| (t.id, t.name)).collect();
     // Readings of a tracker this caller may not see: see `run_tracker_summary`
     // for why they are dropped here and not asked for by id.
     let hidden = ids_out_of_reach(ctx)?;
 
     let rows: Vec<Value> = ctx
         .vault
-        .readings(&query)?
+        .readings(&Access::everything(), &query)?
         .into_iter()
         .filter(|r| !hidden.contains(&r.tracker_id))
         .map(|r| {

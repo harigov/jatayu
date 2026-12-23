@@ -2,6 +2,7 @@
 //! works out, inconclusive reasons, other changes and the status rules.
 
 mod support;
+use jatayu_core::measure::Access;
 use support::vault;
 
 use jatayu_core::health::{DoseChange, MedKind, MedSchedule, MedStatus, Medication};
@@ -31,7 +32,7 @@ fn amount_tracker(v: &Vault, name: &str, unit: &str) -> Tracker {
     let mut tracker = Tracker::new(name, TrackerKind::Amount);
     tracker.unit = unit.into();
     v.save_tracker(&tracker).unwrap();
-    v.tracker(tracker.id).unwrap()
+    v.tracker(&Access::everything(), tracker.id).unwrap()
 }
 
 fn reading(v: &Vault, tracker: &Tracker, on: Date, value: f64) {
@@ -89,6 +90,7 @@ fn an_experiment_starts_collects_then_advances_and_lists_newest_first() {
 
     let today = day(2026, 1, 10);
     let draft = ExperimentDraft {
+        deciding: None,
         question: "  Does magnesium help sleep?  ".into(),
         measures: Vec::new(),
         exposure: None,
@@ -139,6 +141,7 @@ fn an_experiment_starts_collects_then_advances_and_lists_newest_first() {
         .start_experiment(
             other.id,
             ExperimentDraft {
+                deciding: None,
                 question: "Do audiobooks count?".into(),
                 measures: Vec::new(),
                 exposure: None,
@@ -179,6 +182,7 @@ fn the_numbers_have_known_means_deviation_change_and_effect() {
         .start_experiment(
             goal.id,
             ExperimentDraft {
+                deciding: None,
                 question: "Does walking help mood?".into(),
                 measures: Vec::new(),
                 exposure: None,
@@ -189,7 +193,9 @@ fn the_numbers_have_known_means_deviation_change_and_effect() {
             day(2026, 1, 8),
         )
         .unwrap();
-    let numbers = v.experiment_numbers(goal.id, &experiment.id, day(2026, 1, 14)).unwrap();
+    let numbers = v
+        .experiment_numbers(&Access::everything(), goal.id, &experiment.id, day(2026, 1, 14))
+        .unwrap();
     assert_eq!((numbers.before.from, numbers.before.to), (day(2026, 1, 1), day(2026, 1, 7)));
     assert_eq!((numbers.during.from, numbers.during.to), (day(2026, 1, 8), day(2026, 1, 14)));
     assert_eq!(numbers.measures.len(), 1);
@@ -228,6 +234,7 @@ fn exposure_is_days_with_a_value_and_inconclusive_reasons_follow_their_order() {
         .start_experiment(
             goal.id,
             ExperimentDraft {
+                deciding: None,
                 question: "Do steps lift my energy?".into(),
                 measures: vec![tracker.id],
                 exposure: Some(Exposure::Tracker { id: tracker.id }),
@@ -238,7 +245,9 @@ fn exposure_is_days_with_a_value_and_inconclusive_reasons_follow_their_order() {
             day(2026, 1, 8),
         )
         .unwrap();
-    let numbers = v.experiment_numbers(goal.id, &experiment.id, day(2026, 1, 21)).unwrap();
+    let numbers = v
+        .experiment_numbers(&Access::everything(), goal.id, &experiment.id, day(2026, 1, 21))
+        .unwrap();
     let exposure = numbers.exposure.unwrap();
     assert_eq!((exposure.expected, exposure.done), (14, 7));
     assert!((exposure.ratio - 0.5).abs() < 1e-9);
@@ -260,6 +269,7 @@ fn exposure_is_days_with_a_value_and_inconclusive_reasons_follow_their_order() {
         .start_experiment(
             goal.id,
             ExperimentDraft {
+                deciding: None,
                 question: "Too short before?".into(),
                 measures: vec![short_before.id],
                 exposure: Some(Exposure::Tracker { id: short_before.id }),
@@ -270,7 +280,9 @@ fn exposure_is_days_with_a_value_and_inconclusive_reasons_follow_their_order() {
             day(2025, 12, 8),
         )
         .unwrap();
-    let numbers = v.experiment_numbers(goal.id, &experiment.id, day(2025, 12, 14)).unwrap();
+    let numbers = v
+        .experiment_numbers(&Access::everything(), goal.id, &experiment.id, day(2025, 12, 14))
+        .unwrap();
     assert_eq!(numbers.inconclusive_because.as_deref(), Some("fewer than 7 days before"));
 
     // Seven days before and only three during is the second reason.
@@ -286,6 +298,7 @@ fn exposure_is_days_with_a_value_and_inconclusive_reasons_follow_their_order() {
         .start_experiment(
             goal.id,
             ExperimentDraft {
+                deciding: None,
                 question: "Too short during?".into(),
                 measures: vec![short_during.id],
                 exposure: None,
@@ -296,7 +309,9 @@ fn exposure_is_days_with_a_value_and_inconclusive_reasons_follow_their_order() {
             day(2026, 2, 8),
         )
         .unwrap();
-    let numbers = v.experiment_numbers(goal.id, &experiment.id, day(2026, 2, 14)).unwrap();
+    let numbers = v
+        .experiment_numbers(&Access::everything(), goal.id, &experiment.id, day(2026, 2, 14))
+        .unwrap();
     assert_eq!(numbers.inconclusive_because.as_deref(), Some("fewer than 7 days during"));
 }
 
@@ -358,6 +373,7 @@ fn other_changes_name_unlinked_ones_and_skip_linked_ones() {
         .start_experiment(
             goal.id,
             ExperimentDraft {
+                deciding: None,
                 question: "Does the new plan help?".into(),
                 measures: Vec::new(),
                 exposure: None,
@@ -375,6 +391,7 @@ fn other_changes_name_unlinked_ones_and_skip_linked_ones() {
         .start_experiment(
             goal.id,
             ExperimentDraft {
+                deciding: None,
                 question: "Overlapping question".into(),
                 measures: Vec::new(),
                 exposure: None,
@@ -385,7 +402,8 @@ fn other_changes_name_unlinked_ones_and_skip_linked_ones() {
             day(2026, 1, 10),
         )
         .unwrap();
-    let numbers = v.experiment_numbers(goal.id, &first.id, day(2026, 1, 20)).unwrap();
+    let numbers =
+        v.experiment_numbers(&Access::everything(), goal.id, &first.id, day(2026, 1, 20)).unwrap();
     let text = numbers.other_changes.join(" | ");
     assert!(text.contains("plan pivot"), "{text}");
     assert!(!text.contains("linked tweak"), "{text}");
@@ -402,6 +420,7 @@ fn experiment_status_moves_only_along_the_allowed_edges() {
     let goal = a_goal(&v, "Strength");
     let window = Baseline::Window { from: day(2026, 1, 1), to: day(2026, 1, 7) };
     let draft = ExperimentDraft {
+        deciding: None,
         question: "Does it work?".into(),
         measures: Vec::new(),
         exposure: None,
@@ -528,6 +547,7 @@ fn the_caps_refuse_the_experiment_after_maximum() {
     let v = vault(dir.path());
     let goal = a_goal(&v, "Many questions");
     let draft = ExperimentDraft {
+        deciding: None,
         question: "A question?".into(),
         measures: Vec::new(),
         exposure: None,

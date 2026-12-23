@@ -1893,6 +1893,7 @@ this note fills in by itself when the summary is ready._"
             end_ms: start_ms + 1000,
             text: text.into(),
             level_db: None,
+            pitch: None,
         };
         let transcript = Transcript {
             id: jatayu_core::id::TranscriptId::new(),
@@ -1914,6 +1915,10 @@ this note fills in by itself when the summary is ready._"
                 segment("provisional rejoin words", 20 * 60_000),
             ],
             room: false,
+            parts: Vec::new(),
+            eloquence: None,
+            eloquence_check: None,
+            left_out: false,
             created_at: now,
             updated_at: now,
         };

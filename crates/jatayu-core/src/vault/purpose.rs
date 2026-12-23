@@ -11,6 +11,7 @@ use super::Vault;
 use super::session::Domain;
 use crate::error::{Error, Result};
 use crate::id::{AreaId, GoalId};
+use crate::measure::Access;
 use crate::plan::GoalTarget;
 use crate::purpose::{
     Area, AreaEventMinutes, Goal, GoalActivity, PurposeDayMinutes, PurposeMinutes, suggested_areas,
@@ -145,7 +146,7 @@ impl Vault {
     pub(crate) fn targets_still_tracked(&self, targets: &[GoalTarget]) -> Result<Vec<GoalTarget>> {
         let mut kept = Vec::with_capacity(targets.len());
         for target in targets {
-            match self.tracker(target.metric) {
+            match self.tracker(&Access::everything(), target.metric) {
                 Ok(_) => kept.push(*target),
                 Err(Error::NotFound { .. }) => {}
                 Err(e) => return Err(e),
@@ -169,7 +170,7 @@ impl Vault {
     fn normalize_goal_targets(&self, targets: &[GoalTarget]) -> Result<Vec<GoalTarget>> {
         let mut out = Vec::with_capacity(targets.len());
         for held in targets {
-            let tracker = self.tracker(held.metric)?;
+            let tracker = self.tracker(&Access::everything(), held.metric)?;
             let forced = match (tracker.kind, tracker.is_manual()) {
                 (_, false) => Some(crate::tracker::Tally::Value),
                 (crate::tracker::TrackerKind::Check, true) => Some(crate::tracker::Tally::Days),

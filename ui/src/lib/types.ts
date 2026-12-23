@@ -249,6 +249,9 @@ export interface Experiment {
   question: string
   /** Outcome metrics; empty means the goal's target metrics. */
   measures?: TrackerId[]
+  /** The one that decides, named when it starts; the rest are "also looked
+   *  at". Absent on an experiment from before there was a choice. */
+  deciding?: TrackerId | null
   exposure?: Exposure | null
   baseline: Baseline
   /** `YYYY-MM-DD`. */
@@ -292,6 +295,7 @@ export type Decision = 'keep' | 'drop'
 export interface ExperimentDraft {
   question: string
   measures?: TrackerId[]
+  deciding?: TrackerId | null
   exposure?: Exposure | null
   baseline: Baseline
   checkBy: string
@@ -339,6 +343,53 @@ export interface MeasureComparison {
   change?: number | null
   /** The change over the pooled standard deviation. */
   effect?: number | null
+  /** This is the measure the experiment is decided by. */
+  decides?: boolean
+  /** For a measure with a point per event: every meeting, one by one. */
+  events?: EventComparison | null
+}
+
+/** A measure compared event by event: every meeting a point. */
+export interface EventComparison {
+  before: EventSample
+  during: EventSample
+  /** During's median less before's. */
+  change?: number | null
+  /** How much the same measure moved by itself, earlier on. */
+  usual?: UsualChange | null
+  /** The same change among events of one kind, seen on both sides. */
+  alike: AlikeComparison[]
+  /** What else was different about the events, in sentences. */
+  elseChanged: string[]
+  /** Too little to say either way, and why. */
+  tooFew?: string | null
+}
+
+export interface EventSample {
+  days: number
+  median?: number | null
+  /** The events, in order. */
+  points: Point[]
+}
+
+/** The change set against the person's own past stretches of the same length. */
+export interface UsualChange {
+  /** Earlier pairs of neighbouring stretches there were to look at. */
+  stretches: number
+  /** How many of them moved as far as this change did, or further. */
+  asBig: number
+  /** How far they usually moved, without its direction. */
+  typical: number
+}
+
+export interface AlikeComparison {
+  /** "one-to-one meetings", "Design sync". */
+  kind: string
+  beforeEvents: number
+  duringEvents: number
+  before: number
+  during: number
+  change: number
 }
 
 export interface Sample {
@@ -596,8 +647,8 @@ export const TRACKER_KINDS = [
 ] as const
 export type TrackerKind = (typeof TRACKER_KINDS)[number]
 
-/** How readings combine over a day or a week. Fixed per kind. */
-export type Aggregate = 'count' | 'sum' | 'mean'
+/** How several values become one. Fixed per kind, or by the measure. */
+export type Aggregate = 'count' | 'sum' | 'mean' | 'median' | 'last' | 'min' | 'max'
 
 export function aggregateOf(kind: TrackerKind): Aggregate {
   if (kind === 'check') return 'count'
@@ -663,6 +714,131 @@ export type TrackerSource =
   | { type: 'workouts'; activity?: Activity | null; measure?: WorkoutMeasure }
   /** Tasks finished under the tracker's purpose, or every task when it has none. */
   | { type: 'tasksDone' }
+  /** One of the catalogue's observed measures (`listMeasures`), a point an
+   *  event: how fast you spoke in each meeting. `only` keeps the events all of
+   *  it was true of. */
+  | { type: 'measure'; measure: string; only?: Only[] }
+
+/** Something that was true at the time and changes how a number is read. */
+export type Circumstance =
+  | { type: 'text'; value: string }
+  | { type: 'flag'; value: boolean }
+  /** It changed part way. */
+  | { type: 'mixed' }
+
+/** Follow only what this was true of. */
+export interface Only {
+  /** `mic`, `machine`, `group`, `series`, `place`, `call_app`, `language`,
+   *  `recogniser`, `activity`. */
+  key: string
+  is: Circumstance
+}
+
+/** One thing that can be measured: a row of the catalogue. */
+export interface MeasureEntry {
+  /** `meetings.pace`. */
+  key: string
+  name: string
+  unit: string
+  stat: Aggregate
+  low: number
+  high: number
+  /** The app it comes from: "Meetings". */
+  app: string
+  grain: MeasureGrain
+  /** Kept as observations, so a tracker can follow it (`source: measure`). */
+  observed: boolean
+}
+
+export type MeasureGrain = 'event' | 'day'
+
+/** The record a number came from. `kind` is a word: `transcript`, `workout`. */
+export interface Origin {
+  kind: string
+  id: string
+}
+
+/** One number, when it was, and what it came from. Never stored. */
+export interface Point {
+  /** Empty for a tracker filled in by hand, which is its own measure. */
+  measure: string
+  trackerId?: TrackerId | null
+  value: number
+  date: string
+  at?: string | null
+  until?: string | null
+  /** Points with different methods are never put into one number. */
+  method?: string | null
+  context?: Record<string, Circumstance>
+  origin?: Origin | null
+}
+
+/** A measure to read without a tracker for it, and what must have been true. */
+export interface Follow {
+  measure: string
+  only?: Only[]
+}
+
+/** What to read: some trackers, some measures, or both. Days are inclusive. */
+export interface PointQuery {
+  from: string
+  to: string
+  trackers?: TrackerId[]
+  measures?: Follow[]
+}
+
+/** The span one number of a summary covers. Weeks start on Monday. */
+export type MeasureBucket = 'day' | 'week' | 'month'
+
+/** What a day's, a week's or a month's points come to. */
+export interface MeasureSummary {
+  measure: string
+  trackerId?: TrackerId | null
+  /** The span's first day. */
+  from: string
+  method?: string | null
+  value: number
+  count: number
+}
+
+/** One goal target on a measured tracker, for the current period. The others
+ *  the interface works out from their days (`habits.ts`). */
+export interface MeasuredTarget {
+  goalId: GoalId
+  trackerId: TrackerId
+  target: Target
+  /** How many points the period has so far; with none, the value means nothing. */
+  points: number
+  progress: MeasuredProgress
+}
+
+export interface MeasuredProgress {
+  from: string
+  to: string
+  value: number
+  standing: 'short' | 'within' | 'over'
+  kept: boolean
+  onPace?: number | null
+}
+
+/** One event's numbers, and what was true while they were taken. */
+export interface Observation {
+  origin: Origin
+  at: string
+  until?: string | null
+  tz: string
+  localDate: string
+  /** By measure key. */
+  values: Record<string, ObservedValue>
+  context?: Record<string, Circumstance>
+  projector: number
+  originUpdatedAt: string
+}
+
+export interface ObservedValue {
+  value: number
+  method: string
+}
 
 export type WorkoutMeasure = 'sessions' | 'minutes' | 'kilometres'
 
@@ -6486,8 +6662,16 @@ export interface Recording {
   /** The note's `updatedAt` as the pipeline last wrote it; a note still at
    *  that time has not been edited by the person. */
   noteWrittenAt?: string | null
+  /** The microphone, as the shell that recorded it says; known once it ends. */
+  mic?: MicHeard | null
+  /** The computer or phone it was recorded on. */
+  machine?: string | null
+  /** The time zone it was recorded in. */
+  tz?: string | null
   updatedAt: string
 }
+
+export type MicHeard = { type: 'named'; name: string } | { type: 'mixed' }
 
 /** A line the person wrote down during a recording. */
 export interface RecordingNote {
@@ -6539,6 +6723,117 @@ export interface Segment {
   text: string
   /** How loud the line was, in dBFS; absent when it was not measured. */
   levelDb?: number | null
+  /** How high the voice was; only on the owner's own microphone. */
+  pitch?: PitchHistogram | null
+}
+
+/** Frames with a pitch, counted by semitone from `lowest` (as MIDI numbers). */
+export interface PitchHistogram {
+  lowest: number
+  counts: number[]
+}
+
+/** One recording's share of a transcript. */
+export interface TranscriptPart {
+  recordingId?: RecordingId | null
+  offsetMs: number
+  startedAt: string
+  endedAt?: string | null
+  tz: string
+  final: boolean
+  inRoom?: boolean
+  recogniser?: string
+  callApp?: string | null
+  machine?: string | null
+  invited?: number | null
+  series?: string | null
+  mic?: MicHeard | null
+  /** When there was a voice, in frames of 20 ms: quiet, voice, quiet, ... */
+  micSpeech?: number[] | null
+  systemSpeech?: number[] | null
+}
+
+/** One area of an eloquence score, with the words it was judged on. */
+export interface AreaScore {
+  /** 1 to 10. */
+  score: number
+  quote: string
+  why?: string
+}
+
+/** How well the owner put it in a meeting. */
+export interface Eloquence {
+  clarity: AreaScore
+  concision: AreaScore
+  structure: AreaScore
+  wording: AreaScore
+  suggestion?: string
+  model: string
+  rubric: number
+  judgedFrom: string
+  judgedAt: string
+}
+
+/** What checking the scores keeps beside them. */
+export interface EloquenceCheck {
+  again?: [number, number, number, number] | null
+  own?: number | null
+}
+
+/** Settings > Meetings > Eloquence. */
+export interface EloquenceSettings {
+  enabled: boolean
+  /** Its own model; absent is the assistant's. */
+  model?: LLMConfig | null
+  /** The model and rubric whose scores are drawn and tracked. The vault's to
+   *  set (`trustEloquence`); a save cannot change it. */
+  trusted?: string | null
+}
+
+/** Whether the scores mean anything. */
+export interface EloquenceReport {
+  meetings: number
+  rated: number
+  /** How far apart meetings are. */
+  spread: number
+  /** How far apart two scorings of one meeting are. */
+  repeat: number
+  /** Agreement with the owner's own order, -1 to 1. */
+  agreement?: number | null
+  /** The share of meetings whose four areas are all one number. */
+  allOneNumber: number
+  passed: boolean
+  /** What it fell short on, in sentences; empty when it passed. */
+  shortOn: string[]
+}
+
+export interface EloquenceCheckMeeting {
+  noteId: NoteId
+  title: string
+  startedAt: string
+  scored: boolean
+  own?: number | null
+}
+
+/** How checking the scores is going. */
+export interface EloquenceCheckView {
+  method?: string | null
+  meetings: EloquenceCheckMeeting[]
+  running: boolean
+  problem?: string | null
+  report?: EloquenceReport | null
+  trusted: boolean
+}
+
+/** How the owner spoke in one meeting, as its note shows it. */
+export interface MeetingSpeaking {
+  observation?: Observation | null
+  whyNone?: string | null
+  leftOut: boolean
+  eloquence?: Eloquence | null
+  /** Its score is held back until the owner has rated it blind. */
+  rateFirst: boolean
+  scoring: boolean
 }
 
 export interface Transcript {
@@ -6552,6 +6847,12 @@ export interface Transcript {
   /** Everybody was heard on one microphone: a meeting in a room, not a call.
    *  Absent when false. */
   room?: boolean
+  /** One per recording, in order; what how somebody spoke is worked out from. */
+  parts?: TranscriptPart[]
+  eloquence?: Eloquence | null
+  eloquenceCheck?: EloquenceCheck | null
+  /** Kept out of the owner's figures. */
+  leftOut?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -6836,6 +7137,8 @@ export interface MeetingSettings {
   vocabulary: string[]
   /** The brief prepared before each meeting. */
   brief: MeetingBriefSettings
+  /** Scoring how well you put it. */
+  eloquence: EloquenceSettings
 }
 
 /** How meeting briefs are made. */
@@ -10957,6 +11260,8 @@ export interface Voice {
   /** Of the words spoken, 0 to 1. */
   share: number
   level?: VoiceLevel | null
+  /** Words a minute; absent with too little of them to say. */
+  pace?: number | null
 }
 
 /**

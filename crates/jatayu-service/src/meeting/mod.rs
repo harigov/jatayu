@@ -25,6 +25,7 @@
 //! on this computer.
 
 pub mod brief;
+pub(crate) mod eloquence;
 pub mod live;
 pub mod pipeline;
 pub mod spool;

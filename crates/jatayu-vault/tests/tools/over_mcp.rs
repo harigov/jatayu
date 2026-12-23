@@ -13,6 +13,7 @@
 
 use super::support::{call, ctx, vault};
 use jatayu_core::agent::tools::{self, Caller, Domain, ToolContext};
+use jatayu_core::measure::Access;
 use jatayu_core::screentime::{Heartbeat, HeartbeatBatch, SpanKind};
 use jatayu_core::store::routines::RunQuery;
 use jatayu_core::{
@@ -456,7 +457,7 @@ fn a_tracker_counting_health_is_not_there_for_a_caller_kept_from_health() {
     }
     // (`set_target`, which could once make a Health-counting tracker, is
     // refused over MCP outright now, so it is not exercised here.)
-    assert_eq!(vault.trackers().unwrap().len(), 2, "nothing was made");
+    assert_eq!(vault.trackers(&Access::everything()).unwrap().len(), 2, "nothing was made");
 }
 
 #[test]

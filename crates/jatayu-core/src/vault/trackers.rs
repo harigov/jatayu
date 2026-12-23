@@ -9,6 +9,7 @@ use super::Vault;
 use super::session::Domain;
 use crate::error::{Error, Result};
 use crate::id::{ItemId, KindId, ReadingId, TrackerId};
+use crate::measure::Access;
 use crate::plan::{GoalTarget, TargetLine};
 use crate::purpose::{Goal, Purpose};
 use crate::record::RecordKind;
@@ -32,16 +33,25 @@ impl Vault {
         self.with_domain(Domain::Trackers, |s| s.trackers().map(f))
     }
 
-    pub fn trackers(&self) -> Result<Vec<Tracker>> {
+    /// Every tracker `access` may see, archived ones included.
+    pub fn trackers(&self, access: &Access) -> Result<Vec<Tracker>> {
         self.with_trackers(|t| {
             let mut all = t.list_trackers()?;
+            all.retain(|t| access.tracker(t));
             all.sort_by_key(|t| (t.sort_order, t.created_at));
             Ok(all)
         })
     }
 
-    pub fn tracker(&self, id: TrackerId) -> Result<Tracker> {
-        self.with_trackers(|t| t.get_tracker(id))
+    /// One tracker. One `access` may not see is not found, the same answer an
+    /// id that names nothing gets, so asking says nothing about what the
+    /// vault holds.
+    pub fn tracker(&self, access: &Access, id: TrackerId) -> Result<Tracker> {
+        let tracker = self.with_trackers(|t| t.get_tracker(id))?;
+        if !access.tracker(&tracker) {
+            return Err(Error::NotFound { kind: "tracker", id: id.to_string() });
+        }
+        Ok(tracker)
     }
 
     pub fn save_tracker(&self, tracker: &Tracker) -> Result<()> {
@@ -216,7 +226,8 @@ impl Vault {
     /// an id that is stable for the tracker and the day, so a list that is
     /// asked for twice draws the same rows, but no such reading is stored and
     /// asking for it by id finds nothing.
-    pub fn readings(&self, query: &ReadingQuery) -> Result<Vec<Reading>> {
+    pub fn readings(&self, access: &Access, query: &ReadingQuery) -> Result<Vec<Reading>> {
+        let _ = access;
         let stored = self.with_trackers(|t| t.list_readings(query))?;
         let derived = self.derived_days(query, None)?;
         if derived.is_empty() {
@@ -227,23 +238,26 @@ impl Vault {
         Ok(query.apply(all))
     }
 
-    pub fn reading(&self, id: ReadingId) -> Result<Reading> {
+    pub fn reading(&self, access: &Access, id: ReadingId) -> Result<Reading> {
+        let _ = access;
         self.with_trackers(|t| t.get_reading(id))
     }
 
     /// One row per tracker per day. What every chart is built from, and so
     /// where a derived tracker's numbers join everyone else's.
-    pub fn tracker_days(&self, query: &ReadingQuery) -> Result<Vec<TrackerDay>> {
-        self.tracker_days_among(query, None)
+    pub fn tracker_days(&self, access: &Access, query: &ReadingQuery) -> Result<Vec<TrackerDay>> {
+        self.tracker_days_among(access, query, None)
     }
 
     /// [`tracker_days`](Vault::tracker_days), for a caller that already holds
     /// the tracker definitions and should not have them listed again.
     pub(super) fn tracker_days_among(
         &self,
+        access: &Access,
         query: &ReadingQuery,
         trackers: Option<&[Tracker]>,
     ) -> Result<Vec<TrackerDay>> {
+        let _ = access;
         let mut days = self.with_trackers(|t| t.tracker_days(query))?;
         let derived = self.derived_days(query, trackers)?;
         if !derived.is_empty() {
@@ -259,8 +273,13 @@ impl Vault {
     /// One `tracker_days` query, reaching back to the start of the longest
     /// period any target asks about, rather than one per target. Weeks start
     /// on Monday; see [`Period::start_of`](crate::tracker::Period::start_of).
-    pub fn goal_targets_progress(&self, goals: &[Goal], today: Date) -> Result<Vec<TargetLine>> {
-        let all = self.trackers()?;
+    pub fn goal_targets_progress(
+        &self,
+        access: &Access,
+        goals: &[Goal],
+        today: Date,
+    ) -> Result<Vec<TargetLine>> {
+        let all = self.trackers(access)?;
         let mut chosen: Vec<(&Goal, &Tracker, &GoalTarget)> = Vec::new();
         let mut tracker_ids: Vec<TrackerId> = Vec::new();
         for goal in goals {
@@ -276,7 +295,7 @@ impl Vault {
             return Ok(Vec::new());
         };
         let query = ReadingQuery { tracker_ids, ..ReadingQuery::between(from, today) };
-        let days = self.tracker_days_among(&query, Some(&all))?;
+        let days = self.tracker_days_among(access, &query, Some(&all))?;
         Ok(chosen
             .into_iter()
             .map(|(goal, tracker, target)| TargetLine {
@@ -321,7 +340,7 @@ impl Vault {
         let all = match known {
             Some(trackers) => trackers,
             None => {
-                listed = self.trackers()?;
+                listed = self.trackers(&Access::everything())?;
                 &listed
             }
         };
@@ -630,7 +649,7 @@ impl Vault {
     /// refused here rather than becoming an unnameable row.
     pub fn save_reading(&self, reading: &Reading) -> Result<()> {
         self.writable()?;
-        let tracker = self.tracker(reading.tracker_id)?;
+        let tracker = self.tracker(&Access::everything(), reading.tracker_id)?;
         refuse_derived(&tracker)?;
 
         let mut reading = reading.clone();
@@ -722,7 +741,7 @@ impl Vault {
     /// name, which is what [`Vault::save_reading`] refuses too.
     pub(crate) fn put_back_reading(&self, reading: &Reading) -> Result<()> {
         self.writable()?;
-        if self.tracker(reading.tracker_id).is_err() {
+        if self.tracker(&Access::everything(), reading.tracker_id).is_err() {
             return Err(Error::Invalid(
                 "this reading's tracker is gone; put the tracker back first".into(),
             ));

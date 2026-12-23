@@ -115,6 +115,11 @@ pub struct Voice {
     /// `None` when no line of theirs was measured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<VoiceLevel>,
+    /// How fast they spoke, in words a minute: the middle of their longer
+    /// lines, by length. `None` with too little of them to say, or in a
+    /// language written without spaces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<f32>,
 }
 
 /// How loud somebody was, over their lines, in dBFS (see [`super::loudness`]).
@@ -201,6 +206,7 @@ pub fn voices(transcript: &Transcript, usual_db: Option<f32>) -> Vec<Voice> {
                 words,
                 share: words as f32 / total as f32,
                 level,
+                pace: None,
             }
         })
         .collect();
@@ -308,7 +314,14 @@ mod tests {
     fn seg(start_s: u64, end_s: u64, speaker: u16, words: usize, tail: &str) -> Segment {
         let mut text = vec!["word"; words].join(" ");
         text.push_str(tail);
-        Segment { start_ms: start_s * 1000, end_ms: end_s * 1000, speaker, text, level_db: None }
+        Segment {
+            start_ms: start_s * 1000,
+            end_ms: end_s * 1000,
+            speaker,
+            text,
+            level_db: None,
+            pitch: None,
+        }
     }
 
     fn transcript(speakers: Vec<Speaker>, segments: Vec<Segment>, room: bool) -> Transcript {
@@ -322,6 +335,10 @@ mod tests {
             speakers,
             segments,
             room,
+            parts: Vec::new(),
+            eloquence: None,
+            eloquence_check: None,
+            left_out: false,
             created_at: now,
             updated_at: now,
         }

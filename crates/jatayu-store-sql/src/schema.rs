@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 10;
+pub const SCHEMA_VERSION: i64 = 11;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -46,6 +46,7 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (8, boards(d)),
         (9, thread_invite_index(d)),
         (10, stocks(d)),
+        (11, observations(d)),
     ]
 }
 
@@ -183,6 +184,8 @@ pub fn baseline(d: Dialect) -> Vec<String> {
         // Version 9's step, likewise.
         thread_invite_index(d),
         stocks(d),
+        // Version 11's step, likewise.
+        observations(d),
     ]
     .concat()
 }
@@ -1386,6 +1389,30 @@ fn meeting_notes(d: Dialect) -> Vec<String> {
                  data        {blob} NOT NULL
              )"
         ),
+    ]
+}
+
+/// Observations -- what an app wrote down about one event: all its numbers
+/// together. See `docs/plans/measures.md` and `jatayu_core::measure`.
+///
+/// Keyed by the record it was made from (`transcript:<id>`). In the clear
+/// are that, the app and the day, which the record's own table already shows
+/// or nearly does; the numbers stay sealed. A median needs every value in
+/// hand anyway, so there is no sum here for a database to do, and ten
+/// meetings a day for a year is 3,650 small rows.
+fn observations(d: Dialect) -> Vec<String> {
+    let (blob, int) = (d.blob(), d.int());
+    vec![
+        format!(
+            "CREATE TABLE IF NOT EXISTS observations (
+                 id          TEXT    PRIMARY KEY NOT NULL,
+                 app         TEXT    NOT NULL,
+                 local_date  TEXT    NOT NULL,
+                 at_us       {int} NOT NULL,
+                 data        {blob} NOT NULL
+             )"
+        ),
+        "CREATE INDEX IF NOT EXISTS observations_by_day ON observations (local_date, app)".into(),
     ]
 }
 

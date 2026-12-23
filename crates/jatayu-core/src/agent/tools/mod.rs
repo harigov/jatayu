@@ -508,9 +508,11 @@ impl TryFrom<RecordKind> for Domain {
             | RecordKind::Thread
             | RecordKind::Draft
             | RecordKind::Op => Ok(Domain::Mail),
-            RecordKind::Recording | RecordKind::Transcript | RecordKind::Voiceprint => {
-                Ok(Domain::Meetings)
-            }
+            // Only meetings write observations so far.
+            RecordKind::Recording
+            | RecordKind::Transcript
+            | RecordKind::Voiceprint
+            | RecordKind::Observation => Ok(Domain::Meetings),
             RecordKind::NewsSource | RecordKind::Story => Ok(Domain::News),
             RecordKind::BankLink
             | RecordKind::BankAccount

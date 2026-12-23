@@ -8,6 +8,7 @@
 //! names them in its `Drafting::direct`, each logged as a
 //! [`Change`](crate::agent::changes::Change) with the goal as it was.
 
+use crate::measure::Access;
 use jiff::civil::{Date, Time};
 use serde_json::{Value, json};
 
@@ -1289,6 +1290,7 @@ fn experiment_draft_from_args(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<
         )));
     }
     Ok(ExperimentDraft {
+        deciding: None,
         question: question.to_string(),
         measures: measures_from_args(ctx, args)?,
         exposure: exposure_from_value(ctx, args, "exposure", args.value.get("exposure"))?,
@@ -1366,11 +1368,12 @@ fn resolve_experiment(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<(Goal, S
 
 fn run_experiment_numbers(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let (goal, id) = resolve_experiment(ctx, args)?;
-    let mut numbers = ctx.vault.experiment_numbers(goal.id, &id, ctx.today)?;
+    let mut numbers =
+        ctx.vault.experiment_numbers(&Access::everything(), goal.id, &id, ctx.today)?;
     if !ctx.withheld.is_empty() {
         let hidden: Vec<TrackerId> = ctx
             .vault
-            .trackers()?
+            .trackers(&Access::everything())?
             .iter()
             .filter(|t| super::trackers::is_out_of_reach(ctx, t))
             .map(|t| t.id)
@@ -1454,7 +1457,8 @@ fn run_conclude_experiment(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Val
         )));
     }
     if outcome != ExperimentOutcome::Inconclusive {
-        let numbers = ctx.vault.experiment_numbers(before.id, &id, ctx.today)?;
+        let numbers =
+            ctx.vault.experiment_numbers(&Access::everything(), before.id, &id, ctx.today)?;
         if let Some(reason) = numbers.inconclusive_because {
             return Err(args.bad(format!(
                 "the numbers cannot support that verdict: {reason}. Conclude it as \
@@ -1535,13 +1539,13 @@ fn experiment_json(e: &Experiment) -> Value {
 
 fn run_goal_progress(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let goal = find_goal(ctx, args)?;
-    let mut progress = ctx.vault.goal_progress(goal.id, ctx.today)?;
+    let mut progress = ctx.vault.goal_progress(&Access::everything(), goal.id, ctx.today)?;
     // A measure read from Health stays out of reach of a caller kept from it,
     // as it does in list_trackers.
     if !ctx.withheld.is_empty() {
         let hidden: Vec<TrackerId> = ctx
             .vault
-            .trackers()?
+            .trackers(&Access::everything())?
             .iter()
             .filter(|t| super::trackers::is_out_of_reach(ctx, t))
             .map(|t| t.id)

@@ -18,6 +18,7 @@ pub mod dump;
 pub mod fixture;
 
 use jatayu_core::agent::tools::{self, ToolContext};
+use jatayu_core::measure::Access;
 use jatayu_core::plan::GoalTarget;
 use jatayu_core::purpose::{Area, Goal, Purpose};
 use jatayu_core::tracker::{Period, Target};
@@ -78,7 +79,7 @@ pub fn a_tracked(vault: &Vault, mut tracker: Tracker) -> Tracker {
             vault.save_goal(&goal).unwrap();
         }
     }
-    vault.tracker(tracker.id).unwrap()
+    vault.tracker(&Access::everything(), tracker.id).unwrap()
 }
 
 /// The day every tool-catalogue test in this directory pretends it is.

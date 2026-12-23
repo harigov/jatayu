@@ -2212,6 +2212,10 @@ fn blank_part(id: RecordingId) -> jatayu_core::meeting::Transcript {
         speakers: Vec::new(),
         segments: Vec::new(),
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     }

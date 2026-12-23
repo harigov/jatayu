@@ -9,6 +9,7 @@ use super::Vault;
 use crate::error::{Error, Result};
 use crate::filing::{FilingMark, FilingOutcome};
 use crate::id::{GoalId, ProjectId, TaskId};
+use crate::measure::Access;
 use crate::plan::{
     Attention, ExperimentStatus, FactChange, FactEdit, MAX_FACT_KEY_CHARS, MAX_FACT_LOG,
     MAX_FACT_VALUE_CHARS, MAX_FACTS, MAX_GUARDRAILS_CHARS, MAX_PLAN_CHARS, MAX_PLAN_VERSIONS, Plan,
@@ -343,7 +344,7 @@ impl Vault {
     }
 
     /// How a goal is doing, as of `today`: see [`GoalProgress`].
-    pub fn goal_progress(&self, id: GoalId, today: Date) -> Result<GoalProgress> {
+    pub fn goal_progress(&self, access: &Access, id: GoalId, today: Date) -> Result<GoalProgress> {
         let goal = self.goal(id)?;
         let week_from = Period::Week.start_of(today);
         let week_to = Period::Week.end_from(week_from);
@@ -478,8 +479,9 @@ impl Vault {
         if !self.supports_trackers() {
             return Ok(Vec::new());
         }
-        let all = self.trackers()?;
-        let lines = self.goal_targets_progress(std::slice::from_ref(goal), today)?;
+        let all = self.trackers(&Access::everything())?;
+        let lines =
+            self.goal_targets_progress(&Access::everything(), std::slice::from_ref(goal), today)?;
         let mut out: Vec<MeasureLine> = Vec::new();
         let mut index: HashMap<crate::id::TrackerId, usize> = HashMap::new();
         for line in lines.into_iter().filter(|line| !line.tracker.archived) {
@@ -522,7 +524,7 @@ impl Vault {
         let from = today.checked_sub(jiff::Span::new().days(90)).unwrap_or(today);
         let query =
             ReadingQuery { tracker_ids: vec![tracker.id], ..ReadingQuery::between(from, today) };
-        let days = self.tracker_days(&query)?;
+        let days = self.tracker_days(&Access::everything(), &query)?;
         Ok(match days.iter().filter(|d| tracker.recorded(d)).max_by_key(|d| d.date) {
             Some(d) => format!(
                 "last: {} on {}",
@@ -546,7 +548,7 @@ impl Vault {
             if goal.attention.is_quiet() {
                 continue;
             }
-            let progress = self.goal_progress(goal.id, today)?;
+            let progress = self.goal_progress(&Access::everything(), goal.id, today)?;
             let left = match progress.weeks_left {
                 Some(w) if w < 0 => format!("{} weeks past its date", -w),
                 Some(w) => format!("{w} weeks left"),
@@ -588,7 +590,11 @@ impl Vault {
             if goal.plan.as_ref().is_none_or(|p| p.is_empty()) {
                 lines.push("No plan yet".into());
             }
-            let targets = self.goal_targets_progress(std::slice::from_ref(&goal), today)?;
+            let targets = self.goal_targets_progress(
+                &Access::everything(),
+                std::slice::from_ref(&goal),
+                today,
+            )?;
             for line in targets.iter().filter(|l| !l.tracker.archived).take(5) {
                 let (words, _) = measure_words(&line.tracker, &line.target, &line.progress);
                 lines.push(format!("Target {}: {}", line.tracker.name, short(&words, 200)));

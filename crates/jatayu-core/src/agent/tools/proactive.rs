@@ -6,6 +6,7 @@
 //! Tools that need the service -- what the assistant senses right now, and
 //! reaching the person -- are declared in `jatayu_service::agent::own_tools`.
 
+use crate::measure::Access;
 use std::collections::HashMap;
 
 use jiff::civil::{Date, Weekday};
@@ -500,7 +501,7 @@ fn run_habit_stats(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let named = args.opt_id::<TrackerId>("tracker_id", "tracker")?;
     let trackers: Vec<Tracker> = match named {
         Some(id) => {
-            let tracker = ctx.vault.tracker(id)?;
+            let tracker = ctx.vault.tracker(&Access::everything(), id)?;
             if is_out_of_reach(ctx, &tracker) {
                 return Err(Error::NotFound { kind: "tracker", id: id.to_string() });
             }
@@ -508,7 +509,7 @@ fn run_habit_stats(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         }
         None => ctx
             .vault
-            .trackers()?
+            .trackers(&Access::everything())?
             .into_iter()
             .filter(|t| !t.archived && !is_out_of_reach(ctx, t))
             .collect(),
@@ -517,7 +518,7 @@ fn run_habit_stats(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     if ctx.vault.supports_purpose() {
         let goals = ctx.vault.goals(&GoalQuery::default())?;
         if !goals.is_empty() {
-            for line in ctx.vault.goal_targets_progress(&goals, ctx.today)? {
+            for line in ctx.vault.goal_targets_progress(&Access::everything(), &goals, ctx.today)? {
                 if is_out_of_reach(ctx, &line.tracker) {
                     continue;
                 }
@@ -540,7 +541,7 @@ fn run_habit_stats(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         ..ReadingQuery::between(from, ctx.today)
     };
     let mut by_tracker: HashMap<_, Vec<TrackerDay>> = HashMap::new();
-    for day in ctx.vault.tracker_days(&query)? {
+    for day in ctx.vault.tracker_days(&Access::everything(), &query)? {
         by_tracker.entry(day.tracker_id).or_default().push(day);
     }
     let book = ctx.vault.assistant_book()?;

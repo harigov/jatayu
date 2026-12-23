@@ -176,6 +176,7 @@ fn a_check_in_question_goes_on_a_hand_kept_tracker_only() {
 mod targets {
     use super::super::support::{call, call_err, vault};
     use jatayu_core::library::{Item, Kind, LogEntry, LogEvent};
+    use jatayu_core::measure::Access;
     use jatayu_core::purpose::{Area, Goal};
     use jatayu_core::task::{BlockKind, BlockSubject, Project, Task, TimeBlock};
     use jatayu_core::{Tracker, TrackerKind, TrackerSource};
@@ -192,7 +193,7 @@ mod targets {
         let mut t = Tracker::new(name, TrackerKind::Amount);
         t.source = source;
         v.save_tracker(&t).unwrap();
-        v.tracker(t.id).unwrap()
+        v.tracker(&Access::everything(), t.id).unwrap()
     }
 
     #[test]
@@ -204,7 +205,7 @@ mod targets {
         let mut filed = time.clone();
         filed.purpose = Some(goal.purpose());
         v.save_tracker(&filed).unwrap();
-        let time = v.tracker(time.id).unwrap();
+        let time = v.tracker(&Access::everything(), time.id).unwrap();
 
         let set = call(
             &v,
@@ -377,7 +378,7 @@ mod targets {
         let again = set(90);
         assert_eq!(first["tracker_id"], again["tracker_id"], "the same tracker, not a second one");
         assert_eq!(again["targets"], serde_json::json!(["at least 90 min a week"]));
-        assert_eq!(v.trackers().unwrap().len(), 1);
+        assert_eq!(v.trackers(&Access::everything()).unwrap().len(), 1);
 
         // By name, too, for one recorded by hand.
         let tv = call(&v, "create_tracker", serde_json::json!({ "name": "TV", "unit": "min" }));
@@ -438,7 +439,7 @@ mod targets {
         assert_eq!(again["made_tracker"], false);
         assert_eq!(again["tracker_id"], first["tracker_id"]);
         assert_eq!(again["targets"], serde_json::json!(["at least 90 min a week"]));
-        assert_eq!(v.trackers().unwrap().len(), 1);
+        assert_eq!(v.trackers(&Access::everything()).unwrap().len(), 1);
 
         // Something nothing measures is a tracker recorded by hand.
         let tv = set(serde_json::json!({
@@ -477,7 +478,10 @@ mod targets {
         assert!(e.contains("min"), "a target of nothing: {e}");
         let e = err(serde_json::json!({ "goal": g, "measure": "health", "per": "day", "min": 5 }));
         assert!(!e.is_empty());
-        assert!(v.trackers().unwrap().is_empty(), "nothing made for a refusal");
+        assert!(
+            v.trackers(&Access::everything()).unwrap().is_empty(),
+            "nothing made for a refusal"
+        );
         assert!(v.goal(goal.id).unwrap().targets.is_empty());
     }
 

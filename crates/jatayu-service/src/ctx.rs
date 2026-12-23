@@ -463,6 +463,19 @@ impl Ctx {
         scope.granted_by(&self.scopes)
     }
 
+    /// What this caller may read of what is measured: everything but the
+    /// domains whose scope they do not hold. A tracker counting somebody's
+    /// sleep is a Trackers record and Health's number, and needs both.
+    pub fn access(&self) -> jatayu_core::measure::Access {
+        use jatayu_core::agent::tools::Domain;
+        jatayu_core::measure::Access::withholding(
+            Domain::ALL
+                .iter()
+                .copied()
+                .filter(|domain| !self.holds(crate::domains::meta::scope_of(*domain))),
+        )
+    }
+
     /// Whether this call comes from the desktop app's own window on the
     /// computer holding the vault -- not a paired device, a browser session,
     /// the local socket or the assistant. What may pick a folder or a file by

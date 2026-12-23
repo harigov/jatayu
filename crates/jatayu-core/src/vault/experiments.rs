@@ -10,6 +10,7 @@ use crate::error::{Error, Result};
 use crate::experiment::{before_window, compare, days_in, during_window, sample};
 use crate::health::Adherence;
 use crate::id::{GoalId, TrackerId};
+use crate::measure::Access;
 use crate::plan::{
     Baseline, DateSpan, Experiment, ExperimentChange, ExperimentDraft, ExperimentNumbers,
     ExperimentRow, ExperimentStatus, ExperimentUpdate, Exposure, ExposureNumbers, MAX_EXPERIMENTS,
@@ -92,6 +93,7 @@ impl Vault {
             id: new_experiment_id(&goal),
             question,
             measures,
+            deciding: draft.deciding,
             exposure: draft.exposure,
             baseline: draft.baseline,
             created: today,
@@ -192,6 +194,7 @@ impl Vault {
     /// The before and during numbers of one experiment, as of `today`.
     pub fn experiment_numbers(
         &self,
+        access: &Access,
         goal: GoalId,
         experiment: &str,
         today: Date,
@@ -207,13 +210,13 @@ impl Vault {
         for id in measure_ids(&goal, held) {
             // A measure whose tracker was deleted since has no numbers to
             // give; the others still do.
-            let tracker = match self.tracker(id) {
+            let tracker = match self.tracker(access, id) {
                 Ok(tracker) => tracker,
                 Err(Error::NotFound { .. }) => continue,
                 Err(e) => return Err(e),
             };
-            let before_values = daily_values(self, &tracker, before_span)?;
-            let during_values = daily_values(self, &tracker, during_span)?;
+            let before_values = daily_values(self, access, &tracker, before_span)?;
+            let during_values = daily_values(self, access, &tracker, during_span)?;
             let before = sample(&before_values);
             let during = sample(&during_values);
             let (change, effect) = compare(&before, &during);
@@ -225,15 +228,18 @@ impl Vault {
                 during,
                 change,
                 effect,
+                decides: false,
+                events: None,
             });
         }
         let exposure = match held.exposure {
             None => None,
-            Some(Exposure::Tracker { id }) => match self.tracker(id) {
+            Some(Exposure::Tracker { id }) => match self.tracker(access, id) {
                 Ok(tracker) => {
                     let expected = days_in(during_span);
-                    let done = u32::try_from(daily_values(self, &tracker, during_span)?.len())
-                        .unwrap_or(u32::MAX);
+                    let done =
+                        u32::try_from(daily_values(self, access, &tracker, during_span)?.len())
+                            .unwrap_or(u32::MAX);
                     Some(ExposureNumbers { expected, done, ratio: ratio(done, expected) })
                 }
                 Err(Error::NotFound { .. }) => None,
@@ -441,13 +447,18 @@ fn measure_ids(goal: &Goal, experiment: &Experiment) -> Vec<TrackerId> {
     ids
 }
 
-fn daily_values(vault: &Vault, tracker: &Tracker, span: DateSpan) -> Result<Vec<f64>> {
+fn daily_values(
+    vault: &Vault,
+    access: &Access,
+    tracker: &Tracker,
+    span: DateSpan,
+) -> Result<Vec<f64>> {
     if span.to < span.from {
         return Ok(Vec::new());
     }
     let query =
         ReadingQuery { tracker_ids: vec![tracker.id], ..ReadingQuery::between(span.from, span.to) };
-    let days = vault.tracker_days(&query)?;
+    let days = vault.tracker_days(access, &query)?;
     let mut values = Vec::new();
     for day in days {
         if day.tracker_id != tracker.id || !tracker.recorded(&day) {

@@ -19,6 +19,7 @@ use crate::command;
 use crate::ctx::Ctx;
 use crate::error::CommandResult;
 use crate::service::{Service, blocking};
+use jatayu_core::measure::Access;
 use jatayu_core::plan::{
     Experiment, ExperimentDraft, ExperimentNumbers, ExperimentRow, ExperimentUpdate, PlanEdit,
 };
@@ -270,7 +271,10 @@ async fn experiment_numbers(
 ) -> CommandResult<ExperimentNumbers> {
     let today = svc.today();
     let ExperimentRef { goal, experiment } = args;
-    svc.on_vault(move |vault| vault.experiment_numbers(goal, &experiment, today)).await
+    svc.on_vault(move |vault| {
+        vault.experiment_numbers(&Access::everything(), goal, &experiment, today)
+    })
+    .await
 }
 
 /// Every experiment on every goal, newest first.
@@ -286,7 +290,7 @@ async fn list_experiments(
 /// left and the last review.
 async fn goal_progress(svc: Arc<Service>, _ctx: Ctx, args: GoalRef) -> CommandResult<GoalProgress> {
     let today = svc.today();
-    svc.on_vault(move |vault| vault.goal_progress(args.id, today)).await
+    svc.on_vault(move |vault| vault.goal_progress(&Access::everything(), args.id, today)).await
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[

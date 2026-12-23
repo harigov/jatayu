@@ -33,6 +33,7 @@
 
 use crate::Result;
 use crate::id::{CalendarId, NoteId, RecordingId, TranscriptId, VoiceprintId};
+use crate::measure::Projection;
 use crate::meeting::{MeetingSettings, Recording, Transcript, Voiceprint};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -147,10 +148,18 @@ pub trait MeetingStore: Send + Sync {
     /// this common.
     fn transcript_for_note(&self, note_id: NoteId) -> Result<Option<Transcript>>;
 
-    /// Insert or replace. Implementations must be idempotent.
-    fn put_transcript(&self, transcript: &Transcript) -> Result<()>;
+    /// Insert or replace, with what it does to the observation made from it
+    /// ([`Origin::transcript`](crate::measure::Origin::transcript)), both in
+    /// one transaction. Implementations must be idempotent.
+    fn put_transcript(&self, transcript: &Transcript, projection: &Projection) -> Result<()>;
 
+    /// Delete a transcript, and in the same transaction the observation made
+    /// from it, so that no way of deleting one can forget the other.
     fn delete_transcript(&self, id: TranscriptId) -> Result<()>;
+
+    /// Every transcript there is, with the note it is kept beside. Asked by
+    /// the pass over past meetings, whose recordings may have been deleted.
+    fn transcript_ids(&self) -> Result<Vec<(TranscriptId, NoteId)>>;
 
     // ---- voiceprints --------------------------------------------------------
 

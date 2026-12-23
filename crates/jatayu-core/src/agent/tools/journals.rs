@@ -4,6 +4,7 @@
 //! both are [`Domain::Journals`], and neither is big enough on its own to
 //! want a file of its own.
 
+use crate::measure::Access;
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
@@ -593,7 +594,7 @@ fn run_overview(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
 
     if vault.supports_trackers() {
         let trackers: Vec<Value> = vault
-            .trackers()?
+            .trackers(&Access::everything())?
             .iter()
             .filter(|t| !t.archived && !super::trackers::is_out_of_reach(ctx, t))
             .map(|t| json!({ "id": t.id.to_string(), "name": t.name }))

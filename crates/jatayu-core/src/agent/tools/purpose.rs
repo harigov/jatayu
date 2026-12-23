@@ -1,6 +1,7 @@
 //! Areas and goals: the shape of a life, and what any other record was
 //! *for*.
 
+use crate::measure::Access;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -275,7 +276,7 @@ fn run_list_goals(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     // which is not an error.
     let measured: Vec<crate::plan::TargetLine> = if with_activity && ctx.vault.supports_trackers() {
         ctx.vault
-            .goal_targets_progress(&goals, ctx.today)?
+            .goal_targets_progress(&Access::everything(), &goals, ctx.today)?
             .into_iter()
             // A goal measured by Health steps or by a site's screen time
             // says how the person is doing in Health or Screen time; a caller
@@ -429,7 +430,8 @@ fn run_set_purpose(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             name
         }
         "tracker" => {
-            let mut t = ctx.vault.tracker(parse_id(args, "id", "tracker", id)?)?;
+            let mut t =
+                ctx.vault.tracker(&Access::everything(), parse_id(args, "id", "tracker", id)?)?;
             t.purpose = purpose;
             let name = t.name.clone();
             ctx.vault.save_tracker(&t)?;

@@ -190,6 +190,7 @@ mod money;
 mod news;
 mod notes;
 mod notices;
+mod observations;
 pub mod packs;
 mod pool;
 mod profile;

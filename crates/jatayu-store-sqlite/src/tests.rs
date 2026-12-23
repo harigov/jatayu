@@ -11,6 +11,7 @@ use jatayu_core::calendar::Event;
 use jatayu_core::crypto::{AeadCipher, Cipher, NullCipher, SecretKey};
 use jatayu_core::id::{AccountId, MailMessageId, TemplateId, ThreadId, TranscriptId};
 use jatayu_core::mail::{Address, CategorySource, Mailbox, MailboxRole, Message, MessageFlags};
+use jatayu_core::measure::Projection;
 use jatayu_core::meeting::{
     Attribution, Recording, Segment, Speaker, Stage, Transcript, Voiceprint,
 };
@@ -1507,8 +1508,13 @@ fn deleting_a_note_takes_its_transcript_and_clears_the_recording_pointer() {
             speaker: 0,
             text: "let's ship on friday".into(),
             level_db: None,
+            pitch: None,
         }],
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     };
@@ -1563,8 +1569,13 @@ fn an_autosave_keeps_the_note_s_transcript_searchable() {
             speaker: 0,
             text: "let's ship on friday".into(),
             level_db: None,
+            pitch: None,
         }],
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     };
@@ -1617,12 +1628,17 @@ fn the_database_file_contains_no_readable_meeting_text() {
             speaker: 0,
             text: "a word nobody should see".into(),
             level_db: None,
+            pitch: None,
         }],
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     };
-    store.put_transcript(&transcript).unwrap();
+    store.put_transcript(&transcript, &Projection::Leave).unwrap();
 
     let voiceprint = Voiceprint {
         id: VoiceprintId::new(),

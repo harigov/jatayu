@@ -369,6 +369,10 @@ pub enum Kind {
     Transcript,
     /// A voice the meetings feature can recognise.
     Voiceprint,
+    /// What was measured of an event. Raised by what writes them on their own
+    /// -- past meetings worked out, an import; one that came of saving a
+    /// transcript is announced as the transcript.
+    Observation,
     /// Something followed in the Feed.
     NewsSource,
     /// A story in the Feed. A refresh raises one with no id, meaning
@@ -506,7 +510,11 @@ impl Kind {
             | Kind::Change
             | Kind::AssistantBook
             | Kind::Notice => Some(Scope::Agent),
-            Kind::Recording | Kind::Transcript | Kind::Voiceprint => Some(Scope::Meetings),
+            // An observation is of a meeting: whoever may not read one has no
+            // use for hearing that its numbers changed.
+            Kind::Recording | Kind::Transcript | Kind::Voiceprint | Kind::Observation => {
+                Some(Scope::Meetings)
+            }
             Kind::NewsSource | Kind::Story | Kind::Queue | Kind::Consumption => Some(Scope::News),
             Kind::BankLink
             | Kind::BankAccount
@@ -583,6 +591,7 @@ impl TryFrom<Kind> for RecordKind {
             Kind::Recording => Ok(RecordKind::Recording),
             Kind::Transcript => Ok(RecordKind::Transcript),
             Kind::Voiceprint => Ok(RecordKind::Voiceprint),
+            Kind::Observation => Ok(RecordKind::Observation),
             Kind::NewsSource => Ok(RecordKind::NewsSource),
             Kind::Story => Ok(RecordKind::Story),
             Kind::Queue | Kind::Consumption => Err(()),
@@ -670,6 +679,7 @@ impl TryFrom<RecordKind> for Kind {
             RecordKind::Recording => Ok(Kind::Recording),
             RecordKind::Transcript => Ok(Kind::Transcript),
             RecordKind::Voiceprint => Ok(Kind::Voiceprint),
+            RecordKind::Observation => Ok(Kind::Observation),
             RecordKind::NewsSource => Ok(Kind::NewsSource),
             RecordKind::Story => Ok(Kind::Story),
             RecordKind::BankLink => Ok(Kind::BankLink),
