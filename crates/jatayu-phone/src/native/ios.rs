@@ -9,6 +9,7 @@ pub use super::plugin::Native;
 use crate::Platform;
 
 pub const THIS: Option<Platform> = Some(Platform::Ios);
+pub const APP_WORDS_ALL: bool = false;
 
 tauri::ios_plugin_binding!(init_plugin_jatayu_phone);
 

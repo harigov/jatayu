@@ -29,6 +29,11 @@ use crate::phone::native::{NATIVE_LIMIT, ask};
 /// reading keeps its notification, as a music player's does.
 pub const RESTS: bool = false;
 
+/// Android does not stop the capture a phone call has priority over; it
+/// hands it silence, exact zeros, which no real microphone sends. Elsewhere a
+/// headset's noise gate can send zeros in a quiet room, so they mean nothing.
+pub const ZEROS_MEAN_TAKEN: bool = true;
+
 /// What the engines running hold between them: the microphone, the speaker.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 struct Wanted {

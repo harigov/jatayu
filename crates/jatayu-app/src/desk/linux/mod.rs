@@ -147,8 +147,16 @@ pub(super) fn current() -> Vec<(String, String)> {
         .collect()
 }
 
+/// What the sound server calls the default microphone: the audio library has
+/// only a placeholder for it here, so `device` is dropped. See
+/// [`super::microphone_name`].
+pub(super) fn microphone_name(device: Option<String>) -> Option<String> {
+    drop(device);
+    mic_name::default_source()
+}
+
 /// Make a command start without what [`environment::changes`] takes out of this process's
-/// environment.
+/// environment. Also for an AppImage starting its own next version. See `updates`.
 pub(crate) fn clean(command: &mut std::process::Command) {
     for change in environment::changes(current()) {
         match change {

@@ -16,37 +16,22 @@ use tauri::AppHandle;
 use super::{Front, Place, Shot};
 use crate::desk::off_thread;
 
+// What the two systems do differently, picked once. Each file supplies:
+//
+// * `NO_HAND` and `NO_EYES`, what is said when the mouse and keyboard, or the
+//   screen, cannot be had;
+// * `may_see`, whether the screen may be pictured;
+// * `extra_key`, the keys one system has and the other does not.
 #[cfg(target_os = "macos")]
-const NO_HAND: &str = "Jatayu may not use the mouse and keyboard yet. They can allow it in System \
-                       Settings, under Privacy & Security, Accessibility.";
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as platform;
 #[cfg(target_os = "windows")]
-const NO_HAND: &str = "Windows did not let Jatayu use the mouse and keyboard.";
-
-#[cfg(target_os = "macos")]
-const NO_EYES: &str = "Jatayu could not see the screen. They can allow it in System Settings, \
-                       under Privacy & Security, Screen Recording.";
+mod windows;
 #[cfg(target_os = "windows")]
-const NO_EYES: &str = "Windows did not let Jatayu see the screen.";
+use windows as platform;
 
-#[cfg(target_os = "macos")]
-#[link(name = "CoreGraphics", kind = "framework")]
-unsafe extern "C" {
-    fn CGPreflightScreenCaptureAccess() -> bool;
-    fn CGRequestScreenCaptureAccess() -> bool;
-}
-
-/// Whether the screen may be pictured, asking the first time.
-#[cfg(target_os = "macos")]
-fn may_see() -> bool {
-    // SAFETY: two functions of CoreGraphics (10.15) that take nothing and
-    // answer a `bool`, callable from any thread.
-    unsafe { CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() }
-}
-
-#[cfg(target_os = "windows")]
-fn may_see() -> bool {
-    true
-}
+use platform::{NO_EYES, NO_HAND, extra_key, may_see};
 
 pub(super) fn abilities() -> (bool, bool) {
     (true, true)
@@ -200,9 +185,6 @@ fn key_of(name: &str) -> Option<Key> {
         "end" => Key::End,
         "pageup" => Key::PageUp,
         "pagedown" => Key::PageDown,
-        // A Mac has no Insert key, and nothing that answers to one.
-        #[cfg(target_os = "windows")]
-        "insert" => Key::Insert,
         "f1" => Key::F1,
         "f2" => Key::F2,
         "f3" => Key::F3,
@@ -216,6 +198,9 @@ fn key_of(name: &str) -> Option<Key> {
         "f11" => Key::F11,
         "f12" => Key::F12,
         other => {
+            if let Some(key) = extra_key(other) {
+                return Some(key);
+            }
             let mut chars = other.chars();
             let (Some(c), None) = (chars.next(), chars.next()) else { return None };
             Key::Unicode(c)

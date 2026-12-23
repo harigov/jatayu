@@ -38,11 +38,8 @@
 
 #[cfg(any(target_os = "linux", test))]
 mod environment;
-/// Also for an AppImage starting its own next version. See `updates`.
 #[cfg(target_os = "linux")]
-pub(crate) use linux::clean as clean_environment;
-#[cfg(target_os = "linux")]
-mod linux;
+pub(crate) mod linux;
 #[cfg(target_os = "linux")]
 use linux as platform;
 #[cfg(target_os = "macos")]
@@ -63,12 +60,7 @@ mod words;
 ///
 /// Blocking: it may run a command-line tool and wait for it.
 pub(crate) fn microphone_name(device: Option<String>) -> Option<String> {
-    #[cfg(target_os = "linux")]
-    let device = {
-        drop(device);
-        linux::mic_name::default_source()
-    };
-    device.filter(|name| is_a_name(name))
+    platform::microphone_name(device).filter(|name| is_a_name(name))
 }
 
 /// Whether `name` says which microphone, rather than "the one there is".

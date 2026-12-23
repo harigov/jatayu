@@ -25,6 +25,7 @@
 //! the still picture of it: [`crate::host::pages::draw_page`], under the same
 //! shut door.
 
+mod fonts;
 pub mod svg;
 
 use serde::{Deserialize, Serialize};

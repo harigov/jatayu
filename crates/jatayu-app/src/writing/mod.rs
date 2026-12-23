@@ -35,11 +35,9 @@
 #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
 pub(crate) mod desktop;
 #[cfg(target_os = "linux")]
-mod linux;
+pub(crate) mod linux;
 #[cfg(target_os = "linux")]
 use linux as platform;
-#[cfg(target_os = "linux")]
-pub(crate) use linux::remember_restore_token;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]

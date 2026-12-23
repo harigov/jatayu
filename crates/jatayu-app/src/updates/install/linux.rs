@@ -46,7 +46,7 @@ pub(super) fn finish(finish: &Finish) {
     // new one sets its own. What was set for this app is kept: some
     // graphics drivers show nothing without a `WEBKIT_*` switch.
     if std::env::var_os("APPIMAGE").is_some() {
-        crate::desk::clean_environment(&mut command);
+        crate::desk::linux::clean(&mut command);
         for (name, value) in std::env::vars_os() {
             let text = name.to_string_lossy();
             if text.starts_with("JATAYU_") || text.starts_with("WEBKIT_") {

@@ -25,7 +25,7 @@ mod none;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use none as platform;
 
-pub use platform::{Hold, RESTS};
+pub use platform::{Hold, RESTS, ZEROS_MEAN_TAKEN};
 // The phone's shell calls these, one as it starts and one as its player does;
 // a desktop has neither.
 #[cfg(mobile)]

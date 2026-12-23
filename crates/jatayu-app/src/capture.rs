@@ -65,6 +65,25 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager};
 
+// What each system says when its sound cannot be recorded, picked once. Each
+// file supplies `system_unavailable_reason`: words a person can read, without
+// a device model number in them, for why the system track did not open, since
+// the reason (and the fix, if there is one) differs by desktop.
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as platform;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as platform;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+mod other;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+use other as platform;
+
+use platform::system_unavailable_reason;
+
 use crate::audio::echo::{Canceller, Cleaning, FRAME};
 use crate::audio::input::{self, f32_to_i16};
 use crate::audio::resample::StreamResampler;
@@ -817,21 +836,6 @@ pub fn record_mic_only(seconds: u32) -> Result<Vec<i16>, CaptureError> {
         cleaner.process(&tail, &mut out);
     }
     Ok(out)
-}
-
-/// Words a person can read, without a device model number in them, for why
-/// the system track did not open. Platform-specific because the reason
-/// (and the fix, if there is one) differs by desktop.
-fn system_unavailable_reason(detail: &str) -> String {
-    if cfg!(target_os = "linux") {
-        format!("System audio needs PipeWire; recording your microphone only ({detail}).")
-    } else if cfg!(target_os = "macos") {
-        format!(
-            "System audio needs macOS 14.6 or later; recording your microphone only ({detail})."
-        )
-    } else {
-        format!("System audio could not be opened; recording your microphone only ({detail}).")
-    }
 }
 
 /// The loopback trick, in one call: open the default *output* device as an
