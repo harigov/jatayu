@@ -11,4 +11,23 @@ it -- `PROFILE=dev` for `make`, `JATAYU_PROFILE=dev` for the scripts -- because
 its tree grew past 90 GB and filled the disk. Never free space with
 `cargo clean --target`, which takes all of `target/` with it.
 
+**Where to look.** Before changing a feature, read what is written about it.
+Search for the part you need: `docs/design.md` alone is over 200 KB.
+
+| For | Read |
+|---|---|
+| How a feature works and why | its section of `docs/design.md` (`grep -n '^## '`) |
+| What was decided when it was built | `docs/plans/README.md`, the index of every design note by area |
+| Adding or moving a setting | `docs/plans/settings.md`: which page, which control, how long the words, how it saves |
+| Anything drawn on a phone; Android and iOS builds | `docs/mobile.md` |
+| The push relay | `docs/relay.md` |
+| Which crate or folder holds what | "Project layout" in `README.md` |
+| Commits, tests, generated files, seal labels, platform code | "Building" and "Contributing" in `README.md` |
+| The extensions, the website, the launch film | the `README.md` in that folder |
+
+Notes in `docs/plans/` are kept as written, so the code wins where they
+disagree. Keep the docs true in the same change: `docs/design.md` when
+behaviour changes, and a note in `docs/plans/`, with its line in the index,
+for a new feature.
+
 Shipping a change: `.agents/skills/ship/SKILL.md`.

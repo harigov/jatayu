@@ -1183,7 +1183,8 @@ request.
   `macos.rs` and `windows.rs`), chosen in one place.
 - **No personal data** in tests, fixtures, prompts, docs or screenshots. Use
   the fictional persona, Sam Weatherby, an illustrator in Lisbon.
-- **Design notes** go in `docs/plans/`: write one for a new feature. Most
+- **Design notes** go in `docs/plans/`: write one for a new feature, and add
+  its line to [the index](docs/plans/README.md). Most
   existing notes say "Delivered" and are kept as written, as the reasoning
   behind what was built. Where an older note points at a section of "the
   README", that section is now in [`docs/design.md`](docs/design.md).
@@ -1192,7 +1193,7 @@ request.
 
 ## Project layout
 
-The workspace has 17 crates, layered from bottom to top:
+The workspace has 22 crates, most of them layered from bottom to top:
 `os` → `core` → `store-sql` → `store-sqlite` / `store-postgres` → `vault` →
 `service` → `server` → `cli` / `app`.
 
@@ -1217,13 +1218,16 @@ The workspace has 17 crates, layered from bottom to top:
 | `jatayu-apple-speech` | The speech recogniser and voices macOS and iOS come with, through a small Swift package |
 | `jatayu-app` | The Tauri shell: window, tray, media, audio, panel, hotkeys. Not a default member |
 | `jatayu-phone` | A Tauri plugin (Kotlin and Swift) for phone usage, the focus guard and health data. Android and iOS only |
+| `jatayu-sources` | The contract a source of health data is written to |
+| `jatayu-source-libre` | FreeStyle Libre, as one of those sources |
+| `jatayu-relay` | The push relay, a small server of its own (`docs/relay.md`) |
 
 | Folder | What is in it |
 |---|---|
 | `ui/` | The Svelte 5 + TipTap interface. Vite builds four pages (the app, writing help, the corner panel, voice typing). `src/lib/api.ts` is the single boundary to Rust, `src/lib/types.ts` mirrors the Rust types by hand, `src/lib/apps.ts` is the table of apps, `src/lib/mock*.ts` is the mock backend, and tests are in `scripts/*.test.mjs` |
 | `extensions/` | The browser extension (plain MV3 JavaScript, no build step; `make extension` packages it) and the GNOME Shell screen-time extension |
 | `scripts/` | Setup, dev and test runners; pinned downloads (`vulkan-sdk.sh`, `sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
-| `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/), one design note per feature |
+| `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/README.md), one design note per feature, listed by area |
 | `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers) and `wry` (new-window navigation and Android photo fields) |
 | `site/` | The project website, published by `pages.yml` |
 | `launch/` | The launch film: a storyboard and a Remotion project made from real screens of the mock interface |
