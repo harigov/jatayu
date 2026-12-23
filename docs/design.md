@@ -1524,6 +1524,13 @@ Each of the last two needs its box ticked under **Connect a browser**; the
 token behind the code can do what was ticked and nothing more. The Release
 workflow builds the extension for Chrome, Firefox and Safari beside the app.
 
+In Chrome, Edge and Brave the extension keeps itself up to date. The desktop
+app carries it, **Get the extension** in Settings puts it in a folder in the
+home folder, and each newer version of the app refreshes that folder; the
+extension sees that and reloads itself, once its panel is closed and nothing is
+running. A notice says when a new version asks the browser for more. See
+[`docs/plans/extension-updates.md`](plans/extension-updates.md).
+
 The drawer is the browser's own side panel (a small window in Safari), so it
 stays while you move from page to page and no page can draw over its
 buttons. With its **Act** switch on, the assistant can also work in that tab:

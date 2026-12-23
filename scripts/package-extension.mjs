@@ -3,8 +3,15 @@
 // Safari: one folder per browser, each with the manifest that browser takes,
 // and a zip for Chrome and for Firefox.
 //
-//   node scripts/package-extension.mjs [--version X.Y.Z] [--out DIR]
+//   node scripts/package-extension.mjs [--out DIR]
 //        [--browsers chrome,firefox,safari] [--no-zip] [--check]
+//
+// The version is the one in the manifest, which has to be the app's: a browser
+// takes one to four numbers and no "-alpha.13", so it is the number the Windows
+// installer has, and the words are in `version_name`.
+//
+// The desktop app carries the Chrome build and makes its manifest itself
+// (crates/jatayu-app/src/browserext.rs): a test there compares the two.
 //
 // Plain Node 20+, built-ins only (the zip is written here, by hand), so the
 // release workflow runs it with no install. Deterministic: sorted entries and
@@ -70,15 +77,14 @@ function fail(msg) {
 }
 
 function parseArgs(argv) {
-  const o = { version: null, out: null, browsers: ALL, zip: true, check: false };
+  const o = { out: null, browsers: ALL, zip: true, check: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => {
       if (i + 1 >= argv.length) fail(`${a} needs a value`);
       return argv[++i];
     };
-    if (a === "--version") o.version = val();
-    else if (a === "--out") o.out = path.resolve(val());
+    if (a === "--out") o.out = path.resolve(val());
     else if (a === "--browsers") o.browsers = val().split(",").map((s) => s.trim()).filter(Boolean);
     else if (a === "--no-zip") o.zip = false;
     else if (a === "--check") o.check = true;
@@ -88,27 +94,24 @@ function parseArgs(argv) {
   return o;
 }
 
-// Browsers take 1 to 4 dot-separated integers. A pre-release or build suffix
-// ("0.2.0-beta.1") is cut off, and said so.
-function browserVersion(v) {
-  const core = v.replace(/[-+].*$/, "");
-  if (core !== v) console.log(`version ${v} has a suffix browsers refuse; using ${core}`);
-  if (!/^\d+(\.\d+){0,3}$/.test(core)) fail(`version ${v} is not 1-4 dot-separated integers`);
-  for (const part of core.split(".")) if (Number(part) > 65535) fail(`version part ${part} is over 65535`);
-  return core;
-}
-
-function appVersion() {
+// The manifest's version, once it is one a browser takes and the app's.
+function checkedVersion(manifest) {
+  const { version, version_name: name } = manifest;
+  const parts = String(version).split(".");
+  if (parts.length > 4 || !parts.every((p) => /^(0|[1-9]\d{0,4})$/.test(p) && Number(p) <= 65535)) {
+    fail(`version ${version} is not 1-4 dot-separated integers up to 65535`);
+  }
   const conf = JSON.parse(fs.readFileSync(path.join(ROOT, "crates", "jatayu-app", "tauri.conf.json"), "utf8"));
-  if (!conf.version) fail("crates/jatayu-app/tauri.conf.json has no version");
-  return conf.version;
+  const wix = conf.bundle?.windows?.wix?.version;
+  if (version !== wix) fail(`manifest.json's version ${version} is not tauri.conf.json's bundle.windows.wix.version ${wix}`);
+  if (name !== conf.version) fail(`manifest.json's version_name ${name} is not tauri.conf.json's version ${conf.version}`);
+  return version;
 }
 
 // ---- manifests -----------------------------------------------------------
 
-function manifestFor(browser, base, version) {
+function manifestFor(browser, base) {
   const m = JSON.parse(JSON.stringify(base));
-  m.version = version;
   const scripts = base.background?.scripts;
   const worker = base.background?.service_worker;
   const perms = (m.permissions ?? []).slice();
@@ -197,7 +200,7 @@ function validate(browser, dir, manifest) {
   if (problems.length) fail(`${browser}:\n  ${problems.join("\n  ")}`);
 }
 
-function build(browser, outDir, base, version) {
+function build(browser, outDir, base) {
   const dir = path.join(outDir, browser);
   fs.rmSync(dir, { recursive: true, force: true });
   for (const rel of listRuntime()) {
@@ -205,7 +208,7 @@ function build(browser, outDir, base, version) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(path.join(SRC, rel), to);
   }
-  const manifest = manifestFor(browser, base, version);
+  const manifest = manifestFor(browser, base);
   fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   validate(browser, dir, manifest);
   return dir;
@@ -297,8 +300,8 @@ function zipDir(dir, file) {
 // ---- main ----------------------------------------------------------------
 
 const opts = parseArgs(process.argv.slice(2));
-const version = browserVersion(opts.version ?? appVersion());
 const base = JSON.parse(fs.readFileSync(path.join(SRC, "manifest.json"), "utf8"));
+const version = checkedVersion(base);
 const outDir = opts.check
   ? fs.mkdtempSync(path.join(os.tmpdir(), "jatayu-extension-"))
   : opts.out ?? path.join(ROOT, "target", "extension");
@@ -306,7 +309,7 @@ const outDir = opts.check
 try {
   fs.mkdirSync(outDir, { recursive: true });
   for (const b of opts.browsers) {
-    const dir = build(b, outDir, base, version);
+    const dir = build(b, outDir, base);
     console.log(`${b}: ${dir}`);
     if (opts.zip && !opts.check && ZIPPED.has(b)) {
       const zip = path.join(outDir, `jatayu-extension-${b}-${version}.zip`);

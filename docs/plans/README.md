@@ -142,6 +142,7 @@ line below. When a later note replaces one, say so on both lines.
 | [screentime.md](screentime.md)               | Recording which app and site had somebody's attention                                                                       |
 | [browser-extension.md](browser-extension.md) | The browser extension: clipping, limits, asking                                                                             |
 | [browser-assistant.md](browser-assistant.md) | The drawer beside the page: chat, acting in the tab, WebMCP                                                                 |
+| [extension-updates.md](extension-updates.md) | How the browser extension updates itself, from a folder the app keeps                                                       |
 
 ## Phones, servers and security
 

@@ -265,11 +265,12 @@ left").
 
 ## Packaging and release
 
-`node scripts/package-extension.mjs [--version X.Y.Z] [--out DIR]` writes
+`node scripts/package-extension.mjs [--out DIR]` writes
 `<out>/chrome`, `<out>/firefox`, `<out>/safari` (each a loadable folder with
 its own manifest) and `jatayu-extension-chrome-<v>.zip`,
-`jatayu-extension-firefox-<v>.zip`. The version defaults to the app's
-(`crates/jatayu-app/tauri.conf.json`). Per browser:
+`jatayu-extension-firefox-<v>.zip`. The version is the manifest's, four
+numbers that rise with every release
+([extension-updates.md](extension-updates.md)). Per browser:
 
 - Chrome: `background.service_worker`, `side_panel`; no `scripts`,
   `sidebar_action`, `browser_specific_settings`.

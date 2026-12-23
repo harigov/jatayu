@@ -9,10 +9,10 @@ use crate::state::AppState;
 use crate::tray::Tray;
 use crate::{MAIN_WINDOW, talk};
 use crate::{
-    askcard, clipboard, commands, desk, device_speech, dictation, events, files, frame, health,
-    hotkey, listen, meeting, microphone, micwatch, mirror, navigation, notice, oauth_catch, offers,
-    panel, player, protocol, remote, screentime, transfer, tray, updates, voice, voicetyping, wake,
-    windows, writing,
+    askcard, browserext, clipboard, commands, desk, device_speech, dictation, events, files, frame,
+    health, hotkey, listen, meeting, microphone, micwatch, mirror, navigation, notice, oauth_catch,
+    offers, panel, player, protocol, remote, screentime, transfer, tray, updates, voice,
+    voicetyping, wake, windows, writing,
 };
 
 mod os;
@@ -92,6 +92,9 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     screentime::spawn(&handle);
     // Whether there is a newer version than this one. See `updates`.
     updates::spawn(&handle);
+    // The browser extension's folder, brought up to this version. See
+    // `browserext`.
+    browserext::spawn(&handle);
     let service = app.state::<AppState>().service();
     // What this computer's desktop can do for the assistant -- open
     // a link, pause the music, ring a timer -- handed to the local
@@ -558,6 +561,10 @@ pub fn run() {
             screentime::screentime_set_device,
             screentime::screentime_install_gnome_extension,
             screentime::screentime_connect_browser,
+            // The browser extension's folder. See `browserext`.
+            browserext::browser_extension_folder,
+            browserext::browser_extension_install,
+            browserext::browser_extension_reveal,
             // Health: an Apple export. See `health.rs`.
             health::health_import_apple,
         ])

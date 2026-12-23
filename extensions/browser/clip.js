@@ -69,6 +69,10 @@
     return config;
   }
 
+  // The extension does not become a newer version in the middle of a save
+  // (update.js, which loads after this file).
+  const unbroken = (work) => (msg) => root.JatayuUpdate.busy(() => work(msg));
+
   // POST to the app and answer its JSON, or throw an Error in words. A
   // refusal body is `{code, message}`; the status is what is explained, with
   // the app's own message added only for a status we have no sentence for.
@@ -222,7 +226,7 @@
   // enough, so this works with no permission to read), or a link's address
   // when a menu was used on a link. Reading the page's meta tags for author
   // and summary is a bonus, tried and let go.
-  async function saveLink(msg) {
+  const saveLink = unbroken(async (msg) => {
     const m = msg || {};
     const config = await requireConfig("clip");
     let facts;
@@ -246,10 +250,10 @@
       itemId: answer.itemId,
       title: body.title || body.url,
     };
-  }
+  });
 
   // `{tabId?, selectionOnly?, preferSelection?}`.
-  async function saveNote(msg) {
+  const saveNote = unbroken(async (msg) => {
     const m = msg || {};
     const config = await requireConfig("clip");
     const tab = await tabFor(m.tabId);
@@ -264,7 +268,7 @@
       noteId: answer.noteId,
       title: answer.title || body.title || body.url,
     };
-  }
+  });
 
   // `{tabId?}` for the side panel: what to show the assistant.
   async function readPage(msg) {

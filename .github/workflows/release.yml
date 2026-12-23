@@ -115,8 +115,9 @@ jobs:
             if (!/^\d+(\.\d+)*$/.test(b)) problems.push(`bundle.${k}.bundleVersion ${b || "(none)"} is not numeric`);
           }
           const browser = require("./extensions/browser/manifest.json");
-          if (browser.version !== core) problems.push(`extensions/browser/manifest.json version ${browser.version} is not ${core}`);
-          if ((browser.version_name ?? version) !== version) problems.push(`extensions/browser/manifest.json version_name ${browser.version_name} is not ${version}`);
+          // Browsers take whole numbers too, and update only to a higher one.
+          if (browser.version !== wix) problems.push(`extensions/browser/manifest.json version ${browser.version} is not bundle.windows.wix.version ${wix || "(none)"}`);
+          if (browser.version_name !== version) problems.push(`extensions/browser/manifest.json version_name ${browser.version_name} is not ${version}`);
           const gnome = JSON.parse(fs.readFileSync("extensions/gnome/screentime@jatayu.app/metadata.json", "utf8"));
           if (gnome["version-name"] !== version) problems.push(`the GNOME extension's version-name ${gnome["version-name"]} is not ${version}`);
           if (problems.length) { for (const p of problems) console.error(`::error::${p}`); process.exit(1); }
@@ -145,6 +146,26 @@ jobs:
           if [ "$RELEASE" != none ] && gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::release $tag already exists, and its files would have the same names as this run's. Bump the version first (Cargo.toml, tauri.conf.json and the other numbers checked above), or give another tag." >&2
             exit 1
+          fi
+
+          # The Windows installer and the browser extension go by this number,
+          # and neither is an update unless it rose. The words beside it can
+          # change without it ("-alpha.14"), so it is held to the last
+          # release's.
+          if [ "$RELEASE" != none ]; then
+            last=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName // empty')
+            if [ -n "$last" ]; then
+              gh api "repos/$GH_REPO/contents/crates/jatayu-app/tauri.conf.json?ref=$last" \
+                -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/last.json"
+              node -e '
+                const [was, is] = process.argv.slice(1).map((f) => require(f).bundle.windows.wix.version);
+                const [a, b] = [was, is].map((v) => v.split(".").map(Number));
+                const at = b.findIndex((n, i) => n !== (a[i] ?? 0));
+                if (at < 0 || b[at] < (a[at] ?? 0)) {
+                  console.error(`::error::bundle.windows.wix.version ${is} is not higher than the last release has, ${was}`);
+                  process.exit(1);
+                }' "$RUNNER_TEMP/last.json" "$PWD/crates/jatayu-app/tauri.conf.json"
+            fi
           fi
 
           # macOS is built for Apple silicon only, which is what the runner
@@ -586,16 +607,10 @@ jobs:
       - name: Test the extension
         run: node --test extensions/browser/test/*.test.mjs
 
-      # The version goes in through the environment, like the workflow's
-      # inputs: it is text from tauri.conf.json, not something to splice into
-      # the shell source.
       - name: Package for Chrome and Firefox
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
-          node scripts/package-extension.mjs --version "$VERSION" \
-            --browsers chrome,firefox --out dist
+          node scripts/package-extension.mjs --browsers chrome,firefox --out dist
           ls -lh dist/*.zip
 
       # The artifact name starts with `jatayu-`, which is what the release
@@ -627,12 +642,9 @@ jobs:
           node-version-file: ui/.nvmrc
 
       - name: Package for Safari
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
-          node scripts/package-extension.mjs --version "$VERSION" \
-            --browsers safari --out "$RUNNER_TEMP/ext"
+          node scripts/package-extension.mjs --browsers safari --out "$RUNNER_TEMP/ext"
           ls "$RUNNER_TEMP/ext/safari"
 
       # Its own name and bundle id, never the desktop app's (`Jatayu`,
@@ -677,16 +689,14 @@ jobs:
             build
 
       - name: Zip the app
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/derived/Build/Products/Release/Jatayu for Safari.app"
           [ -d "$app" ] || { echo "::error::no 'Jatayu for Safari.app' in the build products" >&2; ls "$RUNNER_TEMP/derived/Build/Products/Release" >&2; exit 1; }
           mkdir -p dist
-          # Named as the Chrome and Firefox zips are: the script cuts a
-          # pre-release suffix off the version, so this does too.
-          ditto -c -k --keepParent "$app" "dist/jatayu-extension-safari-${VERSION%%[-+]*}.zip"
+          # Named as the Chrome and Firefox zips are.
+          version=$(node -p 'require("./extensions/browser/manifest.json").version')
+          ditto -c -k --keepParent "$app" "dist/jatayu-extension-safari-$version.zip"
           ls -lh dist
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -1014,11 +1024,13 @@ jobs:
           (`Jatayu_aarch64.dmg`, `Jatayu_x64-setup.exe`, ...) that the
           README's download links use to always fetch the newest release.
 
-          The browser extension comes as `jatayu-extension-chrome-<version>.zip`
-          and `jatayu-extension-firefox-<version>.zip`. For Chrome, Edge or
-          Brave, unzip it, open the extensions page, turn on Developer mode and
-          choose Load unpacked. Firefox loads it from about:debugging as a
-          temporary add-on; a permanent install needs Mozilla to sign it.
+          For Chrome, Edge or Brave, get the browser extension from the app:
+          Settings, Connections, Browser. There it updates with the app.
+          `jatayu-extension-chrome-<version>.zip` is the same thing for a
+          computer without the app, and has to be replaced by hand.
+          Firefox loads `jatayu-extension-firefox-<version>.zip` from
+          about:debugging as a temporary add-on; a permanent install needs
+          Mozilla to sign it.
           `jatayu-extension-safari-<version>.zip` holds an app signed only ad
           hoc, "Jatayu for Safari": unzip it, move it to Applications, and if
           macOS calls it damaged run

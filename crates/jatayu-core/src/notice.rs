@@ -1156,6 +1156,7 @@ pub fn source(key: &str) -> Option<&'static SourceInfo> {
 /// | `news:{source}` | a Feed source failed or paused (`news::refresh`) | feed |
 /// | `backup` | backups failing / working again (`backup::task`) | backup |
 /// | `app-version` | a newer version of the desktop app (the desktop's `updates`) | versions |
+/// | `browser-extension` | the browser extension's update can do more (the desktop's `browserext`) | versions |
 /// | `helpers:{connection}:…` | a followed helper (`jobs::follow`) | helpers |
 /// | `question:…`, `ask:…`, `confirm:…` | a question a turn waits on | questions |
 /// | `contact:…` | the assistant reaching out on its own | assistant |
@@ -1182,7 +1183,7 @@ pub fn source_for_key(key: Option<&str>, domain: Option<&str>) -> &'static str {
         "money" => Some("money"),
         "news" => Some("feed"),
         "backup" => Some("backup"),
-        "app-version" => Some("versions"),
+        "app-version" | "browser-extension" => Some("versions"),
         "helpers" => Some("helpers"),
         "question" | "questions" | "ask" | "confirm" => Some("questions"),
         "contact" => Some("assistant"),
@@ -1229,8 +1230,8 @@ pub fn app_for_key(key: Option<&str>, domain: Option<&str>) -> Option<&'static s
         // and a message already sent that did not go, which the outbox still
         // sends with Mail switched off, so the person must still hear of it.
         "mail-send" | "timer" | "account" | "calendars" | "remote" | "job" | "update"
-        | "routine" | "backup" | "app-version" | "helpers" | "question" | "questions" | "ask"
-        | "confirm" | "contact" | "notice" => return None,
+        | "routine" | "backup" | "app-version" | "browser-extension" | "helpers" | "question"
+        | "questions" | "ask" | "confirm" | "contact" | "notice" => return None,
         _ => None,
     };
     if by_key.is_some() {

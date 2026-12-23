@@ -183,10 +183,11 @@ gh attestation verify <file> --repo <owner>/<repo>   # the repository the releas
   chmod +x Jatayu*.AppImage && ./Jatayu*.AppImage
   ```
 
-**Browser extension.** Releases also carry the browser extension for Chrome
-(and Edge or Brave), Firefox and Safari.
+**Browser extension.** For Chrome, Edge and Brave, get it and connect it from
+Settings → Connections → Browser; it then updates with the app. Releases also
+carry it for Firefox and Safari.
 [`extensions/browser/README.md`](extensions/browser/README.md) says how to load
-each one. Connect it from Settings → Connections → Browser.
+each one.
 
 ## First run
 
@@ -1128,9 +1129,10 @@ The plan job fails unless these agree with the version in
 - `[workspace.package]` in `Cargo.toml` (which also moves `Cargo.lock`) and
   `ui/package.json`;
 - in `tauri.conf.json`, `bundle.windows.wix.version` (must start with
-  `<version>.`) and Android `versionCode` (must fall in that version's block
-  of 1,000);
-- `version` and `version_name` in `extensions/browser/manifest.json`;
+  `<version>.` and be higher than the last release's) and Android
+  `versionCode` (must fall in that version's block of 1,000);
+- in `extensions/browser/manifest.json`, `version_name`, and `version`, which is
+  the `wix.version` above (browsers take whole numbers only);
 - `version-name` in the GNOME extension's `metadata.json`.
 
 The Mac and iPhone build numbers take care of themselves. The Mac app is

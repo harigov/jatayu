@@ -302,7 +302,8 @@
 
     // actlib.js first: the page agent asks it what is a secret field.
     function inject() {
-      return exec({ files: ["actlib.js", "pageagent.js"] });
+      const { ownFile } = root.JatayuPage;
+      return exec({ files: ["actlib.js", "pageagent.js"].map(ownFile) });
     }
 
     // Whether the page at `url`, come to from `from`, is not to be read: ""

@@ -71,7 +71,7 @@
 
   function blockedUrl(limitId, to) {
     return (
-      ext().runtime.getURL("blocked.html") +
+      ext().runtime.getURL(root.JatayuPage.ownFile("blocked.html")) +
       "?limit=" +
       encodeURIComponent(limitId) +
       "&to=" +

@@ -49,6 +49,7 @@ if (
     "enforce.js",
     "clip.js",
     "drawer.js",
+    "update.js",
   );
 }
 const L = globalThis.ScreenTimeLib;
@@ -106,8 +107,11 @@ async function updateStatus(changes) {
 
 // Every change to the runs goes through here, one at a time: two events
 // arriving together must not both read the old state and each write back
-// their own version of it.
-let chain = Promise.resolve();
+// their own version of it. First, what the version before a reload left
+// (update.js).
+let chain = globalThis.JatayuUpdate.arrive(ext).catch((e) =>
+  console.warn("update:", e),
+);
 function serial(fn) {
   const run = chain.then(fn, fn);
   chain = run.catch(() => {});
@@ -612,6 +616,11 @@ const handlers = {
     await flush({ force: true });
     return describe();
   },
+
+  // Become the version that is waiting in the folder (update.js).
+  async updateNow() {
+    return globalThis.JatayuUpdate.updateNow(ext);
+  },
 };
 
 // ----- Events ------------------------------------------------------------
@@ -653,7 +662,11 @@ ext.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === TICK) {
     // Every tick looks (and so counts, and closes tabs whose session or
     // minutes ran out, in enforce.js) even when nothing changed.
-    quietly(quietly(record({ polled: true })).then(() => flush()));
+    quietly(
+      quietly(record({ polled: true }))
+        .then(() => flush())
+        .then(() => globalThis.JatayuUpdate.check(ext)),
+    );
   } else if (alarm.name === HELLO) {
     quietly(refresh());
   }

@@ -21,12 +21,12 @@
 //   4. Words for a person: what a tool call is doing, what a refusal means.
 
 (function (root, factory) {
-  const lib = factory();
+  const lib = factory(root);
   root.JatayuPage = lib;
   if (typeof module === "object" && module && module.exports) {
     module.exports = lib;
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (root) {
   "use strict";
 
   // ----- Caps --------------------------------------------------------------
@@ -786,6 +786,14 @@
     }
   }
 
+  // One of the extension's own files, by its path from the extension's root:
+  // the desktop app keeps each version in a folder of its own (update.js), and
+  // all of a version's files are beside the page or the worker that asks.
+  function ownFile(name) {
+    const path = (root.location && root.location.pathname) || "/";
+    return path.slice(1, path.lastIndexOf("/") + 1) + name;
+  }
+
   // Open the assistant. This has to be called straight from the handler of
   // a click, a key or a menu choice: Chrome and Firefox open a side panel
   // only for a person's action, and an `await` before it can lose that.
@@ -798,7 +806,7 @@
       Promise.resolve(
         ext.windows.create({
           type: "popup",
-          url: ext.runtime.getURL("sidepanel.html") + "?window=1",
+          url: ext.runtime.getURL(ownFile("sidepanel.html")) + "?window=1",
           width: 420,
           height: 680,
         }),
@@ -839,6 +847,7 @@
     textAsHtml,
     unreachable,
     findActiveTab,
+    ownFile,
     openAssistant,
   };
 });

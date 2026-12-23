@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Jatayu",
   "short_name": "Jatayu",
-  "version": "1.0.0",
+  "version": "1.0.0.13",
   "version_name": "1.0.0-alpha.13",
   "description": "Ask your assistant about a page or let it act there while you watch. Save links and notes, count screen time, limit sites.",
   "icons": {
@@ -20,6 +20,7 @@
       "enforce.js",
       "clip.js",
       "drawer.js",
+      "update.js",
       "background.js"
     ]
   },

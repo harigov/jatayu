@@ -417,6 +417,18 @@ const parsed = parseConnectionCode(connection.code)
 assert.equal(parsed?.endpoint, 'http://127.0.0.1:7399')
 assert.equal(parsed?.device, 'work laptop')
 assert.ok(parsed?.token, 'with a token in it')
+// The folder a browser loads the extension from.
+assert.equal(screentime.extensionFolder, null, 'not asked yet')
+await screentime.loadExtensionFolder()
+assert.equal(screentime.extensionFolder.state, 'none')
+assert.equal(screentime.extensionFolder.version, null)
+assert.equal(screentime.extensionFolder.path, '/home/you/Jatayu browser extension')
+assert.equal(await screentime.installExtension(), true)
+assert.equal(screentime.extensionFolder.state, 'current')
+assert.equal(screentime.extensionFolder.version, screentime.extensionFolder.offered)
+await screentime.revealExtensionFolder()
+await screentime.loadExtensionFolder()
+assert.equal(screentime.extensionFolder.state, 'current', 'still there')
 // Website limits: saved with the settings, read back from the vault, refused in its words.
 const lim = {
   id: 'abc123',

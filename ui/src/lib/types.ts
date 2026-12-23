@@ -8662,6 +8662,18 @@ export interface BrowserConnection {
   device: string
 }
 
+/** The folder in the home folder that a browser loads the extension from. */
+export interface BrowserExtensionFolder {
+  /** The whole path, there or not. */
+  path: string
+  /** `none`: not there. `taken`: something else is in a folder of that name. */
+  state: 'none' | 'current' | 'older' | 'newer' | 'taken'
+  /** The version in the folder, as a person reads it ("1.0.0-alpha.13"). */
+  version: string | null
+  /** The version this app would put there. */
+  offered: string
+}
+
 /** One observation or run a collector sends (`record_screen_time`). */
 export interface Heartbeat {
   kind: SpanKind
