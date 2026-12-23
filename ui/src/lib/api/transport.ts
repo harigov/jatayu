@@ -586,7 +586,9 @@ if (SHELL) {
   // Writing by voice likewise: the page's microphone, the computer's
   // models (`web-dictation.ts`).
   dictationStart = webDictationStart
-} else {
+  // `MOCK`, always, by here -- but written as the literal, because the bundler
+  // drops only what it can see is false: a bare `else` shipped the mock.
+} else if (import.meta.env.DEV) {
   const {
     mockInvoke,
     mockOnChange,

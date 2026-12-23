@@ -42,13 +42,6 @@
     renderBody,
     type RenderedBody,
   } from '../../lib/mail/mailview'
-  // A static import, deliberately, though it is only ever read behind
-  // `isMock` below -- see `mail-api.ts`'s old note on the same trade-off,
-  // which this file inherits: a dynamic `import()` cannot stay synchronous
-  // with `bodyDocument`'s own mock branch, and the cost is a small amount
-  // of seed markup riding along in a production bundle that a bundler
-  // tree-shakes once this stops being called with `MOCK` true.
-  import { mockMessageBodyHtml } from '../../lib/mock/mock-mail'
   import { measureBody, readPictures, type PictureSizes } from '../../lib/mail/mailheight'
   import { formatInstantTime, humanBytes, longDate, plural } from '../../lib/format'
   import { isoDate } from '../../lib/time'
@@ -362,12 +355,18 @@
     bodies.set(message.id, 'loading')
     bodies = new Map(bodies)
     try {
+      // The sample bodies, where nothing answers the body's address. `DEV` is
+      // what keeps them out of a release build (`scripts/no-mock.mjs`).
+      const sample =
+        import.meta.env.DEV && isMock
+          ? (await import('../../lib/mock/mock-mail')).mockMessageBodyHtml
+          : null
       const read = () =>
         loadBody(
           bodyDocument(
             message.id,
-            isMock
-              ? { html: mockMessageBodyHtml(message.id), imagesHidden: mockImagesHidden(message) }
+            sample
+              ? { html: sample(message.id), imagesHidden: mockImagesHidden(message) }
               : undefined,
           ),
         )
