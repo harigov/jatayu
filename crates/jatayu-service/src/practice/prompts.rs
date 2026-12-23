@@ -49,8 +49,9 @@ statement -- the thing itself in one or two sentences, only if what you were giv
 passage or unclear; otherwise empty. Keep their words where you can.
 
 corrected -- only when what the statement says is plainly wrong or out of date: the statement put \
-right, with nothing else in it changed. Never for its wording, or for what it leaves out. Empty for \
-almost every card.
+right, with nothing else in it changed, or the thing itself in one or two sentences when what you \
+were given is a long passage. Never for its wording, or for what it leaves out. Empty for almost \
+every card.
 
 picture -- only when a diagram, a chart or an animation would explain what words explain badly: \
 the parts of a system and how they connect, a trade-off, something that changes over time. Then \

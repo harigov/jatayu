@@ -336,8 +336,9 @@ The people in the cases gave things up only when asked well.
 - The other person's description, which is read before starting, said how to handle them.
 - A new case is told who the person was in the earlier ones and not only their titles:
   nearly every one had been the manager of something small.
-- A wrong statement was answered correctly but stayed wrong on the card. It is put right,
-  unless the person has worded it, and what it had said is kept with it.
+- A wrong statement was answered correctly but stayed wrong on the card. It is put right
+  when its first questions are written, and what it had said is kept with it. One that
+  came with a question, or that puts its passage into other words, is left as it is.
 - One lapse no longer undoes a skill that was shown elsewhere in the same conversation.
 
 **What to know:** of 25 written answers one gave a remedy that does not work (locking a

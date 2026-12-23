@@ -197,9 +197,9 @@ impl CardDraft {
     /// Put what was written into a card that is already there. Questions it
     /// has are kept: a person may have written them, and may have been asked
     /// them for years. Its statement is shortened, or put right when it is
-    /// wrong, only while it is still what was cut out of the passage, or all
-    /// there is, and then what it said is kept as the passage: one the person
-    /// has worded is left as they put it.
+    /// wrong, only while there are no questions yet and it is still what was
+    /// cut out of the passage, or all there is, and then what it said is kept
+    /// as the passage: one put into other words than its passage is left so.
     pub fn prepare(mut self, card: &mut PracticeCard) -> Result<()> {
         let theirs = !card.questions.is_empty() || !card.is_as_kept();
         let written = self.questions();
@@ -212,9 +212,9 @@ impl CardDraft {
             return Err(Error::Invalid("there were no questions in that".into()));
         }
         card.questions.sort_by_key(|q| q.rung);
-        let corrected = tidy(self.corrected, MAX_STATEMENT_BYTES);
-        let shorter = tidy(self.statement, MAX_STATEMENT_BYTES);
-        let statement = if !corrected.is_empty() {
+        let corrected = tidy(unless_filler(self.corrected), MAX_STATEMENT_BYTES);
+        let shorter = tidy(unless_filler(self.statement), MAX_STATEMENT_BYTES);
+        let statement = if !corrected.is_empty() && !same_words(&corrected, &card.statement) {
             corrected
         } else if shorter.len() < card.statement.len() {
             shorter
@@ -342,6 +342,20 @@ fn wanted(place: PagePlace, what: String) -> Option<WantedPage> {
     (!what.is_empty()).then_some(WantedPage { place, what })
 }
 
+/// What a model puts in a field it was told to leave empty, made empty.
+fn unless_filler(text: String) -> String {
+    let said = text.trim().trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    if matches!(said.as_str(), "" | "none" | "n/a" | "null" | "empty") {
+        String::new()
+    } else {
+        text
+    }
+}
+
+fn same_words(a: &str, b: &str) -> bool {
+    a.split_whitespace().eq(b.split_whitespace())
+}
+
 fn tidy(text: String, limit: usize) -> String {
     let mut text = text.trim().to_string();
     clip(&mut text, limit);
@@ -458,6 +472,24 @@ mod tests {
         worded.passage = "It gets there 35% of the time.".into();
         right().prepare(&mut worded).unwrap();
         assert_eq!(worded.statement, "I make it 45%.");
+    }
+
+    #[test]
+    fn a_correction_that_corrects_nothing_leaves_the_card_alone() {
+        let said = "It gets there 35% of the time.";
+        for corrected in ["It gets there  35% of the time.\n", "None", "N/A.", "(empty)", "-"] {
+            for statement in ["", "None"] {
+                let written = CardDraft {
+                    statement: statement.into(),
+                    corrected: corrected.into(),
+                    questions: vec![question("recall", "how often")],
+                    ..CardDraft::default()
+                };
+                let mut card = PracticeCard::new(said);
+                written.prepare(&mut card).unwrap();
+                assert_eq!((card.statement.as_str(), card.passage.as_str()), (said, ""));
+            }
+        }
     }
 
     #[test]
