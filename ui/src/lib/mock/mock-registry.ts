@@ -49,6 +49,7 @@ import {
   mockMeetingCommands,
 } from './mock-meetings'
 import { MOCK_FEED_COMMANDS, mockFeedCommands } from './mock-feed'
+import { MOCK_TEMPLATE_COMMANDS, mockTemplateCommands } from './mock-templates'
 
 /** One file's worth of the mock: the commands it answers, and how. */
 export interface MockDomain {
@@ -101,6 +102,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_MAIL_COMMANDS, NONE, mockMailCommands),
   domain(MOCK_MEETING_COMMANDS, MOCK_MEETING_SHELL_COMMANDS, mockMeetingCommands),
   domain(MOCK_FEED_COMMANDS, NONE, mockFeedCommands),
+  domain(MOCK_TEMPLATE_COMMANDS, NONE, mockTemplateCommands),
 ]
 
 /** The domain that answers `cmd`, if one does. */

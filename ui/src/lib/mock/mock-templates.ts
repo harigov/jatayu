@@ -14,6 +14,8 @@ import type {
   TemplateUse,
   When,
 } from '../types'
+import { VaultError } from '../types'
+import { day, journals } from './mock-db'
 
 export const MEETING_DEFAULT_BODY = `## Summary
 Two to four sentences: what this meeting was for, what was settled and what happens next.
@@ -398,3 +400,48 @@ export function mockLintTemplate(template: Template): string[] {
 }
 
 export { isoOf as mockIsoOf }
+
+export const MOCK_TEMPLATE_COMMANDS: ReadonlySet<string> = new Set([
+  'list_templates',
+  'new_template',
+  'save_template',
+  'delete_template',
+  'lint_template',
+  'render_template',
+])
+
+/** Answers the commands above, as the service would. */
+export function mockTemplateCommands(cmd: string, args: Record<string, unknown>): unknown {
+  switch (cmd) {
+    // ── templates ──
+    case 'list_templates':
+      return mockTemplates()
+
+    case 'new_template':
+      return mockNewTemplate((args.uses as TemplateUse[] | undefined) ?? [])
+
+    case 'save_template': {
+      const template = args.template as Template
+      mockSaveTemplate(template)
+      return undefined
+    }
+
+    case 'delete_template':
+      mockDeleteTemplate(args.id as string)
+      return undefined
+
+    case 'lint_template':
+      return mockLintTemplate(args.template as Template)
+
+    case 'render_template': {
+      const journal = journals.find((j) => j.id === args.journalId)
+      return mockRenderTemplate(
+        args.template as Template,
+        (args.date as string | null | undefined) ?? day(0),
+        journal?.name ?? null,
+      )
+    }
+    default:
+      throw new VaultError('unknown', `no mock for command ${cmd}`)
+  }
+}

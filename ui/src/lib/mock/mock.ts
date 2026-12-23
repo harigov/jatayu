@@ -84,8 +84,6 @@ import type {
   RoutineRun,
   RunQuery,
   RoutineTemplate,
-  Template,
-  TemplateUse,
   Trigger,
   Weekday,
   NoteQuery,
@@ -216,16 +214,7 @@ import {
   mockGenerateImage,
   mockImageModels,
 } from './mock-images'
-import {
-  mockDeleteTemplate,
-  mockLintTemplate,
-  mockNewTemplate,
-  mockRenderTemplate,
-  mockSaveTemplate,
-  mockStartEntry,
-  mockTemplate,
-  mockTemplates,
-} from './mock-templates'
+import { mockRenderTemplate, mockStartEntry, mockTemplate } from './mock-templates'
 import {
   str,
   strArray,
@@ -3503,36 +3492,6 @@ export const mockInvoke = async <T>(
       if (!template) throw new VaultError('notFound', 'template not found')
       const filled = mockRenderTemplate(template, day(0), null)
       return { ...blank, title: filled.title, body: filled.body, tags: filled.tags } as T
-    }
-
-    // ── templates ──
-    case 'list_templates':
-      requireUnlocked()
-      return mockTemplates() as T
-    case 'new_template':
-      requireUnlocked()
-      return mockNewTemplate((args.uses as TemplateUse[] | undefined) ?? []) as T
-    case 'save_template': {
-      requireUnlocked()
-      const template = args.template as Template
-      mockSaveTemplate(template)
-      return undefined as T
-    }
-    case 'delete_template':
-      requireUnlocked()
-      mockDeleteTemplate(args.id as string)
-      return undefined as T
-    case 'lint_template':
-      requireUnlocked()
-      return mockLintTemplate(args.template as Template) as T
-    case 'render_template': {
-      requireUnlocked()
-      const journal = journals.find((j) => j.id === args.journalId)
-      return mockRenderTemplate(
-        args.template as Template,
-        (args.date as string | null | undefined) ?? day(0),
-        journal?.name ?? null,
-      ) as T
     }
 
     case 'save_note':
