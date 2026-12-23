@@ -30,7 +30,6 @@ import type {
   SearchEngine,
   SearchRequest,
   ImageResult,
-  Note,
   Profile,
   BriefKind,
   Routine,
@@ -40,8 +39,6 @@ import type {
   RoutineTemplate,
   Trigger,
   Weekday,
-  NoteQuery,
-  NoteSummary,
   Reading,
   ReadingQuery,
   TimeBlock,
@@ -80,7 +77,6 @@ import type {
 import { addDays, isoDate } from '../time'
 import { DIGEST_MARKER, ordinal } from '../assistant/dream'
 import { sitesCover } from '../assistant/agent'
-import { noteOrigin } from '../notes/note-list'
 import type { DeviceSpeech, DeviceSpeechView } from '../types'
 import { imageEndpointOf, speechEndpointOf, voiceEndpointOf } from '../accounts/accounts'
 import { mockJobsInit, mockOnChange, mockStartResearch } from './mock-jobs'
@@ -142,7 +138,6 @@ import {
   mockGenerateImage,
   mockImageModels,
 } from './mock-images'
-import { mockRenderTemplate, mockTemplate } from './mock-templates'
 import {
   str,
   strArray,
@@ -183,8 +178,6 @@ import {
   skillLibrary,
   skills,
   DREAM_CONVERSATION,
-  plainText,
-  noteTitle,
   localDayOf,
   mockNormalizeSite,
   mockTrustSite,
@@ -1243,26 +1236,6 @@ let profile: Profile = {
   updatedAt: null,
 }
 
-function summarizeNote(n: Note): NoteSummary {
-  const text = plainText(n.body)
-  return {
-    id: n.id,
-    title: noteTitle(n),
-    excerpt: text.slice(0, 240),
-    tags: n.tags,
-    pinned: n.pinned,
-    purpose: n.purpose,
-    wordCount: text.split(/\s+/).filter(Boolean).length,
-    attachmentCount: n.attachments.length,
-    cover: n.attachments.find((a) => a.kind === 'image')?.blob,
-    // Read from the tags for a note older than the field, as the vault
-    // reads every list row.
-    origin: noteOrigin(n),
-    createdAt: n.createdAt,
-    updatedAt: n.updatedAt,
-  }
-}
-
 /**
  * A server holding several people's vaults, which the mock never is unless
  * `?multiuser=1` says so -- to review the sign-in, the recovery code page and
@@ -2000,68 +1973,6 @@ export const mockInvoke = async <T>(
     case 'poll_auto_lock':
       return false as T
 
-    case 'list_notes': {
-      requireUnlocked()
-      const q = (args.query ?? {}) as NoteQuery
-      let rows = notes.map(summarizeNote)
-      if (q.pinned != null) rows = rows.filter((r) => r.pinned === q.pinned)
-      for (const want of q.tags ?? []) {
-        rows = rows.filter((r) => r.tags.some((t) => t.toLowerCase() === want.toLowerCase()))
-      }
-      rows.sort((a, b) => {
-        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
-        if (q.sort === 'titleAsc') return a.title.localeCompare(b.title)
-        if (q.sort === 'createdDesc') return b.createdAt.localeCompare(a.createdAt)
-        return b.updatedAt.localeCompare(a.updatedAt)
-      })
-      return rows.slice(0, q.limit ?? rows.length) as T
-    }
-
-    case 'get_note': {
-      requireUnlocked()
-      const found = notes.find((n) => n.id === args.id)
-      if (!found) throw new VaultError('not_found', 'no such note')
-      return found as T
-    }
-
-    case 'new_note': {
-      requireUnlocked()
-      const blank = {
-        id: `n-${takeId()}`,
-        title: '',
-        body: { type: 'doc', content: [{ type: 'paragraph' }] },
-        tags: [],
-        pinned: false,
-        attachments: [],
-        origin: 'own',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      } satisfies Note
-      const templateId = args.templateId as string | null | undefined
-      if (!templateId) return blank as T
-      const template = mockTemplate(templateId)
-      if (!template) throw new VaultError('notFound', 'template not found')
-      const filled = mockRenderTemplate(template, day(0), null)
-      return { ...blank, title: filled.title, body: filled.body, tags: filled.tags } as T
-    }
-
-    case 'save_note':
-    case 'save_note_force': {
-      requireUnlocked()
-      const next = args.note as Note
-      const at = notes.findIndex((n) => n.id === next.id)
-      if (at < 0) notes.unshift(next)
-      else notes[at] = next
-      return undefined as T
-    }
-
-    case 'delete_note': {
-      requireUnlocked()
-      const at = notes.findIndex((n) => n.id === args.id)
-      if (at >= 0) notes.splice(at, 1)
-      return undefined as T
-    }
-
     case 'list_routines':
       requireUnlocked()
       return routines.map((r) => ({
@@ -2310,17 +2221,6 @@ export const mockInvoke = async <T>(
       requireUnlocked()
       profile = { ...(args.profile as Profile), updatedAt: new Date().toISOString() }
       return profile as T
-    }
-
-    case 'note_tags': {
-      requireUnlocked()
-      // Counted and ordered the way `note_tags` answers: most used first,
-      // ties alphabetical.
-      const counts = new Map<string, number>()
-      for (const tag of notes.flatMap((n) => n.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1)
-      return [...counts]
-        .map(([tag, count]) => ({ tag, count }))
-        .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)) as T
     }
 
     // The shell reading a screenshot off the system clipboard, for the paste
