@@ -171,7 +171,6 @@ import type {
   Goal,
   GoalId,
   GoalQuery,
-  HotkeyStatus,
   ImportMode,
   Item,
   ItemId,
@@ -183,6 +182,8 @@ import type {
   JournalId,
   Kind,
   KeepInTouchSettings,
+  KeyBinding,
+  KeyStatus,
   KindId,
   ListenEvent,
   ListenSource,
@@ -1028,7 +1029,13 @@ const PHONE_ANSWERS: Record<string, () => unknown> = {
   ready_to_close: () => undefined,
   show_in_main: () => undefined,
   clipboard_image: () => null,
-  hotkey_status: () => ({ registered: false, shortcut: '' }),
+  hotkey_status: () => ({
+    on: false,
+    registered: false,
+    shortcut: '',
+    desktopManaged: false,
+    asksDesktop: false,
+  }),
 }
 
 if (MOBILE_SHELL) {
@@ -1503,8 +1510,15 @@ export const api = {
    * every compositor implements one. The settings pane says so and offers the
    * tray instead.
    */
-  hotkeyStatus: () => invoke<HotkeyStatus>('hotkey_status'),
-  setHotkey: (on: boolean) => invoke<HotkeyStatus>('set_hotkey', { on }),
+  hotkeyStatus: () => invoke<KeyStatus>('hotkey_status'),
+  setHotkey: (on: boolean) => invoke<KeyStatus>('set_hotkey', { on }),
+  /**
+   * Ask the desktop for a different key, where it keeps them and
+   * `asksDesktop` says it can be asked. Answers once the person has said yes
+   * or no in the desktop's own dialog.
+   */
+  chooseShortcut: (binding: KeyBinding, shortcut: string) =>
+    invoke<KeyStatus>('choose_shortcut', { binding, shortcut }),
 
   /**
    * Writing help: a second OS-wide key, over text selected in any
