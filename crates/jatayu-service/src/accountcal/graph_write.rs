@@ -1597,4 +1597,195 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.code, codes::UNREACHABLE, "{}", err.message);
     }
+
+    /// A server that answers every request with `status` and `body`, asking
+    /// to be tried again at once.
+    async fn answering(status: u16, body: impl Into<String>) -> String {
+        let body = body.into();
+        let app = axum::Router::new().fallback(move || {
+            let body = body.clone();
+            async move {
+                let status = StatusCode::from_u16(status).unwrap();
+                (status, [(axum::http::header::RETRY_AFTER, "0")], body)
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.ok();
+        });
+        format!("http://127.0.0.1:{port}")
+    }
+
+    /// Every sentence a refusal is put into, letter for letter: a person reads
+    /// them, and the code beside each decides what happens next.
+    #[tokio::test]
+    async fn every_refusal_is_worded_exactly_this_way() {
+        let why = r#"{"error":{"message":" Not yours. "}}"#;
+        let writes = [
+            (
+                Method::POST,
+                401,
+                codes::FORBIDDEN,
+                "Microsoft Graph refused this account's credential",
+            ),
+            (Method::POST, 400, codes::INVALID, "Outlook would not take that event: Not yours."),
+            (
+                Method::POST,
+                403,
+                codes::INVALID,
+                "Outlook would not let you add that event: Not yours.",
+            ),
+            (
+                Method::DELETE,
+                403,
+                codes::INVALID,
+                "Outlook would not let you delete that event: Not yours.",
+            ),
+            (
+                Method::GET,
+                403,
+                codes::INVALID,
+                "Outlook would not let you open that event: Not yours.",
+            ),
+            (
+                Method::PATCH,
+                403,
+                codes::INVALID,
+                "Outlook would not let you change that event: Not yours.",
+            ),
+            (
+                Method::POST,
+                404,
+                codes::NOT_FOUND,
+                "that calendar is no longer in Outlook; refresh your calendars",
+            ),
+            (
+                Method::POST,
+                410,
+                codes::NOT_FOUND,
+                "that calendar is no longer in Outlook; refresh your calendars",
+            ),
+            (
+                Method::PATCH,
+                404,
+                codes::NOT_FOUND,
+                "that event is no longer on the calendar; refresh it",
+            ),
+            (
+                Method::DELETE,
+                410,
+                codes::NOT_FOUND,
+                "that event is no longer on the calendar; refresh it",
+            ),
+            (
+                Method::PATCH,
+                409,
+                codes::CONFLICT,
+                "that event changed in Outlook while it was being saved; refresh it and try again",
+            ),
+            (
+                Method::PATCH,
+                412,
+                codes::CONFLICT,
+                "that event changed in Outlook while it was being saved; refresh it and try again",
+            ),
+            (Method::PATCH, 500, codes::NETWORK, "Microsoft Graph answered 500"),
+        ];
+        for (method, status, code, sentence) in writes {
+            let err = refusal(&method, status, why.as_bytes());
+            assert_eq!((err.code.as_str(), err.message.as_str()), (code, sentence), "{method}");
+        }
+        assert_eq!(refusal(&Method::POST, 400, b"").message, "Outlook would not take that event");
+
+        // A write that is waited out and given up on.
+        for status in [429, 503] {
+            let url = &answering(status, "").await;
+            let err = send(Method::PATCH, url, "tok", None).await.map(|_| ()).unwrap_err();
+            let sentence = format!(
+                "Microsoft Graph answered {status} too many times in a row; try again in a minute"
+            );
+            assert_eq!(
+                (err.code.as_str(), err.message.as_str()),
+                (codes::RATE_LIMITED, &*sentence)
+            );
+        }
+
+        // A read.
+        let reads = [
+            (401, codes::FORBIDDEN, "Microsoft Graph refused this account's credential"),
+            (
+                403,
+                codes::NETWORK,
+                "Microsoft Graph refused this request: this account cannot read that calendar",
+            ),
+            (410, codes::CONFLICT, "Microsoft Graph's delta link has expired"),
+            (500, codes::NETWORK, "Microsoft Graph answered 500"),
+            (
+                429,
+                codes::RATE_LIMITED,
+                "Microsoft Graph answered 429 too many times in a row; it will be tried again on the next sync",
+            ),
+            (
+                503,
+                codes::RATE_LIMITED,
+                "Microsoft Graph answered 503 too many times in a row; it will be tried again on the next sync",
+            ),
+        ];
+        for (status, code, sentence) in reads {
+            let url = &answering(status, why).await;
+            let err =
+                super::super::get_json_full_url::<Value>(url, "tok").await.map(|_| ()).unwrap_err();
+            assert_eq!((err.code.as_str(), err.message.as_str()), (code, sentence));
+        }
+
+        // An answer too large to read, one that is not JSON, and none at all.
+        let url = &answering(200, " ".repeat(MAX_API_BYTES + 1)).await;
+        for err in [
+            super::super::get_json_full_url::<Value>(url, "tok").await.map(|_| ()),
+            send(Method::PATCH, url, "tok", None).await.map(|_| ()),
+        ] {
+            let err = err.unwrap_err();
+            assert_eq!(
+                (err.code.as_str(), err.message.as_str()),
+                (codes::TOO_LARGE, "Microsoft Graph's answer was larger than this app will read")
+            );
+        }
+        let url = &answering(200, "<html>").await;
+        for err in [
+            super::super::get_json_full_url::<Value>(url, "tok").await.map(|_| ()),
+            send(Method::PATCH, url, "tok", None).await.map(|_| ()),
+        ] {
+            let err = err.unwrap_err();
+            assert_eq!(err.code, codes::NETWORK);
+            assert!(
+                err.message.starts_with("could not read Microsoft Graph's answer: "),
+                "{err:?}"
+            );
+        }
+        // A port nothing listens on: taken, then let go.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let url = &format!("http://127.0.0.1:{port}/x");
+        for err in [
+            super::super::get_json_full_url::<Value>(url, "tok").await.map(|_| ()),
+            send(Method::PATCH, url, "tok", None).await.map(|_| ()),
+        ] {
+            let err = err.unwrap_err();
+            assert_eq!(err.code, codes::UNREACHABLE);
+            assert!(err.message.starts_with("could not reach Microsoft Graph: "), "{err:?}");
+        }
+
+        // An account that signs in with a password has no token to send.
+        let (svc, vault, _dir) = super::super::tests::test_vault();
+        let mut account = Account::new(Provider::Microsoft, "person@example.com");
+        account.auth = AuthMethod::Password { username: "person@example.com".into() };
+        vault.save_account(&account).unwrap();
+        let secret = AccountSecret { password: Some("app-password".into()), ..Default::default() };
+        vault.save_account_secret(account.id, &secret).unwrap();
+        let err = graph_bearer(&svc, &vault, &account).await.unwrap_err();
+        assert_eq!(
+            (err.code.as_str(), err.message.as_str()),
+            (codes::INVALID, "a Microsoft account must sign in with OAuth")
+        );
+    }
 }
