@@ -195,6 +195,10 @@ module will do, and what they answer is documented once, at the pick or at the
 function that calls it. A platform with nothing to offer gets a `none` that
 says so, rather than a compile error or an arm in the caller.
 
+A test, `crates/jatayu-os/tests/platform_convention.rs`, reads every crate's
+source and fails on a `cfg` about the system anywhere but on a `mod x;` or a
+`use`, in a system's own file, or in the short list it carries.
+
 - **What several crates ask of the system** is in `jatayu-os`, a crate with no
   dependency on the rest: `file` (owner-only files and folders, whether others
   may read one, names a system refuses, the cache folder), `process` (a group
