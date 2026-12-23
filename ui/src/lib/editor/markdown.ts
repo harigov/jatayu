@@ -476,7 +476,7 @@ const SAFE_SCHEME = /^(https?:\/\/|mailto:)/i
 // It is not an address, so it is not drawn as one. An `<a href="files:…">`
 // would be a navigation the webview has nowhere to go with; it is a button
 // that carries the id and the place, and the panel that drew it opens the
-// file when it is pressed (see `ChatThread.svelte`). Anywhere nothing is
+// file when it is pressed (see `ChatTurn.svelte`). Anywhere nothing is
 // listening, it does nothing, which is the right thing for it to do.
 //
 // A journal entry is named the same way, `[title](entry:<id>)`, and drawn as
