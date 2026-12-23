@@ -782,7 +782,7 @@ if (SHELL) {
     void listen<CaptureStatus | null>('meeting-status', (e) => handler(e.payload))
   }
   onMeetingStillOn = (handler) => {
-    // `capture.rs` emits the bare `RecordingId`, not `{ recordingId }` --
+    // `capture/` emits the bare `RecordingId`, not `{ recordingId }` --
     // see `STILL_ON_EVENT`'s one call site.
     void listen<RecordingId>('meeting-still-on', (e) => handler(e.payload))
   }

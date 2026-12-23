@@ -5,7 +5,7 @@
   only a file by this name in the binary it runs, so it is not renamed. The
   iOS build merges it too, and then Info.ios.plist over it, whose
   microphone text wins there; the audio-capture key below means nothing to
-  iOS and is ignored. See `src/capture.rs`: the only thing on this platform that opens
+  iOS and is ignored. See `src/capture/`: the only thing on this platform that opens
   the microphone or a loopback tap is native `cpal` code in the shell, never
   the webview, but macOS still gates both behind a privacy prompt whose text
   comes from here. Windows needs nothing analogous; Linux's PipeWire asks the

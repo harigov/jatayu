@@ -2,7 +2,7 @@
 //!
 //! One thread, "audio-engine", opens the default input and output devices at
 //! their default configurations -- only the ones asked for -- plays and
-//! records through them and drops them, as `capture.rs` does and for the same
+//! records through them and drops them, as `capture/` does and for the same
 //! reasons: `cpal::Stream` is not reliably `Send`, and some backends are
 //! thread-affine. Everything else here is plain data moving through bounded
 //! channels. The engine knows nothing of what it is used for: it is given
@@ -641,7 +641,7 @@ fn reopen(
 }
 
 /// The microphone: every callback downmixed to mono and pushed through `tx`,
-/// by the same stream `capture.rs` opens, with this module's own event.
+/// by the same stream `capture/` opens, with this module's own event.
 fn build_microphone(
     device: &cpal::Device,
     config: &SupportedStreamConfig,

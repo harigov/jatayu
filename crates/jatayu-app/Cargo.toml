@@ -75,7 +75,7 @@ jiff.workspace = true
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 
 # Two microphone-and-loopback streams, resampled and framed into 30 s chunks
-# and handed to the service. See `src/capture.rs` and
+# and handed to the service. See `src/capture/` and
 # `docs/plans/meeting-notes.md`'s "Decisions already made". `build_input_stream`
 # on the *output* device is what gives loopback on every desktop: WASAPI
 # transparently enables its loopback mode, CoreAudio opens a process tap

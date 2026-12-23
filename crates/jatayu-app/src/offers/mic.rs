@@ -444,7 +444,7 @@ pub(crate) fn on_recording_started(
 }
 
 /// A recording has stopped, by any route: [`crate::meeting::stop`], or the
-/// capture thread ending on its own (`capture.rs`'s `clear_stale_slot`).
+/// capture thread ending on its own (`capture/run.rs`'s `clear_stale_slot`).
 /// `cause` is why, for [`mic_started`]'s rejoin.
 ///
 /// "Taking notes for ..." comes down, since it is no longer true and its

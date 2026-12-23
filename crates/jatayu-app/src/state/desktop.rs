@@ -30,7 +30,7 @@ pub(super) struct Shell {
     /// switch beside sharing and MCP, composed into the fan-out the same way.
     web: Arc<crate::web::WebAccess>,
     /// A meeting being recorded, or being started, for the life of the
-    /// capture. See `capture.rs`'s `CaptureSlot` and `meeting.rs`'s
+    /// capture. See `capture/handle.rs`'s `CaptureSlot` and `meeting.rs`'s
     /// `begin_headless`, which reserves this with `CaptureSlot::Starting`
     /// before it is ever `Some(CaptureSlot::Recording(_))` -- `meeting_start`
     /// refuses a second recording while this is `Some` at all, whichever

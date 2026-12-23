@@ -79,7 +79,7 @@ where
 
 /// [`retry_transient`], with the starting delay broken out so a test can
 /// shrink it without a real recording ever needing to -- the same seam
-/// `capture.rs`'s `finish_with_retry_from` uses for the same reason.
+/// `capture/run.rs`'s `finish_with_retry_from` uses for the same reason.
 pub(crate) async fn retry_transient_from<F, Fut>(op: F, base: Duration) -> CommandResult<()>
 where
     F: Fn() -> Fut,

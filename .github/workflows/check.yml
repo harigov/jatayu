@@ -99,7 +99,7 @@ jobs:
       # which means its tests and its lints run *nowhere* unless this job
       # installs the headers and asks for it by name. It is the crate holding
       # the only network code in the application, so that is worth a minute of
-      # apt. The PipeWire headers are for `capture.rs`'s loopback track: see
+      # apt. The PipeWire headers are for `capture/`'s loopback track: see
       # its module doc and `docs/plans/meeting-notes.md`. libclang is for
       # `bindgen`, which `libspa-sys`/`pipewire-sys` (cpal's PipeWire host)
       # run at build time to generate their own bindings against those

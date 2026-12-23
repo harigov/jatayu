@@ -287,7 +287,7 @@ jobs:
       # shells out to when it assembles the AppImage -- less the Vulkan
       # headers and `glslc`, which the step after this fetches. `libvulkan1`
       # is the loader the app links, which linuxdeploy has to find to bundle
-      # the AppImage. libpipewire/libspa are for `capture.rs`'s loopback
+      # the AppImage. libpipewire/libspa are for `capture/`'s loopback
       # track, built with the `pipewire` cpal feature on this target only;
       # libclang is for `bindgen`, which `libspa-sys`/`pipewire-sys` run at
       # build time against those headers -- see check.yml's identical step

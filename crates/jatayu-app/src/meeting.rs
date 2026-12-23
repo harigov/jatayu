@@ -1,7 +1,7 @@
 //! The three commands the interface calls to record a meeting, and the
 //! hooks later wiring uses to start or watch one without a press.
 //!
-//! Everything about *how* a call is heard is `capture.rs`; this is the
+//! Everything about *how* a call is heard is `capture/`; this is the
 //! Tauri-facing glue around it, in the shape `commands.rs` uses for
 //! everything else: a small function per verb, `State<'_, AppState>` for
 //! what this process holds, and `crate::remote::Session::call` for the one
@@ -207,7 +207,7 @@ pub(crate) async fn begin(
 /// written to it, both go on to call `begin_recording` and open the
 /// microphone, and whichever finished last would overwrite the slot, silently
 /// dropping the first `CaptureHandle` -- and, before that handle grew a
-/// `Drop` impl of its own (see `capture.rs`), leaking its capture thread
+/// `Drop` impl of its own (see `capture/`), leaking its capture thread
 /// forever, still recording to a row nothing would ever call `finish` on.
 ///
 /// The fix is to reserve the slot -- write [`CaptureSlot::Starting`] into
@@ -225,7 +225,7 @@ pub(crate) async fn begin(
 /// auto-stop past the event's end, a microphone that dies and cannot be
 /// reopened, or a sink erroring out all end the capture thread from inside
 /// itself. Production clears the slot for that case too -- see
-/// `capture.rs`'s `clear_stale_slot`, run from the capture thread's own
+/// `capture/run.rs`'s `clear_stale_slot`, run from the capture thread's own
 /// exit once `app` is `Some` -- but that push has nowhere to land for a
 /// window-free caller, and even with a window there is a gap between the
 /// thread exiting and that cleanup running. [`reclaim_if_ended`] below is
@@ -389,7 +389,7 @@ async fn try_begin(
 }
 
 /// If `slot` holds a [`CaptureSlot::Recording`] whose capture thread has
-/// already ended on its own (see `capture.rs`'s
+/// already ended on its own (see `capture/`'s
 /// `CaptureHandle::ended_on_its_own`), take it out and reap its thread --
 /// leaving `slot` empty, as if nothing had ever been recording. A slot that
 /// is `Starting`, empty already, or genuinely still recording is left

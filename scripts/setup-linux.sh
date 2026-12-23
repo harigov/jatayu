@@ -6,7 +6,7 @@
 # works on a bare machine and `cargo tauri dev` does not.
 #
 # Four groups, for four reasons: the webview headers Tauri itself needs;
-# PipeWire's development headers, for `capture.rs`'s loopback track (cpal's
+# PipeWire's development headers, for `capture/`'s loopback track (cpal's
 # `pipewire` feature builds unconditionally on this target -- see
 # `crates/jatayu-app/Cargo.toml`'s own comment); libclang, because
 # `libspa-sys`/`pipewire-sys` generate their bindings with `bindgen` at build

@@ -526,7 +526,7 @@ pub fn run() {
             windows::open_app_window,
             windows::keep::reopen_app_windows,
             windows::show_in_main,
-            // Meeting notes: hearing a call. See `capture.rs` and
+            // Meeting notes: hearing a call. See `capture/` and
             // `meeting.rs`.
             meeting::meeting_start,
             meeting::meeting_stop,
