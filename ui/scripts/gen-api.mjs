@@ -6,7 +6,8 @@
 // a type error here rather than a call that silently sends `undefined`.
 //
 // What it does *not* generate is the record types -- `Entry`, `Task`, `Item`.
-// Those stay hand-written in `types.ts`, and this file only references them.
+// Those stay hand-written in `types.ts` and `types/`, and this file only
+// references them.
 // Deriving them would mean a JSON-schema implementation on every type in the
 // core, which is a large dependency in a crate that is deliberately small; the
 // drift that actually bites is in the *call*, and that is what this covers.
@@ -18,18 +19,21 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { typeFiles } from './types-files.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..', '..')
 const surface = JSON.parse(
   readFileSync(join(root, 'crates', 'jatayu-service', 'surface.json'), 'utf8'),
 )
-const typesSource = readFileSync(join(here, '..', 'src', 'lib', 'types.ts'), 'utf8')
+const typesSource = typeFiles()
+  .map((file) => file.text)
+  .join('\n')
 
 /** Names TypeScript already has, so they are never imported. */
 const BUILTIN = new Set(['string', 'number', 'boolean', 'void', 'unknown', 'null', 'undefined'])
 
-/** Every type `types.ts` exports, so an unknown one is caught here. */
+/** Every type the types files export, so an unknown one is caught here. */
 const declared = new Set(
   [...typesSource.matchAll(/^export (?:type|interface|const enum) (\w+)/gm)].map((m) => m[1]),
 )
@@ -53,7 +57,7 @@ for (const command of surface.commands) {
 if (unknownTypes.size > 0) {
   const lines = [...unknownTypes].map(([type, cmd]) => `  ${type}  (used by ${cmd})`)
   console.error(
-    `gen-api: these types are on the wire but not exported from ui/src/lib/types.ts:\n` +
+    `gen-api: these types are on the wire but not exported from ui/src/lib/types.ts or ui/src/lib/types/:\n` +
       lines.join('\n') +
       `\n\nAdd them there, or correct the signature in the Rust command table.`,
   )

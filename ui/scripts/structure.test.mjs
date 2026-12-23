@@ -123,7 +123,7 @@ const subjects = (folder) =>
   readdirSync(join(src, folder)).filter((f) => !isFile(join(src, folder, f)))
 const NO_PAIR = {
   components: ['interview'],
-  lib: ['audio', 'generated', 'mock', 'models', 'notices', 'phone', 'store', 'voice'],
+  lib: ['audio', 'generated', 'mock', 'models', 'notices', 'phone', 'store', 'types', 'voice'],
 }
 check(
   'components and lib have the same folders',

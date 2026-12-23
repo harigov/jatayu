@@ -1,5 +1,5 @@
 // Compare the Rust record types against the hand-written mirror in
-// `ui/src/lib/types.ts`.
+// `ui/src/lib/types.ts` and `ui/src/lib/types/`.
 //
 // `types.ts` says at its own top that it mirrors serde's representation of
 // the record structs in `jatayu-core` and is deliberately hand-written --
@@ -19,8 +19,8 @@
 //   CARGO_TARGET_DIR=... UPDATE_SCHEMA=1 \
 //     cargo test -p jatayu-core --features schema --test schema
 //
-// This script then reads that file and `types.ts` itself (parsed with the
-// TypeScript compiler API, not `require`d -- it is not valid JS) and
+// This script then reads that file and the types files themselves (parsed with
+// the TypeScript compiler API, not `require`d -- it is not valid JS) and
 // compares, per type: which field names exist on each side, and whether a
 // field is optional on each side (Rust: absent from the schema's
 // `required`, which `schemars` derives from `Option<T>`, `#[serde(default)]`
@@ -38,26 +38,18 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { typeFiles } from './types-files.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..', '..')
 
 const schemaPath = join(root, 'crates', 'jatayu-core', 'schema', 'record-schema.json')
 const allowlistPath = join(here, 'types-drift-allowlist.json')
-const typesPath = join(here, '..', 'src', 'lib', 'types.ts')
 
 const schema = JSON.parse(readFileSync(schemaPath, 'utf8'))
 const allowlist = JSON.parse(readFileSync(allowlistPath, 'utf8'))
-const typesSource = readFileSync(typesPath, 'utf8')
 
 // ── Read the TypeScript side ──────────────────────────────────────────────
-
-const sourceFile = ts.createSourceFile(
-  'types.ts',
-  typesSource,
-  ts.ScriptTarget.Latest,
-  /* setParentNodes */ true,
-)
 
 /** Whether `type` is a union that admits `null`, the shape `Option<T>` takes
  * when it is not also behind `?:`. */
@@ -74,16 +66,18 @@ function admitsNull(type) {
  * not members inherited through `extends` -- keeps a false match out of
  * reach if a name ever collides with an unrelated view type. */
 const tsInterfaces = new Map()
-for (const node of sourceFile.statements) {
-  if (!ts.isInterfaceDeclaration(node)) continue
-  const fields = new Map()
-  for (const member of node.members) {
-    if (!ts.isPropertySignature(member)) continue
-    const name = member.name.getText(sourceFile)
-    const optional = Boolean(member.questionToken) || admitsNull(member.type)
-    fields.set(name, { optional })
+for (const sourceFile of typeFiles()) {
+  for (const node of sourceFile.statements) {
+    if (!ts.isInterfaceDeclaration(node)) continue
+    const fields = new Map()
+    for (const member of node.members) {
+      if (!ts.isPropertySignature(member)) continue
+      const name = member.name.getText(sourceFile)
+      const optional = Boolean(member.questionToken) || admitsNull(member.type)
+      fields.set(name, { optional })
+    }
+    tsInterfaces.set(node.name.text, fields)
   }
-  tsInterfaces.set(node.name.text, fields)
 }
 
 // ── Compare ────────────────────────────────────────────────────────────────
