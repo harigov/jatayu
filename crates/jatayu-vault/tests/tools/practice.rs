@@ -232,8 +232,12 @@ fn a_case_is_ready_and_no_tool_gives_away_what_it_keeps_to_itself() {
     // A conversation needs somebody to have it with, and nothing is made for
     // one that is refused.
     let args = json!({ "mode": "talk", "topic": "Hard talks", "title": "t", "brief": "b",
-        "guide": "g" });
+        "guide": "g", "judged_on": ["Says it plainly"] });
     assert!(call_err(&vault, "add_practice_case", args).contains("somebody"));
+    // Nor is one with nothing to be judged on.
+    let args = json!({ "mode": "decide", "topic": "Offers", "title": "t", "brief": "b",
+        "guide": "g" });
+    assert!(call_err(&vault, "add_practice_case", args).contains("judged on"));
     assert_eq!(vault.practice_topics().unwrap().len(), 1);
     assert!(matches!(items(&vault)[0].body, PracticeBody::Case(_)));
 }

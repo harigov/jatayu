@@ -566,7 +566,7 @@ check('no report at all still draws the rows', byArea(null, areas, goals).length
     ['practiceToday'],
   )
   check('a page asks for it only with the card on it', needsOf([]).has('practiceToday'), false)
-  check('it is an Overview card, not a page of its own', WIDGETS.practice.app, 'overview')
+  check('it wears the colour of its app', WIDGETS.practice.app, 'practice')
   // Added by whoever wants it, never put on a page somebody arranged.
   check('it is not put on anybody’s page', INTRODUCED.includes('practice'), false)
   check(

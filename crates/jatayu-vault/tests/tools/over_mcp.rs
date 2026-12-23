@@ -166,7 +166,8 @@ fn an_mcp_client_may_write_cards_and_cases_and_record_an_answer() {
     run(
         &mcp,
         "add_practice_case",
-        json!({ "mode": "decide", "title": "t", "brief": "b", "guide": "g" }),
+        json!({ "mode": "decide", "title": "t", "brief": "b", "guide": "g",
+            "judged_on": ["Asks first"] }),
     );
     run(&mcp, "record_practice_answer", json!({ "card_id": made["ids"][0], "grade": "partly" }));
     let items = vault.practice_items(&PracticeQuery::default()).unwrap();
