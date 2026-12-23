@@ -4,6 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 
 const require = createRequire(import.meta.url);
 const P = require("../pagelib.js");
@@ -75,7 +77,10 @@ test("notePayload sends the html, or the selection", () => {
   // The selection's own HTML when the page gave it: links and all.
   assert.equal(
     P.notePayload(
-      { ...page, selectionHtml: '<p>see <a href="https://x.example/">x</a></p>' },
+      {
+        ...page,
+        selectionHtml: '<p>see <a href="https://x.example/">x</a></p>',
+      },
       { selectionOnly: true },
     ).selection,
     '<p>see <a href="https://x.example/">x</a></p>',
@@ -337,6 +342,20 @@ test("text cut off mid-stream renders what there is", () => {
   assert.deepEqual(P.renderMarkdown(null), []);
 });
 
+test("askBody lends the tab only along with a page", () => {
+  const page = { url: "https://example.com/a", title: "T", text: "words" };
+  assert.equal(P.askBody({ prompt: "go", page, act: true }).body.act, true);
+  assert.equal("act" in P.askBody({ prompt: "go", page }).body, false);
+  assert.deepEqual(P.askBody({ prompt: "go", act: true }).body, {
+    prompt: "go",
+    act: true,
+  });
+  assert.equal(
+    "act" in P.askBody({ prompt: "go", page, act: "yes" }).body,
+    false,
+  );
+});
+
 // ----- Words ---------------------------------------------------------------
 
 test("describeTool", () => {
@@ -345,6 +364,19 @@ test("describeTool", () => {
   assert.equal(P.describeTool("get_event"), "Looking through your notes…");
   assert.equal(P.describeTool("create_note"), "Working…");
   assert.equal(P.describeTool(undefined), "Working…");
+  assert.equal(P.describeTool("constructor"), "Working…");
+  for (const tool of [
+    "tab_look",
+    "tab_open",
+    "tab_click",
+    "tab_fill",
+    "tab_scroll",
+    "tab_back",
+    "tab_use_page_tool",
+  ]) {
+    assert.match(P.describeTool(tool), /…$/);
+    assert.notEqual(P.describeTool(tool), "Working…");
+  }
 });
 
 test("explainRefusal names the box to tick", () => {
@@ -391,15 +423,74 @@ test("an address the app would refuse as too long is refused here, in words", ()
   const long = "https://example.com/?q=" + "a".repeat(3000);
   assert.equal(P.safeHttpUrl(long), null);
   assert.throws(() => P.linkPayload({ url: long }), /too long to save/);
-  assert.throws(() => P.notePayload({ url: long, html: "<p>x</p>" }), /too long to save/);
-  assert.throws(() => P.linkPayload({ url: "ftp://example.com/" }), /Only web pages/);
+  assert.throws(
+    () => P.notePayload({ url: long, html: "<p>x</p>" }),
+    /too long to save/,
+  );
+  assert.throws(
+    () => P.linkPayload({ url: "ftp://example.com/" }),
+    /Only web pages/,
+  );
 });
 
 test("a refusal the app explains is shown in its own words", () => {
   assert.match(
-    P.explainRefusal(400, "save", "Jatayu", "nothing on that page could be kept as a note"),
+    P.explainRefusal(
+      400,
+      "save",
+      "Jatayu",
+      "nothing on that page could be kept as a note",
+    ),
     /^Jatayu said: Nothing on that page could be kept as a note\.$/,
   );
-  assert.match(P.explainRefusal(403, "ask", "Jatayu", "whatever"), /Ask the assistant/);
+  assert.match(
+    P.explainRefusal(403, "ask", "Jatayu", "whatever"),
+    /Ask the assistant/,
+  );
   assert.match(P.explainRefusal(400, "save", "Jatayu", ""), /could not read/);
+});
+
+// clip.js has no pure half, so it is run here against a fake browser.
+test("a page the browser keeps closed is not asked leave for", async () => {
+  const code = readFileSync(new URL("../clip.js", import.meta.url), "utf8");
+  let message;
+  let held;
+  const origins = [];
+  const context = vm.createContext({
+    URL,
+    JatayuPage: P,
+    chrome: {
+      tabs: {
+        get: async () => ({ id: 1, url: "https://shop.example:8443/a" }),
+      },
+      scripting: {
+        executeScript: async () => {
+          throw new Error(message);
+        },
+      },
+      permissions: {
+        contains: async (what) => {
+          origins.push(...what.origins);
+          return held;
+        },
+      },
+    },
+  });
+  vm.runInContext(code, context);
+  const read = () => context.JatayuClip.handlers.readPage({ tabId: 1 });
+  const closed = "The browser keeps this page closed to extensions.";
+  const asks = async () => {
+    const reply = await read();
+    return [reply.needsPermission, reply.error === closed];
+  };
+
+  [message, held] = ["Cannot access contents of the page.", false];
+  assert.deepEqual(await asks(), [true, false]);
+  assert.equal(origins[0], "https://shop.example/*");
+  held = true;
+  assert.deepEqual(await asks(), [false, true]);
+  [message, held] = ["The extensions gallery cannot be scripted.", false];
+  assert.deepEqual(await asks(), [false, true]);
+  message = "Frame with ID 0 is showing error page";
+  assert.equal((await read()).error, "The page did not load.");
 });

@@ -61,6 +61,7 @@ pub mod path {
     pub const EXTENSION_LINK: &str = "/v1/extension/link";
     pub const EXTENSION_NOTE: &str = "/v1/extension/note";
     pub const EXTENSION_ASK: &str = "/v1/extension/ask";
+    pub const EXTENSION_RESULT: &str = "/v1/extension/result";
     pub const HEALTH_PUSH_ROUTE: &str = "/v1/health/hae/{source}";
     pub const CALL_ROUTE: &str = "/v1/call/{name}";
     pub const STREAM_ROUTE: &str = "/v1/stream/{name}";

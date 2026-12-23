@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Controlled</title>
+<input id="who" aria-label="Who" />
+<input id="pick" type="checkbox" aria-label="Pick" />
+<div id="list">
+  <button type="button">Alpha</button><button type="button">Beta</button>
+</div>
+<button type="button" id="again">Render again</button>
+<p id="state"></p>
+<script>
+  // What React does: the value property is wrapped on the node to remember
+  // what it was last set to, and an input event that matches is ignored.
+  const input = document.getElementById("who");
+  const native = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  );
+  let tracked = "";
+  Object.defineProperty(input, "value", {
+    get() {
+      return native.get.call(this);
+    },
+    set(v) {
+      tracked = String(v);
+      native.set.call(this, v);
+    },
+  });
+  input.addEventListener("input", () => {
+    const now = native.get.call(input);
+    if (now === tracked) return;
+    tracked = now;
+    document.getElementById("state").textContent = "state: " + now;
+  });
+  document.getElementById("again").addEventListener("click", () => {
+    const list = document.getElementById("list");
+    const fresh = document.createElement("button");
+    fresh.type = "button";
+    fresh.textContent = "Gamma";
+    list.insertBefore(fresh, list.firstChild);
+    list.lastElementChild.remove();
+  });
+</script>

@@ -140,6 +140,7 @@ line below. When a later note replaces one, say so on both lines.
 | [money-dashboard.md](money-dashboard.md)     | Money's page of cards, subscriptions and stocks                                                                             |
 | [screentime.md](screentime.md)               | Recording which app and site had somebody's attention                                                                       |
 | [browser-extension.md](browser-extension.md) | The browser extension: clipping, limits, asking                                                                             |
+| [browser-assistant.md](browser-assistant.md) | The drawer beside the page: chat, acting in the tab, WebMCP                                                                 |
 
 ## Phones, servers and security
 

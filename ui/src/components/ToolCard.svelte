@@ -45,7 +45,10 @@
     use_connection_tool: 'link',
   }
   /** Every browser tool is the web, and drawn as it. */
-  const icon = $derived(ICONS[card.name] ?? (card.name.startsWith('browser_') ? 'globe' : null))
+  const icon = $derived(
+    ICONS[card.name] ??
+      (card.name.startsWith('browser_') || card.name.startsWith('tab_') ? 'globe' : null),
+  )
 
   /**
    * Whether this card is asking about something leaving the vault rather

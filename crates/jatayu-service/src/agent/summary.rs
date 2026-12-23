@@ -15,6 +15,9 @@ pub(super) fn summarise(tool: &str, output: &ToolOutput) -> String {
     if crate::browser::is_tool(tool) {
         return crate::browser::summarise(result);
     }
+    if crate::tab::is_tool(tool) {
+        return crate::tab::summarise(result);
+    }
     if crate::connections::tools::is_tool(tool) {
         return crate::connections::tools::summarise(tool, result);
     }

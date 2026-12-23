@@ -158,6 +158,19 @@
     return err;
   };
 
+  // Closed to every extension, whatever is allowed: asking for leave would
+  // change nothing. Either the browser says so, or leave is already held.
+  async function keptClosed(tab, error) {
+    if (/cannot be scripted/i.test(String(error && error.message))) return true;
+    try {
+      const { protocol, hostname } = new URL(tab.url);
+      const origins = [protocol + "//" + hostname + "/*"];
+      return (await ext.permissions.contains({ origins })) === true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // Read a tab. Throws an Error whose `reply` (when set) is merged into the
   // handler's answer: `needsPermission` asks the side panel to offer its
   // "Let Jatayu read the pages you ask about" button.
@@ -171,6 +184,17 @@
         args: [!!wantHtml],
       });
     } catch (e) {
+      const said = String(e && e.message);
+      if (/showing error page/i.test(said)) {
+        throw new Error("The page did not load.");
+      }
+      if (await keptClosed(tab, e)) {
+        const closed = new Error(
+          "The browser keeps this page closed to extensions.",
+        );
+        closed.reply = { needsPermission: false };
+        throw closed;
+      }
       const err = new Error(
         "Jatayu isn't allowed to read this page yet. Click the Jatayu button on the page, use its menu or shortcut, or allow reading pages in the extension's options.",
       );

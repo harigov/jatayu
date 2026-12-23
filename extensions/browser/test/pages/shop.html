@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Shop</title>
+<style>
+  .card {
+    cursor: pointer;
+  }
+  .wrap {
+    position: relative;
+    display: inline-block;
+  }
+  .over {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.2);
+  }
+  .scroller {
+    height: 80px;
+    overflow: auto;
+  }
+</style>
+<h1>Results</h1>
+<ul>
+  <li>Free shipping over $50</li>
+  <li>
+    <a href="/item/1"><img src="x.png" alt="Red mug" /> $9</a>
+  </li>
+</ul>
+<table>
+  <tr>
+    <th>Size</th>
+    <th>Price</th>
+  </tr>
+  <tr>
+    <td>Small</td>
+    <td>$5</td>
+  </tr>
+  <tr>
+    <td>Large</td>
+    <td><a href="/large">Choose large</a></td>
+  </tr>
+</table>
+<a href="/page/2" id="next">Next page</a>
+<a href="/terms" target="_blank">Terms</a>
+<a href="/a.pdf" download>Catalogue</a>
+<button id="buy" type="button">Place order</button>
+<span class="wrap"
+  ><button id="covered" type="button">Add to basket</button
+  ><span class="over"></span
+></span>
+<div class="card" id="quick">Quick view</div>
+<button aria-expanded="false" aria-controls="m" id="menu">Menu</button>
+<details>
+  <summary>Delivery</summary>
+  <p>Closed words about delivery.</p>
+</details>
+<div role="tablist">
+  <div role="tab" aria-selected="true" tabindex="0">Reviews</div>
+</div>
+<button id="icon" type="button">
+  <span
+    style="
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+    "
+    >Close banner</span
+  ><svg width="10" height="10"></svg>
+</button>
+<div class="scroller">
+  <p>Top of the list</p>
+  <div style="height: 400px"></div>
+  <p>Bottom of the list</p>
+</div>
+<div style="height: 2000px"></div>
+<p>Far down the page</p>
+<p style="content-visibility: auto">Lazily drawn footer</p>
+<script>
+  window.log = [];
+  for (const type of [
+    "pointerdown",
+    "mousedown",
+    "pointerup",
+    "mouseup",
+    "click",
+  ]) {
+    document.getElementById("buy").addEventListener(type, () => log.push(type));
+  }
+</script>

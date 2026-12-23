@@ -859,7 +859,9 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // Except the typist, which is not a way of asking anybody but the
     // conversation's own: the desktop a spoken turn was talked at. `build`
     // offers it to such a turn alone ([`TurnMeta::typist_here`]); reset with
-    // the rest it was never there, and `type_text` was offered to nobody.
+    // the rest it was never there, and `type_text` was offered to nobody. The
+    // browser tab a question was asked from is the same kind of thing
+    // ([`TurnMeta::tab_here`]).
     //
     // And except a turn whose reply is all the panel shows
     // ([`Reach::reply_is_the_view`]). That turn's channel draws nothing, so
@@ -869,7 +871,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     let reach = if unattended.is_some() || project || reach.reply_is_the_view {
         reach
     } else {
-        Reach { typist: reach.typist, desk: reach.desk, ..Reach::default() }
+        Reach { typist: reach.typist, desk: reach.desk, tab: reach.tab, ..Reach::default() }
     };
     // Who the person sees asking when a question is recorded as a notice.
     let asks_as = asks_as(&vault, job.as_ref(), unattended);
@@ -908,6 +910,12 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // asked is not lost: the switch stays flipped, and `stream` sees it on
     // its first look.
     let running = pending.start_turn(conversation);
+    // Nothing goes on acting in a browser with nobody watching: a turn lent a
+    // tab stops once the drawer it was asked in has gone, as `cancel_turn`
+    // would stop it, so what it had said is kept.
+    if let Some(tab) = &reach.tab {
+        running.stop_when(tab.gone());
+    }
 
     // A research job is written up by the large model -- or the medium one,
     // when there is no large one -- and everything else by the medium one,
@@ -988,7 +996,12 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     //
     // A page is a stranger's words put in front of the model in this very
     // turn, so it counts from the start of it, whatever the saved line says.
-    let earlier_words = follow_up.is_some() || page.is_some() || thread_heard_strangers(&thread);
+    // And so does a browser tab lent to it, which is a page it may read at
+    // any moment -- and whose errors quote the page too.
+    let earlier_words = follow_up.is_some()
+        || page.is_some()
+        || reach.tab.is_some()
+        || thread_heard_strangers(&thread);
     let (history, history_trimmed) =
         replay(&thread, asked.id, |a| shown_picture(&vault, a), |ids| files_line(&vault, ids));
     // Which tools this turn is offered. A turn nobody routes -- and a dream or
@@ -1222,6 +1235,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         spoken,
         typist: reach.typist.clone(),
         desk: reach.desk.clone(),
+        tab: reach.tab.clone(),
         typing: TypingRule {
             asked: asked_aloud,
             woken,
@@ -1311,7 +1325,11 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
             typing.as_deref(),
             background.as_deref(),
             attached_in_note.as_deref(),
-            page.is_some().then_some(PAGE_NOTE),
+            match (meta.tab_here().is_some(), page.is_some()) {
+                (true, _) => Some(TAB_NOTE),
+                (false, true) => Some(PAGE_NOTE),
+                (false, false) => None,
+            },
         ]
         .into_iter()
         .flatten()

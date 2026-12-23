@@ -949,6 +949,33 @@ assert.deepEqual(toolLabel('search_site', { site: 'Google', selection: true }, '
   detail: 'what you selected',
 })
 assert.equal(toolLabel('search_site', { site: 'eBay', query: 'x' }, 'waiting').text, 'Search eBay')
+
+// The tab somebody lent from their browser.
+assert.equal(toolLabel('tab_look', {}, 'running').text, 'Reading the page')
+assert.deepEqual(toolLabel('tab_look', { find: 'returns' }, 'done'), {
+  text: 'Looked on the page for',
+  detail: 'returns',
+})
+assert.deepEqual(toolLabel('tab_open', { url: 'https://www.example.com/a?b=c' }, 'running'), {
+  text: 'Opening',
+  detail: 'example.com',
+})
+assert.equal(toolLabel('tab_click', { element: 'e12' }, 'done').text, 'Clicked on the page')
+assert.deepEqual(toolLabel('tab_fill', { fields: [{ element: 'e1', text: 'a' }] }, 'done'), {
+  text: 'Filled in',
+  detail: '1 field',
+})
+assert.deepEqual(toolLabel('tab_fill', { fields: [{}, {}], submit: true }, 'waiting'), {
+  text: 'Fill in and submit',
+  detail: '2 fields',
+})
+assert.equal(toolLabel('tab_fill', {}, 'running').text, 'Filling in the form')
+assert.equal(toolLabel('tab_scroll', { to: 'down' }, 'running').text, 'Scrolling the page')
+assert.equal(toolLabel('tab_back', {}, 'done').text, 'Went back')
+assert.deepEqual(toolLabel('tab_use_page_tool', { name: 'search_flights' }, 'running'), {
+  text: 'Using the page’s tool',
+  detail: 'search_flights',
+})
 // Music and volume.
 check('lock_screen', 'running', 'Locking the screen')
 check('lock_screen', 'done', 'Locked the screen')
