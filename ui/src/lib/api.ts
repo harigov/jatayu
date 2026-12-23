@@ -3077,8 +3077,12 @@ export const api = {
 
   mailSorting: () => call('mailSorting', {}),
   saveMailSorting: (sorting: MailSorting) => call('saveMailSorting', { sorting }),
-  fileThreads: (threads: ThreadId[], category: string, scope: 'thread' | 'sender'): Promise<void> =>
-    call('fileThreads', { threads, category, scope }),
+  fileThreads: (
+    threads: ThreadId[],
+    category: string,
+    scope: 'thread' | 'sender',
+    senders: string[] = [],
+  ): Promise<void> => call('fileThreads', { threads, category, scope, senders }),
   tidyRuns: (since?: string | null): Promise<TidyRunView[]> =>
     call('tidyRuns', { since: since ?? null }),
   undoTidy: (run: string): Promise<void> => call('undoTidy', { run }),
@@ -3234,8 +3238,8 @@ export const api = {
   /** Answers the moves of whatever the Screener was holding from them. */
   blockSenders: (who: BlockSendersArgs, undoSeconds: number | null = null): Promise<Op[]> =>
     call('blockSenders', { ...who, undoSeconds }),
-  unblockSenders: ({ addresses, domains }: BlockSendersArgs): Promise<void> =>
-    call('unblockSenders', { addresses, domains }),
+  unblockSenders: ({ addresses, domains }: BlockSendersArgs, undo = false): Promise<void> =>
+    call('unblockSenders', { addresses, domains, undo }),
   /** A part left `available: false` on a `MailMessageDetail` -- over the
    *  attachment cap, with no blob yet. */
   fetchAttachment: (messageId: MailMessageId, index: number) =>

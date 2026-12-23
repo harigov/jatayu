@@ -205,6 +205,36 @@ async fn file_threads_files_a_thread_and_a_senders_future_mail() {
         let sorted = thread.sorted_as.expect("filed by sender rule");
         assert_eq!((sorted.category.as_str(), sorted.by), ("promotions", SortedBy::Person));
     }
+
+    // A sender named, in a conversation a colleague answered last: the rule
+    // is for the sender, and nothing is said about the colleague.
+    let (five, theirs) =
+        seed_thread(&svc, account, inbox, 5, "list@noise.example", now - DAY, Category::Other);
+    seed_message(
+        &svc,
+        five,
+        account,
+        inbox,
+        6,
+        "ana@acme.com",
+        now,
+        Some(Category::Other),
+        MessageFlags::default(),
+    );
+    call(
+        &svc,
+        "file_threads",
+        json!({
+            "threads": [five], "category": "promotions", "scope": "sender",
+            "senders": ["List@noise.example"],
+        }),
+    )
+    .await;
+    let rules = svc.get().unwrap().category_rules(account).unwrap();
+    assert_eq!(rules.for_sender("list@noise.example"), Some(Category::Promotion));
+    assert_eq!(rules.for_sender("ana@acme.com"), None);
+    let filed = svc.get().unwrap().mail_message(theirs).unwrap();
+    assert_eq!(filed.category, Some(Category::Promotion));
 }
 
 #[tokio::test]

@@ -472,6 +472,13 @@ impl Vault {
                 }
                 stored.transition_to(OpState::InFlight)?;
                 mail.update_op(&stored)?;
+                // The hold a move left in place while it could be undone --
+                // see [`Vault::apply_thread_ops_at`].
+                if let OpTarget::Thread(thread) = stored.target
+                    && matches!(stored.kind, OpKind::Archive | OpKind::Trash | OpKind::Move { .. })
+                {
+                    mail.release_screener_thread(thread)?;
+                }
                 claimed.push(stored);
             }
             Ok(claimed)
@@ -958,16 +965,26 @@ impl Vault {
         self.with_mail(|m| m.delete_tidy_runs_before(before))
     }
 
-    /// Call `each` with every message `account` has stored, one at a time,
-    /// Trash and Spam included -- a full, decrypting scan that never holds
-    /// more than one message. See
-    /// [`crate::store::mail::MailStore::each_message`].
+    /// Call `each` with every message `account` has stored, one at a time and
+    /// oldest first, Trash and Spam included -- a full, decrypting scan.
+    ///
+    /// It reads a page at a time and lets go of the vault between pages. Held
+    /// throughout, one write queued behind the scan -- a sync, an archive --
+    /// kept every other reader waiting until tens of thousands of messages
+    /// had been decrypted. A message arriving meanwhile may or may not be
+    /// among them.
     pub fn each_mail_message(
         &self,
         account: AccountId,
         each: &mut dyn FnMut(Message),
     ) -> Result<()> {
-        self.with_mail(|m| m.each_message(account, each))
+        let mut after = None;
+        loop {
+            let page = self.with_mail(|m| m.messages_after(account, after, MESSAGES_AT_ONCE))?;
+            let Some(last) = page.last() else { return Ok(()) };
+            after = Some((last.date, last.id));
+            page.into_iter().for_each(&mut *each);
+        }
     }
 
     /// `account`'s messages dated in `[from, to)`, spam left out -- see
@@ -1676,8 +1693,12 @@ impl Vault {
             }
             // A thread the Screener held and that now leaves for somewhere
             // else is no longer waiting: drop its hold, or a later move back
-            // to the Inbox would find it still hidden there.
-            if matches!(kind, OpKind::Archive | OpKind::Trash | OpKind::Move { .. }) {
+            // to the Inbox would find it still hidden there. One that can
+            // still be undone keeps it until the move is run
+            // ([`Vault::claim_ops`]), so an Undo leaves it held.
+            let undoable = not_before.is_some()
+                && !changes.iter().any(|c| matches!(c, LocalChange::Unhide(..)));
+            if !undoable && matches!(kind, OpKind::Archive | OpKind::Trash | OpKind::Move { .. }) {
                 for thread_id in mail.screener_held_threads(threads)? {
                     mail.release_screener_thread(thread_id)?;
                 }
@@ -1918,16 +1939,7 @@ impl Vault {
                     }
                 };
                 let Some(inbox) = inbox else { continue };
-                let still_leaving =
-                    mail.ops_for_thread(thread, MOVES_WAITING)?.iter().any(|other| {
-                        matches!(other.state, OpState::Pending | OpState::InFlight)
-                            && match &other.kind {
-                                OpKind::Archive | OpKind::Trash => true,
-                                OpKind::Move { to } => *to != inbox,
-                                _ => false,
-                            }
-                    });
-                if !still_leaving {
+                if !still_leaving(mail, thread, inbox)? {
                     screener::unhide_unless_held(mail, thread, inbox)?;
                 }
             }
@@ -2303,9 +2315,29 @@ impl Vault {
     }
 }
 
-/// How many of a thread's latest ops [`Vault::cancel_thread_moves`] looks
-/// through for another one still taking it out of the Inbox.
+/// How many messages [`Vault::each_mail_message`] decrypts in one go: a few
+/// milliseconds of the vault.
+const MESSAGES_AT_ONCE: u32 = 500;
+
+/// How many of a thread's latest ops [`still_leaving`] looks through.
 const MOVES_WAITING: u32 = 20;
+
+/// Whether an op yet to finish takes `thread` out of `inbox`, so that nothing
+/// else should show it there meanwhile.
+pub(super) fn still_leaving(
+    mail: &dyn MailStore,
+    thread: ThreadId,
+    inbox: MailboxId,
+) -> Result<bool> {
+    Ok(mail.ops_for_thread(thread, MOVES_WAITING)?.iter().any(|op| {
+        matches!(op.state, OpState::Pending | OpState::InFlight)
+            && match &op.kind {
+                OpKind::Archive | OpKind::Trash => true,
+                OpKind::Move { to } => *to != inbox,
+                _ => false,
+            }
+    }))
+}
 
 /// What [`Vault::revert_thread_op`] undoes a given [`OpKind`] with.
 enum Inverse {

@@ -630,9 +630,9 @@ fn index_threads(index: &dyn MailSearch, account: AccountId, email: &str) -> Opt
 /// Walk the account's stored messages once for every sender in `keys`
 /// (mailbox keys), giving each one's threads newest first. Slower than the
 /// index, and what runs when the index has nothing to say -- a fresh or
-/// partly filled index cannot be told apart from a sender with no mail. One
-/// message at a time, never the whole account in memory; the confirmation
-/// step leaves out what is only in Trash or Spam.
+/// partly filled index cannot be told apart from a sender with no mail. A
+/// page at a time, never the whole account in memory; the confirmation step
+/// leaves out what is only in Trash or Spam.
 fn fallback_threads(
     vault: &Vault,
     account: AccountId,

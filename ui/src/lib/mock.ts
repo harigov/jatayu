@@ -9741,6 +9741,7 @@ export const mockInvoke = async <T>(
         strArray(args.threads),
         str(args.category),
         str(args.scope) === 'sender' ? 'sender' : 'thread',
+        strArray(args.senders),
       )
       return undefined as T
     case 'set_sender_category':
@@ -9883,7 +9884,7 @@ export const mockInvoke = async <T>(
       ) as T
     case 'unblock_senders':
       requireUnlocked()
-      mockUnblockSenders(strArray(args.addresses), strArray(args.domains))
+      mockUnblockSenders(strArray(args.addresses), strArray(args.domains), args.undo === true)
       return undefined as T
     case 'screen_sender':
       requireUnlocked()

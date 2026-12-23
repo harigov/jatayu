@@ -808,6 +808,66 @@
       ]
     },
     {
+      "command": "undo_moves",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "thread",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "mark_spam",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 1,
+          "kind": "thread",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "not_spam",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 1,
+          "kind": "thread",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "block_senders",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "unblock_senders",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "delete_forever",
       "events": [
         {

@@ -181,7 +181,7 @@
   /** A bulk action waiting on a yes, because it reaches rows on other
    *  pages, or would block somebody the person has written to. */
   type Asking = { list: InboxSender[]; unseen: number; known: number } & (
-    { deed: Deed } | { deed: 'file'; to: SortCategory }
+    { deed: Deed } | { deed: 'file'; to: SortCategory } | { deed: 'domain'; domain: string }
   )
   let asking = $state<Asking | null>(null)
   /** An unsubscribe waiting on how: with the senders' conversations
@@ -518,6 +518,7 @@
     asking = null
     if (!question) return
     if (question.deed === 'file') void file(question.list, question.to)
+    else if (question.deed === 'domain') void blockDomain(question.domain, question.list)
     else void act(question.deed, question.list)
   }
 
@@ -579,10 +580,19 @@
     dialog?.focus()
   }
 
-  /** Everybody at one domain: whoever writes from it next, too. */
-  async function blockDomain(domain: string) {
-    if (busy) return
+  /** "Block everyone at…": asked first when that reaches somebody the
+   *  person has written to, listed here or not. */
+  function askBlockDomain(domain: string) {
     const list = senders.filter((s) => s.domain === domain)
+    if (list.some((s) => s.domainKnown || s.answered)) {
+      asking = { deed: 'domain', domain, list, unseen: 0, known: 0 }
+    } else void blockDomain(domain, list)
+  }
+
+  /** Everybody at one domain, `list` among them: whoever writes from it
+   *  next, too. */
+  async function blockDomain(domain: string, list: readonly InboxSender[]) {
+    if (busy) return
     busy = true
     let ok = false
     try {
@@ -610,7 +620,7 @@
       archive: () => bulk('archive', list),
       spam: open ? () => bulk('spam', list) : undefined,
       block: open ? () => bulk('block', list) : undefined,
-      blockDomain: only && open && domain ? { domain, run: () => blockDomain(domain) } : null,
+      blockDomain: only && open && domain ? { domain, run: () => askBlockDomain(domain) } : null,
       removeAll: only && (() => removeAllFrom(only)),
       trash: () => bulk('trash', list),
     })
@@ -836,7 +846,10 @@
     let moved = false
     try {
       for (let at = 0; at < ids.length; at += MOVE_AT_ONCE) {
-        await mailApi.fileThreads(ids.slice(at, at + MOVE_AT_ONCE), to.id, 'sender')
+        const part = new Set(ids.slice(at, at + MOVE_AT_ONCE))
+        const whose = list.filter((s) => s.threads.some((id) => part.has(id)))
+        const emails = whose.map((s) => s.email)
+        await mailApi.fileThreads([...part], to.id, 'sender', emails)
       }
       moved = true
     } catch (e) {
@@ -867,13 +880,16 @@
     const from = plural(list.length, 'sender')
     const what = plural(threadsOf(list).length, 'conversation')
     const parts: string[] = []
-    if (deed === 'block' || deed === 'spam') {
+    if (deed === 'block' || deed === 'spam' || deed === 'domain') {
       const where = deed === 'spam' ? 'Spam' : 'Trash'
       parts.push(
         `All their mail goes to ${where}, and so does what they send next. Conversations you replied to or starred stay.`,
       )
     }
     if (known > 0) parts.push(`You have written to ${known.toLocaleString()} of them.`)
+    if (deed === 'domain') {
+      parts.push('That includes somebody you have written to, or keep in Contacts.')
+    }
     if (unseen > 0) {
       parts.push(
         `${plural(unseen, 'of those senders is', 'of those senders are')} on other pages, not on the one showing.`,
@@ -889,13 +905,15 @@
           return [`Mark ${from} as spam?`, 'Mark as spam']
         case 'block':
           return [`Block ${from}?`, 'Block']
+        case 'domain':
+          return [`Block everyone at ${asking.domain}?`, 'Block']
         case 'read':
           return [`Mark ${what} from ${from} read?`, 'Mark read']
         case 'file':
           return [`Move ${from} to ${asking.to.name || 'that category'}?`, 'Move']
       }
     })()
-    const danger = deed === 'trash' || deed === 'spam' || deed === 'block'
+    const danger = deed !== 'archive' && deed !== 'read' && deed !== 'file'
     return { title, yes, danger, detail: parts.join(' ') }
   })
 

@@ -1088,6 +1088,10 @@ time is cancelling an op that never ran. Pressed as they run out, it moves
 the mail back instead. One Undo takes back however much one press moved, a
 thousand conversations or a block together with the mail that went with it,
 and the ones before it wait behind it for the rest of their own ten seconds.
+It leaves things as they were: mail the Screener was holding is held again,
+and a sender who was blocked before stays blocked. A move takes the messages
+the conversation had when it was asked for; a reply that comes while it waits
+stays in the Inbox.
 
 **Send later** offers the moments people actually pick — later today, this
 evening, tomorrow morning or afternoon, Monday morning — or any date and
@@ -1137,8 +1141,9 @@ unsubscribe. A right-click on a row, or its ⋯, offers the same for one
 sender, or for all the ticked ones when it is one of them, and the panel's
 **Noisy senders** and the mail list's own menu have the same words. It asks
 first only when some of the ticked rows are on pages nobody has looked at, or
-when a block would reach somebody you have written to; everything that moves
-mail is taken back with Undo.
+when a block would reach somebody you have written to, as one of a whole
+domain can without listing them; everything that moves mail is taken back with
+Undo.
 
 The filters combine: likely spam, never read, never answered, unusual
 domain, ignored an unsubscribe, mailing lists, wrote once, gone quiet. "Never

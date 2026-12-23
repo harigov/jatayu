@@ -797,6 +797,16 @@ pub trait MailStore: Send + Sync {
     /// what keying the existing ones reads. A full, decrypting scan.
     fn each_message(&self, account: AccountId, each: &mut dyn FnMut(Message)) -> Result<()>;
 
+    /// Up to `limit` of `account`'s messages, oldest first by date and then
+    /// id, from the first past `after`: [`MailStore::each_message`] in pages,
+    /// for a reader that lets go of the vault between them.
+    fn messages_after(
+        &self,
+        account: AccountId,
+        after: Option<(Timestamp, MailMessageId)>,
+        limit: u32,
+    ) -> Result<Vec<Message>>;
+
     /// Fold `others` into `keep`, which is the same message stored more than
     /// once: each of their mailbox filings moves to `keep` (or goes, where
     /// `keep` is filed there already), they and their bodies are deleted, and

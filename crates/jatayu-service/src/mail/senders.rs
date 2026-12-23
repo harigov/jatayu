@@ -4,11 +4,12 @@
 //! [`jatayu_core::mail::cleanup::SenderHistory`].
 //!
 //! An Inbox cannot say either, since what was read is usually what was
-//! archived. So this reads every message of every account that syncs mail,
-//! one at a time and never holding more than one, and keeps the answer for
-//! [`CACHE_TTL`]. That is a decrypt per message, seconds on an account of
-//! tens of thousands, so nothing waits for it that can be drawn without it,
-//! and callers who ask while it runs share the one walk.
+//! archived. So this reads every message of every account that syncs mail, a
+//! page at a time and letting the rest of the app at the vault in between,
+//! and keeps the answer for [`CACHE_TTL`]. That is a decrypt per message,
+//! seconds on an account of tens of thousands, so nothing waits for it that
+//! can be drawn without it, and callers who ask while it runs share the one
+//! walk.
 //!
 //! Counted across accounts, by [`mailbox_key`]: somebody whose mail is read at
 //! work is not a sender nobody reads because their mail at home is not.

@@ -418,6 +418,7 @@ pub fn ensure_waiting(
 ) -> jatayu_core::Result<()> {
     let key = mailbox_key(email);
     vault.update_screener(|screener| {
+        screener.forget_blocked_waiting(now);
         if screener.waiting.iter().any(|w| w.account == account && mailbox_key(&w.email) == key) {
             return;
         }

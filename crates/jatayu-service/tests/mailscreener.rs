@@ -249,6 +249,50 @@ async fn block_trashes_held_threads_and_allow_organisation_refuses_a_public_doma
 }
 
 #[tokio::test]
+async fn undoing_a_block_puts_held_mail_back_in_the_screener_and_leaves_an_older_block() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc, "me@example.com");
+    let inbox = seed_mailbox(&svc, account);
+    let now = Timestamp::now();
+    let vault = svc.get().unwrap();
+    let (held, _, _) = seed_message(&svc, account, inbox, 1, "new@deals.top", "New", now);
+    hold_thread(&vault, account, inbox, held, "new@deals.top", Some("New"), now).unwrap();
+    let before = call(&svc, "screener", json!({})).await;
+    assert_eq!(before["waiting"][0]["count"], 1, "{before}");
+
+    // By the domain, and undone within the window: as though never pressed.
+    let block = json!({ "domains": ["deals.top"], "undoSeconds": 30 });
+    let ops = call(&svc, "block_senders", block).await;
+    assert_eq!(ops.as_array().unwrap().len(), 1, "{ops}");
+    assert_eq!(call(&svc, "screener", json!({})).await["waiting"], json!([]));
+    assert_eq!(call(&svc, "screener_count", json!({})).await, 0);
+    let ids = json!({ "ops": [ops[0]["id"]] });
+    call(&svc, "unblock_senders", json!({ "domains": ["deals.top"], "undo": true })).await;
+    assert_eq!(call(&svc, "undo_moves", ids).await["undone"], json!([held]));
+    assert_eq!(call(&svc, "screener", json!({})).await, before);
+    assert!(vault.is_screener_held(held).unwrap());
+    let listed = call(&svc, "list_threads", json!({ "mailbox": inbox })).await;
+    assert_eq!(listed["threads"], json!([]), "held, not let into the Inbox");
+
+    // Let go by the Screener while its move waits, it does not come back.
+    call(&svc, "trash", json!({ "threads": [held], "undoSeconds": 30 })).await;
+    assert!(vault.release_screener_thread(held).unwrap());
+    let listed = call(&svc, "list_threads", json!({ "mailbox": inbox })).await;
+    assert_eq!(listed["threads"], json!([]));
+
+    // Marked as spam before, blocked now: undone, spam they stay.
+    let who = json!({ "addresses": ["bad@spam.example"], "spam": true });
+    call(&svc, "block_senders", who).await;
+    call(&svc, "block_senders", json!({ "addresses": ["bad@spam.example"] })).await;
+    let blocked = call(&svc, "screener", json!({})).await["blocked"].clone();
+    assert_eq!((blocked.as_array().unwrap().len(), &blocked[0]["spam"]), (1, &json!(false)));
+    let undo = json!({ "addresses": ["bad@spam.example"], "undo": true });
+    call(&svc, "unblock_senders", undo).await;
+    let blocked = call(&svc, "screener", json!({})).await["blocked"].clone();
+    assert_eq!((blocked.as_array().unwrap().len(), &blocked[0]["spam"]), (1, &json!(true)));
+}
+
+#[tokio::test]
 async fn blocking_several_moves_their_held_mail_and_unblocking_leaves_them_as_they_were() {
     let (svc, _dir) = service();
     let account = seed_account(&svc, "me@example.com");

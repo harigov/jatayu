@@ -4254,6 +4254,8 @@ export interface InboxSender {
   /** Their organisation's domain, when everybody at it can be blocked: not a
    *  public mail provider, and not yours. */
   domain?: string | null
+  /** You have written to somebody at `domain`, or keep them in Contacts. */
+  domainKnown: boolean
   /** At a domain mail rarely comes from (`.top`, `.click`). */
   unusualDomain: boolean
   /** You have written to them, or keep them in Contacts. */

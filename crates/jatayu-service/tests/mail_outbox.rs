@@ -423,6 +423,30 @@ async fn undoing_a_trash_leaves_an_earlier_archive_of_the_same_thread_standing()
     assert_eq!(inbox_threads(&svc, inbox).await, [thread.to_string()]);
 }
 
+#[tokio::test]
+async fn a_reply_that_comes_while_a_trash_waits_is_not_trashed_with_it() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
+    let bin = seed_mailbox(&svc, account, "Trash", MailboxRole::Trash);
+    let thread = seed_message(&svc, account, inbox, 1);
+    call(&svc, "trash", json!({ "threads": [thread] })).await;
+    // Ids carry the time to the millisecond.
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    seed_in_thread(&svc, account, thread, inbox, 2);
+    assert_eq!(inbox_threads(&svc, inbox).await, [thread.to_string()], "it shows again");
+
+    let mut session = FakeSession::default();
+    drain_outbox(&svc, account, &mut session, &FakeSender::default()).await.unwrap();
+    assert_eq!(session.calls, ["select INBOX", "move_to 1 on Some(\"INBOX\") -> Trash"]);
+
+    // Moved again, by somebody who has seen the reply, it goes too.
+    session.calls.clear();
+    call(&svc, "move_to_mailbox", json!({ "threads": [thread], "to": bin })).await;
+    drain_outbox(&svc, account, &mut session, &FakeSender::default()).await.unwrap();
+    assert_eq!(session.calls[1], "move_to 1:2 on Some(\"INBOX\") -> Trash");
+}
+
 // ---- deleting forever, and emptying Trash ----------------------------------
 
 /// One message of `thread`'s, filed in `mailbox` at `uid` -- several of these

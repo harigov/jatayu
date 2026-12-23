@@ -940,7 +940,10 @@ export interface Commands {
   fetchImage: { args: { url: string }; result: string }
   fileContents: { args: { id: FileId }; result: FileContents }
   fileMemory: { args: { id: MemoryId; topicId?: MemoryTopicId | null }; result: Memory }
-  fileThreads: { args: { threads: ThreadId[]; category: string; scope: string }; result: void }
+  fileThreads: {
+    args: { threads: ThreadId[]; category: string; scope: string; senders?: string[] }
+    result: void
+  }
   filesFacets: { args: Record<string, never>; result: FilesFacets }
   filesStatus: { args: Record<string, never>; result: FilesStatus }
   findPracticeGaps: {
@@ -1792,7 +1795,10 @@ export interface Commands {
   trustEloquence: { args: { trusted: boolean }; result: EloquenceCheckView }
   trustSite: { args: { site: string }; result: AgentSettings }
   tryPracticeCaseAgain: { args: { id: PracticeItemId }; result: PracticeItem }
-  unblockSenders: { args: { addresses?: string[]; domains?: string[] }; result: void }
+  unblockSenders: {
+    args: { addresses?: string[]; domains?: string[]; undo?: boolean }
+    result: void
+  }
   undoChange: { args: { id: ChangeId }; result: AssistantChange }
   undoMoves: { args: { ops: OpId[] }; result: UndoneMoves }
   undoSend: { args: { draftId: DraftId }; result: Draft }

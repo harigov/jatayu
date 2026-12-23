@@ -363,8 +363,9 @@
 
   function fileFrom(sender: NoisySender, category: SortCategory) {
     const file = async (ids: ThreadId[]) => {
-      // Any of theirs names them: all of their mail is filed, and what comes.
-      if (!(await mail.fileThreads(ids.slice(0, 20), category.id, 'sender'))) return false
+      // Any of theirs will do: all of their mail is filed, and what comes.
+      const some = ids.slice(0, 20)
+      if (!(await mail.fileThreads(some, category.id, 'sender', [sender.email]))) return false
       notify.success(`Moved ${nameOf(sender)} to ${category.name || 'that category'}`, {
         body: 'Their new mail goes there too.',
       })

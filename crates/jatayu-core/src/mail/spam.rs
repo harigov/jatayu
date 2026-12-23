@@ -105,6 +105,8 @@ pub struct Familiar {
     /// The organisations those belong to.
     pub written_organisations: HashSet<String>,
     pub contacts: HashSet<String>,
+    /// The organisations of the person's Contacts.
+    pub contact_organisations: HashSet<String>,
     /// Endings ordinary to this person beyond [`COMMON_ENDINGS`].
     endings: HashSet<String>,
 }
@@ -122,7 +124,8 @@ impl Familiar {
     ) -> Self {
         let organisation =
             |email: &str| organisation_with(email, public_domains_added, public_domains_removed);
-        let mut familiar = Self { contacts, ..Self::default() };
+        let contact_organisations = contacts.iter().filter_map(|c| organisation(c)).collect();
+        let mut familiar = Self { contacts, contact_organisations, ..Self::default() };
         for email in own {
             familiar.own_addresses.insert(mailbox_key(email));
             familiar.own_organisations.extend(organisation(email));
@@ -154,6 +157,12 @@ impl Familiar {
     pub fn answered(&self, email: &str) -> bool {
         let key = mailbox_key(email);
         self.written_addresses.contains(&key) || self.contacts.contains(&key)
+    }
+
+    /// Whether the person has written to anybody at `domain`, or keeps
+    /// somebody there in Contacts.
+    pub fn knows_somebody_at(&self, domain: &str) -> bool {
+        self.written_organisations.contains(domain) || self.contact_organisations.contains(domain)
     }
 
     /// Whether this is somebody never to call spam: [`Self::answered`], or a
@@ -215,10 +224,15 @@ fn looks_generated(email: &str) -> bool {
 }
 
 /// What gives `sender` away, heaviest first. Empty for somebody the person
-/// knows or has `allowed`. The ones a row says are read from
-/// [`InboxSender`]'s own fields, which must be filled in first.
-pub fn spam_signs(sender: &InboxSender, familiar: &Familiar, allowed: bool) -> Vec<SpamSign> {
-    let known = familiar.knows(&sender.email, sender.domain.as_deref(), sender.authenticated);
+/// knows, at `organisation` or by name, or has `allowed`. The ones a row says
+/// are read from [`InboxSender`]'s own fields, which must be filled in first.
+pub fn spam_signs(
+    sender: &InboxSender,
+    familiar: &Familiar,
+    organisation: Option<&str>,
+    allowed: bool,
+) -> Vec<SpamSign> {
+    let known = familiar.knows(&sender.email, organisation, sender.authenticated);
     if known || allowed || sender.answered {
         return Vec::new();
     }

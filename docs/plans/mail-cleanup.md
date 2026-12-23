@@ -30,6 +30,13 @@ dealt with.
   had, which the interface moves back. A long batch holds its first chunk
   longer, so all of it can still be taken back when the last has gone. Sending
   keeps its own delay, five seconds unless changed.
+- **An Undo is exact.** A block is kept over whatever it was made over, one
+  block deep, and `unblock_senders` with `undo` takes off only that one. Mail
+  the Screener held keeps its hold until the move really runs, and its sender
+  their place on the waiting list, so both are simply there again.
+- **A held move takes what was there when it was asked for.** Messages stored
+  after the op, told by the time in their id, stay where they arrived: a reply
+  that comes in those ten seconds is not binned unread.
 - **Likely spam is signs with weights** (`jatayu_core::mail::spam`), each a
   fact a row can say, four to be picked. No single sign is enough but writing
   on three days after being asked to stop. Anybody written to, in Contacts or

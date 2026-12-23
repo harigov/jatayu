@@ -4617,6 +4617,11 @@
           "name": "scope",
           "required": true,
           "type": "string"
+        },
+        {
+          "name": "senders",
+          "required": false,
+          "type": "string[]"
         }
       ],
       "changes": {
@@ -15376,6 +15381,11 @@
           "name": "domains",
           "required": false,
           "type": "string[]"
+        },
+        {
+          "name": "undo",
+          "required": false,
+          "type": "boolean"
         }
       ],
       "changes": {

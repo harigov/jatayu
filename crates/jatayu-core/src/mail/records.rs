@@ -408,6 +408,16 @@ pub struct Message {
     pub authenticated: Option<bool>,
 }
 
+impl Message {
+    /// When this app first stored the message, from its id, a UUIDv7 minted
+    /// then -- not its `date`, which the sender writes and can put anywhere.
+    /// `None` for an id that carries no time; none minted here do.
+    pub fn stored_at(&self) -> Option<Timestamp> {
+        let (seconds, nanos) = self.id.as_uuid().get_timestamp()?.to_unix();
+        Timestamp::new(i64::try_from(seconds).ok()?, i32::try_from(nanos).ok()?).ok()
+    }
+}
+
 // ---- calendar invitations -------------------------------------------------
 
 /// What kind of iTIP message a `text/calendar` part carries — RFC 5546's own

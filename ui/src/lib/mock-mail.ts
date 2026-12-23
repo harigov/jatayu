@@ -1438,6 +1438,7 @@ function describeSender(
 ): Pick<
   InboxSender,
   | 'domain'
+  | 'domainKnown'
   | 'unusualDomain'
   | 'answered'
   | 'ignoredUnsubscribe'
@@ -1478,6 +1479,7 @@ function describeSender(
   const held = known ? [] : signs.filter(([holds]) => holds)
   return {
     domain: org,
+    domainKnown: org !== null && mockKnownOrganisations().has(org),
     unusualDomain,
     answered: historyCounted && answered,
     ignoredUnsubscribe,
@@ -2075,10 +2077,12 @@ export function mockFileThreads(
   ids: ThreadId[],
   categoryId: string,
   scope: 'thread' | 'sender',
+  named: string[] = [],
 ): void {
   const chosen = mockSorting.categories.find((c) => c.id === categoryId)
   if (!chosen) throw new VaultError('invalid', `no category called ${categoryId}`)
-  const senders = new Set<string>()
+  const who = new Set(scope === 'sender' ? named.map((email) => email.toLowerCase()) : [])
+  const senders = new Set<string>(who)
   const file = (t: Thread, only?: Set<string>) => {
     const msgs = messagesOf(t.id)
     const newest = msgs.at(-1)
@@ -2103,13 +2107,13 @@ export function mockFileThreads(
   }
   for (const id of new Set(ids)) {
     const t = thread(id)
-    if (scope === 'sender') {
+    if (scope === 'sender' && who.size === 0) {
       const newest = [...messagesOf(t.id)]
         .reverse()
         .find((m) => !m.flags.draft && !OWN.has(m.from.email.toLowerCase()))
       if (newest) senders.add(newest.from.email.trim().toLowerCase())
     }
-    file(t)
+    file(t, who.size > 0 ? who : undefined)
   }
   if (scope === 'sender' && senders.size > 0) {
     for (const t of seed.threads) file(t, senders)
@@ -3188,6 +3192,24 @@ function mockDecided(email: string): 'allow' | 'block' | null {
     : null
 }
 
+/** Where the people the person has written to are. */
+function mockKnownOrganisations(): Set<string> {
+  const known = new Set<string>()
+  for (const t of seed.threads) {
+    for (const m of messagesOf(t.id)) {
+      if (!OWN.has(m.from.email.toLowerCase())) continue
+      for (const to of m.to) {
+        const org = mockOrganisation(to.email.toLowerCase())
+        if (org) known.add(org)
+      }
+    }
+  }
+  return known
+}
+
+/** The blocks the last ones were made over, for an Undo to put back. */
+let mockBlockedBefore: BlockedSender[] = []
+
 /** `block_senders`: the moves of what the Screener held from them. */
 export function mockBlockSenders(addresses: string[], domains: string[], spam = false): Op[] {
   const named: BlockedSender[] = [
@@ -3197,16 +3219,15 @@ export function mockBlockSenders(addresses: string[], domains: string[], spam = 
   if (named.some((b) => OWN.has(b.value))) {
     throw new VaultError('invalid', 'that is your own address')
   }
+  const again = (b: BlockedSender) => named.some((n) => n.kind === b.kind && n.value === b.value)
+  mockBlockedBefore = mockScreenerState.blocked.filter(again)
   mockUnblockSenders(addresses, domains)
   mockScreenerState.blocked = [...named, ...mockScreenerState.blocked]
-  mockScreenerState.waiting = mockScreenerState.waiting.filter(
-    (w) => mockDecided(w.email.toLowerCase()) !== 'block',
-  )
   return []
 }
 
-/** `unblock_senders`. */
-export function mockUnblockSenders(addresses: string[], domains: string[]): void {
+/** `unblock_senders`: with `undo`, whoever was blocked before still is. */
+export function mockUnblockSenders(addresses: string[], domains: string[], undo = false): void {
   const gone = new Set([
     ...addresses.map((a) => `address ${a.toLowerCase()}`),
     ...domains.map((d) => `domain ${d.toLowerCase()}`),
@@ -3214,6 +3235,14 @@ export function mockUnblockSenders(addresses: string[], domains: string[]): void
   mockScreenerState.blocked = mockScreenerState.blocked.filter(
     (b) => !gone.has(`${b.kind} ${b.value}`),
   )
+  if (!undo) return
+  const back = mockBlockedBefore.filter((b) => gone.has(`${b.kind} ${b.value}`))
+  mockScreenerState.blocked = [...back, ...mockScreenerState.blocked]
+}
+
+/** Who waits in the Screener, but for whoever was blocked since. */
+function mockUndecided(): MockWaiting[] {
+  return mockScreenerState.waiting.filter((w) => mockDecided(w.email.toLowerCase()) !== 'block')
 }
 
 function seedMockScreenerWaiting(): void {
@@ -3274,7 +3303,7 @@ function screenerWaiting(email: string, account: AccountId): ThreadId[] {
 /** `screener` and `screener_count`: settings and waiting senders. */
 export function mockScreener(): ScreenerView {
   if (!mockScreenerSeeded) seedMockScreenerWaiting()
-  const waiting: ScreenerWaiting[] = mockScreenerState.waiting.map((w) => {
+  const waiting: ScreenerWaiting[] = mockUndecided().map((w) => {
     const ids = screenerWaiting(w.email, w.account)
     const threads = ids
       .map((id) => seed.threads.find((t) => t.id === id))
@@ -3313,7 +3342,7 @@ export function mockScreener(): ScreenerView {
 
 export function mockScreenerCount(): number {
   if (!mockScreenerSeeded) seedMockScreenerWaiting()
-  return mockScreenerState.waiting.length
+  return mockUndecided().length
 }
 
 /** `set_screener`: change the settings given and nothing else. */

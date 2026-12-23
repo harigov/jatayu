@@ -25,7 +25,15 @@ stubBrowser({
 })
 
 const {
-  modules: [{ mail }, { undo, UNDO_SECONDS }, { mailHome }, mailApi, { app }, { NOISY_SHOWN }],
+  modules: [
+    { mail },
+    { undo, UNDO_SECONDS },
+    { mailHome },
+    mailApi,
+    { app },
+    { NOISY_SHOWN },
+    { api },
+  ],
   close,
 } = await load(
   [
@@ -35,6 +43,7 @@ const {
     '/src/lib/mail-api.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/mailhome.ts',
+    '/src/lib/api.ts',
   ],
   { svelte: true },
 )
@@ -135,6 +144,41 @@ for (const spam of [false, true]) {
   await undo.take()
   assert.equal(await kept(), true, 'one Undo brings it back')
   assert.deepEqual(await blocks(), [], 'and unblocks them')
+}
+
+// ── a block over a block, and one that fails partway ─────────────────
+
+{
+  const blocked = async () => (await mailApi.screener()).blocked
+  const [old] = await blocked()
+  assert.ok(old?.kind === 'domain' && old.spam, 'the seed has a domain marked as spam')
+  const who = { addresses: [], domains: [old.value] }
+  assert.equal(await mail.blockSenders(who, [], old.value), true)
+  assert.equal((await blocked())[0].spam, false)
+  await undo.take()
+  assert.deepEqual((await blocked())[0], old, 'the block from before stands again')
+
+  // The second thousand is refused, for naming the person themselves: the
+  // first stays blocked, and says so with an Undo of its own.
+  const before = await blocked()
+  const addresses = Array.from({ length: 1001 }, (_, i) => `n${i}@noise.example`)
+  addresses.push('me@gmail.com')
+  assert.equal(await mail.blockSenders({ addresses, domains: [] }, [], '1,002 senders'), false)
+  assert.equal(undo.latest.text, 'Blocked 1,000 senders')
+  assert.equal((await blocked()).length, before.length + 1000)
+  await undo.take()
+  assert.deepEqual(await blocked(), before)
+}
+
+// ── a whole conversation filed for one of the people in it ───────────
+
+{
+  const [noisy] = (await mailApi.mailHome(null)).noisy
+  const { categories } = (await api.mailSorting()).sorting
+  await mail.fileThreads(noisy.threads, categories[0].id, 'sender', [noisy.email])
+  const detail = await mailApi.getThread(noisy.threads[0])
+  const theirs = detail.messages.findLast((m) => m.from.email.toLowerCase() === noisy.email)
+  assert.equal(theirs.category, categories[0].treatAs)
 }
 
 // ── the noisy senders ────────────────────────────────────────────────

@@ -286,15 +286,10 @@ fn attachments_for(vault: &jatayu_core::Vault, message: &Message) -> Vec<MailAtt
 const ATTACHMENT_RULE_SINCE: jiff::Timestamp = jiff::Timestamp::constant(1_794_268_800, 0);
 
 /// Whether `message` was stored on or after [`ATTACHMENT_RULE_SINCE`], and so
-/// had its body read under today's rule. Read from its id, a UUIDv7 minted
-/// when sync stored it -- not from its `Date`, which the sender writes and can
-/// put anywhere. An id that carries no time (none minted here do) counts as
-/// older, so its body is opened as before.
+/// had its body read under today's rule. A message that does not say
+/// ([`Message::stored_at`]) counts as older, so its body is opened as before.
 fn stored_since_rule(message: &Message) -> bool {
-    message.id.as_uuid().get_timestamp().is_some_and(|stamp| {
-        let (seconds, _) = stamp.to_unix();
-        i64::try_from(seconds).is_ok_and(|s| s >= ATTACHMENT_RULE_SINCE.as_second())
-    })
+    message.stored_at().is_some_and(|at| at >= ATTACHMENT_RULE_SINCE)
 }
 
 fn attachments_of(body: &Body) -> Vec<MailAttachment> {
@@ -2062,6 +2057,11 @@ pub struct FileThreads {
     /// The id of one of the person's categories (`SortCategory::id`).
     pub category: String,
     pub scope: FileScope,
+    /// With `scope: sender`, whose mail this is about: their addresses.
+    /// Without it, whoever wrote last in each thread -- which for a list of
+    /// one sender's conversations can be somebody who answered them.
+    #[serde(default)]
+    pub senders: Vec<String>,
 }
 
 /// The most threads one `file_threads` call files: a selection somebody
@@ -2069,8 +2069,9 @@ pub struct FileThreads {
 const MAX_FILE_THREADS: usize = 2000;
 
 /// File `threads` under one of the person's own categories -- and with
-/// `scope: sender`, keep their senders' mail there too. This is what the
-/// UI's "Move to category" does. More than [`MAX_FILE_THREADS`] is refused.
+/// `scope: sender`, keep their senders' mail there too: the `senders` named,
+/// or whoever wrote last. This is what the UI's "Move to category" does. More
+/// than [`MAX_FILE_THREADS`] is refused.
 async fn file_threads(svc: Arc<Service>, _ctx: Ctx, args: FileThreads) -> CommandResult<()> {
     if args.threads.len() > MAX_FILE_THREADS {
         return Err(CommandError::new(
@@ -2091,6 +2092,11 @@ async fn file_threads(svc: Arc<Service>, _ctx: Ctx, args: FileThreads) -> Comman
         let mut accounts: BTreeSet<AccountId> = BTreeSet::new();
         let mut senders: std::collections::BTreeMap<AccountId, BTreeSet<String>> =
             std::collections::BTreeMap::new();
+        let from = |m: &Message| m.from.email.trim().to_lowercase();
+        let named: BTreeSet<String> = match args.scope {
+            FileScope::Sender => args.senders.iter().map(|s| s.trim().to_lowercase()).collect(),
+            FileScope::Thread => BTreeSet::new(),
+        };
         for &thread_id in &args.threads {
             let Ok((thread, messages)) = vault.thread(thread_id) else { continue };
             let account_id = thread.account_id;
@@ -2101,15 +2107,22 @@ async fn file_threads(svc: Arc<Service>, _ctx: Ctx, args: FileThreads) -> Comman
                     entry.insert(crate::mail::address::own_mailboxes(&vault.account(account_id)?))
                 }
             };
-            if args.scope == FileScope::Sender
-                && let Some(sender) = thread_sender(&messages, own)
-            {
-                senders.entry(account_id).or_default().insert(sender);
+            if args.scope == FileScope::Sender {
+                let theirs = senders.entry(account_id).or_default();
+                if named.is_empty() {
+                    theirs.extend(thread_sender(&messages, own));
+                } else {
+                    let wrote = messages.iter().map(from).filter(|email| {
+                        named.contains(email) && !crate::mail::address::is_own(email, own)
+                    });
+                    theirs.extend(wrote);
+                }
             }
             let target = messages.iter().rev().find(|m| {
                 !m.flags.draft
                     && !m.labels.iter().any(|l| l == "\\Draft")
                     && !crate::mail::address::is_own(&m.from.email, own)
+                    && (named.is_empty() || named.contains(&from(m)))
             });
             if let Some(target) = target {
                 vault.sort_mail_message_by(
@@ -3092,6 +3105,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
             ("threads", "ThreadId[]", true),
             ("category", "string", true),
             ("scope", "string", true),
+            ("senders", "string[]", false),
         ],
         run: file_threads,
     },

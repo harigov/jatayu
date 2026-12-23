@@ -2237,18 +2237,26 @@ class MailState {
    * tells the mail provider. No question asked: one Undo takes back both.
    *
    * Blocked first, so nothing they send in between is missed. Answers
-   * whether they are blocked; their mail failing to move says so itself and
-   * leaves them blocked, which the Undo still takes back.
+   * whether all of them are blocked. A long list that fails partway leaves
+   * the ones before that blocked, and their mail failing to move leaves its
+   * senders so: either says so, and the Undo still takes back what was done.
    */
   async blockSenders(who: BlockSendersArgs, senders: SenderRef[], name: string): Promise<boolean> {
     const ops: Op[] = []
+    const blocked: BlockSendersArgs[] = []
+    let all = true
     try {
       for (const part of blockParts(who)) {
         ops.push(...(await mailApi.blockSenders(part, UNDO_HOLD_MAX)))
+        blocked.push(part)
       }
     } catch (e) {
       await handle(e)
-      return false
+      if (blocked.length === 0) return false
+      all = false
+      const reached = new Set(blocked.flatMap((part) => part.addresses))
+      senders = senders.filter((s) => reached.has(s.email))
+      name = plural(reached.size, 'sender')
     }
     try {
       const held = new Set(ops.flatMap((op) => (op.target.type === 'thread' ? op.target.id : [])))
@@ -2268,13 +2276,13 @@ class MailState {
       count > 0 ? `${did}, ${plural(count, 'conversation')} to ${who.spam ? 'Spam' : 'Trash'}` : did
     undo.offer(text, async () => {
       try {
-        for (const part of blockParts(who)) await mailApi.unblockSenders(part)
+        for (const part of blocked) await mailApi.unblockSenders(part, true)
       } catch (e) {
         await handle(e)
       }
       await this.#takeBack(ops, this.#inboxOf)
     })
-    return true
+    return all
   }
 
   /**
@@ -2430,6 +2438,7 @@ class MailState {
     ids: readonly ThreadId[],
     categoryId: string,
     scope: 'thread' | 'sender' = 'thread',
+    senders: string[] = [],
   ): Promise<boolean> {
     const unique = [...new Set(ids)]
     if (unique.length === 0) return false
@@ -2441,7 +2450,7 @@ class MailState {
     const tab = mailboxHasTabs(this.mailbox) && !this.searchQuery.trim() ? this.category : null
     let ok = false
     const call = async (t: ThreadId[]) => {
-      await mailApi.fileThreads(t, categoryId, scope)
+      await mailApi.fileThreads(t, categoryId, scope, senders)
       ok = true
     }
     if (scope === 'thread' && tab !== null && tab !== categoryId) {

@@ -76,7 +76,15 @@ pub trait Lookups {
     /// under. What [`OpKind::MarkRead`] and its four flag-changing siblings,
     /// [`OpKind::Archive`] and [`OpKind::Trash`] all resolve a
     /// thread-targeted op against.
-    fn thread_locations(&self, thread: ThreadId) -> Result<Vec<Located>>;
+    ///
+    /// With `stored_by`, only those of messages this app had by then: a move
+    /// takes what the conversation held when somebody asked for it, and a
+    /// reply that came while the op waited stays where it arrived.
+    fn thread_locations(
+        &self,
+        thread: ThreadId,
+        stored_by: Option<jiff::Timestamp>,
+    ) -> Result<Vec<Located>>;
 
     /// As [`Lookups::thread_locations`], for a single message — what an
     /// [`OpTarget::Message`] op resolves against.
@@ -305,16 +313,18 @@ pub async fn execute<S: MailSession, T: Sender, L: Lookups>(
 async fn locations<S: MailSession, T: Sender, L: Lookups>(
     op: &Op,
     ctx: &ExecContext<'_, S, T, L>,
+    stored_by: Option<jiff::Timestamp>,
 ) -> Result<Vec<Located>> {
     match op.target {
-        OpTarget::Thread(id) => ctx.lookups.thread_locations(id),
+        OpTarget::Thread(id) => ctx.lookups.thread_locations(id, stored_by),
         OpTarget::Message(id) => ctx.lookups.message_locations(id),
         OpTarget::Draft(_) => Err(MailError::Protocol("this op kind cannot target a draft".into())),
     }
 }
 
 /// The locations an archive, trash or move acts on: every place the
-/// thread's messages live except Sent, Drafts and the destination itself --
+/// messages the thread had when it was asked for live, except Sent, Drafts
+/// and the destination itself --
 /// [`Sources::AllBut`], worked out once by [`execute_relocations`] for every
 /// op it runs. A delete forever acts on the one mailbox it names
 /// ([`Sources::Only`]) and nowhere else.
@@ -344,7 +354,7 @@ async fn relocatable<S: MailSession, T: Sender, L: Lookups>(
             }
             all
         }
-        _ => locations(op, ctx).await?,
+        _ => locations(op, ctx, Some(op.created_at)).await?,
     };
     Ok(all
         .into_iter()
@@ -396,7 +406,7 @@ async fn flags<S: MailSession, T: Sender, L: Lookups>(
     add: Flags,
     remove: Flags,
 ) -> Result<()> {
-    for (mailbox, uids) in group_by_mailbox(locations(op, ctx).await?) {
+    for (mailbox, uids) in group_by_mailbox(locations(op, ctx, None).await?) {
         ctx.session.select(&mailbox).await?;
         ctx.session.store_flags(&uids, add, remove).await?;
     }
@@ -423,7 +433,7 @@ async fn label_op<S: MailSession, T: Sender, L: Lookups>(
         return Err(MailError::Unsupported("Gmail labels"));
     }
     let labels = [label.to_string()];
-    for (mailbox, uids) in group_by_mailbox(locations(op, ctx).await?) {
+    for (mailbox, uids) in group_by_mailbox(locations(op, ctx, None).await?) {
         ctx.session.select(&mailbox).await?;
         if add {
             ctx.session.store_gmail_labels(&uids, &labels, &[]).await?;
@@ -1384,7 +1394,11 @@ mod tests {
     }
 
     impl Lookups for FakeLookups {
-        fn thread_locations(&self, thread: ThreadId) -> Result<Vec<Located>> {
+        fn thread_locations(
+            &self,
+            thread: ThreadId,
+            _stored_by: Option<jiff::Timestamp>,
+        ) -> Result<Vec<Located>> {
             if self.gone.contains(&thread) {
                 return Err(MailError::Protocol("no such thread".into()));
             }

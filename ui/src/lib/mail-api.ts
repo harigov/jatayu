@@ -379,12 +379,14 @@ export const setThreadCategory = (threads: ThreadId[], category: MailCategory): 
   callCommand<void>('set_thread_category', { threads, category })
 
 /** File threads under one of the person's own categories, and with `sender`
- *  their senders' future mail too. */
+ *  their senders' future mail too: the `senders` named, or whoever wrote last
+ *  in each. */
 export const fileThreads = (
   threads: ThreadId[],
   category: string,
   scope: 'thread' | 'sender',
-): Promise<void> => api.fileThreads(threads, category, scope)
+  senders: string[] = [],
+): Promise<void> => api.fileThreads(threads, category, scope, senders)
 
 /** The tidy pass's logged runs, newest first. */
 export const tidyRuns = (since?: string | null): Promise<TidyRunView[]> => api.tidyRuns(since)
@@ -492,4 +494,6 @@ export const screenSender = (args: ScreenSenderArgs): Promise<void> => api.scree
  *  `who.spam`), Screener or not, and what the Screener was holding from them: its moves are the answer. */
 export const blockSenders = (who: BlockSendersArgs, undoSeconds?: number): Promise<Op[]> =>
   api.blockSenders(who, undoSeconds)
-export const unblockSenders = (who: BlockSendersArgs): Promise<void> => api.unblockSenders(who)
+/** With `undo`, only the block just made: one from before it stands again. */
+export const unblockSenders = (who: BlockSendersArgs, undo = false): Promise<void> =>
+  api.unblockSenders(who, undo)

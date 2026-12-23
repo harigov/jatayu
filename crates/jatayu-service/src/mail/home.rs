@@ -759,7 +759,7 @@ fn build(
         })
         .count();
     let invite_count = invites.iter().filter(|t| selected.contains(&t.account_id)).count();
-    let screener_count = screener.waiting.iter().filter(|w| selected.contains(&w.account)).count();
+    let screener_count = screener.undecided(now).filter(|w| selected.contains(&w.account)).count();
 
     let mut inbox_threads = 0u32;
     let mut inbox_unread = 0u32;

@@ -150,6 +150,9 @@ pub struct InboxSender {
     /// not a public mail provider, and not the person's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub domain: Option<String>,
+    /// Whether the person has written to anybody at `domain`, or keeps
+    /// somebody there in Contacts: blocking all of it would reach them too.
+    pub domain_known: bool,
     /// Whether their domain is one mail rarely comes from -- see
     /// [`super::spam`].
     pub unusual_domain: bool,
@@ -247,6 +250,7 @@ pub fn inbox_senders(
                 unsubscribed_at: None,
                 authenticated: message.authenticated,
                 domain: None,
+                domain_known: false,
                 unusual_domain: false,
                 answered: false,
                 ignored_unsubscribe: false,
@@ -330,10 +334,12 @@ pub fn fill_in(
         .unsubscribed_at
         .is_some_and(|asked| sender.latest.duration_since(asked) > UNSUBSCRIBE_GRACE);
     sender.unusual_domain = familiar.unusual_domain(&sender.email);
-    sender.domain = domain.filter(|domain| !familiar.own_organisations.contains(domain));
     sender.blocked = decided.blocked;
-    sender.spam_signs = spam_signs(sender, familiar, decided.allowed);
+    sender.spam_signs = spam_signs(sender, familiar, domain.as_deref(), decided.allowed);
     sender.likely_spam = sender.history.is_some() && likely_spam(&sender.spam_signs);
+    sender.domain = domain.filter(|domain| !familiar.own_organisations.contains(domain));
+    sender.domain_known =
+        sender.domain.as_ref().is_some_and(|domain| familiar.knows_somebody_at(domain));
 }
 
 #[cfg(test)]
@@ -566,11 +572,36 @@ mod tests {
         assert_eq!(never_read.spam_signs, [SpamSign::UnusualDomain, SpamSign::NeverRead]);
         assert!(never_read.likely_spam);
         assert_eq!(never_read.domain.as_deref(), Some("deals.top"));
+        assert!(!never_read.domain_known);
 
         assert!(!filled(row, Some(history(4, 1))).likely_spam, "read once, archived since");
         let answered = SenderHistory { answered: true, ..history(4, 0) };
         let answered = filled(row, Some(answered));
         assert!(answered.answered && answered.spam_signs.is_empty(), "{answered:?}");
+    }
+
+    #[test]
+    fn nobody_at_the_persons_own_organisation_is_likely_spam() {
+        let account = AccountId::new();
+        let mail = [
+            inbox_mail(account, person("Staff news", "news@mail.example.com"), at(2)),
+            inbox_mail(account, person("Offers", "offers@acme.com"), at(1)),
+        ];
+        let rows = inbox_senders(&mail, &me(), since(), 10);
+        let row = |email: &str| rows.iter().find(|s| s.email == email).unwrap();
+        let unwanted = SenderHistory {
+            in_spam: true,
+            unsubscribed_at: Some(since() - SignedDuration::from_hours(24 * 9)),
+            ..history(4, 0)
+        };
+        let own = filled(row("news@mail.example.com"), Some(unwanted));
+        assert!(own.spam_signs.is_empty() && !own.likely_spam, "{own:?}");
+        assert_eq!((own.domain.as_deref(), own.domain_known), (None, false), "never blocked whole");
+
+        // The person wrote to ana@acme.com: a block of acme.com reaches her.
+        let offers = filled(row("offers@acme.com"), Some(history(4, 0)));
+        assert_eq!((offers.domain.as_deref(), offers.domain_known), (Some("acme.com"), true));
+        assert!(!offers.answered);
     }
 
     #[test]

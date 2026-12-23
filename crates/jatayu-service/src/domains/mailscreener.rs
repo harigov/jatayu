@@ -113,8 +113,7 @@ fn view(vault: &jatayu_core::Vault) -> CommandResult<ScreenerView> {
         by_sender.entry(key).or_default().push(waiting_thread(&thread));
     }
     let mut waiting: Vec<WaitingView> = screener
-        .waiting
-        .iter()
+        .undecided(Timestamp::now())
         .map(|entry| {
             let key = (entry.account, mailbox_key(&entry.email));
             let mut threads = by_sender.remove(&key).unwrap_or_default();
@@ -138,9 +137,8 @@ fn view(vault: &jatayu_core::Vault) -> CommandResult<ScreenerView> {
         b.since.cmp(&a.since).then_with(|| a.email.cmp(&b.email)).then(a.account.cmp(&b.account))
     });
     let mut blocked: Vec<BlockedView> = screener
-        .decisions
-        .iter()
-        .filter(|d| d.verdict == Verdict::Block)
+        .blocked()
+        .into_iter()
         .map(|d| {
             let (kind, value) = match &d.key {
                 SenderKey::Address(address) => (BlockedKind::Address, address),
@@ -181,7 +179,7 @@ async fn screener_count(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> Command
     let vault = svc.require()?;
     blocking(move || {
         let screener = vault.screener()?;
-        Ok(u32::try_from(screener.waiting.len()).unwrap_or(u32::MAX))
+        Ok(u32::try_from(screener.undecided(Timestamp::now()).count()).unwrap_or(u32::MAX))
     })
     .await
 }
@@ -566,7 +564,8 @@ async fn block_senders(
     let vault = svc.require()?;
     let now = svc.now();
     let (spam, undo_seconds) = (args.spam == Some(true), args.undo_seconds);
-    let held = blocking(move || {
+    let again = vault.clone();
+    let (keys, held) = blocking(move || {
         let keys = sender_keys(&args.addresses, &args.domains, &vault.screener()?)?;
         let accounts = vault.accounts()?;
         for key in &keys {
@@ -587,8 +586,6 @@ async fn block_senders(
         }
         let screener = vault.update_screener(|screener| {
             screener.block(&keys, spam, now);
-            let blocked = screener.clone();
-            screener.waiting.retain(|w| !blocked.blocks(&w.email, now));
             screener.clone()
         })?;
         let owns: HashMap<AccountId, HashSet<String>> =
@@ -601,16 +598,24 @@ async fn block_senders(
                 held.push(row.thread);
             }
         }
-        Ok(held)
+        Ok((keys, held))
     })
     .await?;
     if held.is_empty() {
         return Ok(Vec::new());
     }
-    let ops = if spam {
-        super::mail::spam_at(svc.clone(), held.clone(), undo_seconds).await?
+    let moved = if spam {
+        super::mail::spam_at(svc.clone(), held.clone(), undo_seconds).await
     } else {
-        super::mail::batch_op_at(svc.clone(), held.clone(), OpKind::Trash, undo_seconds).await?
+        super::mail::batch_op_at(svc.clone(), held.clone(), OpKind::Trash, undo_seconds).await
+    };
+    let ops = match moved {
+        Ok(ops) => ops,
+        // All or nothing: whoever is told this failed is offered no Undo.
+        Err(e) => {
+            blocking(move || Ok(again.update_screener(|s| s.undo_block(&keys))?)).await?;
+            return Err(e);
+        }
     };
     svc.events().changed(Change {
         kind: Kind::Thread,
@@ -629,16 +634,22 @@ pub struct UnblockSendersArgs {
     pub addresses: Vec<String>,
     #[serde(default)]
     pub domains: Vec<String>,
+    /// Take back only the last block of each, just made: an earlier one
+    /// stands again, and whoever was waiting in the Screener waits there
+    /// again. What the Undo of a block asks for.
+    #[serde(default)]
+    pub undo: bool,
 }
 
-/// Take back `block_senders`: what was decided about each before stands
-/// again. Mail already in Trash stays there.
+/// Stop blocking each: what was decided about them before, other than a
+/// block, stands again. Mail already in Trash stays there.
 async fn unblock_senders(
     svc: Arc<Service>,
     _ctx: Ctx,
     args: UnblockSendersArgs,
 ) -> CommandResult<()> {
     let vault = svc.require()?;
+    let now = svc.now();
     blocking(move || {
         // Against the built-in list alone, with nothing the person added to
         // it: a domain blocked and later called public can still be let go.
@@ -647,7 +658,10 @@ async fn unblock_senders(
             &args.domains,
             &Screener { public_domains_removed: args.domains.clone(), ..Screener::default() },
         )?;
-        vault.update_screener(|screener| screener.unblock(&keys))?;
+        vault.update_screener(|screener| match args.undo {
+            true => screener.undo_block(&keys),
+            false => screener.unblock(&keys, now),
+        })?;
         Ok(())
     })
     .await
@@ -776,7 +790,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "unblock_senders", scope: Mail, effect: Write,
         change: Settings/Updated,
         args: UnblockSendersArgs, returns: "void",
-        signature: &[("addresses", "string[]", false), ("domains", "string[]", false)],
+        signature: &[
+            ("addresses", "string[]", false),
+            ("domains", "string[]", false),
+            ("undo", "boolean", false),
+        ],
         run: unblock_senders,
     },
 ];
