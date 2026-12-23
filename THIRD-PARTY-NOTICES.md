@@ -4135,7 +4135,7 @@ It embeds, and so this application's binary carries:
 
 ## 66. pdf-extract and lopdf
 
-`jatayu-service`'s `documents::parse::pdf` reads a PDF's text page by page
+`jatayu-service-docs`'s `formats::pdf` reads a PDF's text page by page
 with `pdf-extract` (https://github.com/jrmuizel/pdf-extract, by Jeff
 Muizelaar), and its outline and information dictionary with `lopdf`
 (https://github.com/J-F-Liu/lopdf), on which pdf-extract is built -- pure

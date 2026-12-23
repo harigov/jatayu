@@ -1215,6 +1215,8 @@ The workspace has 24 crates, most of them layered from bottom to top:
 | `jatayu-mcp` | MCP JSON-RPC translation, with no I/O |
 | `jatayu-service-base` | What the command surface stands on: the error type, the caller and its scopes, events, the task supervisor, retry schedules and the one HTTP client. Re-exported by `jatayu-service` |
 | `jatayu-service-infer` | The local engines in processes of their own: the protocol a worker speaks and the pool that runs them. Re-exported by `jatayu-service` |
+| `jatayu-service-engines` | How a model is talked to: the connection a vault's settings become, the one-shot ask and the streamed answer. Re-exported by `jatayu-service` |
+| `jatayu-service-docs` | A reader and a writer for each document format, the sealed cache of what was parsed, and the process a file is read in. Re-exported by `jatayu-service` |
 | `jatayu-service` | The command surface (`Service::call`, by name, JSON in and out), the assistant, scheduler, feeds and mail sync. Features `speech`, `decisions` |
 | `jatayu-server` | Serving a vault: TLS, local socket, pairing, MCP, web access, multi-user |
 | `jatayu-cli` | The `jatayu` binary |

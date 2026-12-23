@@ -22,6 +22,8 @@
 
 pub mod chromium;
 
+use jatayu_service_docs::PdfPrinter;
+pub use jatayu_service_docs::Print;
 use std::sync::{Arc, RwLock};
 
 use futures::future::BoxFuture;
@@ -89,19 +91,6 @@ pub struct Drawn {
     /// was laid out at.
     pub content_width: u32,
     pub content_height: u32,
-}
-
-/// How a page is printed as a PDF when it says nothing itself.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Print {
-    /// The sheet's width and height in millimetres, as it is printed (a
-    /// slide is wider than it is tall).
-    pub paper_mm: (f64, f64),
-    /// The margin on every side, in millimetres. A page's own CSS `@page`
-    /// rule wins over this and over `paper_mm`.
-    pub margin_mm: f64,
-    /// Number the pages at the foot of each: "3 / 12".
-    pub page_numbers: bool,
 }
 
 /// The paper a page is printed on, settled: its own `@page` rule where it
@@ -280,6 +269,20 @@ pub async fn print(page: &str, print: &Print) -> CommandResult<Vec<u8>> {
         });
     }
     Ok(pdf)
+}
+
+/// [`print`], as the document writers are handed it: they are below this
+/// crate (`jatayu-service-docs`) and cannot name it.
+pub struct HostPrinter;
+
+impl PdfPrinter for HostPrinter {
+    fn print<'a>(
+        &'a self,
+        page: &'a str,
+        print: &'a Print,
+    ) -> futures::future::BoxFuture<'a, Result<Vec<u8>, String>> {
+        Box::pin(async move { crate::host::pages::print(page, print).await.map_err(|e| e.message) })
+    }
 }
 
 /// The CSS size to draw at and the scale to draw it at: sharp when that

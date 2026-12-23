@@ -1,0 +1,60 @@
+[package]
+name = "jatayu-service-docs"
+description = "Jatayu's documents: the readers and writers of each format, and the process they are read in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+# For the service's tests of the parse pool, which need this program's worker
+# and so cannot be here: see `jatayu-service`'s `infer/parse_tests.rs`. Never
+# on in a build.
+test-support = []
+
+[dependencies]
+jatayu-core.workspace = true
+jatayu-service-base.workspace = true
+# The pool a parse worker is run by -- see `worker/unix.rs`.
+jatayu-service-infer.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+tracing.workspace = true
+# The names the parsed documents are cached under -- see `cache.rs`.
+blake3.workspace = true
+futures = "0.3.34"
+# The runtime a PDF is printed on -- see `making.rs`.
+tokio = { version = "1.53.1", features = ["rt"] }
+# Reading a PDF's text page by page (`formats::pdf`): pure Rust,
+# MIT, on lopdf -- chosen over PDFium (C++, a native library to ship and a
+# crash that would take the process with it) for being reliable to build
+# and to run, at the price of a less perfect reading of some files. lopdf
+# itself, at the version pdf-extract is built on, reads the outline and the
+# information dictionary. Every parse runs under `catch_unwind`. Pinned
+# exactly, per the house rule for pre-1.0 crates; see THIRD-PARTY-NOTICES.md,
+# entry 67.
+pdf-extract = "=0.12.1"
+lopdf = "=0.42.0"
+# The archives Office, OpenDocument and EPUB files are, and the XML in them.
+# A spreadsheet's sheets are read as a stream, with `quick-xml`: a sheet's XML
+# can run to hundreds of megabytes, which `roxmltree` would hold whole.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+roxmltree = "0.21"
+quick-xml = "0.41"
+# A web page's tree, and Markdown's blocks.
+dom_query = "0.28"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# A text file read in the encoding it was written in.
+encoding_rs = "0.8"
+# The source a PDF made here keeps inside it is compressed.
+flate2 = "1"
+base64 = "0.22"
+# A picture put in a file -- see `making.rs`. The formats are the ones
+# `jatayu-service`'s manifest explains.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread"] }
