@@ -325,6 +325,10 @@ export interface WidgetSpec {
  *
  * Ordered by the heading it falls under rather than alphabetically, because
  * this object *is* the catalogue's order.
+ *
+ * An entry also needs something to draw it: an app's panel (its `needs` say
+ * which, see `panelHost`), or else a component in
+ * `components/cards/registry.ts`, which does not compile without it.
  */
 export const WIDGETS = {
   // ── Today ──────────────────────────────────────────────────────────

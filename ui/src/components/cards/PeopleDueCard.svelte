@@ -90,7 +90,8 @@
     color: var(--fg);
   }
 
-  /* A phone: a pointer's target is not a fingertip's. */
+  /* A phone: what a card lists is a thing to press, and a pointer's target is
+     not a fingertip's. */
   :global([data-phone]) .notelink {
     min-height: 40px;
   }

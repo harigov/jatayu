@@ -1444,7 +1444,7 @@ class OverviewState {
    * on this page does, by letting it through to `handle`.
    *
    * Never reported as a banner over the window: `weatherError` is read by
-   * `OverviewWidget.svelte` as a quiet line under the card instead, because
+   * `WeatherCard.svelte` as a quiet line under the card instead, because
    * a stranger's server being unreachable is not worth interrupting
    * somebody's dashboard for.
    */

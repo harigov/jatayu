@@ -129,7 +129,8 @@ are unchanged apart from doc comments naming moved modules.
   ways a merge would change.
 - **`Service`'s session state** was not regrouped: `locked()` and `close()`
   clear different things on purpose, and the order matters.
-- **Large components** (`MailCompose`, `OverviewWidget`, `ModelsPanel`) and
+- **Large components** (`MailCompose`, `ModelsPanel`; `OverviewWidget` has
+  since been split into `components/cards/`) and
   the 34 hand-rolled modal skeletons beyond the five moved to `Sheet`: each
   wants screenshots per theme and phone, one at a time.
 - **Grouping `components/` and `lib/` into folders per app**: thousands of

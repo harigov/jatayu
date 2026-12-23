@@ -331,7 +331,8 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* A phone: a pointer's target is not a fingertip's. */
+  /* A phone: what a card lists is a thing to press, and a pointer's target is
+     not a fingertip's. */
   :global([data-phone]) .habit-chip {
     min-height: 44px;
   }

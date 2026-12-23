@@ -123,7 +123,8 @@
     line-height: var(--leading-normal);
   }
 
-  /* A phone: a pointer's target is not a fingertip's. */
+  /* A phone: what a card lists is a thing to press, and a pointer's target is
+     not a fingertip's. */
   :global([data-phone]) .thing {
     min-height: 36px;
     padding: 0 var(--sp-3);
