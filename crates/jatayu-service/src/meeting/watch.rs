@@ -48,7 +48,7 @@
 //!
 //! This module raises the [`MeetingOffer`] event and nothing else. The
 //! desktop shell turns each one into its own actionable desktop
-//! notification, with buttons (`jatayu-app`'s `offers.rs` and
+//! notification, with buttons (`jatayu-app`'s `offers` and
 //! `notice.rs`); a client with no shell -- a browser on the server build --
 //! just shows the banner. An ordinary [`Notification`](crate::events::Notification)
 //! sent alongside would have been a second, button-less notification for the

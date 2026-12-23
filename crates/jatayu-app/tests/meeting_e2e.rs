@@ -818,7 +818,7 @@ impl EventSink for OfferSink {
 /// that straight into a running capture, with no press. "Ask" raises an
 /// offer with `automatic: false`, which `offers::on_calendar_offer` never passes to
 /// `start_automatic` at all (see `offers::starts_automatically`, unit
-/// tested in `jatayu-app`'s own `offers.rs` for the plain decision); this
+/// tested in `jatayu-app`'s own `offers/` for the plain decision); this
 /// scenario proves the *consequence* of that decision by simply not calling
 /// `begin_headless` for it either, and checking nothing started.
 #[tokio::test]

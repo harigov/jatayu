@@ -198,7 +198,7 @@ pub struct Tray {
     /// something a quick action could collide with.
     recording: Mutex<Option<String>>,
     /// `Some(title)` while an offer to take notes is waiting for an answer
-    /// -- the oldest one; see [`Tray::set_offer`] and `offers.rs`, which is
+    /// -- the oldest one; see [`Tray::set_offer`] and `offers`, which is
     /// the one caller.
     offer: Mutex<Option<String>>,
     /// The "show the next meeting" preference -- off by default, like every
