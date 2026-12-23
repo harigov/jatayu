@@ -394,7 +394,15 @@ pub fn readable_trigger(description: &str) -> String {
         });
         tail = &tail[start + end + 1..];
     }
-    let key = tail.trim();
+    let key = match tail.trim() {
+        // F14 to F18 as Linux's keyboard layouts name them, and nothing else is.
+        "Launch5" => "F14",
+        "Launch6" => "F15",
+        "Launch7" => "F16",
+        "Launch8" => "F17",
+        "Launch9" => "F18",
+        key => key,
+    };
     if !key.is_empty() {
         let mut c = key.chars();
         parts.push(
@@ -1246,6 +1254,9 @@ mod tests {
         assert_eq!(readable_trigger("Press <Control><Alt>space"), "Ctrl+Alt+Space");
         assert_eq!(readable_trigger("Press <Shift><Control>space"), "Shift+Ctrl+Space");
         assert_eq!(readable_trigger("Alt+W"), "Alt+W");
+        assert_eq!(readable_trigger("Press F9"), "F9");
+        assert_eq!(readable_trigger("Press Launch7"), "F16");
+        assert_eq!(readable_trigger("Press <Control>Launch5"), "Ctrl+F14");
     }
 
     #[test]

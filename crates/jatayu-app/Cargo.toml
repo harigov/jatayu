@@ -168,6 +168,11 @@ objc2 = "0.6"
 # speaks with its own. See `src/device_speech`.
 jatayu-apple-speech = { path = "../jatayu-apple-speech" }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The blocks AppKit calls with the keyboard's events, for Fn as a shortcut: see
+# `src/hotkey/macos/fn_key.rs`. Already in the build, under Tauri.
+block2 = "0.6"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # A new version started with none of the old one's files open: see
 # `updates::install::after_exit`. Already in the build.

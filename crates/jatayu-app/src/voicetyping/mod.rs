@@ -393,6 +393,8 @@ enum Msg {
 /// failed.
 struct Session {
     seq: u64,
+    /// When the press that began it came.
+    began: Instant,
     /// How the key works for this dictation, as it was when it began.
     mode: KeyMode,
     phase: Phase,
@@ -432,6 +434,10 @@ struct Inner {
     /// How many times the key has said anything, so a check made later can
     /// tell whether it has spoken since.
     edges: u64,
+    /// The text of a dictation that failed, and its card, put aside by the
+    /// press at this time: gone for good once that press can no longer be
+    /// taken back ([`take_back`]).
+    aside: Option<(Instant, Pending, Typing)>,
 }
 
 /// One press of the key, or the keyboard repeating it.
@@ -621,12 +627,18 @@ impl Session {
 /// The dictation key went down (`pressed`) or came up. `token` is the
 /// activation token the desktop sent with it, on Wayland: what lets the paste
 /// window take the keyboard for the moment a paste needs it. `stamp` is when the
-/// desktop says it happened, where it says.
-pub fn key(app: &AppHandle, pressed: bool, token: Option<String>, stamp: Option<Duration>) {
+/// desktop says it happened, where it says, and `now` when it did by this
+/// process's clock.
+pub fn key(
+    app: &AppHandle,
+    pressed: bool,
+    token: Option<String>,
+    stamp: Option<Duration>,
+    now: Instant,
+) {
     // Read before the lock: the hotkeys take a lock of their own.
     let releases = app.state::<Hotkeys>().reports_releases();
     let repeats = key_repeats();
-    let now = Instant::now();
     // A desktop that stamps nothing may send zero.
     let stamp = stamp.filter(|s| !s.is_zero());
     let dictation = app.state::<VoiceTyping>();
@@ -645,6 +657,58 @@ pub fn key(app: &AppHandle, pressed: bool, token: Option<String>, stamp: Option<
         inner.token = token;
     }
     carry_out(app, &dictation, inner, act, now, releases);
+}
+
+/// The press at `at` was half of a combination, not the key: forget it, and the
+/// dictation if it began one, and put back the failed one whose text it put
+/// aside. One it finished stays finished, and is typed.
+// Only a Mac has Fn; compiled everywhere so that it is checked everywhere.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn take_back(app: &AppHandle, at: Instant) {
+    let begun = {
+        let mut inner = locked(app);
+        inner.down = None;
+        inner.edges += 1;
+        inner.session.as_ref().is_some_and(|s| s.began == at && s.phase <= Phase::Listening)
+    };
+    if !begun {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        cancel(&app).await;
+        // The lock is let go of before anything is waited for.
+        let put_back = {
+            let mut inner = locked(&app);
+            let Some((_, pending, typing)) = inner.aside.take_if(|(by, ..)| *by == at) else {
+                return;
+            };
+            if inner.session.is_some() {
+                // Another has begun since: its card is the one to see.
+                Err(pending)
+            } else {
+                let seq = pending.seq;
+                panel::show(&app, card(&typing));
+                inner.last = Some(typing);
+                inner.pending = Some(pending);
+                Ok(seq)
+            }
+        };
+        match put_back {
+            Ok(seq) => clear_failed(&app, seq, COPY_LINGER).await,
+            Err(pending) => settle(&app, pending.assist.as_deref(), "cancelled").await,
+        }
+    });
+}
+
+/// The text put aside by the press at `at` is not going to be copied now that
+/// the press stands.
+async fn let_go(app: AppHandle, at: Instant) {
+    tokio::time::sleep(hotkey::TAKEN_BACK_WITHIN).await;
+    let aside = locked(&app).aside.take_if(|(by, ..)| *by == at);
+    if let Some((_, pending, _)) = aside {
+        settle(&app, pending.assist.as_deref(), "cancelled").await;
+    }
 }
 
 /// A key held in hold mode, let go modifier first, says nothing of being let
@@ -723,6 +787,7 @@ fn carry_out(
             let (inbox, messages) = unbounded_channel();
             inner.session = Some(Session {
                 seq,
+                began: now,
                 mode: config.mode,
                 phase: Phase::Starting,
                 hands_free: !held,
@@ -734,14 +799,12 @@ fn carry_out(
             });
             // A failure still on the card is over: its text is not going to
             // be copied now.
-            let abandoned = inner.pending.take();
-            drop(inner);
-            if let Some(Pending { assist: Some(id), .. }) = abandoned {
-                let app = app.clone();
-                tauri::async_runtime::spawn(
-                    async move { settle(&app, Some(&id), "cancelled").await },
-                );
+            let abandoned = inner.pending.take().zip(inner.last.clone());
+            if let Some((pending, card)) = abandoned {
+                inner.aside = Some((now, pending, card));
+                tauri::async_runtime::spawn(let_go(app.clone(), now));
             }
+            drop(inner);
             let task = tauri::async_runtime::spawn(run(app.clone(), seq, config, inbox, messages));
             if let Some(session) = dictation.lock().session.as_mut()
                 && session.seq == seq
@@ -838,9 +901,14 @@ fn dismiss(app: &AppHandle, seq: u64) {
 /// Show that nothing was typed, and why; then take the card down after
 /// `linger` unless it has been dealt with by then.
 async fn fail(app: &AppHandle, seq: u64, message: &str, text: Option<String>, linger: Duration) {
-    if !emit(app, seq, Phase::Failed, Some(message.to_string()), text) {
-        return;
+    if emit(app, seq, Phase::Failed, Some(message.to_string()), text) {
+        clear_failed(app, seq, linger).await;
     }
+}
+
+/// Take the failed dictation `seq`'s card down after `linger`, and with it the
+/// text nobody copied, unless it has been dealt with by then.
+async fn clear_failed(app: &AppHandle, seq: u64, linger: Duration) {
     tokio::time::sleep(linger).await;
     let abandoned = {
         let mut inner = locked(app);
