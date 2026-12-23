@@ -268,7 +268,7 @@
             "type": "string"
           },
           "judged_on": {
-            "description": "Teach: the points a good explanation makes. Otherwise used only when the topic has no skills of its own.",
+            "description": "Teach: the points a good explanation makes. Otherwise the three to five skills it calls for, needed when the topic has no skills of its own and left out when it has.",
             "items": {
               "type": "string"
             },
@@ -284,7 +284,7 @@
             "type": "string"
           },
           "role": {
-            "description": "Who they are in it.",
+            "description": "Who they are in it, starting \"You are\".",
             "type": "string"
           },
           "title": {

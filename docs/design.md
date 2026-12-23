@@ -1524,7 +1524,8 @@ The rest follows from those two:
   once and the page joins them later, so a slow drawing never holds up a card.
 - **It still works without a model.** Show answer needs no call: you think, look
   and grade yourself, which is the quick way for vocabulary. When background work
-  fails it is tried again three times, then left with a sentence and a Try again.
+  fails it is tried three times, further apart, then left with a sentence and a
+  Try again.
 
 Practice does not make sound or video, and the assistant cannot mark a case or
 open one, because a case asks its questions of the person.

@@ -10,6 +10,7 @@
 
   import { agent } from '../../lib/agent.svelte'
   import type { ActionPaneSpec } from '../../lib/action-pane'
+  import { pinned } from '../../lib/appwindow'
   import { plural } from '../../lib/format'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/menu'
   import { menu } from '../../lib/menu.svelte'
@@ -54,8 +55,9 @@
   })
   const shown = $derived(found.slice(0, limit))
 
+  /** Cards in no topic are asked with all the others, from the first page. */
   const toGoOver = $derived(
-    cards.some((c) => c.state === 'learning' && (!c.due || c.due <= todayIso())),
+    id !== null && cards.some((c) => c.state === 'learning' && (!c.due || c.due <= todayIso())),
   )
   const underWay = $derived(
     id !== null && practice.session?.topicId === id && !!practice.sessionCard,
@@ -235,12 +237,14 @@
         ],
       },
       actions: [
-        agent.supported && {
-          id: 'teach',
-          label: 'Teach me',
-          icon: 'sparkle',
-          run: () => teachMe(about),
-        },
+        // A window of Practice alone has no assistant beside it to answer.
+        agent.supported &&
+          !pinned && {
+            id: 'teach',
+            label: 'Teach me',
+            icon: 'sparkle',
+            run: () => teachMe(about),
+          },
         { id: 'gaps', label: 'Find my gaps', icon: 'target', run: findGaps },
         { id: 'teach-back', label: 'Teach it back', icon: 'mic', run: () => startCase('teach') },
         { id: 'card', label: 'New card', icon: 'file', run: () => practice.create() },
@@ -398,7 +402,7 @@
         {#if cards.length > 0}
           <section class="page-card" aria-labelledby="practice-cards">
             <h2 class="eyebrow" id="practice-cards">{cardsLine}</h2>
-            {#if cards.length > 6}
+            {#if cards.length > 6 || filter}
               <input
                 class="field"
                 type="search"

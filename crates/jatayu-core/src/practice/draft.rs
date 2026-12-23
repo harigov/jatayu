@@ -194,9 +194,11 @@ impl CardDraft {
 
     /// Put what was written into a card that is already there. Questions it
     /// has are kept: a person may have written them, and may have been asked
-    /// them for years. Its statement is only ever shortened, and then what it
-    /// said is kept as the passage.
+    /// them for years. Its statement is shortened only while it is still what
+    /// was cut out of the passage, or all there is, and then what it said is
+    /// kept as the passage: one the person has worded is left as they put it.
     pub fn prepare(mut self, card: &mut PracticeCard) -> Result<()> {
+        let theirs = !card.questions.is_empty() || !card.is_as_kept();
         let written = self.questions();
         for question in written {
             if card.questions.iter().all(|q| q.rung != question.rung) {
@@ -208,7 +210,7 @@ impl CardDraft {
         }
         card.questions.sort_by_key(|q| q.rung);
         let statement = tidy(self.statement, MAX_STATEMENT_BYTES);
-        if !statement.is_empty() && statement.len() < card.statement.len() {
+        if !theirs && !statement.is_empty() && statement.len() < card.statement.len() {
             if card.passage.trim().is_empty() {
                 card.passage = card.statement.clone();
             }
@@ -267,10 +269,19 @@ impl CaseDraft {
         } else {
             skills.to_vec()
         };
-        case.wanted = wanted(PagePlace::Brief, self.picture);
+        // Something to look at is handed over with a decision, and would only
+        // be in the way of a conversation.
+        case.wanted =
+            wanted(PagePlace::Brief, self.picture).filter(|_| case.mode == CaseMode::Decide);
         case.phase = PracticePhase::Ready;
         if case.guide.is_empty() {
             return Err(Error::Invalid("a case needs a guide to be marked against".into()));
+        }
+        if case.judged_on.is_empty() {
+            return Err(Error::Invalid(
+                "a case needs three to five skills to be judged on, unless its topic has them"
+                    .into(),
+            ));
         }
         case.validate()
     }
@@ -386,17 +397,37 @@ mod tests {
         written.prepare(&mut card).unwrap();
         let asks: Vec<&str> = card.questions.iter().map(|q| q.ask.text.as_str()).collect();
         assert_eq!(asks, ["mine", "why"]);
-        assert_eq!(card.statement, "Short.");
-        assert!(card.passage.starts_with("A long passage"));
+        assert!(card.statement.starts_with("A long passage"), "somebody has worked on this one");
+        assert!(CardDraft::default().prepare(&mut PracticeCard::new("x")).is_err());
+    }
 
-        let longer = CardDraft {
-            statement: "Not short at all, in fact.".into(),
-            questions: vec![question("apply", "use it")],
+    #[test]
+    fn only_a_statement_nobody_has_worded_is_shortened() {
+        let written = |statement: &str| CardDraft {
+            statement: statement.into(),
+            questions: vec![question("recall", "what")],
             ..CardDraft::default()
         };
-        longer.prepare(&mut card).unwrap();
-        assert_eq!(card.statement, "Short.");
-        assert!(CardDraft::default().prepare(&mut PracticeCard::new("x")).is_err());
+        let mut whole = PracticeCard::new("A long passage somebody selected out of a book.");
+        written("Short.").prepare(&mut whole).unwrap();
+        assert_eq!(whole.statement, "Short.");
+        assert!(whole.passage.starts_with("A long passage"));
+
+        let passage = "A long passage\nsomebody selected out of a book.";
+        let mut cut = PracticeCard::new("A long passage somebody\u{2026}");
+        cut.passage = passage.into();
+        let mut worded = PracticeCard::new("What I made of a long passage.");
+        worded.passage = passage.into();
+        for card in [&mut cut, &mut worded] {
+            written("Short.").prepare(card).unwrap();
+            assert_eq!(card.passage, passage);
+        }
+        assert_eq!(cut.statement, "Short.");
+        assert_eq!(worded.statement, "What I made of a long passage.");
+
+        let mut short = PracticeCard::new("Short.");
+        written("Not short at all, in fact.").prepare(&mut short).unwrap();
+        assert_eq!(short.statement, "Short.");
     }
 
     #[test]
@@ -429,15 +460,17 @@ mod tests {
 
         assert!(CaseDraft { guide: String::new(), ..draft() }.into_case(&skills).is_err());
         assert!(CaseDraft { mode: "talk".into(), ..draft() }.into_case(&skills).is_err());
+        assert!(draft().into_case(&[]).is_err(), "it would get no marks");
         let teach = CaseDraft {
             mode: "teach".into(),
             counterpart: Some(CounterpartDraft { name: "Ana".into(), ..Default::default() }),
             judged_on: vec!["Says what a future is".into()],
+            picture: "a chart".into(),
             ..draft()
         };
         let case = teach.into_case(&skills).unwrap();
         assert_eq!(case.judged_on, ["Says what a future is"], "a lesson has its own points");
-        assert!(case.facts.is_empty());
+        assert!(case.facts.is_empty() && case.wanted.is_none());
     }
 
     #[test]

@@ -215,7 +215,12 @@ mod tests {
         let round = PracticeBody::Gaps(PracticeGaps::new("Futures"));
         let round = bench.add(item(round), Some(PracticeWork::Prepare));
         let asker = Scripted::new([
-            json!({ "title": "The price", "brief": "Raise it?", "guide": "Ask who pays." }),
+            json!({
+                "title": "The price",
+                "brief": "Raise it?",
+                "guide": "Ask who pays.",
+                "judgedOn": ["Asks before deciding"],
+            }),
             json!({ "parts": [{ "name": "Wakers", "questions": [
                 { "ask": "Why?", "answer": "Because.", "statement": "A waker wakes." },
             ] }] }),

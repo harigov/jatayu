@@ -152,10 +152,14 @@ assert.equal(practice.session.answering.grade, 'missed')
 assert.ok(practice.session.answering.check.missing, 'and says what would improve it')
 
 // Asking about it; a question that does not arrive keeps nothing.
-assert.equal(await practice.askAboutCard('Put it another way'), true)
+practice.session.answering.asked = 'Put it another way'
+assert.equal(await practice.askAboutCard(), true)
 assert.equal(practice.session.answering.turns.length, 2)
-assert.equal(await practice.askAboutCard('this one will fail'), false)
+assert.equal(practice.session.answering.asked, '')
+practice.session.answering.asked = 'this one will fail'
+assert.equal(await practice.askAboutCard(), false)
 assert.equal(practice.session.answering.turns.length, 2)
+assert.equal(practice.session.answering.asked, 'this one will fail', 'still in the box')
 assert.ok(practice.problem)
 assert.equal(practice.session.answering.asking, false)
 
@@ -170,8 +174,7 @@ assert.equal(
   ]),
   true,
 )
-practice.nextCard()
-assert.equal(practice.session.stuck, null)
+assert.equal(practice.session.stuck, null, 'the card that was split is gone, so it is left')
 assert.equal(practice.session.at, 1)
 
 practice.session.answering.said = 'It is cancelled and its locals are dropped.'
@@ -266,14 +269,26 @@ practice.endSession()
   const id = practice.place.id
   await settled('the round is written', () => gapsOf(practice.item)?.phase === 'ready')
 
+  // Another page and back: the words are still in the box.
   practice.gap.said = 'bananas'
+  practice.goHome()
+  assert.equal(practice.gap, null)
+  await practice.reveal(id)
+  assert.equal(practice.gap.said, 'bananas')
+  assert.equal(practice.depth, 2, 'under its own topic')
   await practice.checkGap()
   assert.equal(practice.gap.grade, 'missed')
   await practice.settleGap()
   assert.equal(practice.gap.said, '', 'a fresh box for the next question')
 
+  // Answered on another device: what was typed for it is not an answer to the
+  // question that comes after it. Nor is it graded twice.
+  practice.gap.said = 'for the second question'
   practice.showGapAnswer()
-  practice.gap.grade = 'missed'
+  practice.gap.grade = 'gotIt'
+  await api.answerPracticeGap({ id, part: 0, question: 1, said: '', grade: 'missed' })
+  await practice.reload()
+  assert.deepEqual([practice.gap.said, practice.gap.stage], ['', 'asked'])
   await practice.settleGap()
   assert.equal(nextGap(gapsOf(practice.item)).part, 1, 'two misses stop a part')
 
@@ -369,10 +384,14 @@ practice.endSession()
   practice.openTopic(rust)
   await practice.reload()
   const before = practice.rows.length
-  assert.equal(await practice.importText('["One.", "Two."]', rust), true)
+  const two = JSON.stringify([{ statement: 'One.' }, { ask: 'What is two?', answer: 'Two.' }])
+  assert.equal(await practice.importText(two, rust), true)
   assert.equal(practice.rows.length, before + 2)
-  assert.equal(await practice.importText('not json', rust), false)
-  assert.ok(practice.problem)
+  for (const bad of ['not json', '["One."]', '{"cases":[{"title":"The offer"}]}']) {
+    assert.equal(await practice.importText(bad, rust), false)
+    assert.ok(practice.problem)
+  }
+  assert.equal(practice.rows.length, before + 2)
 
   const chapter = { fileId: 'file-1', section: 1, label: 'Chapter 4', make: 'cards' }
   assert.equal(await practice.importChapter({ ...chapter, topicId: rust }), true)
@@ -398,6 +417,87 @@ practice.endSession()
   practice.openItem('practice-nothing')
   await until('it is found to be gone', () => practice.gone)
   assert.equal(practice.item, null)
+
+  // Not being able to read one says so, and says nothing about its being
+  // deleted.
+  api.practiceItem = async () => {
+    throw new Error('no answer')
+  }
+  practice.openItem('practice-case-offer')
+  await until('it says why', () => practice.problem)
+  assert.equal(practice.gone, false)
+  api.practiceItem = real
+  await practice.reload()
+  assert.equal(practice.item.id, 'practice-case-offer')
+
+  // Back from something a notice led to is its own topic, and not the one
+  // that happened to be open.
+  practice.openTopic(rust)
+  await practice.reveal('practice-case-offer')
+  practice.back()
+  assert.equal(practice.place.id, decisions)
+}
+
+// ── a card not to be asked any more ─────────────────────────────────
+
+{
+  practice.session = null
+  const card = async (statement) => {
+    const { id } = await api.keepPracticeCard({ statement, topicId: null, question: null })
+    return { item: await api.practiceItem(id), question: null }
+  }
+  const [one, two, three] = [await card('One.'), await card('Two.'), await card('Three.')]
+  const ids = [one, two, three].map((c) => c.item.id)
+  await practice.startSession(null)
+  practice.session.cards = [one, two, three]
+  await practice.deleteItems([ids[1]])
+  assert.deepEqual([practice.session.at, practice.session.cards.length], [0, 2])
+  await practice.setCardState([ids[0]], 'retired')
+  assert.equal(practice.sessionCard.item.id, ids[2])
+  await practice.setCardState([ids[2]], 'learning')
+  assert.equal(practice.sessionCard.item.id, ids[2], 'one that is still to be asked stays')
+  await practice.splitCard(ids[2], ['Three, a.', 'Three, b.'])
+  assert.equal(practice.sessionCard, null)
+
+  // What it offers next is counted as the session itself was: over a topic,
+  // only that topic's.
+  const asked = []
+  const plan = api.practiceSession
+  api.practiceSession = (today, topicId) => {
+    asked.push(topicId)
+    return plan(today, topicId)
+  }
+  await practice.startSession(rust)
+  const { length } = practice.session.cards
+  for (let i = 0; i < length; i++) practice.nextCard()
+  await until('the next is counted', () => practice.session.more > 0)
+  assert.deepEqual(asked, [rust, rust])
+  api.practiceSession = plan
+  practice.endSession()
+}
+
+// ── saving a card nobody reworded ───────────────────────────────────
+
+{
+  const question = { rung: 'recall', ask: { text: 'Why?' }, answer: { text: 'So.' }, mistakes: [] }
+  const { id } = await api.keepPracticeCard({ statement: 'So it is.', topicId: null, question })
+  const saved = { id, statement: 'So it was.', topicId: null, questions: null }
+  assert.equal(await practice.saveCard(saved), true)
+  const body = cardOf(await api.practiceItem(id))
+  assert.equal(body.statement, 'So it was.')
+  assert.equal(body.questions[0].ask.text, 'Why?')
+}
+
+// ── kept from somewhere else ────────────────────────────────────────
+
+{
+  app.section = 'notes'
+  await practice.keep('Worth keeping.', null)
+  assert.equal(practice.stale, true, 'read again on the way back in')
+  app.section = 'practice'
+  practice.openTopic(null)
+  await practice.keep('Worth keeping too.', null)
+  await until('it is listed', () => practice.rows?.some((r) => r.title === 'Worth keeping too.'))
 }
 
 // ── the lock ────────────────────────────────────────────────────────
@@ -405,6 +505,9 @@ practice.endSession()
 {
   practice.openTopic(rust)
   await practice.startSession()
+  assert.equal(await practice.findGaps(rust, 'Wakers'), true)
+  await settled('one more round', () => gapsOf(practice.item)?.phase === 'ready')
+  const round = practice.item
   practice.drafts['practice-case-offer'] = 'half a question'
   practice.gap.said = 'half an answer'
   practice.create()
@@ -420,10 +523,12 @@ practice.endSession()
   assert.equal(practice.rows, null)
   assert.equal(practice.item, null)
   assert.equal(practice.session, null)
-  assert.equal(practice.gap.said, '')
+  assert.equal(practice.gap, null)
   assert.deepEqual(practice.drafts, {})
   assert.equal(practice.problem, null)
   assert.equal(practice.loaded, false)
+  await practice.reveal(round.id)
+  assert.equal(practice.gap.said, '', 'nor what was typed in a round')
   await practice.flush()
 }
 

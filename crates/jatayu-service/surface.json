@@ -904,6 +904,11 @@
           "type": "string"
         },
         {
+          "name": "shown",
+          "required": false,
+          "type": "string"
+        },
+        {
           "name": "turns",
           "required": false,
           "type": "PracticeTurn[]"
@@ -1708,6 +1713,11 @@
         {
           "name": "said",
           "required": true,
+          "type": "string"
+        },
+        {
+          "name": "shown",
+          "required": false,
           "type": "string"
         },
         {
@@ -12068,8 +12078,8 @@
         },
         {
           "name": "questions",
-          "required": true,
-          "type": "PracticeQuestion[]"
+          "required": false,
+          "type": "PracticeQuestion[] | null"
         },
         {
           "name": "restart",

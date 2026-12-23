@@ -35,7 +35,7 @@
   }
 </script>
 
-{#if next}
+{#if next && practice.gap}
   <div class="round">
     <header>
       <h2 class="eyebrow">{gaps.parts[next.part]!.name}</h2>

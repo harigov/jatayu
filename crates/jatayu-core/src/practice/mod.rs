@@ -342,7 +342,8 @@ pub enum PracticeOrigin {
     Prepared,
     /// Brought in from a book, a file or another model. `from` says which.
     Imported { from: String },
-    /// A second go at a case.
+    /// A second go at a case. One that was imported stays so, since its words
+    /// are no less somebody else's the second time.
     Again { item: PracticeItemId },
 }
 
@@ -383,6 +384,9 @@ impl PracticeWork {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
+// A case is twice a card, and items are read whole and briefly: a box round
+// it would cost every match on it more than the few hundred bytes it saves.
+#[allow(clippy::large_enum_variant)]
 pub enum PracticeBody {
     Card(PracticeCard),
     Case(PracticeCase),
@@ -637,12 +641,12 @@ impl PracticeItem {
                 link: Some(PracticeLink::Item { id: self.id }),
             });
             card.questions.extend(offer.question.clone());
-            made.push(PracticeItem::new(
-                self.topic_id,
-                PracticeOrigin::Prepared,
-                PracticeBody::Card(card),
-                now,
-            ));
+            // What a stranger's case gave rise to is a stranger's as well.
+            let origin = match &self.origin {
+                PracticeOrigin::Imported { .. } => self.origin.clone(),
+                _ => PracticeOrigin::Prepared,
+            };
+            made.push(PracticeItem::new(self.topic_id, origin, PracticeBody::Card(card), now));
         }
         made
     }
@@ -883,6 +887,15 @@ impl PracticeCard {
             log: Vec::new(),
             wanted: None,
         }
+    }
+
+    /// Whether what it says is still the beginning of what it was kept from,
+    /// or all that was kept, and not something somebody has worded since.
+    pub(super) fn is_as_kept(&self) -> bool {
+        let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let passage = flat(&self.passage);
+        let begins = flat(self.statement.trim().trim_end_matches('\u{2026}'));
+        passage.is_empty() || passage.starts_with(&begins)
     }
 
     fn validate(&self) -> Result<()> {

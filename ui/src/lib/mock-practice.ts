@@ -250,8 +250,16 @@ function questionOf(card: PracticeCard): PracticeQuestion {
     (a, b) => RUNG_ORDER.indexOf(a.rung) - RUNG_ORDER.indexOf(b.rung),
   )
   const below = sorted.filter((q) => RUNG_ORDER.indexOf(q.rung) <= rung).at(-1)
-  const found = below ?? sorted[0]
-  if (found) return found
+  return below ?? sorted[0] ?? unprepared(card)
+}
+
+/** The question whose words were on the screen, which may not be the one it
+ *  would be asked now: its own can have been written since. */
+function questionShown(card: PracticeCard, ask: string): PracticeQuestion {
+  return [unprepared(card), ...card.questions].find((q) => q.ask.text === ask) ?? questionOf(card)
+}
+
+function unprepared(card: PracticeCard): PracticeQuestion {
   const passage = card.passage?.trim()
   const quoted =
     passage && passage !== card.statement
@@ -512,8 +520,9 @@ function check(said: string, guide: string): PracticeCheck {
   return { grade, missing: least ? `It leaves this out: ${least}` : '' }
 }
 
-function guideFor(item: PracticeItem, part: unknown, question: unknown): string {
-  if (item.body.type === 'card') return questionOf(item.body).answer.text
+function guideFor(item: PracticeItem, args: Record<string, unknown>): string {
+  const { part, question } = args
+  if (item.body.type === 'card') return questionShown(item.body, str(args.shown)).answer.text
   const asked = gapsBody(item).parts[Number(part)]?.questions[Number(question)]
   if (!asked) throw invalid('there is no such question')
   return asked.question.answer.text
@@ -1659,9 +1668,11 @@ function saveCard(args: Record<string, unknown>): PracticeItem {
   return change(args.id, (item) => {
     const card = cardBody(item)
     card.statement = statement
-    card.questions = wire(args.questions as PracticeQuestion[]).sort(
-      (a, b) => RUNG_ORDER.indexOf(a.rung) - RUNG_ORDER.indexOf(b.rung),
-    )
+    if (args.questions) {
+      card.questions = wire(args.questions as PracticeQuestion[]).sort(
+        (a, b) => RUNG_ORDER.indexOf(a.rung) - RUNG_ORDER.indexOf(b.rung),
+      )
+    }
     item.topicId = topicId ?? undefined
     const waiting = card.state === 'waiting'
     if (args.restart) {
@@ -1708,32 +1719,58 @@ function importText(args: Record<string, unknown>): { cards: number; cases: numb
     throw invalid('that is not JSON: paste a list of cards, or an object with cards and cases')
   }
   const whole = (Array.isArray(parsed) ? { cards: parsed } : (parsed ?? {})) as {
-    cards?: unknown[]
-    cases?: unknown[]
+    cards?: Record<string, unknown>[]
+    cases?: Record<string, unknown>[]
   }
   const topicId = str(args.topicId) || null
   const origin: PracticeOrigin = { type: 'imported', from: 'pasted text' }
-  const statements = (whole.cards ?? [])
-    .map((c) => str(typeof c === 'string' ? c : (c as { statement?: unknown })?.statement).trim())
-    .filter(Boolean)
-  const about = (whole.cases ?? [])
-    .map((c) => {
-      const one = c as { title?: unknown; about?: unknown }
-      return str(one?.title ?? one?.about).trim()
-    })
-    .filter(Boolean)
-  if (statements.length === 0 && about.length === 0) {
+  const { cards = [], cases = [] } = whole
+  if (cards.length === 0 && cases.length === 0) {
     throw invalid('there are no cards or cases in that')
   }
-  for (const statement of statements) {
-    db().items.push(makeItem(topicId, origin, { type: 'card', ...newCard(statement, 'waiting') }))
+  if ([...cards, ...cases].some((one) => typeof one !== 'object' || one === null)) {
+    throw invalid('that is not a file of cards or cases')
   }
-  for (const title of about) {
-    const item = makeItem(topicId, origin, { type: 'case', ...emptyCase('decide', title) })
-    writeCase(item)
-    db().items.push(item)
-  }
-  return { cards: statements.length, cases: about.length }
+  const skills = topicId ? findTopic(topicId).skills : []
+  // All of it or none of it, so everything is read before any is kept.
+  const made = [
+    ...cards.map((c) => {
+      const answer = str(c.answer).trim()
+      const card = newCard(str(c.statement).trim() || answer, 'waiting')
+      if (!card.statement) throw invalid('a card needs something to remember')
+      const ask = str(c.ask).trim()
+      if (ask && answer) {
+        const words = { ask: { text: ask }, answer: { text: answer } }
+        card.questions = [{ rung: 'explain', ...words, mistakes: [] }]
+      }
+      return makeItem(topicId, origin, { type: 'card', ...card })
+    }),
+    ...cases.map((c) => {
+      const [title, brief, guide] = [c.title, c.brief, c.guide].map((text) => str(text).trim())
+      const own = Array.isArray(c.judgedOn) ? c.judgedOn.map(str).filter(Boolean) : []
+      const judgedOn = skills.length > 0 ? skills : own
+      if (!title || !brief) throw invalid('a case needs a title and a brief')
+      if (!guide) throw invalid('a case needs a guide to be marked against')
+      if (judgedOn.length === 0) {
+        throw invalid(
+          'a case needs three to five skills to be judged on, unless its topic has them',
+        )
+      }
+      const body: PracticeCase = {
+        ...emptyCase('decide', ''),
+        phase: 'ready',
+        title,
+        role: str(c.role).trim(),
+        brief: { text: brief },
+        guide: { text: guide },
+        judgedOn,
+        facts: [],
+      }
+      return makeItem(topicId, origin, { type: 'case', ...body })
+    }),
+  ]
+  db().items.push(...made)
+  return { cards: cards.length, cases: cases.length }
 }
 
 /**
@@ -1813,7 +1850,7 @@ export function mockPractice(cmd: string, args: Record<string, unknown>): unknow
       const said = str(args.said).trim()
       if (!said) throw invalid('there is nothing in that answer')
       reach(said)
-      return check(said, guideFor(findItem(args.id), args.part, args.question))
+      return check(said, guideFor(findItem(args.id), args))
     }
     case 'answer_practice_card':
       return change(args.id, (item) =>
@@ -1839,9 +1876,9 @@ export function mockPractice(cmd: string, args: Record<string, unknown>): unknow
           const card = newCard(taken.statement, 'waiting')
           card.source = { label: '', link: { type: 'item', id: item.id } }
           if (taken.question) card.questions = [wire(taken.question)]
-          db().items.push(
-            makeItem(item.topicId ?? null, { type: 'prepared' }, { type: 'card', ...card }),
-          )
+          const origin =
+            item.origin.type === 'imported' ? item.origin : { type: 'prepared' as const }
+          db().items.push(makeItem(item.topicId ?? null, origin, { type: 'card', ...card }))
         }
       })
 
@@ -1906,7 +1943,7 @@ export function mockPractice(cmd: string, args: Record<string, unknown>): unknow
       return addItem(
         makeItem(
           done.topicId ?? null,
-          { type: 'again', item: done.id },
+          done.origin.type === 'imported' ? done.origin : { type: 'again', item: done.id },
           { type: 'case', ...again },
         ),
       )

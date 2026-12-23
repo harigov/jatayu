@@ -11,6 +11,7 @@
   import { mount, onDestroy, unmount } from 'svelte'
   import { agent } from '../../lib/agent.svelte'
   import { api } from '../../lib/api'
+  import type { Section } from '../../lib/apps'
   import { fileLink, fileLinkTarget } from '../../lib/documents'
   import { feed } from '../../lib/feed.svelte'
   import { notes } from '../../lib/notes.svelte'
@@ -29,9 +30,29 @@
   } from '../../lib/types'
   import FileViewer from '../FileViewer.svelte'
 
-  let { source }: { source: PracticeSource } = $props()
+  let {
+    source,
+    plain = false,
+  }: {
+    source: PracticeSource
+    /** Only say where it is from: following it would lose something. */
+    plain?: boolean
+  } = $props()
 
   const label = $derived(source.label.trim() || 'where it was kept')
+
+  /** The app a link opens in. The rest open over this one, or in the journal,
+   *  which is always there. */
+  const APP_OF: Partial<Record<PracticeLink['type'], Section>> = {
+    note: 'notes',
+    story: 'feed',
+    conversation: 'assistant',
+  }
+  const link = $derived.by(() => {
+    if (plain || !source.link) return null
+    const section = APP_OF[source.link.type]
+    return !section || app.canShow(section) ? source.link : null
+  })
 
   /** A second press while the first is still looking does nothing. */
   let opening = false
@@ -153,8 +174,7 @@
   }
 </script>
 
-{#if source.link}
-  {@const link = source.link}
+{#if link}
   <button class="source card-link" onclick={() => void open(link)}>from {label}</button>
 {:else if source.label.trim()}
   <span class="source">from {label}</span>

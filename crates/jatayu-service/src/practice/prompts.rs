@@ -226,10 +226,15 @@ pub fn card(subject: &Subject, card: &PracticeCard) -> Prompt {
         user.push_str(&fence("where it is from", &source.label));
     }
     if !card.questions.is_empty() {
-        user.push_str("\n\nQuestions it already has, which you must not write again:\n");
-        for question in &card.questions {
-            user.push_str(&format!("- {}: {}\n", rung(question), question.ask.in_words()));
-        }
+        let asked: Vec<String> = (card.questions.iter())
+            .map(|question| format!("- {}: {}", rung(question), one_line(&question.ask.in_words())))
+            .collect();
+        user.push_str("\n\n");
+        user.push_str(&material(
+            &subject.item,
+            "the questions it already has, which you must not write again",
+            &asked.join("\n"),
+        ));
     }
     Prompt {
         system: CARD,
@@ -262,7 +267,12 @@ pub fn case(
         line(&mut user, "Skills it will be judged on", &subject.skills().join("; "));
         line(&mut user, "Skills the last ones never called for", &untested.join("; "));
     }
-    line(&mut user, "Cases they have already had", &earlier.join("; "));
+    if !earlier.is_empty() {
+        // Any of them may have come out of a book.
+        let titles: Vec<String> = earlier.iter().map(|title| one_line(title)).collect();
+        user.push('\n');
+        user.push_str(&fence("the cases they have already had", &titles.join("\n")));
+    }
     let system = match case.mode {
         CaseMode::Decide => DECIDE,
         CaseMode::Talk => TALK,
@@ -353,7 +363,7 @@ pub fn chapter_cases(subject: &Subject, label: &str, text: &str) -> Prompt {
         system: CHAPTER_CASES,
         user: format!("{user}\n{}", part_of(label, text)),
         schema: object(
-            json!({ "cases": { "type": "array", "maxItems": 5, "items": case_schema() } }),
+            json!({ "cases": { "type": "array", "maxItems": 5, "items": book_case_schema() } }),
             &["cases"],
         ),
     }
@@ -471,10 +481,7 @@ pub fn about_card(
 
 /// The next thing said in an open case.
 pub fn play(item: &PracticeItem, case: &PracticeCase, said: &str) -> Prompt {
-    let mut user = String::new();
-    line(&mut user, "Who they are", &case.role);
-    user.push_str(&material(item, "the brief", &case.brief.in_words()));
-    user.push('\n');
+    let mut user = brief(item, case);
     if case.mode == CaseMode::Decide {
         let mut facts = String::new();
         for (at, fact) in case.facts.iter().enumerate() {
@@ -490,18 +497,20 @@ pub fn play(item: &PracticeItem, case: &PracticeCase, said: &str) -> Prompt {
         user.push_str(&material(item, "what there is to find out", &facts));
         user.push('\n');
     }
-    let them = case.counterpart.as_ref();
-    if let Some(them) = them {
-        user.push_str("\nWho you are:\n");
-        line(&mut user, "Name", &them.name);
-        line(&mut user, "How they know you", &them.who);
-        line(&mut user, "What you want", &them.wants);
+    if let Some(them) = &case.counterpart {
+        let mut you = String::new();
+        line(&mut you, "Name", &them.name);
+        line(&mut you, "How they know you", &them.who);
+        line(&mut you, "What you want", &them.wants);
         let hides = if case.mode == CaseMode::Teach {
             "The wrong idea you have come with"
         } else {
             "What you are not saying"
         };
-        line(&mut user, hides, &them.hides);
+        line(&mut you, hides, &them.hides);
+        user.push('\n');
+        user.push_str(&material(item, "the person you are playing", &you));
+        user.push('\n');
     }
     user.push_str(&conversation(&case.turns, "You", Some(case)));
     user.push_str(&format!("\nThey say:\n{}", said.trim()));
@@ -534,7 +543,17 @@ pub fn after(item: &PracticeItem, case: &PracticeCase, ask: &str) -> Prompt {
                 MarkShown::NotTested => "not tested",
             };
             let struck = if mark.struck { ", and they disagree" } else { "" };
-            user.push_str(&format!("- {}: {shown}{struck}. {}\n", mark.on, mark.stronger));
+            let on = one_line(&mark.on);
+            user.push_str(&format!("- {on}: {shown}{struck}. {}\n", one_line(&mark.stronger)));
+            if !mark.quote.trim().is_empty() {
+                user.push_str(&format!("  Their words: \"{}\"\n", one_line(&mark.quote)));
+            }
+        }
+        if !result.lines.is_empty() {
+            user.push_str("Lines suggested to them:\n");
+            for (at, said) in result.lines.iter().enumerate() {
+                user.push_str(&format!("{}. {}\n", at + 1, one_line(said)));
+            }
         }
         line(&mut user, "The best argument against them", &result.counter);
         user.push_str(&conversation(&result.after, "You", None));
@@ -591,10 +610,10 @@ pub fn mark(item: &PracticeItem, case: &PracticeCase) -> Prompt {
         CaseMode::Teach => format!("{MARK_TEACH}\n\n"),
     };
     user.push_str(&whole_case(item, case));
-    user.push_str("\nWhat it is judged on:\n");
-    for on in &case.judged_on {
-        user.push_str(&format!("- {on}\n"));
-    }
+    let judged: Vec<String> = case.judged_on.iter().map(|on| format!("- {on}")).collect();
+    user.push('\n');
+    user.push_str(&material(item, "what it is judged on", &judged.join("\n")));
+    user.push('\n');
     let mark = object(
         json!({
             "on": string("Copied exactly from the list."),
@@ -630,12 +649,17 @@ pub fn mark(item: &PracticeItem, case: &PracticeCase) -> Prompt {
 
 // ---- pieces ----------------------------------------------------------------
 
+/// What a case opens with: who they are in it, and what they were given.
+fn brief(item: &PracticeItem, case: &PracticeCase) -> String {
+    let mut out = String::new();
+    line(&mut out, "Who they are", &case.role);
+    out.push_str(&case.brief.in_words());
+    format!("{}\n", material(item, "the brief", &out))
+}
+
 /// A finished case with nothing held back.
 fn whole_case(item: &PracticeItem, case: &PracticeCase) -> String {
-    let mut user = String::new();
-    line(&mut user, "Who they were", &case.role);
-    user.push_str(&material(item, "the brief", &case.brief.in_words()));
-    user.push('\n');
+    let mut user = brief(item, case);
     if !case.facts.is_empty() {
         let mut facts = String::new();
         for fact in &case.facts {
@@ -648,11 +672,14 @@ fn whole_case(item: &PracticeItem, case: &PracticeCase) -> String {
         user.push('\n');
     }
     if let Some(them) = &case.counterpart {
-        user.push_str("\nWho they talked to:\n");
-        line(&mut user, "Name", &them.name);
-        line(&mut user, "Known to be", &them.who);
-        line(&mut user, "Wanted", &them.wants);
-        line(&mut user, "Was not saying", &them.hides);
+        let mut who = String::new();
+        line(&mut who, "Name", &them.name);
+        line(&mut who, "Known to be", &them.who);
+        line(&mut who, "Wanted", &them.wants);
+        line(&mut who, "Was not saying", &them.hides);
+        user.push('\n');
+        user.push_str(&material(item, "who they talked to", &who));
+        user.push('\n');
     }
     user.push('\n');
     user.push_str(&material(item, "the guide", &case.guide.in_words()));
@@ -760,6 +787,97 @@ fn case_schema() -> Value {
             "judgedOn": strings("What it is judged on, or empty."),
             "picture": string("What a picture would show, or empty."),
         }),
-        &["title", "brief", "guide"],
+        &["title", "brief", "guide", "judgedOn"],
     )
+}
+
+/// A case out of a book is always one to decide, so it has nobody to talk to.
+/// Nor is it given a picture: whoever read the chapter knew what is hidden.
+fn book_case_schema() -> Value {
+    let mut schema = case_schema();
+    if let Some(properties) = schema["properties"].as_object_mut() {
+        properties.remove("counterpart");
+        properties.remove("picture");
+    }
+    schema
+}
+
+#[cfg(test)]
+mod tests {
+    use jatayu_core::practice::{
+        CaseFact, CaseMark, CaseResult, Counterpart, PracticeBody, PracticeContent, PracticeOrigin,
+    };
+    use jatayu_core::prompt::{UNTRUSTED_CLOSE, UNTRUSTED_OPEN};
+    use jiff::Timestamp;
+
+    use super::*;
+
+    /// A case each of whose parts says `planted` and which part it is.
+    fn planted(mode: CaseMode) -> PracticeItem {
+        let say = |part: &str| format!("planted {part}");
+        let mut case = PracticeCase::new(mode, "");
+        case.role = say("role");
+        case.brief = PracticeContent::text(say("brief"));
+        case.guide = PracticeContent::text(say("guide"));
+        case.judged_on = vec![say("skill")];
+        case.facts = vec![CaseFact {
+            label: say("label"),
+            body: PracticeContent::text(say("body")),
+            revealed: true,
+        }];
+        case.counterpart = Some(Counterpart {
+            name: say("name"),
+            who: say("who"),
+            wants: say("wants"),
+            hides: say("hides"),
+        });
+        let body = PracticeBody::Case(case);
+        let origin = PracticeOrigin::Imported { from: "A book".into() };
+        PracticeItem::new(None, origin, body, Timestamp::UNIX_EPOCH)
+    }
+
+    /// What is left of `text` when everything between fences is taken out.
+    fn outside(text: &str) -> String {
+        let after = |part: &str| part.split_once(UNTRUSTED_CLOSE).map(|(_, rest)| rest.to_string());
+        let mut parts = text.split(UNTRUSTED_OPEN);
+        let first = parts.next().unwrap_or_default().to_string();
+        first + &parts.filter_map(after).collect::<String>()
+    }
+
+    #[test]
+    fn every_part_of_a_strangers_case_is_fenced() {
+        for mode in [CaseMode::Decide, CaseMode::Talk, CaseMode::Teach] {
+            let item = planted(mode);
+            let case = item.case().unwrap();
+            for prompt in [play(&item, case, "Hello"), mark(&item, case)] {
+                assert!(prompt.user.contains("planted role"), "{}", prompt.user);
+                assert!(!outside(&prompt.user).contains("planted"), "{mode:?}: {}", prompt.user);
+            }
+        }
+    }
+
+    #[test]
+    fn a_question_about_the_marks_comes_with_everything_the_person_can_see() {
+        let mut item = planted(CaseMode::Talk);
+        let PracticeBody::Case(case) = &mut item.body else { unreachable!() };
+        case.result = Some(CaseResult {
+            summary: "You began well.".into(),
+            marks: vec![CaseMark {
+                on: "Listens".into(),
+                shown: MarkShown::Shown,
+                quote: "What would help?".into(),
+                stronger: String::new(),
+                struck: false,
+            }],
+            counter: String::new(),
+            lines: vec!["Tell me more.".into(), "What matters most?".into()],
+            by_self: false,
+            after: Vec::new(),
+            at: Timestamp::UNIX_EPOCH,
+        });
+        let asked = after(&item, item.case().unwrap(), "Why the second line?").user;
+        for seen in ["\"What would help?\"", "1. Tell me more.", "2. What matters most?"] {
+            assert!(asked.contains(seen), "{asked}");
+        }
+    }
 }

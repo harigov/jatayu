@@ -3093,7 +3093,8 @@ export const api = {
     id: PracticeItemId
     statement: string
     topicId: PracticeTopicId | null
-    questions: PracticeQuestion[]
+    /** Null leaves them as they are. */
+    questions: PracticeQuestion[] | null
     /** Ask it afresh, as if it had never been asked. */
     restart?: boolean
   }): Promise<PracticeItem> => call('savePracticeCard', card),
@@ -3101,19 +3102,13 @@ export const api = {
     call('splitPracticeCard', { id, statements }),
   setPracticeCardState: (ids: PracticeItemId[], state: PracticeCardState): Promise<void> =>
     call('setPracticeCardState', { ids, state }),
-  /** What a model makes of an answer. Writes nothing. `at`: which question of
-   *  a round; a card asks its own. */
+  /** What a model makes of an answer. Writes nothing. `to`: the words of the
+   *  question a card was showing, or which question of a round. */
   checkPracticeAnswer: (
     id: PracticeItemId,
     said: string,
-    at?: { part: number; question: number },
-  ): Promise<PracticeCheck> =>
-    call('checkPracticeAnswer', {
-      id,
-      said,
-      part: at?.part ?? null,
-      question: at?.question ?? null,
-    }),
+    to: { shown: string } | { part: number; question: number },
+  ): Promise<PracticeCheck> => call('checkPracticeAnswer', { id, said, ...to }),
   answerPracticeCard: (answer: {
     id: PracticeItemId
     rung: PracticeRung
@@ -3121,12 +3116,14 @@ export const api = {
     said: string
     today: string
   }): Promise<PracticeItem> => call('answerPracticeCard', answer),
-  askAboutPracticeCard: (
-    id: PracticeItemId,
-    said: string,
-    turns: PracticeTurn[],
-    text: string,
-  ): Promise<string> => call('askAboutPracticeCard', { id, said, turns, text }),
+  askAboutPracticeCard: (about: {
+    id: PracticeItemId
+    /** The words of the question that was answered. */
+    shown: string
+    said: string
+    turns: PracticeTurn[]
+    text: string
+  }): Promise<string> => call('askAboutPracticeCard', about),
   /** Keep cards that were offered, by their places in the list. */
   takePracticeOffers: (id: PracticeItemId, offers: number[]): Promise<PracticeItem> =>
     call('takePracticeOffers', { id, offers }),

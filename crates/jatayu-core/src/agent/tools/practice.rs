@@ -21,7 +21,7 @@ use crate::practice::draft::{CardDraft, CaseDraft};
 use crate::practice::view::{self, CardCounts};
 use crate::practice::{
     CardState, PracticeBody, PracticeGrade, PracticeItem, PracticeKind, PracticeOrigin,
-    PracticeSource, PracticeTopic, Rung, session,
+    PracticePhase, PracticeSource, PracticeTopic, Rung, session,
 };
 use crate::store::practice::PracticeQuery;
 
@@ -145,8 +145,9 @@ pub(super) static TOOLS: &[Tool] = &[
                     (
                         "judged_on",
                         list(
-                            "Teach: the points a good explanation makes. Otherwise used only \
-                             when the topic has no skills of its own."
+                            "Teach: the points a good explanation makes. Otherwise the three to \
+                             five skills it calls for, needed when the topic has no skills of its \
+                             own and left out when it has."
                         )
                     ),
                 ],
@@ -386,7 +387,15 @@ fn run_topics(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
             out["aim"] = json!(topic.aim);
             out["skills"] = json!(topic.skills);
             out["paused"] = json!(topic.paused);
-            out["cases_open"] = json!(summary.open);
+            out["cases_open"] = json!(
+                home.open
+                    .iter()
+                    .filter(|row| row.topic_id == Some(topic.id) && row.kind == PracticeKind::Case)
+                    .filter(|row| {
+                        matches!(row.phase, Some(PracticePhase::Ready | PracticePhase::Open))
+                    })
+                    .count()
+            );
             // The notes are what the assistant noticed; the rest is theirs.
             out["origin"] = json!(if topic.notes.is_empty() { "own" } else { "assistant" });
             if !topic.notes.is_empty() {

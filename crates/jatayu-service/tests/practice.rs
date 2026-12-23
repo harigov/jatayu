@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use jatayu_core::PracticeItemId;
 use jatayu_core::practice::{
-    CaseFact, CaseMode, Counterpart, GapPart, GapQuestion, PracticeBody, PracticeCase,
+    CardOffer, CaseFact, CaseMode, Counterpart, GapPart, GapQuestion, PracticeBody, PracticeCase,
     PracticeContent, PracticeGaps, PracticeItem, PracticeOrigin, PracticePhase, PracticeQuestion,
     Rung,
 };
@@ -345,6 +345,56 @@ async fn a_case_shows_nothing_it_holds_back_until_it_is_marked() {
     keeps_its_secrets(&again);
     assert_eq!(again["body"]["phase"], "ready");
     assert_eq!(again["body"]["turns"], json!([]));
+}
+
+/// A case out of a book is somebody else's words the second time as well, and
+/// so is a card it gives rise to.
+#[tokio::test]
+async fn what_comes_of_an_imported_case_is_still_imported() {
+    let (svc, _dir) = support::vault::service(None);
+    let mut case = decision();
+    case.finish("Decline.").unwrap();
+    case.mark_by_self(Timestamp::now()).unwrap();
+    let origin = PracticeOrigin::Imported { from: "A book".into() };
+    let mut book = PracticeItem::new(None, origin, PracticeBody::Case(case), Timestamp::now());
+    book.offers =
+        vec![CardOffer { statement: "Cash is time.".into(), question: None, taken: false }];
+    svc.get().unwrap().add_practice_item(&book).unwrap();
+
+    let imported = json!({ "type": "imported", "from": "A book" });
+    let again = call(&svc, "try_practice_case_again", json!({ "id": book.id })).await;
+    assert_eq!(again["origin"], imported);
+    call(&svc, "take_practice_offers", json!({ "id": book.id, "offers": [0] })).await;
+    let card = rows(&svc, &Value::Null).await;
+    let card = card.iter().find(|row| row["kind"] == "card").unwrap();
+    assert_eq!(item(&svc, &card["id"]).await["origin"], imported);
+}
+
+#[tokio::test]
+async fn saving_a_card_leaves_the_questions_nobody_edited() {
+    let (svc, _dir) = support::vault::service(None);
+    let question = json!({
+        "rung": "recall",
+        "ask": { "text": "What is cash?" },
+        "answer": { "text": "Time." },
+    });
+    let kept = call(
+        &svc,
+        "keep_practice_card",
+        json!({ "topicId": null, "statement": "Cash is time.", "question": question }),
+    )
+    .await;
+    let save = |statement: &str, questions: Value| {
+        json!({
+            "id": kept["id"], "topicId": null, "statement": statement,
+            "questions": questions, "restart": false,
+        })
+    };
+    let saved = call(&svc, "save_practice_card", save("Cash buys time.", Value::Null)).await;
+    assert_eq!(saved["body"]["statement"], "Cash buys time.");
+    assert_eq!(saved["body"]["questions"][0]["ask"]["text"], "What is cash?");
+    let saved = call(&svc, "save_practice_card", save("Cash buys time.", json!([]))).await;
+    assert_eq!(saved["body"]["questions"], json!([]));
 }
 
 #[tokio::test]

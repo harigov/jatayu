@@ -38,7 +38,7 @@
       "key": "practice",
       "label": "Practice",
       "note": "The cards to go over today, and the cases you have open.",
-      "app": "overview",
+      "app": "practice",
       "size": "small",
       "sizes": [
         "small",

@@ -117,7 +117,10 @@ pub struct SaveCard {
     pub statement: String,
     #[serde(default)]
     pub topic_id: Option<PracticeTopicId>,
-    pub questions: Vec<PracticeQuestion>,
+    /// Its questions, when they were edited. Left out otherwise, so that ones
+    /// written since the card was opened are not put back to what they were.
+    #[serde(default)]
+    pub questions: Option<Vec<PracticeQuestion>>,
     /// Ask it afresh, as if it had never been asked.
     #[serde(default)]
     pub restart: bool,
@@ -151,10 +154,14 @@ pub struct MoveItems {
 pub struct CheckAnswer {
     pub id: PracticeItemId,
     pub said: String,
+    /// The words of the question a card was asked, as they were on the screen:
+    /// its own may have been written since.
+    #[serde(default)]
+    pub shown: String,
     /// In a round of questions, which part,
     #[serde(default)]
     pub part: Option<u32>,
-    /// and which question in it. A card asks its own.
+    /// and which question in it.
     #[serde(default)]
     pub question: Option<u32>,
 }
@@ -178,6 +185,9 @@ pub struct AskAboutCard {
     /// What the person had answered.
     #[serde(default)]
     pub said: String,
+    /// The words of the question, as in [`CheckAnswer`].
+    #[serde(default)]
+    pub shown: String,
     /// What has been asked about it already. Kept by the caller: it is talk
     /// about one answer, gone when the next card comes.
     #[serde(default)]
@@ -445,8 +455,9 @@ async fn practice_session(
     let today = args.today.unwrap_or_else(|| svc.today());
     svc.on_vault(move |vault| {
         let topics = vault.practice_topics()?;
+        // All of them, whichever topic is started: whether there is too much
+        // due to begin anything new is a matter of all of them.
         let items = vault.practice_items(&PracticeQuery {
-            topic_id: args.topic_id,
             kinds: vec![jatayu_core::practice::PracticeKind::Card],
             ..PracticeQuery::default()
         })?;
@@ -497,8 +508,10 @@ async fn save_practice_card(
     let item = change(&svc, args.id, move |item| {
         let card = item.card_mut()?;
         card.statement = args.statement.trim().to_string();
-        card.questions = args.questions;
-        card.questions.sort_by_key(|q| q.rung);
+        if let Some(questions) = args.questions {
+            card.questions = questions;
+            card.questions.sort_by_key(|q| q.rung);
+        }
         let waiting = card.state == CardState::Waiting;
         if args.restart {
             card.restart();
@@ -585,7 +598,7 @@ async fn check_practice_answer(
     args: CheckAnswer,
 ) -> CommandResult<PracticeCheck> {
     let place = args.part.zip(args.question).map(|(p, q)| (p as usize, q as usize));
-    live::check(&svc, args.id, place, &args.said).await
+    live::check(&svc, args.id, place, &args.shown, &args.said).await
 }
 
 async fn answer_practice_card(
@@ -605,7 +618,7 @@ async fn ask_about_practice_card(
     _ctx: Ctx,
     args: AskAboutCard,
 ) -> CommandResult<String> {
-    live::about_card(&svc, args.id, &args.said, &args.turns, &args.text).await
+    live::about_card(&svc, args.id, &args.shown, &args.said, &args.turns, &args.text).await
 }
 
 /// Keep cards that a round of questions or a case suggested. They wait to be
@@ -734,12 +747,11 @@ async fn try_practice_case_again(
         .case()
         .ok_or_else(|| CommandError::new(codes::INVALID, "that is not a case"))?
         .again()?;
-    let item = PracticeItem::new(
-        done.topic_id,
-        PracticeOrigin::Again { item: done.id },
-        PracticeBody::Case(case),
-        svc.now(),
-    );
+    let origin = match done.origin {
+        PracticeOrigin::Imported { .. } => done.origin,
+        _ => PracticeOrigin::Again { item: done.id },
+    };
+    let item = PracticeItem::new(done.topic_id, origin, PracticeBody::Case(case), svc.now());
     add(&svc, item).await
 }
 
@@ -979,7 +991,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
             ("id", "PracticeItemId", true),
             ("statement", "string", true),
             ("topicId", "PracticeTopicId | null", false),
-            ("questions", "PracticeQuestion[]", true),
+            ("questions", "PracticeQuestion[] | null", false),
             ("restart", "boolean", false),
         ],
         run: save_practice_card,
@@ -1004,6 +1016,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         signature: &[
             ("id", "PracticeItemId", true),
             ("said", "string", true),
+            ("shown", "string", false),
             ("part", "number | null", false),
             ("question", "number | null", false),
         ],
@@ -1029,6 +1042,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         signature: &[
             ("id", "PracticeItemId", true),
             ("said", "string", false),
+            ("shown", "string", false),
             ("turns", "PracticeTurn[]", false),
             ("text", "string", true),
         ],

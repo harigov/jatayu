@@ -53,6 +53,11 @@
     busy = false
   }
 
+  function reopen() {
+    practice.problem = null
+    void practice.reload()
+  }
+
   function moves(): MenuItem[] {
     const at = item
     if (!at) return []
@@ -134,6 +139,17 @@
   </div>
 {/snippet}
 
+{#snippet markIt(id: string)}
+  <button
+    type="button"
+    class="btn btn-outline"
+    disabled={busy}
+    onclick={() => run(() => practice.markYourself(id))}
+  >
+    Mark it yourself
+  </button>
+{/snippet}
+
 {#snippet notDone(why: string, id: string, self: boolean)}
   <section class="page-card gave-up" aria-label="It could not be done">
     <p role="alert">{why}</p>
@@ -146,16 +162,7 @@
       >
         Try again
       </button>
-      {#if self}
-        <button
-          type="button"
-          class="btn btn-outline"
-          disabled={busy}
-          onclick={() => run(() => practice.markYourself(id))}
-        >
-          Mark it yourself
-        </button>
-      {/if}
+      {#if self}{@render markIt(id)}{/if}
     </div>
     {#if failed && practice.problem}
       <p class="error" role="alert">{practice.problem}</p>
@@ -173,6 +180,13 @@
         <EmptyState lead="This is no longer here.">
           {#snippet action()}
             <button type="button" class="btn" onclick={() => practice.back()}>Go back</button>
+          {/snippet}
+        </EmptyState>
+      {:else if !item && practice.problem}
+        <EmptyState lead="That could not be opened.">
+          {#snippet note()}{practice.problem}{/snippet}
+          {#snippet action()}
+            <button type="button" class="btn" onclick={reopen}>Try again</button>
           {/snippet}
         </EmptyState>
       {:else if !item}
@@ -229,6 +243,10 @@
                 'Marking it. This takes a minute or two; you can leave, and a notice will say ' +
                   'when it is ready.',
               )}
+              <!-- Held up, by a limit say: nobody has to wait for that. -->
+              {#if item.failure}
+                <div class="row">{@render markIt(item.id)}</div>
+              {/if}
             {/if}
           {:else}
             <!-- Something extra, a picture say, was given up on; the rest

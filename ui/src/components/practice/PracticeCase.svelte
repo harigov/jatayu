@@ -64,15 +64,16 @@
     finishing = false
   }
 
-  // What has just been said is brought into view. Opening a case is left at
-  // the top, where the situation is.
-  let end = $state<HTMLElement | null>(null)
+  // What has just been said is brought into view, with the box and the buttons
+  // under it. Opening a case is left at the top, where the situation is.
+  let foot = $state<HTMLElement | null>(null)
+  const showFoot = () => void tick().then(() => foot?.scrollIntoView({ block: 'nearest' }))
   let seen = untrack(() => caseOf(item)!.turns.length)
   $effect(() => {
     const count = scene.turns.length + (sending === null ? 0 : 1)
     const more = count > seen
     seen = count
-    if (more) void tick().then(() => end?.scrollIntoView({ block: 'nearest' }))
+    if (more) showFoot()
   })
 </script>
 
@@ -121,7 +122,6 @@
 
   <div class="talk">
     <PracticeTurns turns={scene.turns} {them} {facts} pending={sending} />
-    <div bind:this={end}></div>
 
     {#if answering}
       <p class="hint">Say what you would do, why, and what would change your mind.</p>
@@ -186,6 +186,7 @@
             onclick={() => {
               failed = null
               answering = true
+              showFoot()
             }}
           >
             Give my answer
@@ -205,6 +206,7 @@
     {#if failed && practice.problem}
       <p class="error" role="alert">{practice.problem}</p>
     {/if}
+    <div class="foot" bind:this={foot}></div>
   </div>
 </div>
 
@@ -271,5 +273,9 @@
   }
   .spacer {
     flex: 1;
+  }
+  /* Scrolled to, so it stops clear of what floats over the page's foot. */
+  .foot {
+    scroll-margin-bottom: var(--fab-clear);
   }
 </style>

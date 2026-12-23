@@ -180,6 +180,9 @@
   .purpose :global(.purposefield .pop) {
     position: static;
   }
+  :global(:root:not([data-phone])) .purpose :global(.purposefield .pop) {
+    width: fit-content;
+  }
   :global([data-phone]) .chip {
     min-height: 40px;
   }

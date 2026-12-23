@@ -349,7 +349,7 @@ export const WIDGETS = {
     label: 'Practice',
     note: 'The cards to go over today, and the cases you have open.',
     group: 'Today',
-    app: 'overview',
+    app: 'practice',
     icon: 'flashcards',
     size: 'small',
     sizes: ['small', 'medium'],

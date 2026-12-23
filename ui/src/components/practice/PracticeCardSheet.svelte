@@ -52,6 +52,10 @@
   let questions = $state(
     (card?.questions ?? []).map((q) => ({ ...q, asked: q.ask.text, answered: q.answer.text })),
   )
+  /** One of its questions says something else than it did. */
+  const reworded = $derived(
+    questions.some((q) => q.asked !== q.ask.text || q.answered !== q.answer.text),
+  )
   let restart = $state(card?.state === 'stuck')
   /** The cards it is being split into. Null while it is not. */
   // svelte-ignore state_referenced_locally
@@ -62,6 +66,10 @@
   const filled = $derived(pieces?.filter((p) => p.trim()).length ?? 0)
   const halfAsked = $derived(!item && !ask.trim() !== !answer.trim())
   const ready = $derived(!!statement.trim() && !halfAsked)
+  /** Something here would be lost by going to where the card is from. */
+  const unsaved = $derived(
+    reworded || statement !== (card?.statement ?? '') || topic !== (topicId ?? ''),
+  )
 
   /** Something to start from: its paragraphs or sentences, and room for a
    *  second where it has only one. */
@@ -101,11 +109,15 @@
         id: item.id,
         statement: statement.trim(),
         topicId: to,
-        questions: questions.map(({ asked, answered, ...q }) => ({
-          ...$state.snapshot(q),
-          ask: { ...q.ask, text: asked.trim() },
-          answer: { ...q.answer, text: answered.trim() },
-        })),
+        // Left out unless they were changed: more may have been written since
+        // the sheet was opened.
+        questions: reworded
+          ? questions.map(({ asked, answered, ...q }) => ({
+              ...$state.snapshot(q),
+              ask: { ...q.ask, text: asked.trim() },
+              answer: { ...q.answer, text: answered.trim() },
+            }))
+          : null,
         restart,
       }),
     )
@@ -169,7 +181,7 @@
             Try again
           </button>
         {:else if item?.work === 'prepare'}
-          <p class="hint" role="status">Its questions are being written.</p>
+          <p class="hint" role="status">Its questions are still to be written.</p>
         {/if}
 
         <label>
@@ -222,7 +234,7 @@
           </div>
         {/if}
         {#if card?.source}
-          <p class="hint"><PracticeSourceLink source={card.source} /></p>
+          <p class="hint"><PracticeSourceLink source={card.source} plain={unsaved} /></p>
         {/if}
 
         {#if history.length > 0}
@@ -302,6 +314,8 @@
     white-space: pre-wrap;
   }
   summary {
+    /* A label is a block, which would take the triangle away. */
+    display: list-item;
     cursor: pointer;
     padding: var(--sp-1) 0;
   }

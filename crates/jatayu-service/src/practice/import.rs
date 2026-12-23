@@ -140,6 +140,12 @@ pub(super) async fn chapter(
             }
             read.cases
                 .into_iter()
+                .map(|draft| CaseDraft {
+                    mode: "decide".into(),
+                    counterpart: None,
+                    picture: String::new(),
+                    ..draft
+                })
                 .filter_map(|draft| ready(draft, subject.skills(), topic, &label, now).ok())
                 .map(|mut item| {
                     item.unseen = true;
@@ -165,6 +171,9 @@ async fn keep(
 ) -> Result<(), Trouble> {
     let id = subject.item.id;
     let count = items.len();
+    // The import itself is gone once it has been read, so the notice leads to
+    // what it brought.
+    let first = items.first().map_or(id, |item| item.id);
     let kept = desk
         .read(move |vault| {
             match vault.practice_item(id) {
@@ -185,7 +194,7 @@ async fn keep(
             (ImportMakes::Cards, _) => format!("{count} cards"),
             (ImportMakes::Cases, _) => format!("{count} cases"),
         };
-        desk.tell(id, format!("{label} brought {brought}"));
+        desk.tell(first, format!("{label} brought {brought}"));
     }
     Ok(())
 }
@@ -255,6 +264,7 @@ fn source(
 #[cfg(test)]
 mod tests {
     use jatayu_core::files::{FileOrigin, ImportOptions};
+    use jatayu_core::practice::CaseMode;
     use serde_json::json;
 
     use super::*;
@@ -262,7 +272,8 @@ mod tests {
     use crate::practice::task::tests::{Bench, Scripted, item};
 
     const CARD: &str = r#"{"ask":"What is a fermata?","answer":"A held note."}"#;
-    const CASE: &str = r#"{"title":"The offer","brief":"Sell?","guide":"Ask why."}"#;
+    const CASE: &str =
+        r#"{"title":"The offer","brief":"Sell?","guide":"Ask why.","judgedOn":["Asks"]}"#;
 
     #[test]
     fn a_file_brings_cards_that_wait_and_cases_that_are_ready() {
@@ -290,25 +301,22 @@ mod tests {
         assert_eq!(bench.items().len(), 4, "nothing of a file that will not do");
     }
 
-    fn import(bench: &Bench, chapter: &str) -> PracticeItem {
+    fn import(bench: &Bench, chapter: &str, make: ImportMakes) -> PracticeItem {
         let folder = bench.dir.path().join("files");
         assert!(bench.vault.set_up_files_folder(Some(&folder)).unwrap().is_available());
         let options =
             ImportOptions { encrypted: Some(false), ..ImportOptions::new(FileOrigin::Files) };
         let file = bench.vault.import_bytes(chapter.as_bytes(), "book.md", &options).unwrap();
-        let import = PracticeImport {
-            file_id: file.id,
-            section: None,
-            label: "A book".into(),
-            make: ImportMakes::Cards,
-        };
+        let import =
+            PracticeImport { file_id: file.id, section: None, label: "A book".into(), make };
         bench.add(item(PracticeBody::Import(import)), Some(PracticeWork::Prepare))
     }
 
     #[tokio::test]
     async fn a_chapter_becomes_cards_and_the_import_goes() {
         let bench = Bench::new();
-        import(&bench, "# Futures\n\nNothing much.\n\nA future does nothing until polled.\n");
+        let chapter = "# Futures\n\nNothing much.\n\nA future does nothing until polled.\n";
+        import(&bench, chapter, ImportMakes::Cards);
         let asker = Scripted::new([json!({ "cards": [{
             "statement": "Futures are lazy.",
             "passage": "A future does nothing until polled.",
@@ -328,13 +336,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_casebook_gives_decisions_whatever_else_the_model_adds() {
+        let bench = Bench::new();
+        import(&bench, "Somebody wants to buy the company.\n", ImportMakes::Cases);
+        let asker = Scripted::new([json!({ "cases": [{
+            "title": "The offer",
+            "brief": "Somebody wants to buy the company.",
+            "facts": [{ "label": "money left", "body": "Nine months." }],
+            "guide": "Ask about the runway first.",
+            "judgedOn": ["Asks before deciding"],
+            "counterpart": { "name": "Sam", "who": "", "wants": "", "hides": "" },
+            "picture": "The nine months that are left.",
+        }] })]);
+        bench.pass(&asker, &mut Tries::default()).await;
+
+        let items = bench.items();
+        let case = items[0].case().unwrap();
+        assert_eq!((items.len(), case.mode, case.facts.len()), (1, CaseMode::Decide, 1));
+        assert!(case.counterpart.is_none() && case.wanted.is_none());
+        let offered = asker.asked()[0].schema.to_string();
+        assert!(!offered.contains("counterpart") && !offered.contains("picture"));
+    }
+
+    #[tokio::test]
     async fn a_part_with_nothing_or_too_much_in_it_says_so() {
         let bench = Bench::new();
-        let empty = import(&bench, "Some words.\n");
+        let empty = import(&bench, "Some words.\n", ImportMakes::Cards);
         bench.pass(&Scripted::new([json!({ "cards": [] })]), &mut Tries::default()).await;
         assert!(bench.item(empty.id).failure.is_some());
 
-        let long = import(&bench, &"A long line of words.\n\n".repeat(4_000));
+        let chapter = "A long line of words.\n\n".repeat(4_000);
+        let long = import(&bench, &chapter, ImportMakes::Cards);
         let asker = Scripted::default();
         bench.pass(&asker, &mut Tries::default()).await;
         assert!(bench.item(long.id).failure.unwrap().contains("smaller section"));

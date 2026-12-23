@@ -20,7 +20,7 @@ use std::collections::HashSet;
 pub const CARDS: usize = 5;
 /// How many of them may never have been asked before.
 pub const NEW_CARDS: usize = 2;
-/// More due than this -- a week of daily sessions -- and no new card begins.
+/// This many due -- a week of daily sessions -- and no new card begins.
 pub const FULL: usize = CARDS * 7;
 /// Misses in a row that take a card out of the queue.
 pub const STUCK_AFTER: u32 = 4;
@@ -69,15 +69,19 @@ pub fn queue<'a>(
         topics.iter().filter(|t| t.paused).map(|t| t.id).collect();
     let mut due: Vec<(&PracticeItem, CardMemory)> = Vec::new();
     let mut new: Vec<&PracticeItem> = Vec::new();
+    // Everything that is due and not only what is asked for here: a topic
+    // started by itself begins nothing new on top of a full week either.
+    let mut due_in_all = 0;
     for item in items {
         let Some(card) = item.card() else { continue };
         if card.state != CardState::Learning {
             continue;
         }
-        let wanted = match only {
-            Some(topic) => item.topic_id == Some(topic),
-            None => item.topic_id.is_none_or(|topic| !paused.contains(&topic)),
-        };
+        let going = item.topic_id.is_none_or(|topic| !paused.contains(&topic));
+        let wanted = only.map_or(going, |topic| item.topic_id == Some(topic));
+        if (going || wanted) && card.memory.is_some_and(|memory| memory.is_due(today)) {
+            due_in_all += 1;
+        }
         if !wanted {
             continue;
         }
@@ -97,7 +101,7 @@ pub fn queue<'a>(
     });
     new.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.id.cmp(&b.id)));
 
-    let full = due.len() > FULL;
+    let full = due_in_all >= FULL;
     let mut next: Vec<&PracticeItem> = due.iter().take(CARDS).map(|(item, _)| *item).collect();
     let room = if full { 0 } else { NEW_CARDS.min(CARDS - next.len()) };
     let fresh = new.len().min(room);
@@ -124,6 +128,16 @@ impl PracticeCard {
         let below = self.questions.iter().filter(|q| q.rung <= rung).max_by_key(|q| q.rung);
         let above = || self.questions.iter().min_by_key(|q| q.rung);
         below.or_else(above).cloned().unwrap_or_else(|| self.unprepared())
+    }
+
+    /// The question whose words were on the screen when it was answered. It may
+    /// not be the one the card would be asked now: its own can have been
+    /// written while somebody was answering the one that stood in for them.
+    pub fn question_shown(&self, ask: &str) -> PracticeQuestion {
+        std::iter::once(self.unprepared())
+            .chain(self.questions.iter().cloned())
+            .find(|question| question.ask.text == ask)
+            .unwrap_or_else(|| self.question())
     }
 
     fn unprepared(&self) -> PracticeQuestion {
@@ -259,8 +273,34 @@ mod tests {
     #[test]
     fn nothing_new_begins_while_a_week_of_sessions_is_due() {
         let due = |n: usize| -> Vec<_> { (0..n as i64).map(|n| card(n, Some((1.0, 4)))).collect() };
-        assert!(!queue(&due(FULL), &[], None, TODAY).full);
-        assert!(queue(&due(FULL + 1), &[], None, TODAY).full);
+        assert!(!queue(&due(FULL - 1), &[], None, TODAY).full);
+        assert!(queue(&due(FULL), &[], None, TODAY).full);
+    }
+
+    #[test]
+    fn a_topic_started_by_itself_begins_nothing_new_on_top_of_a_full_week() {
+        let topics = [PracticeTopic::new("Poker", at(0))];
+        let topic = Some(topics[0].id);
+        let mut items: Vec<_> = (0..FULL as i64).map(|n| card(n, Some((1.0, 4)))).collect();
+        items.push(card(100, None));
+        items[FULL].topic_id = topic;
+        let asked_for = |items: &[PracticeItem]| {
+            let queue = queue(items, &topics, topic, TODAY);
+            (queue.next.len(), queue.due, queue.full)
+        };
+        assert_eq!(asked_for(&items), (0, 0, true));
+        assert_eq!(asked_for(&items[1..]), (1, 0, false));
+    }
+
+    #[test]
+    fn an_answer_is_to_the_question_that_was_shown() {
+        let mut card = PracticeCard::new("x");
+        let stood_in = card.question();
+        card.questions = vec![asked(Rung::Recall), asked(Rung::Explain)];
+        assert_eq!(card.question_shown(&stood_in.ask.text), stood_in);
+        assert_eq!(card.question_shown("Explain?"), card.questions[1]);
+        assert_eq!(card.question_shown(""), card.question());
+        assert_eq!(card.question_shown("Since rewritten?"), card.question());
     }
 
     #[test]

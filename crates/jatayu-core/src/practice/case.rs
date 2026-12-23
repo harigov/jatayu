@@ -399,9 +399,10 @@ impl PracticeCase {
     /// Put the marks in. A quote the person never said is taken out: it is
     /// the evidence for the mark, so a made-up one is worse than none.
     pub fn mark(&mut self, mut result: CaseResult) {
-        let said = plain(&self.said_by_person());
+        let said: Vec<String> = self.said_by_person().into_iter().map(plain).collect();
         for mark in &mut result.marks {
-            if !said.contains(&plain(&mark.quote)) {
+            let quote = plain(&mark.quote);
+            if !said.iter().any(|said| has_words(said, &quote)) {
                 mark.quote.clear();
             }
         }
@@ -438,15 +439,9 @@ impl PracticeCase {
     }
 
     /// Everything the person said in it, their answer included.
-    pub fn said_by_person(&self) -> String {
-        let mut said: Vec<&str> = self
-            .turns
-            .iter()
-            .filter(|turn| turn.who == Speaker::Me)
-            .map(|turn| turn.text.as_str())
-            .collect();
-        said.push(&self.answer);
-        said.join("\n")
+    pub fn said_by_person(&self) -> Vec<&str> {
+        let turns = self.turns.iter().filter(|turn| turn.who == Speaker::Me);
+        turns.map(|turn| turn.text.as_str()).chain([self.answer.as_str()]).collect()
     }
 
     /// The same case, as it was before anybody touched it.
@@ -462,6 +457,18 @@ impl PracticeCase {
         case.facts.iter_mut().for_each(|fact| fact.revealed = false);
         Ok(case)
     }
+}
+
+/// Whether `quote` is in `said` as whole words: "able to ship it" is not in
+/// "unable to ship it". Both are [`plain`].
+fn has_words(said: &str, quote: &str) -> bool {
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    !quote.is_empty()
+        && said.match_indices(quote).any(|(at, found)| {
+            !(word(said[..at].chars().next_back()) && word(found.chars().next()))
+                && !(word(said[at + found.len()..].chars().next())
+                    && word(found.chars().next_back()))
+        })
 }
 
 /// `text` for comparing: lower case, one space between words, and the curly
@@ -617,6 +624,20 @@ mod tests {
         let quotes: Vec<bool> =
             case.result.unwrap().marks.iter().map(|m| !m.quote.is_empty()).collect();
         assert_eq!(quotes, [true, true, false]);
+    }
+
+    #[test]
+    fn a_quote_is_whole_words_of_one_thing_that_was_said() {
+        let mut case = offer();
+        case.exchange("I am unable to ship it. We should not", "", &[0], NOW).unwrap();
+        case.exchange("raise prices", "", &[], NOW).unwrap();
+        case.finish("Decline.").unwrap();
+        let quotes =
+            ["able to ship it", "unable to ship it", "we should not raise prices", "ship it."];
+        case.mark(result(quotes.map(mark).to_vec()));
+        let kept: Vec<bool> =
+            case.result.unwrap().marks.iter().map(|m| !m.quote.is_empty()).collect();
+        assert_eq!(kept, [false, true, false, true]);
     }
 
     #[test]

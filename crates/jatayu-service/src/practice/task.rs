@@ -300,7 +300,7 @@ impl Tries {
     }
 
     /// Leave an item alone for a while: what became of it could not be
-    /// written down.
+    /// written down, or there is no model to do it.
     fn rest(&mut self, key: (PracticeItemId, PracticeWork), now: Instant) {
         self.items.insert(key, Attempt { failed: 0, again: now + LIMITED });
     }
@@ -374,8 +374,18 @@ pub(super) async fn pass(desk: &Desk<'_>, tries: &mut Tries) -> Option<Instant> 
                 continue;
             }
             // A card can be asked without its questions, so it is not worth
-            // telling anybody that there is no model to write them.
-            Err(Trouble::NoModel) => (kind != Some(PracticeKind::Card)).then(|| no_model(work)),
+            // telling anybody that there is no model to write them. They are
+            // written when there is one.
+            Err(Trouble::NoModel)
+                if kind == Some(PracticeKind::Card) && work == PracticeWork::Prepare =>
+            {
+                let cards = working.iter().filter(|item| item.kind() == PracticeKind::Card);
+                for key in cards.filter_map(key) {
+                    tries.rest(key, Instant::now());
+                }
+                continue;
+            }
+            Err(Trouble::NoModel) => Some(no_model(work)),
             Err(Trouble::Refused(why)) => Some(why),
             Err(Trouble::Again(e)) => {
                 tracing::debug!(error = %e, %id, ?work, "practice: a try that did not come off");
@@ -728,7 +738,12 @@ pub(crate) mod tests {
         hurry(&mut tries);
         bench.pass(&Scripted::failing(codes::INVALID, "no model"), &mut tries).await;
         let after = bench.item(card.id);
-        assert_eq!((after.work, after.failure), (None, None));
+        assert_eq!((after.work, after.failure), (Some(PracticeWork::Prepare), None));
+
+        // Written once there is a model for it.
+        hurry(&mut tries);
+        bench.pass(&Scripted::new([questions()]), &mut tries).await;
+        assert!(!bench.item(card.id).card().unwrap().questions.is_empty());
     }
 
     #[tokio::test]

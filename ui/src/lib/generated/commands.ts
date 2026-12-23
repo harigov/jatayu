@@ -633,7 +633,13 @@ export interface Commands {
   applyMoneyRules: { args: { ruleId?: MoneyRuleId | null }; result: number }
   archive: { args: { threads: ThreadId[] }; result: Op[] }
   askAboutPracticeCard: {
-    args: { id: PracticeItemId; said?: string; turns?: PracticeTurn[]; text: string }
+    args: {
+      id: PracticeItemId
+      said?: string
+      shown?: string
+      turns?: PracticeTurn[]
+      text: string
+    }
     result: string
   }
   askAboutPracticeCase: { args: { id: PracticeItemId; text: string }; result: PracticeItem }
@@ -710,7 +716,13 @@ export interface Commands {
   checkConnection: { args: { id: ConnectionId }; result: ConnectionView }
   checkDraft: { args: { id: DraftId }; result: DraftCheckReport }
   checkPracticeAnswer: {
-    args: { id: PracticeItemId; said: string; part?: number | null; question?: number | null }
+    args: {
+      id: PracticeItemId
+      said: string
+      shown?: string
+      part?: number | null
+      question?: number | null
+    }
     result: PracticeCheck
   }
   checkSending: { args: { id: AccountId }; result: void }
@@ -1511,7 +1523,7 @@ export interface Commands {
       id: PracticeItemId
       statement: string
       topicId?: PracticeTopicId | null
-      questions: PracticeQuestion[]
+      questions?: PracticeQuestion[] | null
       restart?: boolean
     }
     result: PracticeItem

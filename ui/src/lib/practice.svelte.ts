@@ -12,7 +12,8 @@
 //      round is over are the service's answers, drawn as they come.
 //   2. A model may take half a minute, or not answer. What somebody typed is
 //      kept until its answer has come, and is still in the box when it has
-//      not (`drafts`).
+//      not (`drafts`), or when they have been to another page meanwhile
+//      (`gap`).
 //   3. A session lives here and not in its page, so that leaving the app for
 //      a moment in the middle of a card comes back to the same card with the
 //      same words in the box.
@@ -45,6 +46,7 @@ import type {
   PracticeTopicId,
   PracticeTurn,
 } from './types'
+import { VaultError } from './types'
 
 /** What Practice tints the window with: the theme's own Practice hue. */
 const PRACTICE_ACCENT = 'var(--app-practice)'
@@ -67,7 +69,9 @@ export interface Answering {
   problem: string | null
   /** What was asked about it since. */
   turns: PracticeTurn[]
-  /** A question about it is waiting for its answer. */
+  /** The next question about it, until that has its answer. */
+  asked: string
+  /** That question is waiting for its answer. */
   asking: boolean
   /** The grade is being kept. */
   saving: boolean
@@ -81,9 +85,18 @@ function fresh(): Answering {
     grade: null,
     problem: null,
     turns: [],
+    asked: '',
     asking: false,
     saving: false,
   }
+}
+
+/** What an answer to a round's next question is kept under: the round and the
+ *  question's place in it. Null for anything with nothing left to ask. */
+function gapKey(item: PracticeItem | null): string | null {
+  const gaps = gapsOf(item)
+  const next = gaps && nextGap(gaps)
+  return item && next ? `${item.id}/${next.part}/${next.question}` : null
 }
 
 /** A session: a few cards, one at a time. */
@@ -98,6 +111,9 @@ export interface PracticeSession {
   /** The card that has just been missed for the fourth time in a row, until
    *  it has been decided what to do with it. */
   stuck: PracticeItem | null
+  /** How many cards another session like it would have. Counted once this one
+   *  is over. */
+  more: number
 }
 
 /** A destructive act waiting to hear yes or no: drawn by `App.svelte`, as
@@ -136,8 +152,8 @@ class PracticeState {
 
   // -- practising -----------------------------------------------------------
   session = $state<PracticeSession | null>(null)
-  /** The answer being given to the open round's next question. */
-  gap = $state<Answering>(fresh())
+  /** The answers being given to rounds, by question: see `gapKey`. */
+  #gaps = $state<Record<string, Answering>>({})
   /** What is typed and not sent, by item: see rule 2. */
   drafts = $state<Record<string, string>>({})
   /** What was said in a case and is waiting for its answer, by case. It
@@ -205,6 +221,12 @@ class PracticeState {
     return this.#under ? 2 : 1
   }
 
+  /** The answer being given to the open round's next question. */
+  get gap(): Answering | null {
+    const key = gapKey(this.item)
+    return key ? (this.#gaps[key] ?? null) : null
+  }
+
   // ── lifecycle ────────────────────────────────────────────────────────
 
   /** Load what the first screen needs. Called whenever the app is shown;
@@ -246,7 +268,7 @@ class PracticeState {
     this.item = null
     this.gone = false
     this.session = null
-    this.gap = fresh()
+    this.#gaps = {}
     this.drafts = {}
     this.#sending = {}
     this.problem = null
@@ -306,14 +328,28 @@ class PracticeState {
     try {
       const item = await api.practiceItem(id)
       if (!this.#itemGen.isCurrent(token)) return
-      this.item = item
+      this.#show(item)
       this.gone = false
       if (item.unseen) void this.#seen(id)
     } catch (e) {
       if (!this.#itemGen.isCurrent(token)) return
-      if (isLocked(e)) await handle(e)
-      else this.gone = true
+      if (e instanceof VaultError && e.code === 'not_found') this.gone = true
+      // With nothing on the page yet, the page says so; what is there stays.
+      else if (this.item) await handle(e)
+      else await this.#failed(e)
     }
+  }
+
+  /** Draw an item. A round's next question has somewhere to be answered before
+   *  it is drawn, and what was typed for one answered since, here or on
+   *  another device, goes with it. */
+  #show(item: PracticeItem): void {
+    const now = gapKey(item)
+    for (const key of Object.keys(this.#gaps)) {
+      if (key !== now && key.startsWith(`${item.id}/`)) delete this.#gaps[key]
+    }
+    if (now) this.#gaps[now] ??= fresh()
+    this.item = item
   }
 
   /** What was finished while nobody was looking has been looked at. */
@@ -336,7 +372,6 @@ class PracticeState {
     this.rows = null
     this.gone = false
     this.problem = null
-    this.gap = fresh()
   }
 
   /** What a page opened from here goes back to: the topic, when there is one
@@ -379,8 +414,11 @@ class PracticeState {
     if (!(await app.goTo('practice'))) return
     try {
       const item = await api.practiceItem(id)
-      if (item.body.type === 'card') this.openTopic(item.topicId ?? null)
-      else this.openItem(id)
+      const topic = item.topicId ?? null
+      if (item.body.type === 'card') return this.openTopic(topic)
+      // Back goes to its own topic, and not to whichever was open before.
+      this.#go({ at: 'item', id }, topic === null ? null : { at: 'topic', id: topic })
+      await this.#loadItem()
     } catch (e) {
       if (isLocked(e)) await handle(e)
       else this.goHome()
@@ -436,6 +474,8 @@ class PracticeState {
       'Delete',
       async () => {
         await this.#track(api.deletePracticeTopic(topic.id))
+        const cards = this.session?.cards.filter((c) => c.item.topicId === topic.id) ?? []
+        this.#dropFromSession(cards.map((c) => c.item.id))
         this.goHome()
       },
     )
@@ -455,6 +495,8 @@ class PracticeState {
       notify.success('Kept in Practice', {
         action: { label: 'Edit', run: () => void this.#editKept(item.id) },
       })
+      if (app.section === 'practice') void this.reload()
+      else this.markStale()
       return true
     } catch (e) {
       if (isLocked(e)) await handle(e)
@@ -480,7 +522,8 @@ class PracticeState {
     id: PracticeItemId
     statement: string
     topicId: PracticeTopicId | null
-    questions: PracticeQuestion[]
+    /** Null when none of them was changed, so that any written since stay. */
+    questions: PracticeQuestion[] | null
     restart?: boolean
   }): Promise<boolean> {
     return this.#changed(async () => {
@@ -490,11 +533,15 @@ class PracticeState {
   }
 
   async splitCard(id: PracticeItemId, statements: string[]): Promise<boolean> {
-    return this.#changed(() => api.splitPracticeCard(id, statements))
+    const done = await this.#changed(() => api.splitPracticeCard(id, statements))
+    if (done) this.#dropFromSession([id])
+    return done
   }
 
   async setCardState(ids: PracticeItemId[], state: PracticeCardState): Promise<boolean> {
-    return this.#changed(() => api.setPracticeCardState(ids, state))
+    const done = await this.#changed(() => api.setPracticeCardState(ids, state))
+    if (done && state !== 'learning') this.#dropFromSession(ids)
+    return done
   }
 
   async moveItems(ids: PracticeItemId[], topicId: PracticeTopicId | null): Promise<boolean> {
@@ -505,6 +552,7 @@ class PracticeState {
   async deleteItems(ids: PracticeItemId[]): Promise<boolean> {
     const open = this.place.at === 'item' && ids.includes(this.place.id)
     const done = await this.#changed(() => api.deletePracticeItems(ids))
+    if (done) this.#dropFromSession(ids)
     if (done && open) this.back()
     return done
   }
@@ -530,7 +578,7 @@ class PracticeState {
     const token = this.#sessionGen.next()
     const cards = await this.#act(() => api.practiceSession(todayIso(), topicId))
     if (!cards || !this.#sessionGen.isCurrent(token)) return
-    this.session = { topicId, cards, at: 0, grades: [], answering: fresh(), stuck: null }
+    this.session = { topicId, cards, at: 0, grades: [], answering: fresh(), stuck: null, more: 0 }
     this.#go({ at: 'session' }, under)
   }
 
@@ -543,8 +591,9 @@ class PracticeState {
   async checkCard(): Promise<void> {
     const card = this.sessionCard
     if (!this.session || !card) return
-    await this.#check(this.session.answering, () =>
-      api.checkPracticeAnswer(card.item.id, this.session!.answering.said),
+    const { answering } = this.session
+    await this.#check(answering, () =>
+      api.checkPracticeAnswer(card.item.id, answering.said, { shown: card.question.ask.text }),
     )
   }
 
@@ -580,7 +629,7 @@ class PracticeState {
     else this.nextCard()
   }
 
-  /** On to the next card. Also what leaves a stuck one, or one deleted. */
+  /** On to the next card. Also what leaves a stuck one. */
   nextCard(): void {
     const session = this.session
     if (!session) return
@@ -588,7 +637,29 @@ class PracticeState {
     session.answering = fresh()
     session.at++
     this.problem = null
-    if (!this.sessionCard) void this.#loadHome()
+    if (this.sessionCard) return
+    void this.#loadHome()
+    void this.#countMore(session)
+  }
+
+  /** Cards that are gone, or not to be asked any more, are not asked later in
+   *  the session either, and the one on the screen is left. */
+  #dropFromSession(ids: PracticeItemId[]): void {
+    const session = this.session
+    if (!session) return
+    const current = this.sessionCard?.item.id
+    session.cards = session.cards.filter((c, i) => i <= session.at || !ids.includes(c.item.id))
+    if (current && ids.includes(current)) this.nextCard()
+  }
+
+  /** Whether there is another session to be had after this one. */
+  async #countMore(session: PracticeSession): Promise<void> {
+    try {
+      const cards = await api.practiceSession(todayIso(), session.topicId)
+      if (this.session === session) session.more = cards.length
+    } catch (e) {
+      await quietly(e)
+    }
   }
 
   endSession(): void {
@@ -596,23 +667,28 @@ class PracticeState {
     this.back()
   }
 
-  /** A question about the card just answered. Nothing of it is kept. */
-  async askAboutCard(text: string): Promise<boolean> {
+  /** Ask what has been typed about the card just answered. Nothing of it is
+   *  kept once the card has been left. */
+  async askAboutCard(): Promise<boolean> {
     const session = this.session
     const card = this.sessionCard
-    if (!session || !card || session.answering.asking || !text.trim()) return false
+    if (!session || !card) return false
     const { answering } = session
+    const text = answering.asked.trim()
+    if (answering.asking || !text) return false
     answering.asking = true
     this.problem = null
     try {
-      const reply = await api.askAboutPracticeCard(
-        card.item.id,
-        answering.said,
-        $state.snapshot(answering.turns),
-        text.trim(),
-      )
+      const reply = await api.askAboutPracticeCard({
+        id: card.item.id,
+        shown: card.question.ask.text,
+        said: answering.said,
+        turns: $state.snapshot(answering.turns),
+        text,
+      })
       const at = new Date().toISOString()
-      answering.turns.push({ who: 'me', text: text.trim(), at }, { who: 'them', text: reply, at })
+      answering.turns.push({ who: 'me', text, at }, { who: 'them', text: reply, at })
+      answering.asked = ''
       return true
     } catch (e) {
       await this.#failed(e)
@@ -640,40 +716,35 @@ class PracticeState {
 
   async checkGap(): Promise<void> {
     const item = this.item
+    const answering = this.gap
     const next = gapsOf(item) && nextGap(gapsOf(item)!)
-    if (!item || !next) return
-    await this.#check(this.gap, () =>
-      api.checkPracticeAnswer(item.id, this.gap.said, {
-        part: next.part,
-        question: next.question,
-      }),
+    if (!item || !next || !answering) return
+    const { part, question } = next
+    await this.#check(answering, () =>
+      api.checkPracticeAnswer(item.id, answering.said, { part, question }),
     )
   }
 
   showGapAnswer(): void {
-    this.gap.stage = 'told'
+    if (this.gap) this.gap.stage = 'told'
   }
 
   async settleGap(): Promise<void> {
     const item = this.item
     const next = gapsOf(item) && nextGap(gapsOf(item)!)
     const answering = this.gap
-    const { grade } = answering
-    if (!item || !next || !grade || answering.saving) return
+    const grade = answering?.grade
+    if (!item || !next || !answering || !grade || answering.saving) return
     answering.saving = true
-    await this.#onItem(item.id, async () => {
-      const answered = await api.answerPracticeGap({
+    await this.#onItem(item.id, () =>
+      api.answerPracticeGap({
         id: item.id,
         part: next.part,
         question: next.question,
         said: answering.said,
         grade,
-      })
-      // Before the next question is drawn, or it would be drawn for a moment
-      // with this one's answer under it.
-      if (this.gap === answering) this.gap = fresh()
-      return answered
-    })
+      }),
+    )
     answering.saving = false
   }
 
@@ -792,7 +863,7 @@ class PracticeState {
   #land(id: PracticeItemId, item: PracticeItem): void {
     if (this.place.at !== 'item' || this.place.id !== id) return
     this.#itemGen.next()
-    this.item = item
+    this.#show(item)
   }
 
   /** Something new that has a page of its own: go to it. */

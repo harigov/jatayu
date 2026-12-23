@@ -40,15 +40,11 @@
       .filter(Boolean)
       .join(', '),
   )
-  const more = $derived(practice.home?.session.cards ?? 0)
+  const more = $derived(session?.more ?? 0)
 
-  async function putAway(id: string) {
-    if (await practice.setCardState([id], 'retired')) practice.nextCard()
-  }
-
-  async function remove(id: string) {
-    if (await practice.deleteItems([id])) practice.nextCard()
-  }
+  // The store goes on to the next card once this one is not to be asked.
+  const putAway = (id: string) => void practice.setCardState([id], 'retired')
+  const remove = (id: string) => void practice.deleteItems([id])
 </script>
 
 <div class="scroll session">
@@ -66,7 +62,8 @@
       {/if}
     </div>
 
-    {#if practice.problem && !practice.sheet && !mending}
+    <!-- With a card on the screen, it is said under the card. -->
+    {#if practice.problem && !practice.sheet && !mending && (stuck || !card)}
       <p class="error" role="alert">{practice.problem}</p>
     {/if}
 
@@ -81,8 +78,8 @@
         <div class="choices">
           <button class="btn btn-primary" onclick={() => (mending = 'rewrite')}>Rewrite</button>
           <button class="btn btn-outline" onclick={() => (mending = 'split')}>Split</button>
-          <button class="btn btn-outline" onclick={() => void putAway(stuck.id)}>Put away</button>
-          <button class="btn btn-ghost-danger" onclick={() => void remove(stuck.id)}>Delete</button>
+          <button class="btn btn-outline" onclick={() => putAway(stuck.id)}>Put away</button>
+          <button class="btn btn-ghost-danger" onclick={() => remove(stuck.id)}>Delete</button>
           <button class="btn" onclick={() => practice.nextCard()}>Keep going</button>
         </div>
       </section>
@@ -97,14 +94,14 @@
           oncheck={() => practice.checkCard()}
           onshow={() => practice.showCardAnswer()}
           onsettle={() => practice.settleCard()}
-          onask={(text: string) => practice.askAboutCard(text)}
+          onask={() => practice.askAboutCard()}
         >
           {#snippet actions()}
             <button class="btn btn-sm" onclick={() => void practice.editCard(card.item.id)}>
               Edit
             </button>
-            <button class="btn btn-sm" onclick={() => void putAway(card.item.id)}>Put away</button>
-            <button class="btn btn-sm btn-ghost-danger" onclick={() => void remove(card.item.id)}>
+            <button class="btn btn-sm" onclick={() => putAway(card.item.id)}>Put away</button>
+            <button class="btn btn-sm btn-ghost-danger" onclick={() => remove(card.item.id)}>
               Delete
             </button>
           {/snippet}
@@ -148,9 +145,10 @@
       mending = null
     }}
     ondone={(did) => {
-      // Rewritten or split, it is dealt with. Saved without starting it
-      // again, it is still stuck, and the choice is still to be made.
-      if (did !== 'saved') practice.nextCard()
+      // Rewritten, it is dealt with; split, the store has gone on already.
+      // Saved without starting it again, it is still stuck, and the choice is
+      // still to be made.
+      if (did === 'restarted') practice.nextCard()
     }}
   />
 {/if}

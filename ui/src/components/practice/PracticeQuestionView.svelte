@@ -39,7 +39,7 @@
     /** Keep the chosen grade and go on. */
     onsettle: () => unknown
     /** Ask about the answer. Left out where nothing can be asked. */
-    onask?: (text: string) => Promise<boolean>
+    onask?: () => unknown
     /** What else can be done with the card. */
     actions?: Snippet
   } = $props()
@@ -62,24 +62,22 @@
     return `The answer is shown. Proposed grade: ${gradeLabel(check.grade)}. ${check.missing}`
   })
 
-  let asking = $state(false)
-  let asked = $state('')
-  // A new question starts with nothing asked about it.
+  /** "Ask about this" was pressed. What is typed there is the store's. */
+  let opened = $state(false)
   $effect.pre(() => {
     void answering
-    asking = false
-    asked = ''
+    opened = false
   })
+  const asking = $derived(
+    opened || answering.asking || !!answering.asked || answering.turns.length > 0,
+  )
 
   function check() {
     if (answering.said.trim()) void oncheck()
   }
 
-  async function ask() {
-    const text = asked.trim()
-    if (!text || answering.asking || !onask) return
-    const about = answering
-    if ((await onask(text)) && about === answering) asked = ''
+  function ask() {
+    if (answering.asked.trim() && !answering.asking) void onask?.()
   }
 
   /** The arrows move through the three, as in any group of radios. */
@@ -212,26 +210,28 @@
 
     {#if told && (onask || actions)}
       <div class="row">
-        {#if onask && !asking && answering.turns.length === 0}
-          <button type="button" class="btn btn-sm btn-outline" onclick={() => (asking = true)}>
+        {#if onask && !asking}
+          <button type="button" class="btn btn-sm btn-outline" onclick={() => (opened = true)}>
             Ask about this
           </button>
         {/if}
         {@render actions?.()}
       </div>
-      {#if onask && (asking || answering.turns.length > 0)}
+      {#if onask && asking}
         <PracticeTurns
           turns={answering.turns}
           them="Reply"
-          pending={answering.asking ? asked.trim() : null}
+          pending={answering.asking ? answering.asked.trim() : null}
         />
         <PracticeAnswerBox
-          bind:value={() => (answering.asking ? '' : asked), (v: string) => (asked = v)}
+          bind:value={
+            () => (answering.asking ? '' : answering.asked), (v: string) => (answering.asked = v)
+          }
           label="Ask about this"
           placeholder="Ask about this…"
           rows={1}
           disabled={answering.asking}
-          autofocus={asking}
+          autofocus={opened}
           sendOnEnter
           onsubmit={ask}
         />
@@ -239,7 +239,7 @@
           <button
             type="button"
             class="btn btn-sm btn-outline"
-            disabled={answering.asking || !asked.trim()}
+            disabled={answering.asking || !answering.asked.trim()}
             onclick={ask}
           >
             Ask

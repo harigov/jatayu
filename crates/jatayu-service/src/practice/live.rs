@@ -58,15 +58,16 @@ struct Played {
 }
 
 /// Compare what somebody said with the answer to the question they were asked.
-/// `place` names the question in a round; a card asks its own.
+/// `place` names the question in a round, and `shown` is what a card asked.
 pub async fn check(
     svc: &Arc<Service>,
     id: PracticeItemId,
     place: Option<(usize, usize)>,
+    shown: &str,
     said: &str,
 ) -> CommandResult<PracticeCheck> {
     let models = Models::of(&svc.require()?);
-    check_with(svc, &models, id, place, said).await
+    check_with(svc, &models, id, place, shown, said).await
 }
 
 async fn check_with(
@@ -74,12 +75,13 @@ async fn check_with(
     asker: &dyn Asker,
     id: PracticeItemId,
     place: Option<(usize, usize)>,
+    shown: &str,
     said: &str,
 ) -> CommandResult<PracticeCheck> {
     let said = session::said(said)?;
     let item = read(svc, id).await?.item;
     let question = match place {
-        None => card_question(&item)?,
+        None => card_question(&item, shown)?,
         Some((part, question)) => item
             .gaps()
             .ok_or_else(|| refused("that is not a round of questions"))?
@@ -101,25 +103,27 @@ async fn check_with(
 pub async fn about_card(
     svc: &Arc<Service>,
     id: PracticeItemId,
+    shown: &str,
     said: &str,
     turns: &[PracticeTurn],
     text: &str,
 ) -> CommandResult<String> {
     let models = Models::of(&svc.require()?);
-    about_card_with(svc, &models, id, said, turns, text).await
+    about_card_with(svc, &models, id, shown, said, turns, text).await
 }
 
 async fn about_card_with(
     svc: &Arc<Service>,
     asker: &dyn Asker,
     id: PracticeItemId,
+    shown: &str,
     said: &str,
     turns: &[PracticeTurn],
     text: &str,
 ) -> CommandResult<String> {
     let text = session::said(text)?;
     let item = read(svc, id).await?.item;
-    let question = card_question(&item)?;
+    let question = card_question(&item, shown)?;
     let mut said = said.to_string();
     clip(&mut said, MAX_SAID_BYTES);
     let latest: Vec<PracticeTurn> = turns[turns.len().saturating_sub(ASKED_TURNS)..]
@@ -244,10 +248,9 @@ async fn read(svc: &Arc<Service>, id: PracticeItemId) -> CommandResult<Subject> 
     blocking(move || Subject::read(&vault, id)).await
 }
 
-/// The question the card is asked now: the one the session showed, since its
-/// rung only moves when an answer is settled.
-fn card_question(item: &PracticeItem) -> CommandResult<PracticeQuestion> {
-    Ok(item.card().ok_or_else(|| refused("that is not a card"))?.question())
+/// The question that was on the screen, whose words were `shown`.
+fn card_question(item: &PracticeItem, shown: &str) -> CommandResult<PracticeQuestion> {
+    Ok(item.card().ok_or_else(|| refused("that is not a card"))?.question_shown(shown))
 }
 
 /// What a model said, where words are all that was asked of it. Saying nothing
@@ -442,16 +445,25 @@ mod tests {
         let (svc, _dir) = service();
         let id = card(&svc);
         let model = Scripted::saying([json!({ "grade": "partly", "missing": " When. " })]);
-        let check = check_with(&svc, &model, id, None, " They run. ").await.unwrap();
+        let check = check_with(&svc, &model, id, None, "", " They run. ").await.unwrap();
         assert_eq!(check, PracticeCheck { grade: PracticeGrade::Partly, missing: "When.".into() });
         let (tier, prompt, within) = model.asked().remove(0);
         assert_eq!((tier, within), (ModelTier::Medium, WAITING));
         assert!(prompt.user.contains("What happens on drop?"), "{}", prompt.user);
         assert!(prompt.user.ends_with("They run."), "{}", prompt.user);
 
+        // One whose questions were written while the one that stood in for
+        // them was being answered.
+        let stood_in = PracticeCard::new("A dropped future runs its destructors.").question();
+        let model = Scripted::saying([json!({ "grade": "gotIt" })]);
+        check_with(&svc, &model, id, None, &stood_in.ask.text, "They run.").await.unwrap();
+        let (_, prompt, _) = model.asked().remove(0);
+        assert!(prompt.user.contains(&stood_in.ask.text), "{}", prompt.user);
+        assert!(!prompt.user.contains("What happens on drop?"), "{}", prompt.user);
+
         let silent = Scripted::default();
-        assert!(check_with(&svc, &silent, id, None, "  ").await.is_err());
-        assert!(check_with(&svc, &silent, id, Some((0, 0)), "x").await.is_err());
+        assert!(check_with(&svc, &silent, id, None, "", "  ").await.is_err());
+        assert!(check_with(&svc, &silent, id, Some((0, 0)), "", "x").await.is_err());
         assert!(silent.asked().is_empty());
     }
 
@@ -473,14 +485,14 @@ mod tests {
         }];
         let id = keep(&svc, PracticeBody::Gaps(gaps));
         let model = Scripted::saying([json!({ "grade": "gotIt" })]);
-        let check = check_with(&svc, &model, id, Some((0, 1)), "yes").await.unwrap();
+        let check = check_with(&svc, &model, id, Some((0, 1)), "", "yes").await.unwrap();
         assert_eq!(check.grade, PracticeGrade::GotIt);
         assert!(model.asked()[0].1.user.contains("second?"));
 
         let silent = Scripted::default();
-        assert!(check_with(&svc, &silent, id, Some((0, 2)), "x").await.is_err());
-        assert!(check_with(&svc, &silent, id, Some((1, 0)), "x").await.is_err());
-        assert!(check_with(&svc, &silent, id, None, "x").await.is_err());
+        assert!(check_with(&svc, &silent, id, Some((0, 2)), "", "x").await.is_err());
+        assert!(check_with(&svc, &silent, id, Some((1, 0)), "", "x").await.is_err());
+        assert!(check_with(&svc, &silent, id, None, "", "x").await.is_err());
     }
 
     #[tokio::test]
@@ -496,7 +508,7 @@ mod tests {
             })
             .collect();
         let model = Scripted::saying([json!({ "reply": " Because. " })]);
-        let reply = about_card_with(&svc, &model, id, "", &turns, "Why?").await.unwrap();
+        let reply = about_card_with(&svc, &model, id, "", "", &turns, "Why?").await.unwrap();
         assert_eq!(reply, "Because.");
         let (tier, prompt, _) = model.asked().remove(0);
         assert_eq!(tier, ModelTier::Medium);
