@@ -4,6 +4,7 @@
   import type { Item, KindInfo } from '../lib/types'
   import Cover from './Cover.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Rating from './Rating.svelte'
 
   let {
@@ -71,7 +72,7 @@
       {#if item.files.length > 0}
         <!-- It holds a file to read, which is what the progress bar below is
              measuring: the same corner on every shelf. -->
-        <span class="filed" title="Has a file to read" role="img" aria-label="Has a file to read">
+        <span class="filed" role="img" aria-label="Has a file to read">
           <Icon name="file" size={11} weight={2} />
         </span>
       {/if}
@@ -108,15 +109,15 @@
       </span>
     {/if}
     <span class="spacer"></span>
-    <button
-      class="star"
-      class:on={item.favourite}
-      title={item.favourite ? 'Remove from favourites' : 'Add to favourites'}
-      aria-label={item.favourite ? 'Remove from favourites' : 'Add to favourites'}
+    <IconButton
+      icon="star"
+      label={item.favourite ? 'Remove from favourites' : 'Add to favourites'}
+      size="small"
+      class="fave"
+      on={item.favourite}
+      filled={item.favourite}
       onclick={() => void library.toggleFavourite(item.id)}
-    >
-      <Icon name="star" size={13} filled={item.favourite} />
-    </button>
+    />
   </div>
 </div>
 
@@ -283,39 +284,32 @@
     opacity: 0.75;
   }
 
-  .star {
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--radius-sm);
+  /* The margins keep the card's foot the height of its stars: the grid's
+     lines are measured, and a button must not stretch them. */
+  .card :global(.fave) {
+    margin: -3px -4px -3px 0;
     color: var(--fg-faint);
     /* Hidden until wanted: a grid with forty grey stars in it reads as forty
        things you have already rated. */
     opacity: 0;
     transition: opacity var(--fast) var(--ease);
   }
-  .card:hover .star,
-  .star:focus-visible,
-  .star.on {
+  .card:hover :global(.fave),
+  .card :global(.fave:focus-visible),
+  .card :global(.fave.on) {
     opacity: 1;
   }
-  .star.on {
-    color: var(--star);
-  }
-  .star:hover {
-    background: var(--bg-hover);
+  .card :global(.fave.on),
+  .card :global(.fave:hover) {
     color: var(--star);
   }
 
   /* A phone has no hover, so the star is always there -- as faint as it is
-     on a card not yet picked up -- and is a finger's size, at the foot of
+     on a card not yet picked up -- and answers to a finger, at the foot of
      the card where the thumb already is. The lift on hover would stick to
      whichever card was pressed last. */
-  :global([data-phone]) .star {
-    width: 36px;
-    height: 36px;
-    margin: -7px -7px -7px 0;
+  :global([data-phone]) .card :global(.fave) {
+    margin: -5px -5px -5px 0;
     opacity: 1;
   }
   :global([data-phone]) .foot {

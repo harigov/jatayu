@@ -33,6 +33,7 @@
   import ActionPane from './ActionPane.svelte'
   import HealthLine from './HealthLine.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import ShareBar from './ShareBar.svelte'
   import StatTile from './StatTile.svelte'
@@ -492,14 +493,13 @@
                     <p class="ex-muscles">{info.primary.map(muscleName).join(', ')}</p>
                   {/if}
                 </div>
-                <button
-                  class="icon-btn danger"
-                  aria-label="Remove {log.name}"
-                  title="Remove exercise"
+                <IconButton
+                  icon="trash"
+                  size="small"
+                  danger
+                  label="Remove {log.name}"
                   onclick={() => removeExercise(logIndex)}
-                >
-                  <Icon name="trash" size={14} />
-                </button>
+                />
               </div>
               <div class="sets measure-{measure}">
                 <div class="set-head">
@@ -620,14 +620,13 @@
                         onchange={(e) =>
                           setNumber(logIndex, setIndex, 'rpe', e.currentTarget.value)}
                       />
-                      <button
-                        class="set-btn danger"
-                        aria-label="Delete {log.name}, set {setIndex + 1}"
-                        title="Delete set"
+                      <IconButton
+                        icon="trash"
+                        size="small"
+                        danger
+                        label="Delete {log.name}, set {setIndex + 1}"
                         onclick={() => removeSet(logIndex, setIndex)}
-                      >
-                        <Icon name="trash" size={13} />
-                      </button>
+                      />
                     </span>
                   </div>
                 {/each}
@@ -853,19 +852,6 @@
     color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
-  .icon-btn {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-subtle);
-  }
-  .icon-btn.danger:hover {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
-  }
   .sets {
     display: flex;
     flex-direction: column;
@@ -925,7 +911,7 @@
     place-items: center;
     width: 28px;
     height: 28px;
-    border-radius: var(--radius-sm);
+    border-radius: 50%;
     border: 1px solid var(--border);
     background: var(--bg-raised);
     color: var(--fg-muted);
@@ -940,10 +926,6 @@
     color: var(--warning);
     border-color: color-mix(in oklab, var(--warning) 40%, var(--border));
     background: color-mix(in oklab, var(--warning) 12%, var(--bg-raised));
-  }
-  .set-btn.danger:hover {
-    color: var(--danger);
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
   }
   .add-set {
     align-self: flex-start;

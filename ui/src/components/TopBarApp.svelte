@@ -4,6 +4,8 @@
   // `topbar.svelte.ts`) and decides nothing but what fits (`fit`).
 
   import { tick } from 'svelte'
+  import { app } from '../lib/state.svelte'
+  import { shortcutOf } from '../lib/topbar'
   import { menu } from '../lib/menu.svelte'
   import { tidyMenu, type MenuItem } from '../lib/menu'
   import { focusSearch } from '../lib/shortcuts.svelte'
@@ -168,6 +170,7 @@
       class:word={!action.icon}
       class:primary={action.primary}
       data-action={action.id}
+      data-shortcut={shortcutOf(action, app.section)}
       data-menu-trigger={action.menu ? '' : undefined}
       aria-label={action.icon ? action.label : undefined}
       aria-pressed={action.menu ? undefined : action.on}
@@ -264,7 +267,7 @@
   }
   .title {
     color: var(--fg);
-    font-size: 17px;
+    font-size: var(--text-md);
     font-weight: 680;
     letter-spacing: -0.015em;
     line-height: 1.2;
@@ -387,7 +390,7 @@
     border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--fg-on-accent);
-    font-size: 10px;
+    font-size: var(--text-2xs);
     font-weight: 650;
     font-variant-numeric: tabular-nums;
     line-height: 15px;

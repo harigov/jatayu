@@ -2,8 +2,7 @@
   import { untrack } from 'svelte'
   import { api, isWeb, mobileShell, onSaveAndClose } from './lib/api'
   import { closesOnBack, details, phone } from './lib/phone.svelte'
-  import { appleKeyboard, inShell } from './lib/platform'
-  import { keysLabel } from './lib/keys'
+  import { inShell } from './lib/platform'
   // The stores, then the components, rather than the two interleaved.
   //
   // Importing a store is also what *constructs* it, and construction is what
@@ -43,7 +42,7 @@
   import { menu } from './lib/menu.svelte'
   import { notify } from './lib/notify.svelte'
   import { panels } from './lib/panels.svelte'
-  import { hintFor, shortcuts } from './lib/shortcuts.svelte'
+  import { shortcuts } from './lib/shortcuts.svelte'
   import { sidebar } from './lib/sidebar.svelte'
   import { tray } from './lib/tray.svelte'
   import { updates } from './lib/updates.svelte'
@@ -76,6 +75,7 @@
   import { phoneNotify } from './lib/phone-notify.svelte'
   import MailSendUndo from './components/MailSendUndo.svelte'
   import ContextMenu from './components/ContextMenu.svelte'
+  import Tooltips from './components/Tooltips.svelte'
   import ChoiceDialog from './components/ChoiceDialog.svelte'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
   import ProofDialog from './components/ProofDialog.svelte'
@@ -562,19 +562,16 @@
 <!-- Also outside the screen switch, and mounted once: there is one context
      menu in the window, and every list opens it through the store. -->
 <ContextMenu />
+<!-- And one tooltip: every element says what it is, and this shows it. -->
+<Tooltips />
 <!-- The password, when a server asks for it again before a change that would
      outlast a paired desktop (see `lib/proof.svelte.ts`). -->
 <ProofDialog />
 <!-- This copy is too old for the computer holding the vault: the update,
      over whatever is on screen. -->
 {#if updates.needed}
-  <Sheet label="Update Jatayu" sheetClass="small" fit onclose={() => (updates.needed = false)}>
-    <h2>Jatayu needs an update</h2>
+  <Sheet title="Jatayu needs an update" onclose={() => (updates.needed = false)}>
     <VersionGap gap="here" />
-    <div class="sheet-row">
-      <span class="spacer"></span>
-      <button class="btn" onclick={() => (updates.needed = false)}>Close</button>
-    </div>
   </Sheet>
 {/if}
 <!-- The vault could not be copied before an update. Here because the button
@@ -813,7 +810,7 @@
             bind:this={fab}
             style:color={fabInk}
             onclick={() => void agent.toggle()}
-            title="Assistant ({keysLabel(hintFor('assistant:open') ?? 'a', appleKeyboard)})"
+            data-shortcut="assistant:open"
             aria-label="Open the assistant"
           >
             <!-- The assistant is Jatayu: its wing, filled, reads at this size where

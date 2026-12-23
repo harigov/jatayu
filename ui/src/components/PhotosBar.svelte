@@ -56,7 +56,13 @@
             },
           ]
         : [],
-      main: { id: 'add', label: 'Add photos', icon: 'upload', run: () => files.create() },
+      main: {
+        id: 'add',
+        label: 'Add photos',
+        icon: 'upload',
+        shortcut: 'app:new',
+        run: () => files.create(),
+      },
       actions: [
         {
           id: 'browse',

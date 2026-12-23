@@ -39,6 +39,7 @@
   import ConfirmDialog from './ConfirmDialog.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
 
   // While this page is on screen a `consumption` change reads it again; the
@@ -152,7 +153,7 @@
                 {@const at = when(record)}
                 {@const kept = record.textFile}
                 <li class="entry list-row">
-                  <span class="mode" title={word(record)} role="img" aria-label={word(record)}>
+                  <span class="mode" role="img" aria-label={word(record)}>
                     <Icon name={historyMark(record)} size={18} />
                   </span>
 
@@ -187,23 +188,20 @@
 
                   <div class="controls">
                     {#if kept}
-                      <button
-                        class="small"
-                        title="Read the words the Feed kept from it"
-                        aria-label="Read the words kept from “{titleOf(record)}”"
+                      <IconButton
+                        icon="file"
+                        label="Read the words kept from “{titleOf(record)}”"
+                        size={phone.on ? 'medium' : 'small'}
                         onclick={() => void files.read(kept)}
-                      >
-                        <Icon name="file" size={15} />
-                      </button>
+                      />
                     {/if}
-                    <button
-                      class="small"
-                      title="Forget that you took it in"
-                      aria-label="Forget “{titleOf(record)}”"
+                    <IconButton
+                      icon="trash"
+                      label="Forget “{titleOf(record)}”"
+                      size={phone.on ? 'medium' : 'small'}
+                      danger
                       onclick={() => (pending = record)}
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
+                    />
                   </div>
                 </li>
               {/each}
@@ -375,28 +373,14 @@
     align-items: center;
     gap: 2px;
   }
-  /* The row's small controls: quiet until the row is under the pointer or
-     holds focus, and never out of the tab order. */
-  .small {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-faint);
+  /* The row's controls: quiet until the row is under the pointer or holds
+     focus, and never out of the tab order. */
+  .controls :global(.icon-button) {
     opacity: 0.55;
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease),
-      opacity var(--fast) var(--ease);
   }
-  .entry:hover .small,
-  .entry:focus-within .small {
+  .entry:hover .controls :global(.icon-button),
+  .entry:focus-within .controls :global(.icon-button) {
     opacity: 1;
-  }
-  .small:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   .load-more {
@@ -423,17 +407,15 @@
     text-decoration: underline;
   }
 
-  /* A phone: the row's small controls are always at full strength -- there is
-     no pointer to bring them up -- and each is a finger's size. */
+  /* A phone: the row's controls are always at full strength, there being no
+     pointer to bring them up. */
   :global([data-phone]) .page {
     min-width: 0;
   }
   :global([data-phone]) .title {
     padding: 7px 0;
   }
-  :global([data-phone]) .small {
-    width: 44px;
-    height: 44px;
+  :global([data-phone]) .controls :global(.icon-button) {
     opacity: 1;
   }
   :global([data-phone]) .load-more {

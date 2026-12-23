@@ -17,9 +17,7 @@
   import { app, type Section } from '../lib/state.svelte'
   import { api } from '../lib/api'
   import { canOpenWindows } from '../lib/appwindow'
-  import { appleKeyboard } from '../lib/platform'
-  import { keysLabel } from '../lib/keys'
-  import { APPS as APP_REGISTRY } from '../lib/apps'
+  import { APPS as APP_REGISTRY, BAR_ORDER } from '../lib/apps'
   import { assistant } from '../lib/assistant.svelte'
   import { jobs } from '../lib/jobs.svelte'
   import { mail } from '../lib/mail.svelte'
@@ -68,27 +66,9 @@
   // go to on purpose, with something already in mind to write. In between
   // are the four you dip into all day.
   //
-  // A list of ids rather than `apps.ts`'s own `APP_ORDER`: that order starts
-  // at the Overview and ends with the Assistant right before the journal,
-  // which is the order `nextSection` cycles in, not the order this bar draws
-  // in -- the Assistant sits apart, below, for the reason `ASSISTANT` below
-  // has its own doc comment.
-  const NAV_ORDER: Section[] = [
-    'overview',
-    'notes',
-    'todo',
-    'calendar',
-    'library',
-    'mail',
-    'feed',
-    'money',
-    'screentime',
-    'files',
-    'health',
-    'practice',
-    'journal',
-  ]
-  const shown = $derived(NAV_ORDER.map(entryOf).filter((a) => app.canShow(a.id)))
+  // The list is `apps.ts`'s `BAR_ORDER`, since Ctrl/Cmd 1 to 9 count along it
+  // too. The Assistant is not in it and sits apart, below: see `ASSISTANT`.
+  const shown = $derived(BAR_ORDER.map(entryOf).filter((a) => app.canShow(a.id)))
 
   /**
    * The assistant, which is an app and is not one of the list.
@@ -167,9 +147,13 @@
     void views.ensure(key)
   }
 
-  // Said as the keys are spelt on this machine, not as one platform prints them.
-  const settingsKeys = keysLabel('mod+,', appleKeyboard)
-  const lockKeys = keysLabel('mod+l', appleKeyboard)
+  // In a window too short for every app the list scrolls, and a key can open
+  // one that is out of sight.
+  let list = $state<HTMLElement>()
+  $effect(() => {
+    void app.section
+    list?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  })
 </script>
 
 <!-- No cap at the top any more: the window controls sit over the strip
@@ -187,7 +171,7 @@
        journals and nothing else leaves nothing to switch between. The two
        buttons at the foot are there either way. -->
   {#if shown.length > 1}
-    <nav aria-label="Apps">
+    <nav aria-label="Apps" bind:this={list}>
       {#each shown as a (a.id)}
         <!-- Not current while Settings is showing: Settings stands in this
              app's place rather than over it, so the app underneath reading
@@ -199,6 +183,7 @@
           class:on
           style:--app="var(--app-{a.id})"
           aria-current={on ? 'page' : undefined}
+          data-shortcut="go:{a.id}"
           onclick={() => app.setSection(a.id)}
           onpointerenter={() => warm(a.id)}
           onfocus={() => warm(a.id)}
@@ -207,12 +192,7 @@
           <span class="glyph app">
             <Symbol name={a.symbol} size={24} />
             {#if a.id === 'mail' && mailStuck > 0}
-              <span
-                class="warn-dot"
-                title="Mail stuck in the Outbox"
-                role="img"
-                aria-label="Mail stuck in the Outbox"
-              ></span>
+              <span class="warn-dot" role="img" aria-label="Mail stuck in the Outbox"></span>
             {/if}
           </span>
           <span class="barlabel">{a.label}</span>
@@ -238,6 +218,7 @@
         class:on
         style:--app="var(--app-{ASSISTANT.id})"
         aria-current={on ? 'page' : undefined}
+        data-shortcut="go:{ASSISTANT.id}"
         onclick={() => app.setSection(ASSISTANT.id)}
         onpointerenter={() => warm(ASSISTANT.id)}
         onfocus={() => warm(ASSISTANT.id)}
@@ -261,12 +242,12 @@
       onclick={() => panels.openSettings()}
       onpointerenter={() => warm('settings')}
       onfocus={() => warm('settings')}
-      title="Settings ({settingsKeys})"
+      data-shortcut="app:settings"
     >
       <span><Symbol name="settings" size={21} /></span>
       <span class="barlabel">Settings</span>
     </button>
-    <button class="barbtn" onclick={() => app.lockNow()} title="Lock now ({lockKeys})">
+    <button class="barbtn" onclick={() => app.lockNow()} data-shortcut="app:lock">
       <span><Symbol name="lock" size={21} /></span>
       <span class="barlabel">Lock</span>
     </button>
@@ -308,7 +289,7 @@
     border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--fg-on-accent);
-    font-size: 10px;
+    font-size: var(--text-2xs);
     font-weight: 700;
     line-height: 1;
   }
@@ -325,16 +306,42 @@
     border: 2px solid var(--chrome);
   }
 
+  /* Fourteen apps, Settings and Lock need a thousand pixels, and a laptop has
+     fewer: the apps' buttons give up their padding until all of it fits, and
+     below that they scroll. Settings and Lock are always there -- pushed off
+     the end, reaching one with Tab moved the whole window up. */
   nav {
+    flex: 0 1 auto;
+    min-height: 0;
+    width: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 2px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  nav .barbtn {
+    flex: 0 1 auto;
+    min-height: 44px;
+  }
+  @media (max-height: 1040px) {
+    nav .barbtn {
+      padding-block: 3px;
+      height: 57px;
+    }
+    .foot .barbtn {
+      padding-block: 5px;
+    }
+    .foot {
+      padding: var(--sp-1) 0;
+    }
   }
 
   /* Pushed to the bottom, and ruled off: the same distinction the sidebar's
      foot drew when these two lived there. */
   .foot {
+    flex: none;
     margin-top: auto;
     display: flex;
     flex-direction: column;

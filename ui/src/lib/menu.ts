@@ -27,8 +27,11 @@ export interface MenuAction {
   /** Styled as destructive. Always last in its group. */
   danger?: boolean
   disabled?: boolean
-  /** Quiet text on the right: a shortcut, a date, a count. */
+  /** Quiet text on the right: a date, a count. */
   hint?: string
+  /** Its row in the shortcut table ("mail:archive"): the key is drawn on the
+   *  right, where a desktop's own menus have it. Not with a `hint`. */
+  shortcut?: string
   /** A nested menu. Mutually exclusive with `run`. */
   items?: MenuItem[]
   run?: () => unknown

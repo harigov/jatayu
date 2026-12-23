@@ -41,6 +41,7 @@
   import EmptyState from './EmptyState.svelte'
   import EpisodeActions from './EpisodeActions.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import PaneResizer from './PaneResizer.svelte'
   import PhoneHomeRow from './PhoneHomeRow.svelte'
@@ -164,9 +165,7 @@
         ? plural(recs.length, 'story', 'stories')
         : '',
     // Pulling the list down looks again; this is the other way.
-    more: () => [
-      { label: 'Look again', icon: 'refresh', run: () => void upnext.loadRecommended() },
-    ],
+    more: () => [{ label: 'Refresh', icon: 'refresh', run: () => void upnext.loadRecommended() }],
   }))
 </script>
 
@@ -180,16 +179,14 @@
           <span class="pane-sub">{plural(recs.length, 'story', 'stories')}</span>
         {/if}
       </div>
-      <button
-        class="plus"
-        class:spinning={upnext.recommendedLoading}
-        title={upnext.recommendedLoading ? 'Looking again…' : 'Look again'}
-        aria-label={upnext.recommendedLoading ? 'Looking again' : 'Look again'}
+      <IconButton
+        icon="refresh"
+        label={upnext.recommendedLoading ? 'Refreshing' : 'Refresh'}
+        size="large"
+        busy={upnext.recommendedLoading}
         aria-busy={upnext.recommendedLoading}
         onclick={() => void upnext.loadRecommended()}
-      >
-        <Icon name="refresh" size={17} />
-      </button>
+      />
     </div>
   {/if}
 
@@ -328,7 +325,6 @@
             <span
               class="score"
               role="img"
-              title={scoreWord(rec.score)}
               aria-label={scoreWord(rec.score)}
               style:--fit={fit(rec.score)}
             >
@@ -370,7 +366,6 @@
         class="round"
         class:on={queued}
         aria-pressed={queued}
-        title={queued ? 'Take it out of Up Next' : 'Add to Up Next'}
         aria-label={queued ? 'Take it out of Up Next' : 'Add to Up Next'}
         onclick={() => toggleQueued(rec)}
       >
@@ -402,30 +397,6 @@
     padding: var(--sp-2) var(--sp-3) var(--sp-1) var(--sp-5);
     flex: none;
   }
-  .plus {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    color: var(--fg-muted);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .plus:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .plus.spinning :global(svg) {
-    animation: ky-spin 1s linear infinite;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .plus.spinning :global(svg) {
-      animation: none;
-    }
-  }
-
   /* How the order was made: one quiet paragraph, in the danger colour only
      when something is wrong and not merely missing. */
   .ranking {

@@ -82,8 +82,7 @@
   )
 </script>
 
-<Sheet label={title} role="dialog" fit onclose={() => onclose()}>
-  <h2 class="sheet-title">{title}</h2>
+<Sheet {title} onclose={() => onclose()}>
   {#if sorted.done.length}
     <p class="hint">
       {plural(sorted.done.length, 'sender')} asked to take you off their list.
@@ -160,19 +159,16 @@
     </ul>
   {/if}
 
-  <div class="sheet-row">
+  {#snippet footer()}
     <span class="spacer"></span>
     <button class="btn" use:focusOnMount onclick={() => onclose()}>Done</button>
-  </div>
+  {/snippet}
 </Sheet>
 
 <style>
-  .sheet-title {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
+  .hint {
+    margin: 0;
   }
-  .sheet-title + .hint,
   .hint + .hint {
     margin-top: var(--sp-2);
   }
@@ -183,8 +179,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    max-height: min(50vh, 420px);
-    overflow-y: auto;
   }
   .results li {
     display: flex;

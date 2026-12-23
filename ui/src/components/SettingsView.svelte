@@ -43,6 +43,7 @@
   import { app } from '../lib/state.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Symbol from './Symbol.svelte'
 
   const shown = $derived(SETTINGS_PAGES.filter((p) => settingsTabShown(p.id)))
@@ -261,9 +262,7 @@
     <!-- A phone has this in its top bar: `inTopBar`, above. -->
     <div class="head desktop-only">
       <h2 class="pane-title">Settings</h2>
-      <button class="ghost" onclick={() => panels.closeSettings()} title="Close settings">
-        <Icon name="close" size={16} />
-      </button>
+      <IconButton icon="close" label="Close settings" onclick={() => panels.closeSettings()} />
     </div>
     <div class="find">
       <span class="glass"><Icon name="search" size={15} /></span>
@@ -386,18 +385,6 @@
   }
   .head h2 {
     flex: 1;
-  }
-  .ghost {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .ghost:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   /* The rows are every app's sidebar rows -- app.css's "Sidebars" -- so
@@ -567,7 +554,7 @@
   }
   :global([data-phone]) .find .field {
     height: 42px;
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .glass {
     top: calc(var(--sp-3) + 21px);
@@ -637,7 +624,7 @@
     ),
   :global([data-phone]) .settings-stage :global(textarea),
   :global([data-phone]) .settings-stage :global(select) {
-    font-size: max(16px, 1em) !important;
+    font-size: max(var(--text-md), 1em) !important;
   }
   /* A tick or a dot a finger can hit; the label round it is the target, this
      is what it is aimed at. */

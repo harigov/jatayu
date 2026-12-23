@@ -3634,58 +3634,105 @@ period if you know there is no such draft.
 
 Press `?` for the list, in whatever app you are in. It draws only what
 applies there — the calendar's letters are not offered in the library, and an
-app the open vault's backend cannot carry is not listed at all.
+app the open vault's backend cannot carry is not listed at all. A button's
+tooltip and a menu's row show the key of what they do.
 
 The shape is Superhuman's, because it is the one that scales past a dozen: a
 modifier combination for the handful of things every desktop application has,
-and a two-key **sequence** for everything else. `G` then `J` reads as *go to
+and a two-key **sequence** for going somewhere. `G` then `J` reads as *go to
 journal*, there are as many of those as you like, and none of them collides
 with what the platform or the webview has already taken.
 
 | | |
 |---|---|
-| `G` then `J` / `N` / `T` / `C` / `L` / `M` / `F` / `O` / `A` | journal, notes, todo, calendar, library, mail, feed, overview, assistant |
-| `C` | start the next thing — an entry, a note, the task capture line, an hour set aside, the "add to shelf" field, a goal, a conversation |
-| `/` | the bar at the top: search this app |
-| `A` | the assistant's rail — or, in the Assistant app, its message box |
-| `Esc` | in the message box, stop a turn that is running |
-| `?` | this list |
+| `G` then `O` / `J` / `N` / `T` / `C` / `L` / `M` / `F` / `B` / `H` / `E` / `P` / `Q` / `A` | overview, journal, notes, todo, calendar, library, mail, feed, money, screen time, files, health, practice, assistant |
+| `Ctrl/Cmd 1`–`9` | the first nine apps, in the order of the bar |
+| `Ctrl/Cmd [` and `]` | back and forward through the apps you were in |
 | `Ctrl/Cmd J` | cycle through the apps |
-| `Ctrl/Cmd N` | the same as `C` |
-| `Ctrl/Cmd F` | the same as `/` |
-| `Ctrl/Cmd ,` | settings |
+| `C`, `Ctrl/Cmd N` | start the next thing — an entry, a note, the task capture line, an hour set aside, the "add to shelf" field, a goal, a conversation |
+| `/`, `Ctrl/Cmd F` | the bar at the top: search this app |
 | `Ctrl/Cmd K` | the bar at the top, for commands — everything, by name |
+| `A`, `Ctrl/Cmd .` | the assistant's rail — or, in the Assistant app, its message box |
+| `Z`, `Ctrl/Cmd Z` | undo what was just done, while its Undo is on screen |
+| `Esc` | one step back; in the message box, stop a turn that is running |
+| `?`, `Ctrl/Cmd /` | this list |
 | `Ctrl/Cmd \` | show or hide the open app's sidebar |
+| `Ctrl/Cmd ,` | settings |
 | `Ctrl/Cmd L` | lock this screen |
 | `Ctrl/Cmd S` | flush pending edits (it autosaves anyway) |
+| `Ctrl/Cmd Enter` | send, save or add what is being written |
 
-Bare letters belong to whatever is on screen, so the same key can mean
-different things in two apps without either being ambiguous. In the journal:
-`J`/`K` for the entry below and above, `S` to star it. In the
-todo app: `X` for finished work, `B` for the board. In the calendar: `D`,
-`W`, `M` for the three views, `T` for today, `←`/`→` to page, `Delete` to
-remove the selected block, and `Ctrl/Cmd Shift B` to fold its side panel. In the library: `V` for covers or a list, `S` to
-favourite. In mail: `J`/`K` for the thread below and above, `Enter` or `O` to
-open one, `Escape` back to the list, `E` to archive, `#` to trash, `S` to
-star, `U`/`I` to mark unread or read, `H` to snooze, `!` to mark priority,
-`L` to label, `V` to move, `R`/`W`/`F` to reply, reply all or forward, `1`,
-`2`, `3` to take a suggested reply, `Tab`/`Shift Tab` to change category, and `G` then `I`/`S`/`D`/`U` for Inbox, Starred, Drafts and Sent —
-`W` rather than the plan's `A` for reply all, because `A` already opens the
-assistant, and `G` `U` rather than `G` `T` for Sent, because `G` `T` is
-already Todo. In the Feed: `J`/`K` for the story below and above, `Enter` or
-`O` to open one, `Escape` back to the list, `V` for the original in the
-browser, `S` to save, `U`/`I` to mark unread or read, `M` to mark everything in
-view read (with an undo), `L` to put it in the library, `R` to refresh, and
-`C` to follow something new — `M` rather than `Shift A`, because a printable
-key's Shift is not part of its chord and `A` already opens the assistant.
+A browser keeps `Ctrl/Cmd 1`–`9` and the brackets for itself, so over web
+access neither is offered.
+
+Bare letters belong to whatever is on screen, and **the same letter means the
+same kind of thing in every app that has it**. It did not always: `X` hid
+finished work in one app and ticked a row in the next, and Notes and Files had
+no letters at all. The meanings are a table in
+`docs/plans/consistency.md`:
+
+- **In a list**: `J`/`K` or the arrows for the row below and above, `Enter` or
+  `O` to open it, `Esc` to go back, `E` when you are done with it, `S` to star,
+  pin or favourite it, `H` for later, `#` or `Delete` to delete it, `B` for the
+  other layout.
+- **In anything with dates**: `←`/`→` earlier and later, `T` for today.
+
+`E` archives a thread, completes a task, marks a story read and moves an item
+along its shelf. `H` snoozes a thread, puts a task off to another day and puts
+a story or an item in Up Next. In Notes and the journal, where the open page is
+already open, `Enter` puts the caret in it and `Esc` takes it out again, which
+is what makes the letters work on the way through.
+
+What is left is each app's own. Calendar: `D`, `W`, `M` for the three views and
+`Ctrl/Cmd Shift B` for its side panel. Todo: `F` for finished work. Money: `X`
+to tick, `L` to categorise, `R` to ask the banks. Mail: `X` to tick, `U`/`I` to
+mark unread or read, `!` for priority, `L` to label, `V` to move, `Y` to
+summarise, `P` to listen, `R`/`W`/`F` to reply, reply all or forward, `1`, `2`,
+`3` to take a suggested reply, `Tab`/`Shift Tab` to change category, and `G`
+then `I`/`S`/`D`/`U` for Inbox, Starred, Drafts and Sent — `W` rather than `A`
+for reply all, because `A` already opens the assistant, and `G` `U` rather than
+`G` `T` for Sent, because `G` `T` is already Todo. In the Feed: `V` for the
+original in the browser, `U`/`I` to mark unread or read, `M` to mark everything
+in view read (with an undo), `L` to put it in the library, `Y` to summarise,
+`P` to listen and `R` to refresh — `M` rather than `Shift A`, because a
+printable key's Shift is not part of its chord and `A` already opens the
+assistant.
+
+A key that does what a button does **presses the button**. A bar says what it
+has for as long as it is drawn (`ui/src/lib/offers.ts`), so `#` in Files asks
+nothing and offers Undo, `#` in the calendar asks first, and on somebody else's
+calendar it does nothing, each without the table knowing why.
 
 **A letter is a letter while you are typing in a field.** Only the chords
 with a modifier in them fire from inside an input, which is why they exist.
 
 Every one of these is a row in `ui/src/lib/shortcuts.svelte.ts` and nowhere
 else — the table is what the help sheet reads, so a shortcut that is not in
-it does not exist and one that is cannot be undocumented. The mechanics live
-next door in `keys.ts`, which has no stores in it and is tested on its own.
+it does not exist and one that is cannot be undocumented. The text editor's own
+keys are the exception: it answers them itself, and `ui/src/lib/editor-keys.ts`
+lists them for the sheet. The mechanics live next door in `keys.ts`, which has
+no stores in it and is tested on its own; `scripts/shortcuts.test.mjs` fails on
+two rows for one key in one app.
+
+## Buttons, dialogs and tooltips
+
+One of each, in every app: `Sheet` for a dialog, `IconButton` for a button that
+is only an icon, `Tooltips` for every tooltip in the window. The browser's own
+tooltip never appears. It came late, could not be read on a dark theme and had
+no room for a key; the one host takes an element's `title` or its name while the
+pointer is on it, adds the key from the table, and says nothing at all when the
+words are already on the button. A phone has none, so nothing is said only in a
+tooltip.
+
+What each looks like, what it says and which icon means what are in
+`docs/plans/consistency.md`, and `scripts/consistency.test.mjs` fails on a
+screen that draws its own.
+
+A page says once what goes in its bar, and a desktop's bar over the list and a
+phone's top bar are both drawn from that, so the same buttons are in the same
+order on both. The app bar down the left always shows Settings and Lock: in a
+window too short for every app the app buttons give up their padding first, and
+below that they scroll.
 
 ## The bar at the top
 

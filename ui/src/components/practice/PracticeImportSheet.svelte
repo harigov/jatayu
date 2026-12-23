@@ -127,6 +127,11 @@
     if (done) onclose()
   }
 
+  /** So Ctrl/Cmd Enter and the foot's button can send it. */
+  let form = $state<HTMLFormElement | null>(null)
+  const id = $props.id()
+  const ready = $derived(!busy && (from === 'document' ? !!outline : !!text.trim()))
+
   function submit(e: SubmitEvent) {
     e.preventDefault()
     void (from === 'document' ? read() : bring())
@@ -142,143 +147,148 @@
     onclose={() => (picking = false)}
   />
 {:else}
-  <Sheet label="Import" {onclose} sheetClass="wide practice-sheet" fit>
-    <div class="sheet-scroll">
-      <form class="practice-form" onsubmit={submit}>
-        <h2>Import</h2>
-        <div class="seg-group" role="radiogroup" aria-label="Import from">
-          <button
-            type="button"
-            class="seg-opt"
-            class:on={from === 'document'}
-            role="radio"
-            aria-checked={from === 'document'}
-            onclick={() => (from = 'document')}
-          >
-            A document
-          </button>
-          <button
-            type="button"
-            class="seg-opt"
-            class:on={from === 'json'}
-            role="radio"
-            aria-checked={from === 'json'}
-            onclick={() => (from = 'json')}
-          >
-            A file of cards
+  <Sheet
+    title="Import"
+    size="medium"
+    sheetClass="practice-sheet"
+    {onclose}
+    onsubmit={() => {
+      if (ready) form?.requestSubmit()
+    }}
+  >
+    <form {id} class="practice-form" bind:this={form} onsubmit={submit}>
+      <div class="seg-group" role="radiogroup" aria-label="Import from">
+        <button
+          type="button"
+          class="seg-opt"
+          class:on={from === 'document'}
+          role="radio"
+          aria-checked={from === 'document'}
+          onclick={() => (from = 'document')}
+        >
+          A document
+        </button>
+        <button
+          type="button"
+          class="seg-opt"
+          class:on={from === 'json'}
+          role="radio"
+          aria-checked={from === 'json'}
+          onclick={() => (from = 'json')}
+        >
+          A file of cards
+        </button>
+      </div>
+
+      {#if from === 'document'}
+        <div class="chosen">
+          {#if file}<span class="name">{file.name || 'A document'}</span>{/if}
+          <button type="button" class="btn btn-sm btn-outline" onclick={() => (picking = true)}>
+            {file ? 'Choose another' : 'Choose from Files…'}
           </button>
         </div>
-
-        {#if from === 'document'}
-          <div class="chosen">
-            {#if file}<span class="name">{file.name || 'A document'}</span>{/if}
-            <button type="button" class="btn btn-sm btn-outline" onclick={() => (picking = true)}>
-              {file ? 'Choose another' : 'Choose from Files…'}
-            </button>
-          </div>
-          {#if opening}
-            <p class="hint" role="status">Opening it…</p>
-          {:else if unread}
-            <p class="error" role="alert">{unread}</p>
-          {:else if outline}
-            {#if outline.sections.length > 0}
-              <label>
-                <span class="field-label">Which part</span>
-                <select class="field" bind:value={section}>
-                  <option value={null}>The whole of it</option>
-                  {#each outline.sections as part, i (i)}
-                    <option value={i}>{'\u2003'.repeat(part.level - 1)}{part.title}</option>
-                  {/each}
-                </select>
-              </label>
-            {/if}
-            <div>
-              <span class="field-label" id="practice-make">Make</span>
-              <div class="seg-group" role="radiogroup" aria-labelledby="practice-make">
-                <button
-                  type="button"
-                  class="seg-opt"
-                  class:on={make === 'cards'}
-                  role="radio"
-                  aria-checked={make === 'cards'}
-                  onclick={() => (make = 'cards')}
-                >
-                  Cards
-                </button>
-                <button
-                  type="button"
-                  class="seg-opt"
-                  class:on={make === 'cases'}
-                  role="radio"
-                  aria-checked={make === 'cases'}
-                  onclick={() => (make = 'cases')}
-                >
-                  Cases
-                </button>
-              </div>
+        {#if opening}
+          <p class="hint" role="status">Opening it…</p>
+        {:else if unread}
+          <p class="error" role="alert">{unread}</p>
+        {:else if outline}
+          {#if outline.sections.length > 0}
+            <label>
+              <span class="field-label">Which part</span>
+              <select class="field" bind:value={section}>
+                <option value={null}>The whole of it</option>
+                {#each outline.sections as part, i (i)}
+                  <option value={i}>{'\u2003'.repeat(part.level - 1)}{part.title}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
+          <div>
+            <span class="field-label" id="practice-make">Make</span>
+            <div class="seg-group" role="radiogroup" aria-labelledby="practice-make">
+              <button
+                type="button"
+                class="seg-opt"
+                class:on={make === 'cards'}
+                role="radio"
+                aria-checked={make === 'cards'}
+                onclick={() => (make = 'cards')}
+              >
+                Cards
+              </button>
+              <button
+                type="button"
+                class="seg-opt"
+                class:on={make === 'cases'}
+                role="radio"
+                aria-checked={make === 'cases'}
+                onclick={() => (make = 'cases')}
+              >
+                Cases
+              </button>
             </div>
-          {/if}
-        {:else}
-          <p class="hint">
-            JSON in this shape, with <code>cases</code> beside <code>cards</code> if there are any. Another
-            assistant or a flashcard exporter can write it when asked for this shape:
-          </p>
-          <pre>{SHAPE}</pre>
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div
-            class="drop"
-            class:over
-            ondragover={(e) => {
-              e.preventDefault()
-              over = true
-            }}
-            ondragleave={() => (over = false)}
-            ondrop={(e) => {
-              e.preventDefault()
-              over = false
-              void load(e.dataTransfer?.files[0])
-            }}
-          >
-            <textarea
-              class="field"
-              rows="7"
-              aria-label="The JSON"
-              placeholder="Paste it here, or drop the file"
-              spellcheck="false"
-              bind:value={text}
-            ></textarea>
           </div>
-          <label>
-            <span class="field-label">Or choose the file</span>
-            <input
-              type="file"
-              accept=".json,application/json"
-              onchange={(e) => void load(e.currentTarget.files?.[0])}
-            />
-          </label>
         {/if}
-
-        <label>
-          <span class="field-label">Topic</span>
-          <select class="field" bind:value={topic}>
-            <option value="">No topic</option>
-            {#each practice.topics as t (t.id)}
-              <option value={t.id}>{t.name}</option>
-            {/each}
-          </select>
-        </label>
-
-        {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
-        <div class="sheet-row">
-          <button type="button" class="btn" onclick={onclose}>Cancel</button>
-          {#if from === 'document'}
-            <button class="btn btn-primary" disabled={busy || !outline}>Read it</button>
-          {:else}
-            <button class="btn btn-primary" disabled={busy || !text.trim()}>Bring in</button>
-          {/if}
+      {:else}
+        <p class="hint">
+          JSON in this shape, with <code>cases</code> beside <code>cards</code> if there are any. Another
+          assistant or a flashcard exporter can write it when asked for this shape:
+        </p>
+        <pre>{SHAPE}</pre>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="drop"
+          class:over
+          ondragover={(e) => {
+            e.preventDefault()
+            over = true
+          }}
+          ondragleave={() => (over = false)}
+          ondrop={(e) => {
+            e.preventDefault()
+            over = false
+            void load(e.dataTransfer?.files[0])
+          }}
+        >
+          <textarea
+            class="field"
+            rows="7"
+            aria-label="The JSON"
+            placeholder="Paste it here, or drop the file"
+            spellcheck="false"
+            bind:value={text}
+          ></textarea>
         </div>
-      </form>
-    </div>
+        <label>
+          <span class="field-label">Or choose the file</span>
+          <input
+            type="file"
+            accept=".json,application/json"
+            onchange={(e) => void load(e.currentTarget.files?.[0])}
+          />
+        </label>
+      {/if}
+
+      <label>
+        <span class="field-label">Topic</span>
+        <select class="field" bind:value={topic}>
+          <option value="">No topic</option>
+          {#each practice.topics as t (t.id)}
+            <option value={t.id}>{t.name}</option>
+          {/each}
+        </select>
+      </label>
+
+      {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
+    </form>
+
+    {#snippet footer()}
+      <span class="spacer"></span>
+      <button type="button" class="btn" onclick={onclose}>Cancel</button>
+      <button class="btn btn-primary" form={id} disabled={!ready}>
+        {from === 'document' ? 'Read it' : 'Bring in'}
+      </button>
+    {/snippet}
   </Sheet>
 {/if}
 

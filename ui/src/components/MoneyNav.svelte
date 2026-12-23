@@ -174,9 +174,6 @@
           aria-label="{money.attention.length} {money.attention.length === 1
             ? 'bank needs'
             : 'banks need'} you"
-          title="{money.attention.length} {money.attention.length === 1
-            ? 'bank needs'
-            : 'banks need'} you"
         ></span>
       {/if}
     </button>
@@ -186,7 +183,6 @@
     <span class="eyebrow">Banks</span>
     <button
       class="side-add"
-      title="Connect a bank"
       aria-label="Connect a bank"
       disabled={money.linking !== null}
       onclick={connect}
@@ -231,12 +227,7 @@
   {#if manual.length > 0}
     <div class="side-head">
       <span class="eyebrow">Kept by hand</span>
-      <button
-        class="side-add"
-        title="Import a file"
-        aria-label="Import a file"
-        onclick={() => openImport()}
-      >
+      <button class="side-add" aria-label="Import a file" onclick={() => openImport()}>
         <Icon name="upload" size={14} />
       </button>
     </div>
@@ -310,7 +301,7 @@
     border-radius: var(--radius-pill);
     background: color-mix(in oklab, var(--danger) 12%, transparent);
     color: var(--danger);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 650;
   }
 

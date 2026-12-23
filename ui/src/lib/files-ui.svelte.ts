@@ -98,6 +98,16 @@ export function clearAll() {
   files.clearSelection()
 }
 
+/** The selected files to the trash; from the trash or the missing, which asks
+ *  first, for good. What Delete does, wherever the keyboard is. */
+export function removeSelection() {
+  const ids = [...files.selection]
+  if (ids.length === 0) return
+  if (files.view === 'trash') files.deleteForever(ids)
+  else if (files.view === 'missing') files.forgetMissing(ids)
+  else void files.trash(ids)
+}
+
 /** What a menu raised on `file` acts on: the whole selection when the file is
  *  part of it, otherwise the file alone. */
 export function targetsFor(file: FileEntry): FileEntry[] {
@@ -209,6 +219,9 @@ class FilesUi {
   name = $state<NameAsk | null>(null)
   /** Files being moved: set, the folder picker is open. */
   moving = $state<FileId[] | null>(null)
+  /** Moves the cursor of whichever pane is listing files: for `j` and `k`,
+   *  which work wherever the keyboard is. */
+  step: ((by: 1 | -1) => unknown) | null = null
   /** Albums looked for once, for menus built before the store has them. */
   #albumsAsked = false
 
@@ -219,6 +232,14 @@ class FilesUi {
     upnext.onWorkDone((item) => {
       if (item.fileId) void files.changed()
     })
+  }
+
+  /** The pane's own way of moving its cursor, until the returned function. */
+  bindStep(step: (by: 1 | -1) => unknown): () => void {
+    this.step = step
+    return () => {
+      if (this.step === step) this.step = null
+    }
   }
 
   askName(ask: NameAsk) {

@@ -15,6 +15,7 @@
   // anything else.
 
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import { phone } from '../lib/phone.svelte'
   import { purpose as store, samePurpose } from '../lib/purpose.svelte'
   import type { Purpose, AreaId } from '../lib/types'
@@ -173,23 +174,19 @@
           {/each}
         </select>
       {/if}
-      <button
-        class="go"
+      <IconButton
+        icon="plus"
+        label="Add this goal"
         disabled={!typed || busy || !target}
         onclick={() => void createGoal()}
-        title="Add this goal (Enter)"
-      >
-        <Icon name="plus" size={14} />
-      </button>
+      />
     {:else}
-      <button
-        class="go"
+      <IconButton
+        icon="plus"
+        label="Add this area"
         disabled={!typed || busy}
         onclick={() => void createArea()}
-        title="Add this area (Enter)"
-      >
-        <Icon name="plus" size={14} />
-      </button>
+      />
     {/if}
   </div>
 </div>
@@ -322,29 +319,6 @@
     font-size: var(--text-xs);
   }
 
-  .go {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--fg-muted);
-    cursor: pointer;
-  }
-
-  .go:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-
-  .go:not(:disabled):hover {
-    background: var(--bg-sunken);
-    color: var(--fg);
-  }
-
   .blank-note {
     margin: 0;
     padding: var(--sp-3) var(--sp-2);
@@ -374,9 +348,5 @@
     height: 40px;
     max-width: 120px;
     font-size: var(--text-sm);
-  }
-  :global([data-phone]) .go {
-    width: 40px;
-    height: 40px;
   }
 </style>

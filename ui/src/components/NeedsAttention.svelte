@@ -26,6 +26,7 @@
   import type { Section } from '../lib/apps'
   import type { Proposal, ProposalKind } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import OutboxAlert from './OutboxAlert.svelte'
   import ProposalGhost from './ProposalGhost.svelte'
 
@@ -122,22 +123,21 @@
 {#if proposals.enabled && count > 0}
   <section class="attention" aria-label="Needs attention">
     <header>
-      <h2>Needs attention</h2>
+      <h2 class="eyebrow">Needs attention</h2>
       <span class="count">{count}</span>
       <span class="spacer"></span>
       <button class="link answered" onclick={() => panels.openSettings('proposals')}>
         <span class="desktop-only">Recently answered</span>
         <span class="phone-only">Answered</span>
       </button>
-      <button
-        class="fold"
+      <IconButton
+        class={hidden ? 'fold' : 'fold down'}
+        size="small"
+        icon="chevron"
+        label={hidden ? 'Show what needs attention' : 'Hide what needs attention'}
         aria-expanded={!hidden}
-        aria-label={hidden ? 'Show what needs attention' : 'Hide what needs attention'}
-        title={hidden ? 'Show what needs attention' : 'Hide what needs attention'}
         onclick={() => (hidden = !hidden)}
-      >
-        <span class:down={!hidden}><Icon name="chevron" size={13} /></span>
-      </button>
+      />
     </header>
 
     {#if !hidden}
@@ -210,11 +210,6 @@
 
   h2 {
     margin: 0;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
   }
 
   .count {
@@ -231,22 +226,13 @@
     flex: 1;
   }
 
-  .fold {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .fold:hover {
-    background: var(--bg-hover);
-    color: var(--fg-muted);
+  /* Open is the usual state here, so it does not wear the pressed-in back an
+     open menu's button does. */
+  header :global(.fold[aria-expanded='true']:not(:hover)) {
+    background: none;
   }
   /* The icon set's one chevron points right; an open section points down. */
-  .down {
-    display: grid;
-    place-items: center;
+  header :global(.fold.down > svg) {
     rotate: 90deg;
   }
 
@@ -339,10 +325,6 @@
     align-items: center;
     min-height: 40px;
     padding: 0 var(--sp-2);
-  }
-  :global([data-phone]) .attention .fold {
-    width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .noticed {
     flex-wrap: wrap;

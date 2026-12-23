@@ -16,6 +16,7 @@
   import { health } from '../lib/health.svelte'
   import { SIZE_GROUPS, clampTo, newId, typedNumber } from '../lib/health'
   import { dateFormat } from '../lib/format'
+  import IconButton from './IconButton.svelte'
   import Sheet from './Sheet.svelte'
   import Icon from './Icon.svelte'
   import type {
@@ -375,214 +376,192 @@
   })
 </script>
 
-<Sheet label="Body check-in" sheetClass="checkin-sheet" onclose={close}>
-  <div class="sheet-scroll">
-    {#if step === 'photos'}
-      <h2>Body check-in</h2>
-      <p class="tip">Same spot, same light, fitted clothes. A front photo is enough.</p>
+<Sheet
+  title="Body check-in"
+  size="medium"
+  onclose={close}
+  onsubmit={() => {
+    if (step === 'photos') void readPhotos()
+    else if (step !== 'reading') void save()
+  }}
+>
+  {#if step === 'photos'}
+    <p class="tip">Same spot, same light, fitted clothes. A front photo is enough.</p>
 
-      <div class="tiles">
-        {#each VIEWS as view (view.value)}
-          <div class="tile" class:front={view.value === 'front'} class:has={chosen[view.value]}>
-            <button
-              type="button"
-              class="pick"
-              aria-label={`${chosen[view.value] ? 'Replace' : 'Add'} ${view.label} photo`}
-              onclick={() => openPicker(view.value)}
-              ondragover={(e) => e.preventDefault()}
-              ondrop={(e) => onDrop(e, view.value)}
-            >
-              {#if chosen[view.value]}
-                <img src={chosen[view.value]!.url} alt="" />
-                <span class="tile-name">{view.label}</span>
-              {:else}
-                <Icon name="image" size={view.value === 'front' ? 24 : 18} />
-                <span class="tile-name">{view.label}</span>
-                <small>{view.optional ? 'Optional' : 'Add a photo'}</small>
-              {/if}
-            </button>
+    <div class="tiles">
+      {#each VIEWS as view (view.value)}
+        <div class="tile" class:front={view.value === 'front'} class:has={chosen[view.value]}>
+          <button
+            type="button"
+            class="pick"
+            aria-label={`${chosen[view.value] ? 'Replace' : 'Add'} ${view.label} photo`}
+            onclick={() => openPicker(view.value)}
+            ondragover={(e) => e.preventDefault()}
+            ondrop={(e) => onDrop(e, view.value)}
+          >
             {#if chosen[view.value]}
-              <button
-                type="button"
-                class="remove"
-                aria-label={`Remove ${view.label} photo`}
-                title="Remove"
-                onclick={() => removePhoto(view.value)}
-              >
-                <Icon name="close" size={13} />
-              </button>
+              <img src={chosen[view.value]!.url} alt="" />
+              <span class="tile-name">{view.label}</span>
+            {:else}
+              <Icon name="image" size={view.value === 'front' ? 24 : 18} />
+              <span class="tile-name">{view.label}</span>
+              <small>{view.optional ? 'Optional' : 'Add a photo'}</small>
             {/if}
+          </button>
+          {#if chosen[view.value]}
+            <IconButton
+              icon="close"
+              size="small"
+              class="remove"
+              label={`Remove ${view.label} photo`}
+              onclick={() => removePhoto(view.value)}
+            />
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <input
+      class="file-input"
+      type="file"
+      accept="image/*"
+      tabindex="-1"
+      aria-hidden="true"
+      bind:this={fileInput}
+      onchange={onPick}
+    />
+
+    {#if error}
+      <div class="problem">
+        <p class="error" role="alert">{error}</p>
+        <button type="button" class="btn btn-sm" onclick={startHand}>Set by hand</button>
+      </div>
+    {/if}
+
+    <details class="measurements">
+      <summary>Add measurements</summary>
+      <p class="measure-tip">Any you know. They help the estimate.</p>
+      <div class="measure-grid">
+        {#each MEASUREMENTS as item (item.key)}
+          <label class="measure">
+            <span>{item.label} ({health.displayUnit(item.metric)})</span>
+            <input
+              class="field measure-input"
+              type="number"
+              inputmode="decimal"
+              step="any"
+              min="0"
+              placeholder="Optional"
+              value={measurements[item.key]}
+              oninput={(e) =>
+                (measurements = { ...measurements, [item.key]: e.currentTarget.value })}
+            />
+          </label>
+        {/each}
+      </div>
+    </details>
+
+    <div class="alt">
+      <button type="button" class="link" onclick={startHand}>Set by hand instead</button>
+    </div>
+  {:else if step === 'reading'}
+    <div class="reading" role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <p>{readingText}</p>
+    </div>
+  {:else}
+    {#if summary}
+      <p class="summary">{summary}</p>
+    {/if}
+    {#if problems.length > 0}
+      <ul class="problems" aria-label="Notes about the photos">
+        {#each problems as problem (problem)}
+          <li>{problem}</li>
+        {/each}
+      </ul>
+    {/if}
+
+    <div class="fat">
+      <div class="fat-head">
+        <label class="field-label" for="hc-fat">Body fat</label>
+        {#if mode === 'photos'}<span class="estimated">Estimated</span>{/if}
+      </div>
+      <div class="with-unit">
+        <input
+          id="hc-fat"
+          class="field"
+          type="number"
+          inputmode="decimal"
+          step="0.1"
+          min="2"
+          max="70"
+          bind:value={bodyFatPct}
+        />
+        <span class="unit">%</span>
+      </div>
+    </div>
+
+    <details class="adjust" bind:open={adjustOpen}>
+      <summary>Adjust</summary>
+      <div class="sizes">
+        {#each SIZE_GROUPS as group (group.value)}
+          {@const value = sizeValue(group.value)}
+          {@const tick = tickAlong(group.value)}
+          <div class="size-row">
+            <div class="size-head">
+              <label for={`hc-size-${group.value}`}>{group.label}</label>
+              <span class="word">{sizeWord(value)}</span>
+            </div>
+            <div class="slider-wrap" style="--at: {along(value)}">
+              <span class="centre" aria-hidden="true"></span>
+              {#if tick !== null}
+                <span class="was" style="--was: {tick}" title="Last check-in"></span>
+              {/if}
+              <input
+                id={`hc-size-${group.value}`}
+                class="size-range"
+                type="range"
+                min="-1"
+                max="1"
+                step="0.05"
+                {value}
+                aria-valuetext={sizeWord(value)}
+                oninput={(e) => setSize(group.value, e.currentTarget.valueAsNumber)}
+              />
+            </div>
           </div>
         {/each}
       </div>
-      <input
-        class="file-input"
-        type="file"
-        accept="image/*"
-        tabindex="-1"
-        aria-hidden="true"
-        bind:this={fileInput}
-        onchange={onPick}
-      />
+    </details>
 
-      {#if error}
-        <div class="problem">
-          <p class="error" role="alert">{error}</p>
-          <button type="button" class="btn btn-sm" onclick={startHand}>Set by hand</button>
-        </div>
-      {/if}
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {/if}
 
-      <details class="measurements">
-        <summary>Add measurements</summary>
-        <p class="measure-tip">Any you know. They help the estimate.</p>
-        <div class="measure-grid">
-          {#each MEASUREMENTS as item (item.key)}
-            <label class="measure">
-              <span>{item.label} ({health.displayUnit(item.metric)})</span>
-              <input
-                class="field measure-input"
-                type="number"
-                inputmode="decimal"
-                step="any"
-                min="0"
-                placeholder="Optional"
-                value={measurements[item.key]}
-                oninput={(e) =>
-                  (measurements = { ...measurements, [item.key]: e.currentTarget.value })}
-              />
-            </label>
-          {/each}
-        </div>
-      </details>
-
-      <div class="alt">
-        <button type="button" class="link" onclick={startHand}>Set by hand instead</button>
-      </div>
-
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button type="button" class="btn" onclick={close}>Cancel</button>
-        <button
-          type="button"
-          class="btn btn-primary"
-          disabled={!hasPhotos || busy}
-          onclick={() => void readPhotos()}
-        >
-          Read my photos
-        </button>
-      </div>
+  {#snippet footer()}
+    {#if step === 'photos'}
+      <span class="spacer"></span>
+      <button type="button" class="btn" onclick={close}>Cancel</button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        disabled={!hasPhotos || busy}
+        onclick={() => void readPhotos()}
+      >
+        Read my photos
+      </button>
     {:else if step === 'reading'}
-      <h2>Body check-in</h2>
-      <div class="reading" role="status" aria-live="polite">
-        <span class="spinner" aria-hidden="true"></span>
-        <p>{readingText}</p>
-      </div>
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button type="button" class="btn" onclick={cancelReading}>Cancel</button>
-      </div>
+      <span class="spacer"></span>
+      <button type="button" class="btn" onclick={cancelReading}>Cancel</button>
     {:else}
-      <h2>Body check-in</h2>
-      {#if summary}
-        <p class="summary">{summary}</p>
-      {/if}
-      {#if problems.length > 0}
-        <ul class="problems" aria-label="Notes about the photos">
-          {#each problems as problem (problem)}
-            <li>{problem}</li>
-          {/each}
-        </ul>
-      {/if}
-
-      <div class="fat">
-        <div class="fat-head">
-          <label class="field-label" for="hc-fat">Body fat</label>
-          {#if mode === 'photos'}<span class="estimated">Estimated</span>{/if}
-        </div>
-        <div class="with-unit">
-          <input
-            id="hc-fat"
-            class="field"
-            type="number"
-            inputmode="decimal"
-            step="0.1"
-            min="2"
-            max="70"
-            bind:value={bodyFatPct}
-          />
-          <span class="unit">%</span>
-        </div>
-      </div>
-
-      <details class="adjust" bind:open={adjustOpen}>
-        <summary>Adjust</summary>
-        <div class="sizes">
-          {#each SIZE_GROUPS as group (group.value)}
-            {@const value = sizeValue(group.value)}
-            {@const tick = tickAlong(group.value)}
-            <div class="size-row">
-              <div class="size-head">
-                <label for={`hc-size-${group.value}`}>{group.label}</label>
-                <span class="word">{sizeWord(value)}</span>
-              </div>
-              <div class="slider-wrap" style="--at: {along(value)}">
-                <span class="centre" aria-hidden="true"></span>
-                {#if tick !== null}
-                  <span class="was" style="--was: {tick}" title="Last check-in"></span>
-                {/if}
-                <input
-                  id={`hc-size-${group.value}`}
-                  class="size-range"
-                  type="range"
-                  min="-1"
-                  max="1"
-                  step="0.05"
-                  {value}
-                  aria-valuetext={sizeWord(value)}
-                  oninput={(e) => setSize(group.value, e.currentTarget.valueAsNumber)}
-                />
-              </div>
-            </div>
-          {/each}
-        </div>
-      </details>
-
-      {#if error}<p class="error" role="alert">{error}</p>{/if}
-
-      <div class="sheet-row">
-        <button type="button" class="btn" onclick={backToPhotos}>Back</button>
-        <span class="spacer"></span>
-        <button type="button" class="btn btn-primary" disabled={saving} onclick={() => void save()}>
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-      </div>
+      <button type="button" class="btn" onclick={backToPhotos}>Back</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-primary" disabled={saving} onclick={() => void save()}>
+        {saving ? 'Saving…' : 'Save'}
+      </button>
     {/if}
-  </div>
+  {/snippet}
 </Sheet>
 
 <style>
-  :global(.sheet.checkin-sheet) {
-    top: 8%;
-    max-height: 88vh;
-  }
-  :global([data-phone] .sheet.checkin-sheet) {
-    top: calc(var(--safe-top) + max(8dvh, var(--sp-4)));
-    max-height: calc(
-      100dvh - var(--safe-top) - max(8dvh, var(--sp-4)) - var(--bottombar-h) - var(--safe-bottom) -
-        var(--sp-3)
-    );
-  }
-  :global([data-phone]) .sheet-row {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-3);
-  }
   .tip {
     margin: 0 0 var(--sp-3);
     color: var(--fg-subtle);
@@ -656,22 +635,13 @@
     font-size: var(--text-xs);
     font-weight: 400;
   }
-  .remove {
+  /* Over the photo, so it has a ground of its own to be seen against. */
+  .tile :global(.icon-button.remove) {
     position: absolute;
     top: 6px;
     right: 6px;
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
     border: 1px solid var(--border);
     background: var(--bg);
-    color: var(--fg-muted);
-  }
-  .remove:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
   .file-input {
     display: none;

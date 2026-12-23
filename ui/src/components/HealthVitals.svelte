@@ -432,7 +432,9 @@
                     title="Only the readings in the range shown above"
                     onclick={() => removeRange(metric, name.toLowerCase())}
                   >
-                    Delete these {plural(stats?.readings ?? 0, 'reading')}…
+                    Delete {stats?.readings === 1
+                      ? 'this reading'
+                      : `these ${plural(stats?.readings ?? 0, 'reading')}`}…
                   </button>
                 {/if}
               </div>

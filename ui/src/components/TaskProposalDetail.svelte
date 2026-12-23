@@ -414,7 +414,7 @@
   :global([data-phone]) .pick {
     height: 44px;
     padding: 0 var(--sp-3);
-    font-size: max(16px, var(--text-sm));
+    font-size: var(--text-md);
   }
   :global([data-phone]) .pair .time {
     flex: 0 0 120px;

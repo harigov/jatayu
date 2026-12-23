@@ -1254,7 +1254,7 @@
     padding: 2px 0;
     background: color-mix(in oklab, var(--app-calendar) 20%, transparent);
     color: var(--fg-muted);
-    font-size: 10px;
+    font-size: var(--text-2xs);
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;

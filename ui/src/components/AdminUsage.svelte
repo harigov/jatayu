@@ -98,7 +98,7 @@
     background: var(--accent);
   }
   .fill.warn {
-    background: var(--warning, #d9a100);
+    background: var(--warning);
   }
   .fill.full {
     background: var(--danger);

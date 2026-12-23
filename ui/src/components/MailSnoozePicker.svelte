@@ -44,8 +44,7 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<Sheet label="Snooze this thread" sheetClass="small" onclose={oncancel}>
-  <h2>Snooze until…</h2>
+<Sheet title="Snooze until…" label="Snooze this thread" onclose={oncancel} onsubmit={pickCustom}>
   <div class="choices">
     {#each mail.snoozeOptions() as choice, i (choice.key)}
       <button class="choice" use:focusOnMount={i === 0} onclick={() => onchoose(choice.at)}>
@@ -60,25 +59,20 @@
          "Later today" is what picking "later, today" means instead. -->
     <input type="date" bind:value={customDate} min={earliestSnoozeDate()} aria-label="Date" />
     <input type="time" bind:value={customTime} aria-label="Time" />
-    <button class="btn" disabled={!customDate} onclick={pickCustom}>Snooze</button>
   </div>
-  <div class="sheet-row">
+
+  {#snippet footer()}
     <span class="spacer"></span>
     <button class="btn" onclick={oncancel}>Cancel</button>
-  </div>
+    <button class="btn btn-primary" disabled={!customDate} onclick={pickCustom}>Snooze</button>
+  {/snippet}
 </Sheet>
 
 <style>
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
   .choices {
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
-    margin-top: var(--sp-3);
   }
   .choice {
     display: flex;
@@ -131,8 +125,8 @@
   }
 
   /* ── On a phone ─────────────────────────────────────────────────────
-     Rows to tap, and the date and time on a line of their own with the
-     button under them: three side by side were wider than the sheet. */
+     Rows to tap, and the date on a line of its own above the time: side by
+     side they were wider than the sheet. */
   :global([data-phone]) .choice {
     min-height: 48px;
     padding: 0 var(--sp-3);
@@ -143,7 +137,7 @@
   :global([data-phone]) .custom input {
     min-height: 44px;
     min-width: 0;
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .custom input[type='date'] {
     flex: 1 1 100%;

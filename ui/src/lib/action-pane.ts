@@ -21,7 +21,7 @@ export interface ActionPaneSpec {
    *  way back. A phone's top bar says it. */
   selected?: number
   /** Beside a pointer, the way back to the list. A phone's is in its top bar. */
-  back?: { label: string; run: () => unknown }
+  back?: { label: string; run: () => unknown; shortcut?: string }
   /** Read it aloud. */
   listen?: TopBarAction | null
   /** The one thing somebody opens this to do, and other ways to do it. */
@@ -51,13 +51,17 @@ export function fitPane(spec: ActionPaneSpec, width: number) {
   return { shown: all.slice(0, room), rest: all.slice(room) }
 }
 
-export function paneMenu(spec: ActionPaneSpec, rest: TopBarAction[]): MenuItem[] {
+export function paneMenu(spec: ActionPaneSpec, rest: TopBarAction[], section?: string): MenuItem[] {
   const named = new Set(
     [spec.listen, spec.main, spec.voice, ...spec.actions].map((a) => (a ? a.label : '')),
   )
+  // What deletes is last in every menu, whichever slot it had in the pane.
+  const row = (a: TopBarAction) => asMenuItem(a, section)
   return tidyMenu([
-    ...rest.map(asMenuItem),
+    ...rest.filter((a) => !a.danger).map(row),
     SEP,
-    ...(spec.more?.() ?? []).filter((row) => row.kind || !named.has(row.label)),
+    ...(spec.more?.() ?? []).filter((r) => r.kind || !named.has(r.label)),
+    SEP,
+    ...rest.filter((a) => a.danger).map(row),
   ])
 }

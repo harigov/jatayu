@@ -48,6 +48,7 @@
   import ActionPane from './ActionPane.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import { PDF_ZOOMS as ZOOMS, sectionOfBlock } from '../lib/documents'
   import PdfView from './PdfView.svelte'
@@ -340,7 +341,7 @@
   }
 
   const actionSpec = $derived<ActionPaneSpec>({
-    back: phone.on ? undefined : { label: 'Close the document (Esc)', run: () => reader.close() },
+    back: phone.on ? undefined : { label: 'Close the document', run: () => reader.close() },
     voice: askByVoice(),
     actions: [
       outline && {
@@ -468,14 +469,12 @@
       >
         <div class="side-head">
           <span class="eyebrow">{reader.panel === 'outline' ? 'Contents' : 'Search'}</span>
-          <button
-            class="side-add"
-            aria-label="Hide this pane"
-            title="Hide this pane"
+          <IconButton
+            icon="close"
+            label="Hide this pane"
+            size="small"
             onclick={() => (reader.panel = null)}
-          >
-            <Icon name="close" size={13} />
-          </button>
+          />
         </div>
         {#if reader.panel === 'outline'}
           <ReaderOutline />
@@ -490,9 +489,7 @@
         <div class="note" role="status">
           <Icon name="info" size={15} />
           <span>{warning}</span>
-          <button class="tool small" aria-label="Dismiss" onclick={() => (warning = null)}>
-            <Icon name="close" size={13} />
-          </button>
+          <IconButton icon="close" label="Dismiss" size="small" onclick={() => (warning = null)} />
         </div>
       {/if}
 
@@ -581,27 +578,21 @@
 {#snippet zoomer()}
   {#if isPdf && pdfData}
     <div class="zoom" role="group" aria-label="Zoom">
-      <button
-        class="tool"
-        aria-label="Zoom out"
-        title="Zoom out"
+      <IconButton
+        icon="minus"
+        label="Zoom out"
         disabled={zoom <= (ZOOMS[0] ?? 0.5)}
         onclick={() => pdfView?.step(-1)}
-      >
-        <Icon name="minus" size={15} />
-      </button>
+      />
       <button class="percent" title="Fit to the window" onclick={() => pdfView?.fit()}>
         {Math.round(zoom * 100)}%
       </button>
-      <button
-        class="tool"
-        aria-label="Zoom in"
-        title="Zoom in"
+      <IconButton
+        icon="plus"
+        label="Zoom in"
         disabled={zoom >= (ZOOMS[ZOOMS.length - 1] ?? 3)}
         onclick={() => pdfView?.step(1)}
-      >
-        <Icon name="plus" size={15} />
-      </button>
+      />
     </div>
   {/if}
 {/snippet}
@@ -631,31 +622,6 @@
   }
   .bar .pane-titles {
     min-width: 8em;
-  }
-  .tool {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    min-width: 32px;
-    height: 32px;
-    padding: 0 6px;
-    border-radius: var(--radius-pill);
-    color: var(--fg-muted);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .tool:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .tool:disabled {
-    opacity: 0.4;
-  }
-  .tool.small {
-    min-width: 24px;
-    height: 24px;
   }
   .jump {
     display: flex;
@@ -753,14 +719,6 @@
     gap: var(--sp-3);
     padding: var(--sp-1) var(--sp-3) calc(var(--sp-1) + var(--bar-clear));
     border-top: 1px solid var(--border);
-  }
-  :global([data-phone]) .tool {
-    min-width: 44px;
-    height: 44px;
-  }
-  :global([data-phone]) .tool.small {
-    min-width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .percent {
     height: 44px;

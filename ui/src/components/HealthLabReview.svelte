@@ -26,6 +26,7 @@
   import type { HealthDocument, LabFlag, LabResult } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   interface Props {
     doc: HealthDocument
@@ -257,14 +258,12 @@
               {flagWord(lab)}
             </span>
           {/if}
-          <button
-            class="remove"
-            aria-label="Leave out {row.name || 'this result'}"
-            title="Leave out"
+          <IconButton
+            icon="close"
+            size="small"
+            label="Leave out {row.name || 'this result'}"
             onclick={() => remove(row.id)}
-          >
-            <Icon name="close" size={14} />
-          </button>
+          />
         </div>
 
         <div class="grid">
@@ -428,19 +427,6 @@
     font-weight: 600;
     white-space: nowrap;
   }
-  .remove {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .remove:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
 
   .grid {
     display: grid;
@@ -533,10 +519,6 @@
   :global([data-phone]) input,
   :global([data-phone]) select {
     min-height: 40px;
-  }
-  :global([data-phone]) .remove {
-    width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .row-head {
     flex-wrap: wrap;

@@ -36,6 +36,8 @@
    * journal you read, a list you think in front of, and a shelf you browse.
    * At 13px every one of those asked to be leaned into. 14px is the size at
    * which a sentence of interface text is simply read. */
+  /* For a count on an icon and the figures along an axis, never for words. */
+  --text-2xs: 11px;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-base: 14px;

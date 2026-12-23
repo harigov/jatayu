@@ -225,7 +225,6 @@
     class="companion"
     style="width: {width}px; height: {height}px"
     data-act={act}
-    title="Pet {name}"
     aria-label="Pet {name}"
     onclick={pet}
     onpointerenter={begin}

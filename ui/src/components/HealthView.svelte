@@ -28,9 +28,9 @@
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { longDate } from '../lib/format'
   import { todayIso } from '../lib/time'
-  import { inTopBar } from '../lib/topbar.svelte'
+  import { inTopBar, topbar } from '../lib/topbar.svelte'
   import { RANGE_LABELS, timeBar } from '../lib/healthbar'
-  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
+  import { fromTopBar, toTopBar, type ListBarSpec } from '../lib/list-bar'
   import ListBar from './ListBar.svelte'
   import EmptyState from './EmptyState.svelte'
   import HealthActivity from './HealthActivity.svelte'
@@ -46,6 +46,7 @@
   import HealthTraining from './HealthTraining.svelte'
   import HealthVitals from './HealthVitals.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   // Loaded when the view appears, so a vault whose owner never opens Health
   // never reads a sample.
@@ -120,6 +121,10 @@
    *  have only the name. */
   const listSpec = $derived.by((): ListBarSpec => {
     const title = TITLES[view]
+    // Nutrition, Medications, Conditions and Records say what is in their bar
+    // for a phone's; beside a pointer it is this one.
+    const own = phone.on ? null : topbar.spec
+    if (own && !own.back && own.title === title) return fromTopBar(own)
     if (!app.supportsHealth || blank || !(view === 'today' || ranged)) return { title }
     const isDay = view === 'today'
     const bar = timeBar(isDay)
@@ -141,12 +146,17 @@
         prev: bar.step!.prev,
         next: bar.step!.next,
         today: { label: 'Today', run: () => health.goToday(), disabled: health.atPresent },
-        label: health.rangeLabel,
+        // For a day the line under the title already says which, and "Today"
+        // beside the Today button said it twice.
+        label: isDay ? undefined : health.rangeLabel,
       },
     }
   })
 
   inTopBar(() => {
+    // Beside a pointer `listSpec` reads what the panes put here, so it says
+    // nothing here itself.
+    if (!phone.on) return null
     const bar = toTopBar(listSpec)
     // A phone says the stretch under the name, as it always has.
     return listSpec.step ? { ...bar, detail: timeBar(view === 'today').detail } : bar
@@ -176,9 +186,7 @@
   {#if health.error}
     <div class="error problem" role="alert">
       <span>{health.error}</span>
-      <button class="dismiss" aria-label="Dismiss" onclick={() => (health.error = null)}>
-        <Icon name="close" size={12} />
-      </button>
+      <IconButton icon="close" size="small" label="Dismiss" onclick={() => (health.error = null)} />
     </div>
   {/if}
 
@@ -261,17 +269,9 @@
     flex: 1;
     min-width: 0;
   }
-  .dismiss {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
+  /* In the banner's own colour, as the words beside it are. */
+  .problem :global(.icon-button) {
     color: inherit;
-  }
-  .dismiss:hover {
-    background: color-mix(in oklab, var(--danger) 16%, transparent);
   }
 
   .actions {

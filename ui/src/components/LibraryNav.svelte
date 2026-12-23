@@ -219,7 +219,6 @@
   <button
     class="side-row"
     class:sel={library.shelf === null && !library.favouritesOnly}
-    title="Everything — {stats?.items ?? 0} {stats?.items === 1 ? 'item' : 'items'}"
     onclick={() => {
       library.favouritesOnly = false
       void library.selectShelf(null)
@@ -244,12 +243,7 @@
 
   <div class="side-head">
     <span class="eyebrow">Shelves</span>
-    <button
-      class="side-add"
-      title="New shelf"
-      aria-label="New shelf"
-      onclick={() => (creating = true)}
-    >
+    <button class="side-add" aria-label="New shelf" onclick={() => (creating = true)}>
       <Icon name="plus" size={15} />
     </button>
   </div>
@@ -264,7 +258,7 @@
         void library.selectShelf(kind.id)
       }}
       oncontextmenu={(e) => menu.show(e, shelfMenu(kind))}
-      title="{kind.name} — {kind.items} {kind.items === 1 ? 'item' : 'items'}"
+      title={kind.name}
     >
       <span class="side-icon">{kind.icon}</span>
       <span class="side-text">{kind.name}</span>

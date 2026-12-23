@@ -169,6 +169,7 @@
       id: 'log',
       label: 'Log a habit',
       icon: 'pencil',
+      shortcut: 'app:new',
       run: (e?: MouseEvent) => {
         const at = (e?.currentTarget as HTMLElement | null | undefined)?.getBoundingClientRect()
         logAt = at ? { top: at.bottom + 8, right: window.innerWidth - at.right } : null
@@ -343,10 +344,6 @@
   }
   :global([data-phone]) .logpop :global(.line input) {
     align-self: stretch;
-  }
-  :global([data-phone]) .logpop :global(.go) {
-    width: 38px;
-    height: 38px;
   }
   :global([data-phone]) .logpop :global(.chip) {
     min-height: 40px;

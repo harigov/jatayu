@@ -288,7 +288,7 @@
   }
 
   :global([data-phone]) .field {
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) input.field {
     min-height: 44px;

@@ -15,7 +15,6 @@
   // child's account stops being in the way without its history being lost.
 
   import { money } from '../lib/money.svelte'
-  import { phone } from '../lib/phone.svelte'
   import { formatMoney, isLiability } from '../lib/money'
   import { relativeTime } from '../lib/format'
   import { focusOnMount } from '../lib/focus'
@@ -25,6 +24,7 @@
   import type { AccountKind, BankAccount, BankAccountId, LinkSummary } from '../lib/types'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import MoneyAmount from './MoneyAmount.svelte'
   import MoneyConnect from './MoneyConnect.svelte'
   import MoneyImport from './MoneyImport.svelte'
@@ -171,7 +171,7 @@
   let importing = $state(false)
   let importInto = $state<BankAccountId | null>(null)
 
-  // What a phone's top bar adds for this pane: see `MoneyView`.
+  // What this pane adds to its page's bar: see `MoneyView`.
   alsoInTopBar(() => [
     !keysMissing && {
       id: 'connect',
@@ -193,33 +193,6 @@
 
 <div class="accounts scroll">
   <div class="page">
-    <!-- A phone has these in its top bar: `alsoInTopBar`, above. -->
-    {#if !phone.on}
-      <div class="bar">
-        {#if !keysMissing}
-          <button class="btn btn-primary" disabled={money.linking !== null} onclick={connect}>
-            <Icon name="plus" size={14} /> Connect a bank
-          </button>
-        {/if}
-        {#if money.links.length > 0}
-          <button
-            class="btn btn-outline"
-            disabled={money.syncing}
-            onclick={() => void money.syncNow()}
-          >
-            <span class="turn" class:spinning={money.syncing}
-              ><Icon name="refresh" size={14} /></span
-            >
-            {money.syncing ? 'Syncing…' : 'Sync all'}
-          </button>
-        {/if}
-        <button class="btn btn-outline" onclick={startCreate}>New manual account</button>
-        <button class="btn btn-outline" onclick={() => openImport()}>
-          <Icon name="upload" size={14} /> Import a file
-        </button>
-      </div>
-    {/if}
-
     <MoneyConnect inline />
 
     {#if nothing && !creating}
@@ -258,9 +231,11 @@
             {/if}
             <span class="status" class:bad={s.needsLogin || !!s.lastError}>
               {#if s.needsLogin}
-                <Icon name="alert" size={13} /> Wants you to sign in again — nothing syncs until you do.
+                <Icon name="alert" size={13} />
+                <span>Wants you to sign in again. Nothing syncs until you do.</span>
               {:else if s.lastError}
-                <Icon name="alert" size={13} /> Could not sync: {s.lastError}
+                <Icon name="alert" size={13} />
+                <span>Could not sync: {s.lastError}</span>
               {:else if link.paused}
                 Paused — not syncing.
               {:else if s.lastOk}
@@ -273,7 +248,7 @@
           <div class="card-actions">
             {#if s.needsLogin}
               <button
-                class="btn btn-primary small"
+                class="btn btn-sm btn-primary"
                 disabled={money.linking !== null}
                 onclick={() => void money.connectBank(link.id)}
               >
@@ -281,21 +256,20 @@
               </button>
             {:else}
               <button
-                class="btn btn-outline small"
+                class="btn btn-sm btn-outline"
                 disabled={money.syncing || link.paused}
                 onclick={() => void money.syncNow(link.id)}
               >
                 Sync now
               </button>
             {/if}
-            <button
-              class="icon-btn"
-              aria-label="More for {link.name}"
-              title="Rename, pause, disconnect"
-              onclick={(e) => menu.show(e, linkMenu(s))}
-            >
-              <Icon name="more" size={15} />
-            </button>
+            <IconButton
+              icon="more"
+              label="More for {link.name}"
+              size="small"
+              menu
+              onclick={(e: MouseEvent) => menu.show(e, linkMenu(s))}
+            />
           </div>
         </div>
 
@@ -395,7 +369,7 @@
       <span class="acct-meta">
         {KIND_LABELS[a.kind]}{a.subtype && a.subtype !== a.kind ? ` · ${a.subtype}` : ''}{a.mask
           ? ` · ··${a.mask}`
-          : ''}{a.hidden ? ' · hidden' : ''}
+          : ''}{a.hidden ? ' · hidden from lists and net worth' : ''}
       </span>
     </div>
     <div class="acct-balance">
@@ -413,40 +387,33 @@
       {/if}
     </div>
     <div class="acct-actions">
-      <button
-        class="icon-btn"
-        aria-label={a.hidden ? `Show ${a.name}` : `Hide ${a.name}`}
-        aria-pressed={a.hidden}
-        title={a.hidden ? 'Hidden: show it again' : 'Hide from the sidebar, lists and net worth'}
+      <IconButton
+        icon={a.hidden ? 'hidden' : 'eye'}
+        label={a.hidden ? `Show ${a.name}` : `Hide ${a.name}`}
+        size="small"
+        on={a.hidden}
         onclick={() => void money.saveAccount({ ...$state.snapshot(a), hidden: !a.hidden })}
-      >
-        <Icon name={a.hidden ? 'hidden' : 'eye'} size={15} />
-      </button>
-      <button
-        class="icon-btn"
-        aria-label="Rename {a.name}"
-        title="Rename"
+      />
+      <IconButton
+        icon="pencil"
+        label="Rename {a.name}"
+        size="small"
         onclick={() => startRename(key, a.name)}
-      >
-        <Icon name="pencil" size={14} />
-      </button>
+      />
       {#if !a.linkId}
-        <button
-          class="icon-btn"
-          aria-label="Import into {a.name}"
-          title="Import a statement into it"
+        <IconButton
+          icon="upload"
+          label="Import into {a.name}"
+          size="small"
           onclick={() => openImport(a.id)}
-        >
-          <Icon name="upload" size={14} />
-        </button>
-        <button
-          class="icon-btn danger"
-          aria-label="Delete {a.name}"
-          title="Delete"
+        />
+        <IconButton
+          icon="trash"
+          label="Delete {a.name}"
+          size="small"
+          danger
           onclick={() => void money.deleteAccount(a.id)}
-        >
-          <Icon name="trash" size={14} />
-        </button>
+        />
       {/if}
     </div>
   </li>
@@ -469,25 +436,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-4);
-  }
-
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-    padding: var(--sp-2) 0;
-  }
-  .bar .btn {
-    height: 32px;
-    font-size: var(--text-sm);
-  }
-  .turn {
-    display: grid;
-    place-items: center;
-  }
-  .turn.spinning {
-    animation: ky-spin 1s linear infinite;
   }
 
   .card {
@@ -533,6 +481,8 @@
     overflow-wrap: anywhere;
   }
   .status.bad {
+    display: flex;
+    gap: 6px;
     color: var(--danger);
   }
   .status :global(svg) {
@@ -544,12 +494,6 @@
     align-items: center;
     gap: var(--sp-1);
   }
-  .btn.small {
-    height: 30px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
-  }
-
   .accts {
     margin: var(--sp-2) 0 0;
     padding: 0;
@@ -626,23 +570,6 @@
     color: var(--fg-faint);
   }
 
-  .icon-btn {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .icon-btn:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .icon-btn.danger:hover {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
-  }
-
   .rename {
     width: 100%;
     max-width: 320px;
@@ -691,10 +618,10 @@
     flex: 1 1 100%;
     margin-left: 44px;
   }
-  :global([data-phone]) .btn.small {
-    height: 40px;
+  :global([data-phone]) .card-actions .btn {
+    min-height: 40px;
   }
-  :global([data-phone]) .icon-btn {
+  :global([data-phone]) .card :global(.icon-button) {
     width: 44px;
     height: 44px;
   }

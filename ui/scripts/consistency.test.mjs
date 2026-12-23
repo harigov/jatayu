@@ -1,0 +1,175 @@
+// One product: the rules of docs/plans/consistency.md that a script can see.
+//
+// Every component of the main window is read as Svelte reads it, and what
+// drifts back fastest is refused: a tooltip that repeats a button's name or
+// types out a key, an icon button nobody can name, a dialog that is not a
+// `Sheet`, a local copy of a shared control, and a size or a colour that is
+// not one of the theme's. What is let off is listed here by file, each with
+// its reason; a file that no longer needs letting off is an error too.
+//
+// `node scripts/consistency.test.mjs --list [part of a path]` prints every
+// finding, for working through them.
+
+import { readFileSync, readdirSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parse } from 'svelte/compiler'
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src')
+
+/** Files let off a rule, and why. */
+const EXCEPT = {
+  dialog: {
+    'components/Sheet.svelte': 'the dialog itself',
+    'components/AppLockCover.svelte': 'a lock screen: nothing may close it',
+    'components/AttachmentViewer.svelte': 'a file over the whole window',
+    'components/FileViewer.svelte': 'a file over the whole window',
+    'components/IncomingCall.svelte': 'a ringing call: only an answer closes it',
+    'components/ReadingSettings.svelte': 'a popover beside its button',
+    'components/RecordingPill.svelte': 'a popover beside its pill',
+    'components/RecoveryCode.svelte': 'shown once: Escape must not lose it',
+    'components/BottomBar.svelte': "the phone's own bar opens it, and it leaves the bar pressable",
+  },
+  frame: {
+    'components/ConfirmDialog.svelte': 'a question: Cancel is its way out',
+    'components/ChoiceDialog.svelte': 'a question: Cancel is its way out',
+  },
+  local: {},
+  size: {},
+  colour: {
+    'components/FileViewer.svelte': 'pale on the dark a file is shown over, in every theme',
+    'components/PdfView.svelte': 'pale on the dark of its zoom pill, in every theme',
+    'components/HealthBody.svelte': 'the glass body on its dark console, the same in every theme',
+    'components/WingPulse.svelte': 'the mark, in its own colour',
+    'components/KarmaHeatmap.svelte': 'fallbacks for two hues the theme names',
+  },
+}
+
+const files = readdirSync(join(SRC, 'components'), { recursive: true })
+  .filter((f) => f.endsWith('.svelte'))
+  .map((f) => join(SRC, 'components', f))
+files.push(join(SRC, 'App.svelte'))
+
+const found = []
+const used = new Set()
+
+/** The words of an attribute, or null when any of it is worked out. */
+function fixed(attr) {
+  if (!attr || attr.value === true) return null
+  const parts = Array.isArray(attr.value) ? attr.value : [attr.value]
+  return parts.every((p) => p.type === 'Text') ? parts.map((p) => p.data).join('') : null
+}
+
+/** Anything drawn in `nodes` that is words rather than a mark. */
+function hasWords(nodes) {
+  return nodes.some((n) => {
+    if (n.type === 'Text') return n.data.trim() !== ''
+    if (n.type === 'ExpressionTag' || n.type === 'HtmlTag' || n.type === 'RenderTag') return true
+    if (n.type === 'Component') return !['Icon', 'Symbol'].includes(n.name)
+    if (n.type === 'IfBlock')
+      return hasWords(n.consequent.nodes) || (n.alternate ? hasWords(n.alternate.nodes) : false)
+    if (n.type === 'EachBlock' || n.type === 'KeyBlock') return true
+    if (n.type === 'RegularElement') {
+      const hidden = n.attributes.find((a) => a.name === 'aria-hidden')
+      if (hidden && fixed(hidden) !== 'false') return false
+      return n.name === 'img' || hasWords(n.fragment.nodes)
+    }
+    return false
+  })
+}
+
+function walk(node, visit) {
+  if (!node || typeof node !== 'object') return
+  if (Array.isArray(node)) return node.forEach((n) => walk(n, visit))
+  if (node.type === 'RegularElement' || node.type === 'Component') visit(node)
+  for (const key of [
+    'fragment',
+    'nodes',
+    'consequent',
+    'alternate',
+    'body',
+    'fallback',
+    'pending',
+    'then',
+    'catch',
+  ])
+    if (node[key]) walk(node[key], visit)
+}
+
+/** Classes a component used to keep a button or a frame of its own under. */
+const COPIES =
+  /^\s*(?:button)?\.(icon-?btn|iconbtn|icon-button|close|closer|close-btn|dismiss|kbd|sheet-head|sheet-foot|modal|dialog)\b[^{,]*[{,]/gm
+/** A key spelled out in words that are fixed: "(Esc)", "(⌘K)", "Ctrl+N". */
+const KEY = /\((?:Esc|Escape|Enter|[A-Z#!/?]|[⌘⇧⌥].{1,3})\)|\bCtrl ?\+|⌘/
+
+for (const path of files) {
+  const file = relative(SRC, path)
+  const source = readFileSync(path, 'utf8')
+  const line = (at) => source.slice(0, at).split('\n').length
+  const say = (rule, at, what) => {
+    if (EXCEPT[rule]?.[file]) return void used.add(`${rule} ${file}`)
+    found.push(`${file}:${line(at)}  [${rule}] ${what}`)
+  }
+  const ast = parse(source, { modern: true, filename: path })
+  walk(ast.fragment, (el) => {
+    const attr = (name) => el.attributes.find((a) => a.type === 'Attribute' && a.name === name)
+    const spread = el.attributes.some((a) => a.type === 'SpreadAttribute')
+    const title = attr('title')
+    const name = attr('aria-label')
+    const text = (a) => source.slice(a.start, a.end).replace(/^[\w-]+=/, '')
+    if (el.type === 'RegularElement' && title) {
+      const words = fixed(title)
+      if (name && text(name) === text(title))
+        say('tooltip', title.start, 'the title repeats the aria-label: leave the title out')
+      if (words && words.length > 90)
+        say('tooltip', title.start, `${words.length} characters: 90 at most, or an InfoTip`)
+      if (KEY.test(text(title)))
+        say('tooltip', title.start, 'a key typed into the words: use data-shortcut')
+    }
+    if (el.type === 'RegularElement' && el.name === 'button' && !spread) {
+      if (!name && !attr('aria-labelledby') && !hasWords(el.fragment.nodes))
+        say('name', el.start, 'an icon with no aria-label')
+    }
+    if (el.type === 'RegularElement' && attr('aria-modal'))
+      say('dialog', el.start, 'a dialog of its own: use Sheet')
+    if (el.type === 'Component' && el.name === 'Sheet' && !attr('title'))
+      say('frame', el.start, 'a Sheet with no title draws no heading and no close button')
+  })
+  for (const m of source.matchAll(/\blabel: (['"`])[^'"`\n]*\((?:Esc|Enter|[A-Z#!/?])\)\1/g))
+    say('tooltip', m.index, 'a key typed into a label: the shortcut table says it')
+  if (!ast.css) continue
+  const css = source.slice(ast.css.content.start, ast.css.content.end)
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
+  const at = (i) => ast.css.content.start + i
+  for (const m of bare.matchAll(COPIES))
+    say(
+      'local',
+      at(m.index + m[0].search(/\S/)),
+      `styles .${m[1]} itself: use IconButton, Kbd or Sheet`,
+    )
+  // A shared part's element has its own component's class and not this one's:
+  // `.head > *` once gave the presses back to a header's buttons, and stopped
+  // the day they became `IconButton`s.
+  if (/<(IconButton|EmptyState|Loading)\b/.test(source.slice(0, ast.css.start)))
+    for (const m of bare.matchAll(/>\s*\*(?=\s*[{,:])/g))
+      say('reach', at(m.index), '> * misses the shared parts in there: use > :global(*)')
+  for (const m of bare.matchAll(/font(?:-size)?:\s*[^;{}]*?\b(\d+(?:\.\d+)?)px/g))
+    if (Number(m[1]) <= 34) say('size', at(m.index), `${m[1]}px: use a --text token`)
+  // Black and white are let be: ink on a photo or a cover, and masks.
+  for (const m of bare.matchAll(/:\s*[^;{}]*?(#(?!(?:fff|000)(?:fff|000)?\b)[0-9a-f]{3,8})\b/gi))
+    say('colour', at(m.index), `${m[1]}: use a colour of the theme`)
+}
+
+for (const [rule, list] of Object.entries(EXCEPT))
+  for (const file of Object.keys(list))
+    if (!used.has(`${rule} ${file}`)) found.push(`${file}  [${rule}] no longer needs letting off`)
+
+if (process.argv.includes('--list')) {
+  const part = process.argv[process.argv.indexOf('--list') + 1] ?? ''
+  console.log(found.filter((f) => f.includes(part)).join('\n'))
+} else if (found.length > 0) {
+  console.error(`consistency: ${found.length} found\n  ${found.join('\n  ')}`)
+  process.exit(1)
+} else {
+  console.log('consistency: all checks passed')
+}

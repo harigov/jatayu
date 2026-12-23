@@ -11,6 +11,7 @@
   import { todayIso } from '../lib/time'
   import type { Allergy, AllergyKind, Severity } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   const KINDS: { value: AllergyKind; label: string }[] = [
     { value: 'drug', label: 'Medicine' },
@@ -193,22 +194,19 @@
             {/if}
           </div>
           <div class="actions">
-            <button
-              class="icon-btn"
-              aria-label="Edit {allergy.substance}"
-              title="Edit"
+            <IconButton
+              icon="pencil"
+              size="small"
+              label="Edit {allergy.substance}"
               onclick={() => edit(allergy)}
-            >
-              <Icon name="pencil" size={14} />
-            </button>
-            <button
-              class="icon-btn danger"
-              aria-label="Delete {allergy.substance}"
-              title="Delete"
+            />
+            <IconButton
+              icon="trash"
+              size="small"
+              danger
+              label="Delete {allergy.substance}"
               onclick={() => health.deleteAllergy(allergy)}
-            >
-              <Icon name="trash" size={14} />
-            </button>
+            />
           </div>
         {/if}
       </li>
@@ -303,23 +301,6 @@
     opacity: 0.4;
     transition: opacity var(--fast) var(--ease);
   }
-  .icon-btn {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .icon-btn:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .icon-btn.danger:hover {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
-  }
-
   .editor {
     display: flex;
     flex-direction: column;
@@ -357,10 +338,6 @@
   :global([data-phone]) .actions {
     opacity: 1;
     gap: 0;
-  }
-  :global([data-phone]) .icon-btn {
-    width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .grid {
     grid-template-columns: minmax(0, 1fr);

@@ -115,19 +115,12 @@
         disabled={busy}
         onclick={(e) => acceptAs(e, c.itemId)}
         aria-label="It was {c.name}"
-        title="It was {c.name}"
       >
         <Icon name="tick" size={13} />
         {c.name}
       </button>
     {:else}
-      <button
-        class="yes"
-        disabled={busy}
-        onclick={accept}
-        aria-label="Accept proposal"
-        title="Accept"
-      >
+      <button class="yes" disabled={busy} onclick={accept} aria-label="Accept proposal">
         <Icon name="tick" size={13} />
         {#if !compact}Accept{/if}
       </button>
@@ -140,7 +133,6 @@
       aria-label="Decline proposal"
       aria-haspopup="menu"
       aria-expanded={choosing}
-      title="Decline"
     >
       <Icon name="close" size={13} />
       {#if !compact}Decline{/if}

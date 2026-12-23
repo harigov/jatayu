@@ -131,7 +131,7 @@
   }
 </script>
 
-<nav class="scroll side-nav" oncontextmenu={(e) => menu.show(e, navMenu())}>
+<nav class="scroll side-nav" data-key-list oncontextmenu={(e) => menu.show(e, navMenu())}>
   <button class="side-row new" onclick={start} disabled={agent.busy || !agent.ready}>
     <span class="side-icon"><Symbol name="plus" size={17} /></span>
     <span class="side-text">New conversation</span>
@@ -183,6 +183,7 @@
       <button
         class="side-row"
         class:sel={assistant.pane === null && thread.id === agent.conversationId}
+        data-row={thread.id}
         onclick={() => open(thread)}
         oncontextmenu={(e) => {
           e.stopPropagation()

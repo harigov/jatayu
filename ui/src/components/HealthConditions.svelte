@@ -20,7 +20,6 @@
   import EmptyState from './EmptyState.svelte'
   import HealthConditionDashboard from './HealthConditionDashboard.svelte'
   import HealthTemplatePicker from './HealthTemplatePicker.svelte'
-  import Icon from './Icon.svelte'
 
   const STATUSES: { value: ConditionStatus; label: string }[] = [
     { value: 'active', label: 'Active' },
@@ -227,17 +226,9 @@
           {/if}
         </form>
       {:else}
-        <div class="bar">
-          <p class="hint grow">
-            What you are looking after, with its readings, tests and medicines in one place.
-          </p>
-          {#if !phone.on}
-            <button class="btn btn-primary" onclick={() => (adding = 'template')}>
-              <Icon name="plus" size={14} /> Add a condition
-            </button>
-            <button class="btn btn-outline" onclick={startBlank}>A blank one</button>
-          {/if}
-        </div>
+        <p class="hint">
+          What you are looking after, with its readings, tests and medicines in one place.
+        </p>
 
         {#if list.length === 0}
           <EmptyState lead="No conditions yet.">
@@ -293,15 +284,6 @@
   }
   .grow {
     flex: 1;
-  }
-
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-  }
-  .bar .hint {
-    margin: 0;
   }
 
   .list {

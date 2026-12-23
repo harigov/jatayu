@@ -122,7 +122,6 @@
             class:on={profile?.skinTone === tone.tone}
             aria-pressed={profile?.skinTone === tone.tone}
             aria-label="Fitzpatrick type {tone.label}"
-            title="Fitzpatrick type {tone.label}"
             onclick={() =>
               saveProfile({ skinTone: profile?.skinTone === tone.tone ? null : tone.tone })}
           >
