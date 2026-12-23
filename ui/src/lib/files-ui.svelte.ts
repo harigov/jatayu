@@ -26,6 +26,7 @@ import { SEP, tidyMenu, type MenuItem } from './menu'
 import { notes } from './notes.svelte'
 import { notify } from './notify.svelte'
 import { player } from './player.svelte'
+import { practice } from './practice.svelte'
 import { canTranscribeFile, playRequestForFile, transcriptOfFile, workLine } from './podcast'
 import { app } from './state.svelte'
 import { isoDate, todayIso } from './time'
@@ -681,6 +682,10 @@ export async function openUse(use: FileUse): Promise<void> {
       if (await app.goTo('assistant')) await agent.openThread(thread)
       return
     }
+    case 'practiceItem':
+      // Switches to the app itself, and opens a card on its topic's page.
+      await practice.reveal(use.owner.id)
+      return
   }
 }
 
@@ -702,6 +707,8 @@ export function useShown(use: FileUse): boolean {
       return app.canShow('feed')
     case 'message':
       return app.canShow('assistant')
+    case 'practiceItem':
+      return app.canShow('practice')
   }
 }
 
@@ -715,4 +722,5 @@ export const USE_LABELS: Record<FileUse['owner']['kind'], string> = {
   bodyCheckin: 'Body check-in',
   item: 'Library item',
   story: 'Feed story',
+  practiceItem: 'Practice',
 }

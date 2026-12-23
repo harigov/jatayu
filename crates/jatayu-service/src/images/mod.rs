@@ -16,6 +16,9 @@ mod local;
 mod openai;
 pub mod tools;
 
+/// For a page made outside a conversation: see [`crate::practice::draw`].
+pub(crate) use infographic::page_document;
+
 use crate::error::{CommandError, CommandResult, codes};
 use crate::local::files;
 use crate::service::{Service, blocking};

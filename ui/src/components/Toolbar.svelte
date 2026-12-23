@@ -7,15 +7,18 @@
   import type { IconName } from '../lib/icons'
   import { menu } from '../lib/menu.svelte'
   import { phone } from '../lib/phone.svelte'
+  import { practice } from '../lib/practice.svelte'
+  import { app } from '../lib/state.svelte'
   import { notify } from '../lib/notify.svelte'
   import { templates } from '../lib/templates.svelte'
-  import type { Template, TemplateUse } from '../lib/types'
+  import type { PracticeSource, Template, TemplateUse } from '../lib/types'
 
   let {
     editor,
     templateFor,
     oninsert,
     markdown,
+    source,
   }: {
     editor: Editor | null
     /**
@@ -32,6 +35,11 @@
      * and the caller owns the title, which is not in the editor.
      */
     markdown?: () => string
+    /**
+     * Offer "Keep in Practice" for the selected words, saying where they are
+     * from as the caller names its page. Asked for at the press.
+     */
+    source?: () => PracticeSource
   } = $props()
 
   $effect(() => {
@@ -80,6 +88,18 @@
     void tick
     return editor?.isActive(name, attrs) ?? false
   }
+
+  // ── Keep in Practice ───────────────────────────────────────────────────
+
+  /** The selected words; empty with a bare caret. */
+  function selectedWords(): string {
+    void tick
+    if (!editor || editor.state.selection.empty) return ''
+    const { from, to } = editor.state.selection
+    return editor.state.doc.textBetween(from, to, '\n\n').trim()
+  }
+
+  const selected = $derived(selectedWords() !== '')
 
   // Tooltips should quote the key the reader actually presses.
   const MAC = macPlatform
@@ -331,6 +351,20 @@
       <span class="sr-only" role="status" aria-live="polite">{copied ? 'Copied' : ''}</span>
     </div>
   {/if}
+  {#if editor && source && app.canShow('practice')}
+    <span class="sep" aria-hidden="true"></span>
+    <div class="group keep" class:ready={selected}>
+      <button
+        class="tool"
+        title="Keep in Practice"
+        aria-label="Keep in Practice"
+        disabled={!selected}
+        onclick={() => void practice.keep(selectedWords(), source())}
+      >
+        <Icon name="flashcards" size={19} weight={1.6} />
+      </button>
+    </div>
+  {/if}
 </div>
 
 {#if linkOpen}
@@ -415,6 +449,10 @@
   .tool:active {
     background: var(--bg-active);
   }
+  .tool:disabled {
+    background: none;
+    opacity: 0.4;
+  }
 
   /* Active marks read as accent-on-tint rather than as a grey box, so the
      caret's current formatting is legible at a glance across the row. */
@@ -458,5 +496,12 @@
   }
   :global([data-phone]) .sep {
     margin: 0 var(--sp-1);
+  }
+  /* The end of the strip is off the screen. While there is something to keep,
+     the button that keeps it stays in reach. */
+  :global([data-phone]) .keep.ready {
+    position: sticky;
+    right: 0;
+    background: var(--bg-raised);
   }
 </style>

@@ -752,7 +752,7 @@ fn case_schema() -> Value {
     object(
         json!({
             "title": string("Two to five words."),
-            "role": string("Who they are in it."),
+            "role": string("Who they are in it, starting \"You are\"."),
             "brief": string("The situation, in Markdown."),
             "facts": { "type": "array", "maxItems": 16, "items": fact },
             "counterpart": counterpart,

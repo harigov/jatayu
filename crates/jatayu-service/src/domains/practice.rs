@@ -862,7 +862,11 @@ async fn import_practice_text(
     args: ImportText,
 ) -> CommandResult<PracticeImported> {
     let now = svc.now();
-    svc.on_vault(move |vault| import::text(vault, args.topic_id, &args.text, now)).await
+    let imported =
+        svc.on_vault(move |vault| import::text(vault, args.topic_id, &args.text, now)).await?;
+    // A case may have asked for a picture.
+    task::wake(&svc);
+    Ok(imported)
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[

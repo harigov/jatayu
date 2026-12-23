@@ -35,6 +35,7 @@
   } from '../lib/notices'
   import { notices } from '../lib/notices.svelte'
   import { panels } from '../lib/panels.svelte'
+  import { practice } from '../lib/practice.svelte'
   import { app } from '../lib/state.svelte'
   import type { Notice } from '../lib/types'
 
@@ -74,6 +75,13 @@
   )
   /** A question asked in a conversation: the way there. */
   const thread = $derived(notice.reply?.type === 'question' ? (notice.conversation ?? null) : null)
+
+  /** The case or round it is about, for one that Practice sent. */
+  const practised = $derived(
+    notice.key?.startsWith('practice:') && app.canShow('practice')
+      ? notice.key.slice('practice:'.length)
+      : null,
+  )
 
   /** How it stands, in a few words, for Recent. Open ones say whether they wait on the person. */
   const stateText = $derived.by(() => {
@@ -127,6 +135,11 @@
     } finally {
       acknowledging = false
     }
+  }
+
+  async function openPractised(id: string) {
+    panels.closeSettings()
+    await practice.reveal(id)
   }
 
   /** The conversation the question was asked in, put on screen over Settings. */
@@ -197,6 +210,13 @@
         onclick={() => void acknowledge()}
       >
         Got it
+      </button>
+    </div>
+  {/if}
+  {#if practised}
+    <div class="answers">
+      <button class="btn btn-sm btn-outline" onclick={() => void openPractised(practised)}>
+        Open in Practice
       </button>
     </div>
   {/if}

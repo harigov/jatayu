@@ -114,8 +114,11 @@ impl CardCounts {
 pub struct TopicSummary {
     pub topic: PracticeTopic,
     pub counts: CardCounts,
-    /// A case in it is open.
-    pub open: bool,
+    /// How many cases and rounds are ready to begin or under way.
+    pub open: u32,
+    /// There is anything in it at all, retired cards and finished cases
+    /// included.
+    pub any: bool,
 }
 
 /// Practice's one page.
@@ -130,6 +133,9 @@ pub struct PracticeHome {
     pub topics: Vec<TopicSummary>,
     /// The cards in no topic.
     pub unsorted: CardCounts,
+    /// There is anything at all in no topic, retired cards and finished
+    /// cases included: whether there is a page of them to open.
+    pub unsorted_any: bool,
 }
 
 /// Is there something left to do or to look at?
@@ -157,13 +163,20 @@ pub fn home(topics: Vec<PracticeTopic>, items: &[PracticeItem], today: Date) -> 
         counts
     };
     let unsorted = counts(None);
+    let any = |topic: Option<PracticeTopicId>| {
+        items.iter().any(|i| i.topic_id == topic && i.kind() != PracticeKind::Import)
+    };
+    let unsorted_any = any(None);
     let mut topics: Vec<TopicSummary> = topics
         .into_iter()
         .map(|topic| TopicSummary {
             counts: counts(Some(topic.id)),
             open: open
                 .iter()
-                .any(|r| r.topic_id == Some(topic.id) && r.phase == Some(PracticePhase::Open)),
+                .filter(|r| r.topic_id == Some(topic.id))
+                .filter(|r| matches!(r.phase, Some(PracticePhase::Ready | PracticePhase::Open)))
+                .count() as u32,
+            any: any(Some(topic.id)),
             topic,
         })
         .collect();
@@ -174,7 +187,7 @@ pub fn home(topics: Vec<PracticeTopic>, items: &[PracticeItem], today: Date) -> 
             b.topic.id,
         ))
     });
-    PracticeHome { session, open, topics, unsorted }
+    PracticeHome { session, open, topics, unsorted, unsorted_any }
 }
 
 #[cfg(test)]
@@ -218,6 +231,7 @@ mod tests {
             item(Some(decisions.id), card(CardState::Retired), 1),
             item(None, card(CardState::Stuck), 1),
             item(Some(decisions.id), case(PracticePhase::Open), 2),
+            item(Some(decisions.id), case(PracticePhase::Ready), 1),
             seen,
             unseen.clone(),
         ];
@@ -226,9 +240,26 @@ mod tests {
         let names: Vec<&str> = home.topics.iter().map(|t| t.topic.name.as_str()).collect();
         assert_eq!(names, ["decisions", "Aces"], "paused ones last");
         assert_eq!(home.topics[0].counts, CardCounts { cards: 2, waiting: 1, stuck: 0 });
-        assert!(home.topics[0].open && !home.topics[1].open);
+        let open_and_any: Vec<_> = home.topics.iter().map(|t| (t.open, t.any)).collect();
+        assert_eq!(open_and_any, [(2, true), (0, false)], "ready ones count, finished ones do not");
         assert_eq!(home.unsorted, CardCounts { cards: 1, waiting: 0, stuck: 1 });
+        assert!(home.unsorted_any);
         let open: Vec<_> = home.open.iter().map(|r| r.id).collect();
-        assert_eq!(open, [unseen.id, items[4].id], "a result already read is not in the way");
+        assert_eq!(
+            open,
+            [unseen.id, items[4].id, items[5].id],
+            "a result already read is not in the way"
+        );
+    }
+
+    #[test]
+    fn what_is_put_away_in_no_topic_can_still_be_got_to() {
+        let mut card = PracticeCard::new("x");
+        card.state = CardState::Retired;
+        let item = PracticeItem::new(None, PracticeOrigin::Kept, PracticeBody::Card(card), at(1));
+        let away = home(Vec::new(), &[item], TODAY);
+        assert_eq!(away.unsorted, CardCounts::default());
+        assert!(away.unsorted_any);
+        assert!(!home(Vec::new(), &[], TODAY).unsorted_any);
     }
 }

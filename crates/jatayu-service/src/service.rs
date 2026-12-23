@@ -1961,6 +1961,10 @@ impl Service {
         origin: Option<String>,
     ) {
         for (kind, ids) in &turned.wrote {
+            // A card the assistant added has its questions still to be written.
+            if *kind == crate::events::Kind::PracticeItem {
+                crate::practice::task::wake(self);
+            }
             // One or the other, never both -- `Change`'s own contract, and
             // the same split every `command!` row with a `change:` makes
             // between its `id` and `ids` forms.

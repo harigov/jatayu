@@ -156,6 +156,7 @@ mod news;
 mod notes;
 mod period_plans;
 mod plan;
+mod practice;
 mod proposals;
 mod purpose;
 mod routines;
@@ -1934,6 +1935,7 @@ fn all() -> &'static [Tool] {
             documents::TOOLS,
             making::TOOLS,
             health::TOOLS,
+            practice::TOOLS,
             proactive::TOOLS,
             growth::TOOLS,
             trash::TOOLS,

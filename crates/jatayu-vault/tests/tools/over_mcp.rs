@@ -13,7 +13,9 @@
 
 use super::support::{call, ctx, vault};
 use jatayu_core::agent::tools::{self, Caller, Domain, ToolContext};
+use jatayu_core::practice::PracticeOrigin;
 use jatayu_core::screentime::{Heartbeat, HeartbeatBatch, SpanKind};
+use jatayu_core::store::practice::PracticeQuery;
 use jatayu_core::store::routines::RunQuery;
 use jatayu_core::{
     Conversation, JobKind, Message, Payload, Proposal, ProposedRecord, RoutineRun, Task, Tracker,
@@ -142,6 +144,51 @@ fn an_mcp_client_may_draft_a_plan_but_not_agree_one_or_change_what_was_agreed() 
         }),
     );
     assert!(said.contains("MCP"), "{said}");
+}
+
+#[test]
+fn an_mcp_client_may_write_cards_and_cases_and_record_an_answer() {
+    // Another model may be the tutor: nothing it writes here is read back as
+    // the person's wishes.
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let mine = run(
+        &ctx(&vault),
+        "add_practice_cards",
+        json!({ "topic": "Words", "cards": [{ "statement": "Sonder." }] }),
+    );
+    let mcp = client(&vault);
+    let made = run(
+        &mcp,
+        "add_practice_cards",
+        json!({ "topic": "words", "cards": [{ "statement": "Petrichor." }] }),
+    );
+    run(
+        &mcp,
+        "add_practice_case",
+        json!({ "mode": "decide", "title": "t", "brief": "b", "guide": "g" }),
+    );
+    run(&mcp, "record_practice_answer", json!({ "card_id": made["ids"][0], "grade": "partly" }));
+    let items = vault.practice_items(&PracticeQuery::default()).unwrap();
+    assert_eq!(items.len(), 3);
+    assert_eq!(
+        items.iter().filter(|i| matches!(i.origin, PracticeOrigin::Imported { .. })).count(),
+        2,
+        "what another program wrote was brought in"
+    );
+
+    // A client kept from some domains is told a card is there and not what a
+    // model or a stranger wrote on it, and cannot search for it either.
+    let listed = run(&mcp, "list_practice_cards", json!({}));
+    assert_eq!(listed["count"], 2, "{listed}");
+    assert!(!listed.to_string().contains("Sonder"), "{listed}");
+    assert!(!listed.to_string().contains("Petrichor"), "{listed}");
+    assert!(listed["cards"][0]["withheld"].is_string(), "{listed}");
+    let found = run(&mcp, "list_practice_cards", json!({ "search": "Sonder" }));
+    assert_eq!(found["count"], 0, "{found}");
+    let answered =
+        run(&mcp, "record_practice_answer", json!({ "card_id": mine["ids"][0], "grade": "gotIt" }));
+    assert!(answered.get("name").is_none(), "its name is its words: {answered}");
 }
 
 #[test]

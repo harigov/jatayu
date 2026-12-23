@@ -9,7 +9,8 @@
   //
   // If the page does not load in a few seconds -- an old server, a route
   // blocked -- the picture of it, which the tool keeps beside it, is shown
-  // instead, so the reply is never an empty box.
+  // instead, so the reply is never an empty box. A page kept without a
+  // picture, as some of Practice's are, is described in words instead.
 
   import { onDestroy } from 'svelte'
   import { frameHeight, pageUrl } from '../lib/infographic'
@@ -19,6 +20,7 @@
     page,
     title,
     stillSrc = '',
+    alt = '',
     onpicture,
   }: {
     /** The page's id in the files catalog. */
@@ -27,8 +29,11 @@
     title: string
     /** Where the picture is, for when the page cannot be shown. */
     stillSrc?: string
-    /** Open the picture in the viewer. */
-    onpicture: () => void
+    /** What the page shows, in words, for when there is neither page nor
+     *  picture. */
+    alt?: string
+    /** Open the picture in the viewer. Left out where there is no picture. */
+    onpicture?: () => void
   } = $props()
 
   const src = $derived(pageUrl(page))
@@ -77,9 +82,11 @@
 
 <figure class="infographic" bind:this={figure}>
   {#if failed && stillSrc}
-    <button class="still" onclick={onpicture} {title}>
+    <button class="still" onclick={onpicture} disabled={!onpicture} {title}>
       <img src={stillSrc} alt={title} loading="lazy" />
     </button>
+  {:else if failed && alt}
+    <p class="words">{alt}</p>
   {:else if !failed}
     <iframe
       bind:this={frame}
@@ -97,7 +104,9 @@
     {#if !failed}
       <button type="button" class="btn" onclick={() => (expanded = true)}>Open</button>
     {/if}
-    <button type="button" class="btn" onclick={onpicture}>Picture</button>
+    {#if onpicture}
+      <button type="button" class="btn" onclick={onpicture}>Picture</button>
+    {/if}
   </figcaption>
 </figure>
 
@@ -137,6 +146,12 @@
     max-width: 100%;
     height: auto;
     margin: 0 auto;
+  }
+  .words {
+    margin: 0;
+    padding: var(--sp-3);
+    color: var(--fg-muted);
+    overflow-wrap: anywhere;
   }
   .bar {
     display: flex;

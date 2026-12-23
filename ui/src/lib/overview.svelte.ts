@@ -98,6 +98,7 @@ import type {
   MailboxId,
   MeetingActivity,
   MonthSummary,
+  PracticeHome,
   NoteSummary,
   Pause,
   PriorityHorizon,
@@ -352,6 +353,7 @@ class OverviewState {
 
   /** This month in Money, in the main currency, for "Money this month". */
   moneyMonth = $state<MonthSummary | null>(null)
+  practiceHome = $state<PracticeHome | null>(null)
   /** Today in Health -- doses due, steps, last night's sleep. */
   healthDay = $state<HealthDay | null>(null)
   /** Today's screen time, one report over the one day. */
@@ -905,6 +907,7 @@ class OverviewState {
     this.followUps = []
     this.todayEvents = []
     this.moneyMonth = null
+    this.practiceHome = null
     this.healthDay = null
     this.screenToday = null
     this.#loadedNeeds.clear()
@@ -1083,6 +1086,7 @@ class OverviewState {
           moneyMonth,
           healthDay,
           screenToday,
+          practiceHome,
         ],
         karma,
         assistantDay,
@@ -1205,6 +1209,7 @@ class OverviewState {
             null,
             app.supportsScreenTime,
           ),
+          ask('practiceToday', () => api.practiceHome(today), null, app.supportsPractice),
         ]),
         // A year of Karma, whatever the card's size: the narrower heatmap
         // draws fewer of the same weeks.
@@ -1252,6 +1257,7 @@ class OverviewState {
       if (landed.has('moneyMonth')) this.moneyMonth = moneyMonth
       if (landed.has('healthToday')) this.healthDay = healthDay
       if (landed.has('screenToday')) this.screenToday = screenToday
+      if (landed.has('practiceToday')) this.practiceHome = practiceHome
       if (landed.has('karma')) this.karma = karma
       if (landed.has('assistantDay')) {
         this.priorities = assistantDay?.priorities ?? {}

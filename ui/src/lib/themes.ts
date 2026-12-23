@@ -213,6 +213,7 @@ export const APP_COLOURS = [
   'screentime',
   'files',
   'health',
+  'practice',
   'journal',
   'assistant',
 ] as const

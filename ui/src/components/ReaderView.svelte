@@ -39,6 +39,9 @@
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { formatSpan } from '../lib/podcast'
   import { reader } from '../lib/reader.svelte'
+  import { practice } from '../lib/practice.svelte'
+  import { app } from '../lib/state.svelte'
+  import type { PracticeSource } from '../lib/types'
   import { inTopBar } from '../lib/topbar.svelte'
   import { askByVoice } from '../lib/action-pane.svelte'
   import type { ActionPaneSpec } from '../lib/action-pane'
@@ -46,7 +49,7 @@
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
-  import { PDF_ZOOMS as ZOOMS } from '../lib/documents'
+  import { PDF_ZOOMS as ZOOMS, sectionOfBlock } from '../lib/documents'
   import PdfView from './PdfView.svelte'
   import ReaderFlow from './ReaderFlow.svelte'
   import ReaderOutline from './ReaderOutline.svelte'
@@ -167,6 +170,72 @@
     reader.setSelection(at ? { page: at.page, quote: at.quote } : null)
   }
 
+  // ── Keeping words in Practice ───────────────────────────────────────
+
+  /** The box the document is drawn in: only words selected in it are its. */
+  let docBox = $state<HTMLElement | null>(null)
+  /**
+   * What is selected, and where from. Taken after the views have told the
+   * store, and held in the action itself (`actionSpec`), so that the press
+   * that puts a selection away -- a tap, or opening the menu the action is
+   * in -- still keeps what was there.
+   */
+  let picked = $state.raw<{ words: string; source: PracticeSource } | null>(null)
+
+  function pick() {
+    const selection = document.getSelection()
+    const at = reader.selection
+    const open = reader.file
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0 || !at || !open) {
+      picked = null
+      return
+    }
+    if (!docBox?.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+      picked = null
+      return
+    }
+    // A line break in a PDF is only where a line ran out.
+    const raw = selection.toString()
+    const words = (isPdf ? raw.replace(/\s+/g, ' ') : raw).trim()
+    if (!words) {
+      picked = null
+      return
+    }
+    // The section the words are under: by block where there are blocks, and
+    // by page in a PDF, which has none.
+    const sections = outline?.sections ?? []
+    let section = sections.filter((s) => s.page <= at.page).at(-1)
+    if (outline && at.from != null) {
+      const index = sectionOfBlock(outline, at.from)
+      section = index === null ? undefined : sections[index]
+    }
+    const name = section?.title.trim()
+    picked = {
+      words,
+      source: {
+        label: name && name !== title ? `${title}, ${name}` : title,
+        link: { type: 'file', id: open.id, page: at.page, block: at.from ?? null },
+      },
+    }
+  }
+
+  // Longer than either view waits before telling the store (`PdfView`'s is
+  // the longer), so the place is the new selection's.
+  $effect(() => {
+    void reader.file?.id
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const soon = () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(pick, 250)
+    }
+    document.addEventListener('selectionchange', soon)
+    return () => {
+      document.removeEventListener('selectionchange', soon)
+      if (timer) clearTimeout(timer)
+      picked = null
+    }
+  })
+
   // ── Page ────────────────────────────────────────────────────────────
 
   let pageText = $state('1')
@@ -259,6 +328,17 @@
     back: { label: '', run: () => reader.close() },
   }))
 
+  /** The action keeps what was selected when it was drawn: see `picked`. */
+  function keepAction(at: typeof picked) {
+    return {
+      id: 'keep',
+      label: 'Keep in Practice',
+      icon: 'flashcards' as const,
+      disabled: !at,
+      run: () => at && void practice.keep(at.words, at.source),
+    }
+  }
+
   const actionSpec = $derived<ActionPaneSpec>({
     back: phone.on ? undefined : { label: 'Close the document (Esc)', run: () => reader.close() },
     voice: askByVoice(),
@@ -284,6 +364,7 @@
           icon: 'sparkle',
           run: () => reader.ask(),
         },
+      outline && app.canShow('practice') && keepAction(picked),
     ],
   })
 
@@ -404,7 +485,7 @@
       </aside>
     {/if}
 
-    <div class="doc" class:paper={isPdf && !reader.error}>
+    <div class="doc" class:paper={isPdf && !reader.error} bind:this={docBox}>
       {#if warning}
         <div class="note" role="status">
           <Icon name="info" size={15} />

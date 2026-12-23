@@ -140,8 +140,10 @@ class PracticeState {
   gap = $state<Answering>(fresh())
   /** What is typed and not sent, by item: see rule 2. */
   drafts = $state<Record<string, string>>({})
-  /** Something said in the open case is waiting for its answer. */
-  sending = $state<string | null>(null)
+  /** What was said in a case and is waiting for its answer, by case. It
+   *  outlives the page, so that leaving a case and coming back finds it still
+   *  waiting. */
+  #sending = $state<Record<PracticeItemId, string>>({})
   /** What went wrong with the last thing done on this page, in a sentence. */
   problem = $state<string | null>(null)
 
@@ -246,7 +248,7 @@ class PracticeState {
     this.session = null
     this.gap = fresh()
     this.drafts = {}
-    this.sending = null
+    this.#sending = {}
     this.problem = null
     this.loading = false
     this.loaded = false
@@ -335,7 +337,6 @@ class PracticeState {
     this.gone = false
     this.problem = null
     this.gap = fresh()
-    this.sending = null
   }
 
   /** What a page opened from here goes back to: the topic, when there is one
@@ -623,7 +624,12 @@ class PracticeState {
 
   #replaceInSession(item: PracticeItem): void {
     const card = this.session?.cards.find((c) => c.item.id === item.id)
-    if (card) card.item = item
+    if (!card) return
+    card.item = item
+    // The question on the screen is the one that was edited, when it was.
+    const { rung } = card.question
+    const question = cardOf(item)?.questions.find((q) => q.rung === rung)
+    if (question) card.question = question
   }
 
   // ── a round of questions ─────────────────────────────────────────────
@@ -655,17 +661,20 @@ class PracticeState {
     const { grade } = answering
     if (!item || !next || !grade || answering.saving) return
     answering.saving = true
-    const kept = await this.#onItem(item.id, () =>
-      api.answerPracticeGap({
+    await this.#onItem(item.id, async () => {
+      const answered = await api.answerPracticeGap({
         id: item.id,
         part: next.part,
         question: next.question,
         said: answering.said,
         grade,
-      }),
-    )
+      })
+      // Before the next question is drawn, or it would be drawn for a moment
+      // with this one's answer under it.
+      if (this.gap === answering) this.gap = fresh()
+      return answered
+    })
     answering.saving = false
-    if (kept && this.gap === answering) this.gap = fresh()
   }
 
   /** Stop here and see what it showed. */
@@ -686,6 +695,11 @@ class PracticeState {
 
   async tryAgain(id: PracticeItemId): Promise<boolean> {
     return this.#begin(() => api.tryPracticeCaseAgain(id))
+  }
+
+  /** What was said in the open case and has no answer yet. */
+  get sending(): string | null {
+    return this.place.at === 'item' ? (this.#sending[this.place.id] ?? null) : null
   }
 
   /** Say something in the open case. What was typed stays until it has been
@@ -795,10 +809,10 @@ class PracticeState {
     run: () => Promise<PracticeItem>,
     id: PracticeItemId,
   ): Promise<boolean> {
-    if (this.sending !== null || !text.trim()) return false
-    this.sending = text.trim()
+    if (this.#sending[id] !== undefined || !text.trim()) return false
+    this.#sending[id] = text.trim()
     const done = await this.#onItem(id, run)
-    this.sending = null
+    delete this.#sending[id]
     return done
   }
 

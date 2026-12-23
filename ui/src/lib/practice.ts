@@ -126,14 +126,22 @@ export function sessionLine(plan: PracticeSessionPlan): string {
 
 /** The quiet line on a topic's row: "34 cards · 20 waiting". */
 export function topicLine(summary: PracticeTopicSummary): string {
-  const { counts, open, topic } = summary
+  const { any, counts, open, topic } = summary
   const parts: string[] = []
   if (topic.paused) parts.push('Paused')
-  if (open) parts.push('A case is open')
+  if (open > 0) parts.push(`${open} open`)
   if (counts.cards > 0) parts.push(plural(counts.cards, 'card'))
   if (counts.waiting > 0) parts.push(`${counts.waiting} waiting`)
   if (counts.stuck > 0) parts.push(`${counts.stuck} stuck`)
-  return parts.length > 0 ? parts.join(' · ') : 'Nothing in it yet'
+  if (parts.length > 0) return parts.join(' · ')
+  return any ? 'Nothing open' : 'Nothing in it yet'
+}
+
+/** Whether the work on something was given up on, so that somebody has to
+ *  press Try again. With work still on it, its failure only says what it is
+ *  waiting for. */
+export function gaveUp(of: Pick<PracticeItem, 'failure' | 'work'>): boolean {
+  return !!of.failure && !of.work
 }
 
 /** What a row says under its title. */
@@ -155,7 +163,7 @@ export function rowLine(row: PracticeRow, now = new Date()): string {
           : row.mode === 'decide'
             ? `You have asked ${plural(row.said, 'thing')}`
             : `You have said ${plural(row.said, 'thing')}`
-      return `${said} · started ${midSentence(row.createdAt, now)}`
+      return `${said} · started ${midSentence(isoDate(new Date(row.createdAt)), now)}`
     }
     default:
       return row.kind === 'gaps' ? 'See what you know' : 'See how it went'

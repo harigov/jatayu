@@ -28,7 +28,7 @@
   import { pinned } from '../lib/appwindow'
   import { meetings } from '../lib/meetings.svelte'
   import { keysLabel } from '../lib/keys'
-  import { APPS } from '../lib/apps'
+  import { APPS, hasSidebar } from '../lib/apps'
   import { panels } from '../lib/panels.svelte'
   import { sidebar } from '../lib/sidebar.svelte'
   import { phone } from '../lib/phone.svelte'
@@ -50,8 +50,8 @@
 
   const mac = appleKeyboard
 
-  /** The Overview has no sidebar, and Settings draws its own list of tabs. */
-  const foldable = $derived(app.section !== 'overview' && panels.settings === null)
+  /** Some apps have no sidebar, and Settings draws its own list of tabs. */
+  const foldable = $derived(hasSidebar(app.section) && panels.settings === null)
   const folded = $derived(foldable && sidebar.folded(app.section))
   const shortcut = keysLabel('mod+\\', mac)
 

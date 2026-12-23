@@ -556,5 +556,25 @@ check('no report at all still draws the rows', byArea(null, areas, goals).length
   ])
 }
 
+// ── the Practice card ──────────────────────────────────────────────────
+
+{
+  const { INTRODUCED, WIDGETS, needsOf, addWidget, defaultLayout } = dashboard
+  check(
+    'Practice reads one thing: what is due and what is open',
+    [...needsOf(addWidget([], 'practice'))],
+    ['practiceToday'],
+  )
+  check('a page asks for it only with the card on it', needsOf([]).has('practiceToday'), false)
+  check('it is an Overview card, not a page of its own', WIDGETS.practice.app, 'overview')
+  // Added by whoever wants it, never put on a page somebody arranged.
+  check('it is not put on anybody’s page', INTRODUCED.includes('practice'), false)
+  check(
+    'nor is it on the page as it starts',
+    defaultLayout().some((w) => w.type === 'practice'),
+    false,
+  )
+}
+
 await close()
 finish('overview')

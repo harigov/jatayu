@@ -3110,6 +3110,18 @@
       "events": []
     },
     {
+      "command": "import_practice_chapter",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "extract_file",
       "events": []
     },
@@ -3516,6 +3528,270 @@
       ]
     },
     {
+      "command": "save_practice_topic",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceTopic",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "keep_practice_card",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "save_practice_card",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "set_practice_card_state",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "set_practice_card_state",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "move_practice_items",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "answer_practice_card",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "retry_practice_item",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "seen_practice_item",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "split_practice_card",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "import_practice_text",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "find_practice_gaps",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "answer_practice_gap",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "finish_practice_gaps",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "take_practice_offers",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "new_practice_case",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "finish_practice_case",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "mark_practice_case_yourself",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "set_practice_mark",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "try_practice_case_again",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "delete_practice_items",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 1,
+          "kind": "practiceItem",
+          "op": "deleted",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "delete_practice_topic",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceTopic",
+          "op": "deleted",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "save_routine",
       "events": [
         {
@@ -3721,6 +3997,20 @@
     {
       "command": "unlock",
       "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
         {
           "idPresent": true,
           "idsLen": 0,
@@ -4157,6 +4447,20 @@
           "kind": "backgroundTask",
           "op": "updated",
           "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
         }
       ]
     },
@@ -4175,6 +4479,20 @@
     {
       "command": "unlock",
       "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
         {
           "idPresent": true,
           "idsLen": 0,
@@ -4430,6 +4748,10 @@
       "reason": "completes only for a helper's notice, whose answer goes to the helper's server; see tests/notices_commands.rs"
     },
     {
+      "name": "ask_about_practice_case",
+      "reason": "needs a model to answer; covered by practice/live.rs's tests"
+    },
+    {
       "name": "ask_assistant",
       "reason": "asks the assistant and its model; and announces nothing, since no list shows writing help"
     },
@@ -4600,6 +4922,10 @@
     {
       "name": "save_reader_position",
       "reason": "needs a PDF, EPUB or Markdown file; keeps the place in its properties and, past page one, announces the Feed's record of reading it"
+    },
+    {
+      "name": "say_in_practice_case",
+      "reason": "needs a model to answer; covered by tests/practice.rs"
     },
     {
       "name": "send_message",

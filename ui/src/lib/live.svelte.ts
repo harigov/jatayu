@@ -54,6 +54,7 @@ import { notes } from './notes.svelte'
 import { boards } from './boards.svelte'
 import { notices } from './notices.svelte'
 import { overview } from './overview.svelte'
+import { practice } from './practice.svelte'
 import { proposals } from './proposals.svelte'
 import { purpose } from './purpose.svelte'
 import { screentime } from './screentime.svelte'
@@ -152,6 +153,13 @@ const HELD: readonly Held[] = [
     stale: () => health.stale,
     markStale: () => health.markStale(),
     start: () => health.start(),
+  },
+  {
+    section: 'practice',
+    targets: ['practice'],
+    stale: () => practice.stale,
+    markStale: () => practice.markStale(),
+    start: () => practice.start(),
   },
 ]
 
@@ -330,6 +338,12 @@ export const RELOAD = {
   // an import. A target of its own so it can be held to far less than a
   // record is: at most once a minute. See `health.samplesArrived`.
   healthSamples: () => health.samplesArrived(),
+  // A topic, card or case changed: on another device, by the assistant, or by
+  // the work that writes and marks cases in the background. Read again only
+  // while Practice is on screen and once it has been opened; otherwise it
+  // reads in full when it next is.
+  practice: () =>
+    practice.loaded && onScreen('practice') ? practice.reload() : practice.markStale(),
   // Something went into Recently deleted, or came back out of it, on another
   // machine. Read again only once something has drawn the list. A delete in
   // any app is a `*Deleted` change that adds to it too: see `#note`.
@@ -412,6 +426,10 @@ const PURPOSE_BEARING: ReadonlySet<ChangeKind> = new Set([
   'tracker',
   'reading',
   'calendar',
+  // A topic can carry one, and the Overview's Practice card counts what is
+  // due, which a card answered or added elsewhere changes.
+  'practiceTopic',
+  'practiceItem',
 ])
 
 /**
@@ -581,6 +599,8 @@ export const RELOADS: Record<ChangeKind, ReloadTarget | null> = {
   bodyCheckin: 'health',
   healthEntry: 'health',
   healthSample: 'healthSamples',
+  practiceTopic: 'practice',
+  practiceItem: 'practice',
   trash: 'trash',
   // A standing request made or ended, a choice changed, being away. The
   // notices store keeps the list current by polling for the router's own log.

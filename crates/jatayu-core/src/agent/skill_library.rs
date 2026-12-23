@@ -372,7 +372,7 @@ mod tests {
         const SERVICE_CORE: &[&str] =
             &["web_search", "read_web_page", "get_weather", "load_tools", "read_own_journal"];
         // Arguments and fields of the tools, not tools.
-        const FIELDS: &[&str] = &["avoid_loading", "filled_from"];
+        const FIELDS: &[&str] = &["avoid_loading", "due_only", "filled_from"];
         for s in library() {
             for word in s.instructions.split('`').skip(1).step_by(2) {
                 let like_a_tool =
@@ -511,9 +511,10 @@ mod tests {
     /// A copy from before anything recorded which text it was made from.
     #[test]
     fn a_copy_added_by_an_earlier_release_follows_unless_it_was_edited() {
-        let tutor = find("socratic-tutor").unwrap();
+        // One whose words are still those of that release.
+        let shipped = find("decision-making").unwrap();
         let old =
-            Skill { shipped_text: None, enabled: false, id: SkillId::new(), ..tutor.to_skill() };
+            Skill { shipped_text: None, enabled: false, id: SkillId::new(), ..shipped.to_skill() };
         assert!(untouched(&old), "an old copy, even one switched off since");
         assert!(!untouched(&Skill { instructions: "My way.".into(), ..old }));
     }

@@ -38,6 +38,7 @@ import { hasOpening, openedBy, withoutOpening } from './open-address'
 import { noticePart } from './notices'
 import { panels } from './panels.svelte'
 import { phone } from './phone.svelte'
+import { practice } from './practice.svelte'
 import { app, errorMessage, quietly } from './state.svelte'
 import type { ConversationId, PhoneCall, Ring } from './types'
 import { voice } from './voice.svelte'
@@ -68,6 +69,8 @@ class Calls {
   #notice: string | null = null
   /** An app a tapped notification was about, to open once signed in. */
   #app: Section | null = null
+  /** The record that app is to show, when the notification named one. */
+  #item: string | null = null
   /** Calls answered or declined here: never shown again, whatever a late
    *  answer to `ringing_calls` says. */
   #decided = new Set<string>()
@@ -127,6 +130,7 @@ class Calls {
       this.#openWhenSignedIn()
     } else if (opened.app) {
       this.#app = APP_ORDER.find((section) => section === opened.app) ?? null
+      this.#item = opened.item ?? null
       this.#openWhenSignedIn()
     }
   }
@@ -209,7 +213,10 @@ class Calls {
     if (notice) panels.openSettings('notices', noticePart(notice))
     const section = this.#app
     this.#app = null
-    if (section) void openApp(section)
+    const item = this.#item
+    this.#item = null
+    if (section === 'practice' && item) void practice.reveal(item)
+    else if (section) void openApp(section)
     const asked = ++this.#asked
     try {
       if (this.#opened && !this.#opened.token) await this.#hold(this.#opened.call)

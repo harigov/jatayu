@@ -5567,6 +5567,7 @@ export const ON_SCREEN_APPS = [
   'screentime',
   'files',
   'health',
+  'practice',
   'assistant',
   'journal',
   'settings',
@@ -12170,8 +12171,10 @@ export interface PracticeCardCounts {
 export interface PracticeTopicSummary {
   topic: PracticeTopic
   counts: PracticeCardCounts
-  /** A case in it is open. */
-  open: boolean
+  /** How many cases and rounds are ready to begin or under way. */
+  open: number
+  /** There is anything in it at all, what is put away or done included. */
+  any: boolean
 }
 
 export interface PracticeHome {
@@ -12181,6 +12184,8 @@ export interface PracticeHome {
   topics: PracticeTopicSummary[]
   /** The cards in no topic. */
   unsorted: PracticeCardCounts
+  /** There is anything at all in no topic, what is put away included. */
+  unsortedAny: boolean
 }
 
 /** One card of a session, with the question it is to be asked now. */

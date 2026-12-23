@@ -31,7 +31,7 @@
 
 import { agent } from './agent.svelte'
 import { api, mobileShell } from './api'
-import { APPS } from './apps'
+import { APPS, hasSidebar } from './apps'
 import { appLock } from './applock.svelte'
 import { canOpenWindows, pinned } from './appwindow'
 import { calendar } from './calendar.svelte'
@@ -49,6 +49,8 @@ import { money } from './money.svelte'
 import { notes } from './notes.svelte'
 import { overview } from './overview.svelte'
 import { panels } from './panels.svelte'
+import { GRADES } from './practice'
+import { practice } from './practice.svelte'
 import { reader } from './reader.svelte'
 import { screentime } from './screentime.svelte'
 import { files } from './files.svelte'
@@ -213,6 +215,14 @@ function focusIsControl(): boolean {
   )
 }
 
+/** Is a practice session showing the strong answer, with its grade still to
+ *  be settled? A stuck card asks something else first. */
+function gradingCard(): boolean {
+  if (!inApp('practice')() || practice.place.at !== 'session') return false
+  const session = practice.session
+  return !!session && !session.stuck && !!practice.sessionCard && session.answering.stage === 'told'
+}
+
 /** The thread id of the focused row in the list, if focus is on one. */
 function focusedThreadRow(): string | null {
   const el = document.activeElement as HTMLElement | null
@@ -330,6 +340,7 @@ export const GROUPS = [
   'Screen time',
   'Files',
   'Health',
+  'Practice',
   'Overview',
   'Assistant',
   'Vault',
@@ -451,6 +462,14 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     run: () => app.setSection('health'),
   },
   {
+    // `q` for quiz: `p` is Health's, and `r` is Mail's while Mail is open.
+    keys: 'g q',
+    label: 'Practice',
+    group: 'Go to',
+    when: () => anywhere() && app.canShow('practice'),
+    run: () => app.setSection('practice'),
+  },
+  {
     keys: 'g o',
     label: 'Overview',
     group: 'Go to',
@@ -511,8 +530,8 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     keywords: ['fold', 'collapse', 'expand', 'panel', 'folders', 'navigation'],
     icon: 'sidebar',
     whileTyping: true,
-    // Every app but the Overview has one; Settings draws its own tabs.
-    when: () => inAnyApp() && app.section !== 'overview',
+    // Not every app has one (`hasSidebar`); Settings draws its own tabs.
+    when: () => inAnyApp() && hasSidebar(app.section),
     run: () => sidebar.toggle(app.section),
   },
   {
@@ -1354,6 +1373,30 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     run: () => screentime.create(),
   },
 
+  // ── Practice ────────────────────────────────────────────────────────
+  //
+  // Only in a session, once the strong answer is showing: the grade is then
+  // all that is left to say, and a keystroke each for that and for going on
+  // is how a few cards go quickly.
+  ...GRADES.map(({ grade, label }, i): Binding & { group: Group } => ({
+    keys: String(i + 1),
+    label: `Grade it “${label}”`,
+    group: 'Practice',
+    when: () => anywhere() && gradingCard(),
+    run: () => {
+      practice.session!.answering.grade = grade
+    },
+  })),
+  {
+    keys: 'Enter',
+    label: 'Next card',
+    group: 'Practice',
+    // Not from a focused button, whose own Enter is a press of it.
+    when: () =>
+      anywhere() && gradingCard() && !!practice.session!.answering.grade && !focusIsControl(),
+    run: () => void practice.settleCard(),
+  },
+
   // ── Quick actions ───────────────────────────────────────────────────
   //
   // The rows the tray and the app bar's right-click menus offer as well, and
@@ -1638,6 +1681,18 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     },
   },
   {
+    id: 'practice:start',
+    label: 'Start a practice session',
+    group: 'Practice',
+    keywords: ['cards', 'quiz', 'review', 'learn', 'practice'],
+    icon: 'flashcards',
+    quick: true,
+    when: () => app.screen === 'main' && app.canShow('practice'),
+    run: async () => {
+      if (await app.goTo('practice')) await practice.startSession(null)
+    },
+  },
+  {
     id: 'assistant:runs',
     // Neutral words rather than "What the assistant did": it is named by
     // its owner (`agent.displayName`), and a table row's label is a plain
@@ -1859,6 +1914,7 @@ function create() {
     screentime,
     files,
     health,
+    practice,
     overview,
     assistant,
     agent,

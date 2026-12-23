@@ -24,6 +24,7 @@ import type { Seen, Showing } from './onscreen'
 import { overview } from './overview.svelte'
 import { panels, type SettingsTab } from './panels.svelte'
 import { player } from './player.svelte'
+import { practice } from './practice.svelte'
 import { reader } from './reader.svelte'
 import { screentime } from './screentime.svelte'
 import { app } from './state.svelte'
@@ -42,6 +43,7 @@ const deps: AppDeps = {
   screentime,
   files,
   health,
+  practice,
   overview,
 }
 

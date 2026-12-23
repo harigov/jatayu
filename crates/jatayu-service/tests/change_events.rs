@@ -166,8 +166,8 @@ use jatayu_core::account::{Account, Provider};
 use jatayu_core::agent::tools::Effect;
 use jatayu_core::id::{
     AllergyId, BodyCheckinId, DoseId, FoodId, HealthEntryId, HealthSourceId, LabResultId,
-    MailMessageId, MailboxId, MealId, MedicationId, NewsSourceId, PackId, StoryId, ThreadId,
-    WorkoutId,
+    MailMessageId, MailboxId, MealId, MedicationId, NewsSourceId, PackId, PracticeItemId, StoryId,
+    ThreadId, WorkoutId,
 };
 use jatayu_core::library::Kind;
 use jatayu_core::mail::{Address, CategorySource, Mailbox, MailboxRole, Message, MessageFlags};
@@ -177,6 +177,10 @@ use jatayu_core::money::{
 };
 use jatayu_core::news::{CriterionSuggestion, Story};
 use jatayu_core::packstore::PackRef;
+use jatayu_core::practice::{
+    CaseMode, GapPart, GapQuestion, PracticeBody, PracticeCase, PracticeContent, PracticeGaps,
+    PracticeItem, PracticeOrigin, PracticePhase, PracticeQuestion, Rung,
+};
 use jatayu_core::proposal::{Payload, ProposedRecord};
 use jatayu_core::routine::Trigger;
 use jatayu_core::screentime::{ScreenApp, ScreenCategory, ScreenTimeSettings, SpanKind};
@@ -338,6 +342,8 @@ async fn run_tool_call(
 /// `effect: Write` row is here or was run) and for staleness (nothing here
 /// was, despite that, actually run) at the bottom of the test.
 const SKIPPED_COMMANDS: &[(&str, &str)] = &[
+    ("say_in_practice_case", "needs a model to answer; covered by tests/practice.rs"),
+    ("ask_about_practice_case", "needs a model to answer; covered by practice/live.rs's tests"),
     ("answer_call", "needs a call ringing a phone, which needs a push service to take it"),
     ("test_push", "sends a real push to a phone's push service"),
     ("refresh_stocks", "fetches prices from Twelve Data; see money::stocks's own tests"),
@@ -2065,6 +2071,13 @@ async fn every_offline_write_announces_what_was_written_down() {
         // which this test never starts.
         run(&svc, &h, "create_item_from_file", json!({ "file": notes_id })).await;
         run(&svc, &h, "reindex_documents", json!({})).await;
+        run(
+            &svc,
+            &h,
+            "import_practice_chapter",
+            json!({ "fileId": notes_id, "label": "Packing", "make": "cards" }),
+        )
+        .await;
         // "Read now" on a text file: a document is simply read, which writes
         // nothing and announces nothing (a recording or a picture would be
         // queued for a model).
@@ -2222,6 +2235,72 @@ async fn every_offline_write_announces_what_was_written_down() {
     let library = call(&svc, &h, "skill_library", json!({})).await;
     let slug = library[0]["slug"].clone();
     run(&svc, &h, "add_library_skill", json!({ "slug": slug })).await;
+
+    // ---- practice -------------------------------------------------------------
+    //
+    // Nothing here runs the background pass, so what would leave work behind
+    // only writes it down. A round of questions and a case are seeded as the
+    // pass would have written them. Saying something in a case and asking
+    // about a marked one need a model (see SKIPPED_COMMANDS);
+    // `import_practice_chapter` is with the files above, which have a document.
+    let mut topic = call(&svc, &h, "new_practice_topic", json!({})).await;
+    topic["name"] = json!("Rust");
+    let topic = run(&svc, &h, "save_practice_topic", json!({ "topic": topic })).await;
+    let topic_id = topic["id"].clone();
+    let card =
+        run(&svc, &h, "keep_practice_card", json!({ "statement": "A drop runs destructors." }))
+            .await;
+    let card_id = card["id"].clone();
+    run(
+        &svc,
+        &h,
+        "save_practice_card",
+        json!({ "id": card_id, "statement": "Dropping runs destructors.", "questions": [] }),
+    )
+    .await;
+    for state in ["retired", "learning"] {
+        run(&svc, &h, "set_practice_card_state", json!({ "ids": [card_id], "state": state })).await;
+    }
+    run(&svc, &h, "move_practice_items", json!({ "ids": [card_id], "topicId": topic_id })).await;
+    run(
+        &svc,
+        &h,
+        "answer_practice_card",
+        json!({ "id": card_id, "rung": "explain", "grade": "gotIt" }),
+    )
+    .await;
+    run(&svc, &h, "retry_practice_item", json!({ "id": card_id })).await;
+    run(&svc, &h, "seen_practice_item", json!({ "id": card_id })).await;
+    run(
+        &svc,
+        &h,
+        "split_practice_card",
+        json!({ "id": card_id, "statements": ["A drop runs destructors.", "In reverse order."] }),
+    )
+    .await;
+    let drafts = r#"[{ "ask": "What is the capital of France?", "answer": "Paris." }]"#;
+    run(&svc, &h, "import_practice_text", json!({ "text": drafts })).await;
+
+    run(&svc, &h, "find_practice_gaps", json!({ "topicId": topic_id })).await;
+    let round = seed_practice(&svc.get().unwrap(), seeded_round());
+    run(
+        &svc,
+        &h,
+        "answer_practice_gap",
+        json!({ "id": round, "part": 0, "question": 0, "grade": "missed" }),
+    )
+    .await;
+    run(&svc, &h, "finish_practice_gaps", json!({ "id": round })).await;
+    run(&svc, &h, "take_practice_offers", json!({ "id": round, "offers": [0] })).await;
+
+    run(&svc, &h, "new_practice_case", json!({ "mode": "decide", "about": "pricing" })).await;
+    let case = seed_practice(&svc.get().unwrap(), seeded_case());
+    run(&svc, &h, "finish_practice_case", json!({ "id": case, "answer": "Decline." })).await;
+    run(&svc, &h, "mark_practice_case_yourself", json!({ "id": case })).await;
+    run(&svc, &h, "set_practice_mark", json!({ "id": case, "mark": 0, "struck": true })).await;
+    run(&svc, &h, "try_practice_case_again", json!({ "id": case })).await;
+    run(&svc, &h, "delete_practice_items", json!({ "ids": [case] })).await;
+    run(&svc, &h, "delete_practice_topic", json!({ "id": topic_id })).await;
 
     // ---- routines and runs ---------------------------------------------------
     let mut routine = call(&svc, &h, "new_routine", json!({})).await;
@@ -2675,6 +2754,44 @@ fn seed_thread(
     };
     vault.ingest_mail(account, vec![IngestMessage { message, mailbox, uid }]).unwrap();
     thread_id
+}
+
+/// An item written straight into the vault, as the background pass would have
+/// left it.
+fn seed_practice(vault: &jatayu_core::Vault, body: PracticeBody) -> PracticeItemId {
+    let item = PracticeItem::new(None, PracticeOrigin::Prepared, body, Timestamp::now());
+    vault.add_practice_item(&item).unwrap();
+    item.id
+}
+
+/// A round of two questions, ready to be answered.
+fn seeded_round() -> PracticeBody {
+    let mut round = PracticeGaps::new("Rust");
+    round.phase = PracticePhase::Ready;
+    let question = |ask: &str| GapQuestion {
+        question: PracticeQuestion {
+            rung: Rung::Recall,
+            ask: PracticeContent::text(ask),
+            answer: PracticeContent::text("The owner."),
+            mistakes: Vec::new(),
+        },
+        statement: "Who frees a value.".into(),
+        said: String::new(),
+        grade: None,
+    };
+    round.parts =
+        vec![GapPart { name: "Ownership".into(), questions: vec![question("1?"), question("2?")] }];
+    PracticeBody::Gaps(round)
+}
+
+/// A decision, ready to be made.
+fn seeded_case() -> PracticeBody {
+    let mut case = PracticeCase::new(CaseMode::Decide, "selling");
+    case.title = "The offer".into();
+    case.brief = PracticeContent::text("Somebody wants to buy the company.");
+    case.judged_on = vec!["Asks before deciding".into()];
+    case.phase = PracticePhase::Ready;
+    PracticeBody::Case(case)
 }
 
 /// A pending "create a note" proposal, exactly `tests/proposals.rs`'s own

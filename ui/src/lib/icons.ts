@@ -491,6 +491,14 @@ export const ICONS = {
     '<path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/>' +
     '<path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
 
+  // ── Practice ───────────────────────────────────────────────────────────
+
+  /** The Practice app: a card with a question on it, over the ones behind.
+   *  Recall rather than schooling, so no mortar board and no brain. */
+  flashcards:
+    '<path d="M7 3h11a3 3 0 0 1 3 3v11"/><rect x="3" y="7" width="14" height="14" rx="2.5"/>' +
+    '<path d="M8 11.8a2 2 0 1 1 2.8 1.9c-.5.2-.8.7-.8 1.2v.1"/><path d="M10 17.8h.01"/>',
+
   // ── Health ─────────────────────────────────────────────────────────────
 
   /** Lucide's "heart-pulse": the Health app -- a heart with the line a

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { app } from '../lib/state.svelte'
+  import { hasSidebar } from '../lib/apps'
   import { sidebar } from '../lib/sidebar.svelte'
   import { phone } from '../lib/phone.svelte'
   import { DEFAULT_COLORS } from '../lib/colors'
@@ -193,7 +194,7 @@
     <svelte:boundary onerror={(e) => console.error(`${section} sidebar failed to draw`, e)}>
       {#if Nav}
         <Nav />
-      {:else if section !== 'journal' && section !== 'overview' && views.failed(section)}
+      {:else if section !== 'journal' && hasSidebar(section) && views.failed(section)}
         <!-- Its chunk would not load. Asked for again from here: nothing else
              will, and an empty sidebar gives no way to. -->
         <div class="side-failed" role="alert">

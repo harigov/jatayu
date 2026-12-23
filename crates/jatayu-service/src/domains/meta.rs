@@ -578,6 +578,10 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
         if args.name == "start_research" {
             svc.wake_jobs();
         }
+        // Likewise the questions of a card a tool has added.
+        if tool.domain == tools::Domain::Practice && tool.effect != tools::Effect::Read {
+            crate::practice::task::wake(&svc);
+        }
         Ok(result)
     })
     .await?;
@@ -626,6 +630,9 @@ fn mail_tool_change_kind(name: &str) -> Option<(Kind, Op)> {
         "save_stock" => Some((Kind::Stock, Op::Updated)),
         "remove_stock" => Some((Kind::Stock, Op::Deleted)),
         "mark_subscription" => Some((Kind::Subscription, Op::Updated)),
+        "add_practice_cards" | "add_practice_case" | "record_practice_answer" => {
+            Some((Kind::PracticeItem, Op::Updated))
+        }
         _ => None,
     }
 }

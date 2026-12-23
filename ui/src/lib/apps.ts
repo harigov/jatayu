@@ -42,6 +42,7 @@ import type { money as moneySingleton } from './money.svelte'
 import type { screentime as screentimeSingleton } from './screentime.svelte'
 import type { files as filesSingleton } from './files.svelte'
 import type { health as healthSingleton } from './health.svelte'
+import type { practice as practiceSingleton } from './practice.svelte'
 import type { overview as overviewSingleton } from './overview.svelte'
 import type { assistant as assistantSingleton } from './assistant.svelte'
 import type { agent as agentSingleton } from './agent.svelte'
@@ -58,6 +59,7 @@ type MoneyLike = typeof moneySingleton
 type ScreenTimeLike = typeof screentimeSingleton
 type FilesLike = typeof filesSingleton
 type HealthLike = typeof healthSingleton
+type PracticeLike = typeof practiceSingleton
 type OverviewLike = typeof overviewSingleton
 type AssistantLike = typeof assistantSingleton
 type AgentLike = typeof agentSingleton
@@ -80,10 +82,18 @@ export const APP_ORDER = [
   'screentime',
   'files',
   'health',
+  'practice',
   'assistant',
   'journal',
 ] as const
 export type Section = (typeof APP_ORDER)[number]
+
+/** An app with a sidebar. The Overview and Practice are one page each. */
+export type SidebarSection = Exclude<Section, 'overview' | 'practice'>
+
+export function hasSidebar(section: Section): section is SidebarSection {
+  return section !== 'overview' && section !== 'practice'
+}
 
 /** The stores an app's own entry reads what it is showing from -- handed
  *  over by `screen.svelte.ts`, which already imported every one of them. */
@@ -99,6 +109,7 @@ export interface AppDeps {
   screentime: ScreenTimeLike
   files: FilesLike
   health: HealthLike
+  practice: PracticeLike
   overview: OverviewLike
 }
 
@@ -129,6 +140,7 @@ export interface AccentDeps {
   screentime: ScreenTimeLike
   files: FilesLike
   health: HealthLike
+  practice: PracticeLike
 }
 
 /** What `shortcuts.svelte.ts`'s "start the next thing" needs from every
@@ -145,6 +157,7 @@ export interface CreateDeps {
   screentime: ScreenTimeLike
   files: FilesLike
   health: HealthLike
+  practice: PracticeLike
   overview: OverviewLike
   assistant: AssistantLike
   /** The conversation, which is what the Assistant app starts a new one of. */
@@ -373,6 +386,20 @@ export const APPS: Record<Section, AppModule> = {
     // What is listed -- a week of readings, a few medicines, a handful of
     // results -- is read at a glance or opened from its own pane; there is
     // nothing for a search to narrow.
+    search: () => null,
+  },
+  practice: {
+    section: 'practice',
+    label: 'Practice',
+    icon: 'flashcards',
+    symbol: 'flashcards',
+    supported: (app) => app.supportsPractice,
+    accent: (d) => d.practice.accent,
+    // A card to write, in the open topic when there is one. See
+    // `practice.create`.
+    create: (d) => d.practice.create(),
+    onScreen: (d) => d.practice.showing,
+    // One page of a few topics, and a topic's page searches its own cards.
     search: () => null,
   },
   assistant: {
