@@ -99,18 +99,23 @@
   flex: 1 1 15rem;
   min-width: 0;
 }
+/* Text, not a flex row, so that an (i) stays with a label's last word when the
+   label takes two lines: the words keep room at their end, and the mark is
+   pulled back into it. */
 .set-name {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-1) 6px;
   font-size: var(--text-base);
   font-weight: 550;
   line-height: var(--leading-snug);
   color: var(--fg);
 }
+.set-name > :has(+ .info) {
+  padding-right: 28px;
+}
+.set-name > .info {
+  margin-left: -26px;
+}
 .set-name > .end {
-  margin-left: auto;
+  float: right;
 }
 .set-hint {
   font-size: var(--text-sm);
@@ -253,6 +258,18 @@
 .set-link > .set-value {
   flex: 0 1 auto;
   max-width: 45%;
+}
+
+/* One of a few, a row each. */
+.set-pick {
+  justify-content: flex-start;
+  gap: var(--sp-2) var(--sp-3);
+}
+.set-pick > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
 }
 
 /* A label for some of a card's rows: "Calendars", over a tick for each. */

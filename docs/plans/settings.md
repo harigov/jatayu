@@ -12,13 +12,13 @@ holds the two together.
 
 ## Where a new setting goes
 
-| Group | What it holds |
-|---|---|
-| *(no heading)* | The app itself: Activity, General, Appearance, Notifications, Keyboard & voice |
-| You | Who you are and what you sign in to |
-| AI | What several apps lean on: Models, Web search, AI features, the Assistant and its pages, Connections |
-| Apps | What one app does, in that app's page |
-| Security & data | The lock, the devices, the copies, the way out |
+| Group           | What it holds                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------- |
+| _(no heading)_  | The app itself: Activity, General, Appearance, Notifications, Keyboard & voice                       |
+| You             | Who you are and what you sign in to                                                                  |
+| AI              | What several apps lean on: Models, Web search, AI features, the Assistant and its pages, Connections |
+| Apps            | What one app does, in that app's page                                                                |
+| Security & data | The lock, the devices, the copies, the way out                                                       |
 
 - **By what it is about, not by who reads it.** The search engine is Web
   search's, though the assistant uses it most.
@@ -36,22 +36,22 @@ holds the two together.
 
 `ui/src/components/settings/`. A page needs no CSS of its own for any of these.
 
-| Kind | Component |
-|---|---|
-| A titled card of rows | `SettingsSection` (`plain` when what is inside draws its own cards) |
-| On or off | `SwitchRow`, always. `mixed` when it covers several and they differ |
-| One of a few | `ChoiceRow`: it picks segments or a menu itself |
-| One of a few, each with facts or buttons of its own | cards to pick from (engines, local models, themes) |
-| Several of a list | `.set-ticks`, under a `.set-group` label |
-| A number | `NumberRow`, with its unit |
-| Words | `TextRow` |
-| A key or a password | `SecretRow` |
-| A list typed in one by one | `ListEditor` |
-| Do it now | `ActionRow`; `danger` asks first with `ConfirmDialog` |
-| Elsewhere | `LinkRow` |
-| To read | `FactRow` |
-| Rarely needed | `Advanced`, last in its card |
-| Anything else | `SettingRow` round it, or a `.set-pad` |
+| Kind                                                | Component                                                           |
+| --------------------------------------------------- | ------------------------------------------------------------------- |
+| A titled card of rows                               | `SettingsSection` (`plain` when what is inside draws its own cards) |
+| On or off                                           | `SwitchRow`, always. `mixed` when it covers several and they differ |
+| One of a few                                        | `ChoiceRow`: it picks segments or a menu itself                     |
+| One of a few, each with facts or buttons of its own | cards to pick from (engines, local models, themes)                  |
+| Several of a list                                   | `.set-ticks`, under a `.set-group` label                            |
+| A number                                            | `NumberRow`, with its unit                                          |
+| Words                                               | `TextRow`                                                           |
+| A key or a password                                 | `SecretRow`                                                         |
+| A list typed in one by one                          | `ListEditor`                                                        |
+| Do it now                                           | `ActionRow`; `danger` asks first with `ConfirmDialog`               |
+| Elsewhere                                           | `LinkRow`                                                           |
+| To read                                             | `FactRow`                                                           |
+| Rarely needed                                       | `Advanced`, last in its card                                        |
+| Anything else                                       | `SettingRow` round it, or a `.set-pad`                              |
 
 A row that depends on another is `child`, and is not drawn while the other is off.
 

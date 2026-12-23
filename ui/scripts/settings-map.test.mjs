@@ -23,9 +23,15 @@ const {
 } = map
 
 // Each tab has one page, in one of the groups, and the groups are together.
-assert.deepEqual(SETTINGS_PAGES.map((p) => p.id), [...SETTINGS_TABS])
+assert.deepEqual(
+  SETTINGS_PAGES.map((p) => p.id),
+  [...SETTINGS_TABS],
+)
 const order = SETTINGS_PAGES.map((p) => SETTINGS_GROUPS.findIndex((g) => g.id === p.group))
-assert.ok(order.every((g, i) => g >= 0 && (i === 0 || g >= order[i - 1])), 'groups in order')
+assert.ok(
+  order.every((g, i) => g >= 0 && (i === 0 || g >= order[i - 1])),
+  'groups in order',
+)
 for (const p of SETTINGS_PAGES) {
   assert.ok((p.parts?.length ?? 0) <= 5, `${p.id}: at most five tabs`)
   assert.equal(new Set(p.parts?.map((x) => x.id)).size, p.parts?.length ?? 0)
