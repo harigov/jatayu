@@ -327,7 +327,7 @@ impl PracticeCase {
     /// ones the answer turns over; a number that names none is passed over.
     /// Whoever answers a decision has nothing of their own to add, so an
     /// answer with facts in it is those facts and one with none is `reply`,
-    /// or that nobody knows.
+    /// or that the case does not say.
     pub fn exchange(
         &mut self,
         said: &str,
