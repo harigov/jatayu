@@ -634,12 +634,7 @@
         </button>
         <div class="daymeta">
           {#if calendar.hasEntry(iso)}
-            <span
-              class="wrote"
-              role="img"
-              title="You wrote something on this day"
-              aria-label="You wrote something on this day"
-            >
+            <span class="wrote" role="img" aria-label="You wrote something on this day">
               <Icon name="quote" size={11} weight={2} />
             </span>
           {/if}
@@ -847,7 +842,6 @@
             <button
               class="more"
               style="top: {m.top}px"
-              title="{m.count} more at this time. Open the day to see them."
               aria-label="{m.count} more at this time. Open the day to see them."
               onpointerdown={(e) => e.stopPropagation()}
               onclick={() => {
@@ -1221,7 +1215,7 @@
     border-radius: var(--radius-pill);
     background: var(--float);
     color: var(--fg-muted);
-    font-size: 11px;
+    font-size: var(--text-xs);
     font-weight: 600;
     line-height: 14px;
     font-variant-numeric: tabular-nums;
@@ -1247,7 +1241,7 @@
   .slottime {
     font-variant-numeric: tabular-nums;
     opacity: 0.72;
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
   .slottitle {
     font-weight: 570;
@@ -1268,7 +1262,7 @@
     justify-content: center;
   }
   .slot.tight .slottitle {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1;
   }
 
@@ -1425,7 +1419,7 @@
     justify-content: center;
   }
   .pending.tight .slottitle {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1;
   }
 

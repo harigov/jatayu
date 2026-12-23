@@ -32,8 +32,9 @@
 //     { id: 'new-rule', label: 'New rule', icon: 'plus', primary: true, run: startNew },
 //   ])
 //
-// Nothing is drawn from here on a desktop, and no app there need care that
-// it was said.
+// On a desktop the app's own `ListBar` is that header, and draws what it was
+// given. An app whose panes add buttons puts them there with
+// `withAdded(spec, topbar.added)` (`list-bar.ts`), so a pane says them once.
 
 import { untrack } from 'svelte'
 import type { TopBarAction, TopBarSpec } from './topbar'
@@ -42,6 +43,8 @@ type Actions = NonNullable<TopBarSpec['actions']>
 
 interface Said {
   order: number
+  /** Only the actions a pane adds to its page's bar. */
+  pane: boolean
   /** A screen's whole bar -- or, from a pane, only the actions it adds. */
   say: () => TopBarSpec | Actions | null
 }
@@ -80,6 +83,15 @@ class TopBar {
     return null
   })
 
+  /** What the open panes add, for a page that draws its own bar. The pages'
+   *  own are not asked: the one drawing it would be reading itself. */
+  readonly added = $derived.by((): TopBarAction[] =>
+    this.#said
+      .filter((said) => said.pane)
+      .flatMap((said) => (heard(said) as Actions | null) ?? [])
+      .filter((a): a is TopBarAction => !!a),
+  )
+
   /** A place in the order, taken as a component sets up: a parent's before
    *  its children's, though their effects run the other way round. */
   place(): number {
@@ -87,8 +99,8 @@ class TopBar {
   }
 
   /** Put what `say` answers at its place; answers what takes it out again. */
-  add(order: number, say: Said['say']): () => void {
-    const said: Said = { order, say }
+  add(order: number, say: Said['say'], pane = false): () => void {
+    const said: Said = { order, say, pane }
     untrack(() => {
       this.#said = [...this.#said, said].sort((a, b) => a.order - b.order)
     })
@@ -115,5 +127,5 @@ export function inTopBar(spec: () => TopBarSpec | null) {
  */
 export function alsoInTopBar(actions: () => Actions) {
   const order = topbar.place()
-  $effect(() => topbar.add(order, actions))
+  $effect(() => topbar.add(order, actions, true))
 }

@@ -12,6 +12,7 @@
   import { calls } from '../lib/calls.svelte'
   import { focusOnMount } from '../lib/focus'
   import { app } from '../lib/state.svelte'
+  import IconButton from './IconButton.svelte'
   import Logo from './Logo.svelte'
 
   const NAME = 'Jatayu'
@@ -43,7 +44,7 @@
 {:else if app.screen === 'main' && calls.error}
   <div class="call-note" role="status">
     <span>{calls.error}</span>
-    <button class="btn btn-outline btn-sm" onclick={() => calls.dismiss()}>OK</button>
+    <IconButton icon="close" label="Close" size="small" onclick={() => calls.dismiss()} />
   </div>
 {/if}
 

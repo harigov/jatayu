@@ -1,6 +1,6 @@
 <script lang="ts">
   // "Label this thread as…" -- the proper picker `l` opens, in place of the
-  // `window.prompt` this app used to fall back to. Shaped exactly like
+  // `window.prompt` this app used to fall back to. Shaped like
   // `MailSnoozePicker.svelte`, which is the "small sheet with one field and
   // a primary button" this app already has a pattern for; there is no
   // `list_labels` command yet for a real "choose an existing one" picker to
@@ -22,16 +22,15 @@
 </script>
 
 <!-- `Sheet` puts the picker away on Escape and a phone's back button, as Cancel does. -->
-<Sheet label="Label this thread" sheetClass="small" onclose={oncancel}>
-  <h2>Label this thread as…</h2>
+<Sheet title="Label this thread as…" label="Label this thread" onclose={oncancel} onsubmit={submit}>
   <form
-    class="row"
     onsubmit={(e) => {
       e.preventDefault()
       submit()
     }}
   >
     <input
+      class="field"
       use:focusOnMount
       bind:value={text}
       placeholder="Label"
@@ -39,40 +38,20 @@
       autocomplete="off"
       spellcheck="false"
     />
-    <button class="btn btn-primary" disabled={!text.trim()} type="submit">Apply</button>
   </form>
-  <div class="sheet-row">
+
+  {#snippet footer()}
     <span class="spacer"></span>
     <button class="btn" onclick={oncancel}>Cancel</button>
-  </div>
+    <button class="btn btn-primary" disabled={!text.trim()} onclick={submit}>Apply</button>
+  {/snippet}
 </Sheet>
 
 <style>
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
-  .row {
-    display: flex;
-    gap: var(--sp-2);
-    margin-top: var(--sp-3);
-  }
-  .row input {
-    flex: 1;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 6px var(--sp-2);
-    background: var(--bg-raised);
-    color: var(--fg);
-  }
-
   /* ── On a phone ─────────────────────────────────────────────────────
-     The field takes what the button leaves, rather than a width of its own
-     that pushed the button off the sheet. */
-  :global([data-phone]) .row input {
-    min-width: 0;
+     A field a finger tall, in letters iOS does not zoom into. */
+  :global([data-phone]) .field {
     min-height: 44px;
-    font-size: 16px;
+    font-size: var(--text-md);
   }
 </style>

@@ -33,6 +33,7 @@
   import type { InProgress } from '../lib/types'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
 
   // While this page is on screen a change to what is read, heard or kept reads
@@ -152,12 +153,12 @@
           {@const line = inProgressLine(entry)}
           {@const kind = inProgressKind(entry)}
           <li class="entry list-row" oncontextmenu={(e) => menu.show(e, menuFor(entry))}>
-            <span class="mode" title={kind} role="img" aria-label={kind}>
+            <span class="mode" role="img" aria-label={kind}>
               <Icon name={IN_PROGRESS_ICONS[kind]} size={18} />
             </span>
 
             <div class="text">
-              <button class="title" title="Resume" onclick={() => resume(entry)}>
+              <button class="title" title={titleOf(entry)} onclick={() => resume(entry)}>
                 {titleOf(entry)}
               </button>
               <div class="meta">{meta(entry)}</div>
@@ -179,17 +180,15 @@
             </div>
 
             <div class="controls">
-              <button
-                class="small"
-                title="More"
-                aria-label="More about “{titleOf(entry)}”"
-                onclick={(e) => raise(e, entry)}
-              >
-                <Icon name="more" size={15} />
-              </button>
+              <IconButton
+                icon="more"
+                label="More about “{titleOf(entry)}”"
+                size="small"
+                menu
+                onclick={(e: MouseEvent) => raise(e, entry)}
+              />
               <button
                 class="round"
-                title="Resume"
                 aria-label="Resume “{titleOf(entry)}”"
                 onclick={() => resume(entry)}
               >
@@ -336,26 +335,12 @@
   }
   /* The row's small control: quiet until the row is under the pointer or
      holds focus, and never out of the tab order. */
-  .small {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-faint);
+  .controls :global(.icon-button) {
     opacity: 0.55;
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease),
-      opacity var(--fast) var(--ease);
   }
-  .entry:hover .small,
-  .entry:focus-within .small {
+  .entry:hover .controls :global(.icon-button),
+  .entry:focus-within .controls :global(.icon-button) {
     opacity: 1;
-  }
-  .small:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   .note {
@@ -375,7 +360,7 @@
   :global([data-phone]) .title {
     padding: 7px 0;
   }
-  :global([data-phone]) .small {
+  :global([data-phone]) .controls :global(.icon-button) {
     width: 44px;
     height: 44px;
     opacity: 1;

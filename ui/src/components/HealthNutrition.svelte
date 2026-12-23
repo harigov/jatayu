@@ -48,6 +48,8 @@
   import HealthLine from './HealthLine.svelte'
   import HealthMealEditor from './HealthMealEditor.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
+  import Loading from './Loading.svelte'
   import Meter from './Meter.svelte'
 
   const SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -137,8 +139,9 @@
     }
   }
 
-  // A phone's bar steps the meals' day. The chart's window has its own chips
-  // and arrows in its card, so the bar's views are not that.
+  // The bar steps the meals' day, on a phone and beside a pointer
+  // (`HealthView`). The chart's window has its own chips and arrows in its
+  // card, so the bar's views are not that.
   inTopBar(() => ({
     title: 'Nutrition',
     detail: dayName(date),
@@ -374,43 +377,6 @@
   use:pullToRefresh={{ refresh: () => health.refreshNow() }}
 >
   <div class="page">
-    <!-- The day, and the way to add to it -->
-    {#if !phone.on}
-      <div class="bar">
-        <div class="days" role="group" aria-label="Day">
-          <button
-            class="step"
-            aria-label="The day before"
-            title="The day before"
-            onclick={() => health.setDate(addDays(date, -1))}
-          >
-            <span class="back"><Icon name="chevron" size={13} /></span>
-          </button>
-          <button
-            class="when"
-            title={atPresent ? friendlyDate(date) : 'Back to today'}
-            disabled={atPresent}
-            onclick={() => health.setDate(todayIso())}
-          >
-            {friendlyDate(date)}
-          </button>
-          <button
-            class="step"
-            aria-label="The day after"
-            title="The day after"
-            disabled={atPresent}
-            onclick={() => health.setDate(addDays(date, 1))}
-          >
-            <Icon name="chevron" size={13} />
-          </button>
-        </div>
-        <span class="grow"></span>
-        <button class="btn btn-primary" onclick={() => newMeal()}>
-          <Icon name="plus" size={14} /> Log a meal
-        </button>
-      </div>
-    {/if}
-
     <!-- Totals against targets -->
     <section class="card page-card" aria-labelledby="nut-totals">
       <h2 class="eyebrow" id="nut-totals">The day so far</h2>
@@ -521,7 +487,7 @@
                 {#if shown[meal.id]}
                   <div class="response">
                     {#if loading[meal.id]}
-                      <p class="quiet">Reading the glucose around this meal…</p>
+                      <Loading label="Reading the glucose around this meal…" />
                     {:else}
                       {@const r = responses[meal.id]}
                       {#if !r || r.points.length === 0}
@@ -632,7 +598,7 @@
                       {/if}
                     </div>
                     {#if row.hasMeter}
-                      <div class="micro-bar" role="img" aria-label={row.aria} title={row.aria}>
+                      <div class="micro-bar" role="img" aria-label={row.aria}>
                         <span class="fills">
                           {#if row.food > 0 && row.foodWidth > 0}
                             <span
@@ -704,24 +670,21 @@
           {/each}
         </div>
         <div class="days" role="group" aria-label="Range">
-          <button
-            class="step"
-            aria-label="The one before"
-            title="The one before"
+          <IconButton
+            icon="chevron"
+            size="small"
+            class="back"
+            label="The one before"
             onclick={() => health.step(-1)}
-          >
-            <span class="back"><Icon name="chevron" size={13} /></span>
-          </button>
+          />
           <span class="range-label" aria-live="polite">{health.rangeLabel}</span>
-          <button
-            class="step"
-            aria-label="The one after"
-            title="The one after"
+          <IconButton
+            icon="chevron"
+            size="small"
+            label="The one after"
             disabled={health.atPresent}
             onclick={() => health.step(1)}
-          >
-            <Icon name="chevron" size={13} />
-          </button>
+          />
         </div>
       </div>
       {#if !anyLogged}
@@ -784,18 +747,15 @@
     gap: var(--sp-4);
   }
 
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    padding: var(--sp-1) 0;
-  }
   .grow {
     flex: 1;
   }
 
-  /* The day, between its two arrows, in the same rounded track as the
+  /* The stretch, between its two arrows, in the same rounded track as the
      filter chips so it reads as one control. */
+  .days :global(.icon-button.back svg) {
+    rotate: 180deg;
+  }
   .days {
     display: flex;
     align-items: center;
@@ -803,26 +763,6 @@
     padding: 2px;
     border-radius: var(--radius-pill);
     background: var(--bg-sunken);
-  }
-  .step {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .step:hover:not(:disabled) {
-    background: var(--bg-raised);
-    color: var(--fg);
-  }
-  .step:disabled {
-    opacity: 0.35;
-  }
-  .back {
-    display: grid;
-    place-items: center;
-    rotate: 180deg;
   }
   .range-bar {
     display: flex;
@@ -840,22 +780,6 @@
     color: var(--fg);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-  }
-  .when {
-    min-width: 8.5em;
-    height: 26px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--fg);
-    font-variant-numeric: tabular-nums;
-  }
-  .when:hover:not(:disabled) {
-    background: var(--bg-raised);
-  }
-  .when:disabled {
-    cursor: default;
   }
 
   .card {
@@ -1175,10 +1099,6 @@
   :global([data-phone]) .days {
     flex: 1 1 200px;
     justify-content: space-between;
-  }
-  :global([data-phone]) .step {
-    width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .slot-head {
     flex-wrap: wrap;

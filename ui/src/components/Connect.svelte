@@ -712,7 +712,7 @@
   }
   :global([data-phone]) .linkfield input {
     min-height: 48px;
-    font-size: max(16px, 1em);
+    font-size: max(var(--text-md), 1em);
   }
   :global([data-phone]) .primary,
   :global([data-phone]) .scan {

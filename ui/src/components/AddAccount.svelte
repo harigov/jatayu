@@ -32,8 +32,7 @@
   } from '../lib/accounts'
   import { errorMessage } from '../lib/errors'
   import { householdProvider } from '../lib/oauth-catch'
-  import { focusOnMount, trapFocus } from '../lib/focus'
-  import { closesOnBack } from '../lib/phone.svelte'
+  import { focusOnMount } from '../lib/focus'
   import type {
     Account,
     AgentCallerKind,
@@ -44,6 +43,7 @@
   } from '../lib/types'
   import AgentAccessGrid from './AgentAccessGrid.svelte'
   import OAuthSetupGuide from './OAuthSetupGuide.svelte'
+  import Sheet from './Sheet.svelte'
   import Icon from './Icon.svelte'
   import SignInLink from './SignInLink.svelte'
   import PasteSignInAddress from './PasteSignInAddress.svelte'
@@ -277,301 +277,271 @@
     else void submitPassword()
   }
 
-  // A phone's back button is its Escape: not while a sign-in is being waited on.
-  closesOnBack(
-    () => true,
-    () => phase !== 'waiting' && onclose(),
-  )
+  /** A sign-in being waited on goes with the dialog. */
+  function close() {
+    if (phase === 'waiting') cancelSignIn()
+    onclose()
+  }
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key === 'Escape' && phase !== 'waiting') onclose()
+<Sheet
+  title="Add account"
+  size="medium"
+  onclose={close}
+  locked={phase === 'waiting'}
+  onsubmit={() => {
+    if (phase === 'form' && !busy && address.trim()) submit()
   }}
-/>
-
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="scrim phone-fit" onclick={() => phase !== 'waiting' && onclose()}></div>
-<div
-  class="sheet wide phone-fit"
-  role="dialog"
-  aria-modal="true"
-  aria-label="Add account"
-  use:trapFocus
 >
-  <h2>Add account</h2>
-
-  {#if phase === 'waiting' || phase === 'error' || phase === 'cancelled' || phase === 'success'}
-    <div class="oauth-status">
-      {#if phase === 'waiting'}
-        <p class="hint">
-          {#if openedInBrowser}
-            Finish signing in in the browser window that just opened. If none did, open the link
-            below.
-          {:else}
-            This build cannot open a browser itself. Open the link below and finish signing in
-            there.
+  <div class="add">
+    {#if phase === 'waiting' || phase === 'error' || phase === 'cancelled' || phase === 'success'}
+      <div class="oauth-status">
+        {#if phase === 'waiting'}
+          <p class="hint">
+            {#if openedInBrowser}
+              Finish signing in in the browser window that just opened. If none did, open the link
+              below.
+            {:else}
+              This build cannot open a browser itself. Open the link below and finish signing in
+              there.
+            {/if}
+          </p>
+          {#if signIn}
+            <div class="url-row">
+              <SignInLink url={signIn.url} />
+            </div>
           {/if}
-        </p>
-        {#if signIn}
-          <div class="url-row">
-            <SignInLink url={signIn.url} />
-          </div>
+          {#if signIn?.canPaste}
+            <PasteSignInAddress />
+          {/if}
+        {:else if phase === 'success'}
+          <p class="hint">Signed in. {address} is ready.</p>
+        {:else if phase === 'cancelled'}
+          <p class="hint">
+            Sign-in cancelled. The account is saved and waiting — try again, or close and sign in
+            later from its details.
+          </p>
+        {:else}
+          <p class="error">{formError}</p>
         {/if}
-        {#if signIn?.canPaste}
-          <PasteSignInAddress />
-        {/if}
-        <div class="sheet-row">
-          <span class="spacer"></span>
-          <button class="btn" onclick={cancelSignIn}>Cancel</button>
-        </div>
-      {:else if phase === 'success'}
-        <p class="hint">Signed in. {address} is ready.</p>
-        <div class="sheet-row">
-          <span class="spacer"></span>
-          <button class="btn btn-primary" onclick={onclose}>Done</button>
-        </div>
-      {:else if phase === 'cancelled'}
-        <p class="hint">
-          Sign-in cancelled. The account is saved and waiting — try again, or close and sign in
-          later from its details.
-        </p>
-        <div class="sheet-row">
-          <span class="spacer"></span>
-          <button class="btn" onclick={onclose}>Close</button>
-          <button class="btn btn-primary" onclick={() => (phase = 'form')}>Try again</button>
-        </div>
-      {:else}
-        <p class="error">{formError}</p>
-        <div class="sheet-row">
-          <span class="spacer"></span>
-          <button class="btn" onclick={onclose}>Close</button>
-          <button class="btn btn-primary" onclick={() => void startOAuth()}>Try again</button>
-        </div>
-      {/if}
-    </div>
-  {:else}
-    <div class="provider">
-      <span class="field-label">Provider</span>
-      <Choice
-        label="Provider"
-        value={provider}
-        options={accounts.presets.map((p) => ({ value: p.provider, label: p.label }))}
-        onchange={(p: MailProvider) => (provider = p)}
-      />
-    </div>
-
-    <div class="row">
-      <div class="grow">
-        <label class="field-label" for="acct-address">Address</label>
-        <input
-          id="acct-address"
-          class="field"
-          placeholder="you@example.com"
-          spellcheck="false"
-          autocomplete="off"
-          bind:value={address}
-          use:focusOnMount
+      </div>
+    {:else}
+      <div class="provider">
+        <span class="field-label">Provider</span>
+        <Choice
+          label="Provider"
+          value={provider}
+          options={accounts.presets.map((p) => ({ value: p.provider, label: p.label }))}
+          onchange={(p: MailProvider) => (provider = p)}
         />
       </div>
-      <div class="grow">
-        <label class="field-label" for="acct-name"
-          >Display name <span class="opt">optional</span></label
-        >
-        <input
-          id="acct-name"
-          class="field"
-          placeholder={address || 'Taken from the address'}
-          bind:value={displayName}
-        />
-      </div>
-    </div>
 
-    {#if preset?.oauth}
       <div class="row">
         <div class="grow">
-          <label class="field-label" for="acct-client-id">Client id</label>
+          <label class="field-label" for="acct-address">Address</label>
           <input
-            id="acct-client-id"
+            id="acct-address"
             class="field"
+            placeholder="you@example.com"
             spellcheck="false"
             autocomplete="off"
-            placeholder={householdHolds ? 'Optional' : ''}
-            bind:value={clientId}
+            bind:value={address}
+            use:focusOnMount
           />
         </div>
-        {#if preset.needsClientSecret}
-          <div class="grow">
-            <label class="field-label" for="acct-client-secret">Client secret</label>
-            <input
-              id="acct-client-secret"
-              class="field"
-              type="password"
-              autocomplete="off"
-              bind:value={clientSecret}
-            />
-          </div>
-        {/if}
-      </div>
-
-      {#if householdHolds}
-        <p class="hint">
-          This server's {provider === 'google' ? 'Google' : 'Microsoft'} registration is used unless you
-          give your own.
-        </p>
-      {/if}
-
-      <OAuthSetupGuide
-        provider={provider === 'google' ? 'google' : 'microsoft'}
-        calendar={services.calendar}
-      />
-    {:else}
-      <div>
-        <label class="field-label" for="acct-password">Password</label>
-        <input
-          id="acct-password"
-          class="field"
-          type="password"
-          autocomplete="new-password"
-          bind:value={password}
-        />
-      </div>
-      {#if preset?.appPasswordHelpUrl}
-        <p class="hint">
-          Use an app password, not your ordinary one — a second, single-purpose password this
-          provider can issue and revoke on its own, without touching the one you sign in with
-          everywhere else.
-          <a href={preset.appPasswordHelpUrl} target="_blank" rel="noreferrer">How to get one</a>.
-        </p>
-      {/if}
-
-      {#if provider === 'custom'}
-        <div class="row imap-first">
-          <div class="grow">
-            <label class="field-label" for="acct-imap-host">Incoming (IMAP) host</label>
-            <input
-              id="acct-imap-host"
-              class="field"
-              spellcheck="false"
-              bind:value={customImap.host}
-            />
-          </div>
-          <div>
-            <label class="field-label" for="acct-imap-port">Port</label>
-            <input
-              id="acct-imap-port"
-              class="field port"
-              type="number"
-              bind:value={customImap.port}
-            />
-          </div>
-          <div>
-            <span class="field-label">Security</span>
-            <Choice
-              label="Incoming security"
-              value={customImap.security}
-              options={SECURITY}
-              onchange={(v: Endpoint['security']) => (customImap.security = v)}
-            />
-          </div>
+        <div class="grow">
+          <label class="field-label" for="acct-name"
+            >Display name <span class="opt">optional</span></label
+          >
+          <input
+            id="acct-name"
+            class="field"
+            placeholder={address || 'Taken from the address'}
+            bind:value={displayName}
+          />
         </div>
+      </div>
+
+      {#if preset?.oauth}
         <div class="row">
           <div class="grow">
-            <label class="field-label" for="acct-smtp-host">Outgoing (SMTP) host</label>
+            <label class="field-label" for="acct-client-id">Client id</label>
             <input
-              id="acct-smtp-host"
+              id="acct-client-id"
               class="field"
               spellcheck="false"
-              bind:value={customSmtp.host}
+              autocomplete="off"
+              placeholder={householdHolds ? 'Optional' : ''}
+              bind:value={clientId}
             />
           </div>
-          <div>
-            <label class="field-label" for="acct-smtp-port">Port</label>
-            <input
-              id="acct-smtp-port"
-              class="field port"
-              type="number"
-              bind:value={customSmtp.port}
-            />
-          </div>
-          <div>
-            <span class="field-label">Security</span>
-            <Choice
-              label="Outgoing security"
-              value={customSmtp.security}
-              options={SECURITY}
-              onchange={(v: Endpoint['security']) => (customSmtp.security = v)}
-            />
-          </div>
+          {#if preset.needsClientSecret}
+            <div class="grow">
+              <label class="field-label" for="acct-client-secret">Client secret</label>
+              <input
+                id="acct-client-secret"
+                class="field"
+                type="password"
+                autocomplete="off"
+                bind:value={clientSecret}
+              />
+            </div>
+          {/if}
         </div>
+
+        {#if householdHolds}
+          <p class="hint">
+            This server's {provider === 'google' ? 'Google' : 'Microsoft'} registration is used unless
+            you give your own.
+          </p>
+        {/if}
+
+        <OAuthSetupGuide
+          provider={provider === 'google' ? 'google' : 'microsoft'}
+          calendar={services.calendar}
+        />
+      {:else}
+        <div>
+          <label class="field-label" for="acct-password">Password</label>
+          <input
+            id="acct-password"
+            class="field"
+            type="password"
+            autocomplete="new-password"
+            bind:value={password}
+          />
+        </div>
+        {#if preset?.appPasswordHelpUrl}
+          <p class="hint">
+            Use an app password, not your ordinary one — a second, single-purpose password this
+            provider can issue and revoke on its own, without touching the one you sign in with
+            everywhere else.
+            <a href={preset.appPasswordHelpUrl} target="_blank" rel="noreferrer">How to get one</a>.
+          </p>
+        {/if}
+
+        {#if provider === 'custom'}
+          <div class="row imap-first">
+            <div class="grow">
+              <label class="field-label" for="acct-imap-host">Incoming (IMAP) host</label>
+              <input
+                id="acct-imap-host"
+                class="field"
+                spellcheck="false"
+                bind:value={customImap.host}
+              />
+            </div>
+            <div>
+              <label class="field-label" for="acct-imap-port">Port</label>
+              <input
+                id="acct-imap-port"
+                class="field port"
+                type="number"
+                bind:value={customImap.port}
+              />
+            </div>
+            <div>
+              <span class="field-label">Security</span>
+              <Choice
+                label="Incoming security"
+                value={customImap.security}
+                options={SECURITY}
+                onchange={(v: Endpoint['security']) => (customImap.security = v)}
+              />
+            </div>
+          </div>
+          <div class="row">
+            <div class="grow">
+              <label class="field-label" for="acct-smtp-host">Outgoing (SMTP) host</label>
+              <input
+                id="acct-smtp-host"
+                class="field"
+                spellcheck="false"
+                bind:value={customSmtp.host}
+              />
+            </div>
+            <div>
+              <label class="field-label" for="acct-smtp-port">Port</label>
+              <input
+                id="acct-smtp-port"
+                class="field port"
+                type="number"
+                bind:value={customSmtp.port}
+              />
+            </div>
+            <div>
+              <span class="field-label">Security</span>
+              <Choice
+                label="Outgoing security"
+                value={customSmtp.security}
+                options={SECURITY}
+                onchange={(v: Endpoint['security']) => (customSmtp.security = v)}
+              />
+            </div>
+          </div>
+        {/if}
       {/if}
+
+      <SettingsSection title="Services">
+        <SwitchRow
+          label="Mail"
+          checked={services.mail}
+          onchange={(on: boolean) => (services.mail = on)}
+        />
+        <SwitchRow
+          label="Calendar"
+          checked={services.calendar}
+          onchange={(on: boolean) => (services.calendar = on)}
+        />
+      </SettingsSection>
+
+      <p class="hint mcp-note">
+        <Icon name="globe" size={13} />
+        <span>
+          External agents connected over MCP can read, draft, edit, move to Trash and archive this
+          account's mail unless you turn that off below. Sending is off.
+        </span>
+      </p>
+
+      <AgentAccessGrid
+        {assistantAccess}
+        {mcpAccess}
+        {providerName}
+        acknowledged={acknowledged && providerAck != null}
+        {ackUnavailable}
+        onchange={(caller: AgentCallerKind, access: AgentMailAccess) => {
+          if (caller === 'assistant') assistantAccess = access
+          else mcpAccess = access
+        }}
+        onacknowledge={(ack: boolean) => (acknowledged = ack)}
+      />
+
+      {#if formError}<p class="error">{formError}</p>{/if}
     {/if}
+  </div>
 
-    <SettingsSection title="Services">
-      <SwitchRow
-        label="Mail"
-        checked={services.mail}
-        onchange={(on: boolean) => (services.mail = on)}
-      />
-      <SwitchRow
-        label="Calendar"
-        checked={services.calendar}
-        onchange={(on: boolean) => (services.calendar = on)}
-      />
-    </SettingsSection>
-
-    <p class="hint mcp-note">
-      <Icon name="globe" size={13} />
-      <span>
-        External agents connected over MCP can read, draft, edit, move to Trash and archive this
-        account's mail unless you turn that off below. Sending is off.
-      </span>
-    </p>
-
-    <AgentAccessGrid
-      {assistantAccess}
-      {mcpAccess}
-      {providerName}
-      acknowledged={acknowledged && providerAck != null}
-      {ackUnavailable}
-      onchange={(caller: AgentCallerKind, access: AgentMailAccess) => {
-        if (caller === 'assistant') assistantAccess = access
-        else mcpAccess = access
-      }}
-      onacknowledge={(ack: boolean) => (acknowledged = ack)}
-    />
-
-    {#if formError}<p class="error">{formError}</p>{/if}
-
-    <div class="sheet-row">
-      <span class="spacer"></span>
+  {#snippet footer()}
+    <span class="spacer"></span>
+    {#if phase === 'waiting'}
+      <button class="btn" onclick={cancelSignIn}>Cancel</button>
+    {:else if phase === 'success'}
+      <button class="btn btn-primary" onclick={onclose}>Done</button>
+    {:else if phase === 'cancelled'}
+      <button class="btn" onclick={onclose}>Close</button>
+      <button class="btn btn-primary" onclick={() => (phase = 'form')}>Try again</button>
+    {:else if phase === 'error'}
+      <button class="btn" onclick={onclose}>Close</button>
+      <button class="btn btn-primary" onclick={() => void startOAuth()}>Try again</button>
+    {:else}
       <button class="btn" onclick={onclose}>Cancel</button>
       <button class="btn btn-primary" disabled={busy || !address.trim()} onclick={submit}>
         {preset?.oauth ? 'Continue to sign in' : 'Add account'}
       </button>
-    </div>
-  {/if}
-</div>
+    {/if}
+  {/snippet}
+</Sheet>
 
 <style>
-  /* Centred rather than hung from the shared sheet's 22%: a form this long
-     would otherwise run off the bottom of the window before its own
-     max-height ever made it scroll. */
-  .wide {
-    top: 50%;
-    translate: -50% -50%;
-    width: min(560px, calc(100vw - var(--sp-8)));
-    max-height: calc(100vh - var(--sp-8));
-    overflow-y: auto;
-  }
-
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-3);
-  }
-
   .provider {
     margin-bottom: var(--sp-3);
   }
@@ -595,12 +565,12 @@
     letter-spacing: 0;
   }
 
-  .sheet :global(.set-section) {
+  .add :global(.set-section) {
     margin-top: var(--sp-4);
   }
   /* The sheet is narrower than a page, where a switch would drop under its
      name. */
-  .sheet :global(.set-row) {
+  .add :global(.set-row) {
     flex-wrap: nowrap;
   }
   .imap-first {

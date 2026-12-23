@@ -298,7 +298,7 @@
     min-height: 40px;
   }
   :global([data-phone]) textarea {
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
   :global([data-phone]) .link {
     display: inline-block;

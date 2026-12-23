@@ -23,6 +23,7 @@
   import { PERIODS } from '../lib/types'
   import type { GoalTarget, Period, Target, Tracker } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   type Shape = Pick<Tracker, 'kind' | 'unit' | 'source'>
 
@@ -295,14 +296,13 @@
         >
           {#each periodsFor(m, t) as p (p)}<option value={p}>{PERIOD_WORDS[p]}</option>{/each}
         </select>
-        <button
+        <IconButton
           class="drop"
-          title="Remove this target"
-          aria-label="Remove"
+          size="small"
+          icon="close"
+          label="Remove this target"
           onclick={() => remove(i)}
-        >
-          <Icon name="close" size={13} />
-        </button>
+        />
       </div>
       {#if canTiny(t)}
         <div class="line tiny">
@@ -423,18 +423,8 @@
     font-size: var(--text-sm);
   }
 
-  .drop {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
+  .line :global(.drop) {
     margin-left: auto;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .drop:hover {
-    background: var(--bg-hover);
-    color: var(--danger);
   }
 
   .reads {
@@ -466,14 +456,10 @@
   :global([data-phone]) .num {
     height: 44px;
     padding: 0 var(--sp-2);
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
   :global([data-phone]) .num {
     width: 5.5rem;
-  }
-  :global([data-phone]) .drop {
-    width: 44px;
-    height: 44px;
   }
   :global([data-phone]) .add {
     min-height: 44px;

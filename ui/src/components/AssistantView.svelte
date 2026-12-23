@@ -30,6 +30,7 @@
   import ChatThread from './ChatThread.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import SubTabs from './SubTabs.svelte'
   import { jobs } from '../lib/jobs.svelte'
   import { proposals } from '../lib/proposals.svelte'
@@ -212,25 +213,21 @@
           </button>
         {/if}
         {#if agent.ready && !listing && pane === null}
-          <button
-            class="btn new"
+          <IconButton
+            icon="plus"
+            label="New conversation"
+            size="large"
+            shortcut="app:new"
             onclick={() => void agent.startThread()}
             disabled={agent.busy || agent.turns.length === 0}
-            title="New conversation (C)"
-            aria-label="New conversation"
-          >
-            <Icon name="plus" size={14} />
-            <span class="label">New</span>
-          </button>
+          />
         {/if}
-        <button
-          class="ghost"
+        <IconButton
+          icon="settings"
+          label="Assistant settings"
+          size="large"
           onclick={() => panels.openSettings('assistant')}
-          title="Assistant settings, routines and memory"
-          aria-label="Assistant settings"
-        >
-          <Icon name="settings" size={16} />
-        </button>
+        />
       </div>
     </header>
   {/if}
@@ -330,7 +327,9 @@
     background: linear-gradient(var(--bg-raised) 74%, transparent);
     pointer-events: none;
   }
-  .main.floating .head > * {
+  /* Not scoped: the buttons are `IconButton`'s, so this component's own class
+     is not on them. */
+  .main.floating .head > :global(*) {
     pointer-events: auto;
   }
   .main.floating .side {
@@ -371,21 +370,6 @@
     font-weight: 620;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-
-  /* Round, as an icon on its own is everywhere now that the text buttons
-     beside it are pills. */
-  .ghost {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .ghost:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   .tab {

@@ -344,10 +344,6 @@
   :global([data-phone]) .logpop :global(.line input) {
     align-self: stretch;
   }
-  :global([data-phone]) .logpop :global(.go) {
-    width: 38px;
-    height: 38px;
-  }
   :global([data-phone]) .logpop :global(.chip) {
     min-height: 40px;
     padding-right: var(--sp-3);

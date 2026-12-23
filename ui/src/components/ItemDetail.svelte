@@ -70,6 +70,8 @@
   import CoverSearch from './CoverSearch.svelte'
   import FilePicker from './FilePicker.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
+  import Loading from './Loading.svelte'
   import ProposalGhost from './ProposalGhost.svelte'
   import PurposeField from './PurposeField.svelte'
   import Rating from './Rating.svelte'
@@ -284,7 +286,7 @@
   )
 
   const actionSpec = $derived<ActionPaneSpec>({
-    back: phone.on ? undefined : { label: 'Close (Esc)', run: () => library.close() },
+    back: phone.on ? undefined : { label: 'Close', run: () => library.close() },
     listen: playingFile
       ? {
           id: 'listen',
@@ -642,7 +644,7 @@
     <ActionPane spec={actionSpec} label="Actions for this {noun}" />
   {/if}
   <header class="top desktop-only">
-    <span class="where">{kind?.icon ?? ''} {kind?.singular ?? 'Item'}</span>
+    <span class="eyebrow">{kind?.icon ?? ''} {kind?.singular ?? 'Item'}</span>
   </header>
 
   <div class="scroll body">
@@ -683,7 +685,6 @@
           <button
             class="cover-act"
             class:on={coverSearchFor === item.id}
-            title="Search for a picture"
             aria-label="Search for a picture"
             aria-expanded={coverSearchFor === item.id}
             disabled={library.enriching}
@@ -694,7 +695,6 @@
           <button
             class="cover-act"
             class:on={coverUrlDraft !== null}
-            title="Use the address of a picture"
             aria-label="Use the address of a picture"
             aria-expanded={coverUrlDraft !== null}
             disabled={library.enriching}
@@ -705,7 +705,6 @@
           {#if item.cover}
             <button
               class="cover-act"
-              title="Remove the cover"
               aria-label="Remove the cover"
               onclick={() => library.removeCover(item.id)}
             >
@@ -866,7 +865,7 @@
 
     {#if kind?.progressUnit}
       <section>
-        <h3>Where you are</h3>
+        <h3 class="eyebrow">Where you are</h3>
         <div class="progress">
           <input
             class="num"
@@ -902,7 +901,7 @@
       {#if item.files.length > 0}
         <section>
           <div class="head-row">
-            <h3>Files</h3>
+            <h3 class="eyebrow">Files</h3>
             <button class="mini" onclick={() => (picking = true)}>
               <Icon name="paperclip" size={12} /> Attach a file…
             </button>
@@ -932,43 +931,36 @@
                 <span class="held-acts">
                   {#if file && playRequestForFile(file) !== null}
                     {@const playing = player.isPlaying({ type: 'file', id })}
-                    <button
-                      class="held-act"
-                      title={playing ? 'Pause it' : 'Play it'}
-                      aria-label="{playing ? 'Pause' : 'Play'} {file.name}"
+                    <IconButton
+                      icon={playing ? 'pause' : 'play'}
+                      label="{playing ? 'Pause' : 'Play'} {file.name}"
+                      size={phone.on ? 'medium' : 'small'}
+                      filled
                       onclick={() => playFile(file)}
-                    >
-                      <Icon name={playing ? 'pause' : 'play'} size={12} filled />
-                    </button>
+                    />
                   {/if}
                   {#if i > 0}
-                    <button
-                      class="held-act"
-                      title={playsFirst ? 'Make it play first' : 'Make it the reading copy'}
-                      aria-label="Make {file?.name ?? 'this file'} {playsFirst
+                    <IconButton
+                      icon="book"
+                      label="Make {file?.name ?? 'this file'} {playsFirst
                         ? 'play first'
                         : 'the reading copy'}"
+                      size={phone.on ? 'medium' : 'small'}
                       onclick={() => makeReadingCopy(id)}
-                    >
-                      <Icon name="book" size={12} />
-                    </button>
+                    />
                   {/if}
-                  <button
-                    class="held-act"
-                    title="Show it in Files"
-                    aria-label="Show {file?.name ?? 'this file'} in Files"
+                  <IconButton
+                    icon="folder"
+                    label="Show {file?.name ?? 'this file'} in Files"
+                    size={phone.on ? 'medium' : 'small'}
                     onclick={() => void showInFiles(id)}
-                  >
-                    <Icon name="folder" size={12} />
-                  </button>
-                  <button
-                    class="held-act"
-                    title="Take it off this {noun}. The file stays in Files."
-                    aria-label="Take {file?.name ?? 'this file'} off"
+                  />
+                  <IconButton
+                    icon="close"
+                    label="Remove {file?.name ?? 'this file'} (it stays in Files)"
+                    size={phone.on ? 'medium' : 'small'}
                     onclick={() => void library.detachFile(item.id, id)}
-                  >
-                    <Icon name="close" size={12} />
-                  </button>
+                  />
                 </span>
               </li>
             {/each}
@@ -987,7 +979,7 @@
     {/if}
 
     <section>
-      <h3>About</h3>
+      <h3 class="eyebrow">About</h3>
       <!-- The blurb, usually in the source's words, and editable because a
            source gets it wrong. What you think still goes in Notes: keeping
            the two apart is what lets a re-fetch replace this and never that. -->
@@ -1002,7 +994,7 @@
 
     {#each openLists as field (field.key)}
       <section>
-        <h3><label for="list-{field.key}">{field.label}</label></h3>
+        <h3 class="eyebrow"><label for="list-{field.key}">{field.label}</label></h3>
         <textarea
           id="list-{field.key}"
           class="list"
@@ -1026,7 +1018,7 @@
     {/if}
 
     <section>
-      <h3>Notes</h3>
+      <h3 class="eyebrow">Notes</h3>
       <textarea
         class="notes"
         rows="4"
@@ -1037,7 +1029,7 @@
     </section>
 
     <section>
-      <h3>Details</h3>
+      <h3 class="eyebrow">Details</h3>
       <dl class="facts">
         <dt>Year</dt>
         <dd>
@@ -1094,7 +1086,7 @@
     </section>
 
     <section>
-      <h3>Tags</h3>
+      <h3 class="eyebrow">Tags</h3>
       <div class="tags">
         {#each item.tags as tag (tag)}
           <button
@@ -1122,7 +1114,7 @@
 
     {#if item.links.length > 0}
       <section>
-        <h3>Links</h3>
+        <h3 class="eyebrow">Links</h3>
         <ul class="links">
           {#each item.links as link (link.url)}
             <li>
@@ -1139,7 +1131,7 @@
 
     <section>
       <div class="head-row">
-        <h3>History</h3>
+        <h3 class="eyebrow">History</h3>
         <div class="log-actions">
           <button class="mini" onclick={() => void library.addLog(item.id, 'note')}>
             <Icon name="plus" size={12} /> Note
@@ -1201,14 +1193,13 @@
                   onblur={() => void library.saveLogEntry(entry)}
                 />
               </span>
-              <button
-                class="icon-btn small"
-                title="Remove this line"
-                aria-label="Remove this line"
+              <IconButton
+                icon="close"
+                label="Remove this line"
+                size={phone.on ? 'medium' : 'small'}
+                class="unlog"
                 onclick={() => void library.removeLog(entry.id)}
-              >
-                <Icon name="close" size={12} />
-              </button>
+              />
             </li>
           {/each}
         </ol>
@@ -1220,7 +1211,7 @@
     {#if !kind || looksThingsUp(kind)}
       <section>
         <div class="head-row">
-          <h3>Metadata</h3>
+          <h3 class="eyebrow">Metadata</h3>
           <div class="head-actions">
             {#if quick.enabled('library.fields')}
               <button class="mini" disabled={fieldsBusy} onclick={() => void suggestFields()}>
@@ -1249,7 +1240,7 @@
 
         {#if showMatches}
           {#if matching}
-            <p class="empty">Searching…</p>
+            <Loading label="Searching…" />
           {:else if matchError}
             <p class="empty err">{matchError}</p>
           {:else if matches.length === 0}
@@ -1364,31 +1355,6 @@
     padding: 0 var(--sp-2) 0 var(--sp-4);
     border-bottom: 1px solid var(--border);
   }
-  .where {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--fg-faint);
-  }
-  .icon-btn {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-subtle);
-  }
-  .icon-btn:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .icon-btn.small {
-    width: 20px;
-    height: 20px;
-    opacity: 0;
-  }
-
   .body {
     flex: 1;
     padding: var(--sp-4);
@@ -1629,11 +1595,6 @@
   }
   h3 {
     margin: 0;
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--fg-faint);
   }
   .head-row {
     display: flex;
@@ -1821,18 +1782,6 @@
   .held-row:focus-within .held-acts {
     opacity: 1;
   }
-  .held-act {
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-subtle);
-  }
-  .held-act:hover {
-    background: var(--bg-active);
-    color: var(--fg);
-  }
   .notes:focus,
   .list:focus,
   .summary:focus,
@@ -1942,7 +1891,13 @@
     padding-left: var(--sp-3);
     margin-left: 3px;
   }
-  .log li:hover .icon-btn.small {
+  /* Taking a line out waits for the pointer, or the keyboard. */
+  .log li :global(.unlog) {
+    margin-block: -3px;
+    opacity: 0;
+  }
+  .log li:hover :global(.unlog),
+  .log li :global(.unlog:focus-visible) {
     opacity: 1;
   }
   .when {
@@ -2121,13 +2076,7 @@
   :global([data-phone]) .held-acts {
     opacity: 1;
   }
-  :global([data-phone]) .held-act {
-    width: 40px;
-    height: 40px;
-  }
-  :global([data-phone]) .icon-btn.small {
-    width: 40px;
-    height: 40px;
+  :global([data-phone]) .log li :global(.unlog) {
     margin: -6px -8px -6px 0;
     opacity: 0.6;
   }

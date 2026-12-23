@@ -12,7 +12,7 @@
 
   import { phone } from '../lib/phone.svelte'
   import { voice } from '../lib/voice.svelte'
-  import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   /**
    * How the light behaves. Several states share one: waiting on you to speak
@@ -55,23 +55,14 @@
     <span class="trouble" role="alert">{voice.error}</span>
   {/if}
 
-  <button
+  <IconButton
+    icon={voice.muted ? 'mic-off' : 'mic'}
+    label={voice.muted ? 'Turn the microphone on' : 'Turn the microphone off'}
     class="tool"
-    class:off={voice.muted}
+    on={voice.muted}
     onclick={() => void voice.toggleMute()}
-    aria-pressed={voice.muted}
-    aria-label={voice.muted ? 'Turn the microphone on' : 'Turn the microphone off'}
-    title={voice.muted
-      ? 'Turn the microphone on'
-      : 'Turn the microphone off — the conversation stays open and nothing you say is heard'}
-  >
-    <Icon name={voice.muted ? 'mic-off' : 'mic'} size={16} />
-  </button>
-  <button
-    class="end"
-    onclick={() => void voice.stop()}
-    title={phone.on ? 'End the conversation' : 'End the conversation (Esc)'}
-  >
+  />
+  <button class="end" onclick={() => void voice.stop()} title="End the conversation">
     End
     {#if !phone.on}<kbd class="esc" aria-hidden="true">Esc</kbd>{/if}
   </button>
@@ -244,24 +235,8 @@
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
-  .tool {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border: 0;
-    border-radius: var(--radius);
-    background: none;
-    color: var(--fg-muted);
-    cursor: pointer;
-  }
-  .tool:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
   /* Off is a state, not a hover: it keeps its fill. */
-  .tool.off {
+  .voice :global(.icon-button.tool.on) {
     background: var(--bg-hover);
     color: var(--danger);
   }
@@ -303,7 +278,7 @@
   :global([data-phone]) .voice {
     min-height: 44px;
   }
-  :global([data-phone]) .tool {
+  :global([data-phone]) .voice :global(.icon-button.tool) {
     width: 44px;
     height: 44px;
   }

@@ -30,11 +30,11 @@
     newAlbumAsk,
     parseWords,
   } from '../lib/files-ui.svelte'
-  import { focusOnMount, trapFocus } from '../lib/focus'
+  import { focusOnMount } from '../lib/focus'
   import { plural } from '../lib/format'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { toTopBar, type ListBarSpec } from '../lib/list-bar'
-  import { closesOnBack, details, phone } from '../lib/phone.svelte'
+  import { details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import { stackSize } from '../lib/photos'
   import type { ActionPaneSpec } from '../lib/action-pane'
@@ -42,6 +42,7 @@
   import ActionPane from './ActionPane.svelte'
   import Icon from './Icon.svelte'
   import ListBar from './ListBar.svelte'
+  import Sheet from './Sheet.svelte'
 
   const view = $derived(files.view)
   const browsing = $derived(view === 'browse')
@@ -461,8 +462,7 @@
     if (ask) nameText = ask.initial ?? ''
   })
 
-  function submitName(e: SubmitEvent) {
-    e.preventDefault()
+  function submitName() {
     const ask = filesUi.name
     const text = nameText.trim()
     if (!ask || !text) return
@@ -515,35 +515,11 @@
     if (moving && moving.length > 0) void files.moveFiles(moving, into)
   }
 
-  function closeQuestions() {
-    if (filesUi.name) filesUi.name = null
-    else if (filesUi.moving) filesUi.moving = null
-  }
-
-  // On a phone, back puts a question away.
-  closesOnBack(
-    () => filesUi.name !== null,
-    () => (filesUi.name = null),
-  )
-  closesOnBack(
-    () => filesUi.moving !== null,
-    () => (filesUi.moving = null),
-  )
-
   /** The selection's details, as a page over the list. */
   function showDetails() {
     details.open('files')
   }
 </script>
-
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key === 'Escape' && (filesUi.name || filesUi.moving)) {
-      e.preventDefault()
-      closeQuestions()
-    }
-  }}
-/>
 
 <!-- The steps above the folder you are in: a way back, and where a file can be
      dropped. A phone has the way up in its top bar. -->
@@ -564,7 +540,11 @@
     >
     {#if hiddenAbove}
       <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" size={12} /></span>
-      <button class="crumb" onclick={() => files.openFolder(hiddenAbove.path)}>…</button>
+      <button
+        class="crumb"
+        aria-label={hiddenAbove.name}
+        onclick={() => files.openFolder(hiddenAbove.path)}>…</button
+      >
     {/if}
     {#each shownTrail.slice(0, -1) as c (c.path)}
       <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" size={12} /></span>
@@ -598,11 +578,14 @@
 
 {#if filesUi.name}
   {@const ask = filesUi.name}
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="scrim" onclick={() => (filesUi.name = null)}></div>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label={ask.title} use:trapFocus>
-    <form onsubmit={submitName}>
-      <h2>{ask.title}</h2>
+  <Sheet title={ask.title} onclose={() => (filesUi.name = null)} onsubmit={submitName}>
+    <form
+      id="files-name-form"
+      onsubmit={(e) => {
+        e.preventDefault()
+        submitName()
+      }}
+    >
       <label class="field-label asked" for="files-name">{ask.label}</label>
       <input
         id="files-name"
@@ -613,22 +596,29 @@
         spellcheck="false"
         use:focusOnMount
       />
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button type="button" class="btn" onclick={() => (filesUi.name = null)}>Cancel</button>
-        <button type="submit" class="btn btn-primary" disabled={nameText.trim() === ''}>
-          {ask.confirm}
-        </button>
-      </div>
     </form>
-  </div>
+    {#snippet footer()}
+      <span class="spacer"></span>
+      <button type="button" class="btn" onclick={() => (filesUi.name = null)}>Cancel</button>
+      <button
+        type="submit"
+        form="files-name-form"
+        class="btn btn-primary"
+        disabled={nameText.trim() === ''}
+      >
+        {ask.confirm}
+      </button>
+    {/snippet}
+  </Sheet>
 {/if}
 
 {#if filesUi.moving}
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="scrim" onclick={() => (filesUi.moving = null)}></div>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Move to a folder" use:trapFocus>
-    <h2>Move {plural(filesUi.moving.length, 'file')} to</h2>
+  <Sheet
+    title="Move {plural(filesUi.moving?.length ?? 0, 'file')} to"
+    label="Move to a folder"
+    onclose={() => (filesUi.moving = null)}
+    onsubmit={moveHere}
+  >
     <nav class="where" aria-label="Folder to move into">
       <button class="crumb" onclick={() => (into = '')} disabled={into === ''}>Files</button>
       {#each intoTrail as c (c.path)}
@@ -654,12 +644,12 @@
         <li class="none">No folders in here.</li>
       {/if}
     </ul>
-    <div class="sheet-row">
+    {#snippet footer()}
       <span class="spacer"></span>
       <button class="btn" onclick={() => (filesUi.moving = null)}>Cancel</button>
       <button class="btn btn-primary" use:focusOnMount onclick={moveHere}>Move here</button>
-    </div>
-  </div>
+    {/snippet}
+  </Sheet>
 {/if}
 
 <style>
@@ -704,13 +694,7 @@
     color: var(--fg-faint);
   }
 
-  /* The sheets. */
-  .sheet h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-3);
-  }
+  /* The two questions. */
   .asked {
     margin-bottom: var(--sp-2);
   }

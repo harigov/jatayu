@@ -41,6 +41,7 @@
   import ConfirmDialog from './ConfirmDialog.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import StockSheet from './StockSheet.svelte'
 
@@ -241,13 +242,12 @@
               <h2>{titleOf(s)}</h2>
               <p class="sub">{[s.symbol, s.exchange].filter(Boolean).join(' · ')}</p>
             </div>
-            <button
-              class="close"
-              aria-label="Back to the list"
+            <IconButton
+              icon="close"
+              label="Back to the list"
+              size="small"
               onclick={() => money.openStock(null)}
-            >
-              <Icon name="close" size={14} />
-            </button>
+            />
           </div>
 
           <div class="head">
@@ -621,19 +621,6 @@
     justify-content: space-between;
     gap: var(--sp-3);
   }
-  .close {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .close:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
   dl {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -657,7 +644,7 @@
   :global([data-phone]) .page {
     padding: var(--sp-2) var(--sp-3) var(--fab-clear);
   }
-  :global([data-phone]) .close {
+  :global([data-phone]) .title :global(.icon-button) {
     width: 44px;
     height: 44px;
   }

@@ -17,6 +17,7 @@
   import AccountDetail from './AccountDetail.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import SettingsSection from './settings/SettingsSection.svelte'
 
@@ -104,17 +105,17 @@
               </span>
             </div>
 
-            <button
+            <IconButton
+              icon="more"
+              label="More, for {account.address}"
+              size="small"
               class="more"
-              title="What can be done to this account"
-              aria-label="More, for {account.address}"
-              onclick={(e) => {
+              menu
+              onclick={(e: MouseEvent) => {
                 e.stopPropagation()
                 menu.show(e, rowMenu(account))
               }}
-            >
-              <Icon name="more" size={15} />
-            </button>
+            />
           </div>
         </li>
       {/each}
@@ -206,20 +207,6 @@
     background: var(--success);
   }
 
-  .more {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .more:hover {
-    background: var(--bg-active);
-    color: var(--fg);
-  }
-
   /* A phone: the address gets the line, with what the account does and how it
      is doing under it, and a finger-sized button for its menu at the end. */
   :global([data-phone]) .add {
@@ -248,7 +235,7 @@
     max-width: 100%;
     min-width: 0;
   }
-  :global([data-phone]) .account .more {
+  :global([data-phone]) .account :global(.icon-button.more) {
     grid-area: more;
     width: 44px;
     height: 44px;

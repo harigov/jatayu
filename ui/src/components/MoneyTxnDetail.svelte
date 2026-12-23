@@ -69,9 +69,7 @@
   // rail, floating at a phone's foot. Changing what it says is done in place,
   // below; "Always put … in …" is a sentence under the category.
   const spec = $derived<ActionPaneSpec>({
-    back: phone.on
-      ? undefined
-      : { label: 'Close the transaction (Escape)', run: () => money.open(null) },
+    back: phone.on ? undefined : { label: 'Close the transaction', run: () => money.open(null) },
     voice: askByVoice(),
     actions: [
       money.canDelete(txn) && {

@@ -25,6 +25,7 @@
   import HealthDocumentView from './HealthDocumentView.svelte'
   import HealthLabTrends from './HealthLabTrends.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   type Tab = 'documents' | 'labs'
   let tab = $state<Tab>('documents')
@@ -243,42 +244,6 @@
 </script>
 
 <div class="records" class:away={health.document !== null}>
-  {#if !phone.on}
-    <div class="toolbar">
-      <div class="toolbar-end"></div>
-      <div class="filters" role="tablist" aria-label="Records">
-        <button
-          class="filter"
-          class:on={tab === 'documents'}
-          role="tab"
-          aria-selected={tab === 'documents'}
-          onclick={() => (tab = 'documents')}
-        >
-          Documents
-          <span class="n">{health.documents.length}</span>
-        </button>
-        <button
-          class="filter"
-          class:on={tab === 'labs'}
-          role="tab"
-          aria-selected={tab === 'labs'}
-          onclick={() => (tab = 'labs')}
-        >
-          Lab results
-          <span class="n">{health.labTrends.length}</span>
-        </button>
-      </div>
-      <div class="toolbar-end right">
-        {#if tab === 'documents' && !adding}
-          <button class="btn btn-primary btn-sm" onclick={openForm}>
-            <Icon name="plus" size={14} />
-            Add a document
-          </button>
-        {/if}
-      </div>
-    </div>
-  {/if}
-
   {#if tab === 'documents'}
     <section
       class="body scroll"
@@ -327,15 +292,12 @@
                   <Icon name="paperclip" size={13} />
                   <span class="chosen-name">{f.name}</span>
                   <span class="chosen-size">{humanBytes(f.size)}</span>
-                  <button
-                    type="button"
-                    class="chosen-remove"
-                    aria-label="Leave out {f.name}"
-                    title="Leave out"
+                  <IconButton
+                    icon="close"
+                    size="small"
+                    label="Leave out {f.name}"
                     onclick={() => (files = files.filter((g) => !same(f, g)))}
-                  >
-                    <Icon name="close" size={13} />
-                  </button>
+                  />
                 </li>
               {/each}
             </ul>
@@ -573,18 +535,6 @@
     color: var(--fg-faint);
     font-size: var(--text-xs);
   }
-  .chosen-remove {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .chosen-remove:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
   .fields {
     display: flex;
     flex-wrap: wrap;
@@ -633,10 +583,6 @@
   }
   :global([data-phone]) .chosen li {
     min-height: 40px;
-  }
-  :global([data-phone]) .chosen-remove {
-    width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .add {
     padding: var(--sp-3);

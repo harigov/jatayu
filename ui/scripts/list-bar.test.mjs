@@ -73,6 +73,72 @@ const there = m.toTopBar({
 })
 check('and gone while already there', there.actions.filter(Boolean).length, 0)
 
+// ── What a pane adds to its page's bar ───────────────────────────────────
+const page = {
+  title: 'Accounts',
+  actions: [{ id: 'sync', label: 'Sync', icon: 'refresh', run() {} }],
+}
+const added = [
+  { id: 'connect', label: 'Connect a bank', icon: 'plus', primary: true, run() {} },
+  { id: 'import', label: 'Import a file', icon: 'upload', run() {} },
+]
+const both = m.withAdded(page, added)
+check('a pane gives a page without one its main action', both.main.id, 'connect')
+check(
+  "and its others come before the page's",
+  both.actions.map((a) => a.id),
+  ['import', 'sync'],
+)
+const kept = m.withAdded(
+  { ...page, main: { id: 'new', label: 'New', icon: 'plus', run() {} } },
+  added,
+)
+check('a page with a main action keeps it', kept.main.id, 'new')
+check(
+  'and the pane loses nothing',
+  kept.actions.map((a) => a.id),
+  ['connect', 'import', 'sync'],
+)
+check('nothing added, nothing changed', m.withAdded(page, []) === page, true)
+
+// ── And back: a page that said its bar for a phone ───────────────────────
+let stepped_ = 0
+const beside = m.fromTopBar({
+  title: 'Nutrition',
+  detail: 'Yesterday',
+  views: () => [
+    { label: 'Documents', hint: '2', checked: true, run() {} },
+    { kind: 'separator' },
+    { label: 'Lab results', hint: '12', run() {} },
+  ],
+  step: { prev: { label: 'The day before', run() {} }, next: { label: 'The day after', run() {} } },
+  actions: [
+    { id: 'log', label: 'Log a meal', icon: 'plus', primary: true, run() {} },
+    false,
+    { id: 'today', label: 'Today', run: () => stepped_++ },
+    { id: 'export', label: 'Export', run() {} },
+  ],
+})
+check('the primary one is the main one', beside.main.id, 'log')
+check('Today goes between the arrows', beside.step.today.disabled, false)
+beside.step.today.run()
+check('and does what it did', stepped_, 1)
+check(
+  'the rest stay',
+  beside.actions.map((a) => a.id),
+  ['export'],
+)
+check(
+  'views, without the rules',
+  beside.views.map((v) => `${v.label} ${v.count} ${v.on}`),
+  ['Documents 2 true', 'Lab results 12 false'],
+)
+check(
+  'already there, Today is off and not gone',
+  m.fromTopBar({ step: beside.step, actions: [false] }).step.today.disabled,
+  true,
+)
+
 // Every app's list: its header is the list bar, and nothing of its own.
 const LISTS = [
   'MailView',

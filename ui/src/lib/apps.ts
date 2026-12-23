@@ -88,6 +88,34 @@ export const APP_ORDER = [
 ] as const
 export type Section = (typeof APP_ORDER)[number]
 
+/**
+ * The apps in the bar down the left edge, top to bottom. Ctrl/Cmd 1 to 9 open
+ * the first nine of them that this vault can show, so the order is a promise:
+ * a new app joins after the ninth.
+ *
+ * The assistant is not among them. Every app here keeps its own records; it
+ * works on all of theirs, and sits apart at the bar's foot.
+ */
+export const BAR_ORDER = [
+  'overview',
+  'notes',
+  'todo',
+  'calendar',
+  'library',
+  'mail',
+  'feed',
+  'money',
+  'screentime',
+  'files',
+  'health',
+  'practice',
+  'journal',
+] as const satisfies readonly Section[]
+
+/** Apps whose main thing is a page of writing: the help sheet lists the text
+ *  editor's keys there. */
+export const WRITING_APPS: ReadonlySet<Section> = new Set<Section>(['journal', 'notes', 'mail'])
+
 /** An app with a sidebar. The Overview and Practice are one page each. */
 export type SidebarSection = Exclude<Section, 'overview' | 'practice'>
 

@@ -18,11 +18,10 @@
   import { durationText } from '../lib/health'
   import { dateFormat, formatInstantTime, formatMinutes } from '../lib/format'
   import { minutesBetween } from '../lib/time'
-  import { trapFocus } from '../lib/focus'
-  import { closesOnBack, phone } from '../lib/phone.svelte'
   import type { Muscle, PersonalRecord } from '../lib/types'
   import StatTile from './StatTile.svelte'
   import Icon from './Icon.svelte'
+  import Sheet from './Sheet.svelte'
 
   interface Props {
     workout: import('../lib/types').Workout
@@ -113,105 +112,74 @@
     health.dismissSummary()
     health.openWorkout(workout.id)
   }
-
-  closesOnBack(
-    () => phone.on,
-    () => done(),
-  )
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key === 'Escape' && !health.question) done()
-  }}
-/>
+<Sheet title="Workout summary" size="medium" onclose={done} onsubmit={done}>
+  <p class="when">{when}{workout.name ? ` · ${workout.name}` : ''}</p>
 
-<button class="scrim" aria-label="Close workout summary" onclick={done}></button>
-<div class="sheet wide" role="dialog" aria-modal="true" aria-label="Workout summary" use:trapFocus>
-  <div class="sheet-scroll">
-    <h2 class="title">Workout summary</h2>
-    <p class="when">{when}{workout.name ? ` · ${workout.name}` : ''}</p>
-
-    <div class="tiles">
-      <StatTile aligned label="Duration" value={duration} />
-      <StatTile aligned label="Working sets" value={String(sets)} />
-      <StatTile aligned label="Volume" runs={health.figure('weight', volume)} />
-    </div>
-
-    {#if records.length > 0}
-      <section class="block" aria-labelledby="hws-records">
-        <h3 class="eyebrow" id="hws-records">Records</h3>
-        <ul class="records">
-          {#each records as record, i (i)}
-            <li>
-              <span class="pr">PR</span>
-              <span class="record-name">{record.name}</span>
-              <span class="record-value">{recordValue(record)}</span>
-              <span class="record-kind">{recordKind(record.kind)}</span>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    <section class="block" aria-labelledby="hws-muscles">
-      <h3 class="eyebrow" id="hws-muscles">Muscles worked</h3>
-      {#if muscles.length === 0}
-        <p class="quiet">No muscles recorded for these exercises.</p>
-      {:else}
-        <ul class="muscle-list">
-          {#each muscles as muscle (muscle)}
-            <li>{muscleName(muscle)}</li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
-
-    <section class="block" aria-labelledby="hws-routine">
-      <h3 class="eyebrow" id="hws-routine">Save as routine</h3>
-      {#if routineSaved}
-        <p class="saved" role="status">
-          <Icon name="check" size={15} /> Saved as “{routineSaved}”.
-        </p>
-      {:else}
-        <div class="routine-form">
-          <label class="field-label" for="hws-routine-name">Routine name</label>
-          <input id="hws-routine-name" class="field" bind:value={routineName} autocomplete="off" />
-          <button class="btn" disabled={savingRoutine} onclick={() => void saveRoutine()}>
-            {savingRoutine ? 'Saving…' : 'Save as routine'}
-          </button>
-        </div>
-      {/if}
-      {#if routineError}<p class="error" role="alert">{routineError}</p>{/if}
-    </section>
+  <div class="tiles">
+    <StatTile aligned label="Duration" value={duration} />
+    <StatTile aligned label="Working sets" value={String(sets)} />
+    <StatTile aligned label="Volume" runs={health.figure('weight', volume)} />
   </div>
 
-  <div class="sheet-row">
+  {#if records.length > 0}
+    <section class="block" aria-labelledby="hws-records">
+      <h3 class="eyebrow" id="hws-records">Records</h3>
+      <ul class="records">
+        {#each records as record, i (i)}
+          <li>
+            <span class="pr">PR</span>
+            <span class="record-name">{record.name}</span>
+            <span class="record-value">{recordValue(record)}</span>
+            <span class="record-kind">{recordKind(record.kind)}</span>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
+  <section class="block" aria-labelledby="hws-muscles">
+    <h3 class="eyebrow" id="hws-muscles">Muscles worked</h3>
+    {#if muscles.length === 0}
+      <p class="quiet">No muscles recorded for these exercises.</p>
+    {:else}
+      <ul class="muscle-list">
+        {#each muscles as muscle (muscle)}
+          <li>{muscleName(muscle)}</li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
+
+  <section class="block" aria-labelledby="hws-routine">
+    <h3 class="eyebrow" id="hws-routine">Save as routine</h3>
+    {#if routineSaved}
+      <p class="saved" role="status">
+        <Icon name="check" size={15} /> Saved as “{routineSaved}”.
+      </p>
+    {:else}
+      <div class="routine-form">
+        <label class="field-label" for="hws-routine-name">Routine name</label>
+        <input id="hws-routine-name" class="field" bind:value={routineName} autocomplete="off" />
+        <button class="btn" disabled={savingRoutine} onclick={() => void saveRoutine()}>
+          {savingRoutine ? 'Saving…' : 'Save as routine'}
+        </button>
+      </div>
+    {/if}
+    {#if routineError}<p class="error" role="alert">{routineError}</p>{/if}
+  </section>
+
+  {#snippet footer()}
     <button class="btn" onclick={openWorkout}>Open workout</button>
     <span class="spacer"></span>
     <button class="btn btn-primary" onclick={done}>Done</button>
-  </div>
-</div>
+  {/snippet}
+</Sheet>
 
 <style>
-  button.scrim {
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-  }
-  .sheet.wide {
-    top: 8%;
-    width: min(560px, calc(100vw - var(--sp-8)));
-    max-height: 88vh;
-  }
-  .title {
-    margin: 0;
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
   .when {
-    margin: var(--sp-1) 0 var(--sp-4);
+    margin: 0 0 var(--sp-4);
     color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
@@ -311,19 +279,8 @@
     margin: var(--sp-2) 0 0;
   }
 
-  :global([data-phone]) .sheet.wide {
-    top: calc(var(--safe-top) + var(--sp-3));
-    width: calc(100vw - var(--sp-6) - var(--safe-left) - var(--safe-right));
-    max-height: calc(
-      100dvh - var(--safe-top) - var(--sp-3) - var(--bottombar-h) - var(--safe-bottom) - var(--sp-3)
-    );
-  }
   :global([data-phone]) .tiles {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-3);
-  }
-  :global([data-phone]) .sheet-row {
-    flex-wrap: wrap;
-    justify-content: flex-end;
   }
 </style>

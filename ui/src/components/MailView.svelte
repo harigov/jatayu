@@ -6,7 +6,6 @@
 
   import { onMount, untrack } from 'svelte'
   import { userAgentMac } from '../lib/platform'
-  import { keysLabel } from '../lib/keys'
   import { accounts } from '../lib/accounts.svelte'
   import { accountColor } from '../lib/avatar'
   import {
@@ -97,6 +96,7 @@
   import EmptyState from './EmptyState.svelte'
   import Loading from './Loading.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import ListBar from './ListBar.svelte'
   import MailCleanup from './MailCleanup.svelte'
   import MailCompose from './MailCompose.svelte'
@@ -199,12 +199,13 @@
   })
 
   /** Each category chip's mark. `user` for Important, which is mail a
-   *  person wrote to you; `more` for whatever the rules could not place. */
+   *  person wrote to you; a plain ring for whatever the rules could not place,
+   *  since the three dots are the menu at the end of the row. */
   const TAB_ICONS: Record<MailCategory | 'all', IconName> = {
     all: 'inbox',
     priority: 'flag',
     important: 'user',
-    other: 'more',
+    other: 'circle',
     newsletter: 'newspaper',
     promotion: 'tag',
     notification: 'bell',
@@ -1507,12 +1508,6 @@
     ])
   }
 
-  /** A button's name with its key beside a pointer, where there is a keyboard;
-   *  a phone has none. */
-  function tip(label: string, key: string): string {
-    return phone.on ? label : `${label} (${key})`
-  }
-
   /** The rows of the ⋯ menu that no button of the pane already is. A button's
    *  label carries its key, which the same row in the menu does not. */
   function without(rows: MenuItem[], buttons: (TopBarAction | false | null)[]): MenuItem[] {
@@ -1527,52 +1522,53 @@
     return [
       {
         id: 'archive',
-        label: tip('Archive', 'E'),
+        label: 'Archive',
         icon: 'archive',
         run: () => void mail.archive(open.thread.id),
       },
       {
         id: 'snooze',
-        label: tip('Snooze…', 'H'),
+        label: 'Snooze…',
         icon: 'clock',
         run: () => (mail.wantsSnooze = [open.thread.id]),
       },
       mail.emptiableRole === 'trash' && box
         ? {
             id: 'delete-forever',
-            label: tip('Delete forever…', '#'),
+            label: 'Delete forever…',
             icon: 'trash',
             danger: true,
             run: () => (mail.wantsForever = { ids: [open.thread.id], mailbox: box }),
           }
         : {
             id: 'trash',
-            label: tip('Trash', '#'),
+            label: 'Trash',
             icon: 'trash',
             run: () => void mail.trash(open.thread.id),
           },
       {
         id: 'priority',
-        label: tip(priority ? 'Remove from priority' : 'Mark as priority', '!'),
+        label: priority ? 'Remove from priority' : 'Mark as priority',
         icon: 'flag',
         on: priority,
         run: () => void mail.setPriority(open.thread.id, !priority),
       },
       {
         id: 'unread',
-        label: tip('Mark unread', 'U'),
+        label: 'Mark unread',
+        shortcut: 'mail:mark-unread',
         icon: 'mail',
         run: () => void mail.markUnread(open.thread.id),
       },
       {
         id: 'label',
-        label: tip('Label…', 'L'),
+        label: 'Label…',
         icon: 'tag',
         run: () => (mail.wantsLabel = [open.thread.id]),
       },
       canSummarize && {
         id: 'summarise',
-        label: tip('Summarise', 'Z'),
+        label: 'Summarise',
         icon: 'sparkle',
         busy: mail.summarizing,
         disabled: mail.summarizing,
@@ -1594,7 +1590,7 @@
     MAIL_ONLY.map(({ key, label }) => ({
       label,
       icon: ONLY_ICONS[key],
-      hint: key === 'unread' ? keysLabel('g r', userAgentMac) : undefined,
+      shortcut: key === 'unread' ? 'mail:only-unread' : undefined,
       checked: mail.only.has(key),
       run: () => mail.toggleOnly(key),
     }))
@@ -1621,7 +1617,7 @@
       clear: () => mail.setOnly(new Set()),
       main: {
         id: 'compose',
-        label: tip('Compose', 'C'),
+        label: 'Compose',
         icon: 'pencil',
         run: () => void mail.compose(),
       },
@@ -1659,20 +1655,22 @@
     return [
       {
         id: 'archive',
-        label: tip('Archive', 'E'),
+        label: 'Archive',
         icon: 'archive',
         run: () => void mail.archiveMany(ids),
       },
       mail.emptiableRole !== 'trash' && {
         id: 'trash',
-        label: tip('Trash', '#'),
+        label: 'Trash',
         icon: 'trash',
         run: () => void mail.trashMany(ids),
       },
       !!mail.emptiableRole &&
         !!box && {
           id: 'delete-forever',
-          label: mail.emptiableRole === 'trash' ? tip('Delete forever…', '#') : 'Delete forever…',
+          label: 'Delete forever…',
+          // Elsewhere the keys move to the trash.
+          shortcut: mail.emptiableRole === 'trash' ? undefined : 'none',
           icon: 'trash',
           danger: true,
           run: () => (mail.wantsForever = { ids, mailbox: box }),
@@ -1680,19 +1678,19 @@
       unread
         ? {
             id: 'mark-read',
-            label: tip('Mark read', 'I'),
+            label: 'Mark read',
             icon: 'check',
             run: () => void mail.markReadMany(ids),
           }
         : {
             id: 'mark-unread',
-            label: tip('Mark unread', 'U'),
+            label: 'Mark unread',
             icon: 'mail',
             run: () => void mail.markUnreadMany(ids),
           },
       !inSnoozedView && {
         id: 'snooze',
-        label: tip('Snooze…', 'H'),
+        label: 'Snooze…',
         icon: 'clock',
         run: () => (mail.wantsSnooze = ids),
       },
@@ -1705,7 +1703,7 @@
       unsubscribable &&
         pickedBulkMail && {
           id: 'unsubscribe',
-          label: tip('Unsubscribe…', keysLabel('mod+u', userAgentMac)),
+          label: 'Unsubscribe…',
           icon: 'mail-x',
           run: () => (mail.wantsUnsubscribe = ids),
         },
@@ -1716,9 +1714,7 @@
    *  order, and what the row menu has beyond them under ⋯. */
   const bulkSpec = $derived<ActionPaneSpec>({
     selected: mail.checked.size,
-    back: phone.on
-      ? undefined
-      : { label: tip('Clear selection', 'Esc'), run: () => mail.clearChecked() },
+    back: phone.on ? undefined : { label: 'Clear the selection', run: () => mail.clearChecked() },
     main: bulkActions[0] || null,
     actions: bulkActions.slice(1),
     more: () => without(bulkMenu(), bulkActions),
@@ -1837,7 +1833,7 @@
     class:wide={!paneOpen}
     class:behind={phoneDetail}
     inert={phoneDetail}
-    data-thread-list
+    data-key-list
     data-mail-pane
   >
     <ListBar spec={listSpec} />
@@ -1883,14 +1879,7 @@
           >
             Clean up
           </button>
-          <button
-            class="follow-note-dismiss"
-            aria-label="Hide this tip"
-            title="Hide this tip"
-            onclick={hideNewsletterBar}
-          >
-            <Icon name="close" size={12} />
-          </button>
+          <IconButton icon="close" label="Hide this tip" size="small" onclick={hideNewsletterBar} />
         </div>
       {/if}
 
@@ -1907,14 +1896,12 @@
           <button class="follow-note-link" onclick={() => panels.openSettings('sorting')}>
             Open settings
           </button>
-          <button
-            class="follow-note-dismiss"
-            aria-label="Dismiss"
-            title="Hide this until the reason changes"
+          <IconButton
+            icon="close"
+            label="Dismiss until it changes"
+            size="small"
             onclick={() => sorting.dismissStall(followUpsNotice)}
-          >
-            <Icon name="close" size={12} />
-          </button>
+          />
         </div>
       {/if}
 
@@ -2145,14 +2132,13 @@
     >
       <div class="follow-row">
         {@render threadButton(t, kind, false, bandEnd)}
-        <button
+        <IconButton
+          icon="close"
+          label="Not needed — take it off the top"
+          size="small"
           class="follow-done"
-          title="Not needed — take it off the top"
-          aria-label="Not needed — take it off the top"
           onclick={() => void mail.dismissFollowUp(t.id)}
-        >
-          <Icon name="close" size={13} />
-        </button>
+        />
       </div>
     </SwipeRow>
   {/snippet}
@@ -2237,8 +2223,8 @@
           <button
             class="meta-link unsub"
             aria-haspopup="dialog"
-            title={askedLine(offer.askedAt) ??
-              `${unsubscribeLabel(offer.via)} (${keysLabel('mod+u', userAgentMac)})`}
+            title={askedLine(offer.askedAt) ?? unsubscribeLabel(offer.via)}
+            data-shortcut="mail:unsubscribe"
             onclick={() => unsubscribeOpen(open.thread.id, offer)}
           >
             <Icon name="mail-x" size={12} />
@@ -2329,12 +2315,12 @@
           <div class="summary-panel">
             <Icon name="sparkle" size={14} />
             <p>{mail.summary.text}</p>
-            <button
-              class="close"
-              aria-label="Dismiss the summary"
-              title="Dismiss the summary"
-              onclick={() => mail.dismissSummary()}><Icon name="close" size={13} /></button
-            >
+            <IconButton
+              icon="close"
+              label="Dismiss the summary"
+              size="small"
+              onclick={() => mail.dismissSummary()}
+            />
           </div>
         {/if}
         {#if listeningToOpen && listening.sentences.length > 0}
@@ -2343,12 +2329,12 @@
           <div class="summary-panel">
             <Icon name="play" size={14} />
             <p>{listening.sentences.join(' ')}</p>
-            <button
-              class="close"
-              aria-label="Stop reading aloud"
-              title="Stop reading aloud"
-              onclick={() => listening.stop()}><Icon name="close" size={13} /></button
-            >
+            <IconButton
+              icon="close"
+              label="Stop reading aloud"
+              size="small"
+              onclick={() => listening.stop()}
+            />
           </div>
         {/if}
         <div class="scroll">
@@ -2501,7 +2487,7 @@
   .list:global(.sliding) {
     overflow: hidden;
   }
-  .list:global(.sliding) > * {
+  .list:global(.sliding) > :global(*) {
     width: var(--slide-w);
     flex-shrink: 0;
   }
@@ -2570,19 +2556,6 @@
   }
   .follow-note-link:hover {
     text-decoration: underline;
-  }
-  .follow-note-dismiss {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .follow-note-dismiss:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   /* ── Rows ───────────────────────────────────────────────────────── */
@@ -2781,7 +2754,7 @@
     flex: none;
     max-width: 40%;
     overflow: hidden;
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 500;
     color: var(--fg-subtle);
     white-space: nowrap;
@@ -2845,26 +2818,11 @@
     color: var(--accent);
     outline: none;
   }
-  .follow-done {
+  .follow-row :global(.icon-button.follow-done) {
     position: absolute;
     top: 50%;
     right: calc(var(--sp-2) + 6px);
     translate: 0 -50%;
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    color: var(--fg-faint);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .follow-done:hover,
-  .follow-done:focus-visible {
-    background: color-mix(in oklab, var(--accent) 14%, transparent);
-    color: var(--journal-accent, var(--accent));
-    outline: none;
   }
 
   .sorted-mark {
@@ -3001,14 +2959,9 @@
     margin: 0;
     line-height: var(--leading-normal);
   }
-  .summary-panel .close {
-    flex: none;
-    display: grid;
-    place-items: center;
-    color: var(--fg-faint);
-  }
-  .summary-panel .close:hover {
-    color: var(--fg);
+  /* Its button is taller than a line of the summary. */
+  .summary-panel :global(.icon-button) {
+    margin: -4px 0;
   }
   .scroll {
     flex: 1;
@@ -3065,7 +3018,7 @@
     min-height: 36px;
     padding: 0 var(--sp-1);
   }
-  :global([data-phone]) .follow-note-dismiss {
+  :global([data-phone]) .follow-note :global(.icon-button) {
     width: 36px;
     height: 36px;
   }
@@ -3082,7 +3035,7 @@
   :global([data-phone]) .row.follow {
     padding-right: calc(var(--sp-2) + 44px);
   }
-  :global([data-phone]) .follow-done {
+  :global([data-phone]) .follow-row :global(.icon-button.follow-done) {
     width: 44px;
     height: 44px;
     right: 0;
@@ -3104,7 +3057,7 @@
     overflow-y: auto;
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
   }
-  :global([data-phone]) .summary-panel .close {
+  :global([data-phone]) .summary-panel :global(.icon-button) {
     width: 40px;
     height: 40px;
     margin: -8px 0;

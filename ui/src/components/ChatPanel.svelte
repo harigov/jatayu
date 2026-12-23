@@ -27,14 +27,13 @@
   import { lookOf } from '../lib/companion'
   import { panels } from '../lib/panels.svelte'
   import { phone } from '../lib/phone.svelte'
-  import { keysLabel } from '../lib/keys'
-  import { macPlatform } from '../lib/platform'
   import { pref } from '../lib/prefs'
   import { app } from '../lib/state.svelte'
   import AssistantCompanion from './AssistantCompanion.svelte'
   import ChatThread from './ChatThread.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   let showHistory = $state(false)
 
@@ -193,15 +192,12 @@
   ></div>
 
   <header class="head">
-    <button
-      class="ghost"
+    <IconButton
+      icon="layers"
+      label="Past conversations"
       onclick={() => (showHistory = !showHistory)}
       aria-expanded={showHistory}
-      aria-label="Past conversations"
-      title="Past conversations"
-    >
-      <Icon name="layers" size={16} />
-    </button>
+    />
     {#if bird}
       <div class="stage">
         <AssistantCompanion width={phone.on ? 88 : BIRD_W} height={phone.on ? 74 : BIRD_H} />
@@ -211,41 +207,34 @@
     {:else}
       <span class="title">{agent.displayName}</span>
     {/if}
-    <button
-      class="ghost"
+    <IconButton
+      icon="plus"
+      label="New conversation"
       onclick={() => void agent.startThread()}
       disabled={agent.busy}
-      aria-label="New conversation"
-      title="New conversation"
-    >
-      <Icon name="plus" size={16} />
-    </button>
+    />
     <!-- The way from the rail to the page, for a conversation that has
          outgrown a column. The thread comes with it: they are one store. -->
     {#if app.canShow('assistant')}
-      <button
-        class="ghost desktop-only"
+      <IconButton
+        icon="monitor"
+        label="Open in the Assistant app"
+        class="desktop-only"
         onclick={() => void app.goTo('assistant')}
-        aria-label="Open in the Assistant app"
-        title="Open in the Assistant app"
-      >
-        <Icon name="monitor" size={16} />
-      </button>
+      />
     {/if}
-    <button
-      class="ghost"
+    <IconButton
+      icon="close"
+      label="Close"
+      shortcut="assistant:open"
       onclick={() => void agent.toggle()}
-      aria-label="Close"
-      title="Close ({keysLabel('a', macPlatform)})"
-    >
-      <Icon name="close" size={16} />
-    </button>
+    />
   </header>
 
   {#if showHistory}
     <div class="history">
       {#if agent.threads.length === 0}
-        <p class="none">Nothing yet.</p>
+        <EmptyState lead="No past conversations yet." centred={false} />
       {:else}
         {#each agent.threads as thread (thread.id)}
           <div class="thread" class:on={thread.id === agent.conversationId}>
@@ -261,14 +250,13 @@
               <span class="threadtitle">{thread.title || 'Untitled'}</span>
               <span class="count">{thread.messages}</span>
             </button>
-            <button
-              class="ghost"
+            <IconButton
+              icon="trash"
+              label="Delete {thread.title || 'Untitled'}"
+              size="small"
+              danger
               onclick={() => void agent.deleteThread(thread.id)}
-              aria-label="Delete {thread.title || 'Untitled'}"
-              title="Delete conversation"
-            >
-              <Icon name="trash" size={14} />
-            </button>
+            />
           </div>
         {/each}
       {/if}
@@ -395,7 +383,9 @@
     background: linear-gradient(var(--bg-panel) 72%, transparent);
     pointer-events: none;
   }
-  .panel.floating .head > * {
+  /* Not scoped: the buttons are `IconButton`'s, so this component's own class
+     is not on them. */
+  .panel.floating .head > :global(*) {
     pointer-events: auto;
   }
   .stage {
@@ -441,26 +431,6 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .ghost {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--fg-subtle);
-    cursor: pointer;
-  }
-  .ghost:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .ghost:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-
   .history {
     max-height: 200px;
     overflow-y: auto;
@@ -471,7 +441,7 @@
      down over the conversation instead. */
   .panel.floating .history {
     position: absolute;
-    top: calc(var(--sp-2) + 30px);
+    top: calc(var(--sp-2) + 36px);
     left: var(--sp-2);
     right: var(--sp-2);
     z-index: 4;
@@ -525,24 +495,12 @@
     padding-top: var(--thread-top);
   }
 
-  .none {
-    margin: 0;
-    padding: var(--sp-3);
-    font-size: var(--text-sm);
-    color: var(--fg-faint);
-  }
-
   /* ── A phone ────────────────────────────────────────────────────────
-     The header's buttons and the past conversations are things a finger
-     presses: forty-four pixels each, in a list that is the height of what
-     is clear of the keyboard rather than a fixed slit. */
+     The past conversations are things a finger presses, forty-four pixels
+     each, in a list that is the height of what is clear of the keyboard
+     rather than a fixed slit. */
   :global([data-phone]) .head {
     padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-1);
-  }
-  :global([data-phone]) .ghost {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
   }
   :global([data-phone]) .panel.floating .history {
     top: calc(var(--sp-1) + 48px);
@@ -558,10 +516,6 @@
     align-items: center;
     padding: var(--sp-2) var(--sp-3);
     font-size: var(--text-base);
-  }
-  :global([data-phone]) .thread .ghost {
-    width: 44px;
-    height: 44px;
   }
   :global([data-phone]) .count {
     font-size: var(--text-sm);

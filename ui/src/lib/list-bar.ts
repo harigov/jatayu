@@ -164,3 +164,47 @@ export function toTopBar(spec: ListBarSpec): TopBarSpec {
     problem: spec.problem,
   }
 }
+
+/** The other way round: a page that already said its bar for a phone
+ *  (`inTopBar`) has the same one beside a pointer, so it says it once. */
+export function fromTopBar(bar: TopBarSpec): ListBarSpec {
+  const actions = (bar.actions ?? []).filter((a): a is TopBarAction => !!a)
+  const now = actions.find((a) => a.id === 'today')
+  const main = actions.find((a) => a.primary)
+  return {
+    title: bar.title,
+    detail: bar.detail,
+    views: bar.views?.().flatMap((v) =>
+      v.kind
+        ? []
+        : [
+            {
+              id: v.label,
+              label: v.label,
+              icon: v.icon,
+              count: v.hint,
+              on: !!v.checked,
+              run: () => v.run?.(),
+            },
+          ],
+    ),
+    // "Today" is a button among a phone's; here it stands between the arrows,
+    // and is still there, off, on the day itself.
+    step: bar.step && {
+      ...bar.step,
+      today: { label: 'Today', run: () => now?.run?.(), disabled: !now },
+    },
+    main,
+    actions: actions.filter((a) => a !== main && a !== now),
+    more: bar.more,
+    problem: bar.problem,
+  }
+}
+
+/** A page's bar with what its open pane adds (`alsoInTopBar`): the pane's main
+ *  action where the page has none, and its others ahead of the page's. */
+export function withAdded(spec: ListBarSpec, added: TopBarAction[]): ListBarSpec {
+  if (added.length === 0) return spec
+  const main = spec.main ?? added.find((a) => a.primary)
+  return { ...spec, main, actions: [...added.filter((a) => a !== main), ...(spec.actions ?? [])] }
+}

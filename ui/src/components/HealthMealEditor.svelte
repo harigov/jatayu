@@ -39,7 +39,6 @@
     slotName,
     sumNutrients,
   } from '../lib/health'
-  import { trapFocus } from '../lib/focus'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { addDays } from '../lib/time'
   import type {
@@ -57,7 +56,10 @@
   import FileCard from './FileCard.svelte'
   import HealthFoodSearch from './HealthFoodSearch.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
+  import Loading from './Loading.svelte'
   import Meter from './Meter.svelte'
+  import Sheet from './Sheet.svelte'
 
   const SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack']
 
@@ -220,11 +222,8 @@
     health.editingMeal = null
   }
 
-  // Back, on a phone, closes the food search first and then the editor.
-  closesOnBack(
-    () => phone.on,
-    () => close(),
-  )
+  // Back, on a phone, closes the food search first; the next one is the
+  // sheet's own and closes the editor.
   closesOnBack(
     () => phone.on && adding,
     () => (adding = false),
@@ -427,6 +426,7 @@
   }
 
   async function save() {
+    if (saving) return
     formError = ''
     if (items.length === 0) {
       formError = 'Add at least one food.'
@@ -470,366 +470,357 @@
   }
 </script>
 
+<!-- Escape puts away what is open inside first. On the way down, so it is
+     taken before the sheet hears the same press. -->
 <svelte:window
-  onkeydown={(e: KeyboardEvent) => {
+  onkeydowncapture={(e: KeyboardEvent) => {
     if (e.key !== 'Escape' || health.question) return
     if (pickerFor !== null) closePicker()
     else if (adding) adding = false
-    else close()
+    else return
+    e.preventDefault()
   }}
 />
 
-<div class="scrim"></div>
-<div
-  class="sheet wide"
-  role="dialog"
-  aria-modal="true"
-  aria-label={stored ? 'Edit this meal' : 'Log a meal'}
-  use:trapFocus
+<Sheet
+  scrimCloses={false}
+  title={stored ? 'Edit this meal' : 'Log a meal'}
+  size="medium"
+  onclose={() => close()}
+  onsubmit={() => {
+    // In a form inside this one, it is that form's.
+    const inner = document.activeElement?.closest('form')
+    if (inner) {
+      inner.requestSubmit()
+      return
+    }
+    // A field kept on leaving it is left first, as a press on the button would.
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    void save()
+  }}
 >
-  <div class="sheet-scroll">
-    <h2 class="title">{stored ? 'Edit this meal' : 'Log a meal'}</h2>
-
-    <div class="top">
-      <div>
-        <label class="field-label" for="meal-slot">Meal</label>
-        <select id="meal-slot" class="field" bind:value={slot}>
-          {#each SLOTS as s (s)}<option value={s}>{slotName(s)}</option>{/each}
-        </select>
-      </div>
-      <div>
-        <label class="field-label" for="meal-date">Day</label>
-        <input id="meal-date" class="field" type="date" bind:value={date} />
-      </div>
-      <div>
-        <label class="field-label" for="meal-time">Time</label>
-        <input id="meal-time" class="field" type="time" bind:value={time} />
-      </div>
+  <div class="top">
+    <div>
+      <label class="field-label" for="meal-slot">Meal</label>
+      <select id="meal-slot" class="field" bind:value={slot}>
+        {#each SLOTS as s (s)}<option value={s}>{slotName(s)}</option>{/each}
+      </select>
     </div>
+    <div>
+      <label class="field-label" for="meal-date">Day</label>
+      <input id="meal-date" class="field" type="date" bind:value={date} />
+    </div>
+    <div>
+      <label class="field-label" for="meal-time">Time</label>
+      <input id="meal-time" class="field" type="time" bind:value={time} />
+    </div>
+  </div>
 
-    <div class="block">
-      <label class="field-label" for="meal-name">Name (optional)</label>
+  <div class="block">
+    <label class="field-label" for="meal-name">Name (optional)</label>
+    <input
+      id="meal-name"
+      class="field"
+      bind:value={name}
+      placeholder={items.length > 0 ? autoName() : 'Porridge with berries'}
+      autocomplete="off"
+    />
+  </div>
+
+  <!-- The foods -->
+  <div class="block">
+    <div class="block-head">
+      <h3 class="eyebrow">What was eaten</h3>
+      <div class="adders">
+        <button class="btn btn-outline btn-sm" onclick={() => (adding = !adding)}>
+          <Icon name="plus" size={13} /> Add a food
+        </button>
+        <button
+          class="btn btn-outline btn-sm"
+          disabled={estimating}
+          onclick={() => fileInput?.click()}
+        >
+          <Icon name="image" size={13} />
+          {estimating ? 'Looking at it…' : 'From a photo'}
+        </button>
+        <button
+          class="btn btn-outline btn-sm"
+          disabled={yesterdayMeals.length === 0}
+          title={yesterdayMeals.length === 0
+            ? `Nothing was logged for ${slotName(slot).toLowerCase()} yesterday`
+            : undefined}
+          onclick={copyYesterday}
+        >
+          <Icon name="copy" size={13} /> Copy yesterday’s {slotName(slot).toLowerCase()}
+        </button>
+      </div>
       <input
-        id="meal-name"
-        class="field"
-        bind:value={name}
-        placeholder={items.length > 0 ? autoName() : 'Porridge with berries'}
-        autocomplete="off"
+        class="hidden"
+        type="file"
+        accept="image/*"
+        tabindex="-1"
+        aria-hidden="true"
+        bind:this={fileInput}
+        onchange={(e) => void onFile(e)}
       />
     </div>
 
-    <!-- The foods -->
-    <div class="block">
-      <div class="block-head">
-        <h3 class="eyebrow">What was eaten</h3>
-        <div class="adders">
-          <button class="btn btn-outline btn-sm" onclick={() => (adding = !adding)}>
-            <Icon name="plus" size={13} /> Add a food
-          </button>
-          <button
-            class="btn btn-outline btn-sm"
-            disabled={estimating}
-            onclick={() => fileInput?.click()}
-          >
-            <Icon name="image" size={13} />
-            {estimating ? 'Looking at it…' : 'From a photo'}
-          </button>
-          <button
-            class="btn btn-outline btn-sm"
-            disabled={yesterdayMeals.length === 0}
-            title={yesterdayMeals.length === 0
-              ? `Nothing was logged for ${slotName(slot).toLowerCase()} yesterday`
-              : undefined}
-            onclick={copyYesterday}
-          >
-            <Icon name="copy" size={13} /> Copy yesterday’s {slotName(slot).toLowerCase()}
-          </button>
-        </div>
-        <input
-          class="hidden"
-          type="file"
-          accept="image/*"
-          tabindex="-1"
-          aria-hidden="true"
-          bind:this={fileInput}
-          onchange={(e) => void onFile(e)}
-        />
+    {#if adding}
+      <div class="adding">
+        <HealthFoodSearch onpick={addFood} onclose={() => (adding = false)} />
       </div>
+    {/if}
 
-      {#if adding}
-        <div class="adding">
-          <HealthFoodSearch onpick={addFood} onclose={() => (adding = false)} />
+    {#if photoError}<p class="error" role="alert">{photoError}</p>{/if}
+    {#if photo}
+      {#if shown}
+        <div class="photo">
+          <FileCard file={shown} onremove={removePhoto} />
         </div>
-      {/if}
-
-      {#if photoError}<p class="error" role="alert">{photoError}</p>{/if}
-      {#if photo}
-        {#if shown}
-          <div class="photo">
-            <FileCard file={shown} onremove={removePhoto} />
-          </div>
-        {:else}
-          <p class="photo">
-            <Icon name="image" size={13} /> A photo is kept with this meal.
-            <button class="link" onclick={removePhoto}>Remove it</button>
-          </p>
-        {/if}
-      {/if}
-
-      {#if items.length === 0}
-        <p class="quiet">
-          Nothing added yet. Search for a food, or start from a photo of the plate.
-        </p>
       {:else}
-        <ul class="items">
-          {#each items as item, i (i)}
-            {@const food = foodFor(item)}
-            <li class="item">
-              <div class="line">
-                {#if food || item.foodId}
-                  <span class="item-name">{item.name}</span>
-                {:else}
-                  <input
-                    class="field small grow"
-                    value={item.name}
-                    aria-label="Name of food {i + 1}"
-                    autocomplete="off"
-                    oninput={(e) => {
-                      const it = items[i]
-                      if (it) items[i] = { ...it, name: e.currentTarget.value }
-                    }}
-                  />
-                {/if}
-                <input
-                  class="field small amount"
-                  type="number"
-                  min="0"
-                  step="any"
-                  inputmode="decimal"
-                  value={item.amount}
-                  aria-label="Amount of {item.name}"
-                  oninput={(e) => setAmount(i, e.currentTarget.valueAsNumber)}
-                />
-                <select
-                  class="field small unit"
-                  value={item.unit}
-                  aria-label="Unit for {item.name}"
-                  onchange={(e) => setUnit(i, e.currentTarget.value)}
-                >
-                  {#each unitsFor(item, food) as u (u)}<option value={u}>{u}</option>{/each}
-                </select>
-                <button
-                  class="icon-btn danger"
-                  aria-label="Remove {item.name}"
-                  title="Remove"
-                  onclick={() => removeItem(i)}
-                >
-                  <Icon name="close" size={14} />
-                </button>
-              </div>
-              <div class="sub">
-                <span class="sum">
-                  {health.display('dietary_energy', item.nutrients.kcal)} ·
-                  {health.display('dietary_carbs', item.nutrients.carbsG)} carbs ·
-                  {health.display('dietary_protein', item.nutrients.proteinG)} protein ·
-                  {health.display('dietary_fat', item.nutrients.fatG)} fat
-                </span>
-                {#if item.estimated}
-                  <button
-                    class="estimated"
-                    title="This is a guess from a picture. Press once you have checked it."
-                    onclick={() => markChecked(i)}
-                  >
-                    Estimated · mark as checked
-                  </button>
-                {/if}
-              </div>
-              {#if item.doubt}
-                <p class="doubt">
-                  <Icon name="alert" size={12} />
-                  <span>Worth a look: {item.doubt}</span>
-                </p>
-              {/if}
-              {#if item.reference}
-                <p class="reference">
-                  <span>Vitamins and minerals: like USDA’s “{item.reference.name}”</span>
-                  <button class="link" onclick={() => openPicker(i)}>Change</button>
-                  <button class="link" onclick={() => removeReference(i)}>Remove</button>
-                </p>
-              {:else if item.grams != null && !item.foodId}
-                <!-- A saved food carries its own label's vitamins; the core
-                     never matches one to the table, and a new amount rebuilds
-                     the item from the food. -->
-                <div class="reference">
-                  <button class="link" onclick={() => openPicker(i)}
-                    >Find vitamins and minerals</button
-                  >
-                </div>
-              {/if}
-              {#if pickerFor === i}
-                <div class="picker">
-                  <label class="field-label" for="meal-reference-{i}"
-                    >USDA food for {item.name}</label
-                  >
-                  <input
-                    id="meal-reference-{i}"
-                    class="field small"
-                    value={pickerQuery}
-                    placeholder="Search foods"
-                    autocomplete="off"
-                    oninput={(e) => changePickerQuery(i, e.currentTarget.value)}
-                  />
-                  {#if pickerBusy}
-                    <p class="quiet">Searching…</p>
-                  {:else if pickerError}
-                    <p class="error" role="alert">{pickerError}</p>
-                  {:else if pickerResults.length === 0}
-                    <p class="quiet">No matches. Try the table’s name for the food.</p>
-                  {:else}
-                    <ul class="picker-results">
-                      {#each pickerResults as match (match.food.fdcId)}
-                        <li>
-                          <button class="picker-row" onclick={() => pickReference(i, match)}>
-                            <span class="picker-name">{match.food.name}</span>
-                            <span class="picker-kcal">
-                              {health.display('dietary_energy', match.food.per100g.kcal)} / 100 g
-                            </span>
-                          </button>
-                        </li>
-                      {/each}
-                    </ul>
-                  {/if}
-                  <div class="picker-foot">
-                    <button class="link" onclick={closePicker}>Cancel</button>
-                  </div>
-                </div>
-              {/if}
-              {#if !food}
-                <div class="nums">
-                  <label>
-                    <span>{health.displayUnit('dietary_energy') || 'kcal'}</span>
-                    <input
-                      class="field small"
-                      inputmode="decimal"
-                      value={Math.round(health.toDisplay('dietary_energy', item.nutrients.kcal))}
-                      onchange={(e) => setNutrient(i, 'kcal', e.currentTarget.value)}
-                    />
-                  </label>
-                  <label>
-                    <span>Carbs g</span>
-                    <input
-                      class="field small"
-                      inputmode="decimal"
-                      value={plain(item.nutrients.carbsG)}
-                      onchange={(e) => setNutrient(i, 'carbsG', e.currentTarget.value)}
-                    />
-                  </label>
-                  <label>
-                    <span>Protein g</span>
-                    <input
-                      class="field small"
-                      inputmode="decimal"
-                      value={plain(item.nutrients.proteinG)}
-                      onchange={(e) => setNutrient(i, 'proteinG', e.currentTarget.value)}
-                    />
-                  </label>
-                  <label>
-                    <span>Fat g</span>
-                    <input
-                      class="field small"
-                      inputmode="decimal"
-                      value={plain(item.nutrients.fatG)}
-                      onchange={(e) => setNutrient(i, 'fatG', e.currentTarget.value)}
-                    />
-                  </label>
-                </div>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </div>
-
-    <!-- Supplements taken at this meal -->
-    {#if supplements.length > 0}
-      <div class="block">
-        <div class="block-head">
-          <h3 class="eyebrow">Supplements taken</h3>
-        </div>
-        <div class="supp-chips" role="group" aria-label="Supplements taken">
-          {#each supplements as med (med.id)}
-            {@const dose = takenDose(med)}
-            <button
-              class="supp-chip"
-              class:on={!!dose}
-              aria-pressed={!!dose}
-              disabled={!whenIso || supplementBusy === med.id}
-              onclick={() => void toggleSupplement(med)}
-            >
-              {#if dose}<Icon name="check" size={13} />{/if}
-              {med.name}
-            </button>
-          {/each}
-        </div>
-        <p class="hint-small">
-          A dose is logged at this meal’s time and counted apart from the food, not as a food item.
+        <p class="photo">
+          <Icon name="image" size={13} /> A photo is kept with this meal.
+          <button class="link" onclick={removePhoto}>Remove it</button>
         </p>
-      </div>
-    {/if}
-
-    <!-- Totals -->
-    {#if items.length > 0}
-      <div class="totals" aria-label="Totals for this meal">
-        <span class="big">{health.display('dietary_energy', totals.kcal)}</span>
-        <span>{health.display('dietary_carbs', totals.carbsG)} carbs</span>
-        <span>{health.display('dietary_protein', totals.proteinG)} protein</span>
-        <span>{health.display('dietary_fat', totals.fatG)} fat</span>
-      </div>
-      {#if perMeal}
-        <Meter
-          label="Carbs against your per-meal target"
-          value={totals.carbsG / perMeal}
-          color="var(--app-health, var(--accent))"
-          note="{health.display('dietary_carbs', totals.carbsG)} of {health.display(
-            'dietary_carbs',
-            perMeal,
-          )}"
-        />
       {/if}
     {/if}
 
-    <div class="block">
-      <label class="field-label" for="meal-note">Note (optional)</label>
-      <textarea id="meal-note" class="field" rows="2" bind:value={note}></textarea>
-    </div>
-
-    {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+    {#if items.length === 0}
+      <p class="quiet">Nothing added yet. Search for a food, or start from a photo of the plate.</p>
+    {:else}
+      <ul class="items">
+        {#each items as item, i (i)}
+          {@const food = foodFor(item)}
+          <li class="item">
+            <div class="line">
+              {#if food || item.foodId}
+                <span class="item-name">{item.name}</span>
+              {:else}
+                <input
+                  class="field small grow"
+                  value={item.name}
+                  aria-label="Name of food {i + 1}"
+                  autocomplete="off"
+                  oninput={(e) => {
+                    const it = items[i]
+                    if (it) items[i] = { ...it, name: e.currentTarget.value }
+                  }}
+                />
+              {/if}
+              <input
+                class="field small amount"
+                type="number"
+                min="0"
+                step="any"
+                inputmode="decimal"
+                value={item.amount}
+                aria-label="Amount of {item.name}"
+                oninput={(e) => setAmount(i, e.currentTarget.valueAsNumber)}
+              />
+              <select
+                class="field small unit"
+                value={item.unit}
+                aria-label="Unit for {item.name}"
+                onchange={(e) => setUnit(i, e.currentTarget.value)}
+              >
+                {#each unitsFor(item, food) as u (u)}<option value={u}>{u}</option>{/each}
+              </select>
+              <IconButton
+                icon="close"
+                size="small"
+                danger
+                label="Remove {item.name}"
+                onclick={() => removeItem(i)}
+              />
+            </div>
+            <div class="sub">
+              <span class="sum">
+                {health.display('dietary_energy', item.nutrients.kcal)} ·
+                {health.display('dietary_carbs', item.nutrients.carbsG)} carbs ·
+                {health.display('dietary_protein', item.nutrients.proteinG)} protein ·
+                {health.display('dietary_fat', item.nutrients.fatG)} fat
+              </span>
+              {#if item.estimated}
+                <button
+                  class="estimated"
+                  title="This is a guess from a picture. Press once you have checked it."
+                  onclick={() => markChecked(i)}
+                >
+                  Estimated · mark as checked
+                </button>
+              {/if}
+            </div>
+            {#if item.doubt}
+              <p class="doubt">
+                <Icon name="alert" size={12} />
+                <span>Worth a look: {item.doubt}</span>
+              </p>
+            {/if}
+            {#if item.reference}
+              <p class="reference">
+                <span>Vitamins and minerals: like USDA’s “{item.reference.name}”</span>
+                <button class="link" onclick={() => openPicker(i)}>Change</button>
+                <button class="link" onclick={() => removeReference(i)}>Remove</button>
+              </p>
+            {:else if item.grams != null && !item.foodId}
+              <!-- A saved food carries its own label's vitamins; the core
+                   never matches one to the table, and a new amount rebuilds
+                   the item from the food. -->
+              <div class="reference">
+                <button class="link" onclick={() => openPicker(i)}
+                  >Find vitamins and minerals</button
+                >
+              </div>
+            {/if}
+            {#if pickerFor === i}
+              <div class="picker">
+                <label class="field-label" for="meal-reference-{i}">USDA food for {item.name}</label
+                >
+                <input
+                  id="meal-reference-{i}"
+                  class="field small"
+                  value={pickerQuery}
+                  placeholder="Search foods"
+                  autocomplete="off"
+                  oninput={(e) => changePickerQuery(i, e.currentTarget.value)}
+                />
+                {#if pickerBusy}
+                  <Loading label="Searching…" />
+                {:else if pickerError}
+                  <p class="error" role="alert">{pickerError}</p>
+                {:else if pickerResults.length === 0}
+                  <p class="quiet">No matches. Try the table’s name for the food.</p>
+                {:else}
+                  <ul class="picker-results">
+                    {#each pickerResults as match (match.food.fdcId)}
+                      <li>
+                        <button class="picker-row" onclick={() => pickReference(i, match)}>
+                          <span class="picker-name">{match.food.name}</span>
+                          <span class="picker-kcal">
+                            {health.display('dietary_energy', match.food.per100g.kcal)} / 100 g
+                          </span>
+                        </button>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+                <div class="picker-foot">
+                  <button class="link" onclick={closePicker}>Cancel</button>
+                </div>
+              </div>
+            {/if}
+            {#if !food}
+              <div class="nums">
+                <label>
+                  <span>{health.displayUnit('dietary_energy') || 'kcal'}</span>
+                  <input
+                    class="field small"
+                    inputmode="decimal"
+                    value={Math.round(health.toDisplay('dietary_energy', item.nutrients.kcal))}
+                    onchange={(e) => setNutrient(i, 'kcal', e.currentTarget.value)}
+                  />
+                </label>
+                <label>
+                  <span>Carbs g</span>
+                  <input
+                    class="field small"
+                    inputmode="decimal"
+                    value={plain(item.nutrients.carbsG)}
+                    onchange={(e) => setNutrient(i, 'carbsG', e.currentTarget.value)}
+                  />
+                </label>
+                <label>
+                  <span>Protein g</span>
+                  <input
+                    class="field small"
+                    inputmode="decimal"
+                    value={plain(item.nutrients.proteinG)}
+                    onchange={(e) => setNutrient(i, 'proteinG', e.currentTarget.value)}
+                  />
+                </label>
+                <label>
+                  <span>Fat g</span>
+                  <input
+                    class="field small"
+                    inputmode="decimal"
+                    value={plain(item.nutrients.fatG)}
+                    onchange={(e) => setNutrient(i, 'fatG', e.currentTarget.value)}
+                  />
+                </label>
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
   </div>
 
-  <div class="sheet-row">
+  <!-- Supplements taken at this meal -->
+  {#if supplements.length > 0}
+    <div class="block">
+      <div class="block-head">
+        <h3 class="eyebrow">Supplements taken</h3>
+      </div>
+      <div class="supp-chips" role="group" aria-label="Supplements taken">
+        {#each supplements as med (med.id)}
+          {@const dose = takenDose(med)}
+          <button
+            class="supp-chip"
+            class:on={!!dose}
+            aria-pressed={!!dose}
+            disabled={!whenIso || supplementBusy === med.id}
+            onclick={() => void toggleSupplement(med)}
+          >
+            {#if dose}<Icon name="check" size={13} />{/if}
+            {med.name}
+          </button>
+        {/each}
+      </div>
+      <p class="hint-small">
+        A dose is logged at this meal’s time and counted apart from the food, not as a food item.
+      </p>
+    </div>
+  {/if}
+
+  <!-- Totals -->
+  {#if items.length > 0}
+    <div class="totals" aria-label="Totals for this meal">
+      <span class="big">{health.display('dietary_energy', totals.kcal)}</span>
+      <span>{health.display('dietary_carbs', totals.carbsG)} carbs</span>
+      <span>{health.display('dietary_protein', totals.proteinG)} protein</span>
+      <span>{health.display('dietary_fat', totals.fatG)} fat</span>
+    </div>
+    {#if perMeal}
+      <Meter
+        label="Carbs against your per-meal target"
+        value={totals.carbsG / perMeal}
+        color="var(--app-health, var(--accent))"
+        note="{health.display('dietary_carbs', totals.carbsG)} of {health.display(
+          'dietary_carbs',
+          perMeal,
+        )}"
+      />
+    {/if}
+  {/if}
+
+  <div class="block">
+    <label class="field-label" for="meal-note">Note (optional)</label>
+    <textarea id="meal-note" class="field" rows="2" bind:value={note}></textarea>
+  </div>
+
+  {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+
+  {#snippet footer()}
     {#if stored}
       <button class="btn btn-ghost-danger" onclick={remove}>Delete</button>
     {/if}
     <span class="spacer"></span>
     <button class="btn" onclick={() => close()}>Cancel</button>
     <button class="btn btn-primary" disabled={saving} onclick={() => void save()}>Save</button>
-  </div>
-</div>
+  {/snippet}
+</Sheet>
 
 <style>
-  .sheet.wide {
-    top: 5%;
-    width: min(680px, calc(100vw - var(--sp-8)));
-    max-height: 90vh;
-  }
-
-  .title {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-4);
-  }
-
   .top {
     display: grid;
     grid-template-columns: 1.2fr 1.2fr 1fr;
@@ -1077,20 +1068,6 @@
     color: var(--fg-subtle);
   }
 
-  .icon-btn {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .icon-btn.danger:hover {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
-  }
-
   .totals {
     display: flex;
     flex-wrap: wrap;
@@ -1115,19 +1092,9 @@
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
-     A sheet as wide as the screen under the status bar, its three fields
-     stacked two and one, each food's name above its amount and unit rather
-     than squeezed into one line, and every control a finger's size. */
-  :global([data-phone]) .sheet.wide {
-    top: calc(var(--safe-top) + var(--sp-3));
-    width: calc(100vw - var(--sp-6) - var(--safe-left) - var(--safe-right));
-    max-height: calc(
-      100dvh - var(--safe-top) - var(--sp-3) - var(--bottombar-h) - var(--safe-bottom) - var(--sp-3)
-    );
-  }
-  :global(:root[data-phone][data-keyboard]) .sheet.wide {
-    max-height: calc(100dvh - var(--safe-top) - var(--sp-6));
-  }
+     The three fields stacked two and one, each food's name above its amount
+     and unit rather than squeezed into one line, and every control a
+     finger's size. */
   :global([data-phone]) .top {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1150,10 +1117,6 @@
     width: auto;
     min-width: 0;
   }
-  :global([data-phone]) .icon-btn {
-    width: 40px;
-    height: 40px;
-  }
   :global([data-phone]) .nums {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1172,9 +1135,5 @@
   }
   :global([data-phone]) .picker-row {
     min-height: 40px;
-  }
-  :global([data-phone]) .sheet-row {
-    flex-wrap: wrap;
-    justify-content: flex-end;
   }
 </style>

@@ -225,6 +225,6 @@
     min-width: 0;
     min-height: 44px;
     padding: 0 var(--sp-2);
-    font-size: 16px;
+    font-size: var(--text-md);
   }
 </style>

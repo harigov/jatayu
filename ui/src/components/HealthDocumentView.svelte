@@ -29,6 +29,7 @@
   import ActionPane from './ActionPane.svelte'
   import HealthLabReview from './HealthLabReview.svelte'
   import Icon from './Icon.svelte'
+  import Loading from './Loading.svelte'
   import PdfView from './PdfView.svelte'
 
   const KINDS: DocKind[] = [
@@ -312,7 +313,7 @@
 
           <div class="stage">
             {#if shown.state === 'loading'}
-              <p class="quiet">Opening…</p>
+              <Loading label="Opening…" />
             {:else if shown.state === 'failed'}
               <p class="quiet">{shown.reason}</p>
             {:else if shown.state === 'other'}

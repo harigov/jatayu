@@ -20,6 +20,7 @@
   import { lateLabel } from '../lib/tasklist'
   import { proposals, recordAs } from '../lib/proposals.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import TaskGhostRow from './TaskGhostRow.svelte'
   import QuickAdd from './QuickAdd.svelte'
@@ -176,14 +177,12 @@
       <header class="colhead">
         <span class="eyebrow">{LABELS[status]}</span>
         <span class="n">{cards.length}</span>
-        <button
-          class="add"
-          title="Add to {LABELS[status]}"
-          aria-label="Add to {LABELS[status]}"
+        <IconButton
+          size="small"
+          icon="plus"
+          label="Add to {LABELS[status]}"
           onclick={() => (adding = adding === status ? null : status)}
-        >
-          <Icon name="plus" size={14} />
-        </button>
+        />
       </header>
 
       {#if adding === status}
@@ -323,9 +322,13 @@
     overflow-x: auto;
   }
 
+  /* The columns share what width there is, so the five of them are all on
+     show in a laptop's window; narrower than this a card is a sliver, and the
+     board scrolls sideways instead. */
   .col {
-    width: 268px;
-    flex: none;
+    flex: 1 0 196px;
+    min-width: 0;
+    max-width: 300px;
     display: flex;
     flex-direction: column;
     max-height: 100%;
@@ -349,25 +352,16 @@
     padding: var(--sp-1) var(--sp-2) var(--sp-2);
     flex: none;
   }
+  /* A full-sized target in a heading no taller for it. */
+  .colhead :global(.icon-button) {
+    margin-block: -4px;
+  }
   .n {
     flex: 1;
     font-size: var(--text-xs);
     color: var(--fg-faint);
     font-variant-numeric: tabular-nums;
   }
-  .add {
-    width: 20px;
-    height: 20px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .add:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-
   .adder {
     padding: 0 2px var(--sp-2);
   }
@@ -559,6 +553,7 @@
   :global([data-phone]) .col {
     flex: 0 0 100%;
     width: 100%;
+    max-width: none;
     max-height: none;
     align-self: flex-start;
     box-sizing: border-box;
@@ -576,10 +571,10 @@
   :global([data-phone]) .colhead {
     padding: var(--sp-1) var(--sp-1) var(--sp-2) var(--sp-2);
   }
-  :global([data-phone]) .add {
+  :global([data-phone]) .colhead :global(.icon-button) {
     width: 44px;
     height: 44px;
-    margin: -8px 0;
+    margin-block: -8px;
   }
   :global([data-phone]) .card {
     cursor: default;

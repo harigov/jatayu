@@ -20,7 +20,6 @@
   import { injuriesMetBy, type LoadingInjury } from '../lib/body'
   import { health } from '../lib/health.svelte'
   import { MUSCLES, blankSet, copySet, formatNumber, measureName, muscleName } from '../lib/health'
-  import { trapFocus } from '../lib/focus'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { formatInstantTime, plural } from '../lib/format'
   import type {
@@ -31,6 +30,9 @@
     WorkSet,
   } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
+  import Loading from './Loading.svelte'
+  import Sheet from './Sheet.svelte'
   import SwipeRow from './SwipeRow.svelte'
 
   const MEASURES: ExerciseMeasure[] = ['weightReps', 'reps', 'time', 'distanceTime']
@@ -402,470 +404,426 @@
     }
   }
 
+  // Back, on a phone, puts away what is open inside first; the next one is
+  // the sheet's own and closes the logger.
   closesOnBack(
-    () => phone.on,
-    () => {
-      if (creating) creating = false
-      else if (pickerOpen && exercises.length > 0) pickerOpen = false
-      else void close()
-    },
+    () => phone.on && pickerOpen && exercises.length > 0,
+    () => (pickerOpen = false),
+  )
+  closesOnBack(
+    () => phone.on && creating,
+    () => (creating = false),
   )
 </script>
 
+<!-- Escape puts away what is open inside first. On the way down, so it is
+     taken before the sheet hears the same press. -->
 <svelte:window
-  onkeydown={(e: KeyboardEvent) => {
+  onkeydowncapture={(e: KeyboardEvent) => {
     if (e.key !== 'Escape' || health.question) return
     if (creating) creating = false
     else if (pickerOpen && exercises.length > 0) pickerOpen = false
-    else void close()
+    else return
+    e.preventDefault()
   }}
 />
 
-<div class="scrim"></div>
-<div
-  class="sheet wide logger"
-  role="dialog"
-  aria-modal="true"
-  aria-label="Workout logger"
-  use:trapFocus
+<Sheet
+  scrimCloses={false}
+  title="Workout"
+  label="Workout logger"
+  size="large"
+  onclose={() => void close()}
+  onsubmit={() => {
+    // In a form inside this one, it is that form's.
+    const inner = document.activeElement?.closest('form')
+    if (inner) {
+      inner.requestSubmit()
+      return
+    }
+    // A field kept on leaving it is left first, as a press on the button would.
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    void finish()
+  }}
 >
-  <div class="sheet-scroll">
-    <header class="head">
-      <div>
-        <h2 class="title">Workout</h2>
-        <p class="when">
-          {#if session}
-            Started {formatInstantTime(session.start)} · {plural(
-              exercises.reduce((n, log) => n + log.sets.length, 0),
-              'set',
-            )}
-          {/if}
-        </p>
-      </div>
-      <button
-        class="icon-btn"
-        aria-label="Close workout"
-        title="Close"
-        onclick={() => void close()}
-      >
-        <Icon name="close" size={16} />
-      </button>
-    </header>
-
-    {#if restLeft !== null}
-      <div class="rest" role="timer" aria-label="Rest timer">
-        <Icon name="clock" size={15} />
-        <span class="rest-time">{restLeft > 0 ? clock(restLeft) : 'Rest done'}</span>
-        {#if restLeft > 0}
-          <button class="btn btn-sm" onclick={() => adjustRest(-15)}>−15 s</button>
-          <button class="btn btn-sm" onclick={() => adjustRest(15)}>+15 s</button>
-        {/if}
-        <button class="btn btn-sm" onclick={stopRest}>
-          {restLeft > 0 ? 'Skip' : 'Dismiss'}
-        </button>
-      </div>
+  <p class="when">
+    {#if session}
+      Started {formatInstantTime(session.start)} · {plural(
+        exercises.reduce((n, log) => n + log.sets.length, 0),
+        'set',
+      )}
     {/if}
+  </p>
 
-    {#if exercises.length === 0 && !pickerOpen}
-      <p class="quiet">No exercises yet. Add one to start logging sets.</p>
-    {/if}
-
-    {#each exercises as log (log.exercise)}
-      {@const info = health.exerciseFor(log.exercise)}
-      {@const measure = info?.measure ?? 'weightReps'}
-      {@const previous = health.previousSets(log.exercise)}
-      <section class="exercise" aria-labelledby={`ex-${log.exercise}`}>
-        <div class="ex-head">
-          <div class="ex-title">
-            <h3 class="ex-name" id={`ex-${log.exercise}`}>{log.name}</h3>
-            {#if info && info.primary.length > 0}
-              <p class="ex-muscles">{info.primary.map(muscleName).join(', ')}</p>
-            {/if}
-            {#if info}
-              {@const met = injuriesMetBy(info, avoidInjuries)}
-              {#if met.length > 0}
-                <p class="injury-flag" role="note">
-                  <Icon name="alert" size={13} />
-                  Avoid loading: {met.map((injury) => injury.name).join(', ')}
-                </p>
-              {/if}
-            {/if}
-          </div>
-          <button
-            class="icon-btn"
-            aria-label="Remove {log.name}"
-            title="Remove exercise"
-            onclick={() => void health.removeExerciseFromSession(log.exercise)}
-          >
-            <Icon name="close" size={14} />
-          </button>
-        </div>
-
-        {#if previous.length > 0}
-          <p class="last-time">{lastTimeText(measure, previous)}</p>
-        {/if}
-
-        <div class="sets measure-{measure}">
-          <div class="set-head">
-            <span class="set-num">Set</span>
-            {#if measure === 'weightReps'}
-              <span>Weight ({weightUnit})</span>
-              <span>Reps</span>
-            {:else if measure === 'reps'}
-              <span>Reps</span>
-            {:else if measure === 'time'}
-              <span>Time (s)</span>
-            {:else}
-              <span>Distance (m)</span>
-              <span>Time (s)</span>
-            {/if}
-            <span></span>
-          </div>
-
-          {#each log.sets as set, i (i)}
-            {@const key = extraKey(log.exercise, i)}
-            <SwipeRow
-              toLeft={() => [
-                {
-                  label: 'Delete set',
-                  icon: 'trash',
-                  color: 'var(--danger)',
-                  goes: true,
-                  run: () => deleteSet(log.exercise, i),
-                },
-              ]}
-            >
-              <!-- svelte-ignore a11y_no_static_element_interactions -->
-              <div
-                class="set-wrap"
-                oncontextmenu={(e) => {
-                  e.preventDefault()
-                  deleteSet(log.exercise, i)
-                }}
-              >
-                <div class="set-row">
-                  <span class="set-num">{i + 1}</span>
-                  {#if measure === 'weightReps'}
-                    <input
-                      class="field cell"
-                      type="number"
-                      inputmode="decimal"
-                      min="0"
-                      step="any"
-                      aria-label="Weight for {log.name}, set {i + 1}"
-                      value={set.weightKg != null
-                        ? String(health.toDisplay('weight', set.weightKg))
-                        : ''}
-                      placeholder={weightPlaceholder(previous, i)}
-                      onchange={(e) =>
-                        setNumber(log.exercise, i, 'weightKg', e.currentTarget.value)}
-                    />
-                    <input
-                      class="field cell"
-                      type="number"
-                      inputmode="numeric"
-                      min="0"
-                      step="1"
-                      aria-label="Reps for {log.name}, set {i + 1}"
-                      value={set.reps != null ? String(set.reps) : ''}
-                      placeholder={repPlaceholder(previous, i)}
-                      onchange={(e) => setNumber(log.exercise, i, 'reps', e.currentTarget.value)}
-                    />
-                  {:else if measure === 'reps'}
-                    <input
-                      class="field cell"
-                      type="number"
-                      inputmode="numeric"
-                      min="0"
-                      step="1"
-                      aria-label="Reps for {log.name}, set {i + 1}"
-                      value={set.reps != null ? String(set.reps) : ''}
-                      placeholder={repPlaceholder(previous, i)}
-                      onchange={(e) => setNumber(log.exercise, i, 'reps', e.currentTarget.value)}
-                    />
-                  {:else if measure === 'time'}
-                    <input
-                      class="field cell"
-                      type="number"
-                      inputmode="decimal"
-                      min="0"
-                      step="any"
-                      aria-label="Seconds for {log.name}, set {i + 1}"
-                      value={set.seconds != null ? String(set.seconds) : ''}
-                      placeholder={secondsPlaceholder(previous, i)}
-                      onchange={(e) => setNumber(log.exercise, i, 'seconds', e.currentTarget.value)}
-                    />
-                  {:else}
-                    <input
-                      class="field cell"
-                      type="number"
-                      inputmode="decimal"
-                      min="0"
-                      step="any"
-                      aria-label="Metres for {log.name}, set {i + 1}"
-                      value={set.metres != null ? String(set.metres) : ''}
-                      placeholder={metresPlaceholder(previous, i)}
-                      onchange={(e) => setNumber(log.exercise, i, 'metres', e.currentTarget.value)}
-                    />
-                    <input
-                      class="field cell"
-                      type="number"
-                      inputmode="decimal"
-                      min="0"
-                      step="any"
-                      aria-label="Seconds for {log.name}, set {i + 1}"
-                      value={set.seconds != null ? String(set.seconds) : ''}
-                      placeholder={secondsPlaceholder(previous, i)}
-                      onchange={(e) => setNumber(log.exercise, i, 'seconds', e.currentTarget.value)}
-                    />
-                  {/if}
-                  <span class="set-actions">
-                    <button
-                      class="set-btn tick"
-                      class:done={!!set.doneAt}
-                      aria-label={set.doneAt
-                        ? `Mark ${log.name} set ${i + 1} not done`
-                        : `Mark ${log.name} set ${i + 1} done`}
-                      aria-pressed={!!set.doneAt}
-                      title={set.doneAt ? 'Done' : 'Mark done'}
-                      onclick={() => toggleDone(log.exercise, i, set)}
-                    >
-                      <Icon name="check" size={15} />
-                    </button>
-                    <button
-                      class="set-btn warm"
-                      class:on={set.kind === 'warmup'}
-                      aria-label="Warm-up for {log.name}, set {i + 1}"
-                      aria-pressed={set.kind === 'warmup'}
-                      title="Warm-up"
-                      onclick={() => toggleWarmup(log.exercise, i, set)}
-                    >
-                      W
-                    </button>
-                    <button
-                      class="set-btn"
-                      aria-label="More options for {log.name}, set {i + 1}"
-                      aria-expanded={!!extraOpen[key]}
-                      onclick={() => toggleExtra(log.exercise, i)}
-                    >
-                      …
-                    </button>
-                    <button
-                      class="set-btn danger"
-                      aria-label="Delete {log.name}, set {i + 1}"
-                      title="Delete set"
-                      onclick={() => deleteSet(log.exercise, i)}
-                    >
-                      <Icon name="trash" size={13} />
-                    </button>
-                  </span>
-                </div>
-                {#if extraOpen[key]}
-                  <div class="set-extra">
-                    <label class="rpe">
-                      <span>RPE</span>
-                      <input
-                        class="field cell rpe-input"
-                        type="number"
-                        inputmode="decimal"
-                        min="1"
-                        max="10"
-                        step="0.5"
-                        placeholder="1–10"
-                        aria-label="RPE for {log.name}, set {i + 1}"
-                        value={set.rpe != null ? String(set.rpe) : ''}
-                        onchange={(e) => setNumber(log.exercise, i, 'rpe', e.currentTarget.value)}
-                      />
-                    </label>
-                    {#if set.doneAt}
-                      <span class="done-at">Done {formatInstantTime(set.doneAt)}</span>
-                    {/if}
-                  </div>
-                {/if}
-              </div>
-            </SwipeRow>
-          {/each}
-        </div>
-
-        <button class="btn btn-outline btn-sm add-set" onclick={() => addSet(log)}>
-          <Icon name="plus" size={13} /> Set
-        </button>
-      </section>
-    {/each}
-
-    <div class="picker-toggle">
-      <button class="btn btn-outline" onclick={() => (pickerOpen = !pickerOpen)}>
-        <Icon name={pickerOpen ? 'close' : 'plus'} size={13} />
-        {pickerOpen ? 'Close exercise picker' : 'Add exercise'}
+  {#if restLeft !== null}
+    <div class="rest" role="timer" aria-label="Rest timer">
+      <Icon name="clock" size={15} />
+      <span class="rest-time">{restLeft > 0 ? clock(restLeft) : 'Rest done'}</span>
+      {#if restLeft > 0}
+        <button class="btn btn-sm" onclick={() => adjustRest(-15)}>−15 s</button>
+        <button class="btn btn-sm" onclick={() => adjustRest(15)}>+15 s</button>
+      {/if}
+      <button class="btn btn-sm" onclick={stopRest}>
+        {restLeft > 0 ? 'Skip' : 'Dismiss'}
       </button>
     </div>
+  {/if}
 
-    {#if pickerOpen}
-      <section class="picker" aria-label="Exercise picker">
-        <label class="field-label" for="wlog-search">Search exercises</label>
-        <input
-          id="wlog-search"
-          class="field"
-          type="search"
-          placeholder="Bench press, squat…"
-          autocomplete="off"
-          bind:value={query}
+  {#if exercises.length === 0 && !pickerOpen}
+    <p class="quiet">No exercises yet. Add one to start logging sets.</p>
+  {/if}
+
+  {#each exercises as log (log.exercise)}
+    {@const info = health.exerciseFor(log.exercise)}
+    {@const measure = info?.measure ?? 'weightReps'}
+    {@const previous = health.previousSets(log.exercise)}
+    <section class="exercise" aria-labelledby={`ex-${log.exercise}`}>
+      <div class="ex-head">
+        <div class="ex-title">
+          <h3 class="ex-name" id={`ex-${log.exercise}`}>{log.name}</h3>
+          {#if info && info.primary.length > 0}
+            <p class="ex-muscles">{info.primary.map(muscleName).join(', ')}</p>
+          {/if}
+          {#if info}
+            {@const met = injuriesMetBy(info, avoidInjuries)}
+            {#if met.length > 0}
+              <p class="injury-flag" role="note">
+                <Icon name="alert" size={13} />
+                Avoid loading: {met.map((injury) => injury.name).join(', ')}
+              </p>
+            {/if}
+          {/if}
+        </div>
+        <IconButton
+          icon="close"
+          size="small"
+          label="Remove {log.name}"
+          onclick={() => void health.removeExerciseFromSession(log.exercise)}
         />
+      </div>
 
-        <div class="filters" role="group" aria-label="Filter exercises">
-          <button
-            class="chip"
-            class:on={recentOnly}
-            aria-pressed={recentOnly}
-            onclick={toggleRecent}>Recent</button
-          >
-          <button
-            class="chip"
-            class:on={commonOnly}
-            aria-pressed={commonOnly}
-            onclick={toggleCommon}>Common</button
-          >
-          <span class="filter-sep" aria-hidden="true"></span>
-          {#each MUSCLES as m (m)}
-            <button
-              class="chip"
-              class:on={muscle === m}
-              aria-pressed={muscle === m}
-              onclick={() => toggleMuscle(m)}>{muscleName(m)}</button
-            >
-          {/each}
+      {#if previous.length > 0}
+        <p class="last-time">{lastTimeText(measure, previous)}</p>
+      {/if}
+
+      <div class="sets measure-{measure}">
+        <div class="set-head">
+          <span class="set-num">Set</span>
+          {#if measure === 'weightReps'}
+            <span>Weight ({weightUnit})</span>
+            <span>Reps</span>
+          {:else if measure === 'reps'}
+            <span>Reps</span>
+          {:else if measure === 'time'}
+            <span>Time (s)</span>
+          {:else}
+            <span>Distance (m)</span>
+            <span>Time (s)</span>
+          {/if}
+          <span></span>
         </div>
 
-        {#if health.settings && health.settings.routines.length > 0}
-          <div class="routine-start">
-            <span class="field-label">Start from routine</span>
-            <div class="chips-row">
-              {#each health.settings.routines as routine (routine.id)}
-                <button class="chip outline" onclick={() => void startRoutine(routine)}>
-                  {routine.name}
-                </button>
-              {/each}
-            </div>
-          </div>
-        {/if}
-
-        {#if creating}
-          <form
-            class="create"
-            onsubmit={(e) => {
-              e.preventDefault()
-              void createExercise()
-            }}
+        {#each log.sets as set, i (i)}
+          {@const key = extraKey(log.exercise, i)}
+          <SwipeRow
+            toLeft={() => [
+              {
+                label: 'Delete set',
+                icon: 'trash',
+                color: 'var(--danger)',
+                goes: true,
+                run: () => deleteSet(log.exercise, i),
+              },
+            ]}
           >
-            <label class="create-field">
-              <span class="field-label">Name</span>
-              <input class="field" bind:value={createName} autocomplete="off" />
-            </label>
-            <div>
-              <span class="field-label">Muscles</span>
-              <div class="filters" role="group" aria-label="Muscles for the new exercise">
-                {#each MUSCLES as m (m)}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class="set-wrap"
+              oncontextmenu={(e) => {
+                e.preventDefault()
+                deleteSet(log.exercise, i)
+              }}
+            >
+              <div class="set-row">
+                <span class="set-num">{i + 1}</span>
+                {#if measure === 'weightReps'}
+                  <input
+                    class="field cell"
+                    type="number"
+                    inputmode="decimal"
+                    min="0"
+                    step="any"
+                    aria-label="Weight for {log.name}, set {i + 1}"
+                    value={set.weightKg != null
+                      ? String(health.toDisplay('weight', set.weightKg))
+                      : ''}
+                    placeholder={weightPlaceholder(previous, i)}
+                    onchange={(e) => setNumber(log.exercise, i, 'weightKg', e.currentTarget.value)}
+                  />
+                  <input
+                    class="field cell"
+                    type="number"
+                    inputmode="numeric"
+                    min="0"
+                    step="1"
+                    aria-label="Reps for {log.name}, set {i + 1}"
+                    value={set.reps != null ? String(set.reps) : ''}
+                    placeholder={repPlaceholder(previous, i)}
+                    onchange={(e) => setNumber(log.exercise, i, 'reps', e.currentTarget.value)}
+                  />
+                {:else if measure === 'reps'}
+                  <input
+                    class="field cell"
+                    type="number"
+                    inputmode="numeric"
+                    min="0"
+                    step="1"
+                    aria-label="Reps for {log.name}, set {i + 1}"
+                    value={set.reps != null ? String(set.reps) : ''}
+                    placeholder={repPlaceholder(previous, i)}
+                    onchange={(e) => setNumber(log.exercise, i, 'reps', e.currentTarget.value)}
+                  />
+                {:else if measure === 'time'}
+                  <input
+                    class="field cell"
+                    type="number"
+                    inputmode="decimal"
+                    min="0"
+                    step="any"
+                    aria-label="Seconds for {log.name}, set {i + 1}"
+                    value={set.seconds != null ? String(set.seconds) : ''}
+                    placeholder={secondsPlaceholder(previous, i)}
+                    onchange={(e) => setNumber(log.exercise, i, 'seconds', e.currentTarget.value)}
+                  />
+                {:else}
+                  <input
+                    class="field cell"
+                    type="number"
+                    inputmode="decimal"
+                    min="0"
+                    step="any"
+                    aria-label="Metres for {log.name}, set {i + 1}"
+                    value={set.metres != null ? String(set.metres) : ''}
+                    placeholder={metresPlaceholder(previous, i)}
+                    onchange={(e) => setNumber(log.exercise, i, 'metres', e.currentTarget.value)}
+                  />
+                  <input
+                    class="field cell"
+                    type="number"
+                    inputmode="decimal"
+                    min="0"
+                    step="any"
+                    aria-label="Seconds for {log.name}, set {i + 1}"
+                    value={set.seconds != null ? String(set.seconds) : ''}
+                    placeholder={secondsPlaceholder(previous, i)}
+                    onchange={(e) => setNumber(log.exercise, i, 'seconds', e.currentTarget.value)}
+                  />
+                {/if}
+                <span class="set-actions">
+                  <IconButton
+                    icon="tick"
+                    size="small"
+                    class="tick"
+                    on={!!set.doneAt}
+                    label={set.doneAt
+                      ? `Mark ${log.name} set ${i + 1} not done`
+                      : `Mark ${log.name} set ${i + 1} done`}
+                    onclick={() => toggleDone(log.exercise, i, set)}
+                  />
                   <button
-                    type="button"
-                    class="chip"
-                    class:on={createMuscles.includes(m)}
-                    aria-pressed={createMuscles.includes(m)}
-                    onclick={() => toggleCreateMuscle(m)}>{muscleName(m)}</button
+                    class="set-btn warm"
+                    class:on={set.kind === 'warmup'}
+                    aria-label="Warm-up for {log.name}, set {i + 1}"
+                    aria-pressed={set.kind === 'warmup'}
+                    title="Warm-up"
+                    onclick={() => toggleWarmup(log.exercise, i, set)}
                   >
-                {/each}
+                    W
+                  </button>
+                  <IconButton
+                    icon="more"
+                    size="small"
+                    label="More options for {log.name}, set {i + 1}"
+                    aria-expanded={!!extraOpen[key]}
+                    onclick={() => toggleExtra(log.exercise, i)}
+                  />
+                  <IconButton
+                    icon="trash"
+                    size="small"
+                    danger
+                    label="Delete {log.name}, set {i + 1}"
+                    onclick={() => deleteSet(log.exercise, i)}
+                  />
+                </span>
               </div>
+              {#if extraOpen[key]}
+                <div class="set-extra">
+                  <label class="rpe">
+                    <span>RPE</span>
+                    <input
+                      class="field cell rpe-input"
+                      type="number"
+                      inputmode="decimal"
+                      min="1"
+                      max="10"
+                      step="0.5"
+                      placeholder="1–10"
+                      aria-label="RPE for {log.name}, set {i + 1}"
+                      value={set.rpe != null ? String(set.rpe) : ''}
+                      onchange={(e) => setNumber(log.exercise, i, 'rpe', e.currentTarget.value)}
+                    />
+                  </label>
+                  {#if set.doneAt}
+                    <span class="done-at">Done {formatInstantTime(set.doneAt)}</span>
+                  {/if}
+                </div>
+              {/if}
             </div>
-            <label class="create-field">
-              <span class="field-label">Measure</span>
-              <select class="field" bind:value={createMeasure}>
-                {#each MEASURES as measure (measure)}
-                  <option value={measure}>{measureName(measure)}</option>
-                {/each}
-              </select>
-            </label>
-            {#if createError}<p class="error" role="alert">{createError}</p>{/if}
-            <div class="create-actions">
-              <button type="button" class="btn" onclick={() => (creating = false)}>Cancel</button>
-              <button type="submit" class="btn btn-primary" disabled={createBusy}>
-                {createBusy ? 'Saving…' : 'Create exercise'}
-              </button>
-            </div>
-          </form>
-        {:else}
-          <div class="results" aria-label="Exercise results">
-            {#if searching && results.length === 0}
-              <p class="quiet">Searching…</p>
-            {:else if results.length === 0}
-              <p class="quiet">
-                No exercises match{searched ? ` “${searched}”` : ''}. Create it below.
-              </p>
-            {:else}
-              {#each results as info (info.id)}
-                <button class="result" onclick={() => choose(info)}>
-                  <span class="result-name">{info.name}</span>
-                  <span class="result-muscles">
-                    {info.primary.length > 0
-                      ? info.primary.map(muscleName).join(', ')
-                      : 'No muscles listed'}
-                  </span>
-                  {#if info.own}<span class="result-tag">Yours</span>{/if}
-                </button>
-              {/each}
-            {/if}
-          </div>
-          <button class="btn btn-outline btn-sm create-open" onclick={startCreate}>
-            <Icon name="plus" size={13} /> Create exercise
-          </button>
-        {/if}
-      </section>
-    {/if}
+          </SwipeRow>
+        {/each}
+      </div>
+
+      <button class="btn btn-outline btn-sm add-set" onclick={() => addSet(log)}>
+        <Icon name="plus" size={13} /> Set
+      </button>
+    </section>
+  {/each}
+
+  <div class="picker-toggle">
+    <button class="btn btn-outline" onclick={() => (pickerOpen = !pickerOpen)}>
+      <Icon name={pickerOpen ? 'close' : 'plus'} size={13} />
+      {pickerOpen ? 'Close exercise picker' : 'Add exercise'}
+    </button>
   </div>
 
-  <div class="sheet-row">
+  {#if pickerOpen}
+    <section class="picker" aria-label="Exercise picker">
+      <label class="field-label" for="wlog-search">Search exercises</label>
+      <input
+        id="wlog-search"
+        class="field"
+        type="search"
+        placeholder="Bench press, squat…"
+        autocomplete="off"
+        bind:value={query}
+      />
+
+      <div class="filters" role="group" aria-label="Filter exercises">
+        <button class="chip" class:on={recentOnly} aria-pressed={recentOnly} onclick={toggleRecent}
+          >Recent</button
+        >
+        <button class="chip" class:on={commonOnly} aria-pressed={commonOnly} onclick={toggleCommon}
+          >Common</button
+        >
+        <span class="filter-sep" aria-hidden="true"></span>
+        {#each MUSCLES as m (m)}
+          <button
+            class="chip"
+            class:on={muscle === m}
+            aria-pressed={muscle === m}
+            onclick={() => toggleMuscle(m)}>{muscleName(m)}</button
+          >
+        {/each}
+      </div>
+
+      {#if health.settings && health.settings.routines.length > 0}
+        <div class="routine-start">
+          <span class="field-label">Start from routine</span>
+          <div class="chips-row">
+            {#each health.settings.routines as routine (routine.id)}
+              <button class="chip outline" onclick={() => void startRoutine(routine)}>
+                {routine.name}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+
+      {#if creating}
+        <form
+          class="create"
+          onsubmit={(e) => {
+            e.preventDefault()
+            void createExercise()
+          }}
+        >
+          <label class="create-field">
+            <span class="field-label">Name</span>
+            <input class="field" bind:value={createName} autocomplete="off" />
+          </label>
+          <div>
+            <span class="field-label">Muscles</span>
+            <div class="filters" role="group" aria-label="Muscles for the new exercise">
+              {#each MUSCLES as m (m)}
+                <button
+                  type="button"
+                  class="chip"
+                  class:on={createMuscles.includes(m)}
+                  aria-pressed={createMuscles.includes(m)}
+                  onclick={() => toggleCreateMuscle(m)}>{muscleName(m)}</button
+                >
+              {/each}
+            </div>
+          </div>
+          <label class="create-field">
+            <span class="field-label">Measure</span>
+            <select class="field" bind:value={createMeasure}>
+              {#each MEASURES as measure (measure)}
+                <option value={measure}>{measureName(measure)}</option>
+              {/each}
+            </select>
+          </label>
+          {#if createError}<p class="error" role="alert">{createError}</p>{/if}
+          <div class="create-actions">
+            <button type="button" class="btn" onclick={() => (creating = false)}>Cancel</button>
+            <button type="submit" class="btn btn-primary" disabled={createBusy}>
+              {createBusy ? 'Saving…' : 'Create exercise'}
+            </button>
+          </div>
+        </form>
+      {:else}
+        <div class="results" aria-label="Exercise results">
+          {#if searching && results.length === 0}
+            <Loading label="Searching…" />
+          {:else if results.length === 0}
+            <p class="quiet">
+              No exercises match{searched ? ` “${searched}”` : ''}. Create it below.
+            </p>
+          {:else}
+            {#each results as info (info.id)}
+              <button class="result" onclick={() => choose(info)}>
+                <span class="result-name">{info.name}</span>
+                <span class="result-muscles">
+                  {info.primary.length > 0
+                    ? info.primary.map(muscleName).join(', ')
+                    : 'No muscles listed'}
+                </span>
+                {#if info.own}<span class="result-tag">Yours</span>{/if}
+              </button>
+            {/each}
+          {/if}
+        </div>
+        <button class="btn btn-outline btn-sm create-open" onclick={startCreate}>
+          <Icon name="plus" size={13} /> Create exercise
+        </button>
+      {/if}
+    </section>
+  {/if}
+
+  {#snippet footer()}
     <button class="btn" onclick={() => void close()}>Close</button>
     <span class="spacer"></span>
     <button class="btn btn-primary" disabled={finishing} onclick={() => void finish()}>
       {finishing ? 'Saving…' : 'Finish'}
     </button>
-  </div>
-</div>
+  {/snippet}
+</Sheet>
 
 <style>
-  .sheet.wide {
-    top: 4%;
-    width: min(760px, calc(100vw - var(--sp-8)));
-    max-height: 92vh;
-  }
-  .head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    margin-bottom: var(--sp-3);
-  }
-  .title {
-    margin: 0;
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
   .when {
-    margin: 2px 0 0;
+    margin: 0 0 var(--sp-3);
     color: var(--fg-subtle);
     font-size: var(--text-sm);
-  }
-  .icon-btn {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-subtle);
-  }
-  .icon-btn:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
   .quiet {
     margin: 0;
@@ -1006,7 +964,7 @@
     place-items: center;
     width: 28px;
     height: 28px;
-    border-radius: var(--radius-sm);
+    border-radius: 50%;
     border: 1px solid var(--border);
     background: var(--bg-raised);
     color: var(--fg-muted);
@@ -1017,19 +975,15 @@
     background: var(--bg-hover);
     color: var(--fg);
   }
-  .set-btn.tick.done {
+  /* Done is green, not the accent: it is finished, not selected. */
+  .set-actions :global(.icon-button.tick.on) {
     color: var(--success);
-    border-color: color-mix(in oklab, var(--success) 40%, var(--border));
-    background: color-mix(in oklab, var(--success) 12%, var(--bg-raised));
+    background: color-mix(in oklab, var(--success) 12%, transparent);
   }
   .set-btn.warm.on {
     color: var(--warning);
     border-color: color-mix(in oklab, var(--warning) 40%, var(--border));
     background: color-mix(in oklab, var(--warning) 12%, var(--bg-raised));
-  }
-  .set-btn.danger:hover {
-    color: var(--danger);
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
   }
   .set-extra {
     display: flex;
@@ -1181,26 +1135,12 @@
     font-size: var(--text-sm);
   }
 
-  :global([data-phone]) .sheet.wide {
-    top: calc(var(--safe-top) + var(--sp-3));
-    width: calc(100vw - var(--sp-6) - var(--safe-left) - var(--safe-right));
-    max-height: calc(
-      100dvh - var(--safe-top) - var(--sp-3) - var(--bottombar-h) - var(--safe-bottom) - var(--sp-3)
-    );
-  }
-  :global(:root[data-phone][data-keyboard]) .sheet.wide {
-    max-height: calc(100dvh - var(--safe-top) - var(--sp-6));
-  }
   :global([data-phone]) .field.cell {
     height: 40px;
   }
   :global([data-phone]) .set-btn {
     width: 34px;
     height: 34px;
-  }
-  :global([data-phone]) .icon-btn {
-    width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .chip {
     min-height: 34px;
@@ -1210,9 +1150,5 @@
   }
   :global([data-phone]) .set-row {
     gap: var(--sp-1);
-  }
-  :global([data-phone]) .sheet-row {
-    flex-wrap: wrap;
-    justify-content: flex-end;
   }
 </style>

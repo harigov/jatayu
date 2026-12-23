@@ -1,0 +1,195 @@
+# One product: buttons, dialogs, tooltips, words and keys
+
+Status: built, December 2026. These rules hold for every app and every later
+change. The list bar, the action pane and a phone's top bar are in
+[../mobile.md](../mobile.md); Settings has rules of its own in
+[settings.md](settings.md).
+
+The [November review](ux-review.md) gave the apps shared bars and colours. What
+was left was smaller and everywhere: about 700 of the browser's own tooltips,
+only two of which named a key; thirty dialogs in ten widths, most without a
+close button; the same round icon button written out per screen; and a keyboard that did
+a great deal in Mail and nothing at all in Notes or Files.
+
+## Tooltips
+
+One host, `components/Tooltips.svelte`, draws every tooltip in the window. A
+component never draws one, and the browser's own never appears: the host takes
+an element's `title` while the pointer is on it. It shows after half a second,
+at once when moving along a row of buttons, on Tab as well as the pointer, and
+never on a phone.
+
+| What it is                            | What the tooltip says                                                       |
+| ------------------------------------- | --------------------------------------------------------------------------- |
+| A button that is only an icon         | Its name, from `aria-label`, and its key. Write no `title`                  |
+| A button with words on it             | Nothing, or one line with what the words cannot say. Its key, if it has one |
+| Words cut short by the column         | The whole of them (`title` with the same text: shown only when it is cut)   |
+| A relative time ("2 h ago", "Sat")    | The whole date and time                                                     |
+| A mark with no words (a dot, a badge) | What it means, in a few words                                               |
+| Something that needs explaining       | Not a tooltip. An `InfoTip`, the (i), which a finger can press too          |
+
+- **A name is what pressing does**: a verb first, sentence case, four words at
+  most, no full stop. "Archive", "Move to…", "Show the sidebar". An ellipsis
+  when it asks something before acting.
+- **A line of explanation** is one sentence of 90 characters at most.
+- **Never the only place** something is said: a phone has no tooltips. What
+  costs money, leaves the device or cannot be undone is said on the page.
+- **Keys are never typed into the words.** `data-shortcut="mail:archive"` names
+  a row of the shortcut table and the host reads the key from there. The list
+  bar, the action pane and `IconButton` do it by themselves: an action `archive`
+  in Mail looks for `mail:archive`. A context menu row takes `shortcut`.
+
+## Icon buttons
+
+`<IconButton icon="trash" label="Delete" onclick={…} />`, round, in three sizes:
+`small` (28) inside a row or a field, the default (32), `large` (36) in a header.
+On a phone each is at least 40. `danger` for what removes, `on` for a toggle that
+is on, `busy` while it works. No component styles a `.close`, `.icon-btn` or
+`.more` of its own.
+
+The same meaning has the same icon and the same words everywhere:
+
+| Meaning            | Icon      | Words                              |
+| ------------------ | --------- | ---------------------------------- |
+| Put away a layer   | `close`   | Close                              |
+| Take out of a list | `close`   | Remove (it still exists elsewhere) |
+| Destroy, or trash  | `trash`   | Delete                             |
+| Change             | `pencil`  | Edit                               |
+| Make               | `plus`    | New _thing_, or Add                |
+| Mark as liked      | `star`    | Star, Favourite or Save            |
+| Finish             | `tick`    | Done                               |
+| Later              | `clock`   | Snooze…, Schedule…                 |
+| Fetch again        | `refresh` | Refresh                            |
+| The rest           | `more`    | More                               |
+| Narrow             | `filter`  | Filter                             |
+| Order              | `sort`    | Sort                               |
+
+## Dialogs
+
+`<Sheet title="Add a calendar" size="medium" onclose={…}>`. The sheet draws the
+heading and the close button, scrolls what is inside, and pins `footer` under it.
+Escape, the scrim, the close button and a phone's back all do the same thing.
+
+- **Three sizes**: `small` (420) asks a question or takes a line; `medium` (560)
+  is a form; `large` (760) is a form with a list or a picture beside it.
+- **The heading** says what pressing the main button will do ("Add a calendar"),
+  or what this is ("Keyboard").
+- **The footer**: anything destructive at the left, then Cancel, then the main
+  button at the right. One main button, a verb ("Add", "Save"), never "OK".
+  Ctrl/Cmd Enter presses it, from any field.
+- **On a phone** a medium or large sheet is as wide as the screen and its footer
+  stands above the keyboard.
+- **Not losing work**: a long form somebody fills in over minutes passes
+  `scrimCloses={false}`, so a press beside it does not throw it away. While
+  something is under way that must not be cut short (signing in, importing), a
+  sheet is `locked`, and only its own buttons close it.
+- A short form whose picker opens past its edge takes `sheetClass="spills"`.
+- `ConfirmDialog` asks yes or no and `ChoiceDialog` asks which. Neither has a
+  close button: Cancel is there. Ask only for what cannot be undone; for the
+  rest act, and offer Undo in the toast.
+
+## Pages and lists
+
+- A list has a `ListBar`; an open thing has an `ActionPane`; a form has a footer.
+- **A page says its bar once.** What it put in a phone's top bar (`inTopBar`,
+  and `alsoInTopBar` for a pane of a page) is what a desktop's `ListBar` draws
+  too: `fromTopBar` turns the one into the other, and `withAdded` puts a pane's
+  buttons in its page's bar. No row of buttons of its own under the bar.
+- In a menu, what deletes is last, also when a bar had no room for it.
+- Nothing to show is `EmptyState`: one sentence for what is not here, one for what
+  to do about it, at most one button. Loading is `Loading`, never a blank pane.
+- A section label is `.eyebrow`. A page's column is `--page-w` or `--page-w-wide`,
+  a rail beside a list `--detail-w`, a list beside a page `--list-w`.
+- Sizes and colours come from the tokens in `theme.css`. No pixel font sizes, no
+  hex colours outside art and brand marks. `--text-2xs` is only for a count on an
+  icon and the figures on a chart's axis.
+- A shared part's element does not have the class of the component it is used in,
+  so a scoped `.head > *` or `.head button` misses it. Write
+  `.head > :global(*)`.
+
+## Words
+
+- Sentence case everywhere, plain words, no exclamation marks. "Delete", not
+  "Remove permanently".
+- Dates: "Today", "Yesterday", a weekday within the week, then "Nov 14", with the
+  year only when it is not this one.
+- Counts: "3 tasks", "1 task". Never "(3)" or "task(s)".
+- An error says what happened and what to do, in one or two sentences.
+
+## Keys
+
+Every key is a row in `lib/shortcuts.svelte.ts`, and the same letter means the
+same kind of thing in every app that has it. The model is Superhuman's, which
+Gmail, Linear and Things readers already half know, with Slack's, Claude's and
+the platform's for the chords.
+
+**In every list**
+
+| Key                        | Does                                                                                |
+| -------------------------- | ----------------------------------------------------------------------------------- |
+| `J` `K`, `↓` `↑`           | next and previous                                                                   |
+| `Enter`, `O`               | open it; in a note, an entry or a block already open, write in it                   |
+| `Esc`                      | back one step: out of the text, then the ticks, then the open thing                 |
+| `X`, `Ctrl/Cmd A`          | tick it, tick all (Files ticks with `Shift` and the arrows, as a file manager does) |
+| `E`                        | done with it: archive a thread, complete a task, mark a story read                  |
+| `S`                        | star, pin, favourite, save                                                          |
+| `#`, `Delete`, `Backspace` | delete                                                                              |
+| `H`                        | later: snooze, a due date, Up Next                                                  |
+| `L`, `V`                   | label it or say what it is; move it                                                 |
+| `B`                        | the other layout: the board, the covers, the grid, the month                        |
+| `P`                        | play it, or have it read aloud                                                      |
+| `Y`                        | sum it up                                                                           |
+| `R`                        | answer it, in Mail; elsewhere fetch again                                           |
+| `Z`, `Ctrl/Cmd Z`          | undo the last thing, while its Undo is offered                                      |
+
+One exception: `V` in the Feed opens the original, as it does in every feed
+reader, because a story is not moved anywhere.
+
+**In anything with days, weeks or months**: `←` `→` earlier and later, `T` today.
+
+**Everywhere**
+
+| Key                        | Does                                      | As in                      |
+| -------------------------- | ----------------------------------------- | -------------------------- |
+| `Ctrl/Cmd K`               | find a command                            | Slack, Superhuman, Linear  |
+| `/`, `Ctrl/Cmd F`          | search this app                           | Gmail, Slack               |
+| `C`, `Ctrl/Cmd N`          | start the next thing                      | Superhuman; Notes, Day One |
+| `?`, `Ctrl/Cmd /`          | the list of keys                          | Gmail; Slack, Claude       |
+| `G` then a letter          | go to an app                              | Superhuman, Linear         |
+| `Ctrl/Cmd 1`–`9`           | the first nine apps in the bar            | Slack, every browser       |
+| `Ctrl/Cmd [` `]`           | back and forward through the apps visited | Slack, Finder              |
+| `Ctrl/Cmd \`, `Ctrl/Cmd .` | the sidebar; the assistant's side         | Linear; Slack              |
+| `Ctrl/Cmd Enter`           | send, save or add what is being written   | Slack, Gmail, Claude       |
+| `Ctrl/Cmd ,`               | settings                                  | every Mac app              |
+
+A browser keeps `Ctrl/Cmd 1`–`9` and `[` `]` for itself, so web access has
+neither.
+
+**In text**: the platform's `Ctrl/Cmd B`, `I`, `U`, and Slack's for the rest.
+They are the editor's own, listed for the help sheet in `lib/editor-keys.ts`.
+
+### Adding a key
+
+- Give it the meaning above, or none at all. A letter is a letter while somebody
+  is typing.
+- Add it with `listKeys` or `timeKeys` where one fits, so its words match the
+  other apps'. The list it walks carries `data-key-list` and its rows `data-row`.
+- Give it an `id` of `app:action`. That puts it in the button's tooltip and the
+  menus.
+- Where a bar already has the button, use `pressKeys`: the key presses whichever
+  one is on screen (`lib/offers.ts`), so its question, its Undo and its being
+  disabled are the button's own and are not written twice.
+
+## What checks this
+
+- `scripts/consistency.test.mjs` fails on a `title` that repeats its
+  `aria-label`, a tooltip that is too long or spells out a key, an icon button
+  with no name, a dialog that is not a `Sheet`, a local copy of a shared control,
+  a scoped `> *` that misses the shared parts, and a font size or colour that is
+  not a token. Exceptions are listed there by
+  file, each with its reason; `--list` prints what it finds.
+- `scripts/shortcuts.test.mjs` fails on two rows for one key in one app, on a
+  letter that means something else than it does above, and on a button that names
+  a row there is not.
+- `scripts/editor-keys.test.mjs`, `scripts/offers.test.mjs` and
+  `scripts/tooltip.test.mjs` hold the smaller rules.

@@ -1558,7 +1558,7 @@
       Write it again
     </button>
   {:else if composing}
-    <p class="footnote">Reading the week…</p>
+    <Loading label="Reading the week…" />
   {:else if quick.enabled('overview.week')}
     <button class="btn btn-sm action" onclick={() => void writeTheWeek()}>
       <Icon name="sparkle" size={12} /> Write the week

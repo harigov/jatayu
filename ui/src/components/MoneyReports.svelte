@@ -257,7 +257,7 @@
         limit={12}
         empty="Nothing spent this month yet."
         color="var(--fg-muted)"
-        figureWidth={phone.on ? '5.6em' : '7em'}
+        figureWidth="7em"
       />
     </section>
 
@@ -389,7 +389,7 @@
   .none {
     margin: 0;
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     line-height: var(--leading-normal);
   }
 

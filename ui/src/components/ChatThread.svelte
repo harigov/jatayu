@@ -68,6 +68,7 @@
   import FileCard from './FileCard.svelte'
   import FileViewer from './FileViewer.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import JobCard from './JobCard.svelte'
   import ToolCardView from './ToolCard.svelte'
   import VoiceBar from './VoiceBar.svelte'
@@ -1382,11 +1383,7 @@
               <!-- Under the reply rather than over it, and quiet until the
                    turn is hovered: a copy button is wanted after reading. -->
               <div class="acts">
-                <button
-                  class="copy"
-                  onclick={() => void copy(turn.id, turn.text)}
-                  title="Copy this reply"
-                >
+                <button class="copy" onclick={() => void copy(turn.id, turn.text)}>
                   <Icon name={copied === turn.id ? 'tick' : 'copy'} size={13} weight={1.8} />
                   {copied === turn.id ? 'Copied' : 'Copy'}
                 </button>
@@ -1395,7 +1392,7 @@
                     class="copy keep"
                     onpointerdown={(e) => (held = selectedInReply(e.currentTarget))}
                     onclick={(e) => keepReply(e, turn.text)}
-                    title="Keep in Practice: the words selected, or the whole reply"
+                    title="Keeps the words selected, or the whole reply"
                   >
                     <Icon name="flashcards" size={13} weight={1.8} />
                     Keep in Practice
@@ -1437,7 +1434,7 @@
         onclick={() => (withScreen = !withScreen)}
         aria-pressed={withScreen}
         title={withScreen
-          ? `Sent with your message so “this” means what you are looking at. ${phone.on ? 'Tap' : 'Click'} to leave it out.`
+          ? `Sent along, so “this” means what you see. ${phone.on ? 'Tap' : 'Click'} to leave it out.`
           : `Left out of your next message. ${phone.on ? 'Tap' : 'Click'} to send it.`}
       >
         <Icon name={withScreen ? 'eye' : 'hidden'} size={13} />
@@ -1475,7 +1472,6 @@
                 class="unpick"
                 onclick={() => removePicture(p.key)}
                 aria-label="Remove {p.name}"
-                title="Remove"
               >
                 <Icon name="close" size={10} weight={2} />
               </button>
@@ -1503,17 +1499,14 @@
       {#if voice.active}
         <VoiceBar />
       {:else}
-        <button
-          class="attach"
+        <IconButton
+          icon="paperclip"
+          label={keepsFiles
+            ? 'Add a file, or paste or drop one'
+            : 'Add a picture, or paste or drop one'}
           onclick={() => void choose()}
           disabled={!keepsFiles && picking.length >= MAX_PICTURES}
-          title={keepsFiles
-            ? 'Add a file — or paste or drop one here'
-            : 'Add a picture — or paste or drop one here'}
-          aria-label={keepsFiles ? 'Add a file' : 'Add a picture'}
-        >
-          <Icon name="paperclip" size={16} />
-        </button>
+        />
         <textarea
           bind:this={box}
           bind:value={draft}
@@ -1524,15 +1517,12 @@
           aria-label="Message the assistant"
         ></textarea>
         {#if voice.available}
-          <button
-            class="mic"
+          <IconButton
+            icon="mic"
+            label="Talk to the assistant"
             onclick={() => void voice.start()}
             disabled={agent.busy}
-            title="Talk to the assistant"
-            aria-label="Talk to the assistant"
-          >
-            <Icon name="mic" size={16} />
-          </button>
+          />
         {/if}
         {#if agent.busy}
           <!-- Stop where Send was, so the thing to press is where the hand
@@ -1541,8 +1531,8 @@
           <button
             class="send stop"
             onclick={() => void agent.stop()}
-            title={phone.on ? 'Stop' : 'Stop (Esc)'}
             aria-label="Stop"
+            data-shortcut="assistant:stop"
           >
             <Icon name="stop" size={14} weight={2} />
           </button>
@@ -1556,7 +1546,7 @@
               ? keepsFiles
                 ? 'Adding the files…'
                 : 'Getting the picture ready…'
-              : 'Send (Enter)'}
+              : undefined}
           >
             <Icon name="arrow-up" size={16} />
           </button>
@@ -2283,7 +2273,7 @@
     height: 100%;
     padding: 4px;
     overflow: hidden;
-    font-size: 10px;
+    font-size: var(--text-2xs);
     line-height: 1.2;
     text-align: center;
     overflow-wrap: anywhere;
@@ -2321,47 +2311,6 @@
   }
   .chooser {
     display: none;
-  }
-  .attach {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border: 0;
-    border-radius: var(--radius);
-    background: none;
-    color: var(--fg-muted);
-    cursor: pointer;
-  }
-  .attach:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .attach:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  /* Talk: the paperclip's weight, beside Send. */
-  .mic {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border: 0;
-    border-radius: var(--radius);
-    background: none;
-    color: var(--fg-muted);
-    cursor: pointer;
-  }
-  .mic:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .mic:disabled {
-    opacity: 0.4;
-    cursor: default;
   }
 
   /* What goes along with the message: one quiet line over the box, the
@@ -2565,8 +2514,7 @@
     border: 0;
     background: none;
   }
-  :global([data-phone]) .attach,
-  :global([data-phone]) .mic,
+  :global([data-phone]) .compose :global(.icon-button),
   :global([data-phone]) .send {
     width: 44px;
     height: 44px;
@@ -2578,7 +2526,7 @@
      whole height of an empty field it rounded a fraction of a line over. */
   :global([data-phone]) textarea {
     min-height: 44px;
-    font-size: max(16px, var(--text-base));
+    font-size: max(var(--text-md), var(--text-base));
     scrollbar-width: none;
   }
   :global([data-phone]) .seen {

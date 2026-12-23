@@ -484,6 +484,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="scroll story-rows"
+      data-key-list
       oncontextmenu={(e) => menu.show(e, listMenu())}
       use:pullToRefresh={{ refresh: refreshScope }}
     >
@@ -565,6 +566,7 @@
       class:sel={feed.selected === story.id}
       class:unread={!story.read}
       class:episode={!!story.media}
+      data-row={story.id}
       onclick={() => void feed.open(story.id)}
     >
       <span class="dot" class:on={!story.read} aria-hidden="true"></span>
@@ -582,7 +584,7 @@
             <span class="mark" title="Saved"><Icon name="star" size={13} filled /></span>
           {/if}
           {#if story.files?.audio}
-            <span class="mark" title="Saved as audio" role="img" aria-label="Saved as audio">
+            <span class="mark" role="img" aria-label="Saved as audio">
               <Icon name="volume" size={13} />
             </span>
           {/if}

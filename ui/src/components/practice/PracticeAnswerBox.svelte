@@ -10,7 +10,7 @@
   import { phone } from '../../lib/phone.svelte'
   import { app, handle } from '../../lib/state.svelte'
   import { voice } from '../../lib/voice.svelte'
-  import Icon from '../Icon.svelte'
+  import IconButton from '../IconButton.svelte'
 
   let {
     value = $bindable(),
@@ -132,18 +132,15 @@
     {onkeydown}
   ></textarea>
   {#if dictation.available}
-    <button
-      type="button"
+    <IconButton
+      icon="mic"
+      label={dictating ? 'Stop listening' : 'Speak your words'}
+      size="large"
       class="mic"
-      class:listening={dictating}
-      aria-label={dictating ? 'Stop listening' : 'Speak your words'}
-      aria-pressed={dictating}
-      title={dictating ? 'Stop listening' : 'Speak your words'}
+      on={dictating}
       disabled={micBusy || disabled}
       onclick={talk}
-    >
-      <Icon name="mic" size={18} />
-    </button>
+    />
   {/if}
   <span class="sr-only" role="status">{dictating ? 'Listening' : ''}</span>
 </div>
@@ -165,25 +162,14 @@
   textarea[aria-disabled='true'] {
     color: var(--fg-muted);
   }
-  .mic {
+  .answer-box :global(.mic) {
     position: absolute;
     right: var(--sp-1);
     bottom: var(--sp-1);
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    color: var(--fg-muted);
   }
-  .mic:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .mic:disabled {
-    opacity: 0.4;
-  }
-  .mic.listening {
+  /* Filled while it listens: more than a toggle's accent, as the words are
+     arriving in the box. */
+  .answer-box :global(.mic.on) {
     background: var(--accent);
     color: var(--fg-on-accent);
     animation: pulse 1.4s ease-in-out infinite;
@@ -192,9 +178,5 @@
     50% {
       opacity: 0.65;
     }
-  }
-  :global([data-phone]) .mic {
-    width: 40px;
-    height: 40px;
   }
 </style>

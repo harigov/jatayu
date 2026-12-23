@@ -38,7 +38,6 @@
           <button
             class="clear"
             aria-label="Show every category"
-            title="Show every category"
             onclick={() => screentime.setCategory(null)}
           >
             <Icon name="close" size={12} />

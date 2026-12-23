@@ -20,6 +20,7 @@
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
   import Meter from './Meter.svelte'
+  import Sheet from './Sheet.svelte'
 
   let open = $state(false)
   let confirmingDiscard = $state(false)
@@ -42,23 +43,18 @@
     meetings.stillOn = null
   }
 
-  // The popover and the "still on the call?" prompt both sit over a scrim that
-  // swallows every click behind them, so they are modal and behave like it: a
-  // phone's back button and Escape close the topmost one. The discard
-  // confirmation handles its own Escape and back, so it is left alone here.
+  // The popover sits over a scrim that swallows every click behind it, so it
+  // is modal and behaves like it: a phone's back button and Escape close it.
+  // The "still on the call?" prompt and the discard confirmation are sheets
+  // and see to their own, and while either is up the popover stays.
   closesOnBack(
     () => open && !confirmingDiscard && !stillOn,
     () => (open = false),
   )
-  closesOnBack(
-    () => stillOn && !confirmingDiscard,
-    () => void keepRecording(),
-  )
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || confirmingDiscard) return
-    if (stillOn) void keepRecording()
-    else if (open) open = false
+    if (e.key !== 'Escape' || confirmingDiscard || stillOn) return
+    open = false
   }
 </script>
 
@@ -122,22 +118,23 @@
   </div>
 {/if}
 
-{#if stillOn}
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="scrim" onclick={keepRecording}></div>
-  <div
-    class="prompt"
+{#snippet stillOnButtons()}
+  <span class="spacer"></span>
+  <button class="btn" onclick={() => void stop()}>Stop</button>
+  <button class="btn btn-primary" onclick={keepRecording}>Keep recording</button>
+{/snippet}
+
+<!-- Not over the other question: that one is about the same recording. -->
+{#if stillOn && !confirmingDiscard}
+  <Sheet
+    title="Still on the call?"
     role="alertdialog"
-    aria-modal="true"
-    aria-label="Still on the call?"
-    use:trapFocus
+    onclose={keepRecording}
+    onsubmit={keepRecording}
+    footer={stillOnButtons}
   >
-    <p><strong>Still on the call?</strong></p>
-    <div class="actions">
-      <button class="btn" onclick={() => void stop()}>Stop</button>
-      <button class="btn btn-primary" onclick={keepRecording}>Keep recording</button>
-    </div>
-  </div>
+    <p class="hint">The recording stops by itself once the call goes quiet.</p>
+  </Sheet>
 {/if}
 
 {#if confirmingDiscard}
@@ -273,28 +270,6 @@
   .actions {
     display: flex;
     gap: var(--sp-2);
-    justify-content: flex-end;
-  }
-
-  .prompt {
-    position: fixed;
-    left: 50%;
-    bottom: var(--sp-8);
-    translate: -50% 0;
-    z-index: 71;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--float);
-    box-shadow: var(--shadow-lg);
-  }
-  .prompt p {
-    margin: 0;
-  }
-  .prompt .actions {
     justify-content: flex-end;
   }
 </style>

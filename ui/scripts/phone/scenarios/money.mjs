@@ -114,13 +114,6 @@ export default {
     { name: 'home' },
     { name: 'overview-bottom', run: toEnd },
     {
-      name: 'overview-month',
-      run: async (ctx) => {
-        await monthBefore(ctx.page)
-        await ctx.settle(600)
-      },
-    },
-    {
       name: 'drawer',
       run: async (ctx) => {
         if (desktop()) return
@@ -135,6 +128,14 @@ export default {
       run: async (ctx) => {
         await goTo('Transactions')(ctx)
         await toEnd(ctx)
+      },
+    },
+    {
+      name: 'transactions-month',
+      run: async (ctx) => {
+        await goTo('Transactions')(ctx)
+        await monthBefore(ctx.page)
+        await ctx.settle(600)
       },
     },
     { name: 'transaction', run: openFirst },

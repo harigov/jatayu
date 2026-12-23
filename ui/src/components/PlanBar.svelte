@@ -19,7 +19,7 @@
   import { app } from '../lib/state.svelte'
   import { todayIso } from '../lib/time'
   import type { Entry, EntryPlanMark } from '../lib/types'
-  import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   let { entry }: { entry: Entry } = $props()
 
@@ -80,16 +80,15 @@
       <div class="line">
         <b>Plan for {periodText(plan)}</b>
         <span class="status {status}">{PLAN_STATUS_LABELS[status]}</span>
-        <button
-          class="btn btn-sm more"
-          aria-label="More for this plan"
-          title="More"
-          aria-haspopup="menu"
+        <IconButton
+          class="plan-more"
+          icon="more"
+          label="More for this plan"
+          size="small"
+          menu
           disabled={busy}
           onclick={more}
-        >
-          <Icon name="more" size={14} />
-        </button>
+        />
       </div>
 
       {#if status === 'agreed' && plan.agreed}
@@ -177,9 +176,8 @@
   .line {
     flex-wrap: nowrap;
   }
-  .more {
+  .line :global(.icon-button.plan-more) {
     margin-left: auto;
-    padding-inline: var(--sp-2);
   }
   p {
     margin: 0;

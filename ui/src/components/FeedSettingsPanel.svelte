@@ -43,6 +43,7 @@
     TranscribePolicy,
   } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import SubTabs from './SubTabs.svelte'
   import ChoiceRow from './settings/ChoiceRow.svelte'
@@ -586,14 +587,12 @@
                   {weightWord(c.weight)}
                 </span>
               </div>
-              <button
-                class="icon-btn"
-                aria-label="Remove “{c.text.trim() || 'this criterion'}”"
-                title="Remove"
+              <IconButton
+                icon="close"
+                label="Remove “{c.text.trim() || 'this criterion'}”"
+                size="small"
                 onclick={() => removeCriterion(c.id)}
-              >
-                <Icon name="close" size={15} />
-              </button>
+              />
             </li>
           {/each}
         </ul>
@@ -829,18 +828,5 @@
   }
   .word.neg {
     color: var(--danger);
-  }
-  .icon-btn {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius);
-    color: var(--fg-muted);
-  }
-  .icon-btn:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 </style>

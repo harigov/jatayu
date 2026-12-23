@@ -13,7 +13,6 @@
   import { files } from '../lib/files.svelte'
   import { fileWhen, formatSize } from '../lib/files'
   import {
-    KIND_LABELS,
     acceptDrag,
     cellsOf,
     clearAll,
@@ -21,7 +20,9 @@
     filesUi,
     folderMenu,
     formatDuration,
+    KIND_LABELS,
     pick,
+    removeSelection,
     renameField,
     showFileMenu,
     startDrag,
@@ -67,12 +68,23 @@
       pick({ shiftKey: extend, ctrlKey: false, metaKey: false }, cell.file.id)
   }
 
+  /** Where the keys move from: the cursor, or else the first file selected. */
+  function whereNow(): number {
+    const here = cells.findIndex((c) => c.key === cursor)
+    return here >= 0 ? here : cells.findIndex((c) => c.kind === 'file' && picked.has(c.file.id))
+  }
+  $effect(() =>
+    filesUi.bindStep((by) => {
+      go(whereNow() < 0 ? 0 : whereNow() + by, false)
+      // With the keyboard here the cursor shows, and Enter opens what it is on.
+      scroller?.focus({ preventScroll: true })
+    }),
+  )
+
   function onkeydown(e: KeyboardEvent) {
     if (isTyping(e.target) || e.defaultPrevented || e.altKey) return
     const meta = e.ctrlKey || e.metaKey
-    const here = cells.findIndex((c) => c.key === cursor)
-    const from =
-      here >= 0 ? here : cells.findIndex((c) => c.kind === 'file' && picked.has(c.file.id))
+    const from = whereNow()
     const by = (n: number) => {
       e.preventDefault()
       go(from < 0 ? 0 : from + n, e.shiftKey)
@@ -127,12 +139,8 @@
       case 'Delete':
       case 'Backspace': {
         e.preventDefault()
-        const ids = [...files.selection]
-        if (ids.length > 0) {
-          if (files.view === 'trash') files.deleteForever(ids)
-          else if (files.view === 'missing') files.forgetMissing(ids)
-          else void files.trash(ids)
-        } else if (e.key === 'Backspace' && browsing) files.up()
+        if (files.selection.length > 0) removeSelection()
+        else if (e.key === 'Backspace' && browsing) files.up()
         break
       }
     }

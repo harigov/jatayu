@@ -148,7 +148,6 @@
               class="tick"
               class:on={point.done}
               disabled={writing.includes(point.taskId)}
-              title={point.done ? 'Mark as not done' : 'Mark as done'}
               aria-label={point.done ? 'Mark as not done' : 'Mark as done'}
               aria-pressed={point.done}
               onclick={() => void tick(point)}

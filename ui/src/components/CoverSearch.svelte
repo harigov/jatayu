@@ -17,6 +17,7 @@
   import { app, errorMessage, isLocked } from '../lib/state.svelte'
   import type { ImageResult, Item } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
 
   let {
@@ -173,9 +174,7 @@
       }}
     />
     <button class="mini" type="submit" disabled={searching || !query.trim()}>Search</button>
-    <button class="mini icon" type="button" title="Close" aria-label="Close" onclick={onclose}>
-      <Icon name="close" size={12} />
-    </button>
+    <IconButton icon="close" label="Close" size="small" onclick={onclose} />
   </form>
 
   {#if searching}
@@ -262,10 +261,6 @@
     color: var(--fg-subtle);
     background: var(--bg-hover);
   }
-  .mini.icon {
-    width: 26px;
-    padding: 0;
-  }
   .mini:hover:not(:disabled) {
     color: var(--fg);
     background: var(--bg-active);
@@ -344,9 +339,5 @@
   }
   :global([data-phone]) .mini {
     padding: 0 var(--sp-3);
-  }
-  :global([data-phone]) .mini.icon {
-    width: 40px;
-    padding: 0;
   }
 </style>

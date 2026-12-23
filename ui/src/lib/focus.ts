@@ -68,7 +68,9 @@ export function trapFocus(node: HTMLElement) {
   // does want focus wins.
   const frame = requestAnimationFrame(() => {
     if (!node.contains(document.activeElement)) {
-      const first = tabbable(node)[0]
+      // Not the close button in a sheet's heading: what it is about comes first.
+      const stops = tabbable(node)
+      const first = stops.find((el) => !el.closest('.sheet-head')) ?? stops[0]
       if (first) first.focus()
       else {
         node.tabIndex = -1

@@ -192,6 +192,8 @@ export function inspect() {
       if (r.right <= ar.left + 1 || r.left >= ar.right - 1) return null
       const scrolls = /(auto|scroll)/.test(s.overflowX)
       if (scrolls && ar.height < 150) return null
+      // A board's columns go off the side by design, however tall it is.
+      if (scrolls && a.classList.contains('board')) return null
       const atEdge = (r.right > vw + 1 && ar.right >= vw - 1) || (r.left < -1 && ar.left <= 1)
       if (!atEdge) return null
       return scrolls ? 'scrolls sideways' : 'cut off'

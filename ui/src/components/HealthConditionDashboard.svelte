@@ -435,7 +435,7 @@
         <section class="card page-card" aria-labelledby="cd-targets">
           <h2 class="eyebrow" id="cd-targets">Targets</h2>
           {#if !report}
-            <p class="quiet">Reading where things stand…</p>
+            <Loading label="Reading where things stand…" />
           {:else if report.targets.length === 0}
             <p class="quiet">
               No targets are set for this condition. Targets are yours to set with your clinician.

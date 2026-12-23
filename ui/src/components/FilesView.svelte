@@ -263,7 +263,7 @@
       {/snippet}
     </EmptyState>
   {:else if !ready || (!files.status && !files.error)}
-    <EmptyState lead="Looking at your files…" />
+    <Loading label="Looking at your files…" centred />
   {:else if !files.status}
     <EmptyState lead="Files could not be read.">
       {#snippet icon()}<Icon name="alert" size={30} weight={1.3} />{/snippet}
