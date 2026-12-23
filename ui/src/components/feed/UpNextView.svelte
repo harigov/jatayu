@@ -53,6 +53,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
   import PaneHeader from '../ui/PaneHeader.svelte'
+  import MediaRow from './MediaRow.svelte'
 
   // Loaded when the page opens: the sidebar's count is read from the same
   // list, and a change made on another device lands through `live`, but a
@@ -416,35 +417,34 @@
           <!-- Draggable by the whole row: a handle is the one place a drag would
                have to be found, and the arrows beside it are for whoever
                cannot or would rather not. -->
-          <li
-            class="entry list-row"
-            class:sel={now}
-            class:dragging={dragging === item.entry.id}
-            class:before={over?.id === item.entry.id && !over.after}
-            class:after={over?.id === item.entry.id && over.after}
+          <MediaRow
+            icon={markIcon(item, now)}
+            kind={modeWord(item)}
+            title={titleOf(item)}
+            tip={titleOf(item)}
+            titleClass={!!item.consumption?.finished && 'read'}
+            onopen={() => void open(item)}
+            ontitlekey={(e: KeyboardEvent) => titleKeys(e, item)}
+            class={[
+              now && 'sel',
+              dragging === item.entry.id && 'dragging',
+              over?.id === item.entry.id && !over.after && 'before',
+              over?.id === item.entry.id && over.after && 'after',
+            ]}
             data-entry={item.entry.id}
             draggable={!phone.on}
-            oncontextmenu={phone.on ? (e) => menu.show(e, entryMenu(item, i)) : undefined}
-            ondragstart={(e) => dragStart(e, item)}
-            ondragover={(e) => dragOver(e, item)}
+            oncontextmenu={phone.on
+              ? (e: MouseEvent) => menu.show(e, entryMenu(item, i))
+              : undefined}
+            ondragstart={(e: DragEvent) => dragStart(e, item)}
+            ondragover={(e: DragEvent) => dragOver(e, item)}
             ondrop={drop}
             ondragend={dragEnd}
           >
-            <span class="grip" aria-hidden="true"><Icon name="grip" size={14} /></span>
-            <span class="mode" role="img" aria-label={modeWord(item)}>
-              <Icon name={markIcon(item, now)} size={18} />
-            </span>
-
-            <div class="text">
-              <button
-                class="title"
-                class:read={!!item.consumption?.finished}
-                title={titleOf(item)}
-                onclick={() => void open(item)}
-                onkeydown={(e) => titleKeys(e, item)}
-              >
-                {titleOf(item)}
-              </button>
+            {#snippet lead()}
+              <span class="grip" aria-hidden="true"><Icon name="grip" size={14} /></span>
+            {/snippet}
+            {#snippet under()}
               <div class="meta" title={whenAdded(item)}>
                 {#each facts(item) as fact, n (n)}
                   {#if n > 0}<span class="dotsep" aria-hidden="true">·</span>{/if}
@@ -478,9 +478,8 @@
                   <span style:width="{pct}%"></span>
                 </div>
               {/if}
-            </div>
-
-            <div class="controls">
+            {/snippet}
+            {#snippet controls()}
               <button
                 class="round"
                 class:go={!needsDownload(item) && modeOf(item) !== 'read'}
@@ -525,8 +524,8 @@
                 class="take"
                 onclick={() => void upnext.remove(item.entry.id)}
               />
-            </div>
-          </li>
+            {/snippet}
+          </MediaRow>
         {/each}
       </ol>
     </div>
@@ -674,22 +673,19 @@
     list-style: none;
   }
 
-  /* The shared `.list-row` card; what is here is the queue row's own layout.
-     A row being played is `.sel`, the accent tint every open thing has. */
-  .entry {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-2);
-    cursor: default;
+  /* What a queue row has beside `MediaRow`'s: a handle at the left edge, so
+     less room there. A row being played is `.sel`, the accent tint every open
+     thing has. */
+  .queue > :global(.entry) {
+    padding-left: var(--sp-2);
   }
-  .entry.dragging {
+  .queue > :global(.entry.dragging) {
     opacity: 0.45;
   }
   /* Where a dropped row would land: a line in the accent, on the edge it
      would sit against. */
-  .entry.before::before,
-  .entry.after::after {
+  .queue > :global(.entry.before::before),
+  .queue > :global(.entry.after::after) {
     content: '';
     position: absolute;
     left: var(--sp-3);
@@ -699,10 +695,10 @@
     background: var(--accent);
     pointer-events: none;
   }
-  .entry.before::before {
+  .queue > :global(.entry.before::before) {
     top: -1px;
   }
-  .entry.after::after {
+  .queue > :global(.entry.after::after) {
     bottom: -1px;
   }
 
@@ -715,51 +711,15 @@
     cursor: grab;
     opacity: 0.6;
   }
-  .entry:hover .grip {
+  :global(.entry:hover) .grip {
     opacity: 1;
   }
-  .mode {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
-  }
-  .entry.sel .mode {
+  .queue > :global(.entry.sel .mode) {
     background: color-mix(in oklab, var(--accent) 14%, transparent);
     color: var(--accent);
   }
-
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .title {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    width: fit-content;
-    max-width: 100%;
-    text-align: left;
-    font-size: var(--text-base);
-    font-weight: 620;
-    line-height: 1.3;
-    color: var(--fg);
-    overflow-wrap: anywhere;
-  }
-  .title:hover {
-    color: var(--accent);
-  }
   /* Finished but still lined up: quieter, not struck through. */
-  .title.read {
+  .queue :global(.title.read) {
     font-weight: 520;
     color: var(--fg-muted);
   }
@@ -798,13 +758,6 @@
     height: 100%;
     background: var(--accent);
   }
-
-  .controls {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
   .round {
     display: grid;
     place-items: center;
@@ -831,20 +784,11 @@
     background: var(--accent-hover);
     color: var(--fg-on-accent);
   }
-  /* The row's small controls: quiet until the row is under the pointer or
-     holds focus, and never out of the tab order. */
-  .controls :global(.icon-button:not(:disabled)) {
-    opacity: 0.55;
-  }
-  .entry:hover .controls :global(.icon-button:not(:disabled)),
-  .entry:focus-within .controls :global(.icon-button:not(:disabled)) {
-    opacity: 1;
-  }
   /* The chevron points right, as it does in the sidebar; turned up and down. */
-  .controls :global(.move-up svg) {
+  .queue :global(.controls .move-up svg) {
     transform: rotate(-90deg);
   }
-  .controls :global(.move-down svg) {
+  .queue :global(.controls .move-down svg) {
     transform: rotate(90deg);
   }
 
@@ -860,12 +804,12 @@
   /* A row: what it is, its title over its facts, the round control, and one
      button for everything else -- no handle to drag by, and three small
      buttons would leave the title a sliver. */
-  :global([data-phone]) .entry {
+  :global([data-phone]) .queue > :global(.entry) {
     min-height: 68px;
     padding: var(--sp-2) var(--sp-1) var(--sp-2) var(--sp-3);
   }
   :global([data-phone]) .grip,
-  :global([data-phone]) .controls :global(:is(.move, .take)) {
+  :global([data-phone]) .queue :global(.controls :is(.move, .take)) {
     display: none;
   }
   :global([data-phone]) .round {
@@ -880,13 +824,12 @@
     background: transparent;
     color: var(--fg-muted);
   }
-  :global([data-phone]) .controls :global(.icon-button.more) {
+  :global([data-phone]) .queue :global(.controls .icon-button.more) {
     width: 44px;
     height: 44px;
-    opacity: 1;
   }
 
-  :global([data-phone]) .title {
+  :global([data-phone]) .queue :global(.title) {
     padding: 6px 0;
   }
 </style>

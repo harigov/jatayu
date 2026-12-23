@@ -42,6 +42,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
   import PaneHeader from '../ui/PaneHeader.svelte'
+  import MediaRow from './MediaRow.svelte'
 
   // While this page is on screen a `consumption` change reads it again; the
   // first read is the Feed's own, made when the sidebar selected it.
@@ -148,15 +149,14 @@
                 {@const progress = historyProgress(record)}
                 {@const at = when(record)}
                 {@const kept = record.textFile}
-                <li class="entry list-row">
-                  <span class="mode" role="img" aria-label={word(record)}>
-                    <Icon name={historyMark(record)} size={18} />
-                  </span>
-
-                  <div class="text">
-                    <button class="title" title="Open it" onclick={() => void open(record)}>
-                      {titleOf(record)}
-                    </button>
+                <MediaRow
+                  icon={historyMark(record)}
+                  kind={word(record)}
+                  title={titleOf(record)}
+                  tip="Open it"
+                  onopen={() => void open(record)}
+                >
+                  {#snippet under()}
                     <div class="meta">
                       {#if record.source.trim()}
                         <span>{record.source.trim()}</span>
@@ -180,9 +180,8 @@
                         <span style:width="{progress.fraction * 100}%"></span>
                       </div>
                     {/if}
-                  </div>
-
-                  <div class="controls">
+                  {/snippet}
+                  {#snippet controls()}
                     {#if kept}
                       <IconButton
                         icon="file"
@@ -198,8 +197,8 @@
                       danger
                       onclick={() => (pending = record)}
                     />
-                  </div>
-                </li>
+                  {/snippet}
+                </MediaRow>
               {/each}
             </ul>
           </section>
@@ -281,51 +280,6 @@
     padding: 0;
     list-style: none;
   }
-
-  /* The shared `.list-row` card; what is here is the record's own layout. */
-  .entry {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    padding: var(--sp-3);
-    cursor: default;
-  }
-  .mode {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
-  }
-
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .title {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    width: fit-content;
-    max-width: 100%;
-    text-align: left;
-    font-size: var(--text-base);
-    font-weight: 620;
-    line-height: 1.3;
-    color: var(--fg);
-    overflow-wrap: anywhere;
-  }
-  .title:hover {
-    color: var(--accent);
-  }
   .meta {
     display: flex;
     flex-wrap: wrap;
@@ -355,22 +309,6 @@
     background: var(--accent);
   }
 
-  .controls {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
-  /* The row's controls: quiet until the row is under the pointer or holds
-     focus, and never out of the tab order. */
-  .controls :global(.icon-button) {
-    opacity: 0.55;
-  }
-  .entry:hover .controls :global(.icon-button),
-  .entry:focus-within .controls :global(.icon-button) {
-    opacity: 1;
-  }
-
   .load-more {
     width: 100%;
     padding: var(--sp-3);
@@ -395,16 +333,8 @@
     text-decoration: underline;
   }
 
-  /* A phone: the row's controls are always at full strength, there being no
-     pointer to bring them up. */
   :global([data-phone]) .page {
     min-width: 0;
-  }
-  :global([data-phone]) .title {
-    padding: 7px 0;
-  }
-  :global([data-phone]) .controls :global(.icon-button) {
-    opacity: 1;
   }
   :global([data-phone]) .load-more {
     min-height: 48px;

@@ -27,8 +27,9 @@
 
   import { dateFormat } from '../../lib/format'
   import { phone } from '../../lib/phone/phone.svelte'
-  import { locale, startOfDay } from '../../lib/time'
-  import Icon from '../ui/Icon.svelte'
+  import { startOfDay } from '../../lib/time'
+  import { fmt, niceStep, tick } from '../../lib/ui/chart-scale'
+  import ChartTip from '../ui/charts/ChartTip.svelte'
 
   interface Props {
     points: { at: string; value: number }[]
@@ -68,41 +69,9 @@
 
   const top = $derived(Math.max(0, goal ?? 0, ...points.map((p) => p.value)))
 
-  /** A step of 1, 2, 2.5, 5 or 10 times a power of ten that gives about `count` ticks. */
-  function niceStep(max: number, count: number): number {
-    if (!(max > 0)) return 1
-    const raw = max / count
-    const mag = 10 ** Math.floor(Math.log10(raw))
-    const norm = raw / mag
-    const step = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10
-    return step * mag
-  }
-
   const step = $derived(niceStep(top, 3))
   const ceiling = $derived(top > 0 ? Math.ceil(top / step - 1e-9) * step : 1)
   const ticks = $derived(Array.from({ length: Math.round(ceiling / step) + 1 }, (_, i) => i * step))
-
-  const formats = new Map<string, Intl.NumberFormat>()
-  function numberFormat(options: Intl.NumberFormatOptions): Intl.NumberFormat {
-    const key = `${locale()}\u0000${JSON.stringify(options)}`
-    let made = formats.get(key)
-    if (!made) {
-      made = new Intl.NumberFormat(locale(), options)
-      formats.set(key, made)
-    }
-    return made
-  }
-  /** A value as written in the tooltip: no more digits than it means. */
-  function fmt(v: number): string {
-    const a = Math.abs(v)
-    return numberFormat({ maximumFractionDigits: a >= 100 ? 0 : a >= 10 ? 1 : 2 }).format(v)
-  }
-  /** A value as written on the axis: 12.5k, not 12,500. */
-  function tick(v: number): string {
-    return Math.abs(v) >= 10_000
-      ? numberFormat({ notation: 'compact', maximumFractionDigits: 1 }).format(v)
-      : fmt(v)
-  }
 
   // ── geometry ───────────────────────────────────────────────────────────
 
@@ -302,14 +271,7 @@
       </svg>
 
       {#if active !== null && activeText}
-        {#if phone.on && onpick}
-          <button type="button" class="tip go" style="left: {tipX}px" onclick={pickActive}>
-            {activeText}
-            <Icon name="chevron" size={12} weight={2} />
-          </button>
-        {:else}
-          <div class="tip" style="left: {tipX}px">{activeText}</div>
-        {/if}
+        <ChartTip x={tipX} text={activeText} onpick={phone.on && onpick ? pickActive : undefined} />
       {/if}
     </div>
     <span class="sr" aria-live="polite">{activeText}</span>
@@ -379,33 +341,7 @@
     fill: var(--fg-muted);
   }
 
-  .tip {
-    position: absolute;
-    top: 0;
-    translate: -50% 0;
-    padding: 3px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow-sm);
-    color: var(--fg);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    pointer-events: none;
-  }
-
   /* On a phone the tooltip is what opens the day: a finger-sized button. */
-  .tip.go {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    min-height: 34px;
-    padding: 0 var(--sp-3);
-    color: var(--accent);
-    font-weight: 600;
-    pointer-events: auto;
-  }
 
   .none {
     margin: 0;

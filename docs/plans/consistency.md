@@ -112,6 +112,11 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
   too: `fromTopBar` turns the one into the other, and `withAdded` puts a pane's
   buttons in its page's bar. No row of buttons of its own under the bar.
 - In a menu, what deletes is last, also when a bar had no room for it.
+- A row of the Feed's queues (Up Next, In progress, History) is
+  `components/feed/MediaRow.svelte`.
+- A health chart's words about the point under the pointer are
+  `components/ui/charts/ChartTip.svelte`, and its axis is
+  `lib/ui/chart-scale.ts`.
 - Nothing to show is `EmptyState`: one sentence for what is not here, one for what
   to do about it, at most one button. Loading is `Loading`, never a blank pane.
 - A page of cards in one column takes `page-column` (`app.css`); a screen that

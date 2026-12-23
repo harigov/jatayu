@@ -22,6 +22,7 @@
   import type { SleepNight, SleepStage } from '../../lib/types'
   import Figure from '../ui/Figure.svelte'
   import StatTile from '../ui/StatTile.svelte'
+  import ChartTip from '../ui/charts/ChartTip.svelte'
 
   const nights = $derived(health.sleep)
   const withData = $derived(nights.filter((n) => n.asleepMin > 0))
@@ -446,7 +447,7 @@
             </svg>
 
             {#if activeNight}
-              <div class="tip" style="left: {tipX}px">{activeText}</div>
+              <ChartTip x={tipX} text={activeText} />
             {/if}
           </div>
           <span class="sr" aria-live="polite">{activeText}</span>
@@ -686,22 +687,6 @@
   }
   .goal-text {
     fill: var(--fg-muted);
-  }
-
-  .tip {
-    position: absolute;
-    top: 0;
-    translate: -50% 0;
-    padding: 3px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow-sm);
-    color: var(--fg);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    pointer-events: none;
   }
 
   .sr {

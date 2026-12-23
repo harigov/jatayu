@@ -36,6 +36,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
   import PaneHeader from '../ui/PaneHeader.svelte'
+  import MediaRow from './MediaRow.svelte'
 
   // While this page is on screen a change to what is read, heard or kept reads
   // the list again; the first read is the Feed's own, made when it opened.
@@ -148,15 +149,15 @@
         {#each entries as entry (key(entry))}
           {@const line = inProgressLine(entry)}
           {@const kind = inProgressKind(entry)}
-          <li class="entry list-row" oncontextmenu={(e) => menu.show(e, menuFor(entry))}>
-            <span class="mode" role="img" aria-label={kind}>
-              <Icon name={IN_PROGRESS_ICONS[kind]} size={18} />
-            </span>
-
-            <div class="text">
-              <button class="title" title={titleOf(entry)} onclick={() => resume(entry)}>
-                {titleOf(entry)}
-              </button>
+          <MediaRow
+            icon={IN_PROGRESS_ICONS[kind]}
+            {kind}
+            title={titleOf(entry)}
+            tip={titleOf(entry)}
+            onopen={() => resume(entry)}
+            oncontextmenu={(e: MouseEvent) => menu.show(e, menuFor(entry))}
+          >
+            {#snippet under()}
               <div class="meta">{meta(entry)}</div>
               <div class="meta">
                 {#if line.fraction > 0 && line.fraction < 1}
@@ -173,9 +174,8 @@
                 {/if}
                 {#if line.label}<span>{line.label}</span>{/if}
               </div>
-            </div>
-
-            <div class="controls">
+            {/snippet}
+            {#snippet controls()}
               <IconButton
                 icon="more"
                 label="More about “{titleOf(entry)}”"
@@ -190,8 +190,8 @@
               >
                 <Icon name={resumeIcon(entry)} size={14} filled={resumeIcon(entry) === 'play'} />
               </button>
-            </div>
-          </li>
+            {/snippet}
+          </MediaRow>
         {/each}
       </ul>
     </div>
@@ -229,51 +229,6 @@
     padding: 0;
     list-style: none;
   }
-
-  /* The shared `.list-row` card; what is here is the row's own layout. */
-  .entry {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    padding: var(--sp-3);
-    cursor: default;
-  }
-  .mode {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
-  }
-
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .title {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    width: fit-content;
-    max-width: 100%;
-    text-align: left;
-    font-size: var(--text-base);
-    font-weight: 620;
-    line-height: 1.3;
-    color: var(--fg);
-    overflow-wrap: anywhere;
-  }
-  .title:hover {
-    color: var(--accent);
-  }
   .meta {
     display: flex;
     flex-wrap: wrap;
@@ -295,13 +250,6 @@
     height: 100%;
     background: var(--accent);
   }
-
-  .controls {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
   .round {
     display: grid;
     place-items: center;
@@ -321,15 +269,6 @@
     border-color: transparent;
     color: var(--fg-on-accent);
   }
-  /* The row's small control: quiet until the row is under the pointer or
-     holds focus, and never out of the tab order. */
-  .controls :global(.icon-button) {
-    opacity: 0.55;
-  }
-  .entry:hover .controls :global(.icon-button),
-  .entry:focus-within .controls :global(.icon-button) {
-    opacity: 1;
-  }
 
   .note {
     flex: none;
@@ -340,18 +279,13 @@
     color: var(--fg-subtle);
   }
 
-  /* A phone: the small control is always at full strength -- there is no
-     pointer to bring it up -- and each control is a finger's size. */
+  /* A phone: each control is a finger's size. */
   :global([data-phone]) .page {
     min-width: 0;
   }
-  :global([data-phone]) .title {
-    padding: 7px 0;
-  }
-  :global([data-phone]) .controls :global(.icon-button) {
+  :global([data-phone]) .records :global(.controls .icon-button) {
     width: 44px;
     height: 44px;
-    opacity: 1;
   }
   :global([data-phone]) .round {
     width: 44px;

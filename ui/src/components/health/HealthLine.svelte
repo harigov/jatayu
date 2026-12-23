@@ -21,7 +21,9 @@
   // points.
 
   import { dateFormat } from '../../lib/format'
-  import { addDays, locale, startOfDay } from '../../lib/time'
+  import { addDays, startOfDay } from '../../lib/time'
+  import { fmt, niceStep, tick } from '../../lib/ui/chart-scale'
+  import ChartTip from '../ui/charts/ChartTip.svelte'
 
   interface Props {
     series: { at: string; value: number; min?: number | null; max?: number | null }[]
@@ -149,43 +151,12 @@
     return { a, b: b0 <= a ? a + 1 : b0 }
   })
 
-  function niceStep(range: number, count: number): number {
-    if (!(range > 0)) return 1
-    const raw = range / count
-    const mag = 10 ** Math.floor(Math.log10(raw))
-    const norm = raw / mag
-    const step = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10
-    return step * mag
-  }
-
   const ticks = $derived.by(() => {
     const step = niceStep(yr.b - yr.a, 3)
     const out: number[] = []
     for (let k = Math.ceil(yr.a / step - 1e-9); k * step <= yr.b + 1e-9; k++) out.push(k * step)
     return out
   })
-
-  const formats = new Map<string, Intl.NumberFormat>()
-  function numberFormat(options: Intl.NumberFormatOptions): Intl.NumberFormat {
-    const key = `${locale()}\u0000${JSON.stringify(options)}`
-    let made = formats.get(key)
-    if (!made) {
-      made = new Intl.NumberFormat(locale(), options)
-      formats.set(key, made)
-    }
-    return made
-  }
-  function fmt(v: number): string {
-    // A tick a hair below zero rounds to "-0"; zero is zero.
-    if (Math.abs(v) < 1e-9) v = 0
-    const a = Math.abs(v)
-    return numberFormat({ maximumFractionDigits: a >= 100 ? 0 : a >= 10 ? 1 : 2 }).format(v)
-  }
-  function tick(v: number): string {
-    return Math.abs(v) >= 10_000
-      ? numberFormat({ notation: 'compact', maximumFractionDigits: 1 }).format(v)
-      : fmt(v)
-  }
 
   // ── geometry ───────────────────────────────────────────────────────────
 
@@ -456,7 +427,7 @@
       </svg>
 
       {#if activeRow && activeText}
-        <div class="tip" style="left: {tipX}px">{activeText}</div>
+        <ChartTip x={tipX} text={activeText} />
       {/if}
     </div>
     {#if marks.length > 0}
@@ -551,22 +522,6 @@
     fill: var(--bg);
     stroke: var(--c);
     stroke-width: 2;
-  }
-
-  .tip {
-    position: absolute;
-    top: 0;
-    translate: -50% 0;
-    padding: 3px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow-sm);
-    color: var(--fg);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    pointer-events: none;
   }
 
   .none {
