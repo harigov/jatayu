@@ -11,8 +11,8 @@
 //! [`not_found_noun`](RecordKind::not_found_noun) are what each surface
 //! reads a literal spelling from.
 //!
-//! Every method below is a hand-written `match` over literal strings, never
-//! a derivation from a variant's own name (`Debug`, `stringify!`, and so
+//! Every spelling below is a literal typed into the kind's row of one table,
+//! never a derivation from a variant's own name (`Debug`, `stringify!`, and so
 //! on). A rename of a variant must not silently rename a byte on disk; the
 //! literal has to be typed out again for that to happen, and typing it out
 //! again is what the tests in `crates/jatayu-core/tests/pinned_strings.rs`
@@ -37,440 +37,287 @@ use crate::id::{
     VoiceprintId, WritingId,
 };
 
-/// The kind of one persisted record — every table `jatayu-store-sql`
-/// gives the generic `Record` treatment to (see that crate's
-/// `record.rs`), named once so the surfaces that each spell it differently
-/// have one enum to spell it from.
-///
-/// Deliberately not `Copy`-derived-into-a-string: see the module docs for
-/// why every method below is its own literal `match`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum RecordKind {
-    Journal,
-    Entry,
-    Note,
+/// Whether an export carries a kind of record -- see `jatayu-transfer`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Export {
+    /// The id of the part that writes it.
+    Part(&'static str),
+    /// No part writes it, and why. "not exported yet" marks a gap rather
+    /// than a decision.
+    LeftOut(&'static str),
+}
+
+/// Writes [`RecordKind`], [`RecordKind::ALL`] and each of its accessors from
+/// one table, a row a kind. Every column is required, so a new kind has to
+/// answer each question before this builds.
+macro_rules! record_kinds {
+    ($(
+        $(#[$meta:meta])*
+        $kind:ident => $aad:literal, $noun:literal, $purpose:expr, $secret:expr, $export:expr;
+    )*) => {
+        /// The kind of one persisted record — every table `jatayu-store-sql`
+        /// gives the generic `Record` treatment to (see that crate's
+        /// `record.rs`), named once so the surfaces that each spell it differently
+        /// have one enum to spell it from.
+        ///
+        /// Deliberately not `Copy`-derived-into-a-string: see the module docs for
+        /// why every spelling is typed out in its row.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum RecordKind {
+            $($(#[$meta])* $kind,)*
+        }
+
+        impl RecordKind {
+            /// Every kind, for a test that means "every kind".
+            pub const ALL: &'static [RecordKind] = &[$(RecordKind::$kind),*];
+
+            /// The word inside `jatayu.<word>.v1:<id>` — the label a record's
+            /// ciphertext is bound to. Pinned, for a fixed id, in
+            /// `crates/jatayu-core/tests/pinned_strings.rs`; this is the second
+            /// place that spelling has to be typed out, in
+            /// `crates/jatayu-core/src/record.rs`'s own tests, so the two cannot
+            /// drift without a test noticing.
+            pub fn aad_word(self) -> &'static str {
+                match self {
+                    $(RecordKind::$kind => $aad,)*
+                }
+            }
+
+            /// The literal `jatayu-store-sql` `purposes.record_kind` value this
+            /// kind's rows are filed under, for the eight kinds a purpose pointer
+            /// can actually attach to (`store-sql`'s own `purpose::RecordKind`
+            /// before this phase). `None` for every other kind, including
+            /// `Calendar`'s own `Record` impl not carrying one directly — see
+            /// `crates/jatayu-store-sql/src/calendars.rs`'s docs on why a
+            /// calendar's purpose is computed rather than stored on the record.
+            pub fn purpose_column(self) -> Option<&'static str> {
+                match self {
+                    $(RecordKind::$kind => $purpose,)*
+                }
+            }
+
+            /// The literal `record_secrets.owner_kind` this kind's per-record
+            /// secrets are filed under, where one exists: accounts (see
+            /// `jatayu_core::account::ACCOUNT_SECRET_OWNER_KIND`) and bank links.
+            pub fn secret_owner(self) -> Option<&'static str> {
+                match self {
+                    $(RecordKind::$kind => $secret,)*
+                }
+            }
+
+            /// The word an "X not found" [`crate::error::Error`] names this kind
+            /// with — `jatayu-store-sql`'s old `Record::KIND` constant.
+            ///
+            /// Equal to [`aad_word`](RecordKind::aad_word) for every kind but four.
+            /// The two Practice records are said in words, "practice topic" and
+            /// "practice item". An area seals as `role`, the word it went by when its label was fixed,
+            /// and is reported as the `"area"` the interface calls it. And a piece of
+            /// mail seals as `mail_message` but has always been reported
+            /// as a plain `"message"` not found, because `store-sql`'s `Record for
+            /// Message` in `mail/mod.rs` gave it `const KIND: &'static str =
+            /// "message"` while its `aad` pointed at `mail::message_aad`, which
+            /// says `mail_message`. Kept apart here rather than merged, so that
+            /// difference — which was already true before this phase — stays true
+            /// rather than being quietly resolved one way or the other.
+            pub fn not_found_noun(self) -> &'static str {
+                match self {
+                    $(RecordKind::$kind => $noun,)*
+                }
+            }
+
+            /// Which part of an export carries this kind, or why none does.
+            pub fn export(self) -> Export {
+                match self {
+                    $(RecordKind::$kind => $export,)*
+                }
+            }
+        }
+    };
+}
+
+// variant => aad word, not-found noun, purpose column, secret owner,
+//     export part
+record_kinds! {
+    Journal => "journal", "journal", None, None,
+        Export::Part("journal");
+    Entry => "entry", "entry", Some("entry"), None,
+        Export::Part("journal");
+    Note => "note", "note", Some("note"), None,
+        Export::Part("notes");
     /// A shape to start writing from -- see [`crate::template::Template`].
-    Template,
-    Project,
-    Task,
-    Block,
-    Calendar,
-    Event,
+    Template => "template", "template", None, None,
+        Export::Part("templates");
+    Project => "project", "project", Some("project"), None,
+        Export::Part("todo");
+    Task => "task", "task", Some("task"), None,
+        Export::Part("todo");
+    Block => "block", "block", Some("block"), None,
+        Export::Part("todo");
+    Calendar => "calendar", "calendar", Some("calendar"), None,
+        Export::Part("calendar");
+    Event => "event", "event", None, None,
+        Export::Part("calendar");
     /// A shelf: what the library domain calls `Kind` — see
     /// [`crate::library::Kind`]. Named after the type and table
     /// (`kinds`), not the plainer "shelf" the interface shows, because
     /// that is what every other surface already calls it.
-    Kind,
-    Item,
-    Log,
-    Tracker,
-    Reading,
+    Kind => "kind", "kind", None, None,
+        Export::Part("library");
+    Item => "item", "item", Some("item"), None,
+        Export::Part("library");
+    Log => "log", "log", None, None,
+        Export::Part("library");
+    Tracker => "tracker", "tracker", Some("tracker"), None,
+        Export::Part("trackers");
+    Reading => "reading", "reading", None, None,
+        Export::Part("trackers");
     /// A part of a life -- `Area` the type, `"role"` in its AEAD label, the
     /// word storage spells it with. See [`RecordKind::aad_word`].
-    Area,
-    Goal,
-    Routine,
+    Area => "role", "area", None, None,
+        Export::Part("purpose");
+    Goal => "goal", "goal", None, None,
+        Export::Part("purpose");
+    Routine => "routine", "routine", None, None,
+        Export::Part("assistant");
     /// One run of a routine — `RoutineRun` the type, `"run"` on the wire.
     /// See [`RecordKind::aad_word`].
-    RoutineRun,
+    RoutineRun => "run", "run", None, None,
+        Export::LeftOut("a run is housekeeping that cleans itself up; what it said is in its conversation");
     /// Background work -- see [`crate::job::Job`].
-    Job,
-    Proposal,
-    Conversation,
+    Job => "job", "job", None, None,
+        Export::LeftOut("background work: housekeeping that cleans itself up");
+    Proposal => "proposal", "proposal", None, None,
+        Export::LeftOut("a suggestion nobody has agreed to is not yet the person's data");
+    Conversation => "conversation", "conversation", None, None,
+        Export::Part("assistant");
     /// A message in one of the assistant's own conversations. Not to be
     /// confused with [`RecordKind::MailMessage`], a piece of mail.
-    Message,
-    Memory,
+    Message => "message", "message", None, None,
+        Export::Part("assistant");
+    Memory => "memory", "memory", None, None,
+        Export::Part("assistant");
     /// A process the assistant was given for a certain kind of request. See
     /// [`crate::agent::Skill`].
-    Skill,
+    Skill => "skill", "skill", None, None,
+        Export::Part("assistant");
     /// A topic in the tree the assistant's memories are filed under -- see
     /// [`crate::agent::topics::MemoryTopic`].
-    MemoryTopic,
+    MemoryTopic => "memory_topic", "memory_topic", None, None,
+        Export::Part("assistant");
     /// Something the assistant changed on its own, kept to be undone -- see
     /// [`crate::agent::changes::Change`].
-    Change,
-    Account,
-    Mailbox,
+    Change => "change", "change", None, None,
+        Export::LeftOut("an undo record; what was changed is exported as it stands");
+    Account => "account", "account", None, Some("account"),
+        Export::LeftOut("mail and accounts are left out on purpose: the provider is their backup");
+    Mailbox => "mailbox", "mailbox", None, None,
+        Export::LeftOut("mail and accounts are left out on purpose: the provider is their backup");
     /// A piece of mail. Its `aad_word` is `"mail_message"`; its
     /// `not_found_noun` stayed `"message"`, matching the literal
     /// `store-sql` already used — see that method's docs.
-    MailMessage,
-    Thread,
-    Draft,
-    Op,
-    Recording,
-    Transcript,
-    Voiceprint,
+    MailMessage => "mail_message", "message", None, None,
+        Export::LeftOut("mail and accounts are left out on purpose: the provider is their backup");
+    Thread => "thread", "thread", None, None,
+        Export::LeftOut("mail and accounts are left out on purpose: the provider is their backup");
+    Draft => "draft", "draft", None, None,
+        Export::LeftOut("mail and accounts are left out on purpose: the provider is their backup");
+    Op => "op", "op", None, None,
+        Export::LeftOut("mail and accounts are left out on purpose: the provider is their backup");
+    Recording => "recording", "recording", None, None,
+        Export::LeftOut("not exported yet: only the numbers worked out from it travel, as observations");
+    Transcript => "transcript", "transcript", None, None,
+        Export::LeftOut("not exported yet: only the numbers worked out from it travel, as observations");
+    Voiceprint => "voiceprint", "voiceprint", None, None,
+        Export::LeftOut("biometric data, which does not leave the machine");
     /// One event's numbers -- see [`crate::measure::Observation`]. Not a
     /// [`RecordDescriptor`]: its key is the record it was worked out from.
-    Observation,
+    Observation => "observation", "observation", None, None,
+        Export::Part("observations");
     /// Something followed in the Feed -- see [`crate::news::NewsSource`].
-    NewsSource,
+    NewsSource => "news_source", "news_source", None, None,
+        Export::Part("feed");
     /// A story a source brought -- see [`crate::news::Story`].
-    Story,
+    Story => "story", "story", None, None,
+        Export::Part("feed");
     /// One use of writing help -- see [`crate::writing::WritingAssist`].
-    WritingAssist,
+    WritingAssist => "writing_assist", "writing_assist", None, None,
+        Export::LeftOut("not exported yet");
     /// One sign-in at a bank -- see [`crate::money::BankLink`].
-    BankLink,
+    // The secret is the link's access token -- see
+    // `jatayu_core::money::BANK_LINK_SECRET_OWNER_KIND`.
+    BankLink => "bank_link", "bank_link", None, Some("bank_link"),
+        Export::LeftOut("a sign-in at a bank is a credential; the bank's name travels with its accounts");
     /// An account a link brought, or one kept by hand -- see
     /// [`crate::money::BankAccount`].
-    BankAccount,
+    BankAccount => "bank_account", "bank_account", None, None,
+        Export::Part("money");
     /// A transaction -- see [`crate::money::Txn`].
-    Txn,
+    Txn => "txn", "txn", None, None,
+        Export::Part("money");
     /// A spending or income category, with its budget -- see
     /// [`crate::money::MoneyCategory`].
-    MoneyCategory,
+    MoneyCategory => "money_category", "money_category", None, None,
+        Export::Part("money");
     /// A rule that sorts transactions as they arrive -- see
     /// [`crate::money::MoneyRule`].
-    MoneyRule,
+    MoneyRule => "money_rule", "money_rule", None, None,
+        Export::Part("money");
     /// A person's label for an app or a site -- see
     /// [`crate::screentime::ScreenApp`].
-    ScreenApp,
+    ScreenApp => "screen_app", "screen_app", None, None,
+        Export::Part("screentime");
     /// A category screen time is filed under -- see
     /// [`crate::screentime::ScreenCategory`].
-    ScreenCategory,
+    ScreenCategory => "screen_category", "screen_category", None, None,
+        Export::Part("screentime");
     /// One file in the files catalog -- see [`crate::files::FileEntry`].
-    File,
+    File => "file", "file", None, None,
+        Export::LeftOut("not exported yet: the Files app has no part; a health record's files travel with it");
     /// An album of files -- see [`crate::files::Album`].
-    Album,
+    Album => "album", "album", None, None,
+        Export::LeftOut("not exported yet");
     /// A connection health data arrives through -- see [`crate::health::HealthSource`].
-    HealthSource,
+    HealthSource => "health_source", "health_source", None, None,
+        Export::Part("health");
     /// A workout -- see [`crate::health::Workout`].
-    Workout,
+    Workout => "workout", "workout", None, None,
+        Export::Part("health");
     /// A medication or supplement -- see [`crate::health::Medication`].
-    Medication,
+    Medication => "medication", "medication", None, None,
+        Export::Part("health");
     /// One dose taken or skipped -- see [`crate::health::Dose`].
-    Dose,
+    Dose => "dose", "dose", None, None,
+        Export::Part("health");
     /// A condition somebody lives with, and its care plan -- see [`crate::health::Condition`].
-    Condition,
+    Condition => "condition", "condition", None, None,
+        Export::Part("health");
     /// One lab test result -- see [`crate::health::LabResult`].
-    LabResult,
+    LabResult => "lab_result", "lab_result", None, None,
+        Export::Part("health");
     /// A clinical document and its sealed files -- see [`crate::health::HealthDocument`].
-    HealthDocument,
+    HealthDocument => "health_document", "health_document", None, None,
+        Export::Part("health");
     /// An allergy -- see [`crate::health::Allergy`].
-    Allergy,
+    Allergy => "allergy", "allergy", None, None,
+        Export::Part("health");
     /// A food, with its nutrients -- see [`crate::health::Food`].
-    Food,
+    Food => "food", "food", None, None,
+        Export::Part("health");
     /// A meal eaten -- see [`crate::health::Meal`].
-    Meal,
+    Meal => "meal", "meal", None, None,
+        Export::Part("health");
     /// A body check-in -- see [`crate::health::BodyCheckin`].
-    BodyCheckin,
+    BodyCheckin => "body_checkin", "body_checkin", None, None,
+        Export::Part("health");
     /// A mood, check-in, pain or injury -- see [`crate::health::HealthEntry`].
-    HealthEntry,
+    HealthEntry => "health_entry", "health_entry", None, None,
+        Export::Part("health");
     /// Something to get better at -- see [`crate::practice::PracticeTopic`].
-    PracticeTopic,
+    PracticeTopic => "practice_topic", "practice topic", None, None,
+        Export::Part("practice");
     /// One thing to practise -- see [`crate::practice::PracticeItem`].
-    PracticeItem,
-}
-
-impl RecordKind {
-    /// The word inside `jatayu.<word>.v1:<id>` — the label a record's
-    /// ciphertext is bound to. Pinned, for a fixed id, in
-    /// `crates/jatayu-core/tests/pinned_strings.rs`; this is the second
-    /// place that spelling has to be typed out, in
-    /// `crates/jatayu-core/src/record.rs`'s own tests, so the two cannot
-    /// drift without a test noticing.
-    pub fn aad_word(self) -> &'static str {
-        match self {
-            RecordKind::Journal => "journal",
-            RecordKind::Entry => "entry",
-            RecordKind::Note => "note",
-            RecordKind::Template => "template",
-            RecordKind::Project => "project",
-            RecordKind::Task => "task",
-            RecordKind::Block => "block",
-            RecordKind::Calendar => "calendar",
-            RecordKind::Event => "event",
-            RecordKind::Kind => "kind",
-            RecordKind::Item => "item",
-            RecordKind::Log => "log",
-            RecordKind::Tracker => "tracker",
-            RecordKind::Reading => "reading",
-            // An area's label says `role`, the word storage spells it with.
-            RecordKind::Area => "role",
-            RecordKind::Goal => "goal",
-            RecordKind::Routine => "routine",
-            // A `RoutineRun`'s aad is `jatayu.run.v1:<id>`, not `routine_run`.
-            RecordKind::RoutineRun => "run",
-            RecordKind::Job => "job",
-            RecordKind::Proposal => "proposal",
-            RecordKind::Conversation => "conversation",
-            RecordKind::Message => "message",
-            RecordKind::Memory => "memory",
-            RecordKind::Skill => "skill",
-            RecordKind::MemoryTopic => "memory_topic",
-            RecordKind::Change => "change",
-            RecordKind::Account => "account",
-            RecordKind::Mailbox => "mailbox",
-            // Sealed as `mail_message`, distinct from the assistant's own
-            // `message`.
-            RecordKind::MailMessage => "mail_message",
-            RecordKind::Thread => "thread",
-            RecordKind::Draft => "draft",
-            RecordKind::Op => "op",
-            RecordKind::Recording => "recording",
-            RecordKind::Transcript => "transcript",
-            RecordKind::Voiceprint => "voiceprint",
-            RecordKind::Observation => "observation",
-            RecordKind::NewsSource => "news_source",
-            RecordKind::Story => "story",
-            RecordKind::WritingAssist => "writing_assist",
-            RecordKind::BankLink => "bank_link",
-            RecordKind::BankAccount => "bank_account",
-            RecordKind::Txn => "txn",
-            RecordKind::MoneyCategory => "money_category",
-            RecordKind::MoneyRule => "money_rule",
-            RecordKind::ScreenApp => "screen_app",
-            RecordKind::ScreenCategory => "screen_category",
-            RecordKind::File => "file",
-            RecordKind::Album => "album",
-            RecordKind::HealthSource => "health_source",
-            RecordKind::Workout => "workout",
-            RecordKind::Medication => "medication",
-            RecordKind::Dose => "dose",
-            RecordKind::Condition => "condition",
-            RecordKind::LabResult => "lab_result",
-            RecordKind::HealthDocument => "health_document",
-            RecordKind::Allergy => "allergy",
-            RecordKind::Food => "food",
-            RecordKind::Meal => "meal",
-            RecordKind::BodyCheckin => "body_checkin",
-            RecordKind::HealthEntry => "health_entry",
-            RecordKind::PracticeTopic => "practice_topic",
-            RecordKind::PracticeItem => "practice_item",
-        }
-    }
-
-    /// The literal `jatayu-store-sql` `purposes.record_kind` value this
-    /// kind's rows are filed under, for the eight kinds a purpose pointer
-    /// can actually attach to (`store-sql`'s own `purpose::RecordKind`
-    /// before this phase). `None` for every other kind, including
-    /// `Calendar`'s own `Record` impl not carrying one directly — see
-    /// `crates/jatayu-store-sql/src/calendars.rs`'s docs on why a
-    /// calendar's purpose is computed rather than stored on the record.
-    pub fn purpose_column(self) -> Option<&'static str> {
-        match self {
-            RecordKind::Project => Some("project"),
-            RecordKind::Task => Some("task"),
-            RecordKind::Block => Some("block"),
-            RecordKind::Entry => Some("entry"),
-            RecordKind::Note => Some("note"),
-            RecordKind::Item => Some("item"),
-            RecordKind::Calendar => Some("calendar"),
-            RecordKind::Tracker => Some("tracker"),
-            RecordKind::Journal
-            | RecordKind::Template
-            | RecordKind::Event
-            | RecordKind::Kind
-            | RecordKind::Log
-            | RecordKind::Reading
-            | RecordKind::Area
-            | RecordKind::Goal
-            | RecordKind::Routine
-            | RecordKind::RoutineRun
-            | RecordKind::Job
-            | RecordKind::Proposal
-            | RecordKind::Conversation
-            | RecordKind::Message
-            | RecordKind::Memory
-            | RecordKind::Skill
-            | RecordKind::MemoryTopic
-            | RecordKind::Change
-            | RecordKind::Account
-            | RecordKind::Mailbox
-            | RecordKind::MailMessage
-            | RecordKind::Thread
-            | RecordKind::Draft
-            | RecordKind::Op
-            | RecordKind::Recording
-            | RecordKind::Transcript
-            | RecordKind::Voiceprint
-            | RecordKind::Observation
-            | RecordKind::NewsSource
-            | RecordKind::Story
-            | RecordKind::WritingAssist
-            | RecordKind::BankLink
-            | RecordKind::BankAccount
-            | RecordKind::Txn
-            | RecordKind::MoneyCategory
-            | RecordKind::MoneyRule
-            | RecordKind::ScreenApp
-            | RecordKind::ScreenCategory
-            | RecordKind::File
-            | RecordKind::Album
-            | RecordKind::PracticeTopic
-            | RecordKind::PracticeItem => None,
-            RecordKind::HealthSource
-            | RecordKind::Workout
-            | RecordKind::Medication
-            | RecordKind::Dose
-            | RecordKind::Condition
-            | RecordKind::LabResult
-            | RecordKind::HealthDocument
-            | RecordKind::Allergy
-            | RecordKind::Food
-            | RecordKind::Meal
-            | RecordKind::BodyCheckin
-            | RecordKind::HealthEntry => None,
-        }
-    }
-
-    /// The literal `record_secrets.owner_kind` this kind's per-record
-    /// secrets are filed under, where one exists: accounts (see
-    /// `jatayu_core::account::ACCOUNT_SECRET_OWNER_KIND`) and bank links.
-    pub fn secret_owner(self) -> Option<&'static str> {
-        match self {
-            RecordKind::Account => Some("account"),
-            // A link's access token -- see
-            // `jatayu_core::money::BANK_LINK_SECRET_OWNER_KIND`.
-            RecordKind::BankLink => Some("bank_link"),
-            RecordKind::Journal
-            | RecordKind::Entry
-            | RecordKind::Note
-            | RecordKind::Template
-            | RecordKind::Project
-            | RecordKind::Task
-            | RecordKind::Block
-            | RecordKind::Calendar
-            | RecordKind::Event
-            | RecordKind::Kind
-            | RecordKind::Item
-            | RecordKind::Log
-            | RecordKind::Tracker
-            | RecordKind::Reading
-            | RecordKind::Area
-            | RecordKind::Goal
-            | RecordKind::Routine
-            | RecordKind::RoutineRun
-            | RecordKind::Job
-            | RecordKind::Proposal
-            | RecordKind::Conversation
-            | RecordKind::Message
-            | RecordKind::Memory
-            | RecordKind::Skill
-            | RecordKind::MemoryTopic
-            | RecordKind::Change
-            | RecordKind::Mailbox
-            | RecordKind::MailMessage
-            | RecordKind::Thread
-            | RecordKind::Draft
-            | RecordKind::Op
-            | RecordKind::Recording
-            | RecordKind::Transcript
-            | RecordKind::Voiceprint
-            | RecordKind::Observation
-            | RecordKind::NewsSource
-            | RecordKind::Story
-            | RecordKind::WritingAssist
-            | RecordKind::BankAccount
-            | RecordKind::Txn
-            | RecordKind::MoneyCategory
-            | RecordKind::MoneyRule
-            | RecordKind::ScreenApp
-            | RecordKind::ScreenCategory
-            | RecordKind::File
-            | RecordKind::Album
-            | RecordKind::PracticeTopic
-            | RecordKind::PracticeItem => None,
-            RecordKind::HealthSource
-            | RecordKind::Workout
-            | RecordKind::Medication
-            | RecordKind::Dose
-            | RecordKind::Condition
-            | RecordKind::LabResult
-            | RecordKind::HealthDocument
-            | RecordKind::Allergy
-            | RecordKind::Food
-            | RecordKind::Meal
-            | RecordKind::BodyCheckin
-            | RecordKind::HealthEntry => None,
-        }
-    }
-
-    /// The word an "X not found" [`crate::error::Error`] names this kind
-    /// with — `jatayu-store-sql`'s old `Record::KIND` constant.
-    ///
-    /// Equal to [`aad_word`](RecordKind::aad_word) for every kind but four.
-    /// The two Practice records are said in words, "practice topic" and
-    /// "practice item". An area seals as `role`, the word it went by when its label was fixed,
-    /// and is reported as the `"area"` the interface calls it. And a piece of
-    /// mail seals as `mail_message` but has always been reported
-    /// as a plain `"message"` not found, because `store-sql`'s `Record for
-    /// Message` in `mail/mod.rs` gave it `const KIND: &'static str =
-    /// "message"` while its `aad` pointed at `mail::message_aad`, which
-    /// says `mail_message`. Kept apart here rather than merged, so that
-    /// difference — which was already true before this phase — stays true
-    /// rather than being quietly resolved one way or the other.
-    pub fn not_found_noun(self) -> &'static str {
-        match self {
-            RecordKind::Journal => "journal",
-            RecordKind::Entry => "entry",
-            RecordKind::Note => "note",
-            RecordKind::Template => "template",
-            RecordKind::Project => "project",
-            RecordKind::Task => "task",
-            RecordKind::Block => "block",
-            RecordKind::Calendar => "calendar",
-            RecordKind::Event => "event",
-            RecordKind::Kind => "kind",
-            RecordKind::Item => "item",
-            RecordKind::Log => "log",
-            RecordKind::Tracker => "tracker",
-            RecordKind::Reading => "reading",
-            // The other exception: what a person reads says what the
-            // interface calls it, not the label its ciphertext is bound to.
-            RecordKind::Area => "area",
-            RecordKind::Goal => "goal",
-            RecordKind::Routine => "routine",
-            RecordKind::RoutineRun => "run",
-            RecordKind::Job => "job",
-            RecordKind::Proposal => "proposal",
-            RecordKind::Conversation => "conversation",
-            RecordKind::Message => "message",
-            RecordKind::Memory => "memory",
-            RecordKind::Skill => "skill",
-            RecordKind::MemoryTopic => "memory_topic",
-            RecordKind::Change => "change",
-            RecordKind::Account => "account",
-            RecordKind::Mailbox => "mailbox",
-            // The one exception -- see this method's docs.
-            RecordKind::MailMessage => "message",
-            RecordKind::Thread => "thread",
-            RecordKind::Draft => "draft",
-            RecordKind::Op => "op",
-            RecordKind::Recording => "recording",
-            RecordKind::Transcript => "transcript",
-            RecordKind::Voiceprint => "voiceprint",
-            RecordKind::Observation => "observation",
-            RecordKind::NewsSource => "news_source",
-            RecordKind::Story => "story",
-            RecordKind::WritingAssist => "writing_assist",
-            RecordKind::BankLink => "bank_link",
-            RecordKind::BankAccount => "bank_account",
-            RecordKind::Txn => "txn",
-            RecordKind::MoneyCategory => "money_category",
-            RecordKind::MoneyRule => "money_rule",
-            RecordKind::ScreenApp => "screen_app",
-            RecordKind::ScreenCategory => "screen_category",
-            RecordKind::File => "file",
-            RecordKind::Album => "album",
-            RecordKind::HealthSource => "health_source",
-            RecordKind::Workout => "workout",
-            RecordKind::Medication => "medication",
-            RecordKind::Dose => "dose",
-            RecordKind::Condition => "condition",
-            RecordKind::LabResult => "lab_result",
-            RecordKind::HealthDocument => "health_document",
-            RecordKind::Allergy => "allergy",
-            RecordKind::Food => "food",
-            RecordKind::Meal => "meal",
-            RecordKind::BodyCheckin => "body_checkin",
-            RecordKind::HealthEntry => "health_entry",
-            RecordKind::PracticeTopic => "practice topic",
-            RecordKind::PracticeItem => "practice item",
-        }
-    }
+    PracticeItem => "practice_item", "practice item", None, None,
+        Export::Part("practice");
 }
 
 /// The identity of one record type: its kind, its id type, and how an id
@@ -663,7 +510,7 @@ mod tests {
 
     #[test]
     fn not_found_noun_matches_aad_word_except_the_two_exceptions() {
-        for kind in ALL {
+        for &kind in RecordKind::ALL {
             if kind == RecordKind::MailMessage {
                 assert_eq!(kind.not_found_noun(), "message");
                 assert_eq!(kind.aad_word(), "mail_message");
@@ -677,71 +524,4 @@ mod tests {
             }
         }
     }
-
-    /// Every kind, for the test above. Not `pub` -- nothing outside this
-    /// module needs "all of them" as a list; `RecordDescriptor` impls are
-    /// looked up by type, not iterated.
-    const ALL: [RecordKind; 61] = [
-        RecordKind::Journal,
-        RecordKind::Entry,
-        RecordKind::Note,
-        RecordKind::Template,
-        RecordKind::Project,
-        RecordKind::Task,
-        RecordKind::Block,
-        RecordKind::Calendar,
-        RecordKind::Event,
-        RecordKind::Kind,
-        RecordKind::Item,
-        RecordKind::Log,
-        RecordKind::Tracker,
-        RecordKind::Reading,
-        RecordKind::Area,
-        RecordKind::Goal,
-        RecordKind::Routine,
-        RecordKind::RoutineRun,
-        RecordKind::Job,
-        RecordKind::Proposal,
-        RecordKind::Conversation,
-        RecordKind::Message,
-        RecordKind::Memory,
-        RecordKind::Skill,
-        RecordKind::MemoryTopic,
-        RecordKind::Change,
-        RecordKind::Account,
-        RecordKind::Mailbox,
-        RecordKind::MailMessage,
-        RecordKind::Thread,
-        RecordKind::Draft,
-        RecordKind::Op,
-        RecordKind::Recording,
-        RecordKind::Transcript,
-        RecordKind::Voiceprint,
-        RecordKind::NewsSource,
-        RecordKind::Story,
-        RecordKind::WritingAssist,
-        RecordKind::BankLink,
-        RecordKind::BankAccount,
-        RecordKind::Txn,
-        RecordKind::MoneyCategory,
-        RecordKind::MoneyRule,
-        RecordKind::ScreenApp,
-        RecordKind::ScreenCategory,
-        RecordKind::File,
-        RecordKind::Album,
-        RecordKind::HealthSource,
-        RecordKind::Workout,
-        RecordKind::Medication,
-        RecordKind::Dose,
-        RecordKind::Condition,
-        RecordKind::LabResult,
-        RecordKind::HealthDocument,
-        RecordKind::Allergy,
-        RecordKind::Food,
-        RecordKind::Meal,
-        RecordKind::BodyCheckin,
-        RecordKind::HealthEntry,
-        RecordKind::PracticeTopic,
-        RecordKind::PracticeItem,
-    ];
 }
