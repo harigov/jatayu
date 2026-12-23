@@ -4,7 +4,7 @@ use super::*;
 
 // ---- news: a rendered story, a picture ------------------------------------
 //
-// The twins of `jatayu-app/src/protocol.rs`'s `jatayu://news/…` routes,
+// The twins of `jatayu-app/src/protocol/news.rs`'s `jatayu://news/…` routes,
 // over HTTP, calling straight into `jatayu_service::news::view`. Like
 // mail's they check their scope explicitly rather than relying on a command
 // table, because they are not commands: a story's body is written by a
@@ -52,7 +52,7 @@ pub(super) async fn get_news_body(
         .header(header::CACHE_CONTROL, "no-store")
         .header("x-content-type-options", "nosniff")
         // Read by the interface's `fetch()` of this address, never by anything
-        // inside the sandboxed frame. See `protocol.rs`'s `respond_news_body`.
+        // inside the sandboxed frame. See `protocol/news.rs`'s `respond_news_body`.
         .header("x-news-images-hidden", if doc.images_hidden { "1" } else { "0" });
     // A newsletter's pictures are its message's -- `mail/img/{message}/..`
     // addresses -- so a remote client that kept them while they were shown

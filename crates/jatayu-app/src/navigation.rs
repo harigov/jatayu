@@ -15,7 +15,7 @@
 //! and get the main window's full IPC. A stranger's page in the main window
 //! is a frameless phishing screen with no address bar and no way back; one
 //! of the vault's own blobs loaded as a document would be running with the
-//! application's own authority. `protocol.rs` sends every `jatayu:`
+//! application's own authority. `protocol/mod.rs` sends every `jatayu:`
 //! response with a `sandbox` content security policy for the second case;
 //! this is the wall in front of both.
 //!

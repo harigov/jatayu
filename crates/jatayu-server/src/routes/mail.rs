@@ -4,7 +4,7 @@ use super::*;
 
 // ---- mail: a rendered body, a part, a remote image -----------------------
 //
-// The same three things `jatayu-app/src/protocol.rs`'s `jatayu://mail/…`
+// The same three things `jatayu-app/src/protocol/mail.rs`'s `jatayu://mail/…`
 // routes answer, over HTTP instead -- both transports call straight into
 // `jatayu_service::mail::view`, which is where the actual logic (and its
 // tests) live. See that module's docs for why none of this is a JSON
@@ -33,7 +33,7 @@ pub(super) async fn get_mail_body(
         .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
         // A rendered body is decided fresh every time -- whether images are
         // hidden can change between two requests for the same id -- so it
-        // must never be believed from a cache. See `protocol.rs`'s own
+        // must never be believed from a cache. See `protocol/mail.rs`'s own
         // `mail/body` route for the identical header.
         .header(header::CACHE_CONTROL, "no-store")
         .header("x-content-type-options", "nosniff")
@@ -88,7 +88,7 @@ pub(super) struct MailImageQuery {
 /// into the path: a stored body is sealed at sync time and never
 /// re-sanitised to migrate it to the new shape, so a route that stopped
 /// understanding the old one would break every remote image in a message
-/// synced before this change. See `crates/jatayu-app/src/protocol.rs`'s
+/// synced before this change. See `crates/jatayu-app/src/protocol/mail.rs`'s
 /// identical fallback for the desktop transport.
 pub(super) async fn get_mail_image_legacy(
     Path(token): Path<String>,

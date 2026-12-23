@@ -4,7 +4,7 @@ use super::*;
 
 // ---- files: a file's bytes, one chunk of an upload -------------------------
 //
-// The twins of `jatayu-app/src/protocol.rs`'s `jatayu://files/file/{id}`
+// The twins of `jatayu-app/src/protocol/files.rs`'s `jatayu://files/file/{id}`
 // and of the shell's `upload_chunk` command, over HTTP. Unlike a blob, a file
 // is not content-addressed: its bytes can change under the same id, and its
 // type is the catalog's word for it rather than anything sniffed from the
@@ -27,7 +27,7 @@ pub(super) const MAX_UPLOAD_CHUNK_BYTES: usize = 8 * 1024 * 1024;
 pub const WHOLE_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// What a file is answered with when it is opened as a document rather than
-/// drawn: the policy `jatayu-app/src/protocol.rs` sends every `jatayu:`
+/// drawn: the policy `jatayu-app/src/protocol/mod.rs` sends every `jatayu:`
 /// response with. A catalogued file is whatever bytes somebody put in the
 /// folder -- an HTML page a person saved, a mail attachment -- and the type it
 /// is served as is the catalog's, so one that is `text/html` would, opened at
@@ -46,7 +46,7 @@ pub const FILE_PAGE_ROUTE: &str = "/v1/files/page/{id}";
 /// the app's -- cookies, storage, the vault's other routes -- and can neither
 /// navigate the app nor open windows or forms, and the rest of the policy
 /// shuts every way out (fetches, frames, workers, forms). Only the app's own
-/// pages may frame it. The twin of `jatayu-app/src/protocol.rs`'s.
+/// pages may frame it. The twin of `jatayu-app/src/protocol/mod.rs`'s.
 ///
 /// No policy of the page's own can stop it navigating its frame elsewhere
 /// (`location = ...`) with what it holds in the address. The framing page's

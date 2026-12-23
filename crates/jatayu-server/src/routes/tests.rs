@@ -248,7 +248,7 @@ mod mail_route_tests {
     /// document's `src="..."` and turns it into the path
     /// `jatayu-server`'s own routes answer -- `jatayu://mail/...`
     /// becomes `/v1/mail/...`, the same address family under a different
-    /// transport. See `jatayu-app/src/protocol.rs`'s own tests for the
+    /// transport. See `jatayu-app/src/protocol/`'s own tests for the
     /// desktop half of this.
     fn request_path_from(html: &str) -> String {
         let start = html.find("src=\"jatayu://mail").expect("a rewritten src") + "src=\"".len();

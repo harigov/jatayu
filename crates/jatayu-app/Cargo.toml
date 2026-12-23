@@ -229,7 +229,7 @@ arboard = "3"
 xcap = "0.9"
 
 [dev-dependencies]
-# (`jatayu-mail`, which `protocol.rs`'s mail route tests use for a real
+# (`jatayu-mail`, which `protocol/`'s mail route tests use for a real
 # `sanitize::sanitize` call, is a normal dependency now: see above.)
 # `tests/meeting_e2e.rs` runs a tiny local OpenAI-compatible HTTP stub for
 # the assistant's chat-completions call, the same reason `jatayu-service`

@@ -2,7 +2,7 @@
 //! the two other things a rendered message can ask for afterwards: one of
 //! its own parts, and a remote image nobody has fetched yet.
 //!
-//! Shared by both transports -- `jatayu-app/src/protocol.rs`'s
+//! Shared by both transports -- `jatayu-app/src/protocol/mail.rs`'s
 //! `jatayu://` scheme and `jatayu-server`'s equivalent HTTP routes both
 //! call the functions in this file directly, the same way they already
 //! share [`crate::service::Service::blob_len`] and
@@ -124,7 +124,7 @@ pub struct BodyDocument {
 /// there is deliberately no directive that could be read as inviting one
 /// back. See `tauri.conf.json`'s own `frame-src` for why the *parent*
 /// document may embed this one as `srcdoc` at all -- that is the other half
-/// of the platform research this constant's neighbours in `protocol.rs`
+/// of the platform research this constant's neighbours in `protocol/`
 /// document.
 pub(crate) const CSP: &str = "default-src 'none'; img-src jatayu: http://jatayu.localhost data:; \
      style-src 'unsafe-inline'; font-src data:";

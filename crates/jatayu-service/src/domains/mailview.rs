@@ -2,7 +2,7 @@
 //!
 //! Few commands. Rendering a body, reading a part and fetching a
 //! remote image are *not* here -- they are bytes served over a
-//! byte-serving route (`jatayu-app/src/protocol.rs`'s `jatayu://`
+//! byte-serving route (`jatayu-app/src/protocol/mail.rs`'s `jatayu://`
 //! scheme, and `jatayu-server`'s equivalent), on exactly the terms
 //! [`crate::service::Service::blob_len`] and
 //! [`crate::service::Service::blob_range`] already are, never a JSON

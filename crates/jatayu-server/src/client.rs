@@ -558,7 +558,7 @@ impl RemoteClient {
     /// A rendered message body, and whether it hid remote images -- the
     /// remote counterpart of [`jatayu_service::mail::view::BodyDocument`],
     /// fetched from `/v1/mail/body/{id}` rather than built locally. Read by
-    /// `jatayu-app/src/protocol.rs`'s `mail/body` route when this window
+    /// `jatayu-app/src/protocol/mail.rs`'s `mail/body` route when this window
     /// is looking at a vault on another machine.
     pub async fn mail_body(&self, id: &str) -> CommandResult<MailBody> {
         let response = self

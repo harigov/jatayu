@@ -483,7 +483,7 @@ pub fn run() {
             panel::settings::set_panel_settings,
             // The two that are not JSON in and JSON out: one takes a raw
             // body, the other answers with a stream. Reading bytes back is
-            // neither -- that is the `jatayu://` handler in `protocol.rs`.
+            // neither -- that is the `jatayu://` handler in `protocol/mod.rs`.
             commands::put_blob,
             commands::send_message,
             // A save dialog and a file picker. The archive between them never

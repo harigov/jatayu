@@ -112,7 +112,7 @@ export const dockWord: string = userAgentMac ? 'Dock' : userAgentWindows ? 'task
 /**
  * The webview serves the shell's custom scheme as `http://jatayu.localhost`
  * rather than as `jatayu://localhost`: Tauri does this on Windows (WebView2)
- * and on Android. `crates/jatayu-app/src/protocol.rs` accepts both shapes.
+ * and on Android. `crates/jatayu-app/src/protocol/` accepts both shapes.
  */
 export const schemeOverHttp: boolean = userAgentWindows || userAgentAndroid
 

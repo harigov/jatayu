@@ -25,7 +25,7 @@ import type { Frame } from '../ui/themes'
  * - `url` (real mode): the `jatayu://mail/body/{id}` address to
  *   `fetch()` -- never assign it straight to `iframe.src`. Fetching it is
  *   what lets the caller read the `X-Mail-Images-Hidden` response header
- *   `jatayu-app/src/protocol.rs` and `jatayu-server/src/routes/mail.rs`
+ *   `jatayu-app/src/protocol/mail.rs` and `jatayu-server/src/routes/mail.rs`
  *   both set, which is how "images hidden — show / always show from this
  *   sender" is driven without parsing the document. Once fetched, assign
  *   the *text* to `iframe.srcdoc`.
@@ -69,7 +69,7 @@ export interface MockMailBody {
  * Tauri maps a custom scheme onto an ordinary `http://jatayu.localhost`
  * origin on Windows and Android, where `jatayu://` does not resolve at
  * all and the scheme's own host (`mail`) has nowhere to ride but the first
- * path segment. `protocol.rs`'s `mail_path` accepts both shapes; `api.ts`'s
+ * path segment. `protocol/mail.rs`'s `mail_path` accepts both shapes; `api.ts`'s
  * `mediaUrl` makes this same check for blobs. Getting it wrong is not a
  * degraded image somewhere -- it is every message body failing to load.
  */
