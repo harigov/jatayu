@@ -1378,6 +1378,15 @@ pub trait JournalStore: Send + Sync {
         if let Some(health) = self.health() {
             live.extend(health.blob_refs()?);
         }
+        // And Recently deleted: what a delete removed is held by its entry
+        // and by nothing above, and Restore expects its pictures back. The
+        // ids are read from `trashed_before`, not `list_trashed`, which
+        // leaves out an entry it cannot open; one that cannot be read ends
+        // the sweep here, before anything is deleted, because what it holds
+        // cannot be known.
+        for id in self.trashed_before(jiff::Timestamp::MAX)? {
+            live.extend(self.get_trashed(id)?.payload.blob_refs());
+        }
         let mut removed = 0;
         for id in self.list_blobs()? {
             if live.contains(&id) {

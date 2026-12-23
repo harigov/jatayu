@@ -3924,7 +3924,8 @@ While the app has a vault open, the CLI opens it read-only: `list`, `show`,
 which process is holding it. Close the app, or point `--vault` somewhere else.
 
 `gc` deletes attachments no entry references, but only ones written over a
-day ago. An attachment is unreferenced from the moment it is stored until
+day ago. What something in Recently deleted points at counts as referenced,
+so putting it back finds its pictures. An attachment is unreferenced from the moment it is stored until
 the entry embedding it is saved, so a young orphan may simply be an image
 pasted into a draft in another window. `--include-recent` drops the grace
 period if you know there is no such draft.

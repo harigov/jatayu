@@ -47,7 +47,7 @@ pub mod notes;
 pub mod practice;
 pub mod tasks;
 
-use crate::id::TrashId;
+use crate::id::{BlobId, TrashId};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -325,6 +325,64 @@ impl Trashed {
             Trashed::Event(_) => TrashKind::Event,
             Trashed::PracticeTopic(_) => TrashKind::PracticeTopic,
             Trashed::PracticeItem(_) => TrashKind::PracticeItem,
+        }
+    }
+
+    /// Every blob the records in this payload point at. While the entry is
+    /// here nothing else may point at them, so
+    /// [`collect_garbage`](crate::store::JournalStore::collect_garbage) reads
+    /// this to leave them for a restore to find.
+    ///
+    /// No `_` arm, on purpose: a new kind of payload has to say here what it
+    /// holds. A picture kept in the files catalog is not a blob of the
+    /// record's: the catalog's own walk keeps it.
+    pub fn blob_refs(&self) -> Vec<BlobId> {
+        fn note(note: &crate::note::Note) -> Vec<BlobId> {
+            let attached = note.attachments.iter().map(|a| a.blob);
+            note.body.blob_refs().into_iter().chain(attached).collect()
+        }
+        fn entry(entry: &crate::model::Entry) -> Vec<BlobId> {
+            let attached = entry.attachments.iter().map(|a| a.blob);
+            entry.body.blob_refs().into_iter().chain(attached).collect()
+        }
+        match self {
+            Trashed::Note(p) => note(&p.note),
+            Trashed::Entry(p) => entry(&p.entry),
+            Trashed::Journal(p) => p.entries.iter().flat_map(entry).collect(),
+            Trashed::Conversation(p) => {
+                p.messages.iter().flat_map(|m| &m.attachments).map(|a| a.blob).collect()
+            }
+            Trashed::Shelf(p) => p.items.iter().filter_map(|i| i.cover).collect(),
+            Trashed::Item(p) => p.item.cover.into_iter().collect(),
+            Trashed::Workout(p) => p.workout.route.into_iter().collect(),
+            Trashed::Template(_)
+            | Trashed::WritingAssist(_)
+            | Trashed::Project(_)
+            | Trashed::Task(_)
+            | Trashed::Block(_)
+            | Trashed::Goal(_)
+            | Trashed::Area(_)
+            | Trashed::Tracker(_)
+            | Trashed::Reading(_)
+            | Trashed::Memory(_)
+            | Trashed::Skill(_)
+            | Trashed::Routine(_)
+            | Trashed::Log(_)
+            | Trashed::Album(_)
+            | Trashed::Medication(_)
+            | Trashed::Dose(_)
+            | Trashed::Allergy(_)
+            | Trashed::Condition(_)
+            | Trashed::Lab(_)
+            | Trashed::Meal(_)
+            | Trashed::BodyCheckin(_)
+            | Trashed::Food(_)
+            | Trashed::HealthEntry(_)
+            | Trashed::MoneyCategory(_)
+            | Trashed::MoneyRule(_)
+            | Trashed::Event(_)
+            | Trashed::PracticeTopic(_)
+            | Trashed::PracticeItem(_) => Vec::new(),
         }
     }
 }
