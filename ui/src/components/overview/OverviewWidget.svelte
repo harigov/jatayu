@@ -15,40 +15,23 @@
   // todo app, the timer stops -- because a number you cannot act on is a
   // number people stop reading.
 
-  import {
-    formatClock,
-    formatMinutes,
-    friendlyDate,
-    plural,
-    relativeTime,
-    timeOfDay,
-  } from '../../lib/format'
+  import { formatClock, formatMinutes, friendlyDate, plural, relativeTime } from '../../lib/format'
   import { calendar } from '../../lib/calendar/calendar.svelte'
   import { api } from '../../lib/api'
-  import { KARMA_DAYS, overview } from '../../lib/overview/overview.svelte'
-  import {
-    DEED_LABELS,
-    karmaSummary,
-    RANK_NAMES,
-    SIDDHI_EARNED_BY,
-    SIDDHI_TITLES,
-    signed,
-    standingFor,
-  } from '../../lib/trackers/karma'
+  import { overview } from '../../lib/overview/overview.svelte'
   import { ask, quick } from '../../lib/assistant/quick.svelte'
   import { purpose } from '../../lib/goals/purpose.svelte'
-  import { proposals, recordAs } from '../../lib/assistant/proposals.svelte'
+  import { proposals } from '../../lib/assistant/proposals.svelte'
   import { app } from '../../lib/state.svelte'
   import { todo } from '../../lib/todo/todo.svelte'
   import { notify } from '../../lib/ui/notify.svelte'
   import { tracking } from '../../lib/trackers/tracking.svelte'
   import { notes as noteStore } from '../../lib/notes/notes.svelte'
-  import { library } from '../../lib/library/library.svelte'
   import { byArea } from '../../lib/overview/balance'
   import type { AreaTotals } from '../../lib/overview/balance'
   import { boundsFor, describeStreak, MAX_SHIELDS, streakTarget } from '../../lib/trackers/habits'
   import { isMeasured, isUnknownSource, UNKNOWN_SOURCE_WORDS } from '../../lib/trackers/measures'
-  import { addDays, localeWeekStart, startOfDay, startOfWeek } from '../../lib/time'
+  import { addDays, localeWeekStart, startOfWeek } from '../../lib/time'
   import { currentDay } from '../../lib/today.svelte'
   import { formatValue } from '../../lib/trackers/tracker'
   import { formatMoney } from '../../lib/money/money'
@@ -56,57 +39,30 @@
   import { practice } from '../../lib/practice/practice.svelte'
   import { durationText } from '../../lib/health/health'
   import { formatDuration, itemName } from '../../lib/screentime/screentime'
-  import {
-    aqiTier,
-    byTimeOrLast,
-    nowShelf,
-    tasksForToday,
-    weatherIcon,
-  } from '../../lib/boards/dashboard'
+  import { nowShelf, tasksForToday } from '../../lib/boards/dashboard'
   import type { Widget } from '../../lib/boards/dashboard'
-  import { panels } from '../../lib/ui/panels.svelte'
-  import { briefs } from '../../lib/brief/brief.svelte'
-  import { growth } from '../../lib/assistant/growth.svelte'
-  import { briefDay, KIND_INFO } from '../../lib/brief/brief'
-  import { listening } from '../../lib/player/listen.svelte'
-  import { renderMarkdown } from '../../lib/editor/markdown'
-  import { SIDDHIS } from '../../lib/types'
-  import type {
-    BriefKind,
-    GrowthCadence,
-    GrowthNote,
-    GrowthResponse,
-    Item,
-    PriorityHorizon,
-    Proposal,
-    RoutineRun,
-    ScreenItem,
-    Tracker,
-    WeatherCurrent,
-    WeatherDay,
-  } from '../../lib/types'
+  import type { Item, ScreenItem, Tracker } from '../../lib/types'
   import BalanceBars from '../overview/BalanceBars.svelte'
-  import BriefStats from '../brief/BriefStats.svelte'
-  import BriefView from '../brief/BriefView.svelte'
-  import BriefTimeline from '../brief/BriefTimeline.svelte'
   import ColumnChart from '../ui/ColumnChart.svelte'
   import Cover from '../library/Cover.svelte'
   import HabitHeatmap from '../trackers/HabitHeatmap.svelte'
-  import KarmaHeatmap from '../trackers/KarmaHeatmap.svelte'
   import SpeakingCard from '../meetings/SpeakingCard.svelte'
   import Meter from '../ui/Meter.svelte'
-  import ProposalGhost from '../assistant/ProposalGhost.svelte'
   import ShareBar from '../ui/ShareBar.svelte'
   import StatTile from '../ui/StatTile.svelte'
   import TrackerIcon from '../trackers/TrackerIcon.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import { rowsInList } from '../../lib/cards/rows'
+  import { openGoal, openItem } from '../../lib/cards/open'
+  import { proposedTomorrow } from '../../lib/cards/tomorrow'
   import { OVERVIEW_CARDS } from '../cards/registry'
+  import type { Component } from 'svelte'
 
   const { widget }: { widget: Widget } = $props()
 
-  const Card = $derived(OVERVIEW_CARDS[widget.type])
+  // A card that declares no props is handed the widget all the same.
+  const Card = $derived(OVERVIEW_CARDS[widget.type] as Component<{ widget: Widget }> | undefined)
 
   // Followed across midnight: an Overview left open overnight counts the
   // week and the streak up to the day it is, not the day it was opened.
@@ -316,18 +272,6 @@
     })
   }
 
-  /**
-   * Follow a meter through to the goal it measures.
-   *
-   * The selection is set *before* the scope, so the pane draws with its rail
-   * already open on the right goal rather than opening it a frame later.
-   */
-  async function openGoal(id: string) {
-    if (!(await app.goTo('todo'))) return
-    purpose.selected = id
-    await todo.setScope({ kind: 'goals' })
-  }
-
   /** The same Start as the Practice page's own, on the page it starts. */
   async function startPractice() {
     if (await app.goTo('practice')) await practice.startSession(null)
@@ -389,125 +333,13 @@
     return `${c.kept} of last ${c.of} ${c.unit}`
   }
 
-  // ── Priorities ───────────────────────────────────────────────────────
-
-  const HORIZONS: { key: PriorityHorizon; label: string; blank: string }[] = [
-    { key: 'month', label: 'This month', blank: 'What matters most this month?' },
-    { key: 'week', label: 'This week', blank: 'What matters most this week?' },
-    { key: 'day', label: 'Today', blank: 'What is today for?' },
-  ]
-
-  /** The priority being written, and the words so far. */
-  let editingPriority = $state<PriorityHorizon | null>(null)
-
-  let priorityDraft = $state('')
-
-  function editPriority(horizon: PriorityHorizon) {
-    editingPriority = horizon
-    priorityDraft = overview.priorities[horizon]?.text ?? ''
-  }
-
-  /** Save what was written -- unless nothing changed -- and close the field. */
-  async function savePriority() {
-    const horizon = editingPriority
-    if (!horizon) return
-    // Closed first: Enter and the blur it causes must not save twice.
-    editingPriority = null
-    if (priorityDraft.trim() === (overview.priorities[horizon]?.text ?? '')) return
-    await overview.setPriority(horizon, priorityDraft)
-  }
-
-  /** Focus the field the moment it appears. */
-  function focusOnMount(node: HTMLInputElement) {
-    node.focus()
-    node.select()
-  }
-
   /** The Todo app's goals page, for a card that has none to show. */
   async function openGoals() {
     if (!(await app.goTo('todo'))) return
     await todo.setScope({ kind: 'goals' })
   }
 
-  // ── What's going on ──────────────────────────────────────────────────
-  //
-  // What they are in the middle of, one line per kind of thing: projects,
-  // each shelf under its own verb ("Reading", "Watching"), and the goals they
-  // are working on. Names only, each a way into its own app -- this is the
-  // page of a notebook that says what you are up to these days, not a report.
-
-  interface GoingRow {
-    label: string
-    things: { id: string; name: string; open: () => void }[]
-  }
-
-  const goingRows = $derived.by((): GoingRow[] => {
-    const rows: GoingRow[] = []
-    if (overview.goingProjects.length > 0) {
-      rows.push({
-        label: 'Projects',
-        things: overview.goingProjects.map((p) => ({
-          id: p.id,
-          name: p.name,
-          open: () => void openProject(p.id),
-        })),
-      })
-    }
-    // One row per verb rather than per shelf: Movies and TV Shows are both
-    // "Watching", and two rows of the same name would be one list read twice.
-    const byVerb = new Map<string, GoingRow>()
-    for (const shelf of overview.goingShelves) {
-      const items = overview.goingItems.filter((i) => i.kindId === shelf.id)
-      if (items.length === 0) continue
-      const label = shelf.verbs.active || shelf.name
-      const row = byVerb.get(label) ?? { label, things: [] }
-      if (!byVerb.has(label)) {
-        byVerb.set(label, row)
-        rows.push(row)
-      }
-      row.things.push(
-        ...items.map((i) => ({ id: i.id, name: i.title, open: () => void openItem(i.id) })),
-      )
-    }
-    const goals = purpose.goals.filter((g) => g.status === 'active')
-    if (goals.length > 0) {
-      rows.push({
-        label: 'Goals',
-        things: goals.map((g) => ({ id: g.id, name: g.title, open: () => void openGoal(g.id) })),
-      })
-    }
-    return rows
-  })
-
-  async function openProject(id: string) {
-    if (!(await app.goTo('todo'))) return
-    await todo.setScope({ kind: 'project', id })
-  }
-
-  async function openItem(id: string) {
-    if (!(await app.goTo('library'))) return
-    await library.open(id)
-  }
-
-  // ── Plan for tomorrow ────────────────────────────────────────────────
-  //
-  // Tomorrow's pending task and block proposals, in the order the day would
-  // run -- so answering them here is answering them in the order you would
-  // hit them tomorrow, not the order a dream happened to write them in.
-
-  /** A clock string sortable against a block's, or `null` for "no time". */
-  function timeOf(p: Proposal): string | null {
-    if (p.kind === 'block') return recordAs(p, 'block')?.start.slice(11, 19) ?? null
-    if (p.kind === 'task') return recordAs(p, 'task')?.dueTime ?? null
-    return null
-  }
-
-  const tomorrowProposals = $derived(
-    byTimeOrLast(
-      proposals.forDate(overview.tomorrow).filter((p) => p.kind === 'task' || p.kind === 'block'),
-      timeOf,
-    ),
-  )
+  const tomorrowProposals = $derived(proposedTomorrow())
 
   /** Rows a list card draws: a few when narrow, a page's worth across. */
   const listRows = $derived(rowsInList(widget.size))
@@ -574,104 +406,11 @@
     return p && p.total ? Math.min(Math.max(p.position / p.total, 0), 1) : null
   }
 
-  /** "16 km/h W, gusts 27": one string, so the template cannot space it wrongly. */
-  function windLine(cur: WeatherCurrent, unit: string): string {
-    let line = `${Math.round(cur.windSpeed ?? 0)} ${unit}`
-    if (cur.windDirectionCompass) line += ` ${cur.windDirectionCompass}`
-    if (cur.windGusts != null) line += `, gusts ${Math.round(cur.windGusts)}`
-    return line
-  }
-
   /** What took the most of the day, whatever order the report listed it in. */
   function mostUsed(items: ScreenItem[]): ScreenItem | null {
     let best: ScreenItem | null = null
     for (const item of items) if (!best || item.secs > best.secs) best = item
     return best
-  }
-
-  // ── Today's brief ────────────────────────────────────────────────────
-  //
-  // One thing to try: today's note, else the look back that is due, else the
-  // week's theme. The store holds the answer; a refused one is said under it.
-  const tryView = $derived(growth.view)
-
-  // Nothing to answer while feedback is off -- switched off, or the
-  // assistant not on or not dreaming: the card says so instead.
-  const tryNote = $derived(tryView?.on ? (tryView.current ?? null) : null)
-
-  const tryDue = $derived(tryNote || !tryView?.on ? null : (tryView.due[0] ?? null))
-
-  let tryError = $state<string | null>(null)
-
-  async function tryAnswer(id: string, response: GrowthResponse) {
-    tryError = null
-    try {
-      await growth.respond(id, response)
-    } catch (e) {
-      tryError = e instanceof Error ? e.message : String(e)
-    }
-  }
-
-  async function tryAddCheck(n: GrowthNote) {
-    tryError = null
-    try {
-      await growth.addSendCheck(n)
-    } catch (e) {
-      tryError = e instanceof Error ? e.message : String(e)
-    }
-  }
-
-  function aboutOf(n: GrowthNote): string | null {
-    const a = n.about
-    if (!a) return null
-    return a.type === 'person' ? `about ${a.name || a.email}` : `about ${a.title}`
-  }
-
-  const CADENCE_QUIET: Record<GrowthCadence, string> = {
-    off: 'Feedback is off. Turn it on in About you.',
-    weekly: 'Nothing today. Feedback comes about once a week.',
-    fewAWeek: 'Nothing today. Feedback comes a few times a week.',
-    daily: 'Nothing today. A note comes when there is something worth saying.',
-  }
-
-  // The newest brief of any kind, drawn from the briefs store the Brief panel
-  // and Settings → Briefs share. The counts and the timeline are the digest
-  // the brief was written from, not another read of the calendar, so the
-  // card and the words it opens can never disagree.
-
-  const latestBrief = $derived(briefs.latest)
-
-  /** The brief "Make one now" makes when there is none: the evening one
-   *  after six, when a morning brief would be about a day nearly over. */
-  const firstKind = $derived<BriefKind>(new Date().getHours() >= 18 ? 'evening' : 'morning')
-
-  /** What the card says with no brief to show, naming when the next one
-   *  comes if one is switched on. */
-  const briefEmpty = $derived.by(() => {
-    const on = (['morning', 'evening', 'weekly'] as BriefKind[])
-      .map((k) => briefs.routineOf(k))
-      .find((r) => r?.enabled)
-    if (!on) {
-      return 'No brief yet. A brief is the day ahead in a few minutes: what matters most, who you are meeting, what is due.'
-    }
-    const when = on.when ? on.when.charAt(0).toLowerCase() + on.when.slice(1) : ''
-    return when
-      ? `No brief yet. The ${on.name.toLowerCase()} comes ${when}, or make one now.`
-      : 'No brief yet. Make one now to see what it says.'
-  })
-
-  /** Read a brief aloud in the player in the top bar, or stop if it already is. */
-  function listenToBrief(run: RoutineRun) {
-    if (briefs.isListening(run)) listening.stop()
-    else void briefs.listen(run)
-  }
-
-  /** "Today: high 21°C, low 14°C, 10% chance of rain". */
-  function todayLine(day: WeatherDay, unit: string): string {
-    const temp = (t: number | null) => (t != null ? `${Math.round(t)}${unit}` : '—')
-    let line = `Today: high ${temp(day.high)}, low ${temp(day.low)}`
-    if (day.precipitationChance != null) line += `, ${day.precipitationChance}% chance of rain`
-    return line
   }
 
   $effect(() => {
@@ -681,347 +420,6 @@
 
 {#if Card}
   <Card {widget} />
-{:else if widget.type === 'brief'}
-  {#if !briefs.enabled}
-    <p class="dim">Briefs aren’t available on this device.</p>
-  {:else if latestBrief?.brief}
-    {@const run = latestBrief}
-    {@const b = latestBrief.brief}
-    {@const reading = briefs.isListening(run)}
-    <div class="brief">
-      {#if !overview.briefOpen}
-        <p class="eyebrow brief-eyebrow">{KIND_INFO[b.kind].name} · {briefDay(b.day)}</p>
-        <!-- The model's own sentence, **bold** and all: rendered, not shown
-             as the asterisks it was written with. `renderMarkdown` escapes
-             before it marks anything up. -->
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        <div class="brief-headline">{@html renderMarkdown(b.headline)}</div>
-        <BriefStats digest={b.digest} compact />
-        {#if b.digest.sections.includes('schedule')}
-          <BriefTimeline digest={b.digest} compact />
-        {/if}
-      {/if}
-      <div class="brief-actions">
-        <button
-          class="btn btn-primary btn-sm"
-          aria-expanded={overview.briefOpen}
-          onclick={() => (overview.briefOpen = !overview.briefOpen)}
-        >
-          {overview.briefOpen ? 'Collapse' : 'Read'}
-        </button>
-        {#if !overview.briefOpen}
-          <button
-            class="btn btn-outline btn-sm"
-            aria-pressed={reading}
-            disabled={!listening.available}
-            title={listening.available
-              ? reading
-                ? 'Stop reading it aloud'
-                : 'Hear it, as it was written to be heard'
-              : 'Listening works on your computer for now.'}
-            onclick={() => listenToBrief(run)}
-          >
-            <Icon name={reading ? 'stop' : 'play'} size={13} />
-            {reading ? 'Stop' : 'Listen'}
-          </button>
-        {/if}
-      </div>
-      {#if !listening.available && !overview.briefOpen}
-        <p class="footnote">Listening works on your computer for now.</p>
-      {/if}
-      {#if overview.briefOpen}
-        <div class="brief-full">
-          <BriefView panel={widget.id} />
-        </div>
-      {/if}
-      {#if briefs.error}<p class="footnote">{briefs.error}</p>{/if}
-    </div>
-  {:else if !briefs.loaded}
-    <Loading label="Reading your briefs…" />
-  {:else}
-    <p class="dim">
-      {briefs.isMaking(firstKind)
-        ? `Making your ${KIND_INFO[firstKind].name.toLowerCase()}. It takes a minute or two.`
-        : briefEmpty}
-    </p>
-    <div class="brief-actions">
-      <button
-        class="btn btn-primary btn-sm"
-        disabled={briefs.isMaking(firstKind)}
-        onclick={() => void briefs.makeNow(firstKind)}
-      >
-        {briefs.isMaking(firstKind) ? 'Making it…' : 'Make one now'}
-      </button>
-      <button class="btn btn-sm" onclick={() => panels.openSettings('briefs')}>
-        Set up briefs
-      </button>
-    </div>
-    {#if briefs.error}<p class="footnote">{briefs.error}</p>{/if}
-  {/if}
-  <!-- ── Priorities ────────────────────────────────────────────────── -->
-{:else if widget.type === 'priorities'}
-  <ul class="plain priorities">
-    {#each HORIZONS as h (h.key)}
-      {@const p = overview.priorities[h.key]}
-      <li class="priority">
-        <span class="priority-when">{h.label}</span>
-        {#if editingPriority === h.key}
-          <input
-            class="priority-input"
-            aria-label="{h.label}: what matters"
-            placeholder={h.blank}
-            bind:value={priorityDraft}
-            use:focusOnMount
-            onblur={() => void savePriority()}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') void savePriority()
-              else if (e.key === 'Escape') editingPriority = null
-            }}
-          />
-        {:else}
-          <button
-            class="priority-text"
-            class:blank={!p}
-            title="Click to change"
-            onclick={() => editPriority(h.key)}
-          >
-            {p ? p.text : h.key === 'day' ? 'Set today’s priority' : h.blank}
-          </button>
-          {#if p && !p.fresh}
-            <span class="priority-old">left over from {friendlyDate(p.setOn)}</span>
-          {/if}
-        {/if}
-      </li>
-    {/each}
-  </ul>
-  <!-- ── One thing to try ──────────────────────────────────────────── -->
-{:else if widget.type === 'growth'}
-  {#if !tryView}
-    {#if growth.error}
-      <p class="dim">{growth.error}</p>
-    {:else}
-      <Loading />
-    {/if}
-  {:else if tryNote}
-    <div class="try">
-      <p class="try-obs">{tryNote.observation}</p>
-      <p class="try-suggestion">{tryNote.suggestion}</p>
-      {#if aboutOf(tryNote)}<p class="try-about">{aboutOf(tryNote)}</p>{/if}
-      <div class="try-actions">
-        <button
-          class="btn btn-sm btn-primary"
-          disabled={growth.answering !== null}
-          onclick={() => void tryAnswer(tryNote.id, 'try')}
-        >
-          I’ll try it
-        </button>
-        <button
-          class="btn btn-sm btn-outline"
-          disabled={growth.answering !== null}
-          onclick={() => void tryAnswer(tryNote.id, 'notForMe')}
-        >
-          Not for me
-        </button>
-        {#if tryNote.sendCheck}
-          {#if growth.checks[tryNote.id]}
-            <span class="try-added" role="status">
-              {growth.checks[tryNote.id] === 'added'
-                ? 'Added to your checks before sending'
-                : 'Already in your checks'}
-            </span>
-          {:else}
-            <button
-              class="btn btn-sm"
-              disabled={growth.adding !== null}
-              onclick={() => void tryAddCheck(tryNote)}
-            >
-              Check this before I send
-            </button>
-          {/if}
-        {/if}
-      </div>
-    </div>
-  {:else if tryDue}
-    <div class="try">
-      <p class="try-obs">You were trying:</p>
-      <p class="try-suggestion">{tryDue.suggestion}</p>
-      <div class="try-actions" role="group" aria-label="How did it go?">
-        <button
-          class="btn btn-sm btn-primary"
-          disabled={growth.answering !== null}
-          onclick={() => void tryAnswer(tryDue.id, 'helped')}
-        >
-          It helped
-        </button>
-        <button
-          class="btn btn-sm btn-outline"
-          disabled={growth.answering !== null}
-          onclick={() => void tryAnswer(tryDue.id, 'notHelpful')}
-        >
-          Not really
-        </button>
-        <button
-          class="btn btn-sm btn-outline"
-          disabled={growth.answering !== null}
-          onclick={() => void tryAnswer(tryDue.id, 'stillTrying')}
-        >
-          Still trying
-        </button>
-      </div>
-    </div>
-  {:else if tryView.on && tryView.week}
-    <div class="try">
-      <p class="try-obs">This week</p>
-      <p class="try-suggestion">{tryView.week.text}</p>
-      {#if tryView.week.why}<p class="try-obs">{tryView.week.why}</p>{/if}
-    </div>
-  {:else}
-    <p class="dim">
-      {tryView.on || tryView.settings.cadence === 'off'
-        ? CADENCE_QUIET[tryView.settings.cadence]
-        : 'Feedback needs the assistant switched on, with dreaming.'}
-    </p>
-  {/if}
-  {#if tryError}<p class="footnote" role="alert">{tryError}</p>{/if}
-  <!-- ── Karma ─────────────────────────────────────────────────────── -->
-{:else if widget.type === 'karma'}
-  {#if !overview.karma}
-    {#if overview.loading}
-      <Loading label="Adding up your Karma…" />
-    {:else}
-      <p class="dim">Karma has not been worked out yet.</p>
-    {/if}
-  {:else}
-    {@const k = overview.karma}
-    {@const sum = karmaSummary(k.days, today, weekStart)}
-    {@const stand = k.standing ?? standingFor(k.total)}
-    {@const earned = k.siddhis ?? []}
-    <!-- The total and its few companions in a column of their own, beside
-         the squares on a wide card and above them on a narrow one. It was a
-         heading over a fixed-size grid, which on a full-width card left two
-         thirds of it empty and the numbers crowded into a corner. -->
-    <div class="karma">
-      <div class="karma-grid">
-        <div class="karma-sum">
-          <!-- The rank leads, because it only ever goes up; the number is
-               information and can be put away without losing the card. -->
-          <p class="karma-rank">
-            <span class="karma-rank-name">{RANK_NAMES[stand.rank]}</span>
-            {#if stand.next && stand.toNext != null}
-              {#if !overview.hidePoints}
-                <span class="karma-rank-next">
-                  · {stand.toNext.toLocaleString()} to {RANK_NAMES[stand.next]}
-                </span>
-              {/if}
-            {:else if !stand.next}
-              <span class="karma-rank-next">· the highest rank</span>
-            {/if}
-          </p>
-          {#if !overview.hidePoints}
-            <p class="karma-total" class:neg={k.total < 0}>
-              <span class="karma-num">{signed(k.total)}</span>
-              <span class="karma-unit">Karma</span>
-            </p>
-          {/if}
-          <p class="karma-since">
-            Counting since {k.since === today ? 'today' : friendlyDate(k.since)}
-          </p>
-          {#if !overview.hidePoints}
-            <dl class="karma-stats">
-              <div>
-                <dt>Today</dt>
-                <dd>{signed(k.today)}</dd>
-              </div>
-              <div>
-                <dt>This week</dt>
-                <dd>{signed(sum.week)}</dd>
-              </div>
-              <div>
-                <dt>Best day</dt>
-                <dd>{sum.best === null ? '—' : signed(sum.best)}</dd>
-              </div>
-              <div>
-                <dt>Streak</dt>
-                <dd>{plural(sum.streak, 'day')}</dd>
-              </div>
-            </dl>
-          {/if}
-          {#if earned.length > 0 || SIDDHIS.length > 0}
-            <ul class="siddhis" aria-label="Siddhis earned">
-              {#each earned as s (s.siddhi)}
-                <li
-                  class="siddhi"
-                  title="{SIDDHI_EARNED_BY[s.siddhi]}{s.evidence ? ` ${s.evidence}` : ''}"
-                >
-                  <span>{SIDDHI_TITLES[s.siddhi]}</span>
-                  <span class="siddhi-on">{friendlyDate(s.on)}</span>
-                </li>
-              {/each}
-            </ul>
-            <p class="karma-since">
-              {#if earned.length >= SIDDHIS.length}
-                Every Siddhi earned.
-              {:else}
-                {earned.length === 0 ? '' : `${earned.length} earned, `}{SIDDHIS.length -
-                  earned.length} to find
-              {/if}
-            </p>
-          {/if}
-          <label class="karma-hide">
-            <input
-              type="checkbox"
-              checked={overview.hidePoints}
-              onchange={(e) => overview.setHidePoints(e.currentTarget.checked)}
-            />
-            Hide points
-          </label>
-        </div>
-        <div class="karma-map">
-          <KarmaHeatmap
-            days={k.days}
-            from={addDays(today, widget.size === 'large' ? -KARMA_DAYS : -139)}
-            to={today}
-            since={k.since}
-            {weekStart}
-          />
-          <!-- Always there, and short: what Karma counts is the question a
-               total with no explanation raises, and the long answer below
-               only shows while the page is new. -->
-          <p class="footnote">
-            What counts: {Object.values(DEED_LABELS).join(' · ')}. A habit you are breaking costs
-            Karma.
-          </p>
-          {#if k.days.length === 0 || k.since === today}
-            <p class="footnote">
-              Karma started {k.since === today ? 'today' : friendlyDate(k.since)}, at zero. Tasks
-              finished, habits kept, a journal entry and time on your goals earn it; a habit you are
-              breaking, like a drink, costs it. Set what each habit is worth on the goal it belongs
-              to.
-            </p>
-          {/if}
-        </div>
-      </div>
-    </div>
-  {/if}
-  <!-- ── What's going on ───────────────────────────────────────────── -->
-{:else if widget.type === 'whatsGoingOn'}
-  {#if goingRows.length === 0}
-    <p class="dim">
-      Nothing under way yet. A project in progress, a book you are reading or a goal you are working
-      on shows up here.
-    </p>
-  {:else}
-    <dl class="going">
-      {#each goingRows as row, i (i)}
-        <dt>{row.label}</dt>
-        <dd>
-          {#each row.things as thing, j (j)}
-            <button class="thing" onclick={thing.open}>{thing.name}</button>
-          {/each}
-        </dd>
-      {/each}
-    </dl>
-  {/if}
   <!-- ── On now ────────────────────────────────────────────────────── -->
 {:else if widget.type === 'onNow'}
   {#if calendar.timer}
@@ -1104,110 +502,6 @@
         </span>
       {/each}
     </div>
-  {/if}
-  <!-- ── Plan for tomorrow ─────────────────────────────────────────── -->
-{:else if widget.type === 'planTomorrow'}
-  {#if tomorrowProposals.length === 0}
-    <p class="dim">Nothing proposed for tomorrow.</p>
-  {:else}
-    <ul class="plain plan-list">
-      {#each tomorrowProposals as p (p.id)}
-        {@const task = recordAs(p, 'task')}
-        {@const block = recordAs(p, 'block')}
-        <li>
-          <ProposalGhost
-            proposal={p}
-            color={p.kind === 'block' ? calendar.colorOfSubject(block!.subject) : 'var(--accent)'}
-          >
-            <span class="plan-time">
-              {#if block}{timeOfDay(new Date(block.start))}{:else if task?.dueTime}{formatClock(
-                  task.dueTime,
-                )}{:else}All day{/if}
-            </span>
-            <span class="plan-title">
-              {task?.title ?? (block ? calendar.titleOfBlock(block) : p.caption)}
-            </span>
-          </ProposalGhost>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  <!-- ── Weather ──────────────────────────────────────────────────── -->
-{:else if widget.type === 'weather'}
-  {#if overview.weatherNoLocation}
-    <p class="dim">Add where you live in Settings to see the weather here.</p>
-    <button class="btn btn-sm action" onclick={() => panels.openSettings('profile')}>
-      Set your location
-    </button>
-  {:else if overview.weather}
-    {@const w = overview.weather}
-    {@const cur = w.current}
-    {@const today = w.days[0] ?? null}
-    {@const rest = w.days.slice(1, 3)}
-    {@const aq = w.airQuality?.current ?? null}
-    {@const tier = aq?.aqi != null ? aqiTier(aq.scale, aq.category) : null}
-    {@const aqiColor = tier ? `var(--aqi-${tier})` : 'var(--fg-faint)'}
-    <div class="w-head">
-      <span class="w-icon">
-        <Icon name={cur ? weatherIcon(cur.condition) : 'cloud'} size={26} />
-      </span>
-      <div class="w-now">
-        <span class="w-temp">
-          {cur?.temperature != null ? `${Math.round(cur.temperature)}${w.units.temperature}` : '—'}
-        </span>
-        <span class="dim">{cur?.condition ?? 'Unknown'}</span>
-      </div>
-      <span class="w-place dim">{w.place}</span>
-    </div>
-
-    {#if widget.size !== 'small'}
-      <p class="footnote">
-        {#if cur?.feelsLike != null}Feels like {Math.round(cur.feelsLike)}{w.units.temperature} ·
-        {/if}
-        {cur?.humidity ?? '—'}% humidity
-      </p>
-      {#if cur?.windSpeed != null}
-        <!-- Its own line, with the icon held to its text: inline in the line
-             above, the icon wrapped away from the speed it labels. -->
-        <p class="footnote w-wind">
-          <Icon name="wind" size={12} />
-          <span>{windLine(cur, w.units.wind)}</span>
-        </p>
-      {/if}
-
-      {#if aq?.aqi != null}
-        <p class="aqi-row" style={`--aqi: ${aqiColor}`}>
-          <span class="aqi-dot"></span>
-          AQI {aq.aqi} — {aq.category ?? 'Unknown'}
-        </p>
-      {/if}
-
-      {#if today}
-        <p class="footnote">{todayLine(today, w.units.temperature)}</p>
-      {/if}
-    {/if}
-
-    {#if widget.size === 'large' && rest.length > 0}
-      <div class="w-strip">
-        {#each rest as day (day.date)}
-          <div class="w-day">
-            <span class="dim">
-              {startOfDay(day.date).toLocaleDateString(undefined, { weekday: 'short' })}
-            </span>
-            <Icon name={weatherIcon(day.condition)} size={18} />
-            <span class="w-day-temps">
-              {day.high != null ? Math.round(day.high) : '—'}° / {day.low != null
-                ? Math.round(day.low)
-                : '—'}°
-            </span>
-          </div>
-        {/each}
-      </div>
-    {/if}
-  {:else if overview.weatherError}
-    <p class="dim">Could not load the weather. {overview.weatherError}</p>
-  {:else}
-    <Loading label="Loading the weather…" />
   {/if}
   <!-- ── Where the week went ───────────────────────────────────────── -->
 {:else if widget.type === 'areaBalance'}
@@ -1636,194 +930,6 @@
 {/if}
 
 <style>
-  /* ── Today's brief ──────────────────────────────────────────────── */
-
-  .brief {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .brief-eyebrow {
-    margin: 0;
-  }
-  /* The one sentence the brief opens on, set the way the page sets reading. */
-  .brief-headline {
-    color: var(--fg);
-    font-family: var(--font-read);
-    font-size: var(--text-lg);
-    line-height: var(--leading-snug);
-  }
-  .brief-headline :global(p) {
-    margin: 0;
-  }
-  .brief-headline :global(strong) {
-    font-weight: 650;
-  }
-  .brief-full {
-    margin-top: var(--sp-4);
-    padding-top: var(--sp-4);
-    border-top: 1px solid var(--border);
-  }
-  .brief-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-    margin-top: var(--sp-1);
-  }
-
-  /* ── Karma ──────────────────────────────────────────────────────── */
-
-  /* Laid out by the card's own width, not the window's: the same card is
-     a third of the page or all of it. */
-  .karma {
-    container-type: inline-size;
-  }
-  .karma-grid {
-    display: grid;
-    gap: var(--sp-5);
-  }
-  @container (min-width: 760px) {
-    .karma-grid {
-      grid-template-columns: 15rem minmax(0, 1fr);
-      gap: var(--sp-8);
-      align-items: start;
-    }
-  }
-
-  .karma-total {
-    display: flex;
-    align-items: baseline;
-    gap: var(--sp-2);
-    margin: 0;
-  }
-  .karma-num {
-    color: var(--fg);
-    font-size: 40px;
-    font-weight: 650;
-    line-height: 1;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-  }
-  /* Below zero is the day's net being honest, not a failure: no red. */
-  .karma-total.neg .karma-num {
-    color: var(--fg-muted);
-  }
-  .karma-rank {
-    margin: 0 0 var(--sp-2);
-    color: var(--fg);
-    font-size: var(--text-md);
-  }
-  .karma-rank-name {
-    font-weight: 650;
-  }
-  .karma-rank-next {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-  .siddhis {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
-    margin: var(--sp-3) 0 0;
-    padding: 0;
-    list-style: none;
-  }
-  .siddhi {
-    display: flex;
-    gap: var(--sp-2);
-    padding: 1px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    color: var(--fg);
-    font-size: var(--text-xs);
-  }
-  .siddhi-on {
-    color: var(--fg-subtle);
-  }
-  .karma-hide {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin-top: var(--sp-3);
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-  }
-
-  /* Priorities: a label, and the words, which are a button that opens a field. */
-  .priority {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--sp-1) var(--sp-3);
-    padding: var(--sp-1) 0;
-  }
-  .priority-when {
-    flex: none;
-    width: 5.5rem;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-  .priority-text {
-    flex: 1;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--fg);
-    font-size: var(--text-base);
-    text-align: left;
-    cursor: text;
-  }
-  .priority-text.blank {
-    color: var(--fg-subtle);
-  }
-  .priority-input {
-    flex: 1;
-    min-width: 0;
-    font-size: var(--text-base);
-  }
-  .try {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .try p {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  .try-obs {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-  .try-suggestion {
-    font-size: var(--text-base);
-    font-weight: 600;
-  }
-  .try-about {
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-  }
-  .try-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
-  .try-added {
-    align-self: center;
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
-  .priority-old {
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-  }
-
   .habit-wrap {
     display: inline-flex;
     align-items: center;
@@ -1857,82 +963,6 @@
     stroke: currentColor;
     stroke-width: 2;
     stroke-linejoin: round;
-  }
-  .karma-unit {
-    color: var(--fg-muted);
-    font-size: var(--text-md);
-    font-weight: 550;
-  }
-  .karma-since {
-    margin: var(--sp-2) 0 0;
-    color: var(--fg-subtle);
-    font-size: var(--text-sm);
-  }
-
-  /* Four small wells: in a square beside the squares, in a row above them. */
-  .karma-stats {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
-    gap: var(--sp-2);
-    margin: var(--sp-4) 0 0;
-  }
-  @container (min-width: 760px) {
-    .karma-stats {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  .karma-stats div {
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-  }
-  .karma-stats dt {
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-  }
-  .karma-stats dd {
-    margin: 2px 0 0;
-    color: var(--fg);
-    font-size: var(--text-lg);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .karma-map {
-    min-width: 0;
-  }
-
-  /* What's going on: a label per kind of thing, and its names beside it. */
-  .going {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: var(--sp-2) var(--sp-4);
-    align-items: baseline;
-    margin: 0;
-  }
-  .going dt {
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-  .going dd {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1) var(--sp-2);
-    margin: 0;
-  }
-  .thing {
-    padding: 1px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    color: var(--fg);
-    font-size: var(--text-sm);
-  }
-  .thing:hover {
-    border-color: var(--accent);
-    background: var(--bg-hover);
   }
 
   .words {
@@ -2052,118 +1082,10 @@
     list-style: none;
   }
 
-  /* Not `display: flex`: each `<li>` wraps exactly one `ProposalGhost`, and
-     a row-flex parent sizes a lone, non-growing child from its *content*
-     rather than stretching it -- which `ProposalGhost`'s own
-     `container-type: inline-size` (for its own internal wrap query) cannot
-     supply, having removed content-based sizing from the contract. Left as
-     a plain block, the `<li>` stretches to the list's width the way every
-     other `ProposalGhost` caller's container already does, and the ghost
-     fills it; row-flexed, every proposal on this card drew its time and
-     title at zero width and showed only the "proposed" badge and buttons. */
-  .plan-time {
-    flex: none;
-    margin-right: var(--sp-2);
-    font-variant-numeric: tabular-nums;
-    color: var(--fg-faint);
-  }
-  .plan-title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .meters {
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-  }
-
-  /* ── Weather ───────────────────────────────────────────────────── */
-
-  .w-wind {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .w-head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-  }
-
-  .w-icon {
-    display: grid;
-    flex: none;
-    place-items: center;
-    color: var(--fg-muted);
-  }
-
-  .w-now {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .w-temp {
-    font-size: var(--text-2xl);
-    font-weight: 600;
-    line-height: var(--leading-tight);
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Pushed to the far side of the header rather than under the
-     temperature: the card's own heading already says "Weather", so the
-     place name is a detail to confirm rather than a second headline. */
-  .w-place {
-    margin-left: auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* The AQI dot borrows the same colour-band idea `TrackerIcon` and the
-     habit chips already use for their own entity colour -- a small solid
-     disc rather than a coloured background, so a sensitive reading does not
-     tint the whole card the way a toast or a banner would. */
-  .aqi-row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin: var(--sp-2) 0 0;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-
-  .aqi-dot {
-    flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--aqi);
-  }
-
-  .w-strip {
-    display: flex;
-    gap: var(--sp-4);
-    margin-top: var(--sp-3);
-    padding-top: var(--sp-3);
-    border-top: 1px solid var(--border);
-  }
-
-  .w-day {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
-
-  .w-day-temps {
-    color: var(--fg);
-    font-variant-numeric: tabular-nums;
   }
 
   /* ── Today's habits ─────────────────────────────────────────────── */
@@ -2401,13 +1323,6 @@
     width: 40px;
     height: 40px;
     margin: 0 -6px 0 -10px;
-  }
-  :global([data-phone]) .thing {
-    min-height: 36px;
-    padding: 0 var(--sp-3);
-  }
-  :global([data-phone]) .going {
-    gap: var(--sp-1) var(--sp-3);
   }
   :global([data-phone]) .footnote-btn {
     min-height: 40px;
