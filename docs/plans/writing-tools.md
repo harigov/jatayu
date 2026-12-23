@@ -67,7 +67,8 @@ client, so each has a workaround:
   dialog came back on the next bind. Switching a key off in Settings now
   only ignores its presses (and it reports as not registered, so a hidden
   window does not count on it as a way back). A refused bind (the dialog
-  cancelled) is asked again on the next switch in Settings. To pick a different key, use GNOME Settings.
+  cancelled) is asked again on the next switch in Settings. A different key is chosen in
+  Settings here: see "A different key" in `voice-typing.md`.
 - **Focus.** The portal's `activation_token` is handed to
   `gtk_window_set_startup_id` before presenting. Without it GNOME shows
   "is ready" instead of focusing. The *webview* must also be focused

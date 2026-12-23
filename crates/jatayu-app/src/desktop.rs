@@ -437,6 +437,7 @@ pub fn run() {
             // The OS-wide key to the palette.
             commands::desktop::furniture::hotkey_status,
             commands::desktop::furniture::set_hotkey,
+            commands::desktop::furniture::choose_shortcut,
             // Writing help over text selected in any application: its popup
             // and its setting. See `writing.rs`.
             writing::writing_selection,
