@@ -29,6 +29,7 @@
 
 import { api } from '../api'
 import { models } from '../models/models.svelte'
+import { app } from '../state.svelte'
 import type { QuickAskRow } from '../types'
 import { VaultError } from '../types'
 
@@ -42,6 +43,10 @@ import { VaultError } from '../types'
  */
 class QuickState {
   asks = $state<QuickAskRow[]>([])
+
+  constructor() {
+    app.onLock(() => this.reset())
+  }
 
   /**
    * Whether a small model is configured at all.

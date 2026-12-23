@@ -14,6 +14,7 @@
 import { api } from '../api'
 import { codeOf } from '../admin/admin'
 import { errorMessage } from '../errors'
+import { app } from '../state.svelte'
 import { tooOld } from './mirror'
 import type { MirrorSettings, MirrorStatus } from './mirror'
 
@@ -35,6 +36,10 @@ class MirrorState {
 
   #watching = 0
   #timer: ReturnType<typeof setInterval> | null = null
+
+  constructor() {
+    app.onLock(() => this.reset())
+  }
 
   get polling(): boolean {
     return this.#timer !== null
