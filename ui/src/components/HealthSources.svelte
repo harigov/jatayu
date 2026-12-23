@@ -42,6 +42,8 @@
   import type { HealthSource, HealthSourceId, PhoneStatus } from '../lib/types'
   import HealthConnectorSignIn from './HealthConnectorSignIn.svelte'
   import Icon from './Icon.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
   /** Where Health Connect comes from, for a phone that cannot read it: said
    *  after whatever the phone said about it ("needs an update"). */
@@ -263,56 +265,30 @@
 </script>
 
 <!-- This phone's part of its own source: when it last sent, what it still
-     needs, and the buttons that sync or stop it. On the source's card, or on
-     its own when the source is not in the list. `paused`: the computer holds
-     the source paused, and so refuses what the phone would send. -->
+     needs, and the buttons that sync or stop it. Rows of the source's card, or
+     of the first card when the source is not in the list. `paused`: the
+     computer holds the source paused, and so refuses what the phone would
+     send. -->
 {#snippet thisPhone(h: PhoneStatus['health'], paused: boolean)}
-  <div class="here">
-    {#if !h.enabled}
-      <p class="hint">This phone no longer sends to it.</p>
-    {:else}
-      <p class="hint">
-        This phone sends when the app opens, when you come back to it, every ten minutes while it is
-        open, and in the background when iOS allows (usually hourly, when the phone is unlocked). {h.lastAt
-          ? `Last sync ${relativeTime(h.lastAt)}.`
-          : 'It has not synced yet.'}
-      </p>
-      {#if !h.permitted}
-        <p class="hint">
-          {phone?.platform === 'ios'
+  {#if !h.enabled}
+    <p class="set-pad">This phone no longer sends to it.</p>
+  {:else}
+    <SettingRow
+      label="Last sync"
+      info="Sends when the app opens or you come back to it, every ten minutes while open, and in the background when iOS allows (usually hourly, phone unlocked)."
+    >
+      <span class="set-value">{h.lastAt ? relativeTime(h.lastAt) : 'Not yet'}</span>
+    </SettingRow>
+    {#if !h.permitted || phone?.platform === 'ios'}
+      <SettingRow
+        label="What it may read"
+        hint={!h.permitted
+          ? phone?.platform === 'ios'
             ? 'Apple Health has not been asked yet what this app may read.'
-            : 'Health Connect has not let this app read anything yet.'}
-        </p>
-      {:else if phone?.platform === 'ios'}
-        <p class="hint">
-          Apple Health never tells an app what it may read, so if something you expect does not
-          arrive, look in Settings → Privacy &amp; Security → Health → Jatayu.
-        </p>
-      {/if}
-      {#if storeNote && h.available}
-        <p class="hint">{storeNote}</p>
-      {/if}
-      {#if h.medicationsAvailable && !h.medicationsPermitted}
-        <p class="hint">
-          Apple Health medications are not shared yet. Choose which ones Jatayu may read to sync
-          dose events.
-        </p>
-      {/if}
-      {#if h.unmatchedDoses > 0}
-        <p class="hint">
-          {h.unmatchedDoses} dose event{h.unmatchedDoses === 1 ? '' : 's'} did not match a medication
-          on the computer.
-        </p>
-      {/if}
-      {#if paused}
-        <p class="hint">
-          Sending is paused on the computer, so this phone reads and sends nothing. Resume starts it
-          again.
-        </p>
-      {:else if h.lastError}
-        <p class="error" role="status">The last sync failed: {h.lastError}</p>
-      {/if}
-      <div class="here-actions">
+            : 'Health Connect has not let this app read anything yet.'
+          : 'Something missing? Look in Settings → Privacy & Security → Health → Jatayu.'}
+        info={h.permitted ? 'Apple Health never tells an app what it may read.' : null}
+      >
         {#if !h.permitted || askAgain}
           <button
             class="btn btn-primary btn-sm"
@@ -322,368 +298,388 @@
             {phoneWorking === 'allow' ? 'Asking…' : 'Choose what it may read…'}
           </button>
         {/if}
-        {#if h.medicationsAvailable}
-          <button
-            class="btn btn-outline btn-sm"
-            disabled={phoneSync.busy}
-            onclick={() => void allowMedications()}
-          >
-            {phoneWorking === 'medications'
-              ? 'Asking…'
-              : h.medicationsPermitted
-                ? 'Change shared medications…'
-                : 'Choose medications…'}
-          </button>
-        {/if}
-        {#if h.unmatchedDoses > 0}
-          <button
-            class="btn btn-outline btn-sm"
-            disabled={phoneSync.busy || paused}
-            onclick={() => void resetMedications()}
-          >
-            {phoneWorking === 'reset' ? 'Sending…' : 'Send medications again'}
-          </button>
-        {/if}
+      </SettingRow>
+    {/if}
+    {#if storeNote && h.available}
+      <p class="set-pad">{storeNote}</p>
+    {/if}
+    {#if h.medicationsAvailable}
+      <SettingRow
+        label="Medications"
+        hint={h.medicationsPermitted
+          ? null
+          : 'Not shared yet. Choose which ones Jatayu may read to sync dose events.'}
+      >
+        <button
+          class="btn btn-outline btn-sm"
+          disabled={phoneSync.busy}
+          onclick={() => void allowMedications()}
+        >
+          {phoneWorking === 'medications'
+            ? 'Asking…'
+            : h.medicationsPermitted
+              ? 'Change shared medications…'
+              : 'Choose medications…'}
+        </button>
+      </SettingRow>
+    {/if}
+    {#if h.unmatchedDoses > 0}
+      <SettingRow
+        label="Unmatched doses"
+        hint="{h.unmatchedDoses} dose event{h.unmatchedDoses === 1
+          ? ''
+          : 's'} did not match a medication on the computer."
+      >
         <button
           class="btn btn-outline btn-sm"
           disabled={phoneSync.busy || paused}
-          onclick={() => void syncPhone()}
+          onclick={() => void resetMedications()}
         >
-          <Icon name="refresh" size={13} />
-          {phoneWorking === 'sync' ? 'Syncing…' : 'Sync now'}
+          {phoneWorking === 'reset' ? 'Sending…' : 'Send medications again'}
         </button>
-        <button class="btn btn-sm" disabled={phoneSync.busy} onclick={() => void stopPhone()}>
-          {phoneWorking === 'stop' ? 'Stopping…' : 'Stop sending'}
-        </button>
-      </div>
+      </SettingRow>
     {/if}
-  </div>
+    {#if paused}
+      <p class="set-pad">
+        Sending is paused on the computer, so this phone reads and sends nothing. Resume starts it
+        again.
+      </p>
+    {:else if h.lastError}
+      <p class="set-pad bad" role="status">The last sync failed: {h.lastError}</p>
+    {/if}
+    <div class="set-pad set-buttons end">
+      <button
+        class="btn btn-outline btn-sm"
+        disabled={phoneSync.busy || paused}
+        onclick={() => void syncPhone()}
+      >
+        <Icon name="refresh" size={13} />
+        {phoneWorking === 'sync' ? 'Syncing…' : 'Sync now'}
+      </button>
+      <button
+        class="btn btn-outline btn-sm"
+        disabled={phoneSync.busy}
+        onclick={() => void stopPhone()}
+      >
+        {phoneWorking === 'stop' ? 'Stopping…' : 'Stop sending'}
+      </button>
+    </div>
+  {/if}
 {/snippet}
 
-<section class="source-list" aria-labelledby="sources-head">
-  <div class="head" class:stacked={offerPhone}>
-    <span class="eyebrow" id="sources-head">Sources</span>
-    <div class="head-actions">
-      {#if offerPhone}
-        <button
-          class="btn btn-primary btn-sm"
-          disabled={phoneSync.busy}
-          onclick={() => void connectPhone()}
-        >
-          <Icon name="heart-pulse" size={13} />
-          {phoneWorking === 'connect' ? 'Connecting…' : `Connect ${store}`}
-        </button>
-      {/if}
-      {#each health.fetchedConnectors as c (c.id)}
-        <button
-          class="btn btn-outline btn-sm"
-          disabled={signingIn?.connector === c.id && signingIn.source === null}
-          onclick={() => (signingIn = { connector: c.id, source: null })}
-        >
-          <Icon name="plus" size={13} />
-          Connect {c.name}
-        </button>
-      {/each}
-    </div>
-  </div>
-
-  <p class="hint">
-    Each source is one way health data gets here: this phone, a service Jatayu fetches from once you
-    sign in, an Apple Health export you import, or readings you type. Pausing one refuses what it
-    sends. Deleting one never deletes what it already brought.
-  </p>
-
-  {#if unavailable}
-    <p class="hint">{unavailable}</p>
-  {:else if offerPhone && phone}
-    <p class="hint">
-      Connect {store} to send what this phone and the apps on it record — steps, sleep, heart rate, workouts
-      and more — here. It sends the last thirty days first, then whatever is new each time this app is
-      open.
-    </p>
-    {#if storeNote}
-      <p class="hint">{storeNote}</p>
-    {/if}
-    <!-- Why the phone stopped sending by itself: its source deleted on the
-         computer. Nothing else would say so -- with Health off there is no
-         card of this phone's to say it on. -->
-    {#if phone.health.lastError}
-      <p class="error" role="status">{sentence(phone.health.lastError)}</p>
-    {/if}
-  {:else if lost && phone}
-    <p class="hint">
-      This phone is set to send its health data, but its source is not in this list: it may have
-      been deleted on another device. Stop sending, then connect {store} again to make a new one.
-    </p>
-    {@render thisPhone(phone.health, false)}
-  {/if}
-
-  {#if phoneProblem}
-    <p class="error" role="status">{phoneProblem}</p>
-  {/if}
-
-  {#if health.sources.length === 0}
-    <p class="hint">
-      {#if offerPhone}
-        Nothing is connected yet. Connect {store} to send this phone’s readings here, connect a fetched
-        service, or import an Apple Health export below.
-      {:else}
-        Nothing is connected yet. Import an Apple Health export below, or connect this app on your
-        phone to send its readings.
-      {/if}
-    </p>
-  {/if}
-
-  {#if signingIn && signingIn.source === null}
-    {@const info = health.connectorInfo(signingIn.connector)}
-    {#if info}
-      <HealthConnectorSignIn {info} onclose={() => (signingIn = null)} />
-    {/if}
-  {/if}
-
-  <ul class="cards">
-    {#each health.sources as s (s.id)}
-      {@const here = phone !== null && s.id === mine}
-      <li class="card" class:paused={s.paused}>
-        <div class="card-head">
-          <span class="mark" aria-hidden="true"
-            ><Icon name={connectorIcon(health.connectors, s.connector)} size={16} /></span
+<SettingsSection
+  title="Sources"
+  info="Each source is one way health data gets here. Pausing one refuses what it sends. Deleting one never deletes what it already brought."
+  plain
+>
+  <div class="stack">
+    {#if offerPhone || unavailable || lost || phoneProblem || health.fetchedConnectors.length > 0 || health.sources.length === 0}
+      <div class="set-card">
+        {#if offerPhone && phone}
+          <SettingRow
+            label={store}
+            hint="Sends the last thirty days, then what is new each time the app is open."
+            info="Steps, sleep, heart rate, workouts and more, as this phone and the apps on it record them."
           >
-          <div class="titles">
-            {#if renaming === s.id}
-              <input
-                class="rename"
-                bind:value={draftName}
-                aria-label="Name of this source"
-                autocomplete="off"
-                spellcheck="false"
-                use:focusOnMount
-                onblur={() => finishRename(s)}
-                onkeydown={(e) => renameKeys(e, s)}
-              />
-            {:else}
-              <span class="name">
-                {s.name}
-                <button
-                  class="icon"
-                  aria-label="Rename {s.name}"
-                  title="Rename"
-                  onclick={() => startRename(s)}
-                >
-                  <Icon name="pencil" size={13} />
-                </button>
-                {#if here}
-                  <span class="tag">This phone</span>
-                {/if}
-              </span>
-            {/if}
-            <span class="sub">
-              {connectorDescribe(health.connectors, s.connector)}{#if s.paused}
-                · Paused{/if}
-            </span>
-          </div>
-          <div class="actions">
-            <button class="btn btn-outline btn-sm" onclick={() => void togglePaused(s)}>
-              {s.paused ? 'Resume' : 'Pause'}
+            <button
+              class="btn btn-primary btn-sm"
+              disabled={phoneSync.busy}
+              onclick={() => void connectPhone()}
+            >
+              <Icon name="heart-pulse" size={13} />
+              {phoneWorking === 'connect' ? 'Connecting…' : `Connect ${store}`}
             </button>
-            <button class="btn btn-ghost-danger btn-sm" onclick={() => deleteSource(s)}>
-              Delete…
+          </SettingRow>
+        {/if}
+        {#each health.fetchedConnectors as c (c.id)}
+          <SettingRow label={c.name} hint={c.describe}>
+            <button
+              class="btn btn-outline btn-sm"
+              disabled={signingIn?.connector === c.id && signingIn.source === null}
+              onclick={() => (signingIn = { connector: c.id, source: null })}
+            >
+              <Icon name="plus" size={13} />
+              Connect {c.name}
             </button>
-          </div>
-        </div>
-
-        <dl class="facts">
-          <div>
-            <dt>Last heard from</dt>
-            <dd>
-              {s.status.lastReceivedAt ? relativeTime(s.status.lastReceivedAt) : 'not yet'}
-            </dd>
-          </div>
-          <div>
-            <dt>Readings so far</dt>
-            <dd>{s.status.samplesTotal.toLocaleString()}</dd>
-          </div>
-          {#if s.status.newestSampleAt}
-            <div>
-              <dt>Newest reading</dt>
-              <dd>{relativeTime(s.status.newestSampleAt)}</dd>
+          </SettingRow>
+        {/each}
+        {#if signingIn && signingIn.source === null}
+          {@const info = health.connectorInfo(signingIn.connector)}
+          {#if info}
+            <div class="set-pad">
+              <HealthConnectorSignIn {info} onclose={() => (signingIn = null)} />
             </div>
           {/if}
-        </dl>
-
-        {#if s.status.devices.length > 0}
-          <div class="devices">
-            <span class="sub-label">Devices</span>
-            {#each [...new Set(s.status.devices)] as d (d)}
-              <span class="tag">{d}</span>
-            {/each}
-          </div>
         {/if}
 
-        {#if s.status.lastError}
-          <p class="error" role="status">Last problem: {s.status.lastError}</p>
+        {#if unavailable}
+          <p class="set-pad">{unavailable}</p>
+        {:else if offerPhone && phone}
+          {#if storeNote}
+            <p class="set-pad">{storeNote}</p>
+          {/if}
+          <!-- Why the phone stopped sending by itself: its source deleted on the
+               computer. Nothing else would say so -- with Health off there is no
+               card of this phone's to say it on. -->
+          {#if phone.health.lastError}
+            <p class="set-pad bad" role="status">{sentence(phone.health.lastError)}</p>
+          {/if}
+        {:else if lost && phone}
+          <p class="set-pad">
+            This phone is set to send its health data, but its source is not in this list: it may
+            have been deleted on another device. Stop sending, then connect {store} again to make a new
+            one.
+          </p>
+          {@render thisPhone(phone.health, false)}
         {/if}
 
-        {#if here && phone}
-          {@render thisPhone(phone.health, s.paused)}
-        {:else if isPhoneApp(s.connector)}
-          <p class="hint">
-            Sent by the Jatayu app on {s.name} whenever it is open there. A closed app sends nothing,
-            and catches up the next time it is opened.
+        {#if phoneProblem}
+          <p class="set-pad bad" role="status">{phoneProblem}</p>
+        {/if}
+
+        {#if health.sources.length === 0}
+          <p class="set-pad set-empty">
+            {#if offerPhone}
+              Nothing is connected yet. Connect {store} to send this phone’s readings here, connect a
+              fetched service, or import an Apple Health export below.
+            {:else}
+              Nothing is connected yet. Import an Apple Health export below, or connect this app on
+              your phone to send its readings.
+            {/if}
           </p>
         {/if}
-
-        {#if s.fetched}
-          {@const info = health.connectorInfo(s.connector)}
-          {#if signingIn?.source === s.id && info}
-            <HealthConnectorSignIn {info} source={s} onclose={() => (signingIn = null)} />
-          {:else}
-            <p class="hint">
-              Fetched every {info?.everyMinutes ?? 5} minutes while Jatayu is unlocked.
-            </p>
-            {#if fetchProblem?.id === s.id}
-              <p class="error" role="status">{fetchProblem.text}</p>
-            {/if}
-            <div class="here-actions">
-              <button
-                class="btn btn-outline btn-sm"
-                disabled={fetching !== null || s.paused || s.status.needsSignIn}
-                onclick={() => void syncFetched(s)}
-              >
-                <Icon name="refresh" size={13} />
-                {fetching === s.id ? 'Syncing…' : 'Sync now'}
-              </button>
-              <!-- Offered always, not only when the source needs it: a
-                   failure that only a new sign-in mends (the person no longer
-                   followed) can arrive as a plain error. -->
-              {#if info?.signIn}
-                <button
-                  class="btn btn-sm {s.status.needsSignIn ? 'btn-primary' : 'btn-outline'}"
-                  onclick={() => (signingIn = { connector: s.connector, source: s.id })}
-                >
-                  Sign in again…
-                </button>
-              {/if}
-            </div>
-          {/if}
-        {/if}
-      </li>
-    {/each}
-  </ul>
-
-  <div class="priority">
-    <span class="sub-label" id="priority-head">Which device counts first</span>
-    <p class="hint">
-      When two devices counted the same steps or energy in the same quarter hour, only the first one
-      on this list is counted, so a Watch and a phone don’t add up to double. Drag to reorder, or
-      use the arrows.
-    </p>
-    {#if ranked.length === 0}
-      <p class="hint">Devices show up here once a source has sent something.</p>
-    {:else}
-      <ol class="ranks" aria-labelledby="priority-head">
-        {#each ranked as name, i (name)}
-          <li
-            class="rank"
-            class:lifted={dragFrom === i}
-            class:over={dragOver === i && dragFrom !== null && dragFrom !== i}
-            ondragover={(e) => onDragOver(e, i)}
-            ondragleave={() => {
-              if (dragOver === i) dragOver = null
-            }}
-            ondrop={(e) => onDrop(e, i)}
-          >
-            <button
-              class="grip"
-              draggable="true"
-              tabindex="-1"
-              aria-hidden="true"
-              ondragstart={(e) => onDragStart(e, i)}
-              ondragend={onDragEnd}
-            >
-              <Icon name="grip" size={14} />
-            </button>
-            <span class="place">{i + 1}</span>
-            <span class="device">{name}</span>
-            <button
-              class="icon up"
-              aria-label="Move {name} up"
-              title="Move up"
-              disabled={i === 0}
-              onclick={() => reorder(i, i - 1)}
-            >
-              <Icon name="chevron" size={14} />
-            </button>
-            <button
-              class="icon down"
-              aria-label="Move {name} down"
-              title="Move down"
-              disabled={i === ranked.length - 1}
-              onclick={() => reorder(i, i + 1)}
-            >
-              <Icon name="chevron" size={14} />
-            </button>
-          </li>
-        {/each}
-      </ol>
-      <p class="sr-only" role="status">{said}</p>
+      </div>
     {/if}
+
+    <ul class="cards">
+      {#each health.sources as s (s.id)}
+        {@const here = phone !== null && s.id === mine}
+        <li class="set-card" class:paused={s.paused}>
+          <div class="set-pad card-head">
+            <span class="mark" aria-hidden="true"
+              ><Icon name={connectorIcon(health.connectors, s.connector)} size={16} /></span
+            >
+            <div class="titles">
+              {#if renaming === s.id}
+                <input
+                  class="field rename"
+                  bind:value={draftName}
+                  aria-label="Name of this source"
+                  autocomplete="off"
+                  spellcheck="false"
+                  use:focusOnMount
+                  onblur={() => finishRename(s)}
+                  onkeydown={(e) => renameKeys(e, s)}
+                />
+              {:else}
+                <span class="name">
+                  {s.name}
+                  <button
+                    class="icon-btn"
+                    aria-label="Rename {s.name}"
+                    title="Rename"
+                    onclick={() => startRename(s)}
+                  >
+                    <Icon name="pencil" size={13} />
+                  </button>
+                  {#if here}
+                    <span class="tag">This phone</span>
+                  {/if}
+                </span>
+              {/if}
+              <span class="set-hint">
+                {connectorDescribe(health.connectors, s.connector)}{#if s.paused}
+                  · Paused{/if}
+              </span>
+            </div>
+            <div class="actions">
+              <button class="btn btn-outline btn-sm" onclick={() => void togglePaused(s)}>
+                {s.paused ? 'Resume' : 'Pause'}
+              </button>
+              <button
+                class="btn btn-outline btn-ghost-danger btn-sm"
+                onclick={() => deleteSource(s)}
+              >
+                Delete…
+              </button>
+            </div>
+          </div>
+
+          <div class="set-pad">
+            <dl class="facts">
+              <div>
+                <dt>Last heard from</dt>
+                <dd>
+                  {s.status.lastReceivedAt ? relativeTime(s.status.lastReceivedAt) : 'not yet'}
+                </dd>
+              </div>
+              <div>
+                <dt>Readings so far</dt>
+                <dd>{s.status.samplesTotal.toLocaleString()}</dd>
+              </div>
+              {#if s.status.newestSampleAt}
+                <div>
+                  <dt>Newest reading</dt>
+                  <dd>{relativeTime(s.status.newestSampleAt)}</dd>
+                </div>
+              {/if}
+            </dl>
+
+            {#if s.status.devices.length > 0}
+              <div class="devices">
+                <span>Devices</span>
+                {#each [...new Set(s.status.devices)] as d (d)}
+                  <span class="tag">{d}</span>
+                {/each}
+              </div>
+            {/if}
+
+            {#if s.status.lastError}
+              <p class="set-problem" role="status">Last problem: {s.status.lastError}</p>
+            {/if}
+          </div>
+
+          {#if here && phone}
+            {@render thisPhone(phone.health, s.paused)}
+          {:else if isPhoneApp(s.connector)}
+            <p class="set-pad">
+              Sent by the Jatayu app on {s.name} while it is open there. A closed app catches up when
+              next opened.
+            </p>
+          {/if}
+
+          {#if s.fetched}
+            {@const info = health.connectorInfo(s.connector)}
+            {#if signingIn?.source === s.id && info}
+              <div class="set-pad">
+                <HealthConnectorSignIn {info} source={s} onclose={() => (signingIn = null)} />
+              </div>
+            {:else}
+              <SettingRow
+                label="Sync"
+                hint="Fetched every {info?.everyMinutes ?? 5} minutes while Jatayu is unlocked."
+              >
+                <div class="set-buttons">
+                  <button
+                    class="btn btn-outline btn-sm"
+                    disabled={fetching !== null || s.paused || s.status.needsSignIn}
+                    onclick={() => void syncFetched(s)}
+                  >
+                    <Icon name="refresh" size={13} />
+                    {fetching === s.id ? 'Syncing…' : 'Sync now'}
+                  </button>
+                  <!-- Offered always, not only when the source needs it: a
+                       failure that only a new sign-in mends (the person no
+                       longer followed) can arrive as a plain error. -->
+                  {#if info?.signIn}
+                    <button
+                      class="btn btn-sm {s.status.needsSignIn ? 'btn-primary' : 'btn-outline'}"
+                      onclick={() => (signingIn = { connector: s.connector, source: s.id })}
+                    >
+                      Sign in again…
+                    </button>
+                  {/if}
+                </div>
+              </SettingRow>
+              {#if fetchProblem?.id === s.id}
+                <p class="set-pad bad" role="status">{fetchProblem.text}</p>
+              {/if}
+            {/if}
+          {/if}
+        </li>
+      {/each}
+    </ul>
   </div>
-</section>
+</SettingsSection>
+
+<SettingsSection
+  title="Which device counts first"
+  note="Only the first one listed counts, so a Watch and a phone don’t add up double."
+  info="When two devices counted the same steps or energy in the same quarter hour, only the first on this list is counted. Drag to reorder, or use the arrows."
+>
+  {#if ranked.length === 0}
+    <p class="set-pad set-empty">Devices show up here once a source has sent something.</p>
+  {:else}
+    <ol class="set-list" aria-label="Which device counts first">
+      {#each ranked as name, i (name)}
+        <li
+          class="rank"
+          class:lifted={dragFrom === i}
+          class:over={dragOver === i && dragFrom !== null && dragFrom !== i}
+          ondragover={(e) => onDragOver(e, i)}
+          ondragleave={() => {
+            if (dragOver === i) dragOver = null
+          }}
+          ondrop={(e) => onDrop(e, i)}
+        >
+          <button
+            class="grip"
+            draggable="true"
+            tabindex="-1"
+            aria-hidden="true"
+            ondragstart={(e) => onDragStart(e, i)}
+            ondragend={onDragEnd}
+          >
+            <Icon name="grip" size={14} />
+          </button>
+          <span class="place">{i + 1}</span>
+          <span class="set-item">{name}</span>
+          <button
+            class="icon-btn up"
+            aria-label="Move {name} up"
+            title="Move up"
+            disabled={i === 0}
+            onclick={() => reorder(i, i - 1)}
+          >
+            <Icon name="chevron" size={14} />
+          </button>
+          <button
+            class="icon-btn down"
+            aria-label="Move {name} down"
+            title="Move down"
+            disabled={i === ranked.length - 1}
+            onclick={() => reorder(i, i + 1)}
+          >
+            <Icon name="chevron" size={14} />
+          </button>
+        </li>
+      {/each}
+    </ol>
+    <p class="sr-only" role="status">{said}</p>
+  {/if}
+</SettingsSection>
 
 <style>
-  .source-list {
+  .stack,
+  .cards {
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
     min-width: 0;
   }
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-  }
-  .head-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--sp-2);
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-    overflow-wrap: anywhere;
-  }
-
   .cards {
     margin: 0;
     padding: 0;
     list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
   }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
+  .cards:empty {
+    display: none;
   }
-  .card.paused .name {
-    color: var(--fg-subtle);
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
+  .bad {
+    color: var(--danger);
+  }
+
   .card-head {
     display: flex;
     align-items: flex-start;
     gap: var(--sp-3);
+  }
+  .paused .name {
+    color: var(--fg-subtle);
   }
   .mark {
     flex: none;
@@ -708,44 +704,32 @@
     gap: var(--sp-1);
     font-size: var(--text-md);
     font-weight: 600;
+    color: var(--fg);
     overflow-wrap: anywhere;
   }
-  .sub {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-  }
   .rename {
-    width: 100%;
-    padding: var(--sp-1) var(--sp-2);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-md);
     font-weight: 600;
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
-    outline: none;
   }
   .actions {
     flex: none;
     display: flex;
     align-items: center;
-    gap: var(--sp-1);
+    gap: var(--sp-2);
   }
-  .icon {
+  .icon-btn {
     display: inline-grid;
     place-items: center;
+    flex: none;
     width: 26px;
     height: 26px;
     border-radius: 50%;
     color: var(--fg-subtle);
   }
-  .icon:hover:not(:disabled) {
+  .icon-btn:hover:not(:disabled) {
     background: var(--bg-hover);
     color: var(--fg);
   }
-  .icon:disabled {
+  .icon-btn:disabled {
     opacity: 0.35;
   }
 
@@ -767,70 +751,25 @@
   dd {
     margin: 0;
     font-size: var(--text-base);
+    color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
-
   .devices {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
+    margin-top: var(--sp-3);
   }
-  .sub-label {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  .error {
-    margin: 0;
-  }
-  .name .tag {
+  .tag {
     flex: none;
   }
 
-  /* This phone's part of its own source, under what the vault knows of it. */
-  .here {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-  }
-  .here-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-
-  .priority {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    padding-top: var(--sp-3);
-    border-top: 1px solid var(--border);
-  }
-  .ranks {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-  }
-  .rank {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    padding: var(--sp-1) var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-  }
   .rank.lifted {
     opacity: 0.5;
   }
   .rank.over {
-    border-color: var(--accent);
-    box-shadow: 0 -2px 0 var(--accent);
+    box-shadow: inset 0 2px 0 var(--accent);
   }
   .grip {
     display: grid;
@@ -846,11 +785,6 @@
     color: var(--fg-faint);
     font-variant-numeric: tabular-nums;
   }
-  .device {
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
   .up :global(svg) {
     rotate: -90deg;
   }
@@ -862,18 +796,7 @@
      A card's name gets the width beside its mark, with its buttons on a
      line of their own under it; the little round buttons are a finger
      wide; the order of devices is moved by its arrows, not by a drag a
-     finger cannot start. (The wrapper is not `.sources`, which Health's
-     settings page has phone rules for that size every `.icon` inside it --
-     the drawn icons are `.icon` too.) This phone's own buttons wrap under
-     its source's card a row at a time. */
-  :global([data-phone]) .head {
-    flex-wrap: wrap;
-  }
-  /* Two ways to connect take a line of their own, the phone's own first. */
-  :global([data-phone]) .head.stacked .head-actions {
-    flex: 1 1 100%;
-    justify-content: flex-start;
-  }
+     finger cannot start. */
   :global([data-phone]) .card-head {
     flex-wrap: wrap;
   }
@@ -883,9 +806,8 @@
   :global([data-phone]) .actions {
     flex: 1 1 100%;
     justify-content: flex-end;
-    gap: var(--sp-2);
   }
-  :global([data-phone]) button.icon {
+  :global([data-phone]) .icon-btn {
     width: 40px;
     height: 40px;
   }
@@ -894,11 +816,5 @@
   }
   :global([data-phone]) .grip {
     display: none;
-  }
-  :global([data-phone]) .rank {
-    padding-block: 0;
-  }
-  :global([data-phone]) .card {
-    padding: var(--sp-3);
   }
 </style>

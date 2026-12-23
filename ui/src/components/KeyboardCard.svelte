@@ -4,8 +4,9 @@
   import { api } from '../lib/api'
   import { isIOS } from '../lib/platform'
   import type { KeyboardStatus } from '../lib/types'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
-  // Settings → Vault → Security, on a phone: whether the Jatayu keyboard is
+  // Settings → Keyboard & voice, on a phone: whether the Jatayu keyboard is
   // turned on, connected and able to hear. Turning it on happens in the
   // phone's settings, so this looks again each time the person comes back.
   // The shell connects a keyboard it finds turned on (`phone/keyboard.rs`);
@@ -88,23 +89,22 @@
 
 <svelte:document onvisibilitychange={() => void returned()} />
 
-<section>
-  <h3 class="eyebrow">Jatayu keyboard</h3>
-  <p class="hint">
-    Dictate, rewrite and ask the assistant from any text field. The keyboard gets its own narrow
-    connection, good only for writing help, and is revoked with this phone.
-  </p>
+<SettingsSection
+  title="Jatayu keyboard"
+  note="Dictate, rewrite and ask the assistant from any text field."
+  info="The keyboard gets its own narrow connection, good only for writing help, and is revoked with this phone."
+>
   {#if status && !status.computer}
-    <p class="hint">
+    <p class="set-pad">
       This phone keeps its vault by itself, and dictating, rewriting and Ask need a computer to do
       them. The keys work without one.
     </p>
   {:else if status}
-    <ul>
+    <ul class="set-list">
       {#each steps as step (step.label)}
         <li class:done={step.done}>
           <Icon name={step.done ? 'check' : 'circle'} size={16} />
-          <span>
+          <span class="set-item">
             <b>{step.label}</b>
             {#if !step.done}<small>{step.todo}</small>{/if}
           </span>
@@ -112,11 +112,12 @@
       {/each}
     </ul>
   {/if}
-  <div class="row">
+  <div class="set-pad set-buttons">
     {#if status?.computer}
       <button
-        class="btn btn-sm"
+        class="btn"
         class:btn-primary={!ready}
+        class:btn-outline={ready}
         disabled={busy}
         onclick={() => void run(() => api.keyboardSetup())}
       >
@@ -124,7 +125,7 @@
       </button>
     {/if}
     <button
-      class="btn btn-sm"
+      class="btn btn-outline"
       disabled={busy}
       onclick={() => void run(() => api.keyboardOpenSettings())}
     >
@@ -132,7 +133,7 @@
     </button>
     {#if status?.connected}
       <button
-        class="btn btn-sm btn-outline"
+        class="btn btn-outline"
         disabled={busy}
         onclick={() => void run(() => api.keyboardClear())}
       >
@@ -140,50 +141,26 @@
       </button>
     {/if}
   </div>
-  {#if problem}<p class="error" role="alert">{problem}</p>{/if}
+  {#if problem}<p class="set-pad set-problem" role="alert">{problem}</p>{/if}
   {#if ready}
-    <p class="hint">
+    <p class="set-pad">
       {ios
         ? 'Hold the globe key in any app to switch to it. It needs Full Access to reach your computer.'
         : 'Tap the keyboard button at the bottom of the screen in any app to switch to it.'}
     </p>
   {/if}
-</section>
+</SettingsSection>
 
 <style>
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-    margin-bottom: var(--sp-6);
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
-  ul {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
   li {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-2);
     color: var(--fg-subtle);
   }
   li.done {
     color: var(--fg);
   }
-  li span {
+  li > span {
     display: flex;
     flex-direction: column;
-    min-width: 0;
   }
   li b {
     font-weight: 500;

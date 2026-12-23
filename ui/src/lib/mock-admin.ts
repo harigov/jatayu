@@ -4,7 +4,7 @@
 // `?multiuser` makes the mock a person on a shared server (see `mock.ts`);
 // add `&admin` and that person's computer also holds an administrator's
 // token, so Settings shows the Server tab. Without `&admin` the token is
-// not held, and pasting `mock-admin-token` into Settings → Vault → Sharing
+// not held, and pasting `mock-admin-token` into Settings → Devices
 // holds it. `&systemlocked` draws the server's own vault as locked, to review
 // the banner; `&nousage` leaves out the Usage tab, as a server that does not
 // count yet would.

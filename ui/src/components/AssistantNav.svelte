@@ -14,7 +14,7 @@
   // lead somewhere the number can be cleared -- and they open the Settings
   // tab that holds it. "Needs you" is the notices router's: questions and
   // decisions from any source, the agents it follows among them, answered
-  // under Settings → Notices.
+  // under Settings → Activity.
 
   import { onMount } from 'svelte'
   import { threadGroups } from '../lib/agent'
@@ -169,7 +169,7 @@
     {#if needsYou > 0}
       <!-- Not a pane of this app: its panes are the four standing ones. It
            opens Settings at the notices that need an answer. -->
-      <button class="side-row" onclick={() => panels.openSettings('notices', 'needs')}>
+      <button class="side-row" onclick={() => panels.openSettings('activity', 'needs')}>
         <span class="side-icon"><Symbol name="bell" size={17} /></span>
         <span class="side-text">Needs you</span>
         <span class="side-count strong">{needsYou}</span>

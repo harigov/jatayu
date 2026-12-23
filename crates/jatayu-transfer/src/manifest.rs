@@ -176,7 +176,7 @@ impl Manifest {
 
         out.push_str(
             "## Getting it back\n\n\
-             Open Jatayu, go to **Settings → Data**, and choose **Import**. \
+             Open Jatayu, go to **Settings → Import & export**, and choose **Import**. \
              Pick this file, tick what you want, and it will tell you what it is \
              about to do before it does any of it.\n\n\
              You can edit the files first. Every record keeps its `id` in the front \

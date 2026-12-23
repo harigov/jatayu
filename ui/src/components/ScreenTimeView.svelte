@@ -242,7 +242,9 @@
             <button class="btn btn-primary" onclick={openSettings}>
               {gnomeWaiting ? 'Install the GNOME extension' : 'Set up this computer'}
             </button>
-            <button class="btn" onclick={openSettings}>Connect a browser</button>
+            <button class="btn" onclick={() => panels.openSettings('connections', 'browser')}
+              >Connect a browser</button
+            >
           </div>
         {/if}
       {/snippet}

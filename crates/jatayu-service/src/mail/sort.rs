@@ -5,7 +5,7 @@
 //! pass: every Inbox thread from the last
 //! [`MailSorting::window_days`](jatayu_core::mail::MailSorting::window_days)
 //! whose newest message has not been asked about, asked one at a time which
-//! of the categories under Settings → Mail sorting it belongs in, and filed
+//! of the categories under Settings → Mail it belongs in, and filed
 //! under the tab that category files under.
 //!
 //! Differences from the small model's pass, and why:
@@ -159,7 +159,7 @@ pub struct OlderSort {
     pub started: Timestamp,
 }
 
-/// What Settings → Mail sorting draws of a running [`OlderSort`].
+/// What Settings → Mail draws of a running [`OlderSort`].
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OlderSortView {
@@ -207,7 +207,7 @@ pub(crate) async fn sort_tick(
     let Ok((sorting, contacts)) = context else { return };
     // A model on this computer that is not downloaded, that this build
     // cannot run, or that has just failed to load would say so for every
-    // account; wait for it instead. Settings → Mail sorting says why, and
+    // account; wait for it instead. Settings → Mail says why, and
     // nothing is sorting older mail meanwhile.
     if let Some(model) = decision.config.local_model()
         && let Some(why) = crate::local::decide::not_ready(model)

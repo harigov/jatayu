@@ -13,12 +13,14 @@
   import type { AssistantChange, ChangeArea } from '../lib/types'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import Choice from './settings/Choice.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
-  const AREAS: { id: ChangeArea | null; label: string }[] = [
-    { id: null, label: 'All' },
-    { id: 'schedule', label: 'Schedule' },
-    { id: 'memory', label: 'Memory' },
-    { id: 'goal', label: 'Goals' },
+  const AREAS: { value: ChangeArea | null; label: string }[] = [
+    { value: null, label: 'All' },
+    { value: 'schedule', label: 'Schedule' },
+    { value: 'memory', label: 'Memory' },
+    { value: 'goal', label: 'Goals' },
   ]
 
   const area = $derived(assistant.changeArea)
@@ -55,22 +57,16 @@
 
 <div class="log">
   <p class="lead">
-    What it did on its own, with its reason. Put back anything you would rather it had left alone —
-    it is told, and does not do it again. Kept for 30 days.
+    Put back what you’d rather it had left alone, and it won’t do it again. Kept for 30 days.
   </p>
 
-  <div class="seg-group" role="radiogroup" aria-label="Show changes to">
-    {#each AREAS as a (a.label)}
-      <button
-        class="seg-opt"
-        class:on={area === a.id}
-        role="radio"
-        aria-checked={area === a.id}
-        onclick={() => (assistant.changeArea = a.id)}
-      >
-        {a.label}
-      </button>
-    {/each}
+  <div class="showing">
+    <Choice
+      label="Show changes to"
+      value={area}
+      options={AREAS}
+      onchange={(v: ChangeArea | null) => (assistant.changeArea = v)}
+    />
   </div>
 
   {#if shown.length === 0}
@@ -83,34 +79,35 @@
     </EmptyState>
   {/if}
 
-  {#each days as day (day.key)}
-    <section aria-label={day.label}>
-      <p class="lead heading">{day.label}</p>
-      {#each day.rows as change (change.id)}
-        <div class="change" class:undone={!!change.undoneAt}>
-          <div class="said">
-            <span class="summary">{change.summary}</span>
-            {#if change.why}<span class="why">{change.why}</span>{/if}
-            {#if errors[change.id]}
-              <span class="refused" role="alert">{errors[change.id]}</span>
+  <div>
+    {#each days as day (day.key)}
+      <SettingsSection title={day.label}>
+        {#each day.rows as change (change.id)}
+          <div class="set-row" class:undone={!!change.undoneAt}>
+            <div class="set-words">
+              <span class="summary">{change.summary}</span>
+              {#if change.why}<span class="set-hint why">{change.why}</span>{/if}
+              {#if errors[change.id]}
+                <span class="set-problem" role="alert">{errors[change.id]}</span>
+              {/if}
+            </div>
+            {#if change.undoneAt}
+              <span class="dim">Put back {relativeTime(change.undoneAt)}</span>
+            {:else}
+              <button
+                class="btn btn-sm btn-outline"
+                disabled={busy === change.id}
+                aria-label={'Put back: ' + change.summary}
+                onclick={() => void putBack(change)}
+              >
+                Put back
+              </button>
             {/if}
           </div>
-          {#if change.undoneAt}
-            <span class="dim">Put back {relativeTime(change.undoneAt)}</span>
-          {:else}
-            <button
-              class="btn"
-              disabled={busy === change.id}
-              aria-label={'Put back: ' + change.summary}
-              onclick={() => void putBack(change)}
-            >
-              Put back
-            </button>
-          {/if}
-        </div>
-      {/each}
-    </section>
-  {/each}
+        {/each}
+      </SettingsSection>
+    {/each}
+  </div>
 </div>
 
 <style>
@@ -126,42 +123,19 @@
     line-height: 1.55;
   }
 
-  .heading {
-    margin-top: var(--sp-2);
-    color: var(--fg);
-    font-weight: 600;
-  }
-
-  .change {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-3);
-    padding: var(--sp-3) 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .said {
-    flex: 1;
-    display: grid;
-    gap: 2px;
-    min-width: 0;
+  /* As wide as its words, as every other segmented control is. */
+  .showing {
+    justify-self: start;
   }
 
   .summary {
     color: var(--fg);
     font-size: var(--text-base);
+    overflow-wrap: anywhere;
   }
 
   .why {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    line-height: 1.5;
-  }
-
-  .refused {
-    color: var(--danger);
-    font-size: var(--text-sm);
-    line-height: 1.5;
+    overflow-wrap: anywhere;
   }
 
   .undone .summary,
@@ -180,10 +154,7 @@
     font-size: var(--text-xs);
   }
 
-  :global([data-phone]) .change {
-    flex-wrap: wrap;
-  }
-  :global([data-phone]) .change .btn {
+  :global([data-phone]) .btn {
     min-height: 44px;
   }
 </style>

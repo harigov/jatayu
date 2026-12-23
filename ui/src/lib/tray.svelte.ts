@@ -60,7 +60,7 @@ export type TrayEntry =
   TrayAction | { separator: true } | { label: string; enabled?: boolean; items: TrayEntry[] }
 
 const showPref = onOffPref('jatayu.tray')
-/** Off by default -- see `SettingsView.svelte`'s second tray toggle. */
+/** Off by default -- see `GeneralPanel.svelte`'s second tray switch. */
 const meetingPref = onOffPref('jatayu.tray.meeting', false)
 
 /**

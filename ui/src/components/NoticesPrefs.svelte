@@ -1,39 +1,30 @@
-<script lang="ts">
-  // Settings → Notices → How you're reached: being away, then each source's
-  // choices -- how much it matters, where it reaches you, whether it is
-  // muted -- and how many interruptions an hour are too many.
+<script lang="ts" module>
+  // Settings → Notifications: the person's own choices in the router's
+  // settings. Being away, each source's choices, where mail goes when the
+  // phone cannot be reached, and the hourly limit; `part` says which.
   //
-  // Away is saved the moment it is switched, through its own commands: it is
-  // a state somebody is in, not a preference, and it is above the draft so
-  // nothing that saves itself comes after the Save the page ends on. The
-  // sources and the limit are one draft, saved together, the way Assistant's
-  // settings are -- a page of a dozen sources saved click by click would
-  // have saves crossing in the air.
+  // Away is saved through its own commands: it is a state somebody is in,
+  // not a preference.
+  //
+  // The sources, the email account and the limit are one record with one
+  // save, and each change is saved as it is made. Saves wait for one another
+  // and each puts its own change on what the one before left stored, so two
+  // quick clicks cannot cross and undo each other. The queue is the module's,
+  // not the page's: a change still on its way when the tab is left must not be
+  // overtaken by the next one.
   //
   // A source left at its own priority and Auto is not written at all, so a
   // better default later reaches everybody who never chose.
 
-  import { onMount, untrack } from 'svelte'
-  import { api } from '../lib/api'
-  import { awayText, channelLabel, sourceName, urgencyLabel } from '../lib/notices'
+  import { untrack } from 'svelte'
   import { notices } from '../lib/notices.svelte'
   import type {
-    Account,
     AccountId,
     NoticeChannel,
     NoticeSettings,
-    NoticeSource,
     NoticeUrgency,
     SourcePref,
   } from '../lib/types'
-  import Loading from './Loading.svelte'
-  import NoticesChannels from './NoticesChannels.svelte'
-  import NoticesPhones from './NoticesPhones.svelte'
-  import NoticesTime from './NoticesTime.svelte'
-  import NoticesUrgency from './NoticesUrgency.svelte'
-
-  /** The most the service keeps (`save_notice_prefs` clamps to it). */
-  const MAX_LIMIT = 120
 
   interface Choice {
     urgency: NoticeUrgency | null
@@ -46,8 +37,7 @@
     /** The mail account notices are emailed from; empty is never. */
     emailFrom: AccountId
   }
-
-  const NO_CHOICE: Choice = { urgency: null, channel: null, muted: false }
+  type Change = (draft: Draft) => Draft
 
   function draftOf(s: NoticeSettings): Draft {
     const prefs: Record<string, Choice> = {}
@@ -58,48 +48,109 @@
     return { prefs, limit: s.limitPerHour, emailFrom: s.emailFrom ?? '' }
   }
 
-  let draft = $state<Draft | null>(null)
-  /** The draft as last loaded or saved, to tell whether anything changed. */
-  let base = $state('')
-  let saving = $state(false)
-  let notice = $state<string | null>(null)
+  function prefsOf(draft: Draft): SourcePref[] {
+    return Object.entries(draft.prefs).map(([source, c]) => ({
+      source,
+      ...(c.urgency ? { urgency: c.urgency } : {}),
+      ...(c.channel ? { channel: c.channel } : {}),
+      ...(c.muted ? { muted: true } : {}),
+    }))
+  }
 
-  // Filled once, when the settings first arrive: the store polls, and a
-  // poll landing while somebody is choosing must not undo their choice.
-  $effect(() => {
-    const settings = notices.settings
-    if (!settings) return
-    untrack(() => {
-      if (draft) return
-      draft = draftOf(settings)
-      base = JSON.stringify(draft)
-    })
-  })
+  /** The changes not yet answered for, drawn over what is stored. */
+  let waiting = $state<Change[]>([])
+  let queue: Promise<unknown> = Promise.resolve()
 
-  const dirty = $derived(!!draft && JSON.stringify(draft) !== base)
+  /** Save one change after those before it. Answers whether it was taken. */
+  function inTurn(change: Change): Promise<boolean> {
+    waiting = [...untrack(() => waiting), change]
+    const run = queue
+      .then(async () => {
+        const stored = notices.settings
+        if (!stored) return false
+        const next = change(draftOf(stored))
+        // A failure is said over the window by the store, as every failed
+        // write is.
+        return notices.savePrefs(prefsOf(next), next.limit, next.emailFrom || null)
+      })
+      .finally(() => (waiting = waiting.filter((c) => c !== change)))
+    queue = run.catch(() => {})
+    return run
+  }
+</script>
+
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { api } from '../lib/api'
+  import { awayText, channelLabel, sourceName, urgencyLabel } from '../lib/notices'
+  import { app } from '../lib/state.svelte'
+  import type { Account, NoticeSource } from '../lib/types'
+  import NoticesChannels from './NoticesChannels.svelte'
+  import NoticesTime from './NoticesTime.svelte'
+  import NoticesUrgency from './NoticesUrgency.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import NumberRow from './settings/NumberRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
+
+  let { part }: { part: 'away' | 'sources' | 'email' | 'limit' } = $props()
+
+  /** The most the service keeps (`save_notice_prefs` clamps to it). */
+  const MAX_LIMIT = 120
+
+  const NO_CHOICE: Choice = { urgency: null, channel: null, muted: false }
+
+  /** What is stored, with what is on its way on top. */
+  const draft = $derived(
+    notices.settings ? waiting.reduce((d, change) => change(d), draftOf(notices.settings)) : null,
+  )
+
+  /** What the last refused change was, said on the page. */
+  let refused = $state<string | null>(null)
+
+  async function save(what: string, change: Change) {
+    refused = null
+    if (!(await inTurn(change))) refused = `${what} was not saved.`
+  }
 
   function choiceOf(key: string): Choice {
     return draft?.prefs[key] ?? NO_CHOICE
   }
 
   function choose(s: NoticeSource, patch: Partial<Choice>) {
-    if (!draft) return
-    const next = { ...choiceOf(s.key), ...patch }
-    // Its own priority picked again is no choice at all: say nothing, so
-    // the source's default holds.
-    if (next.urgency === s.urgency) next.urgency = null
-    if (next.urgency || next.channel || next.muted) draft.prefs[s.key] = next
-    else delete draft.prefs[s.key]
-    notice = null
+    return save(`The change to ${sourceName(s.key, notices.sources)}`, (d) => {
+      const next = { ...(d.prefs[s.key] ?? NO_CHOICE), ...patch }
+      // Its own priority picked again is no choice at all: say nothing, so
+      // the source's default holds.
+      if (next.urgency === s.urgency) next.urgency = null
+      const prefs = { ...d.prefs }
+      if (next.urgency || next.channel || next.muted) prefs[s.key] = next
+      else delete prefs[s.key]
+      return { ...d, prefs }
+    })
   }
 
   /** The mail accounts a notice could be emailed from. */
   let mailAccounts = $state<Account[]>([])
   onMount(() => {
+    if (part !== 'email') return
     void api
       .accounts()
       .then((all) => (mailAccounts = all.filter((a) => a.services.mail)))
       .catch(() => (mailAccounts = []))
+  })
+
+  const emailOptions = $derived.by(() => {
+    const from = draft?.emailFrom ?? ''
+    const options = [
+      { value: '', label: 'Don’t email' },
+      ...mailAccounts.map((a) => ({ value: a.id, label: a.address })),
+    ]
+    // One chosen that is not listed any more is still what is set.
+    if (from && !mailAccounts.some((a) => a.id === from)) options.push({ value: from, label: from })
+    return options
   })
 
   /** "Needs you · Your phone", "Muted": what a closed row says it is set to. */
@@ -107,32 +158,6 @@
     const c = choiceOf(s.key)
     if (c.muted) return 'Muted'
     return `${urgencyLabel(c.urgency ?? s.urgency)} · ${c.channel ? channelLabel(c.channel) : 'Auto'}`
-  }
-
-  async function save() {
-    if (!draft || saving) return
-    const prefs: SourcePref[] = Object.entries(draft.prefs).map(([source, c]) => ({
-      source,
-      ...(c.urgency ? { urgency: c.urgency } : {}),
-      ...(c.channel ? { channel: c.channel } : {}),
-      ...(c.muted ? { muted: true } : {}),
-    }))
-    // An emptied field is no answer, not "no limit": the limit stays.
-    const limit = Number.isFinite(draft.limit)
-      ? Math.min(MAX_LIMIT, Math.max(0, Math.round(draft.limit)))
-      : (notices.settings?.limitPerHour ?? 0)
-    saving = true
-    notice = null
-    try {
-      // A failure is said over the window by the store, as every failed
-      // write is; the draft stays, so pressing Save again is a retry.
-      if (!(await notices.savePrefs(prefs, limit, draft.emailFrom || null))) return
-      draft = notices.settings ? draftOf(notices.settings) : { ...draft, limit }
-      base = JSON.stringify(draft)
-      notice = 'Saved.'
-    } finally {
-      saving = false
-    }
   }
 
   // ── Away ───────────────────────────────────────────────────────────────
@@ -174,267 +199,150 @@
   }
 </script>
 
-{#if !notices.settings || !draft}
-  <Loading />
-{:else}
-  <NoticesPhones />
-  <section>
-    <h3 class="eyebrow">Away</h3>
-    <label class="check-row" class:disabled={switching}>
-      <input
-        type="checkbox"
-        checked={notices.away}
-        disabled={switching}
-        onchange={(e) => void setAway(e.currentTarget.checked)}
-      />
-      <span>
-        <b>I’m away</b>
-        <small>
-          {#if notices.away && away}{awayText(away)}.{/if}
-          What needs you reaches your phone, or a voice session if one is open; the rest is kept and told
-          when you are back.
-        </small>
-      </span>
-    </label>
-    <div class="back">
-      <span>Back at</span>
+{#snippet problem()}
+  {#if refused}<p class="set-pad set-problem" role="alert">{refused}</p>{/if}
+{/snippet}
+
+{#if !draft}
+  <!-- The page says it is loading. -->
+{:else if part === 'away'}
+  <SettingsSection title="Away">
+    <SwitchRow
+      label="I’m away"
+      hint={notices.away && away
+        ? `${awayText(away)}.`
+        : 'What needs you goes to your phone or an open voice session.'}
+      info="While you are away, what needs you reaches your phone, or a voice session if one is open. The rest is kept and told when you are back."
+      checked={notices.away}
+      disabled={switching}
+      onchange={setAway}
+    />
+    <SettingRow
+      label="Back at"
+      hint={notices.away
+        ? 'Change it to move when you are back.'
+        : 'Optional. Left empty, until you say you are back.'}
+      disabled={switching}
+    >
       <NoticesTime
         value={notices.away ? (away?.until ?? null) : backAt}
         label="Back at, optional"
         disabled={switching}
         onchange={(at: string | null) => void backAtChanged(at)}
       />
-      <span class="hint">
-        {notices.away
-          ? 'Change it to move when you are back.'
-          : 'Optional. Left empty, until you say you are back.'}
-      </span>
-    </div>
-  </section>
-
-  <section>
-    <h3 class="eyebrow">Each source</h3>
-    <p class="hint">
-      How much each kind of thing matters and where it reaches you. Auto lets Jatayu choose by where
-      you are: aloud if a voice session is open, at your desk, or your phone.
-    </p>
-    <ul class="sources">
-      {#each notices.sources as s (s.key)}
-        {@const name = sourceName(s.key, notices.sources)}
-        {@const c = choiceOf(s.key)}
-        <li>
-          <details class="source">
-            <summary>
-              <span class="what">
-                <b>{name}</b>
-                <small>{s.about}</small>
-              </span>
-              <span class="set">{s.ownAction ? 'Where you are' : summary(s)}</span>
-            </summary>
-            <div class="choices">
-              {#if s.ownAction}
-                <p class="hint">
-                  Feedback on something you did yourself is shown where you did it, and never sent
-                  anywhere else.
-                </p>
-              {:else}
-                <NoticesUrgency
-                  value={c.urgency ?? s.urgency}
-                  label="How much {name} matters"
-                  onchange={(u: NoticeUrgency) => choose(s, { urgency: u })}
-                />
-                <NoticesChannels
-                  value={c.channel}
-                  label="Where {name} reaches you"
-                  onchange={(ch: NoticeChannel | null) => choose(s, { channel: ch })}
-                />
-                <label class="check-row">
-                  <input
-                    type="checkbox"
-                    checked={c.muted}
-                    onchange={(e) => choose(s, { muted: e.currentTarget.checked })}
-                  />
-                  <span>
-                    <b>Mute</b>
-                    <small>
-                      Jatayu sends nothing more of its own for it. What it already shows, like a
-                      notification on this computer, still comes.
-                    </small>
-                  </span>
-                </label>
-              {/if}
-            </div>
-          </details>
-        </li>
-      {/each}
-    </ul>
-  </section>
-
-  <section>
-    <h3 class="eyebrow">When your phone can’t be reached</h3>
-    <label class="setting">
-      <span>Email me from</span>
-      <select
-        aria-label="Email me from"
-        value={draft.emailFrom}
-        onchange={(e) => {
-          if (draft) draft.emailFrom = e.currentTarget.value
-          notice = null
-        }}
-      >
-        <option value="">Don’t email</option>
-        {#each mailAccounts as account (account.id)}
-          <option value={account.id}>{account.address}</option>
-        {/each}
-        {#if draft.emailFrom && !mailAccounts.some((a) => a.id === draft?.emailFrom)}
-          <option value={draft.emailFrom}>{draft.emailFrom}</option>
-        {/if}
-      </select>
-    </label>
-    <p class="hint">
-      With no phone to reach, notices and questions wait in the app’s own conversation, and go by
-      email too when an account is chosen here. The mail goes from that account to its own address.
-    </p>
-  </section>
-
-  <section>
-    <h3 class="eyebrow">Interruptions</h3>
-    <label class="setting narrow">
-      <span>Interruptions an hour</span>
-      <input
-        type="number"
-        min="0"
-        max={MAX_LIMIT}
-        value={draft.limit}
-        oninput={(e) => {
-          if (draft) draft.limit = e.currentTarget.valueAsNumber
-          notice = null
-        }}
-      />
-    </label>
-    <p class="hint">
-      After this many in an hour, anything below Needs you waits and comes together. Only what
-      Jatayu sends on its own counts. At 0 there is no limit.
-    </p>
-  </section>
-
-  <div class="save save-row">
-    {#if notice}<span class="notice" role="status">{notice}</span>{/if}
-    <button class="btn btn-primary" onclick={() => void save()} disabled={saving || !dirty}>
-      {saving ? 'Saving…' : 'Save'}
-    </button>
-  </div>
+    </SettingRow>
+  </SettingsSection>
+{:else if part === 'sources'}
+  <SettingsSection
+    title="Each source"
+    note="How much each kind of thing matters, and where it reaches you."
+    info="Auto lets Jatayu choose by where you are: aloud if a voice session is open, at your desk, or your phone."
+  >
+    {#each notices.sources as s (s.key)}
+      {@const name = sourceName(s.key, notices.sources)}
+      {@const c = choiceOf(s.key)}
+      <details class="source">
+        <summary class="set-row">
+          <span class="set-words">
+            <span class="set-name">{name}</span>
+            <span class="set-hint">{s.about}</span>
+          </span>
+          <span class="set-value">{s.ownAction ? 'Where you are' : summary(s)}</span>
+        </summary>
+        <div class="set-rows choices">
+          {#if s.ownAction}
+            <p class="set-pad">
+              Feedback on something you did yourself is shown where you did it, and never sent
+              anywhere else.
+            </p>
+          {:else}
+            <NoticesUrgency
+              value={c.urgency ?? s.urgency}
+              label="How much {name} matters"
+              onchange={(u: NoticeUrgency) => choose(s, { urgency: u })}
+            />
+            <NoticesChannels
+              name="Where it reaches you"
+              value={c.channel}
+              label="Where {name} reaches you"
+              onchange={(ch: NoticeChannel | null) => choose(s, { channel: ch })}
+            />
+            <SwitchRow
+              label="Mute"
+              hint="Jatayu sends nothing of its own. What already shows still comes."
+              info="Nothing more is sent for this source. What it already shows, like a notification on this computer, still comes."
+              checked={c.muted}
+              onchange={(muted: boolean) => choose(s, { muted })}
+            />
+          {/if}
+        </div>
+      </details>
+    {/each}
+    {@render problem()}
+  </SettingsSection>
+  {#if app.canShow('mail')}
+    <SettingsSection title="Mail">
+      <LinkRow label="New mail, per account" tab="accounts" />
+      <LinkRow label="Categories that always or never notify" tab="sorting" part="categories" />
+    </SettingsSection>
+  {/if}
+{:else if part === 'email'}
+  <SettingsSection title="When your phone can’t be reached">
+    <ChoiceRow
+      label="Email me from"
+      hint="The mail goes from that account to its own address."
+      info="With no phone to reach, notices and questions wait in the app’s own conversation, and go by email too when an account is chosen here."
+      value={draft.emailFrom}
+      options={emailOptions}
+      onchange={(emailFrom: string) => save('The email account', (d) => ({ ...d, emailFrom }))}
+    />
+    {@render problem()}
+  </SettingsSection>
+{:else}
+  <SettingsSection title="Interruptions">
+    <NumberRow
+      label="Interruptions an hour"
+      hint="Past this, anything below Needs you waits and comes together. 0 is no limit."
+      info="Only what Jatayu sends on its own counts."
+      value={draft.limit}
+      min={0}
+      max={MAX_LIMIT}
+      onchange={(n: number | null) =>
+        n === null ? undefined : save('The limit', (d) => ({ ...d, limit: n }))}
+    />
+    {@render problem()}
+  </SettingsSection>
 {/if}
 
 <style>
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  section + section,
-  :global(section) + section {
-    margin-top: var(--sp-6);
-  }
-
-  /* Under the switch, set in to where its words start. */
-  .back {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2) var(--sp-3);
-    padding-left: calc(var(--sp-3) + 16px);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-
-  .sources {
-    display: grid;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
   /* A row per source, closed to what it is set to; open, its choices. */
-  .source {
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-  }
   .source > summary {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    padding: var(--sp-3) var(--sp-4);
     cursor: pointer;
     list-style: none;
   }
   .source > summary::-webkit-details-marker {
     display: none;
   }
-  .what {
-    display: grid;
-    flex: 1;
-    gap: 2px;
-    min-width: 0;
+  .source > summary:hover {
+    background: var(--bg-hover);
   }
-  .what b {
-    font-weight: 600;
-  }
-  .what small {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-    line-height: var(--leading-normal);
-  }
-  .set {
-    flex: none;
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
+  .source[open] > summary .set-name {
+    color: var(--accent);
   }
   .choices {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    padding: 0 var(--sp-4) var(--sp-4);
+    border-top: 1px solid var(--border);
+    padding-left: var(--sp-5);
   }
-
-  /* A caption over a number, the way Assistant's settings draw theirs. */
-  .setting {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
+  /* A phone: what a source is set to is under its words on every row, not on
+     some, and the choices keep the card's whole width. */
+  :global([data-phone]) .source > summary .set-words {
+    flex-basis: 100%;
   }
-  .setting > span {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
+  :global([data-phone]) .choices {
+    padding-left: 0;
   }
-  .setting input,
-  .setting select {
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
-    user-select: text;
-  }
-  .setting input:focus,
-  .setting select:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
-  }
-  /* A count is two digits, and a box the width of the page invites a
-     number nobody meant to type. */
-  .setting.narrow input {
-    width: 110px;
-  }
-
-  :global([data-phone]) .source > summary {
-    flex-wrap: wrap;
+  /* The four urgencies on one line of a narrow screen. */
+  :global([data-phone]) .choices :global(.seg-opt) {
+    padding-inline: var(--sp-2);
   }
 </style>

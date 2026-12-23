@@ -4,7 +4,7 @@
 //! The meeting pipeline writes the note, proposes the person's own next steps
 //! as tasks, and then announces the note with what it is about, structured
 //! ([`NoticeCard::MeetingNotes`]: the note, the first lines of its summary,
-//! the proposals' ids). [`offer`] takes that when Settings → Panel routes
+//! the proposals' ids). [`offer`] takes that when Settings → Notifications → Devices routes
 //! notes to the panel, and puts up `notes:{recordingId}`: the note, and each
 //! action item with its due day, to be taken (`accept_proposal`, which makes
 //! it a task) or left (`decline_proposal`) with one press, or all taken at

@@ -214,8 +214,7 @@ fn mcp_transport_error(id: &serde_json::Value, detail: &str) -> String {
         id,
         &format!(
             "could not reach this vault's MCP listener ({detail}). Turn it \
-             on in Settings, under Vault, \"Let an AI agent use this \
-             vault\"."
+             on in Settings, under Connections, \"Other agents\"."
         ),
     ))
 }
@@ -504,7 +503,7 @@ mod tests {
         // doc for why it sits outside JSON-RPC's reserved range.
         assert_eq!(reply["error"]["code"], -31000);
         assert!(
-            reply["error"]["data"]["detail"].as_str().unwrap().contains("Let an AI agent"),
+            reply["error"]["data"]["detail"].as_str().unwrap().contains("Other agents"),
             "{text}"
         );
     }

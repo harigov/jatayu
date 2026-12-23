@@ -37,8 +37,8 @@ fn for_this_vault(cli: &Cli, options: &PairOptions<'_>) -> Result<Value> {
     }
     let shown = candidates.first().map(|p| p.display().to_string()).unwrap_or_default();
     Err(Error::Invalid(format!(
-        "nothing is serving the vault at {shown}. Turn sharing on in Jatayu (Settings, Vault, \
-         Sharing) or start `jatayu serve`, then run this again."
+        "nothing is serving the vault at {shown}. Turn sharing on in Jatayu (Settings, \
+         Devices) or start `jatayu serve`, then run this again."
     )))
 }
 

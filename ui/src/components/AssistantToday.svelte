@@ -129,7 +129,7 @@
         class="btn btn-outline"
         disabled={assistantDay.thinking || noThinkingLeft}
         title={noThinkingLeft
-          ? 'It has used today’s times to think it through; raise the limit under Settings → Assistant → Your day.'
+          ? 'It has used today’s times to think it through; raise the limit under Settings → Assistant → Proactive.'
           : undefined}
         onclick={() => void thinkNow()}
       >

@@ -41,7 +41,7 @@
 //! invitation accepted, an action item taken. A notification the panel takes
 //! is not emitted here, so it does not become a banner as well; one it does
 //! not (the person routed that kind to the desktop's notifications in
-//! Settings → Panel) goes to the interface as any other does. The mail card
+//! Settings → Notifications → Devices) goes to the interface as any other does. The mail card
 //! hands its notification back to the window after all when the window
 //! turns out to be in front, where a toast in it is the right answer.
 //!

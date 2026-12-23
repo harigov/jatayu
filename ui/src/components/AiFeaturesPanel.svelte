@@ -1,24 +1,10 @@
 <script lang="ts">
   // Settings → AI features: what the models are used for, for the whole
-  // application.
+  // application. Models says which model does each size of work and where it
+  // runs; this says what they are asked to do.
   //
-  // Models says which model does each size of work and where it runs; this
-  // says what they are asked to do. The two used to be one page, with the
-  // small model's quick asks hung off the bottom of its card, and the mail
-  // switches -- categorising, drafting ahead, summaries, writing help -- were
-  // four checkboxes at the bottom of every account's own sheet, under the
-  // servers and the signature. Somebody deciding "should the app draft my
-  // replies" does not think of it as a fact about one mailbox's settings,
-  // and turning it on meant opening each account in turn to find it. So the
-  // decisions are here, in one place, beside each other, and each says
-  // which model it runs on.
-  //
-  // Three tabs, by where the work happens: in Mail, in the other apps (the
-  // small model's quick asks), and anywhere on this computer (writing help,
-  // voice typing and the voice assistant, which answer a key pressed in any
-  // application).
-  // Everything here applies the moment it is ticked, as each of these did
-  // where it lived before, so the page has no Save.
+  // Two tabs, by where the work happens: in Mail, and in the other apps.
+  // Everything here applies the moment it is ticked, so the page has no Save.
   //
   // The mail switches are still stored per account (`Account.mailAi`) -- the
   // backend gates every one of them per account, and an account the
@@ -32,27 +18,18 @@
   import { DEFAULT_MAIL_AI, MAIL_AI_SWITCHES } from '../lib/accounts'
   import { errorMessage } from '../lib/errors'
   import { models } from '../lib/models.svelte'
-  import { panels } from '../lib/panels.svelte'
   import { quick } from '../lib/quick.svelte'
-  import { app } from '../lib/state.svelte'
-  import type {
-    AccountView,
-    FilingSettings,
-    LocalModelInfo,
-    MailAi,
-    MicrophoneSettings,
-    QuickAskRow,
-    TalkSettings,
-    VoiceTypingKeyMode,
-    VoiceTypingSettings,
-    VoiceCheck,
-    WakeSettings,
-    WritingSettings,
-  } from '../lib/types'
-  import { humanBytes, plural } from '../lib/format'
-  import Meter from './Meter.svelte'
-  import SubTabs from './SubTabs.svelte'
+  import { settingsParts } from '../lib/settings-map'
+  import { settingsPartShown } from '../lib/settings-shown'
+  import { takesPart } from '../lib/settings-part.svelte'
   import { shownTab } from '../lib/subtabs'
+  import type { AccountView, FilingSettings, MailAi, QuickAskRow } from '../lib/types'
+  import { plural } from '../lib/format'
+  import SubTabs from './SubTabs.svelte'
+  import Advanced from './settings/Advanced.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   void accounts.load()
   void models.refresh()
@@ -142,19 +119,27 @@
     }
   }
 
-  /** Which model each mail switch runs on, as the sentence under it ends. */
-  function mailModel(key: keyof MailAi): string {
+  /** What each switch reads and which model reads it, then the longer story. */
+  function mailWords(key: keyof MailAi): { hint: string; info?: string } {
     switch (key) {
       case 'categorize':
-        return models.settings?.decision
-          ? 'Runs on the decision model.'
-          : 'Runs on the small model; a decision model, if you set one, takes over.'
+        return {
+          hint: `Reads who, subject and the opening of each message, on the ${
+            models.settings?.decision ? 'decision' : 'small'
+          } model.`,
+          info: 'Sorts new mail into Priority, Important, Other, Newsletters and Notifications, or your own categories. Also marks recent threads that need your reply or a nudge, reading the start of your last message too. A decision model, if set, takes over.',
+        }
       case 'autoDraft':
-        return 'Runs on the small model.'
+        return {
+          hint: 'A reply in your voice waits on threads that want one. Small model.',
+        }
       case 'summaries':
-        return "Runs on the assistant's model."
+        return { hint: "A short summary of a long thread, on request. Assistant's model." }
       case 'writing':
-        return 'Runs on the medium model.'
+        return {
+          hint: 'Drafts and polishes in your voice, learned from your replies. Medium model.',
+          info: 'Three replies when you open a thread, drafts from a few words, polishing, with your calendar for times. About once a day it reads recent replies and keeps notes on how you write; Mail writing steers it and switches learning off.',
+        }
     }
   }
 
@@ -188,369 +173,10 @@
     }
   }
 
-  // ── Anywhere on this computer ────────────────────────────────────────
-
-  /**
-   * Writing help: the OS-wide key over text selected in any application.
-   * `null` where there is no shell to ask -- the mock backend -- and the
-   * section is left out.
-   */
-  let writing = $state<WritingSettings | null>(null)
-  let writingNotice = $state<string | null>(null)
-  let writingKey = $state('')
-  let writingBusy = $state(false)
-
-  void api
-    .writingSettings()
-    .then((s) => {
-      writing = s
-      writingKey = s.shortcut
-    })
-    .catch(() => (writing = null))
-
-  async function saveWriting(enabled: boolean, shortcut: string | null) {
-    writingNotice = null
-    writingBusy = true
-    try {
-      writing = await api.setWritingSettings(enabled, shortcut)
-      writingKey = writing.shortcut
-      if (writing.enabled && !writing.key.registered && writing.key.problem) {
-        writingNotice = writing.key.problem
-      }
-    } catch (e) {
-      writingNotice = errorMessage(e)
-    } finally {
-      writingBusy = false
-    }
-  }
-
-  /** What the switch's small print says, by desktop. */
-  function writingBlurb(w: WritingSettings): string {
-    const what =
-      'Select text in any application and press it to improve it, correct its grammar or make ' +
-      'it concise. The answer is pasted over the selection, and every use is kept in this vault.'
-    switch (w.platform) {
-      case 'wayland':
-        return (
-          what +
-          ' The desktop asks once which key to use and once whether Jatayu may paste; change ' +
-          'the key in its own keyboard settings. Switched off, the key stays reserved there and ' +
-          'does nothing.'
-        )
-      case 'macos':
-        return (
-          what +
-          ' macOS asks once for Accessibility access, which is how the text is copied and pasted.'
-        )
-      default:
-        return what
-    }
-  }
-
-  /**
-   * Voice typing: the OS-wide key that types what is said into any text field.
-   * Left out where there is no shell to ask, like writing help's.
-   */
-  let voiceTyping = $state<VoiceTypingSettings | null>(null)
-  let voiceTypingNotice = $state<string | null>(null)
-  let voiceTypingKey = $state('')
-  let voiceTypingBusy = $state(false)
-
-  const VOICE_TYPING_MODES: { value: VoiceTypingKeyMode; label: string }[] = [
-    { value: 'toggle', label: 'Press to start and stop' },
-    { value: 'hold', label: 'Hold to talk' },
-  ]
-
-  /** Seconds of quiet after speaking that finish a dictation; 0 waits for the key. */
-  const VOICE_TYPING_PAUSES = [0, 1.5, 2, 3, 5]
-
-  /** The choices, with one saved outside them (by hand, or by an older list) kept on it. */
-  const voiceTypingPauses = $derived(
-    voiceTyping && !VOICE_TYPING_PAUSES.includes(voiceTyping.finishAfterPause)
-      ? [...VOICE_TYPING_PAUSES, voiceTyping.finishAfterPause].sort((a, b) => a - b)
-      : VOICE_TYPING_PAUSES,
-  )
-
-  function pauseLabel(seconds: number): string {
-    return seconds === 0 ? 'Never — press the key' : `After ${seconds} seconds`
-  }
-
-  void api
-    .voiceTypingSettings()
-    .then((s) => {
-      voiceTyping = s
-      voiceTypingKey = s.shortcut
-    })
-    .catch(() => (voiceTyping = null))
-
-  async function saveVoiceTyping(
-    enabled: boolean,
-    shortcut: string | null = null,
-    mode: VoiceTypingKeyMode | null = null,
-    clean: boolean | null = null,
-    finishAfterPause: number | null = null,
-  ) {
-    voiceTypingNotice = null
-    voiceTypingBusy = true
-    try {
-      voiceTyping = await api.setVoiceTypingSettings(
-        enabled,
-        shortcut,
-        mode,
-        clean,
-        finishAfterPause,
-      )
-      voiceTypingKey = voiceTyping.shortcut
-      if (voiceTyping.enabled && !voiceTyping.key.registered && voiceTyping.key.problem) {
-        voiceTypingNotice = voiceTyping.key.problem
-      }
-    } catch (e) {
-      voiceTypingNotice = errorMessage(e)
-    } finally {
-      voiceTypingBusy = false
-    }
-  }
-
-  /** What the switch's small print says, by desktop. */
-  function voiceTypingBlurb(d: VoiceTypingSettings): string {
-    const what =
-      'Speak, and what you said is heard by the speech model chosen under Models, written up ' +
-      'by the medium model and typed where the cursor is. Every use is kept in this vault.'
-    switch (d.platform) {
-      case 'wayland':
-        return (
-          what +
-          ' The desktop asks once which key to use and once whether Jatayu may paste; change ' +
-          'the key in its own keyboard settings.'
-        )
-      case 'macos':
-        return what + ' macOS asks once for Accessibility access, which is how the text is pasted.'
-      default:
-        return what
-    }
-  }
-
-  /**
-   * The voice assistant: the OS-wide key that opens a spoken conversation with
-   * the assistant from anywhere. Left out where there is no shell to ask, like
-   * the two above.
-   */
-  let talk = $state<TalkSettings | null>(null)
-  let talkNotice = $state<string | null>(null)
-  let talkKey = $state('')
-  let talkBusy = $state(false)
-  let talkTrying = $state(false)
-
-  const TALK_MODES: { value: VoiceTypingKeyMode; label: string }[] = [
-    { value: 'toggle', label: 'Press to start and end' },
-    { value: 'hold', label: 'Hold to talk' },
-  ]
-
-  /** How long after a conversation ends a press still carries it on, in minutes. */
-  const TALK_CONTINUE = [0, 5, 10, 30]
-
-  /** The choices, and the one in force if it is none of them -- set by hand in the file. */
-  const talkContinue = $derived(
-    talk && !TALK_CONTINUE.includes(talk.continueMinutes)
-      ? [...TALK_CONTINUE, talk.continueMinutes].sort((a, b) => a - b)
-      : TALK_CONTINUE,
-  )
-
-  function continueLabel(minutes: number): string {
-    return minutes === 0 ? 'Never' : `${minutes} minutes`
-  }
-
-  void api
-    .talkSettings()
-    .then((s) => {
-      talk = s
-      talkKey = s.shortcut
-    })
-    .catch(() => (talk = null))
-
-  /** `null` leaves a field as it is, as the command does. */
-  async function saveTalk(
-    enabled: boolean,
-    shortcut: string | null = null,
-    mode: VoiceTypingKeyMode | null = null,
-    keepReady: boolean | null = null,
-    continueMinutes: number | null = null,
-  ) {
-    talkNotice = null
-    talkBusy = true
-    try {
-      talk = await api.setTalkSettings(enabled, shortcut, mode, keepReady, continueMinutes)
-      talkKey = talk.shortcut
-    } catch (e) {
-      talkNotice = errorMessage(e)
-    } finally {
-      talkBusy = false
-    }
-  }
-
-  /**
-   * The wake word: calling the assistant by name, with the microphone
-   * listened to whenever nothing else needs it. Left out where there is no
-   * shell to ask, like the keys above.
-   */
-  let wake = $state<WakeSettings | null>(null)
-  let wakeNotice = $state<string | null>(null)
-  let wakeBusy = $state(false)
-
-  void api
-    .wakeSettings()
-    .then((s) => (wake = s))
-    .catch(() => (wake = null))
-
-  async function saveWake(enabled: boolean, pauseInCalls: boolean | null = null) {
-    wakeNotice = null
-    wakeBusy = true
-    try {
-      wake = await api.setWakeSettings(enabled, pauseInCalls)
-    } catch (e) {
-      wakeNotice = errorMessage(e)
-    } finally {
-      wakeBusy = false
-    }
-  }
-
-  /** What the switch's small print says: how it is used, or why it is not listening. */
-  function wakeBlurb(w: WakeSettings): string {
-    if (w.enabled && w.problem) return w.problem
-    if (w.enabled && !w.listening && w.waiting) return w.waiting
-    const name = w.name
-    const how =
-      `Say “${name}” and then what you want — “${name}, type I won’t be available tomorrow” — ` +
-      'and it answers as the talk key would. The microphone is listened to whenever nothing ' +
-      'else is using it, by a speech model on this computer; what is said without the name ' +
-      'is never kept or sent anywhere.'
-    return w.enabled && w.listening ? `Listening now. ${how}` : how
-  }
-
-  /**
-   * The microphone: hearing only the person's voice, taking other voices out
-   * of it, and the stronger noise filter -- this computer's, kept by the
-   * shell. The two filters' models download here rather than under Models:
-   * they are this section's and nothing else's.
-   */
-  let mic = $state<MicrophoneSettings | null>(null)
-  let micNotice = $state<string | null>(null)
-  let micBusy = $state(false)
-  let recordingVoice = $state(false)
-
-  void api
-    .microphoneSettings()
-    .then((s) => {
-      mic = s
-      void models.refreshSpeech().catch(() => {})
-    })
-    .catch(() => (mic = null))
-
-  const VOICE_CHECKS: { value: VoiceCheck; label: string }[] = [
-    { value: 'lenient', label: 'Lenient' },
-    { value: 'balanced', label: 'Balanced' },
-    { value: 'strict', label: 'Strict' },
-  ]
-
-  const isolationModel = $derived(models.speech.find((m) => m.id === 'voiceIsolation'))
-  const noiseModel = $derived(models.speech.find((m) => m.id === 'noiseFilter'))
-
-  async function saveMic(change: {
-    onlyMyVoice?: boolean
-    strictness?: VoiceCheck
-    isolateVoice?: boolean
-    strongNoiseFilter?: boolean
-  }) {
-    micNotice = null
-    micBusy = true
-    try {
-      mic = await api.setMicrophoneSettings(
-        change.onlyMyVoice ?? null,
-        change.strictness ?? null,
-        change.isolateVoice ?? null,
-        change.strongNoiseFilter ?? null,
-      )
-    } catch (e) {
-      micNotice = errorMessage(e)
-    } finally {
-      micBusy = false
-    }
-  }
-
-  /** Record twenty seconds of the person: their voiceprint, and the sample
-   *  of their voice that taking other voices out needs. */
-  async function recordVoice() {
-    micNotice = null
-    recordingVoice = true
-    try {
-      await api.voiceEnrol(20)
-      mic = await api.microphoneSettings()
-      micNotice = 'Recorded.'
-    } catch (e) {
-      micNotice = errorMessage(e)
-    } finally {
-      recordingVoice = false
-    }
-  }
-
-  function showMicError(e: unknown) {
-    micNotice = errorMessage(e)
-  }
-
-  /** What the voice row says about the recording there is. */
-  function voiceStatus(m: MicrophoneSettings): string {
-    if (!m.voiceRecorded) {
-      return 'Not recorded yet. Talk normally for twenty seconds, alone, at the microphone you use.'
-    }
-    if (!m.voiceSample) {
-      return 'Recorded before samples were kept: record it again to remove other voices.'
-    }
-    return 'Recorded. Record it again if you change microphones or rooms.'
-  }
-
-  /** Why a filter that is ticked is not running, if anything is missing. */
-  function isolationMissing(
-    m: MicrophoneSettings,
-    model: LocalModelInfo | undefined,
-  ): string | null {
-    if (!m.isolateVoice) return null
-    if (!m.voiceSample) return 'Waiting for a recording of your voice.'
-    if (!model?.installed) return 'Waiting for its model to be downloaded.'
-    return null
-  }
-
-  /** "Try it": the same thing the key does, from here -- start, or end the one under way. */
-  async function tryTalk() {
-    talkNotice = null
-    talkTrying = true
-    try {
-      await api.talkToggle()
-    } catch (e) {
-      talkNotice = errorMessage(e)
-    } finally {
-      talkTrying = false
-    }
-  }
-
-  /**
-   * What the key is doing, when it is wanted: the problem, or -- where the
-   * desktop keeps the binding -- where to change it. Nothing when it is off or
-   * simply working.
-   */
-  function talkStatus(t: TalkSettings): string | null {
-    if (!t.enabled) return null
-    if (!t.key.registered) return t.key.problem || 'The desktop has not taken the key yet.'
-    return t.key.desktopManaged
-      ? 'The desktop keeps this key. Change it in the desktop’s own keyboard settings.'
-      : null
-  }
-
   // ── Filing ───────────────────────────────────────────────────────────
   //
-  // Stored in the assistant's own settings (`AgentSettings.filing`), which
-  // the Assistant tab edits as a draft with a Save. These apply at once like
-  // everything on this page, by saving the settings as they stand with only
-  // this one thing changed. Absent means all three on.
+  // Stored in the assistant's own settings (`AgentSettings.filing`). Absent
+  // means all three on.
 
   const filing = $derived({
     on: true,
@@ -559,810 +185,199 @@
     ...agent.settings?.filing,
   })
 
-  async function setFiling(change: Partial<FilingSettings>) {
-    const current = agent.settings
-    if (!current) return
-    notice = null
-    try {
-      await agent.saveSettings({
-        ...$state.snapshot(current),
-        filing: { ...filing, ...change },
-      })
-    } catch (e) {
-      notice = errorMessage(e)
-    }
-  }
+  const setFiling = (change: Partial<FilingSettings>) =>
+    agent.change({ filing: { ...filing, ...change } })
 
   // ── The tabs ─────────────────────────────────────────────────────────
 
-  type Sub = 'mail' | 'apps' | 'computer'
-
-  /** A tab with nothing to hold on this backend is not offered: mail where
-   *  the vault carries none, the computer's keys where there is no shell. */
-  const subs = $derived(
-    [
-      { id: 'mail' as Sub, label: 'Mail', show: app.canShow('mail') },
-      { id: 'apps' as Sub, label: 'In the apps', show: true },
-      {
-        id: 'computer' as Sub,
-        label: 'On this computer',
-        show: !!(writing || voiceTyping || talk || wake || mic),
-      },
-    ].filter((t) => t.show),
+  /** Mail is not offered where the vault carries none. */
+  const tabs = $derived(settingsParts('ai').filter((p) => settingsPartShown('ai', p.id)))
+  let picked = $state('mail')
+  takesPart(
+    settingsParts('ai').map((p) => p.id),
+    (id) => (picked = id),
   )
-
-  let picked = $state<Sub>('mail')
-  /** What is drawn: the pick, unless this backend does not offer it. */
-  const sub = $derived(shownTab(subs, picked))
+  const sub = $derived(shownTab(tabs, picked))
 </script>
 
+{#snippet modelsLink()}
+  <LinkRow
+    label="Models"
+    hint="Which model does each size of work, and where it runs."
+    tab="models"
+  />
+{/snippet}
+
 {#if !agent.supported}
-  <p class="hint">
+  <p class="set-pad set-empty">
     This vault's storage does not carry the assistant, so there is no model to use. A SQLite or
     Postgres vault does.
   </p>
 {:else}
-  <p class="hint lead">
-    What the models set under
-    <button class="link" onclick={() => panels.openSettings('models')}>Models</button> are used for. Each
-    switch says which model reads it, and changes apply straight away.
-  </p>
-
-  {#if subs.length > 1}
-    <SubTabs tabs={subs} bind:value={() => sub, (v: Sub) => (picked = v)} label="AI features" />
+  {#if tabs.length > 1}
+    <SubTabs {tabs} bind:value={() => sub, (v: string) => (picked = v)} label="AI features" />
   {/if}
 
   {#if sub === 'mail'}
-    <section>
-      <span class="eyebrow">In the background</span>
-      <p class="hint">
-        These run on their own as mail arrives or a thread is opened, not as something you ask for
-        in chat. An account takes part once you have ticked “I understand” for it, under Agents in
-        its <button class="link" onclick={() => panels.openSettings('accounts')}>Accounts</button> settings.
-      </p>
+    <SettingsSection
+      title="Mail in the background"
+      note="Runs as mail arrives, for accounts where you have ticked “I understand”."
+      info="These run on their own as mail arrives or a thread is opened, not as something you ask for in chat."
+    >
       {#if !ackKnown && models.settings}
-        <p class="hint warn">
-          No model is set up for these to run on, so no account can be allowed yet.
-          <button class="link" onclick={() => panels.openSettings('models')}>Set one up</button>
-        </p>
+        <LinkRow
+          label="Set up a model"
+          hint="None is set up to run these, so no account can be allowed yet."
+          tab="models"
+        />
       {/if}
       {#if mailAccounts.length === 0}
-        <p class="hint">
-          No account carries mail yet.
-          <button class="link" onclick={() => panels.openSettings('accounts')}>Add one</button>
-        </p>
+        <LinkRow label="Add a mail account" hint="No account carries mail yet." tab="accounts" />
       {:else}
         {#each MAIL_AI_SWITCHES as sw (sw.key)}
           {@const st = mailState(sw.key)}
-          <label class="check-row" class:disabled={st.disabled}>
-            <input
-              type="checkbox"
-              checked={st.checked}
-              indeterminate={st.mixed}
-              disabled={st.disabled || mailSaving}
-              onchange={(e) => void setMailAi(sw.key, e.currentTarget.checked)}
-            />
-            <span>
-              <b>{sw.label}</b>
-              <small>{sw.hint} {mailModel(sw.key)}</small>
-              {#if st.mixed || (ackKnown && (st.paused.length > 0 || st.waiting.length > 0))}
-                <small class="note">
-                  {st.onCount === 0
-                    ? 'Off for every account.'
-                    : `On for ${plural(st.onCount, 'account')}, off for ${st.offCount}.`}
-                  {st.mixed ? 'Tick to turn it on for all.' : ''}
-                </small>
-              {/if}
-            </span>
-          </label>
-          {#if ackKnown && (st.paused.length > 0 || st.waiting.length > 0)}
-            <details class="which">
-              <summary>Which accounts, and why</summary>
+          {@const words = mailWords(sw.key)}
+          {@const held = ackKnown && (st.paused.length > 0 || st.waiting.length > 0)}
+          <SwitchRow
+            label={sw.label}
+            hint={words.hint}
+            info={words.info}
+            checked={st.checked}
+            mixed={st.mixed}
+            disabled={st.disabled || mailSaving}
+            onchange={(on: boolean) => setMailAi(sw.key, on)}
+          />
+          {#if st.mixed || held}
+            <p class="set-pad follow">
+              {st.onCount === 0
+                ? 'Off for every account.'
+                : `On for ${plural(st.onCount, 'account')}, off for ${st.offCount}.`}
+              {st.mixed ? 'Switch it on to turn it on for all.' : ''}
+            </p>
+          {/if}
+          {#if held}
+            <Advanced label="Which accounts, and why">
               {#if st.paused.length > 0}
-                <p>
+                <p class="set-pad">
                   Paused for {st.paused.map((a) => a.address).join(', ')} until {st.paused
                     .length === 1
                     ? 'its'
-                    : 'their'} “I understand” box is ticked again; untick to switch it off there too.
+                    : 'their'} “I understand” box is ticked again; turning the switch off turns it off
+                  there too.
                 </p>
               {/if}
               {#if st.waiting.length > 0}
-                <p>
-                  Not for {st.waiting.map((a) => a.address).join(', ')} — {st.waiting.length === 1
+                <p class="set-pad">
+                  Not for {st.waiting.map((a) => a.address).join(', ')}: {st.waiting.length === 1
                     ? 'its'
                     : 'their'} “I understand” box is not ticked.
                 </p>
               {/if}
-            </details>
+            </Advanced>
           {/if}
         {/each}
+        <LinkRow
+          label="Accounts"
+          hint="“I understand” is under Agents in each mailbox’s settings."
+          tab="accounts"
+        />
       {/if}
-    </section>
+    </SettingsSection>
 
-    <section>
-      <span class="eyebrow">Steering them</span>
-      <div class="links">
-        <button class="btn btn-outline" onclick={() => panels.openSettings('sorting')}>
-          Mail sorting
-        </button>
-        <button class="btn btn-outline" onclick={() => panels.openSettings('writing')}>
-          Mail writing
-        </button>
-      </div>
-      <p class="hint">
-        Your own categories for the decision model to sort into, and what writing help should know
-        about how you write.
-      </p>
-    </section>
+    <SettingsSection title="Steering them">
+      <LinkRow
+        label="Mail categories"
+        hint="Your own categories to sort mail into."
+        tab="sorting"
+        part="categories"
+      />
+      <LinkRow
+        label="Mail writing"
+        hint="What writing help knows about how you write."
+        tab="writing"
+      />
+      {@render modelsLink()}
+    </SettingsSection>
   {:else if sub === 'apps'}
     {#if agent.settings}
-      <section>
-        <span class="eyebrow">Filing</span>
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={filing.on}
-            onchange={(e) => void setFiling({ on: e.currentTarget.checked })}
-          />
-          <span>
-            <b>File new tasks and projects for me</b>
-            <small>
-              Puts a new task under a project, goal or area, and a new project under a goal or area.
-              Uses the decision model when one is set up in Models, otherwise the Small model.
-            </small>
-          </span>
-        </label>
-        <label class="check-row" class:disabled={!filing.on}>
-          <input
-            type="checkbox"
+      <SettingsSection title="Filing">
+        <SwitchRow
+          label="File new tasks and projects"
+          hint="Puts them under a project, goal or area. Decision model, else Small."
+          info="A new task goes under a project, goal or area, and a new project under a goal or area. The decision model does it when one is set up in Models, otherwise the Small model."
+          checked={filing.on}
+          onchange={(on: boolean) => setFiling({ on })}
+        />
+        {#if filing.on}
+          <SwitchRow
+            label="Make a project when none fits"
+            hint="Without asking."
             checked={filing.newProjects}
-            disabled={!filing.on}
-            onchange={(e) => void setFiling({ newProjects: e.currentTarget.checked })}
+            child
+            onchange={(newProjects: boolean) => setFiling({ newProjects })}
           />
-          <span>
-            <b>Make a project when none fits</b>
-            <small>Without asking.</small>
-          </span>
-        </label>
-        <label class="check-row" class:disabled={!filing.on}>
-          <input
-            type="checkbox"
+          <SwitchRow
+            label="Suggest new goals and areas"
+            hint="Always asks first."
             checked={filing.suggestNew}
-            disabled={!filing.on}
-            onchange={(e) => void setFiling({ suggestNew: e.currentTarget.checked })}
+            child
+            onchange={(suggestNew: boolean) => setFiling({ suggestNew })}
           />
-          <span>
-            <b>Suggest new goals and areas</b>
-            <small>Always asks first.</small>
-          </span>
-        </label>
-      </section>
+        {/if}
+      </SettingsSection>
     {/if}
 
-    <section>
-      <span class="eyebrow">Quick asks</span>
-      <p class="hint">
-        Small things the other apps ask the small model as you work, like filling in a shelf’s
-        fields or suggesting a title. None of them ever changes what you already typed.
-      </p>
-      <details class="hint how">
-        <summary>How this works</summary>
-        <p>
-          This is a separate switch from the assistant, and deliberately: wanting your shelves
-          filled in is not the same as wanting something to talk to. Each one says what it sends;
-          the ones that read a journal entry start switched off.
-        </p>
-      </details>
-      {#if !quick.configured}
-        <p class="hint warn">
-          No small model is set up, so none of these run — they never fall back to a bigger one.
-          <button class="link" onclick={() => panels.openSettings('models')}>Set one up</button>
-        </p>
-      {/if}
-      <div class="switches" class:disabled={!quick.configured}>
+    <SettingsSection
+      title="Quick asks"
+      plain
+      note="Small requests the apps make to the small model. They never change what you typed."
+      info="This is a separate switch from the assistant: wanting your shelves filled in is not wanting something to talk to. Each one says what it sends; the ones that read a journal entry start switched off."
+    >
+      <div class="groups">
+        {#if !quick.configured}
+          <div class="set-card">
+            <LinkRow
+              label="Set up a small model"
+              hint="None is set up, so none of these run. They never use a bigger one."
+              tab="models"
+            />
+          </div>
+        {/if}
+        <!-- Dimmed, not hidden, with no small model: the choices are still
+             there for the day one is set up. -->
         {#each Object.entries(grouped) as [appName, asks] (appName)}
-          <div class="group">
-            <span class="group-name">{appName}</span>
+          <div class="set-card" class:dim={!quick.configured}>
+            <div class="set-group">{appName}</div>
             {#each asks as ask (ask.name)}
-              <label class="check-row">
-                <input
-                  type="checkbox"
-                  checked={ask.on}
-                  onchange={(e) => void setAsk(ask.name, e.currentTarget.checked)}
-                />
-                <span>
-                  <b class="small">{ask.label}</b>
-                  <small>{ask.blurb}</small>
-                </span>
-              </label>
+              <SwitchRow
+                label={ask.label}
+                hint={ask.blurb}
+                checked={ask.on}
+                onchange={(on: boolean) => setAsk(ask.name, on)}
+              />
             {/each}
           </div>
         {/each}
+        <div class="set-card">{@render modelsLink()}</div>
       </div>
-    </section>
-  {:else if sub === 'computer'}
-    {#if writing}
-      <section>
-        <span class="eyebrow">Writing help</span>
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={writing.enabled}
-            disabled={writingBusy}
-            onchange={(e) => saveWriting(e.currentTarget.checked, null)}
-          />
-          <span>
-            <b>Rewrite selected text anywhere with {writing.key.shortcut || writing.shortcut}</b>
-            <small>
-              {#if writingNotice}
-                {writingNotice}
-              {:else}
-                {writingBlurb(writing)} Runs on the medium model.
-              {/if}
-            </small>
-          </span>
-        </label>
-        {#if writing.enabled && !writing.key.desktopManaged}
-          <form
-            onsubmit={(e) => {
-              e.preventDefault()
-              void saveWriting(true, writingKey)
-            }}
-          >
-            <input
-              class="field"
-              aria-label="Writing help shortcut"
-              placeholder="Ctrl+Alt+Space"
-              bind:value={writingKey}
-            />
-            <div class="row">
-              <button
-                class="btn btn-primary"
-                type="submit"
-                disabled={writingBusy ||
-                  !writingKey.trim() ||
-                  writingKey.trim() === writing.shortcut}
-              >
-                Use this shortcut
-              </button>
-            </div>
-          </form>
-        {/if}
-      </section>
-    {/if}
-
-    {#if voiceTyping}
-      <section>
-        <span class="eyebrow">Voice typing</span>
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={voiceTyping.enabled}
-            disabled={voiceTypingBusy}
-            onchange={(e) => saveVoiceTyping(e.currentTarget.checked)}
-          />
-          <span>
-            <b
-              >Type what you say into any text field with {voiceTyping.key.shortcut ||
-                voiceTyping.shortcut}</b
-            >
-            <small>
-              {#if voiceTypingNotice}
-                {voiceTypingNotice}
-              {:else}
-                {voiceTypingBlurb(voiceTyping)}
-              {/if}
-            </small>
-          </span>
-        </label>
-        {#if voiceTyping.enabled && !voiceTyping.key.desktopManaged}
-          <form
-            onsubmit={(e) => {
-              e.preventDefault()
-              void saveVoiceTyping(true, voiceTypingKey)
-            }}
-          >
-            <input
-              class="field"
-              aria-label="Voice typing shortcut"
-              placeholder="Ctrl+Alt+M"
-              bind:value={voiceTypingKey}
-            />
-            <div class="row">
-              <button
-                class="btn btn-primary"
-                type="submit"
-                disabled={voiceTypingBusy ||
-                  !voiceTypingKey.trim() ||
-                  voiceTypingKey.trim() === voiceTyping.shortcut}
-              >
-                Use this shortcut
-              </button>
-            </div>
-          </form>
-        {/if}
-        <div
-          class="seg-group"
-          class:disabled={!voiceTyping.enabled}
-          role="radiogroup"
-          aria-label="How the voice typing key works"
-        >
-          {#each VOICE_TYPING_MODES as m (m.value)}
-            <button
-              class="seg-opt"
-              class:on={voiceTyping.mode === m.value}
-              role="radio"
-              aria-checked={voiceTyping.mode === m.value}
-              disabled={voiceTypingBusy || !voiceTyping.enabled}
-              onclick={() => saveVoiceTyping(true, null, m.value)}
-            >
-              {m.label}
-            </button>
-          {/each}
-        </div>
-        <label class="setting" class:disabled={!voiceTyping.enabled}>
-          <span class="setting-label">Type it when you stop talking</span>
-          <select
-            class="field pick"
-            disabled={voiceTypingBusy || !voiceTyping.enabled}
-            value={voiceTyping.finishAfterPause}
-            onchange={(e) => saveVoiceTyping(true, null, null, null, Number(e.currentTarget.value))}
-          >
-            {#each voiceTypingPauses as seconds (seconds)}
-              <option value={seconds}>{pauseLabel(seconds)}</option>
-            {/each}
-          </select>
-        </label>
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={voiceTyping.clean}
-            disabled={voiceTypingBusy || !voiceTyping.enabled}
-            onchange={(e) => saveVoiceTyping(true, null, null, e.currentTarget.checked)}
-          />
-          <span>
-            <b>Write it up with the medium model</b>
-            <small>
-              Takes out the ums and false starts, applies your own corrections and punctuates. Off,
-              it types exactly what was heard.
-            </small>
-          </span>
-        </label>
-      </section>
-    {/if}
-
-    {#if talk}
-      <section>
-        <span class="eyebrow">Voice assistant</span>
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={talk.enabled}
-            disabled={talkBusy}
-            onchange={(e) => saveTalk(e.currentTarget.checked)}
-          />
-          <span>
-            <b>Talk to the assistant from anywhere with {talk.key.shortcut || talk.shortcut}</b>
-            <small>
-              Press the key anywhere to talk to the assistant; the answer is spoken and shown in the
-              corner of the screen. It uses the speech models chosen under Models and the
-              assistant's own model, and carries on in a chat of its own.
-            </small>
-            {#if talkStatus(talk)}
-              <small class="note">{talkStatus(talk)}</small>
-            {/if}
-            {#if talkNotice}<small class="note">{talkNotice}</small>{/if}
-          </span>
-        </label>
-        {#if talk.enabled && !talk.key.desktopManaged}
-          <form
-            onsubmit={(e) => {
-              e.preventDefault()
-              void saveTalk(true, talkKey)
-            }}
-          >
-            <input
-              class="field"
-              aria-label="Voice assistant shortcut"
-              placeholder="Ctrl+Alt+A"
-              bind:value={talkKey}
-            />
-            <div class="row">
-              <button
-                class="btn btn-primary"
-                type="submit"
-                disabled={talkBusy || !talkKey.trim() || talkKey.trim() === talk.shortcut}
-              >
-                Use this shortcut
-              </button>
-            </div>
-          </form>
-        {/if}
-        <div
-          class="seg-group"
-          class:disabled={!talk.enabled}
-          role="radiogroup"
-          aria-label="How the voice assistant key works"
-        >
-          {#each TALK_MODES as m (m.value)}
-            <button
-              class="seg-opt"
-              class:on={talk.mode === m.value}
-              role="radio"
-              aria-checked={talk.mode === m.value}
-              disabled={talkBusy || !talk.enabled}
-              onclick={() => saveTalk(true, null, m.value)}
-            >
-              {m.label}
-            </button>
-          {/each}
-        </div>
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={talk.keepReady}
-            disabled={talkBusy || !talk.enabled}
-            onchange={(e) => saveTalk(true, null, null, e.currentTarget.checked)}
-          />
-          <span>
-            <b>Keep ready</b>
-            <small>
-              Keeps the speech models loaded so it answers at once. They stay in memory for as long
-              as the vault is unlocked.
-            </small>
-          </span>
-        </label>
-        <label class="setting" class:disabled={!talk.enabled}>
-          <span class="setting-label">Carry on the last conversation if it ended within</span>
-          <select
-            class="field pick"
-            disabled={talkBusy || !talk.enabled}
-            value={talk.continueMinutes}
-            onchange={(e) => saveTalk(true, null, null, null, Number(e.currentTarget.value))}
-          >
-            {#each talkContinue as minutes (minutes)}
-              <option value={minutes}>{continueLabel(minutes)}</option>
-            {/each}
-          </select>
-        </label>
-        <div class="row start">
-          <button
-            class="btn btn-outline"
-            disabled={talkTrying || !talk.enabled}
-            onclick={() => void tryTalk()}
-          >
-            Try it
-          </button>
-          <small class="try">
-            Starts a conversation now, as the key would. Press it again to end the conversation.
-          </small>
-        </div>
-      </section>
-    {/if}
-
-    {#if wake}
-      <section>
-        <span class="eyebrow">Wake word</span>
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={wake.enabled}
-            disabled={wakeBusy}
-            onchange={(e) => saveWake(e.currentTarget.checked)}
-          />
-          <span>
-            <b>Answer when called by name: “{wake.name}”</b>
-            <small>
-              {#if wakeNotice}
-                {wakeNotice}
-              {:else}
-                {wakeBlurb(wake)}
-              {/if}
-            </small>
-          </span>
-        </label>
-        {#if wake.enabled}
-          <label class="check-row">
-            <input
-              type="checkbox"
-              checked={wake.pauseInCalls}
-              disabled={wakeBusy}
-              onchange={(e) => saveWake(true, e.currentTarget.checked)}
-            />
-            <span>
-              <b>Stop listening during calls</b>
-              <small>
-                While another application has the microphone, what is said is for the call.
-              </small>
-            </span>
-          </label>
-        {/if}
-      </section>
-    {/if}
-
-    {#if mic}
-      <section>
-        <span class="eyebrow">Microphone</span>
-        <p class="hint">
-          What is taken out of the microphone before the voice assistant, the wake word, voice
-          typing and dictation hear it. Meeting recordings are left as they are, everybody in the
-          room included.
-        </p>
-
-        <div class="model-row">
-          <div class="model-text">
-            <b>Your voice</b>
-            <small>{voiceStatus(mic)}</small>
-          </div>
-          <button
-            class="btn"
-            disabled={recordingVoice || micBusy}
-            onclick={() => void recordVoice()}
-          >
-            {recordingVoice
-              ? 'Recording… keep talking'
-              : mic.voiceRecorded
-                ? 'Record again (20s)'
-                : 'Record my voice (20s)'}
-          </button>
-        </div>
-
-        <label class="check-row" class:disabled={!mic.voiceRecorded}>
-          <input
-            type="checkbox"
-            checked={mic.onlyMyVoice}
-            disabled={micBusy || (!mic.voiceRecorded && !mic.onlyMyVoice)}
-            onchange={(e) => saveMic({ onlyMyVoice: e.currentTarget.checked })}
-          />
-          <span>
-            <b>Only listen to my voice</b>
-            <small>
-              Each thing heard is compared with your voice before it is turned into words, and
-              anybody else’s — the television, a podcast, someone across the room — is left out. A
-              word too short to tell, like “yes”, is always heard.
-            </small>
-            {#if mic.onlyMyVoice && !mic.voiceRecorded}
-              <small class="note">Waiting for a recording of your voice.</small>
-            {/if}
-          </span>
-        </label>
-        {#if mic.onlyMyVoice}
-          <div class="seg-group" role="radiogroup" aria-label="How strict">
-            {#each VOICE_CHECKS as c (c.value)}
-              <button
-                class="seg-opt"
-                class:on={mic.strictness === c.value}
-                role="radio"
-                aria-checked={mic.strictness === c.value}
-                disabled={micBusy}
-                onclick={() => saveMic({ strictness: c.value })}
-              >
-                {c.label}
-              </button>
-            {/each}
-          </div>
-          <small class="try">
-            Lenient if it misses things you say, especially on another microphone; strict if other
-            people still get through.
-          </small>
-        {/if}
-
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={mic.isolateVoice}
-            disabled={micBusy}
-            onchange={(e) => saveMic({ isolateVoice: e.currentTarget.checked })}
-          />
-          <span>
-            <b>Remove other voices</b>
-            <small>
-              Takes out other people talking over you or straight after you, keeping your voice. For
-              a television or a room talking while you are quiet, turn on “Only listen to my voice”
-              too. On its own it changes the odd word, and the microphone takes a second or two
-              longer to start. Runs on this computer.
-            </small>
-            {#if isolationMissing(mic, isolationModel)}
-              <small class="note">{isolationMissing(mic, isolationModel)}</small>
-            {/if}
-          </span>
-        </label>
-        {#if isolationModel}
-          {@render modelRow(isolationModel)}
-        {/if}
-
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={mic.strongNoiseFilter}
-            disabled={micBusy}
-            onchange={(e) => saveMic({ strongNoiseFilter: e.currentTarget.checked })}
-          />
-          <span>
-            <b>Stronger noise filter</b>
-            <small>
-              Takes out noise that comes and goes — a fan, dishes, a keyboard — which the ordinary
-              filter leaves in. For noisy rooms; in a quiet one it can change the odd word.
-            </small>
-            {#if mic.strongNoiseFilter && !noiseModel?.installed}
-              <small class="note">Waiting for its model to be downloaded.</small>
-            {/if}
-          </span>
-        </label>
-        {#if noiseModel}
-          {@render modelRow(noiseModel)}
-        {/if}
-
-        {#if mic.problem}<small class="try">{mic.problem}</small>{/if}
-        {#if micNotice}<small class="try" role="status">{micNotice}</small>{/if}
-      </section>
-    {/if}
+    </SettingsSection>
   {/if}
 
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  {#if notice}<p class="set-problem" role="status">{notice}</p>{/if}
 {/if}
 
-{#snippet modelRow(m: LocalModelInfo)}
-  <div class="model-row">
-    <div class="model-text">
-      <b>{m.name}</b>
-      <small>{humanBytes(m.bytes)} · {m.installed ? 'Downloaded' : 'Not downloaded'}</small>
-      {#if m.error}<small class="failed">The download failed: {m.error}</small>{/if}
-    </div>
-    {#if m.progress}
-      <div class="model-progress">
-        <Meter
-          label="Downloading"
-          value={m.progress.done / m.progress.total}
-          note={`${humanBytes(m.progress.done)} of ${humanBytes(m.progress.total)}`}
-        />
-        <button class="btn" onclick={() => void models.cancelSpeech(m.id).catch(showMicError)}
-          >Cancel</button
-        >
-      </div>
-    {:else if m.installed}
-      <button class="btn" onclick={() => void models.deleteSpeech(m.id).catch(showMicError)}
-        >Delete</button
-      >
-    {:else}
-      <button class="btn" onclick={() => void models.downloadSpeech(m.id).catch(showMicError)}
-        >Download</button
-      >
-    {/if}
-  </div>
-{/snippet}
-
 <style>
-  /* The same rhythm as the General tab's sections in `SettingsView`, whose
-     writing help and voice typing moved here -- the rules travel with them. */
-  section {
+  /* The line under a switch that says how its accounts differ belongs to it. */
+  :global(.set-card) > .follow {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .groups {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
+    gap: var(--sp-4);
   }
-  section + section {
-    margin-top: var(--sp-6);
-  }
-
-  .lead {
-    margin-bottom: var(--sp-4);
-  }
-
-  .check-row b.small {
-    font-size: var(--text-sm);
-    font-weight: 550;
-  }
-  .hint {
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-  }
-  small.note {
-    color: var(--fg-muted);
-    font-style: italic;
-  }
-  /* A cross-reference to another page of Settings, in the line it belongs to. */
-  .link {
-    color: var(--accent);
-    font: inherit;
-    font-weight: 550;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-
-  .which {
-    margin: calc(var(--sp-1) * -1) 0 0 calc(13px + var(--sp-3));
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-  }
-  .which summary {
-    cursor: pointer;
-  }
-  .which p {
-    margin: var(--sp-1) 0 0;
-    line-height: var(--leading-normal);
-  }
-  .how summary {
-    cursor: pointer;
-    font-weight: 600;
-  }
-  .how p {
-    margin: var(--sp-2) 0 0;
-  }
-  .hint.warn {
-    color: var(--fg-muted);
-  }
-
-  /* The quick asks, one group per app with a heading, as they were drawn
-     under the small model's card. Dimmed, not hidden, with no small model:
-     the choices are still there for the day one is set up. */
-  .switches {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-5);
-  }
-  .switches.disabled {
+  .dim {
     opacity: 0.6;
-  }
-  .group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-  }
-  .group-name {
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-  }
-
-  .links {
-    display: flex;
-    gap: var(--sp-2);
-    flex-wrap: wrap;
-  }
-
-  .row {
-    display: flex;
-    gap: var(--sp-2);
-    justify-content: flex-end;
-    margin-top: var(--sp-3);
-  }
-  .row.start {
-    align-items: center;
-    justify-content: flex-start;
-    margin-top: 0;
-  }
-  .try {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-  }
-
-  .setting {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .setting.disabled {
-    opacity: 0.5;
-  }
-  .setting-label {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  select.pick {
-    width: auto;
-    min-width: 10rem;
-    align-self: flex-start;
-  }
-
-  .notice {
-    margin-top: var(--sp-6);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
   }
 </style>

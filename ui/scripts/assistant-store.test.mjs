@@ -146,7 +146,7 @@ forget()
   forget()
 }
 
-// ── on screen: Settings → What it did ────────────────────────────────
+// ── on screen: Settings → Activity ────────────────────────────────
 
 panels.settings = 'runs'
 const row = () => assistant.runs.find((r) => r.id === 'run-1')

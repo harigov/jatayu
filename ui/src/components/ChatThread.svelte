@@ -1048,7 +1048,7 @@
             {#if !web}
               <p class="aside">
                 It cannot reach the web yet, so searching, reading pages and the weather are off.
-                <button class="link" onclick={() => panels.openSettings('assistant')}>
+                <button class="link" onclick={() => panels.openSettings('web', 'access')}>
                   Turn them on
                 </button>
               </p>

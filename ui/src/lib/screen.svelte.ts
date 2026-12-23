@@ -51,44 +51,48 @@ const deps: AppDeps = {
  *  live with their icons in `SettingsView.svelte`; these only need to say
  *  which page it is. */
 const SETTINGS_PAGES: Record<SettingsTab, string> = {
-  general: 'the General tab',
-  profile:
-    'the About you tab, their profile, areas, what matters to them this month, week and today, and the days the assistant leaves them be',
-  accounts: 'the Accounts tab',
-  briefs: 'the Briefs tab, when each brief comes, what it covers and where it goes',
-  sorting: 'the Mail sorting tab, the categories their mail is sorted into',
-  writing: 'the Mail writing tab, how they want mail written for them to sound',
-  models: 'the Models tab, which model each kind of work runs on',
-  ai: 'the AI features tab, what the models are used for: mail sorting and drafting, the quick asks in each app, writing help and voice typing',
+  activity:
+    'the Activity page, what waits for their answer (questions and proposals), what the assistant did on its own, what it changed, and what they were told lately',
+  general: 'the General page, which apps are on, the tray, their time zone, setup and updates',
+  appearance: 'the Appearance page, the theme and the bird',
   notices:
-    'the Notices tab, what needs their answer, what they were told lately, their standing requests and how each source reaches them',
+    'the Notifications page, reminders, how each source reaches them, quiet times and their devices',
+  keys: 'the Keyboard & voice page, shortcuts, voice typing, the voice assistant key, the wake word and the microphone',
+  profile:
+    'the About you page, their profile, areas, what matters to them this month, week and today, feedback, and the days the assistant leaves them be',
+  accounts: 'the Accounts page, their mailboxes and calendars',
+  models: 'the Models page, which model each kind of work runs on',
+  web: 'the Web search page, the search engine, what the assistant may do on the web, and the websites it can search by name',
+  ai: 'the AI features page, what the models are used for: mail sorting and drafting, filing, and the quick asks in each app',
   assistant:
-    "the Assistant tab, the assistant's own settings, including dreaming and whether, when and how hard it reaches out to them",
-  runs: "the list of what the assistant did on its own, with today's contacts and its next look",
-  routines: "the assistant's routines",
+    "the Assistant page, the assistant's own settings, including dreaming, whether and how hard it reaches out to them, and what it may do on this computer",
   memory: 'what the assistant remembers about them, and its picture of their life',
-  proposals: 'the proposals waiting for them to accept or decline',
   skills: "the assistant's skills",
-  money: 'the Money tab, where the keys for linking banks through Plaid are kept',
-  screentime:
-    'the Screen time tab, whether this computer records which app or site is in use, and how',
-  files:
-    'the Files tab, where the files folder is, which apps keep their files encrypted, and how long the trash keeps them',
-  feed: 'the Feed tab, what podcasts download and keep, how Recommended is ranked, and the player',
-  health:
-    'the Health tab, where health data comes from and the units and goals it is shown against',
-  meetings: 'the Meetings tab',
-  templates:
-    'the Templates tab, the shapes their journal entries, notes and meeting notes start from',
-  keepintouch: 'the Keeping in touch tab, how often to keep up with people',
+  routines: "the assistant's routines",
+  briefs: 'the Briefs page, when each brief comes, what it covers and where it goes',
   connections:
-    'the Connections tab, the services (Slack, Linear, GitHub, …) the assistant can use and what each tool may do',
-  backup: 'the Backup tab, where sealed copies of the vault go and how the last one went',
-  data: 'the Data tab, import and export',
-  trash: 'the Recently deleted tab, what they deleted lately and can still put back',
-  vault: 'the Vault tab',
+    'the Connections page, the services (Slack, Linear, GitHub, …) the assistant can use, the other agents that may use this vault, and the browser extension',
+  sorting: 'the Mail page, the categories their mail is sorted into, follow-ups and the Screener',
+  writing: 'the Mail writing page, how they want mail written for them to sound',
+  feed: 'the Feed page, what podcasts download and keep, how Recommended is ranked, and the player',
+  money: 'the Money page, where the keys for linking banks through Plaid are kept',
+  screentime:
+    'the Screen time page, whether this computer records which app or site is in use, and their limits',
+  files:
+    'the Files page, where the files folder is, which apps keep their files encrypted, and what is read',
+  health:
+    'the Health page, where health data comes from and the units and goals it is shown against',
+  meetings: 'the Meetings page',
+  keepintouch: 'the Keeping in touch page, how often to keep up with people',
+  templates:
+    'the Templates page, the shapes their journal entries, notes and meeting notes start from',
+  vault: 'the Security page, how the vault is locked and opened',
+  devices: 'the Devices page, the phones, browsers and computers that can reach this vault',
+  backup: 'the Backup page, where sealed copies of the vault go and how the last one went',
+  data: 'the Import & export page',
+  trash: 'the Recently deleted page, what they deleted lately and can still put back',
   server:
-    "the Server tab, for whoever runs a shared server: the people on it, their devices, the shared models and each person's use of them",
+    "the Server page, for whoever runs a shared server: the people on it, their devices, the shared models and each person's use of them",
 }
 
 /** `list` with every reference already in `told` taken out, and the rest

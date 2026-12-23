@@ -4,7 +4,7 @@
   // come of it so far.
   //
   // Everything here writes as it is changed, as What matters now does, so this
-  // tab has no Save of its own. What they are working on is saved as each line
+  // tab has no Save. What they are working on is saved as each line
   // is left; how often and where are the assistant's settings, patched into
   // `AgentSettings.growth` and saved with the rest of them.
 
@@ -12,7 +12,6 @@
   import { growth } from '../lib/growth.svelte'
   import { friendlyDate, longDate } from '../lib/format'
   import { renderMarkdown } from '../lib/markdown'
-  import { panels } from '../lib/panels.svelte'
   import { GROWTH_CADENCES } from '../lib/types'
   import type {
     GrowthCadence,
@@ -25,6 +24,10 @@
     WritingPromise,
   } from '../lib/types'
   import Loading from './Loading.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   void growth.load()
   void agent.load()
@@ -95,50 +98,53 @@
     daily: 'Daily',
   }
 
-  const SOURCES: { key: keyof GrowthSources; label: string; note: string }[] = [
-    { key: 'mail', label: 'Mail', note: 'How your sent replies read, and how soon you send them.' },
+  const SOURCES: { key: keyof GrowthSources; label: string; hint: string; info?: string }[] = [
+    { key: 'mail', label: 'Mail', hint: 'How your sent replies read, and how soon you send them.' },
     {
       key: 'meetings',
       label: 'Meetings',
-      note: 'Your part in a meeting’s talk, and what was left without an owner.',
+      hint: 'Your part in a meeting’s talk, and what was left without an owner.',
     },
-    { key: 'reading', label: 'Reading', note: 'What you finished or kept in Feed and Library.' },
-    { key: 'people', label: 'People', note: 'Who you have meant to be in touch with.' },
+    { key: 'reading', label: 'Reading', hint: 'What you finished or kept in Feed and Library.' },
+    { key: 'people', label: 'People', hint: 'Who you have meant to be in touch with.' },
     {
       key: 'habits',
       label: 'Habits and goals',
-      note: 'What you said matters, beside what you did.',
+      hint: 'What you said matters, beside what you did.',
     },
-    { key: 'time', label: 'Time', note: 'Where your screen time went.' },
+    { key: 'time', label: 'Time', hint: 'Where your screen time went.' },
     {
       key: 'writing',
       label: 'How you write',
-      note: 'Your own words in the mail you send, what you say in meetings and what you write to the assistant, read for patterns once a night. Mail and meetings are read only while those are on.',
+      hint: 'Your words in sent mail, meetings and chats with the assistant, read nightly.',
+      info: 'Read for patterns once a night. Mail and meetings are read only while those are on.',
     },
     {
       key: 'planning',
       label: 'How you plan',
-      note: 'Tasks planned against done, what keeps being put off, time you set aside.',
+      hint: 'Tasks planned against done, what keeps being put off, time you set aside.',
     },
     {
       key: 'followThrough',
       label: 'What you said you’d do',
-      note: 'Promises in your mail and meetings, replies you owe, delegated work. Mail and meetings are read only while those are on.',
+      hint: 'Promises in your mail and meetings, replies you owe, delegated work.',
+      info: 'Mail and meetings are read only while those are on.',
     },
     {
       key: 'focus',
       label: 'Your attention',
-      note: 'Meetings, switching between apps, your longest stretch on one thing.',
+      hint: 'Meetings, switching between apps, your longest stretch on one thing.',
     },
     {
       key: 'journal',
       label: 'Journal',
-      note: 'Only the journals you have opened to the assistant, each in its own settings. It may read their entries for patterns you could see yourself, never to repeat what you confided.',
+      hint: 'Only journals you have opened to the assistant, each in its own settings.',
+      info: 'It may read their entries for patterns you could see yourself, never to repeat what you confided.',
     },
     {
       key: 'health',
       label: 'Health',
-      note: 'Off until you turn it on. On, the assistant may read your health trackers beside the rest.',
+      hint: 'Off until you turn it on. Then it may read your health trackers too.',
     },
   ]
 
@@ -253,133 +259,113 @@
     <Loading centred />
   {/if}
 {:else}
-  <section>
-    <h3 class="eyebrow">What you’re working on</h3>
-    <p class="hint">
-      Up to {MAX_FOCUS} things, in your own words. Feedback looks for these first. Saved as you leave
-      each line.
-    </p>
-    {#each lines as _, i (i)}
-      <div class="line">
-        <input
-          class="field"
-          bind:value={lines[i]}
-          aria-label="Thing you are working on, {i + 1}"
-          maxlength="200"
-          onfocus={() => (typing = true)}
-          onblur={() => void commitFocus()}
-          onkeydown={(e) => {
-            if (e.key !== 'Enter' || e.isComposing) return
-            e.preventDefault()
-            e.currentTarget.blur()
-          }}
-        />
-        <button
-          class="btn btn-sm btn-ghost-danger"
-          aria-label="Remove: {lines[i]}"
-          onclick={() => void removeLine(i)}
-        >
-          Remove
-        </button>
-      </div>
-    {/each}
-    {#if lines.length < MAX_FOCUS}
-      <div class="line">
-        <input
-          class="field"
-          bind:value={adding}
-          aria-label="Add something you are working on"
-          placeholder="Be more concise in mail"
-          maxlength="200"
-          onkeydown={(e) => {
-            if (e.key !== 'Enter' || e.isComposing) return
-            e.preventDefault()
-            void addLine()
-          }}
-        />
-        <button
-          class="btn btn-sm btn-outline"
-          disabled={!adding.trim()}
-          onclick={() => void addLine()}
-        >
-          Add
-        </button>
-      </div>
-    {/if}
-    {#if focusError}<p class="error" role="alert">{focusError}</p>{/if}
-  </section>
-
-  <section>
-    <h3 class="eyebrow">Feedback</h3>
+  <SettingsSection
+    title="Feedback"
+    info="At most one thing to try at a time, grounded in what the assistant noticed, never a grade."
+  >
     {#if !proactive}
-      <p class="hint">
-        Feedback comes from the assistant’s nightly look at your day, so it needs the assistant
-        switched on, with dreaming. Turn them on in
-        <button class="link" onclick={() => panels.openSettings('assistant')}>
-          Settings → Assistant
-        </button>.
-      </p>
+      <LinkRow
+        label="Needs the assistant, with dreaming"
+        hint="Feedback comes from its nightly look at your day."
+        tab="assistant"
+        part="proactive"
+      />
     {:else if settings}
-      <p class="hint">
-        At most one thing to try at a time, grounded in what the assistant noticed, never a grade.
-      </p>
-      <div class="field-group">
-        <span class="field-label" id="growth-cadence">How often</span>
-        <div class="seg-group" role="radiogroup" aria-labelledby="growth-cadence">
-          {#each GROWTH_CADENCES as c (c)}
-            <button
-              class="seg-opt"
-              class:on={settings.cadence === c}
-              role="radio"
-              aria-checked={settings.cadence === c}
-              disabled={savingSettings}
-              onclick={() => void setCadence(c)}
-            >
-              {CADENCES[c]}
-            </button>
-          {/each}
-        </div>
+      <ChoiceRow
+        label="How often"
+        value={settings.cadence}
+        options={GROWTH_CADENCES.map((c) => ({ value: c, label: CADENCES[c] }))}
+        disabled={savingSettings}
+        onchange={(c: GrowthCadence) => setCadence(c)}
+      />
+      <div role="group" aria-label="Where it may look" class="set-rows">
+        <p class="set-group">Where it may look</p>
+        {#each SOURCES as s (s.key)}
+          <SwitchRow
+            label={s.label}
+            hint={s.hint}
+            info={s.info}
+            checked={settings.sources[s.key]}
+            disabled={savingSettings || settings.cadence === 'off'}
+            onchange={(on: boolean) => setSource(s.key, on)}
+          />
+        {/each}
       </div>
-
-      <div class="field-group" role="group" aria-labelledby="growth-sources">
-        <span class="field-label" id="growth-sources">Where it may look</span>
-        <div class="sources" class:off={settings.cadence === 'off'}>
-          {#each SOURCES as s (s.key)}
-            <label class="check-row">
-              <input
-                type="checkbox"
-                checked={settings.sources[s.key]}
-                disabled={savingSettings || settings.cadence === 'off'}
-                onchange={(e) => void setSource(s.key, e.currentTarget.checked)}
-              />
-              <span><b>{s.label}</b><small>{s.note}</small></span>
-            </label>
-          {/each}
-        </div>
-        <p class="hint">
-          Grammar at the moment you send is your checks before sending, in
-          <button class="link" onclick={() => panels.openSettings('writing')}>
-            Settings → Mail writing
-          </button>.
-        </p>
-        <p class="hint">Money is never read.</p>
-      </div>
-      {#if settingsError}<p class="error" role="alert">{settingsError}</p>{/if}
+      <p class="set-pad">Money is never read.</p>
+      <LinkRow
+        label="Checks before sending"
+        hint="Grammar at the moment you send is checked there, in Mail writing."
+        tab="writing"
+        part="checks"
+      />
+      {#if settingsError}<p class="set-pad set-problem" role="alert">{settingsError}</p>{/if}
     {/if}
-  </section>
+  </SettingsSection>
 
-  <section>
-    <h3 class="eyebrow">Feedback so far</h3>
+  <SettingsSection
+    title="What it is watching for"
+    note="Up to {MAX_FOCUS} things you are working on. Saved as you leave each line."
+    info="Feedback looks for these first."
+  >
+    <div class="set-pad lines">
+      {#each lines as _, i (i)}
+        <div class="set-inline">
+          <input
+            class="field"
+            bind:value={lines[i]}
+            aria-label="Thing you are working on, {i + 1}"
+            maxlength="200"
+            onfocus={() => (typing = true)}
+            onblur={() => void commitFocus()}
+            onkeydown={(e) => {
+              if (e.key !== 'Enter' || e.isComposing) return
+              e.preventDefault()
+              e.currentTarget.blur()
+            }}
+          />
+          <button
+            class="btn btn-sm btn-ghost-danger"
+            aria-label="Remove: {lines[i]}"
+            onclick={() => void removeLine(i)}
+          >
+            Remove
+          </button>
+        </div>
+      {/each}
+      {#if lines.length < MAX_FOCUS}
+        <div class="set-inline">
+          <input
+            class="field"
+            bind:value={adding}
+            aria-label="Add something you are working on"
+            placeholder="Be more concise in mail"
+            maxlength="200"
+            onkeydown={(e) => {
+              if (e.key !== 'Enter' || e.isComposing) return
+              e.preventDefault()
+              void addLine()
+            }}
+          />
+          <button class="btn btn-outline" disabled={!adding.trim()} onclick={() => void addLine()}>
+            Add
+          </button>
+        </div>
+      {/if}
+      {#if focusError}<p class="set-problem" role="alert">{focusError}</p>{/if}
+    </div>
+  </SettingsSection>
+
+  <SettingsSection title="Feedback so far">
     {#if view.week}
-      <div class="theme">
+      <div class="set-pad theme">
         <b>This week: {view.week.text}</b>
         {#if view.week.why}<span class="dim">{view.week.why}</span>{/if}
       </div>
     {/if}
 
     {#if view.review}
-      <div class="review">
-        <h4 class="sub">Last month, looked back on</h4>
+      <div class="set-pad review">
+        <h4>Last month, looked back on</h4>
         <div class="prose">
           <!-- eslint-disable-next-line svelte/no-at-html-tags -->
           {@html renderMarkdown(view.review.markdown)}
@@ -388,7 +374,7 @@
     {/if}
 
     {#if view.recent.length === 0}
-      <p class="hint">
+      <p class="set-pad set-empty">
         {view.on
           ? 'Nothing yet. A note comes when there is something worth saying.'
           : 'Nothing yet.'}
@@ -431,7 +417,7 @@
                   </span>
                 {:else}
                   <button
-                    class="btn btn-sm"
+                    class="btn btn-sm btn-outline"
                     disabled={growth.adding !== null}
                     onclick={() => void addCheck(n)}
                   >
@@ -443,15 +429,15 @@
           </li>
         {/each}
       </ul>
-      {#if answerError}<p class="error" role="alert">{answerError}</p>{/if}
-      {#if checkError}<p class="error" role="alert">{checkError}</p>{/if}
+      {#if answerError}<p class="set-pad set-problem" role="alert">{answerError}</p>{/if}
+      {#if checkError}<p class="set-pad set-problem" role="alert">{checkError}</p>{/if}
     {/if}
 
     {#if view.writing}
       {@const w = view.writing}
-      <div class="review">
-        <h4 class="sub">Your writing, last seven days</h4>
-        <p class="hint">
+      <div class="set-pad review">
+        <h4>Your writing, last seven days</h4>
+        <p class="meta">
           Read {longDate(w.day)} over {w.samples.mail + w.samples.meetings + w.samples.chat} pieces ({w
             .samples.mail}
           {w.samples.mail === 1 ? 'email' : 'emails'}, {w.samples.meetings}
@@ -459,7 +445,7 @@
           {w.samples.chat === 1 ? 'chat' : 'chats'}). Only you see this.
         </p>
         {#if w.patterns.length === 0}
-          <p class="hint">No pattern came up more than once.</p>
+          <p class="meta">No pattern came up more than once.</p>
         {:else}
           <ul class="notes">
             {#each w.patterns as p, i (i)}
@@ -478,8 +464,8 @@
       </div>
 
       {#if w.promises.length > 0}
-        <div class="review">
-          <h4 class="sub">Promises you made</h4>
+        <div class="set-pad review">
+          <h4>Promises you made</h4>
           <ul class="notes">
             {#each w.promises as p, i (i)}
               <li class="note">
@@ -495,45 +481,14 @@
         </div>
       {/if}
     {/if}
-  </section>
+  </SettingsSection>
 {/if}
 
 <style>
-  /* Matches About you's own sections, so the tab reads as one page. */
-  section {
-    display: grid;
-    gap: var(--sp-2);
-    padding: var(--sp-4) 0;
-    border-bottom: 1px solid var(--border);
-    min-width: 0;
-  }
-  .hint {
-    margin: 0;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    overflow-wrap: anywhere;
-  }
-  .line {
+  .lines {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: var(--sp-2);
-    min-width: 0;
-  }
-  .line .field {
-    flex: 1;
-    min-width: 0;
-  }
-  .field-group {
-    display: grid;
-    gap: var(--sp-2);
-    margin-top: var(--sp-2);
-  }
-  .sources {
-    display: grid;
-    gap: var(--sp-3);
-  }
-  .sources.off {
-    opacity: 0.5;
   }
   .theme {
     display: flex;
@@ -544,15 +499,12 @@
   .dim {
     color: var(--fg-muted);
   }
-  .sub {
-    margin: var(--sp-2) 0 var(--sp-1);
+  h4 {
+    margin: 0 0 var(--sp-2);
     font-size: var(--text-sm);
     font-weight: 600;
   }
   .notes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -560,11 +512,14 @@
   .note {
     display: grid;
     gap: var(--sp-1);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
+    padding: var(--sp-3) var(--set-inset, var(--sp-4));
     min-width: 0;
+  }
+  .note + .note {
+    border-top: 1px solid var(--border);
+  }
+  .review .note {
+    padding-inline: 0;
   }
   .head {
     display: flex;
@@ -605,7 +560,6 @@
   .review {
     display: grid;
     gap: var(--sp-2);
-    margin-top: var(--sp-2);
   }
   .answers {
     display: flex;

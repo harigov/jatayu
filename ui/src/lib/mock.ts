@@ -8536,7 +8536,7 @@ export const mockInvoke = async <T>(
         throw new VaultError(
           'network',
           `${engine === 'brave' ? 'Brave Search' : 'Exa'} refused the key. Check it in ` +
-            'Settings → Assistant → Web and computer.',
+            'Settings → Web search.',
         )
       }
       return 3 as T
@@ -9870,7 +9870,7 @@ export const mockInvoke = async <T>(
       mockStopSortingOlderMail(args.account as string | null | undefined)
       return mailSortingView() as T
 
-    // ── What an agent did with mail -- Settings → Sharing and the
+    // ── What an agent did with mail -- Settings → Activity and the
     //    assistant's own settings ───────────────────────────────────────
 
     case 'mail_actions_by_origin':
@@ -10881,7 +10881,7 @@ export async function mockSendMessage(
 
   const lower = prompt.toLowerCase()
   const webOff =
-    'Web access is off for me, so I cannot look that up. You can turn it on in **Settings → Assistant → Let it use the web**.'
+    'Web access is off for me, so I cannot look that up. You can turn it on in **Settings → Web search → Access**.'
   let reply: string
 
   try {
@@ -11002,7 +11002,7 @@ export async function mockSendMessage(
           ok: false,
           summary: 'saved as a proposal for later',
         })
-        reply = 'Left it as a proposal -- decide from Settings → Waiting for you whenever you like.'
+        reply = 'Left it as a proposal -- decide from Settings → Activity whenever you like.'
       } else {
         reply = 'Left it alone. What would you like to do instead?'
       }

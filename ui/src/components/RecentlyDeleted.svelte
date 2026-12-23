@@ -103,14 +103,13 @@
         </span>
       </div>
       {#if canEmpty && shown.length > 0}
-        <button class="btn btn-outline" onclick={() => (pendingEmpty = true)}>
+        <button class="btn btn-ghost-danger btn-outline" onclick={() => (pendingEmpty = true)}>
           Empty Recently deleted
         </button>
       {/if}
     </header>
     <p class="hint">
-      Deleting something puts it here first. Put it back and it returns exactly as it was; or leave
-      it, and it goes for good when the time shown is up.
+      Restore brings a thing back as it was. Left here, it goes for good when its time is up.
     </p>
 
     {#if !store.loaded}
@@ -118,7 +117,7 @@
     {:else if shown.length === 0}
       <EmptyState lead="Nothing has been deleted lately." centred={false} />
     {:else}
-      <ul class="rows">
+      <ul class="set-card set-list rows">
         {#each shown as t (t.id)}
           {@const gone = goesForGood(t.purgeAt)}
           <li class="row">
@@ -177,7 +176,7 @@
 {#if pendingEmpty}
   <ConfirmDialog
     title="Empty Recently deleted?"
-    detail={`Everything in it — ${plural(store.items.length, 'thing')} — is deleted for good. It cannot be put back after this.`}
+    detail={`Everything in it (${plural(store.items.length, 'thing')}) is deleted for good. It cannot be put back after this.`}
     confirmLabel="Empty it"
     onconfirm={() => void emptyAll()}
     oncancel={() => (pendingEmpty = false)}
@@ -199,7 +198,7 @@
     width: 100%;
     max-height: 70vh;
   }
-  .in-sheet .row {
+  .in-sheet .rows > .row {
     flex-wrap: wrap;
   }
   .in-sheet .acts {
@@ -212,6 +211,8 @@
 
   .head {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
     align-items: flex-start;
     gap: var(--sp-4);
   }
@@ -220,22 +221,8 @@
     flex: 1;
   }
 
-  .rows {
-    display: grid;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
   .row {
-    display: flex;
-    align-items: center;
     gap: var(--sp-4);
-    padding: var(--sp-3) var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
   }
 
   .what {
@@ -270,7 +257,7 @@
     flex-shrink: 0;
   }
 
-  :global([data-phone]) .row {
+  :global([data-phone]) .rows > .row {
     flex-direction: column;
     align-items: stretch;
   }

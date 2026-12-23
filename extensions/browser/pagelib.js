@@ -710,11 +710,11 @@
     }
     switch (status) {
       case 401:
-        return "Jatayu no longer accepts this connection. In Jatayu, make a new code (Settings → Screen time → Connect a browser) and connect again in the extension's options.";
+        return "Jatayu no longer accepts this connection. In Jatayu, make a new code (Settings → Connections → Browser) and connect again in the extension's options.";
       case 403:
         return what === "ask"
-          ? "This connection can't ask the assistant. Connect again with “Ask the assistant about pages” ticked in Jatayu (Settings → Screen time → Connect a browser)."
-          : "This connection can't save pages. Connect again with “Save links and pages” ticked in Jatayu (Settings → Screen time → Connect a browser).";
+          ? "This connection can't ask the assistant. Connect again with “Ask the assistant about pages” ticked in Jatayu (Settings → Connections → Browser)."
+          : "This connection can't save pages. Connect again with “Save links and pages” ticked in Jatayu (Settings → Connections → Browser).";
       case 409:
         return "Jatayu is locked. Unlock it, then try again.";
       case 413:

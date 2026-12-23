@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Settings → Files: where the folder is and whether it can be reached, what
-  // happens to files other apps add, how long the trash keeps things, what the
-  // assistant and the network may be told, and how much is kept.
+  // Settings → Files, in three tabs: the folder (where it is, whether it can be
+  // reached, this computer's copy and what is kept encrypted), reading (what
+  // the assistant and the index may read, and the Library) and storage (the
+  // trash, how much is kept and the index).
   //
   // The folder is the person's -- ordinary files, in an ordinary place, that
   // other software can use -- so this says where it is in full, says plainly
@@ -9,7 +10,7 @@
   // moving the whole folder is a file manager's job, and pointing Settings at
   // the new place is all it takes (paths in the catalog are relative).
   //
-  // Everything here but the folder saves as it is changed. The two things that
+  // Everything here saves as it is changed. The two things that
   // take a while -- looking at the folder again and bringing old pictures in --
   // are buttons that say what they are doing and cannot be pressed twice.
   //
@@ -28,7 +29,7 @@
   // inside it, relative to it, picked from its own subfolders or typed. The
   // index's state is shown, and refreshed every few seconds while -- and only
   // while -- a pass is running and this panel is on screen (it is not drawn
-  // when another tab of Settings is). See `docs/plans/reading.md`.
+  // when another page of Settings is). See `docs/plans/reading.md`.
 
   import { onDestroy } from 'svelte'
   import { api, isWeb, mobileShell } from '../lib/api'
@@ -38,8 +39,11 @@
   import { formatSize } from '../lib/files'
   import { plural, relativeTime } from '../lib/format'
   import { formatSpan } from '../lib/podcast'
+  import { settingsParts } from '../lib/settings-map'
+  import { takesPart } from '../lib/settings-part.svelte'
   import { app, quietly } from '../lib/state.svelte'
   import { latest } from '../lib/store/latest'
+  import { shownTab } from '../lib/subtabs'
   import type {
     DocIndexStatus,
     FileId,
@@ -53,10 +57,25 @@
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
   import MirrorSettingsPanel from './MirrorSettingsPanel.svelte'
+  import SubTabs from './SubTabs.svelte'
+  import ActionRow from './settings/ActionRow.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import FactRow from './settings/FactRow.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   // The panel needs the status and nothing else, whether or not Files was
   // ever opened.
   void files.refreshStatus()
+
+  const tabs = settingsParts('files')
+  let picked = $state('folder')
+  takesPart(
+    tabs.map((t) => t.id),
+    (id) => (picked = id),
+  )
+  const sub = $derived(shownTab(tabs, picked))
 
   const status = $derived(files.status)
   const settings = $derived(files.settings)
@@ -330,10 +349,11 @@
   )
 </script>
 
-<!-- Escape puts the folder browser away, and does not also leave Settings. -->
+<!-- Escape puts the folder browser away, and does not also leave Settings. Only
+     while it is on the screen: the browser stays open behind another tab. -->
 <svelte:window
   onkeydown={(e: KeyboardEvent) => {
-    if (adding && e.key === 'Escape') {
+    if (adding && sub === 'reading' && e.key === 'Escape') {
       e.stopPropagation()
       adding = null
     }
@@ -344,476 +364,339 @@
      going down through the files folder's own subfolders, or by typing a
      path. Both are paths inside the files folder, never anywhere else. -->
 {#snippet folderList(list: FolderList, label: string, words: string, none: string)}
-  <div class="fact">
-    <span class="fact-label">{label}</span>
-    <p class="hint">{words}</p>
+  <div class="folders">
+    <div class="set-group">{label}</div>
+    <p class="set-pad words">{words}</p>
     {#if settings}
-      <ul class="paths">
+      <ul class="set-list" aria-label={label}>
         {#each settings[list] as path (path)}
           <li>
             <span class="path-icon"><Icon name="folder" size={14} /></span>
-            <code class="path-text">{path}</code>
+            <code class="set-item">{path}</code>
             <button
-              class="path-x"
+              class="btn btn-sm btn-outline btn-ghost-danger"
               title="Take it off the list"
               aria-label="Take {path} off the list"
               onclick={() => dropFolder(list, path)}
             >
-              <Icon name="close" size={12} />
+              Remove
             </button>
           </li>
         {:else}
-          <li class="none">{none}</li>
+          <li class="set-empty">{none}</li>
         {/each}
       </ul>
     {/if}
 
-    {#if adding === list}
-      <div class="browser" role="group" aria-label="Choose a folder">
-        <nav class="crumbs" aria-label="Where you are in the files folder">
-          <button class="crumb" onclick={() => void look('')}>Files folder</button>
-          {#each crumbsOf(looking) as crumb (crumb.path)}
-            <span class="sep" aria-hidden="true">/</span>
-            <button class="crumb" onclick={() => void look(crumb.path)}>{crumb.name}</button>
-          {/each}
-        </nav>
-        <div class="dirs scroll">
-          {#each subfolders as sub (sub.path)}
-            <button class="side-row" onclick={() => void look(sub.path)}>
-              <span class="side-icon"><Icon name="folder" size={14} /></span>
-              <span class="side-text">{sub.name}</span>
-              <span class="side-count">{sub.items.toLocaleString()}</span>
+    <div class="set-pad">
+      {#if adding === list}
+        <div class="browser" role="group" aria-label="Choose a folder">
+          <nav class="crumbs" aria-label="Where you are in the files folder">
+            <button class="crumb" onclick={() => void look('')}>Files folder</button>
+            {#each crumbsOf(looking) as crumb (crumb.path)}
+              <span class="sep" aria-hidden="true">/</span>
+              <button class="crumb" onclick={() => void look(crumb.path)}>{crumb.name}</button>
+            {/each}
+          </nav>
+          <div class="dirs scroll">
+            {#each subfolders as sub (sub.path)}
+              <button class="side-row" onclick={() => void look(sub.path)}>
+                <span class="side-icon"><Icon name="folder" size={14} /></span>
+                <span class="side-text">{sub.name}</span>
+                <span class="side-count">{sub.items.toLocaleString()}</span>
+              </button>
+            {:else}
+              <p class="hint">{listed ? 'No folders inside this one.' : 'Looking…'}</p>
+            {/each}
+          </div>
+          <div class="set-buttons">
+            <button
+              class="btn btn-sm btn-primary"
+              disabled={looking === ''}
+              onclick={() => addFolder(list, looking)}
+            >
+              {looking === '' ? 'Open a folder below first' : `Use “${looking}”`}
             </button>
-          {:else}
-            <p class="hint">{listed ? 'No folders inside this one.' : 'Looking…'}</p>
-          {/each}
-        </div>
-        <div class="buttons">
-          <button
-            class="btn btn-sm btn-primary"
-            disabled={looking === ''}
-            onclick={() => addFolder(list, looking)}
+          </div>
+          <form
+            class="set-inline"
+            onsubmit={(e) => {
+              e.preventDefault()
+              addFolder(list, typed)
+            }}
           >
-            {looking === '' ? 'Open a folder below first' : `Use “${looking}”`}
-          </button>
+            <input
+              class="field"
+              bind:value={typed}
+              placeholder="Or type a path, like Reading/Papers"
+              aria-label="Path of a folder inside the files folder"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button class="btn btn-sm" type="submit" disabled={!typed.trim()}>Add</button>
+          </form>
+          {#if problem}<p class="set-problem">{problem}</p>{/if}
+          <div class="set-buttons">
+            <button class="btn btn-sm" onclick={() => (adding = null)}>Cancel</button>
+          </div>
         </div>
-        <form
-          class="typed"
-          onsubmit={(e) => {
-            e.preventDefault()
-            addFolder(list, typed)
-          }}
-        >
-          <input
-            class="field small"
-            bind:value={typed}
-            placeholder="Or type a path, like Reading/Papers"
-            aria-label="Path of a folder inside the files folder"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <button class="btn btn-sm" type="submit" disabled={!typed.trim()}>Add</button>
-        </form>
-        {#if problem}<p class="error">{problem}</p>{/if}
-        <div class="buttons">
-          <button class="btn btn-sm" onclick={() => (adding = null)}>Cancel</button>
-        </div>
-      </div>
-    {:else}
-      <button class="btn btn-sm btn-outline add" onclick={() => startAdding(list)}>
-        <Icon name="plus" size={12} /> Add a folder
-      </button>
-    {/if}
+      {:else}
+        <button class="btn btn-sm btn-outline" onclick={() => startAdding(list)}>
+          <Icon name="plus" size={12} /> Add a folder
+        </button>
+      {/if}
+    </div>
   </div>
 {/snippet}
 
-<div class="panes">
-  {#if !files.supported}
-    <p class="blank-note">This vault cannot hold a catalog of files.</p>
-  {:else if !status || !settings}
-    {#if files.error}
-      <p class="hint">{files.error}</p>
-    {:else}
-      <Loading label="Looking at the folder…" />
-    {/if}
-  {:else}
-    <section aria-labelledby="fs-folder">
-      <span class="eyebrow" id="fs-folder">Folder</span>
+<SubTabs {tabs} bind:value={() => sub, (v: string) => (picked = v)} label="Files sections" />
 
-      {#if folder?.state === 'notSetUp'}
-        <p class="hint">
-          No folder yet. Files are kept as ordinary files in a folder you can see, so a photo
-          viewer, a file manager or a sync tool can use them where they lie. Suggested:
-          <code>{folder.suggested}</code>.
-        </p>
-        <div class="buttons">
+{#if !files.supported}
+  <p class="blank-note">This vault cannot hold a catalog of files.</p>
+{:else if !status || !settings}
+  {#if files.error}
+    <p class="hint">{files.error}</p>
+  {:else}
+    <Loading label="Looking at the folder…" />
+  {/if}
+{:else if sub === 'folder'}
+  <SettingsSection title="Folder">
+    {#if folder?.state === 'notSetUp'}
+      <p class="set-pad">
+        No folder yet. Files are kept as ordinary files in a folder you can see, so a photo viewer,
+        a file manager or a sync tool can use them where they lie. Suggested:
+        <code>{folder.suggested}</code>.
+      </p>
+      <div class="set-pad set-buttons">
+        <button
+          class="btn btn-primary"
+          disabled={files.busy}
+          onclick={() => void files.setUpFolder()}
+        >
+          Use this folder
+        </button>
+        {#if files.local}
           <button
-            class="btn btn-primary"
+            class="btn btn-outline"
             disabled={files.busy}
-            onclick={() => void files.setUpFolder()}
+            onclick={() => void files.chooseFolder()}
           >
-            Use this folder
+            Choose another…
           </button>
-          {#if files.local}
-            <button
-              class="btn btn-outline"
-              disabled={files.busy}
-              onclick={() => void files.chooseFolder()}
-            >
-              Choose another…
-            </button>
-          {/if}
-        </div>
-      {:else if folder}
-        <div class="fact">
-          <span class="fact-label">Where it is</span>
-          <code class="path">{folder.path}</code>
-        </div>
-        {#if folder.state === 'available'}
-          <p class="state good"><Icon name="tick" size={14} /> Available</p>
-        {:else if folder.state === 'unavailable'}
-          <p class="state bad">
-            <Icon name="alert" size={14} /> Not available: {folder.reason}
-          </p>
-          <p class="hint">
+        {/if}
+      </div>
+    {:else if folder}
+      <FactRow
+        label="Where it is"
+        value={folder.path}
+        info="To move the folder, move it with your file manager and then point this at its new place: the catalog keeps paths relative to it."
+      />
+      {#if folder.state === 'available'}
+        <p class="set-pad state good"><Icon name="tick" size={14} /> Available</p>
+      {:else if folder.state === 'unavailable'}
+        <div class="set-pad">
+          <p class="state bad"><Icon name="alert" size={14} /> Not available: {folder.reason}</p>
+          <p>
             Nothing is changed while it is away: no file is marked missing and nothing is cleared
             out. What you added to your files is kept in the vault.
           </p>
-        {/if}
-        <p class="hint">
-          To move the folder, move it with your file manager and then point this at its new place:
-          the catalog keeps paths relative to it.
+        </div>
+        <ActionRow
+          label="Look for it again"
+          button="Try again"
+          onclick={() => void files.reload()}
+        />
+      {/if}
+      {#if files.local}
+        <ActionRow
+          label="Use a different folder"
+          button="Choose another…"
+          disabled={files.busy}
+          onclick={() => void files.chooseFolder()}
+        />
+      {/if}
+      <ActionRow
+        label="Look at the folder again"
+        hint="Checked as things change and every five minutes. This does it now."
+        info="For something a sync tool just brought in."
+        button={scanning ? 'Looking…' : 'Rescan now'}
+        disabled={scanning || !reachable}
+        onclick={() => void files.rescan()}
+      />
+      {#if status.lastScan}
+        <p class="set-pad">
+          Last looked at {relativeTime(status.lastScan)}{report ? `: ${summary(report)}.` : '.'}
         </p>
-        <div class="buttons">
-          {#if files.local}
-            <button
-              class="btn btn-outline"
-              disabled={files.busy}
-              onclick={() => void files.chooseFolder()}
-            >
-              Choose another…
-            </button>
-          {/if}
-          {#if folder.state === 'unavailable'}
-            <button class="btn btn-outline" onclick={() => void files.reload()}>Try again</button>
-          {/if}
-        </div>
-
-        <div class="row-setting scan">
-          <span>
-            <b>Look at the folder again</b>
-            <small>
-              It is checked as things change in it and every five minutes. This does it now, for
-              something a sync tool just brought in.
-            </small>
-          </span>
-          <button
-            class="btn btn-outline"
-            disabled={scanning || !reachable}
-            onclick={() => void files.rescan()}
-          >
-            {scanning ? 'Looking…' : 'Rescan now'}
-          </button>
-        </div>
-        {#if status.lastScan}
-          <p class="hint">
-            Last looked at {relativeTime(status.lastScan)}{report ? `: ${summary(report)}.` : '.'}
-          </p>
-        {/if}
-        {#if report?.heldBack}
-          <p class="error">
-            So many files vanished at once that none were marked missing. That looks like a drive
-            that is not mounted rather than files that were deleted. Check the folder, then rescan.
-          </p>
-        {/if}
-        {#if report?.errors && report.errors.length > 0}
-          <details class="problems">
-            <summary>{plural(report.errors.length, 'file')} could not be read</summary>
-            <ul>
-              {#each report.errors.slice(0, 20) as problem, i (i)}<li>{problem}</li>{/each}
-            </ul>
-          </details>
-        {/if}
       {/if}
-    </section>
-
-    <section aria-labelledby="fs-new">
-      <span class="eyebrow" id="fs-new">New files</span>
-
-      {#if !files.sealsEverything}
-        <div class="fact">
-          <span class="fact-label">Keep these encrypted</span>
-          <p class="hint">
-            Files from the apps ticked here are kept encrypted inside the vault, readable only by
-            Jatayu, instead of in the folder. Other programs and sync tools cannot see them. Any
-            file can be switched either way later, from its own details.
-          </p>
-        </div>
-        {#each ORIGINS as o (o.id)}
-          <label class="check-row">
-            <input
-              type="checkbox"
-              checked={settings.encrypted.includes(o.id)}
-              onchange={(e) => setSealed(o.id, e.currentTarget.checked)}
-            />
-            <span>
-              <b>{o.label}</b>
-              <small>{o.words}</small>
-            </span>
-          </label>
-        {/each}
-      {/if}
-
-      <label class="row-setting">
-        <span>
-          <b>Keep the trash for</b>
-          <small>
-            A file moved to the trash waits there, and can be put back, until then. Nothing in the
-            folder is ever deleted any other way.
-          </small>
-        </span>
-        <select
-          value={settings.trashDays}
-          onchange={(e) => save({ trashDays: Number(e.currentTarget.value) })}
-        >
-          {#each trashOptions as t (t.days)}
-            <option value={t.days}>{t.label}</option>
-          {/each}
-        </select>
-      </label>
-    </section>
-
-    <section aria-labelledby="fs-privacy">
-      <span class="eyebrow" id="fs-privacy">Privacy</span>
-
-      <label class="check-row">
-        <input
-          type="checkbox"
-          checked={settings.assistantAccess}
-          onchange={(e) => save({ assistantAccess: e.currentTarget.checked })}
-        />
-        <span>
-          <b>Let the assistant find and read your files</b>
-          <small>
-            It can look for files, read them and organise them. What you hand it yourself, in the
-            message box, it always sees. Reading a file counts as reading mail: for the rest of that
-            turn, fetching a web page asks you first.
-          </small>
-        </span>
-      </label>
-
-      <label class="check-row">
-        <input
-          type="checkbox"
-          checked={settings.namePlaces}
-          onchange={(e) => save({ namePlaces: e.currentTarget.checked })}
-        />
-        <span>
-          <b>Name the places photos were taken</b>
-          <small>
-            Sends a photo’s coordinates, not the photo, to OpenStreetMap to find the town or city.
-            That puts where you were on the network, so it is off until you switch it on.
-          </small>
-        </span>
-      </label>
-    </section>
-
-    <section aria-labelledby="fs-docs">
-      <span class="eyebrow" id="fs-docs">Documents</span>
-
-      <label class="check-row">
-        <input
-          type="checkbox"
-          checked={settings.indexDocuments}
-          onchange={(e) => void saveDocuments({ indexDocuments: e.currentTarget.checked })}
-        />
-        <span>
-          <b>Let the assistant search inside documents</b>
-          <small>
-            The words of the PDFs, EPUBs, Markdown and text files and web pages in the folder are
-            read into a search index, so it can find a passage across all of them. Without it, a
-            document can still be opened in the reader and asked about: it is only not searched
-            along with the others.
-          </small>
-        </span>
-      </label>
-      <p class="hint">
-        Only documents in the files folder are read. Encrypted files are read when you open them,
-        but are not indexed: they have no folder to choose.
-        {#if settings.indexDocuments && !settings.assistantAccess}
-          The assistant cannot search them while “Let the assistant find and read your files” is
-          off.
-        {/if}
-      </p>
-
-      {#if settings.indexDocuments || settings.catalogueFiles}
-        {@render folderList(
-          'indexFolders',
-          'Folders to read',
-          'Each with everything under it. None on the list means the whole folder.',
-          'The whole folder',
-        )}
-        {@render folderList(
-          'skipFolders',
-          'Folders to leave out',
-          'Left out even when they are inside a folder above.',
-          'None',
-        )}
-      {/if}
-
-      {#if settings.indexDocuments}
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={settings.transcribeRecordings}
-            onchange={(e) => void saveDocuments({ transcribeRecordings: e.currentTarget.checked })}
-          />
-          <span>
-            <b>Transcribe recordings and films</b>
-            <small>
-              Podcasts, audiobooks, voice memos and videos in the indexed folders are listened to
-              with the transcriber chosen in Settings → Models, and the words kept so they can be
-              searched and asked about. A transcript is kept beside the vault, not in your folder.
-            </small>
-          </span>
-        </label>
-        <label class="check-row nested">
-          <input
-            type="checkbox"
-            checked={settings.transcribeMusic}
-            disabled={!settings.transcribeRecordings}
-            onchange={(e) => void saveDocuments({ transcribeMusic: e.currentTarget.checked })}
-          />
-          <span>
-            <b>Music too</b>
-            <small>
-              Songs are otherwise found by their tags and any lyrics the file carries. Listening to
-              a song takes as long as the song.
-            </small>
-          </span>
-        </label>
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={settings.describePictures}
-            onchange={(e) => void saveDocuments({ describePictures: e.currentTarget.checked })}
-          />
-          <span>
-            <b>Describe pictures</b>
-            <small>
-              A picture is shown to the Small model, or the Medium one if that cannot see, made
-              small first and with its location and camera details left out, so what is in it can be
-              found. The description is kept beside the vault.
-            </small>
-          </span>
-        </label>
-
-        <div class="fact">
-          <span class="fact-label">The index</span>
-          {#if !index}
-            <p class="hint">
-              {asked ? 'The index could not be looked at just now.' : 'Looking…'}
-            </p>
-          {:else}
-            <p class="state">
-              {#if index.running}<Icon name="refresh" size={14} /> Reading documents…{/if}
-              {indexLine(index)}
-            </p>
-            {#if mediaLine(index.media) || index.media.working.length > 0}
-              <p class="state">{mediaLine(index.media)}</p>
-              {#each index.media.working.slice(0, 3) as w (w.file ?? w.name)}
-                <p class="hint working"><Icon name="refresh" size={14} /> {workLine(w)}</p>
-              {/each}
-            {/if}
-            {#if index.media.listenBlocked && settings.transcribeRecordings}
-              <p class="hint">Recordings wait: {index.media.listenBlocked}</p>
-            {/if}
-            {#if index.media.lookBlocked && settings.describePictures}
-              <p class="hint">Pictures wait: {index.media.lookBlocked}</p>
-            {/if}
-            {#if index.lastPass && !index.running}
-              <p class="hint">Last pass {relativeTime(index.lastPass)}.</p>
-            {/if}
-            {#if index.failed.length > 0}
-              <details class="problems">
-                <summary>{plural(index.failed.length, 'document')} could not be read</summary>
-                <ul>
-                  {#each index.failed.slice(0, 20) as failure (failure.file)}
-                    <li>{failedNames[failure.file] ?? 'A document'}: {failure.reason}</li>
-                  {/each}
-                </ul>
-              </details>
-            {/if}
-          {/if}
-        </div>
-
-        <div class="row-setting scan">
-          <span>
-            <b>Rebuild the index</b>
-            <small>
-              Empties it and reads every document again. Searching finds less until it is done.
-            </small>
-          </span>
-          <button
-            class="btn btn-outline"
-            disabled={rebuilding || !reachable}
-            onclick={() => void rebuild()}
-          >
-            {rebuilding ? 'Starting…' : 'Rebuild the index'}
-          </button>
-        </div>
-      {/if}
-    </section>
-
-    <section aria-labelledby="fs-library">
-      <span class="eyebrow" id="fs-library">Library</span>
-
-      <label class="check-row">
-        <input
-          type="checkbox"
-          checked={settings.catalogueFiles}
-          onchange={(e) => void saveDocuments({ catalogueFiles: e.currentTarget.checked })}
-        />
-        <span>
-          <b>Put books, films and shows in the Library</b>
-          <small>
-            EPUBs and books in PDF, journal articles, audiobooks, films, TV episodes under their
-            show, podcast episodes and albums are put on their shelves by themselves, filled in from
-            what each file says about itself. Several files of one album, show or book become one
-            item. It reads the folders chosen under Documents, and an item you delete is not added
-            again.
-          </small>
-        </span>
-      </label>
-    </section>
-
-    <section aria-labelledby="fs-storage">
-      <span class="eyebrow" id="fs-storage">Storage</span>
-      {#if usage}
-        <p class="total">
-          {formatSize(usage.bytes)}
-          <span class="faint">in {plural(usage.files, 'file')}</span>
+      {#if report?.heldBack}
+        <p class="set-pad set-problem">
+          So many files vanished at once that none were marked missing. That looks like a drive that
+          is not mounted rather than files that were deleted. Check the folder, then rescan.
         </p>
-        {#if kinds.length > 0}
-          <ul class="kinds">
-            {#each kinds as k (k.kind)}
-              <li>
-                <span class="kind">{KINDS[k.kind]}</span>
-                <span
-                  class="bar"
-                  role="img"
-                  aria-label="{formatSize(k.bytes)} of {formatSize(usage.bytes)}"
-                >
-                  <span class="fill" style:width="{Math.max(2, (k.bytes / mostBytes) * 100)}%"
-                  ></span>
-                </span>
-                <span class="size">{formatSize(k.bytes)}</span>
-                <span class="n">{k.files.toLocaleString()}</span>
-              </li>
-            {/each}
+      {/if}
+      {#if report?.errors && report.errors.length > 0}
+        <details class="set-pad problems">
+          <summary>{plural(report.errors.length, 'file')} could not be read</summary>
+          <ul>
+            {#each report.errors.slice(0, 20) as problem, i (i)}<li>{problem}</li>{/each}
           </ul>
-        {/if}
-        <p class="hint">
+        </details>
+      {/if}
+    {/if}
+  </SettingsSection>
+
+  <!-- This computer's own copy of a server's files: only for a window on a
+       server, from the desktop app, which is the one that keeps it. -->
+  {#if app.remote && !isWeb && !mobileShell}
+    <MirrorSettingsPanel />
+  {/if}
+
+  {#if !files.sealsEverything}
+    <SettingsSection
+      title="Encryption"
+      note="Files from the apps switched on are kept encrypted in the vault, not in the folder."
+      info="Only Jatayu can read them: other programs and sync tools cannot see them. Any file can be switched either way later, from its own details."
+    >
+      {#each ORIGINS as o (o.id)}
+        <SwitchRow
+          label={o.label}
+          hint={o.words}
+          checked={settings.encrypted.includes(o.id)}
+          onchange={(on: boolean) => setSealed(o.id, on)}
+        />
+      {/each}
+    </SettingsSection>
+  {/if}
+{:else if sub === 'reading'}
+  <SettingsSection title="The assistant">
+    <SwitchRow
+      label="Let the assistant find and read your files"
+      hint="Reading a file counts as reading mail: web pages then ask you first."
+      info="It can look for files, read them and organise them. What you hand it yourself, in the message box, it always sees. The asking lasts for the rest of that turn."
+      checked={settings.assistantAccess}
+      onchange={(assistantAccess: boolean) => save({ assistantAccess })}
+    />
+    <SwitchRow
+      label="Name the places photos were taken"
+      hint="Sends a photo’s coordinates, not the photo, to OpenStreetMap."
+      info="It finds the town or city. That puts where you were on the network, so it is off until you switch it on."
+      checked={settings.namePlaces}
+      onchange={(namePlaces: boolean) => save({ namePlaces })}
+    />
+  </SettingsSection>
+
+  <SettingsSection title="Documents">
+    <SwitchRow
+      label="Let the assistant search inside documents"
+      hint="PDFs, EPUBs, text and web pages in the folder go into a search index."
+      info="So it can find a passage across them all. Without it, a document can still be opened in the reader and asked about. Only the files folder is read. Encrypted files are not indexed."
+      checked={settings.indexDocuments}
+      onchange={(indexDocuments: boolean) => saveDocuments({ indexDocuments })}
+    />
+    {#if settings.indexDocuments && !settings.assistantAccess}
+      <p class="set-pad">
+        The assistant cannot search them while “Let the assistant find and read your files” is off.
+      </p>
+    {/if}
+
+    {#if settings.indexDocuments || settings.catalogueFiles}
+      {@render folderList(
+        'indexFolders',
+        'Folders to read',
+        'Each with everything under it. None on the list means the whole folder.',
+        'The whole folder',
+      )}
+      {@render folderList(
+        'skipFolders',
+        'Folders to leave out',
+        'Left out even when they are inside a folder above.',
+        'None',
+      )}
+    {/if}
+
+    {#if settings.indexDocuments}
+      <SwitchRow
+        label="Transcribe recordings and films"
+        hint="With the transcriber chosen in Models. Words are kept beside the vault."
+        info="Podcasts, audiobooks, voice memos and videos in the indexed folders are listened to, so they can be searched and asked about. A transcript is not put in your folder."
+        checked={settings.transcribeRecordings}
+        onchange={(transcribeRecordings: boolean) => saveDocuments({ transcribeRecordings })}
+      />
+      {#if settings.transcribeRecordings}
+        <SwitchRow
+          child
+          label="Music too"
+          hint="Otherwise songs are found by tags and lyrics. Listening takes the song’s length."
+          checked={settings.transcribeMusic}
+          onchange={(transcribeMusic: boolean) => saveDocuments({ transcribeMusic })}
+        />
+      {/if}
+      <SwitchRow
+        label="Describe pictures"
+        hint="Shown to the Small or Medium model, without location or camera details."
+        info="The picture is made small first. The Medium model is used if the Small one cannot see. The description is kept beside the vault, so what is in a picture can be found."
+        checked={settings.describePictures}
+        onchange={(describePictures: boolean) => saveDocuments({ describePictures })}
+      />
+      <LinkRow
+        label="The index"
+        hint={index && (index.media.listenBlocked || index.media.lookBlocked)
+          ? 'Some files are waiting. See why.'
+          : null}
+        value={index ? indexLine(index) : null}
+        tab="files"
+        part="storage"
+        section="Index"
+      />
+    {/if}
+  </SettingsSection>
+
+  <SettingsSection title="Library">
+    <SwitchRow
+      label="Put books, films and shows in the Library"
+      hint="Reads the folders chosen under Documents. An item you delete stays gone."
+      info="EPUBs, PDF books, articles, audiobooks, films, TV and podcast episodes and albums are shelved, filled in from what each file says about itself. Several files of one album, show or book become one item."
+      checked={settings.catalogueFiles}
+      onchange={(catalogueFiles: boolean) => saveDocuments({ catalogueFiles })}
+    />
+  </SettingsSection>
+{:else}
+  <SettingsSection title="Trash">
+    <ChoiceRow
+      label="Keep the trash for"
+      hint="A trashed file waits there, and can be put back, until then."
+      info="Nothing in the folder is ever deleted any other way."
+      value={settings.trashDays}
+      options={trashOptions.map((t) => ({ value: t.days, label: t.label }))}
+      onchange={(trashDays: number) => save({ trashDays })}
+    />
+  </SettingsSection>
+
+  {#if usage}
+    <SettingsSection title="Used">
+      <FactRow label="In the folder and the vault">
+        {formatSize(usage.bytes)} in {plural(usage.files, 'file')}
+      </FactRow>
+      {#if kinds.length > 0}
+        <ul class="set-pad kinds">
+          {#each kinds as k (k.kind)}
+            <li>
+              <span class="kind">{KINDS[k.kind]}</span>
+              <span
+                class="bar"
+                role="img"
+                aria-label="{formatSize(k.bytes)} of {formatSize(usage.bytes)}"
+              >
+                <span class="fill" style:width="{Math.max(2, (k.bytes / mostBytes) * 100)}%"></span>
+              </span>
+              <span class="size">{formatSize(k.bytes)}</span>
+              <span class="n">{k.files.toLocaleString()}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if usage.sealedFiles > 0 || usage.trashedFiles > 0 || usage.missingFiles > 0}
+        <p class="set-pad">
           {#if usage.sealedFiles > 0}
             {plural(usage.sealedFiles, 'file')} ({formatSize(usage.sealedBytes)}) kept encrypted
             inside the vault.
@@ -826,45 +709,58 @@
           {/if}
         </p>
       {/if}
-    </section>
-
-    <!-- This computer's own copy of a server's files: only for a window on a
-         server, from the desktop app, which is the one that keeps it. -->
-    {#if app.remote && !isWeb && !mobileShell}
-      <MirrorSettingsPanel />
-    {/if}
+    </SettingsSection>
   {/if}
-</div>
+
+  {#if settings.indexDocuments}
+    <SettingsSection title="Index">
+      <div class="set-pad lines">
+        {#if !index}
+          <p>{asked ? 'The index could not be looked at just now.' : 'Looking…'}</p>
+        {:else}
+          <p class="state">
+            {#if index.running}<Icon name="refresh" size={14} /> Reading documents…{/if}
+            {indexLine(index)}
+          </p>
+          {#if mediaLine(index.media) || index.media.working.length > 0}
+            <p class="state">{mediaLine(index.media)}</p>
+            {#each index.media.working.slice(0, 3) as w (w.file ?? w.name)}
+              <p class="state"><Icon name="refresh" size={14} /> {workLine(w)}</p>
+            {/each}
+          {/if}
+          {#if index.media.listenBlocked && settings.transcribeRecordings}
+            <p>Recordings wait: {index.media.listenBlocked}</p>
+          {/if}
+          {#if index.media.lookBlocked && settings.describePictures}
+            <p>Pictures wait: {index.media.lookBlocked}</p>
+          {/if}
+          {#if index.lastPass && !index.running}
+            <p>Last pass {relativeTime(index.lastPass)}.</p>
+          {/if}
+          {#if index.failed.length > 0}
+            <details class="problems">
+              <summary>{plural(index.failed.length, 'document')} could not be read</summary>
+              <ul>
+                {#each index.failed.slice(0, 20) as failure (failure.file)}
+                  <li>{failedNames[failure.file] ?? 'A document'}: {failure.reason}</li>
+                {/each}
+              </ul>
+            </details>
+          {/if}
+        {/if}
+      </div>
+      <ActionRow
+        label="Rebuild the index"
+        hint="Reads every document again. Searching finds less until it is done."
+        button={rebuilding ? 'Starting…' : 'Rebuild the index'}
+        disabled={rebuilding || !reachable}
+        onclick={() => void rebuild()}
+      />
+    </SettingsSection>
+  {/if}
+{/if}
 
 <style>
-  .panes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-8);
-    min-width: 0;
-  }
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-4);
-    min-width: 0;
-  }
-
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-    overflow-wrap: anywhere;
-  }
-  .hint.working {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-1);
-  }
-  .error {
-    margin: 0;
-  }
   code {
     padding: 1px 4px;
     border-radius: 4px;
@@ -875,130 +771,28 @@
     overflow-wrap: anywhere;
     user-select: text;
   }
-  .path {
-    align-self: flex-start;
-    padding: var(--sp-1) var(--sp-2);
+  code.set-item {
+    background: none;
+    padding: 0;
   }
-  .faint {
-    color: var(--fg-faint);
-  }
-
-  .row-setting > span:first-child {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-  }
-  b {
-    font-size: var(--text-base);
-    font-weight: 600;
-  }
-  small {
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-  }
-
-  .fact {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .fact-label {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-
-  .row-setting {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-4);
-    min-width: 0;
-  }
-  .row-setting.scan {
-    padding-top: var(--sp-3);
-    border-top: 1px solid var(--border);
-  }
-  .row-setting .btn,
-  .row-setting select {
-    flex: none;
-  }
-  .buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
-
-  select {
-    min-width: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
-  }
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
+  .lines > * + * {
+    margin-top: var(--sp-2);
   }
 
   /* The two lists of folders for the document index. */
-  .paths {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+  .folders .set-group {
+    padding-bottom: 0;
   }
-  .paths li {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-width: 0;
-    padding: 2px var(--sp-1) 2px var(--sp-2);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
-  }
-  .paths li.none {
-    padding: var(--sp-1) var(--sp-2);
-    font-size: var(--text-sm);
+  .words {
+    padding-top: var(--sp-1);
+    padding-bottom: 0;
     color: var(--fg-subtle);
-    background: none;
   }
   .path-icon {
     flex: none;
     display: grid;
     place-items: center;
     color: var(--fg-faint);
-  }
-  .path-text {
-    flex: 1;
-    min-width: 0;
-    padding: 0;
-    background: none;
-  }
-  .path-x {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    color: var(--fg-faint);
-  }
-  .path-x:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .add {
-    align-self: flex-start;
   }
   .browser {
     display: flex;
@@ -1036,25 +830,11 @@
   .dirs .hint {
     padding: var(--sp-2) var(--sp-3);
   }
-  .typed {
-    display: flex;
-    gap: var(--sp-2);
-  }
-  .typed .field {
-    flex: 1;
-    min-width: 0;
-    height: 32px;
-    font-size: var(--text-sm);
-  }
 
   .state {
     display: flex;
     align-items: baseline;
     gap: var(--sp-2);
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-muted);
   }
   .state :global(svg) {
     translate: 0 2px;
@@ -1067,13 +847,7 @@
     color: var(--danger);
     font-weight: 550;
   }
-
-  /* "Music too" sits under the switch it depends on. */
-  .check-row.nested {
-    margin-left: 28px;
-  }
   .problems {
-    font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
   .problems summary {
@@ -1088,24 +862,12 @@
     user-select: text;
   }
 
-  .total {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: 650;
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
-  }
-  .total .faint {
-    font-size: var(--text-sm);
-    font-weight: 400;
-  }
   /* One hue, the accent: the length is the figure, and the kind is its label. */
   .kinds {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
     margin: 0;
-    padding: 0;
     list-style: none;
   }
   .kinds li {
@@ -1113,10 +875,6 @@
     grid-template-columns: 6.5em minmax(0, 1fr) 5.5em 4em;
     align-items: center;
     gap: var(--sp-3);
-    font-size: var(--text-sm);
-  }
-  .kind {
-    color: var(--fg-muted);
   }
   .bar {
     height: 8px;

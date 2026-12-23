@@ -11,7 +11,7 @@
 //! neither a named place nor one in the profile gets
 //! [`codes::NO_LOCATION`] rather than the tool's own prose refusal --
 //! the interface turns that code into a button ("Set your location in
-//! Settings → About You"), and a code is what a button can match on, not a
+//! Settings → About you"), and a code is what a button can match on, not a
 //! sentence written for a model to paraphrase.
 //!
 //! Results are cached for a few minutes per place -- see
@@ -20,7 +20,7 @@
 //!
 //! # Not gated on "let it use the web"
 //!
-//! `AgentSettings::web` (Settings → Assistant → "Let it use the web") is
+//! `AgentSettings::web` (Settings → Web search → Access) is
 //! what decides whether the assistant may reach `web_search`,
 //! `read_web_page` and `get_weather` *on its own initiative*, mid-
 //! conversation, deciding for itself that a question needs the network --

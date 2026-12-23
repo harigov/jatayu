@@ -104,11 +104,20 @@ const turnOn =
   (words) =>
   async ({ page, settle }) => {
     if (desktop()) return
-    await press(page.getByRole('checkbox', { name: words }).first())
+    await press(page.getByRole('switch', { name: words }).first())
     await settle()
   }
 const usageOn = turnOn(/Record this phone/)
-const guardOn = turnOn(/^Focus guard/)
+/** Screen time's settings, on the tab that holds its limits. */
+const limits = async (ctx) => {
+  await press(ctx.page.getByRole('tab', { name: 'Limits', exact: true }))
+  await ctx.settle()
+}
+const guardOn = async (ctx) => {
+  if (desktop()) return
+  await limits(ctx)
+  await turnOn(/^Focus guard/)(ctx)
+}
 
 /** The form for a new limit. */
 const newLimit = async ({ page, settle }) => {
@@ -327,29 +336,44 @@ export default {
     // saved one opened, and on an iPhone the choice made there.
     {
       name: 'limits',
-      run: steps(settings, async ({ page, settle }) => {
-        await page.locator('#st-limits').scrollIntoViewIfNeeded()
-        await settle()
-      }),
+      run: steps(settings, limits),
     },
-    { name: 'limit-new', run: steps(settings, newLimit) },
-    { name: 'limit-find-app', run: steps(settings, newLimit, findApp('you')) },
+    { name: 'limit-new', run: steps(settings, limits, newLimit) },
+    { name: 'limit-find-app', run: steps(settings, limits, newLimit, findApp('you')) },
     {
       name: 'limit-apps',
-      run: steps(settings, newLimit, findApp('you'), addFirstApp, findApp('wh'), addFirstApp),
+      run: steps(
+        settings,
+        limits,
+        newLimit,
+        findApp('you'),
+        addFirstApp,
+        findApp('wh'),
+        addFirstApp,
+      ),
     },
-    { name: 'limit-typed-id', run: steps(settings, newLimit, findApp('com.example.reader')) },
+    {
+      name: 'limit-typed-id',
+      run: steps(settings, limits, newLimit, findApp('com.example.reader')),
+    },
     {
       name: 'limit-bad-id',
-      run: steps(settings, newLimit, findApp('https://example.com'), async ({ page, settle }) => {
-        await page.getByLabel('Find an app to add').press('Enter')
-        await settle()
-      }),
+      run: steps(
+        settings,
+        limits,
+        newLimit,
+        findApp('https://example.com'),
+        async ({ page, settle }) => {
+          await page.getByLabel('Find an app to add').press('Enter')
+          await settle()
+        },
+      ),
     },
     {
       name: 'limit-edit',
       run: steps(
         settings,
+        limits,
         phoneOnly(async ({ page, settle }) => {
           await press(page.getByRole('button', { name: 'Edit Social' }))
           await settle()
@@ -361,6 +385,7 @@ export default {
       run: steps(
         asIphone,
         settings,
+        limits,
         phoneOnly(async ({ page, settle }) => {
           await press(page.getByRole('button', { name: /^Choose on this iPhone what/ }).first())
           await settle()
@@ -369,6 +394,6 @@ export default {
     },
     // A limit with neither websites nor apps: on an iPhone it covers what is
     // chosen there, and the form says so.
-    { name: 'limit-iphone-only', run: steps(asIphone, settings, newLimit) },
+    { name: 'limit-iphone-only', run: steps(asIphone, settings, limits, newLimit) },
   ],
 }

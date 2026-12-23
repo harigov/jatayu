@@ -1,7 +1,7 @@
 <script lang="ts">
   // Devices and people.
   //
-  // Own devices: the same sharing panel Settings → Vault draws, mounted here,
+  // Own devices: the same sharing panel Settings → Devices draws, mounted here,
   // so switching sharing on (which asks the system to confirm, as it does
   // there) and the five-minute pairing QR are one piece of code. People: the
   // administrator's invite sheet when this window holds the server's token,
@@ -48,7 +48,7 @@
     {#if elsewhere}
       <p class="hint">
         Pairing your phone and other computers is done on the computer that holds your vault: open
-        Settings → Vault → Share on the network there.
+        Settings → Devices → Share on your network there.
       </p>
     {:else if cannotServe}
       <p class="hint">

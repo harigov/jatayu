@@ -1198,7 +1198,7 @@ class MailState {
 
   /** The follow-ups for the Inbox on screen: none over a search or a list of
    *  sends, both of which stand in the list column's place, and none once
-   *  they are switched off in Settings → Mail sorting -- a list loaded just
+   *  they are switched off in Settings → Mail -- a list loaded just
    *  before is not left standing until the next load. */
   get followUps(): readonly Thread[] {
     if (this.sendsView !== null || this.searchQuery.trim()) return []
@@ -1332,7 +1332,7 @@ class MailState {
   /**
    * Open Mail at a thread from outside it -- the assistant transcript's own
    * link ("Archived: Plans for Saturday →"), or the same list in Settings
-   * → Sharing and the assistant's settings.
+   * → Activity.
    *
    * The same two-step every other app's own cross-app link already is
    * (`app.goTo('notes')`, then `noteStore.openNote(id)` if it went, in

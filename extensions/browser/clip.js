@@ -58,12 +58,12 @@
     const config = await readConfig();
     if (!config) {
       throw new Error(
-        "Jatayu is not connected. Open the extension's options and paste the code from Settings → Screen time → Connect a browser.",
+        "Jatayu is not connected. Open the extension's options and paste the code from Settings → Connections → Browser.",
       );
     }
     if (!can(config, what)) {
       throw new Error(
-        "This connection can't save links and pages. Connect again with “Save links and pages” ticked in Jatayu (Settings → Screen time → Connect a browser).",
+        "This connection can't save links and pages. Connect again with “Save links and pages” ticked in Jatayu (Settings → Connections → Browser).",
       );
     }
     return config;

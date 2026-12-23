@@ -20,13 +20,14 @@
     withDescendants,
   } from '../lib/memory-topics'
   import { phone } from '../lib/phone.svelte'
-  import { panels } from '../lib/panels.svelte'
   import { proposals, recordAs } from '../lib/proposals.svelte'
   import type { Memory, MemoryTopic } from '../lib/types'
   import AssistantPicture from './AssistantPicture.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import MemoryItem from './MemoryItem.svelte'
   import ProposalGhost from './ProposalGhost.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
   /** The deepest a topic may sit, as the service allows. */
   const MAX_DEPTH = 3
@@ -227,14 +228,6 @@
 </script>
 
 <div class="memory-view">
-  <p class="lead">
-    What it knows about you, kept in topics. It reads each topic’s summary at the start of every
-    conversation and opens the rest when you get onto it. Anything that will not change — your name,
-    where you live — belongs in
-    <button class="link" onclick={() => panels.openSettings('profile')}>About you</button>
-    instead.
-  </p>
-
   <AssistantPicture />
 
   {#if lastNight > 0}
@@ -246,272 +239,314 @@
   {/if}
 
   {#if memoryProposals.length > 0}
-    <p class="lead heading">What it would like to remember</p>
-    {#each memoryProposals as p (p.id)}
-      <ProposalGhost proposal={p} confirm={true} color="var(--accent)">
-        {recordAs(p, 'memory')?.text ?? p.caption}
-      </ProposalGhost>
-    {/each}
+    <SettingsSection title="What it would like to remember" plain>
+      <div class="proposals">
+        {#each memoryProposals as p (p.id)}
+          <ProposalGhost proposal={p} confirm={true} color="var(--accent)">
+            {recordAs(p, 'memory')?.text ?? p.caption}
+          </ProposalGhost>
+        {/each}
+      </div>
+    </SettingsSection>
   {/if}
 
-  <div class="split" class:phone={phone.on}>
-    {#if phone.on}
-      <select
-        class="picker"
-        aria-label="Topic"
-        value={current}
-        onchange={(e) => (picked = e.currentTarget.value)}
-      >
-        {#if inbox.length > 0}<option value="inbox">Not yet filed ({inbox.length})</option>{/if}
-        {#each rows as r (r.topic.id)}
-          <option value={r.topic.id}>
-            {' '.repeat(r.depth)}{r.topic.name} ({counts.get(r.topic.id) ?? 0})
-          </option>
-        {/each}
-        {#if struck.length > 0}<option value="struck">Struck out ({struck.length})</option>{/if}
-      </select>
-      <button class="link newtopic" onclick={() => beginMake(null)}>New topic</button>
-    {:else}
-      <nav class="tree" aria-label="Topics">
-        {#if inbox.length > 0}
-          <button
-            class="side-row"
-            class:sel={current === 'inbox'}
-            aria-current={current === 'inbox' ? 'true' : undefined}
-            onclick={() => (picked = 'inbox')}
-          >
-            <span class="side-text">Not yet filed</span>
-            <span class="side-count strong">{inbox.length}</span>
+  <SettingsSection
+    title="Topics"
+    info="Kept in topics. It reads each topic’s summary at the start of every conversation and opens the rest when you get onto it."
+    plain
+  >
+    <div class="split" class:phone={phone.on}>
+      {#if phone.on}
+        <select
+          class="field picker"
+          aria-label="Topic"
+          value={current}
+          onchange={(e) => (picked = e.currentTarget.value)}
+        >
+          {#if inbox.length > 0}<option value="inbox">Not yet filed ({inbox.length})</option>{/if}
+          {#each rows as r (r.topic.id)}
+            <option value={r.topic.id}>
+              {' '.repeat(r.depth)}{r.topic.name} ({counts.get(r.topic.id) ?? 0})
+            </option>
+          {/each}
+          {#if struck.length > 0}<option value="struck">Struck out ({struck.length})</option>{/if}
+        </select>
+        <button class="btn btn-sm btn-outline newtopic" onclick={() => beginMake(null)}
+          >New topic</button
+        >
+      {:else}
+        <nav class="tree" aria-label="Topics">
+          {#if inbox.length > 0}
+            <button
+              class="side-row"
+              class:sel={current === 'inbox'}
+              aria-current={current === 'inbox' ? 'true' : undefined}
+              onclick={() => (picked = 'inbox')}
+            >
+              <span class="side-text">Not yet filed</span>
+              <span class="side-count strong">{inbox.length}</span>
+            </button>
+          {/if}
+          {#each rows as r (r.topic.id)}
+            <button
+              class="side-row"
+              class:sel={current === r.topic.id}
+              style:padding-left="calc(var(--sp-3) + {r.depth} * var(--sp-4))"
+              aria-current={current === r.topic.id ? 'true' : undefined}
+              onclick={() => (picked = r.topic.id)}
+            >
+              <span class="side-text">{r.topic.name}</span>
+              <span class="side-count">{counts.get(r.topic.id) ?? 0}</span>
+            </button>
+          {/each}
+          {#if struck.length > 0}
+            <button
+              class="side-row"
+              class:sel={current === 'struck'}
+              aria-current={current === 'struck' ? 'true' : undefined}
+              onclick={() => (picked = 'struck')}
+            >
+              <span class="side-text">Struck out</span>
+              <span class="side-count">{struck.length}</span>
+            </button>
+          {/if}
+          <button class="side-row add" onclick={() => beginMake(null)}>
+            <span class="side-text">New topic</span>
           </button>
-        {/if}
-        {#each rows as r (r.topic.id)}
-          <button
-            class="side-row"
-            class:sel={current === r.topic.id}
-            style:padding-left="calc(var(--sp-3) + {r.depth} * var(--sp-4))"
-            aria-current={current === r.topic.id ? 'true' : undefined}
-            onclick={() => (picked = r.topic.id)}
-          >
-            <span class="side-text">{r.topic.name}</span>
-            <span class="side-count">{counts.get(r.topic.id) ?? 0}</span>
-          </button>
-        {/each}
-        {#if struck.length > 0}
-          <button
-            class="side-row"
-            class:sel={current === 'struck'}
-            aria-current={current === 'struck' ? 'true' : undefined}
-            onclick={() => (picked = 'struck')}
-          >
-            <span class="side-text">Struck out</span>
-            <span class="side-count">{struck.length}</span>
-          </button>
-        {/if}
-        <button class="side-row add" onclick={() => beginMake(null)}>
-          <span class="side-text">New topic</span>
-        </button>
-      </nav>
-    {/if}
-
-    <section class="content" aria-label={topic?.name ?? 'Memories'}>
-      {#if making !== false}
-        <div class="make">
-          <input
-            class="field"
-            aria-label="Name of the new topic"
-            placeholder={making === null ? 'A new topic' : 'A new subtopic'}
-            bind:value={makeName}
-            use:focusOnMount
-            onkeydown={(e) => {
-              if (e.key === 'Enter') void commitMake()
-              if (e.key === 'Escape') making = false
-            }}
-          />
-          <button class="btn btn-primary" onclick={() => void commitMake()}>Add</button>
-          <button class="btn" onclick={() => (making = false)}>Cancel</button>
-        </div>
-        {#if makeError}<p class="refused" role="alert">{makeError}</p>{/if}
+        </nav>
       {/if}
 
-      {#if topic}
-        <header class="title">
-          {#if renaming}
+      <section class="content" aria-label={topic?.name ?? 'Memories'}>
+        {#if making !== false}
+          <div class="make">
             <input
-              class="field name"
-              aria-label="Topic name"
-              bind:value={nameDraft}
+              class="field"
+              aria-label="Name of the new topic"
+              placeholder={making === null ? 'A new topic' : 'A new subtopic'}
+              bind:value={makeName}
               use:focusOnMount
-              onblur={() => void commitRename(topic)}
               onkeydown={(e) => {
-                if (e.key === 'Enter') void commitRename(topic)
-                if (e.key === 'Escape') renaming = false
+                if (e.key === 'Enter') void commitMake()
+                if (e.key === 'Escape') making = false
+              }}
+            />
+            <button class="btn btn-primary" onclick={() => void commitMake()}>Add</button>
+            <button class="btn" onclick={() => (making = false)}>Cancel</button>
+          </div>
+          {#if makeError}<p class="refused" role="alert">{makeError}</p>{/if}
+        {/if}
+
+        {#if topic}
+          <header class="title">
+            {#if renaming}
+              <input
+                class="field name"
+                aria-label="Topic name"
+                bind:value={nameDraft}
+                use:focusOnMount
+                onblur={() => void commitRename(topic)}
+                onkeydown={(e) => {
+                  if (e.key === 'Enter') void commitRename(topic)
+                  if (e.key === 'Escape') renaming = false
+                }}
+              />
+            {:else}
+              <h3 class="pane-title">
+                <button class="rename" title="Rename" onclick={() => beginRename(topic)}>
+                  {topic.name}
+                </button>
+              </h3>
+            {/if}
+          </header>
+          {#if row && row.depth > 0}<p class="dim">{row.path}</p>{/if}
+          {#if nameError && renaming}<p class="refused" role="alert">{nameError}</p>{/if}
+
+          <div class="summary">
+            {#if editingSummary}
+              <textarea
+                class="field area"
+                rows="5"
+                aria-label="Summary of {topic.name}"
+                maxlength={MAX_SUMMARY}
+                bind:value={summaryDraft}
+                use:focusOnMount
+              ></textarea>
+              {#if summaryError}<p class="refused" role="alert">{summaryError}</p>{/if}
+              <div class="save-row">
+                <span class="dim">{summaryDraft.length} / {MAX_SUMMARY}</span>
+                <span class="spacer"></span>
+                <button class="btn" onclick={() => (editingSummary = false)}>Cancel</button>
+                <button class="btn btn-primary" onclick={() => void commitSummary(topic)}>
+                  Save
+                </button>
+              </div>
+            {:else}
+              {#if topic.summary}
+                <p class="gist">{topic.summary}</p>
+              {:else}
+                <p class="dim">
+                  No summary yet. It writes one when it has enough to say, or you can write it.
+                </p>
+              {/if}
+              <div class="meta">
+                {#if topic.pinned}
+                  <span class="dim">Yours: the assistant adds beside it</span>
+                  <button class="btn btn-sm btn-outline" onclick={() => void handBack(topic)}>
+                    Let it keep this up to date
+                  </button>
+                {:else if topic.summary}
+                  <span class="dim">Last rewritten {relativeTime(topic.updatedAt)}</span>
+                {/if}
+                <button class="btn btn-sm btn-outline" onclick={() => beginSummary(topic)}
+                  >Edit</button
+                >
+              </div>
+              {#if summaryError}<p class="refused" role="alert">{summaryError}</p>{/if}
+            {/if}
+          </div>
+        {:else if current === 'inbox'}
+          <h3 class="pane-title">Not yet filed</h3>
+          <p class="hint">
+            Things it knows that have no topic yet. It files them as it goes; you can move them
+            yourself.
+          </p>
+        {:else}
+          <h3 class="pane-title">What it won’t assume</h3>
+          <p class="hint">Struck out, and kept — so a later dream cannot learn them again.</p>
+        {/if}
+
+        {#if current !== 'struck'}
+          {#if adding}
+            <input
+              class="field"
+              aria-label="A fact to remember"
+              placeholder="Plans the week on Sunday evening"
+              bind:value={newFact}
+              use:focusOnMount
+              onblur={commitFact}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') commitFact()
+                if (e.key === 'Escape') {
+                  newFact = ''
+                  adding = false
+                }
               }}
             />
           {:else}
-            <h3 class="pane-title">
-              <button class="rename" title="Rename" onclick={() => beginRename(topic)}>
-                {topic.name}
-              </button>
-            </h3>
-          {/if}
-        </header>
-        {#if row && row.depth > 0}<p class="dim">{row.path}</p>{/if}
-        {#if nameError && renaming}<p class="refused" role="alert">{nameError}</p>{/if}
-
-        <div class="summary">
-          {#if editingSummary}
-            <textarea
-              class="field area"
-              rows="5"
-              aria-label="Summary of {topic.name}"
-              maxlength={MAX_SUMMARY}
-              bind:value={summaryDraft}
-              use:focusOnMount
-            ></textarea>
-            {#if summaryError}<p class="refused" role="alert">{summaryError}</p>{/if}
-            <div class="save-row">
-              <span class="dim">{summaryDraft.length} / {MAX_SUMMARY}</span>
-              <span class="spacer"></span>
-              <button class="btn" onclick={() => (editingSummary = false)}>Cancel</button>
-              <button class="btn btn-primary" onclick={() => void commitSummary(topic)}>
-                Save
-              </button>
-            </div>
-          {:else}
-            {#if topic.summary}
-              <p class="gist">{topic.summary}</p>
-            {:else}
-              <p class="dim">
-                No summary yet. It writes one when it has enough to say, or you can write it.
-              </p>
-            {/if}
-            <div class="meta">
-              {#if topic.pinned}
-                <span class="dim">Yours: the assistant adds beside it</span>
-                <button class="link" onclick={() => void handBack(topic)}>
-                  Let it keep this up to date
-                </button>
-              {:else if topic.summary}
-                <span class="dim">Last rewritten {relativeTime(topic.updatedAt)}</span>
-              {/if}
-              <button class="link" onclick={() => beginSummary(topic)}>Edit</button>
-            </div>
-            {#if summaryError}<p class="refused" role="alert">{summaryError}</p>{/if}
-          {/if}
-        </div>
-      {:else if current === 'inbox'}
-        <h3 class="pane-title">Not yet filed</h3>
-        <p class="hint">
-          Things it knows that have no topic yet. It files them as it goes; you can move them
-          yourself.
-        </p>
-      {:else}
-        <h3 class="pane-title">What it won’t assume</h3>
-        <p class="hint">Struck out, and kept — so a later dream cannot learn them again.</p>
-      {/if}
-
-      {#if current !== 'struck'}
-        {#if adding}
-          <input
-            class="field"
-            aria-label="A fact to remember"
-            placeholder="Plans the week on Sunday evening"
-            bind:value={newFact}
-            use:focusOnMount
-            onblur={commitFact}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') commitFact()
-              if (e.key === 'Escape') {
-                newFact = ''
-                adding = false
-              }
-            }}
-          />
-        {:else}
-          <div class="tools">
-            <button class="btn" onclick={() => (adding = true)}>Add a fact</button>
-            {#if topic && (row?.depth ?? 0) < MAX_DEPTH - 1}
-              <button class="btn" onclick={() => beginMake(topic.id)}>New subtopic</button>
-            {/if}
-            <span class="spacer"></span>
-            {#if topic}
-              <button
-                class="link"
-                onclick={() => {
-                  into = ''
-                  deleteError = ''
-                  deleting = !deleting
-                }}
+            <div class="tools">
+              <button class="btn btn-sm btn-outline" onclick={() => (adding = true)}
+                >Add a fact</button
               >
-                Delete topic
-              </button>
-            {/if}
+              {#if topic && (row?.depth ?? 0) < MAX_DEPTH - 1}
+                <button class="btn btn-sm btn-outline" onclick={() => beginMake(topic.id)}>
+                  New subtopic
+                </button>
+              {/if}
+              <span class="spacer"></span>
+              {#if topic}
+                <button
+                  class="btn btn-sm btn-ghost-danger"
+                  onclick={() => {
+                    into = ''
+                    deleteError = ''
+                    deleting = !deleting
+                  }}
+                >
+                  Delete topic
+                </button>
+              {/if}
+            </div>
+          {/if}
+        {/if}
+
+        {#if deleting && topic}
+          <div class="deleting">
+            <label class="field-row">
+              <span>Where do its memories go?</span>
+              <select class="field" bind:value={into}>
+                <option value="">{parentName || 'Not yet filed'}</option>
+                {#each destinations as d (d.topic.id)}
+                  {#if d.topic.id !== topic.parentId}
+                    <option value={d.topic.id}>{d.path}</option>
+                  {/if}
+                {/each}
+              </select>
+            </label>
+            {#if deleteError}<p class="refused" role="alert">{deleteError}</p>{/if}
+            <div class="save-row">
+              <span class="spacer"></span>
+              <button class="btn" onclick={() => (deleting = false)}>Cancel</button>
+              <button class="btn btn-danger" onclick={() => (confirming = true)}
+                >Delete topic</button
+              >
+            </div>
           </div>
         {/if}
-      {/if}
 
-      {#if deleting && topic}
-        <div class="deleting">
-          <label class="field-row">
-            <span>Where do its memories go?</span>
-            <select class="field" bind:value={into}>
-              <option value="">{parentName || 'Not yet filed'}</option>
-              {#each destinations as d (d.topic.id)}
-                {#if d.topic.id !== topic.parentId}
-                  <option value={d.topic.id}>{d.path}</option>
-                {/if}
+        {#if current === 'struck'}
+          {#if struck.length > 0}
+            <div class="set-card">
+              {#each struck as m (m.id)}
+                <MemoryItem memory={m} {rows} onforget={askForget} />
               {/each}
-            </select>
-          </label>
-          {#if deleteError}<p class="refused" role="alert">{deleteError}</p>{/if}
-          <div class="save-row">
-            <span class="spacer"></span>
-            <button class="btn" onclick={() => (deleting = false)}>Cancel</button>
-            <button class="btn btn-danger" onclick={() => (confirming = true)}>Delete topic</button>
-          </div>
-        </div>
-      {/if}
+            </div>
+          {/if}
+        {:else}
+          {#if groups.worked.length > 0}
+            <SettingsSection
+              title="What it has worked out"
+              note="Worked out, not told. It may be wrong: say so, and it stops assuming it."
+            >
+              {#each groups.worked as m (m.id)}
+                <MemoryItem memory={m} {rows} onforget={askForget} />
+              {/each}
+            </SettingsSection>
+          {/if}
+          {#if groups.plain.length > 0}
+            {#if groups.worked.length > 0}
+              <SettingsSection title="Facts and instructions">
+                {#each groups.plain as m (m.id)}
+                  <MemoryItem memory={m} {rows} onforget={askForget} />
+                {/each}
+              </SettingsSection>
+            {:else}
+              <div class="set-card">
+                {#each groups.plain as m (m.id)}
+                  <MemoryItem memory={m} {rows} onforget={askForget} />
+                {/each}
+              </div>
+            {/if}
+          {/if}
+          {#if here.length === 0 && !adding}
+            <p class="hint">
+              {topic
+                ? 'Nothing filed here yet.'
+                : 'Nothing yet. It will remember things as you talk to it.'}
+            </p>
+          {/if}
+        {/if}
 
-      {#if current === 'struck'}
-        {#each struck as m (m.id)}
-          <MemoryItem memory={m} {rows} onforget={askForget} />
-        {/each}
-      {:else}
-        {#if groups.worked.length > 0}
-          <p class="lead heading">What it has worked out</p>
-          <p class="hint">
-            Worked out, not told. It may be wrong — say so, and it stops assuming it.
-          </p>
-          {#each groups.worked as m (m.id)}
-            <MemoryItem memory={m} {rows} onforget={askForget} />
-          {/each}
+        {#if children.length > 0}
+          <SettingsSection title="Under {topic?.name}">
+            {#each children as c (c.topic.id)}
+              <button class="sub" onclick={() => (picked = c.topic.id)}>
+                <span class="subname">{c.topic.name}</span>
+                <span class="dim">{counts.get(c.topic.id) ?? 0}</span>
+                {#if c.topic.summary}<span class="subgist">{c.topic.summary}</span>{/if}
+              </button>
+            {/each}
+          </SettingsSection>
         {/if}
-        {#if groups.plain.length > 0}
-          {#if groups.worked.length > 0}<p class="lead heading">Facts and instructions</p>{/if}
-          {#each groups.plain as m (m.id)}
-            <MemoryItem memory={m} {rows} onforget={askForget} />
-          {/each}
-        {/if}
-        {#if here.length === 0 && !adding}
-          <p class="hint">
-            {topic
-              ? 'Nothing filed here yet.'
-              : 'Nothing yet. It will remember things as you talk to it.'}
-          </p>
-        {/if}
-      {/if}
+      </section>
+    </div>
+  </SettingsSection>
 
-      {#if children.length > 0}
-        <p class="lead heading">Under {topic?.name}</p>
-        {#each children as c (c.topic.id)}
-          <button class="sub" onclick={() => (picked = c.topic.id)}>
-            <span class="subname">{c.topic.name}</span>
-            <span class="dim">{counts.get(c.topic.id) ?? 0}</span>
-            {#if c.topic.summary}<span class="subgist">{c.topic.summary}</span>{/if}
-          </button>
-        {/each}
-      {/if}
-    </section>
+  <div class="set-card">
+    <LinkRow
+      label="About you"
+      hint="What will not change, like your name or where you live, belongs there."
+      tab="profile"
+    />
   </div>
 </div>
 
@@ -542,18 +577,6 @@
     display: grid;
     gap: var(--sp-3);
     min-width: 0;
-  }
-
-  .lead {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    line-height: 1.55;
-  }
-
-  .heading {
-    margin-top: var(--sp-2);
-    color: var(--fg);
-    font-weight: 600;
   }
 
   .hint {
@@ -702,13 +725,18 @@
     font-size: var(--text-sm);
   }
 
+  .proposals {
+    display: grid;
+    gap: var(--sp-2);
+  }
+
   .sub {
+    width: 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--sp-1) var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius);
+    padding: var(--sp-3) var(--set-inset, var(--sp-4));
     text-align: left;
   }
 
@@ -727,8 +755,7 @@
     font-size: var(--text-sm);
   }
 
-  :global([data-phone]) .meta .link,
-  :global([data-phone]) .tools .link,
+  :global([data-phone]) .meta .btn,
   :global([data-phone]) .tools .btn,
   :global([data-phone]) .make .btn {
     display: inline-flex;

@@ -34,6 +34,9 @@
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
+  import TextRow from './settings/TextRow.svelte'
 
   let skills = $state<Skill[]>([])
   let loading = $state(true)
@@ -104,6 +107,11 @@
     }
   }
 
+  /** A field of the skill being written. */
+  function write(change: Partial<Skill>) {
+    if (editing) Object.assign(editing, change)
+  }
+
   async function toggle(skill: Skill) {
     try {
       await api.saveSkill({ ...$state.snapshot(skill), enabled: !skill.enabled })
@@ -143,69 +151,48 @@
 </script>
 
 <div class="panel">
-  {#if !editing}
-    <header class="head">
-      {#if loading}<Loading />{/if}
-      <span class="spacer"></span>
-      <button class="btn btn-primary" onclick={() => void draft()}>New skill</button>
-    </header>
-  {/if}
-
   <div class="body">
     {#if editing}
-      <section class="editor">
-        <label class="field-row">
-          <span class="field-label">Name</span>
-          <input class="field" placeholder="Plan a trip" bind:value={editing.name} />
-        </label>
-
-        <label class="field-row">
-          <span class="field-label">When should the assistant use this?</span>
-          <input
-            class="field"
-            placeholder="Use when asked to plan a trip or a multi-day journey."
-            bind:value={editing.description}
+      <div>
+        <SettingsSection title="Skill">
+          <TextRow
+            label="Name"
+            placeholder="Plan a trip"
+            value={editing.name}
+            oninput={(name: string) => write({ name })}
           />
-          <span class="hint">
-            One or two sentences. This is what the assistant is told about every skill, so it has to
-            say when it applies rather than what it does.
-          </span>
-        </label>
-
-        <label class="field-row">
-          <span class="field-label">Instructions</span>
-          <textarea
-            class="field area"
-            rows="10"
+          <TextRow
+            label="When should the assistant use this?"
+            hint="It is told this about every skill, so say when it applies."
+            placeholder="Use when asked to plan a trip or a multi-day journey."
+            value={editing.description}
+            oninput={(description: string) => write({ description })}
+          />
+          <TextRow
+            label="Instructions"
+            hint="Read only when the skill is used, so it costs nothing otherwise."
+            lines={10}
             placeholder={'Check the calendar for the travel dates and flag any conflicts.\n' +
               'Check the weather for the destination over those dates.\n' +
               'Propose blocks of time for packing and for travel itself.\n' +
               'Draft a task with a packing list suited to the weather and the trip.'}
-            bind:value={editing.instructions}
-          ></textarea>
-          <span class="hint">
-            The process itself, in as much detail as it takes. Only read when this skill is actually
-            used, so it costs nothing on the turns that do not need it.
-          </span>
-        </label>
-
-        <label class="check-row">
-          <input type="checkbox" bind:checked={editing.enabled} />
-          <span>
-            <b>Switched on</b>
-            <small>
-              Off keeps it here without offering it — for a process written for an occasion that has
-              passed.
-            </small>
-          </span>
-        </label>
-
-        {#if shippedAs(editing.id)}
-          <p class="hint">
-            This skill comes with Jatayu, and improves as Jatayu is updated. Once you change its
-            words, yours stays as you wrote it.
-          </p>
-        {/if}
+            value={editing.instructions}
+            oninput={(instructions: string) => write({ instructions })}
+          />
+          <SwitchRow
+            label="Switched on"
+            hint="Off keeps it here without offering it."
+            info="For a process written for an occasion that has passed."
+            checked={editing.enabled}
+            onchange={(enabled: boolean) => write({ enabled })}
+          />
+          {#if shippedAs(editing.id)}
+            <p class="set-pad">
+              This skill comes with Jatayu, and improves as Jatayu is updated. Once you change its
+              words, yours stays as you wrote it.
+            </p>
+          {/if}
+        </SettingsSection>
 
         <footer class="editorfoot">
           {#if own.some((s) => s.id === editing?.id)}
@@ -228,32 +215,42 @@
             Save
           </button>
         </footer>
-      </section>
-    {:else if own.length === 0 && !loading}
-      <EmptyState lead="You have not written any skills yet">
-        {#snippet icon()}<Icon name="book" size={34} weight={1.4} />{/snippet}
-        {#snippet note()}
-          A skill is a process to follow for a certain kind of request. "Plan a trip", for instance:
-          check the calendar for conflicts, check the weather, propose blocks of time, and draft a
-          packing-list task — written once, used whenever you ask.
-          {#if ready.length > 0}The ones below come ready-made.{/if}
-        {/snippet}
-        {#snippet action()}
-          <button class="btn btn-primary" onclick={() => void draft()}>Write a skill</button>
-        {/snippet}
-      </EmptyState>
-      {@render readyMade()}
+      </div>
     {:else}
-      <!-- Accounts and Memory both open with a sentence saying what the list
-           below is; a populated Skills list had none. -->
-      <p class="lead">
-        A skill is a process to follow for a certain kind of request, written once and used whenever
-        it applies.
-      </p>
-      {#each own as skill (skill.id)}
-        {@render card(skill)}
-      {/each}
-      {@render readyMade()}
+      <div>
+        <SettingsSection
+          title="Your skills"
+          info="A skill is a process to follow for a certain kind of request, written once and used whenever it applies."
+          plain
+        >
+          {#snippet aside()}
+            <button class="btn btn-sm btn-outline" onclick={() => void draft()}>New skill</button>
+          {/snippet}
+          {#if loading && own.length === 0}
+            <Loading />
+          {:else if own.length === 0}
+            <EmptyState lead="You have not written any skills yet">
+              {#snippet icon()}<Icon name="book" size={34} weight={1.4} />{/snippet}
+              {#snippet note()}
+                A skill is a process to follow for a certain kind of request. "Plan a trip", for
+                instance: check the calendar for conflicts, check the weather, propose blocks of
+                time, and draft a packing-list task — written once, used whenever you ask.
+                {#if ready.length > 0}The ones below come ready-made.{/if}
+              {/snippet}
+              {#snippet action()}
+                <button class="btn btn-primary" onclick={() => void draft()}>Write a skill</button>
+              {/snippet}
+            </EmptyState>
+          {:else}
+            <div class="cards">
+              {#each own as skill (skill.id)}
+                {@render card(skill)}
+              {/each}
+            </div>
+          {/if}
+        </SettingsSection>
+        {@render readyMade()}
+      </div>
     {/if}
   </div>
 </div>
@@ -267,13 +264,22 @@
       {#if !skill.enabled}<span class="tag">Switched off</span>{/if}
       {#if differs}<span class="tag">Yours differs</span>{/if}
       <span class="spacer"></span>
+      <input
+        class="switch"
+        type="checkbox"
+        role="switch"
+        aria-label="{skill.name} switched on"
+        checked={skill.enabled}
+        onchange={async (e) => {
+          const box = e.currentTarget
+          await toggle(skill)
+          box.checked = skills.find((s) => s.id === skill.id)?.enabled ?? box.checked
+        }}
+      />
     </header>
     {#if skill.description}<p class="said">{skill.description}</p>{/if}
     <footer class="cardfoot">
-      <button class="btn btn-sm" onclick={() => edit(skill)}>Edit</button>
-      <button class="btn btn-sm" onclick={() => void toggle(skill)}>
-        {skill.enabled ? 'Switch off' : 'Switch on'}
-      </button>
+      <button class="btn btn-sm btn-outline" onclick={() => edit(skill)}>Edit</button>
       <span class="spacer"></span>
       {#if !shipped}
         <button
@@ -283,7 +289,11 @@
           Delete
         </button>
       {:else if differs}
-        <button class="btn btn-sm" disabled={restoring} onclick={() => (pendingRestore = shipped)}>
+        <button
+          class="btn btn-sm btn-outline"
+          disabled={restoring}
+          onclick={() => (pendingRestore = shipped)}
+        >
           Use Jatayu’s version
         </button>
       {/if}
@@ -300,27 +310,30 @@
 {#snippet readyMade()}
   <!-- An older server, where they had to be added, matches neither list. -->
   {#if ready.length > 0 || aside.length > 0}
-    <h3 class="section">Ready-made skills</h3>
-    <p class="lead">
-      These come with Jatayu, already switched on. Switch off any you do not want, or edit one to
-      make it your own.
-    </p>
-    {#each ready as skill (skill.id)}
-      {@render card(skill)}
-    {/each}
-    {#each aside as entry (entry.slug)}
-      <article class="card off">
-        <header class="cardhead">
-          <span class="name">{entry.name}</span>
-          <span class="tag">Name in use</span>
-        </header>
-        <p class="said">{entry.description}</p>
-        <p class="hint">
-          Another of your skills is already called this, so that one is used instead. Rename it to
-          have both.
-        </p>
-      </article>
-    {/each}
+    <SettingsSection
+      title="Ready-made skills"
+      note="These come with Jatayu, already on. Edit one to make it your own."
+      plain
+    >
+      <div class="cards">
+        {#each ready as skill (skill.id)}
+          {@render card(skill)}
+        {/each}
+        {#each aside as entry (entry.slug)}
+          <article class="card off">
+            <header class="cardhead">
+              <span class="name">{entry.name}</span>
+              <span class="tag">Name in use</span>
+            </header>
+            <p class="said">{entry.description}</p>
+            <p class="hint">
+              Another of your skills is already called this, so that one is used instead. Rename it
+              to have both.
+            </p>
+          </article>
+        {/each}
+      </div>
+    </SettingsSection>
   {/if}
 {/snippet}
 
@@ -357,20 +370,8 @@
     min-width: 0;
   }
 
-  .head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-
   .spacer {
     flex: 1;
-  }
-
-  .lead {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    line-height: 1.55;
   }
 
   .body {
@@ -389,8 +390,9 @@
     background: var(--bg);
   }
 
-  .card.off {
-    opacity: 0.6;
+  .card.off .name,
+  .card.off .said {
+    color: var(--fg-muted);
   }
 
   .cardhead,
@@ -410,10 +412,9 @@
     line-height: 1.55;
   }
 
-  .section {
-    margin-top: var(--sp-3);
-    font-size: var(--text-sm);
-    font-weight: 600;
+  .cards {
+    display: grid;
+    gap: var(--sp-3);
   }
 
   .preview summary {
@@ -432,27 +433,6 @@
     line-height: 1.5;
   }
 
-  .editor {
-    display: grid;
-    gap: var(--sp-4);
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-  }
-
-  .field-row {
-    display: grid;
-    gap: var(--sp-2);
-  }
-
-  .area {
-    resize: vertical;
-    font-family: inherit;
-    line-height: 1.5;
-    white-space: pre-wrap;
-  }
-
   .hint {
     color: var(--fg-faint);
     font-size: var(--text-xs);
@@ -463,5 +443,10 @@
     display: flex;
     align-items: center;
     gap: var(--sp-3);
+    margin-top: var(--sp-4);
+  }
+
+  :global([data-phone]) .cardfoot .btn {
+    min-height: 44px;
   }
 </style>

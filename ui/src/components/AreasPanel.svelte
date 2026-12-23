@@ -28,6 +28,7 @@
   import type { AreaInfo } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
   let creating = $state(false)
   let draft = $state('')
@@ -128,100 +129,101 @@
   }
 </script>
 
-<section>
-  <h3 class="eyebrow">Your areas</h3>
-  <p class="hint">
-    The parts of your life — <em>Family</em>, <em>Work</em>, <em>Health</em>. Everything that takes
-    time can be filed under one, which is what lets the Overview say where a week went. An area
-    carries on; a goal is something you are working towards inside one.
-  </p>
-
+<SettingsSection
+  title="Your areas"
+  note="The parts of your life. Anything that takes time can be filed under one."
+  info="Family, Work, Health. Filing under them is what lets the Overview say where a week went. An area carries on; a goal is something you are working towards inside one."
+>
   {#if live.length === 0 && !creating}
-    <p class="hint">
-      No areas yet. Nothing adds them for you — what your life is made of is yours to say.
-    </p>
-    <div>
+    <div class="set-pad">
+      <p>No areas yet. Nothing adds them for you: what your life is made of is yours to say.</p>
       <button class="btn btn-outline" disabled={!writable} onclick={() => void purpose.seed()}>
         Start me off with a few
       </button>
     </div>
   {/if}
 
-  <ul class="areas">
-    {#each live as area (area.id)}
-      <li>
-        {#if iconFor?.id === area.id}
-          <input
-            class="field icon-field"
-            aria-label="Icon for {area.name}, an emoji"
-            bind:value={iconDraft}
-            use:focusOnMount
-            onblur={commitIcon}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') void commitIcon()
-              if (e.key === 'Escape') iconFor = null
-            }}
-          />
-        {:else if renaming?.id === area.id}
-          <input
-            class="field"
-            aria-label="Area name"
-            bind:value={renameDraft}
-            use:focusOnMount
-            onblur={commitRename}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') void commitRename()
-              if (e.key === 'Escape') renaming = null
-            }}
-          />
-        {:else}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div class="area" oncontextmenu={(e) => menu.show(e, areaMenu(area))}>
-            <span class="dot" style="background: {area.color}"></span>
-            <span class="glyph">{area.icon}</span>
-            <span class="name">{area.name}</span>
-            <span class="count">
-              {area.open > 0 ? `${area.open} open` : plural(area.goals, 'goal')}
-            </span>
-            <button
-              class="more"
-              title="What can be done to this area"
-              aria-label="More, for {area.name}"
-              onclick={(e) => menu.show(e, areaMenu(area))}
-            >
-              <Icon name="more" size={15} />
-            </button>
-          </div>
-        {/if}
-      </li>
-    {/each}
-  </ul>
+  {#if live.length > 0}
+    <ul class="areas">
+      {#each live as area (area.id)}
+        <li>
+          {#if iconFor?.id === area.id}
+            <input
+              class="field icon-field"
+              aria-label="Icon for {area.name}, an emoji"
+              bind:value={iconDraft}
+              use:focusOnMount
+              onblur={commitIcon}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') void commitIcon()
+                if (e.key === 'Escape') iconFor = null
+              }}
+            />
+          {:else if renaming?.id === area.id}
+            <input
+              class="field"
+              aria-label="Area name"
+              bind:value={renameDraft}
+              use:focusOnMount
+              onblur={commitRename}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') void commitRename()
+                if (e.key === 'Escape') renaming = null
+              }}
+            />
+          {:else}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="area" oncontextmenu={(e) => menu.show(e, areaMenu(area))}>
+              <span class="dot" style="background: {area.color}"></span>
+              <span class="glyph">{area.icon}</span>
+              <span class="name">{area.name}</span>
+              <span class="count">
+                {area.open > 0 ? `${area.open} open` : plural(area.goals, 'goal')}
+              </span>
+              <button
+                class="more"
+                title="What can be done to this area"
+                aria-label="More, for {area.name}"
+                onclick={(e) => menu.show(e, areaMenu(area))}
+              >
+                <Icon name="more" size={15} />
+              </button>
+            </div>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
 
-  {#if creating}
-    <input
-      class="field"
-      placeholder="Area name"
-      bind:value={draft}
-      use:focusOnMount
-      onblur={create}
-      onkeydown={(e) => {
-        if (e.key === 'Enter') void create()
-        if (e.key === 'Escape') {
-          draft = ''
-          creating = false
-        }
-      }}
-    />
-  {:else}
-    <div>
+  <div class="set-pad">
+    {#if creating}
+      <input
+        class="field"
+        placeholder="Area name"
+        bind:value={draft}
+        use:focusOnMount
+        onblur={create}
+        onkeydown={(e) => {
+          if (e.key === 'Enter') void create()
+          if (e.key === 'Escape') {
+            draft = ''
+            creating = false
+          }
+        }}
+      />
+    {:else}
       <button class="btn btn-outline" disabled={!writable} onclick={() => (creating = true)}>
         <Icon name="plus" size={13} /> Add an area
       </button>
-    </div>
-  {/if}
+    {/if}
+  </div>
+</SettingsSection>
 
-  {#if archived.length > 0}
-    <h3 class="eyebrow archived">Archived</h3>
+{#if archived.length > 0}
+  <SettingsSection
+    title="Archived"
+    note="An archived area keeps its hours and is no longer offered in pickers."
+  >
     <ul class="areas">
       {#each archived as area (area.id)}
         <li>
@@ -242,11 +244,8 @@
         </li>
       {/each}
     </ul>
-    <p class="hint">
-      An archived area keeps every hour ever attributed to it and stops appearing in the pickers.
-    </p>
-  {/if}
-</section>
+  </SettingsSection>
+{/if}
 
 {#if pendingDelete}
   <ConfirmDialog
@@ -263,18 +262,8 @@
 {/if}
 
 <style>
-  section {
-    display: grid;
-    gap: var(--sp-2);
-    padding: var(--sp-4) 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .hint {
-    margin: 0;
-    color: var(--fg-subtle);
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
+  .set-pad p {
+    margin: 0 0 var(--sp-2);
   }
 
   .areas {
@@ -282,7 +271,7 @@
     flex-direction: column;
     gap: 2px;
     margin: 0;
-    padding: 0;
+    padding: var(--sp-2);
     list-style: none;
   }
 
@@ -347,10 +336,6 @@
   .more:hover {
     background: var(--bg-active);
     color: var(--fg);
-  }
-
-  .archived {
-    margin-top: var(--sp-4);
   }
 
   /* A phone: a row and its menu button a finger tall. */

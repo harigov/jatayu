@@ -3,7 +3,7 @@
   phone's notifications, put once the app is signed in and its first screen
   is up (`phone-notify.svelte.ts`). Turn on asks the system; Not now is
   remembered on this phone and the card never comes back -- Settings →
-  Notices → Your phone can always turn them on.
+  Notifications → Your phone can always turn them on.
 
   Styled like the meeting offer above the panes: a question with two
   answers, which a toast that goes away on its own would not be.

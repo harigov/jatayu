@@ -1,7 +1,7 @@
 <script lang="ts">
   // The categories a decision model sorts mail into, as a list to keep or
   // drop. The full editor (descriptions, inbox tabs, order, follow-ups) is
-  // Settings → Mail sorting; this is the same record and the same save, seen
+  // Settings → Mail; this is the same record and the same save, seen
   // small, so a new person can prune what they will never use.
   //
   // `save` writes only when something was unticked, and never leaves the

@@ -1,239 +1,302 @@
 <script lang="ts">
-  // Settings → Notices: everything the assistant tells the person, from
-  // every source, through one router. See `docs/plans/notices.md`.
+  // Settings → Notifications: what reaches the person, where, and when it
+  // stays quiet, from every source, through one router. See
+  // `docs/plans/notices.md`. What it said, and what is waiting on an answer,
+  // is Activity's.
   //
-  // Four tabs, by the question being asked. Needs you: what is waiting on an
-  // answer, answerable here as well as wherever it reached them. Recent:
-  // everything lately, newest first, with where each went and how it ended.
-  // Standing requests: what they asked for that keeps holding. How you're
-  // reached: being away, each source's choices and the hourly limit.
-  //
-  // Not a pane of the Assistant app (its panes are pinned to four), and not
-  // the window's own banners -- those are `Notices.svelte`, which is about
-  // the window, not the person.
-  //
-  // Looking clears, but only looking. A notice drawn under Needs you or
-  // Recent is marked seen while the window is in front and the person has
-  // just done something in it -- chosen the tab, come back to the window,
-  // pressed a key or a button -- and never because a poll redrew the list:
-  // a page left open behind an editor is drawn for nobody. The router stops
-  // carrying a must-reach notice on to the phone and a call once it is seen,
-  // so one that may be escalating is never marked here by being drawn; an
-  // answer settles it, or the row's "Got it". The store keeps itself current
-  // by polling while this or the rail is on screen.
+  // Four tabs: reminders (tasks and calendar events), the sources and what
+  // was asked of them, the quiet times, and the devices. Everything is saved
+  // as it is changed. The reminders and the quiet hours are fields of the
+  // assistant's record, so each is put on what is stored when it changes.
 
-  import { onMount, untrack } from 'svelte'
+  import { onMount } from 'svelte'
+  import { agent } from '../lib/agent.svelte'
   import { mobileShell } from '../lib/api'
-  import { mayEscalate, needsYou, noticeOfPart } from '../lib/notices'
-  import { notices, POLL_MS } from '../lib/notices.svelte'
-  import { windowInFront } from '../lib/notify.svelte'
-  import { panels } from '../lib/panels.svelte'
-  import { userAgentAndroid } from '../lib/platform'
+  import { badge } from '../lib/badge.svelte'
+  import { notices } from '../lib/notices.svelte'
+  import { dockWord, userAgentAndroid } from '../lib/platform'
+  import { settingsParts } from '../lib/settings-map'
+  import { settingsPartShown } from '../lib/settings-shown'
+  import { takesPart } from '../lib/settings-part.svelte'
   import { app } from '../lib/state.svelte'
-  import type { Notice } from '../lib/types'
-  import EmptyState from './EmptyState.svelte'
+  import { shownTab } from '../lib/subtabs'
+  import type {
+    BadgeSources,
+    EventReminders,
+    QuietHours,
+    ReminderSettings,
+    ReminderTo,
+  } from '../lib/types'
   import Loading from './Loading.svelte'
+  import NoticesPhones from './NoticesPhones.svelte'
   import NoticesPrefs from './NoticesPrefs.svelte'
-  import NoticesRow from './NoticesRow.svelte'
   import NoticesStanding from './NoticesStanding.svelte'
+  import PanelSettingsSection from './PanelSettingsSection.svelte'
   import SubTabs from './SubTabs.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
+
+  if (agent.supported) void agent.load()
+  const settings = $derived(agent.settings)
 
   /** The phone holds this vault itself, so what runs while the app is closed
    *  is a question of the phone, not of a computer left on. */
   const phoneVault = $derived(mobileShell && !!app.boot?.local)
 
-  type Sub = 'needs' | 'recent' | 'standing' | 'reach'
-  const SUBS: readonly Sub[] = ['needs', 'recent', 'standing', 'reach']
-
-  let sub = $state<Sub>('needs')
-
-  /** The notice a tapped notification opened this page on. */
-  let focus = $state<string | null>(null)
-  /** It is no longer kept: said once the list has been read. */
-  let gone = $state(false)
-
-  /** Show `id`'s row, on the tab it belongs to. */
-  async function show(id: string) {
-    focus = id
-    gone = false
-    await notices.refresh()
-    const n = notices.byId(id)
-    if (n) sub = needsYou(n) ? 'needs' : 'recent'
-    else {
-      gone = true
-      focus = null
-    }
-  }
-
-  // Opened at a part of the page -- the Assistant's "Needs you" row lands on
-  // Needs you, "how you're reached" from elsewhere on its own tab, a
-  // notification's tap on that notice's own row.
-  $effect(() => {
-    const part = panels.settingsPart
-    const id = noticeOfPart(part)
-    if (id) {
-      panels.settingsPart = null
-      untrack(() => void show(id))
-    } else if (part && (SUBS as readonly string[]).includes(part)) {
-      sub = part as Sub
-      panels.settingsPart = null
-    }
-  })
+  // Without the assistant there is no router to set, only this computer's
+  // panel and icon.
+  const tabs = $derived(settingsParts('notices').filter((p) => settingsPartShown('notices', p.id)))
+  let picked = $state('reminders')
+  takesPart(
+    settingsParts('notices').map((p) => p.id),
+    (id) => (picked = id),
+  )
+  const sub = $derived(shownTab(tabs, picked))
 
   // Read now, and kept current while this page is on screen.
-  onMount(() => notices.use())
+  onMount(() => {
+    if (agent.supported) return notices.use()
+  })
 
-  /** What waits on the person, most pressing first. */
-  const waiting = $derived(notices.needing)
-  /** Everything kept, newest first -- whether it needs them or not. */
-  const recent = $derived(
-    [...notices.notices].sort((a: Notice, b: Notice) => b.createdAt.localeCompare(a.createdAt)),
-  )
-  const standing = $derived(notices.standing.length)
+  // ── Reminders ──────────────────────────────────────────────────────────
 
-  const tabs = $derived<{ id: Sub; label: string; count?: number }[]>([
-    { id: 'needs', label: 'Needs you', count: waiting.length },
-    { id: 'recent', label: 'Recent' },
-    { id: 'standing', label: 'Standing requests', count: standing },
-    { id: 'reach', label: 'How you’re reached' },
-  ])
+  /** What the service assumes while a vault has never said: see `ReminderSettings`. */
+  const DEFAULT_REMINDERS: ReminderSettings = { yours: 'desktop', assistants: 'phone' }
+  /** Likewise, for calendar events: see `EventReminders`. */
+  const DEFAULT_EVENT_REMINDERS: EventReminders = { own: true, minutes: 10 }
+  /** `null` is never. */
+  const EVENT_MINUTES: { value: number | null; label: string }[] = [
+    { value: null, label: 'Never' },
+    { value: 0, label: 'As they start' },
+    { value: 5, label: '5 minutes before' },
+    { value: 10, label: '10 minutes before' },
+    { value: 15, label: '15 minutes before' },
+    { value: 30, label: '30 minutes before' },
+    { value: 60, label: '1 hour before' },
+  ]
+  const eventReminders = $derived(settings?.reminders?.events ?? DEFAULT_EVENT_REMINDERS)
+  /** The choices, and the saved one if it is not among them -- set elsewhere. */
+  const eventMinuteChoices = $derived.by(() => {
+    const saved = eventReminders.minutes
+    return EVENT_MINUTES.some((c) => c.value === saved)
+      ? EVENT_MINUTES
+      : [...EVENT_MINUTES, { value: saved, label: `${saved} minutes before` }]
+  })
+  const REMINDER_TO: { value: ReminderTo; label: string }[] = [
+    { value: 'desktop', label: 'This computer' },
+    { value: 'phone', label: 'Your phone' },
+    { value: 'both', label: 'Both' },
+  ]
 
-  /** The last answer given under Needs you, and what came of it: the row
-   *  itself has left the list by then. */
-  let answered = $state<string | null>(null)
-
-  function onanswered(label: string, outcome: string) {
-    answered = outcome ? `Answered “${label}”. ${outcome}` : `Answered “${label}”.`
+  /** One field of the reminders, on what is stored at this moment. */
+  function remind(change: Partial<ReminderSettings>) {
+    return agent.change({
+      reminders: { ...(agent.settings?.reminders ?? DEFAULT_REMINDERS), ...change },
+    })
+  }
+  function remindEvents(change: Partial<EventReminders>) {
+    const now = agent.settings?.reminders?.events ?? DEFAULT_EVENT_REMINDERS
+    return remind({ events: { ...now, ...change } })
   }
 
-  /**
-   * When the person last did something in this window: opened this page,
-   * pressed a key or a button, brought the window to the front. A list that
-   * lands more than a poll after it is a redraw nobody asked for. Plain, not
-   * state: a key press alone is no reason to look again.
-   */
-  let usedAt = Date.now()
-  /** Moves when the window comes to the front again, which is a reason to look. */
-  let fronted = $state(0)
+  // ── Quiet hours ────────────────────────────────────────────────────────
+  //
+  // The person's night. What the assistant has to say on its own -- a watch
+  // that saw its build finish, a project that reached a milestone -- is not
+  // said aloud in a voice session; it still goes to the chat and the thread
+  // at once, and is said once the hours are over if the session is still
+  // open. While it is proactive it also never calls in these hours, and
+  // sends nothing of its own unless the person was up in the last twenty
+  // minutes. Unset, the service treats ten at night to seven as the night
+  // for that.
 
-  onMount(() => {
-    const used = () => (usedAt = Date.now())
-    const front = () => {
-      used()
-      fronted += 1
-    }
-    const quiet = { capture: true, passive: true } as const
-    window.addEventListener('keydown', used, quiet)
-    window.addEventListener('pointerdown', used, quiet)
-    window.addEventListener('focus', front)
-    return () => {
-      window.removeEventListener('keydown', used, quiet)
-      window.removeEventListener('pointerdown', used, quiet)
-      window.removeEventListener('focus', front)
-    }
-  })
+  /** What the service assumes while a vault has never said: off, ten at night to seven. */
+  const DEFAULT_QUIET_HOURS: QuietHours = { enabled: false, start: '22:00', end: '07:00' }
+  const quiet = $derived(settings?.quietHours ?? DEFAULT_QUIET_HOURS)
 
-  // Looking clears. Only what is drawn is marked, never "everything", so a
-  // notice that arrived while this was being read stays new; and only while
-  // somebody is looking, never a notice that may be escalating.
-  $effect(() => {
-    void fronted
-    if (sub !== 'needs' && sub !== 'recent') return
-    const shown = sub === 'needs' ? waiting : recent
-    const settings = notices.settings
-    const unseen = shown.filter((n) => !n.seen && !mayEscalate(n, settings)).map((n) => n.id)
-    if (unseen.length === 0) return
-    untrack(() => {
-      if (!windowInFront() || Date.now() - usedAt > POLL_MS) return
-      void notices.markSeen(unseen)
+  function setQuiet(change: Partial<QuietHours>) {
+    return agent.change({
+      quietHours: { ...(agent.settings?.quietHours ?? DEFAULT_QUIET_HOURS), ...change },
     })
-  })
+  }
+  /**
+   * A time field cleared is `''`, which the service refuses as a time. Keep
+   * what was there and put it back in the box, rather than save a hole.
+   */
+  function setQuietTime(field: 'start' | 'end', input: HTMLInputElement) {
+    if (input.value)
+      void setQuiet(field === 'start' ? { start: input.value } : { end: input.value })
+    else input.value = quiet[field]
+  }
+
+  // ── Icon badge ─────────────────────────────────────────────────────────
+
+  // The badge is drawn on the application's icon, so the setting has to say
+  // where that is.
+  const iconPlace = mobileShell ? 'Home Screen' : dockWord
+
+  const BADGE_TASKS: { label: string; value: BadgeSources['tasks'] }[] = [
+    { label: 'No tasks', value: 'off' },
+    { label: 'Due today', value: 'due' },
+    { label: 'All open', value: 'open' },
+  ]
+  const TASKS_HINT: Record<BadgeSources['tasks'], string | null> = {
+    off: null,
+    due: 'Open tasks due today or overdue, the number beside Today in Todo.',
+    open: 'Every task not yet done, the number beside All tasks in Todo.',
+  }
 </script>
 
 {#if phoneVault}
-  <p class="hint phone-note">
-    While Jatayu is closed, reminders still arrive on time as notifications. The phone wakes Jatayu
-    now and then to check your mail and run your routines, when the system allows it. Anything that
-    has to happen right away waits until you open the app.{#if userAgentAndroid}
-      If you swipe Jatayu away, nothing runs until you open it again.{/if}
-  </p>
+  <div class="set-card phone-note">
+    <SettingRow
+      label="While Jatayu is closed"
+      hint={userAgentAndroid
+        ? 'Reminders still arrive. Swipe Jatayu away and nothing runs until you open it.'
+        : 'Reminders still arrive. Anything urgent waits until you open the app.'}
+      info="The phone wakes Jatayu now and then to check your mail and run your routines, when the system allows it. Anything that has to happen right away waits until you open the app."
+    />
+  </div>
 {/if}
 
-<SubTabs {tabs} bind:value={sub} label="Notices sections" />
+{#if tabs.length > 1}
+  <SubTabs
+    {tabs}
+    bind:value={() => sub, (v: string) => (picked = v)}
+    label="Notifications sections"
+  />
+{/if}
 
-{#if sub === 'needs'}
-  <section>
-    <p class="hint">
-      Questions and decisions waiting on you, from the assistant and the helpers it follows. An
-      answer given here counts the same as one given aloud, on your phone or on the panel; the first
-      one wins. One that is answered somewhere else says where.
-    </p>
-    {#if gone}<p class="said" role="status">That notice is no longer kept.</p>{/if}
-    {#if answered}<p class="said" role="status">{answered}</p>{/if}
-    {#if !notices.loaded}
-      <Loading />
-    {:else if waiting.length === 0}
-      <EmptyState lead="Nothing needs you." centred={false}>
-        {#snippet note()}
-          When something needs an answer it waits here, as well as wherever it reached you.
-        {/snippet}
-      </EmptyState>
-    {:else}
-      <ul class="rows">
-        {#each waiting as n (n.id)}
-          <NoticesRow notice={n} focused={n.id === focus} {onanswered} />
-        {/each}
-      </ul>
-    {/if}
-  </section>
-{:else if sub === 'recent'}
-  <section>
-    <p class="hint">
-      What Jatayu told you lately, from every source, with where it went and how it ended.
-    </p>
-    {#if gone}<p class="said" role="status">That notice is no longer kept.</p>{/if}
-    {#if !notices.loaded}
-      <Loading />
-    {:else if recent.length === 0}
-      <EmptyState lead="Nothing yet." centred={false}>
-        {#snippet note()}
-          What the assistant, your routines and the helpers it follows tell you is listed here.
-        {/snippet}
-      </EmptyState>
-    {:else}
-      <ul class="rows">
-        {#each recent as n (n.id)}
-          <NoticesRow notice={n} recent focused={n.id === focus} />
-        {/each}
-      </ul>
-    {/if}
-  </section>
-{:else if sub === 'standing'}
-  <NoticesStanding />
+{#if sub === 'reminders'}
+  {#if !settings}
+    <Loading />
+  {:else}
+    <SettingsSection
+      title="Tasks"
+      note="If your phone can’t be reached, the reminder comes to this computer."
+      info="Your phone is the Jatayu app on it, once its notifications are on (Devices). A task you hand to the assistant is done by it when its time comes, and what it did is sent to you."
+    >
+      <ChoiceRow
+        label="Your tasks' reminders"
+        value={settings.reminders?.yours ?? 'desktop'}
+        options={REMINDER_TO}
+        onchange={(yours: ReminderTo) => remind({ yours })}
+      />
+      <ChoiceRow
+        label="Time-sensitive tasks"
+        info="Reminded at a week, three days, the day before, the morning of and two hours before, then every morning until it is done."
+        value={settings.reminders?.timeSensitive ?? 'both'}
+        options={REMINDER_TO}
+        onchange={(timeSensitive: ReminderTo) => remind({ timeSensitive })}
+      />
+      <ChoiceRow
+        label="What the assistant's tasks come back with"
+        value={settings.reminders?.assistants ?? 'phone'}
+        options={REMINDER_TO}
+        onchange={(assistants: ReminderTo) => remind({ assistants })}
+      />
+    </SettingsSection>
+    <SettingsSection title="Calendar">
+      <ChoiceRow
+        label="Calendar events"
+        value={eventReminders.minutes}
+        options={eventMinuteChoices}
+        onchange={(minutes: number | null) => remindEvents({ minutes })}
+      />
+      <SwitchRow
+        label="Use each event's own alerts"
+        hint="All-day events are only announced at their own."
+        info="An event whose calendar gives it alerts (Google's notifications, Outlook's reminder, Apple's alerts) is announced at those. Every other timed event is announced at the time chosen above."
+        checked={eventReminders.own}
+        onchange={(own: boolean) => remindEvents({ own })}
+      />
+    </SettingsSection>
+  {/if}
+{:else if sub === 'sources'}
+  {#if !notices.settings}
+    <Loading />
+  {:else}
+    <NoticesPrefs part="sources" />
+    <NoticesStanding />
+    <NoticesPrefs part="email" />
+  {/if}
+{:else if sub === 'quiet'}
+  {#if !notices.settings || !settings}
+    <Loading />
+  {:else}
+    <NoticesPrefs part="away" />
+    <SettingsSection title="Quiet hours">
+      <SwitchRow
+        label="Keep updates quiet at night"
+        hint="No spoken updates and no calls. Updates still reach your phone."
+        info="The assistant also sends nothing of its own unless you were up in the last twenty minutes. Left off, it still treats 22:00 to 07:00 as your night when it would reach you."
+        checked={quiet.enabled}
+        onchange={(enabled: boolean) => setQuiet({ enabled })}
+      />
+      {#if quiet.enabled}
+        <SettingRow label="From" for="quiet-start" child>
+          <input
+            id="quiet-start"
+            class="field"
+            type="time"
+            value={quiet.start}
+            onchange={(e) => setQuietTime('start', e.currentTarget)}
+          />
+        </SettingRow>
+        <SettingRow label="To" for="quiet-end" child>
+          <input
+            id="quiet-end"
+            class="field"
+            type="time"
+            value={quiet.end}
+            onchange={(e) => setQuietTime('end', e.currentTarget)}
+          />
+        </SettingRow>
+      {/if}
+    </SettingsSection>
+    <NoticesPrefs part="limit" />
+  {/if}
 {:else}
-  <NoticesPrefs />
+  {#if agent.supported}<NoticesPhones />{/if}
+  <PanelSettingsSection />
+  {#if badge.supported}
+    <SettingsSection
+      title="Icon badge"
+      note="A number on Jatayu's icon in the {iconPlace}. Nothing shows while the vault is locked."
+      info="It adds up whatever you choose here."
+    >
+      {#if app.canShow('todo')}
+        <ChoiceRow
+          label="Tasks to count on the icon"
+          hint={TASKS_HINT[badge.sources.tasks]}
+          value={badge.sources.tasks}
+          options={BADGE_TASKS}
+          onchange={(tasks: BadgeSources['tasks']) => badge.set({ tasks })}
+        />
+      {/if}
+      {#if app.canShow('mail')}
+        <SwitchRow
+          label="Unread mail"
+          hint="Unread in every account's inbox, leaving out snoozed ones."
+          checked={badge.sources.mail}
+          onchange={(mail: boolean) => badge.set({ mail })}
+        />
+      {/if}
+      <SwitchRow
+        label="Waiting in the assistant"
+        hint="Runs and proposals you have not looked at yet."
+        info="The number on the assistant's button."
+        checked={badge.sources.assistant}
+        onchange={(assistant: boolean) => badge.set({ assistant })}
+      />
+    </SettingsSection>
+  {/if}
 {/if}
 
 <style>
   .phone-note {
-    margin: 0 0 var(--sp-3);
-  }
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .said {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-  .rows {
-    display: grid;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    margin-bottom: var(--sp-6);
   }
 </style>

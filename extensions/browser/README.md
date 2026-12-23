@@ -65,7 +65,7 @@ Safari has no side panel, so the assistant opens in a small window of its own.
 
 ## Connect
 
-1. In Jatayu, open **Settings → Screen time** and choose **Connect a browser**.
+1. In Jatayu, open **Settings → Connections → Browser** and choose **Connect a browser**.
 2. Tick what this browser may do:
    - **Screen time** is always on.
    - **Save links and pages** gives the menus, shortcuts and buttons that
@@ -163,7 +163,7 @@ runs, oldest dropped first) and is gone when the browser quits.
 
 ## Website limits
 
-Set in Jatayu under **Settings → Screen time → Website limits**; the extension
+Set in Jatayu under **Settings → Screen time → Limits**; the extension
 is told on connecting, every five minutes after, and when the popup opens, so
 an edited limit arrives quickly.
 

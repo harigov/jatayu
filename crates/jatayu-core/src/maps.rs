@@ -49,7 +49,7 @@
 //! planner or to Transitous, with the time somebody asked to leave or arrive
 //! by for a public transport trip. Where somebody lives is sent only when a
 //! question starts there, which is the default, and only as the words they
-//! typed into Settings → About You. No identifier and no history go anywhere.
+//! typed into Settings → About you. No identifier and no history go anywhere.
 
 use jiff::Timestamp;
 use jiff::civil::{DateTime, Time};

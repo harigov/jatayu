@@ -165,7 +165,7 @@ async fn think_now(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResul
             return Err(CommandError::new(
                 codes::INVALID,
                 "it has used today\u{2019}s times to think it through; raise the limit under \
-                 Settings \u{2192} Assistant \u{2192} Your day",
+                 Settings \u{2192} Assistant \u{2192} Proactive",
             ));
         }
         let Some(routine) = vault.nightly_dream()? else {

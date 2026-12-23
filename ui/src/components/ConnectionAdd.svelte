@@ -13,6 +13,8 @@
   import { openExternal } from '../lib/open-external'
   import type { ConnectionPreset, ConnectionView } from '../lib/types'
   import ConnectionFields from './ConnectionFields.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import TextRow from './settings/TextRow.svelte'
 
   let {
     onadded,
@@ -69,11 +71,11 @@
 </script>
 
 {#if !form || !preset}
-  <section class="stack">
-    <p class="hint">
-      Choose the service. You can change anything about it afterwards, and the same service can be
-      added twice, for two accounts.
-    </p>
+  <SettingsSection
+    title="Choose a service"
+    note="You can change anything about it later, and add one twice for two accounts."
+    plain
+  >
     <ul class="presets">
       {#each presets as p (p.key)}
         <li>
@@ -85,37 +87,32 @@
         </li>
       {/each}
     </ul>
-    <div class="actions">
-      <span class="spacer"></span>
+    <div class="set-buttons end actions">
       <button class="btn" onclick={oncancel}>Cancel</button>
     </div>
-  </section>
+  </SettingsSection>
 {:else}
-  <section class="stack">
-    {#if preset.help}
-      <p class="hint lead">{preset.help}</p>
-    {/if}
-    {#if preset.helpUrl}
+  {#snippet where()}
+    {#if preset?.helpUrl}
       {@const url = preset.helpUrl}
-      <p class="hint">
-        <button class="link" onclick={() => void openExternal(url)}>Where to find this</button>
-      </p>
+      <button class="set-textlink" onclick={() => void openExternal(url)}>Where to find this</button
+      >
     {/if}
-
-    <div class="setting">
-      <label class="caption" for="conn-add-name">Name</label>
-      <input
-        id="conn-add-name"
-        class="field"
-        bind:value={form.name}
-        placeholder="What you call it"
-        autocomplete="off"
-      />
-      <span class="hint">
-        The assistant refers to the connection by this name, so give two accounts of one service
-        names that tell them apart.
-      </span>
-    </div>
+  {/snippet}
+  <SettingsSection
+    title={preset.name}
+    note={preset.help || undefined}
+    aside={preset.helpUrl ? where : undefined}
+  >
+    <TextRow
+      label="Name"
+      hint="What the assistant calls it. Give two accounts of one service different names."
+      value={form.name}
+      placeholder="What you call it"
+      oninput={(name: string) => {
+        if (form) form.name = name
+      }}
+    />
 
     {#key preset.key}
       <ConnectionFields
@@ -126,35 +123,22 @@
       />
     {/key}
 
-    {#if problem}<p class="problem" role="status">{problem}</p>{/if}
-    {#if connections.error}<p class="error" role="alert">{connections.error}</p>{/if}
-
-    <div class="actions">
-      <button class="btn" onclick={back}>Back</button>
-      <span class="spacer"></span>
-      <button class="btn" onclick={oncancel}>Cancel</button>
-      <button class="btn btn-primary" disabled={!!problem || saving} onclick={() => void save()}>
-        {saving ? 'Adding…' : 'Add connection'}
-      </button>
+    <div class="set-pad foot">
+      {#if problem}<p class="problem" role="status">{problem}</p>{/if}
+      {#if connections.error}<p class="error" role="alert">{connections.error}</p>{/if}
+      <div class="set-buttons">
+        <button class="btn" onclick={back}>Back</button>
+        <span class="spacer"></span>
+        <button class="btn" onclick={oncancel}>Cancel</button>
+        <button class="btn btn-primary" disabled={!!problem || saving} onclick={() => void save()}>
+          {saving ? 'Adding…' : 'Add connection'}
+        </button>
+      </div>
     </div>
-  </section>
+  </SettingsSection>
 {/if}
 
 <style>
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-4);
-    min-width: 0;
-  }
-  .lead {
-    color: var(--fg-muted);
-    margin: 0;
-  }
-  .stack > .hint {
-    margin: 0;
-  }
-
   .presets {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -172,7 +156,8 @@
     height: 100%;
     padding: var(--sp-3);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
     text-align: left;
     transition: background var(--fast) var(--ease);
   }
@@ -196,11 +181,12 @@
   }
 
   .actions {
+    margin-top: var(--sp-4);
+  }
+  .foot {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: var(--sp-3);
-    padding-top: var(--sp-4);
-    border-top: 1px solid var(--border);
   }
   .spacer {
     flex: 1;

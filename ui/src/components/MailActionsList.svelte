@@ -2,14 +2,12 @@
   // What one kind of non-person caller has done with mail: the assistant, or
   // an MCP client.
   //
-  // Shared between `McpPanel.svelte`'s own "What connected agents did with
-  // mail" and `AgentPanel.svelte`'s matching section for the assistant,
-  // rather than two copies of the same list -- `docs/plans/mail.md`'s risk
-  // table asks for both ("Settings → Sharing lists what each MCP client did
-  // through `origin`"), and a person reading either should see the same
-  // shape: newest first, an account, a subject, a link into Mail. MCP is
-  // grouped by client, because more than one can be connected; the assistant
-  // is always exactly one, so its own list is left flat.
+  // Both kinds are drawn on Settings → Activity, from the one component --
+  // `docs/plans/mail.md`'s risk table asks for what each did through
+  // `origin`, and a person reading either should see the same shape: newest
+  // first, an account, a subject, a link into Mail. MCP is grouped by client,
+  // because more than one can be connected; the assistant is always exactly
+  // one, so its own list is left flat.
   //
   // `mail_actions_by_origin` resolves the subject and the account itself --
   // this component only draws what comes back and opens Mail when a row
@@ -19,8 +17,16 @@
   import { mail } from '../lib/mail.svelte'
   import { panels } from '../lib/panels.svelte'
   import type { MailActionByOrigin, MailAgentOriginKind } from '../lib/types'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
-  let { kind }: { kind: MailAgentOriginKind } = $props()
+  let {
+    kind,
+    onloaded,
+  }: {
+    kind: MailAgentOriginKind
+    /** How many rows were found, for the page to say so when there are none. */
+    onloaded?: (count: number) => void
+  } = $props()
 
   let rows = $state<MailActionByOrigin[]>([])
   let loaded = $state(false)
@@ -29,12 +35,12 @@
     try {
       rows = await api.mailActionsByOrigin(kind, 20)
     } catch {
-      // Nothing useful to say in a settings panel over a list that is
-      // already the least important thing on the page -- the row simply
+      // Nothing useful to say over a list that is a record and no more: it
       // stays empty and the section does not draw.
       rows = []
     } finally {
       loaded = true
+      onloaded?.(rows.length)
     }
   }
   void load()
@@ -69,75 +75,39 @@
 </script>
 
 {#if loaded && rows.length > 0}
-  <section class="mail-actions">
-    <span class="eyebrow">
-      What {kind === 'mcp' ? 'connected agents' : 'the assistant'} did with mail
-    </span>
+  <SettingsSection
+    title="What {kind === 'mcp' ? 'connected agents' : 'the assistant'} did with mail"
+  >
     {#each groups as group (group.label ?? '')}
-      <div class="group">
-        {#if group.label}<span class="group-name">{group.label}</span>{/if}
-        {#each group.rows as row (row.opId)}
-          <button class="row" disabled={!row.threadId} onclick={() => open(row)}>
-            <span class="what">
-              {row.state}
-              <b>{row.subject ?? '(no subject)'}</b>
-              <small class="account">{row.account}</small>
-            </span>
-            <span class="when">{relativeTime(row.at)}</span>
-          </button>
-        {/each}
-      </div>
+      {#if group.label}<div class="set-group">{group.label}</div>{/if}
+      {#each group.rows as row (row.opId)}
+        <button
+          type="button"
+          class="set-row set-link"
+          disabled={!row.threadId}
+          onclick={() => open(row)}
+        >
+          <span class="set-words">
+            <span class="what">{row.state} <b>{row.subject ?? '(no subject)'}</b></span>
+            <span class="set-hint">{row.account}</span>
+          </span>
+          <span class="set-value">{relativeTime(row.at)}</span>
+        </button>
+      {/each}
     {/each}
-  </section>
+  </SettingsSection>
 {/if}
 
 <style>
-  .mail-actions {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-  }
-
-  .group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-  }
-
-  .group-name {
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-  }
-
-  .row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--sp-2);
-    width: 100%;
-    padding: 0.35rem 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .row:disabled {
+  .set-link:disabled {
     cursor: default;
     opacity: 0.7;
   }
-
-  .row:not(:disabled):hover {
-    background: var(--bg-hover);
+  .set-link:disabled:hover {
+    background: none;
   }
 
   .what {
-    min-width: 0;
     overflow-wrap: anywhere;
     font-size: var(--text-sm);
     color: var(--fg-muted);
@@ -146,23 +116,5 @@
   .what b {
     color: var(--fg);
     font-weight: 600;
-  }
-
-  .account {
-    margin-left: 0.4em;
-    color: var(--fg-faint);
-  }
-
-  .when {
-    flex: none;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-  }
-
-  /* On a phone: a row a finger can press, with its words centred on it. */
-  :global([data-phone]) .row {
-    align-items: center;
-    min-height: 44px;
-    padding: var(--sp-2) var(--sp-3);
   }
 </style>

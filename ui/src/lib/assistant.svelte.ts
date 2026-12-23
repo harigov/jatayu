@@ -229,7 +229,9 @@ class AssistantState {
    */
   #onScreen(): boolean {
     return (
-      (PANES as readonly string[]).includes(panels.settings ?? '') || app.section === 'assistant'
+      panels.settings === 'activity' ||
+      (PANES as readonly string[]).includes(panels.settings ?? '') ||
+      app.section === 'assistant'
     )
   }
 

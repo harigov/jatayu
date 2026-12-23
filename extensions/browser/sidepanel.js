@@ -56,7 +56,7 @@
     const box = $("gate");
     if (!config) {
       $("gate-text").textContent =
-        "Jatayu is not connected. Paste the code from Settings → Screen time → Connect a browser in this extension's options.";
+        "Jatayu is not connected. Paste the code from Settings → Connections → Browser in this extension's options.";
       $("gate-steps").hidden = true;
     } else if (!can("ask")) {
       $("gate-text").textContent =

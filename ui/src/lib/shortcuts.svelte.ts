@@ -54,6 +54,8 @@ import { practice } from './practice.svelte'
 import { reader } from './reader.svelte'
 import { screentime } from './screentime.svelte'
 import { files } from './files.svelte'
+import { SETTINGS_ENTRIES, SETTINGS_PAGES } from './settings-map'
+import { settingsTabShown } from './settings-shown'
 import { sidebar } from './sidebar.svelte'
 import { assistant } from './assistant.svelte'
 import { app, type Section } from './state.svelte'
@@ -1828,22 +1830,6 @@ export const ACTIONS: (Binding & { group: Group })[] = [
   // what stops the shortcut table growing a second tier of unmemorable
   // three-key sequences.
   {
-    label: 'About you',
-    group: 'Everywhere',
-    keywords: ['profile', 'name', 'birthday', 'me', 'owner'],
-    icon: 'star',
-    when: () => app.screen === 'main',
-    run: () => panels.openSettings('profile'),
-  },
-  {
-    label: 'Accounts',
-    group: 'Everywhere',
-    keywords: ['mail', 'email', 'google', 'microsoft', 'icloud', 'fastmail', 'sign in', 'oauth'],
-    icon: 'inbox',
-    when: () => app.screen === 'main' && (app.canShow('mail') || app.canShow('calendar')),
-    run: () => panels.openSettings('accounts'),
-  },
-  {
     label: 'Refresh subscribed calendars',
     group: 'Calendar',
     keywords: ['sync', 'feed', 'ics'],
@@ -1856,7 +1842,7 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     keywords: ['face id', 'touch id', 'fingerprint', 'biometrics', 'passcode', 'cover', 'privacy'],
     icon: 'lock',
     when: () => app.screen === 'main' && mobileShell,
-    run: () => panels.openSettings('vault', 'security'),
+    run: () => panels.openSettings('vault'),
   },
   {
     label: 'Export my data',
@@ -1880,7 +1866,7 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     keywords: ['remote', 'server', 'connect', 'pair'],
     icon: 'monitor',
     when: () => app.screen === 'main' && !app.remote,
-    run: () => panels.openSettings('vault', 'sharing'),
+    run: () => panels.openSettings('devices', null, 'Use another vault'),
   },
   {
     label: 'Stop using the other computer',
@@ -1890,6 +1876,20 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     when: () => app.screen === 'main' && !!app.remote,
     run: () => app.disconnectRemote(),
   },
+  // A row for each page of Settings, found by the name of anything on it:
+  // "quiet hours" offers Notifications. Read from the same map as the pages,
+  // so a page added there is offered here.
+  ...SETTINGS_PAGES.map((page): Binding & { group: Group } => ({
+    label: `Settings: ${page.label}`,
+    group: 'Everywhere',
+    keywords: SETTINGS_ENTRIES.filter((e) => e.tab === page.id).flatMap((e) => [
+      e.label.toLowerCase(),
+      ...(e.words ?? '').split(' '),
+    ]),
+    icon: 'settings',
+    when: () => app.screen === 'main' && settingsTabShown(page.id),
+    run: () => panels.openSettings(page.id),
+  })),
 ]
 
 /**

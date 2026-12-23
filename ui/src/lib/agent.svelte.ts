@@ -19,6 +19,7 @@
 // the moment the catalogue changed and nobody would notice.
 
 import { api, sendMessage } from './api'
+import { assistantDay } from './assistant-day.svelte'
 import {
   applyEvent,
   cutReply,
@@ -96,6 +97,9 @@ class AgentState {
     this.conversationId = null
     this.turns = []
     this.settings = null
+    this.#kept = null
+    this.#changes = []
+    this.#round += 1
     this.memories = []
     this.busy = false
     this.#spoken = null
@@ -509,7 +513,7 @@ class AgentState {
    */
   async #reloadSettings() {
     try {
-      this.settings = await api.agentSettings()
+      this.#keep(await api.agentSettings())
     } catch (e) {
       await quietly(e)
     }
@@ -518,7 +522,67 @@ class AgentState {
   // ── Settings ──────────────────────────────────────────────────────────
 
   async saveSettings(settings: AgentSettings) {
-    this.settings = await api.saveAgentSettings(settings)
+    this.#keep(await api.saveAgentSettings(settings))
+  }
+
+  /** Changes on their way to the vault, oldest first. */
+  #changes: Partial<AgentSettings>[] = []
+  #saving: Promise<unknown> = Promise.resolve()
+  /** What the vault was last known to hold, without those changes. */
+  #kept: AgentSettings | null = null
+  /** Counts the locks, so that a save begun before one lands nowhere after. */
+  #round = 0
+
+  /** The vault holds `stored`: draw it, with what is still waiting over it. */
+  #keep(stored: AgentSettings) {
+    this.#kept = stored
+    this.settings = Object.assign({}, stored, ...this.#changes) as AgentSettings
+  }
+
+  /**
+   * Change some of the assistant's settings and save them at once.
+   *
+   * What several pages of Settings save through: the time zone is General's,
+   * quiet hours Notifications', the web switches Web search's. The backend
+   * saves the settings whole, so each save reads what is stored and puts only
+   * `patch` on it -- a page's older copy never undoes what another page, or
+   * another window, has saved since. One at a time, in order.
+   *
+   * Drawn at once, and taken back if the save is refused. Answers whether it
+   * was saved; a refusal has been said by then.
+   */
+  async change(patch: Partial<AgentSettings>): Promise<boolean> {
+    if (!this.settings) return false
+    // Nothing waiting: what is drawn is what the vault holds.
+    if (this.#changes.length === 0) this.#kept = this.settings
+    this.#changes.push(patch)
+    this.settings = { ...this.settings, ...patch }
+    const round = this.#round
+    const save = this.#saving.then(async () => {
+      if (round !== this.#round) return false
+      let stored = this.#kept
+      try {
+        stored = await api.agentSettings()
+        // Locked while it was read, and perhaps another vault opened since:
+        // these are not that one's settings to write.
+        if (round !== this.#round) return false
+        stored = await api.saveAgentSettings({ ...stored, ...patch })
+        // Whether it is proactive, its quiet hours and the time zone decide
+        // its day, which What it did and About you draw.
+        if (assistantDay.loaded) void assistantDay.refresh()
+        return true
+      } catch (e) {
+        await handle(e)
+        return false
+      } finally {
+        if (round === this.#round) {
+          this.#changes = this.#changes.filter((c) => c !== patch)
+          if (stored) this.#keep(stored)
+        }
+      }
+    })
+    this.#saving = save
+    return save
   }
 
   /**
@@ -528,7 +592,7 @@ class AgentState {
    * a choice back.
    */
   async saveGrowth(growth: GrowthSettings) {
-    this.settings = await api.saveGrowthSettings(growth)
+    this.#keep(await api.saveGrowthSettings(growth))
   }
 
   /**
@@ -541,12 +605,12 @@ class AgentState {
    * these two, so saving the pane's other settings never carries it.
    */
   async trustSite(site: string) {
-    this.settings = await api.trustSite(site)
+    this.#keep(await api.trustSite(site))
   }
 
   /** Take `site` off the safe websites. Throws as `trustSite` does. */
   async untrustSite(site: string) {
-    this.settings = await api.untrustSite(site)
+    this.#keep(await api.untrustSite(site))
   }
 
   /**
@@ -555,12 +619,12 @@ class AgentState {
    * the assistant can add one while the pane is open.
    */
   async setPronunciation(word: string, say: string) {
-    this.settings = await api.setPronunciation(word, say)
+    this.#keep(await api.setPronunciation(word, say))
   }
 
   /** Let the voices say `word` their own way again. Throws as `setPronunciation` does. */
   async removePronunciation(word: string) {
-    this.settings = await api.removePronunciation(word)
+    this.#keep(await api.removePronunciation(word))
   }
 
   async loadMemories() {

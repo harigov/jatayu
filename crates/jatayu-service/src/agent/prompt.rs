@@ -1159,8 +1159,7 @@ impl std::fmt::Display for Guidance {
             Some(false) => bullets.push(
                 "No web: you cannot reach the web here. If they ask for something current -- \
                  the weather, the news, a web page -- say that web access is off and that they \
-                 can turn it on in Settings \u{2192} Assistant (\u{201c}Let it use the \
-                 web\u{201d})."
+                 can turn it on in Settings \u{2192} Web search \u{2192} Access."
                     .to_string(),
             ),
             None => {}

@@ -523,8 +523,7 @@ async fn login(
     if !vault.is_encrypted() {
         return failure(CommandError::new(
             codes::FORBIDDEN,
-            "This vault has no password, so it cannot be opened from a browser. Give it one in \
-             Settings -> Vault on the computer that holds it.",
+            "This vault has no password, so it cannot be opened from a browser.",
         ));
     }
     let unlocked = vault.is_unlocked();

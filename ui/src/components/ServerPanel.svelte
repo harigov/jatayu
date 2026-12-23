@@ -78,12 +78,14 @@
       <p class="hint">This server does not offer administration.</p>
     {:else}
       {#if health}
-        <div class="strip" aria-label="The server">
-          <span><b>{health.server.name}</b> {health.server.version}</span>
-          <span>{upFor(health.server.startedAt)}</span>
-          <span>Server’s vault: {health.systemVault.unlocked ? 'unlocked' : 'locked'}</span>
-          <span>People: {peopleLine(health.people)}</span>
-          <span>Disk: {humanBytes(health.disk.free)} free</span>
+        <div class="set-card">
+          <div class="set-pad strip" aria-label="The server">
+            <span><b>{health.server.name}</b> {health.server.version}</span>
+            <span>{upFor(health.server.startedAt)}</span>
+            <span>Server’s vault: {health.systemVault.unlocked ? 'unlocked' : 'locked'}</span>
+            <span>People: {peopleLine(health.people)}</span>
+            <span>Disk: {humanBytes(health.disk.free)} free</span>
+          </div>
         </div>
       {/if}
 
@@ -133,11 +135,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-1) var(--sp-4);
-    padding: var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
   }
   .standing {
     max-width: 64ch;

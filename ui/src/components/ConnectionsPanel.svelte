@@ -1,21 +1,22 @@
 <script lang="ts">
-  // Settings → Connections: the other services the assistant can use, each
-  // through that service's MCP server.
+  // Settings → Connections, three tabs: the other services the assistant can
+  // use, each through that service's MCP server; the agents let in to use this
+  // vault (`McpPanel`); and the browser extension (`BrowserExtensionPanel`).
+  // The last two are only for a computer that can do them.
   //
-  // A platform setting rather than any app's: a connection serves the
+  // Services is a platform setting rather than any app's: a connection serves the
   // assistant in every app, and what it may do is decided here once, tool by
   // tool, rather than wherever it happens to be asked. See
   // `docs/plans/connections.md`.
   //
-  // Three screens in one tab, swapped in place the way a page of Settings
-  // drills down: the list, the add form, and one connection's detail. The
-  // list and the shared look of all three live here; the add form, the
-  // detail, the fields they share and the tool list are their own files.
+  // The Services tab is three screens swapped in place the way a page of
+  // Settings drills down: the list, the add form, and one connection's detail.
+  // The list lives here; the add form, the detail, the fields they share and
+  // the tool list are their own files.
   //
-  // The styles only the children use -- captions, the status pill -- are
-  // written once below under `.conn`, as `:global` rules, so five files do
-  // not each carry a copy that drifts. Switches, the segmented choice and the
-  // spinner are the shared ones in app.css.
+  // The styles only the children use -- the status pill, a text button -- are
+  // written once below under `.conn`, as `:global` rules, so the files do not
+  // each carry a copy that drifts.
   //
   // A connection to a service that runs helpers -- Paseo's coding agents --
   // offers to follow them under its row: a background job that watches them
@@ -23,22 +24,31 @@
   // the person. See `docs/plans/notices.md`, "Following helpers".
 
   import { onMount } from 'svelte'
-  import { api } from '../lib/api'
+  import { api, isWeb } from '../lib/api'
   import { connections } from '../lib/connections.svelte'
   import { quietly } from '../lib/errors'
   import { isLive, jobs } from '../lib/jobs.svelte'
   import { notices } from '../lib/notices.svelte'
   import { panels } from '../lib/panels.svelte'
   import { closesOnBack } from '../lib/phone.svelte'
+  import { settingsParts } from '../lib/settings-map'
+  import { settingsPartShown } from '../lib/settings-shown'
+  import { takesPart } from '../lib/settings-part.svelte'
+  import { app } from '../lib/state.svelte'
+  import { shownTab } from '../lib/subtabs'
   import { inTopBar } from '../lib/topbar.svelte'
   import { statusLabel, transportSummary } from '../lib/connections'
   import { plural } from '../lib/format'
   import type { ConnectionId, ConnectionView, Job } from '../lib/types'
+  import BrowserExtensionPanel from './BrowserExtensionPanel.svelte'
   import ConnectionAdd from './ConnectionAdd.svelte'
   import ConnectionDetail from './ConnectionDetail.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import McpPanel from './McpPanel.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SubTabs from './SubTabs.svelte'
 
   // Loading, and reloading while this is open, last as long as the pane.
   // The jobs are read too, for which connections' helpers are followed.
@@ -70,6 +80,37 @@
   type Screen =
     { kind: 'list' } | { kind: 'add' } | { kind: 'detail'; id: ConnectionId; fresh: boolean }
   let screen = $state<Screen>({ kind: 'list' })
+
+  // ── Tabs ──────────────────────────────────────────────────────────────
+
+  /** Letting an agent in is for the computer that holds the vault, and a
+   *  browser extension sends to one that records screen time. */
+  const serves = $derived(!isWeb && !app.remote && app.can('serveOthers'))
+  /** Some builds cannot listen for agents at all, and `McpPanel` then draws
+   *  nothing: no tab for them until the shell has said it can. */
+  let listens = $state(false)
+  $effect(() => {
+    if (!serves) return
+    void api
+      .mcpStatus()
+      .then(() => (listens = true))
+      .catch(() => (listens = false))
+  })
+  const offered = $derived({
+    services: true,
+    agents: serves && listens,
+    browser: settingsPartShown('connections', 'browser'),
+  } as Record<string, boolean>)
+  const tabs = $derived(settingsParts('connections').filter((p) => offered[p.id]))
+  let picked = $state('services')
+  takesPart(
+    settingsParts('connections').map((p) => p.id),
+    (id) => {
+      picked = id
+      screen = { kind: 'list' }
+    },
+  )
+  const sub = $derived(shownTab(tabs, picked))
 
   // On a phone, back goes from the form or one connection to the list.
   closesOnBack(
@@ -156,71 +197,74 @@
   }
 </script>
 
-<div class="conn">
-  {#if screen.kind === 'add'}
-    <ConnectionAdd onadded={added} oncancel={() => (screen = { kind: 'list' })} />
-  {:else if screen.kind === 'detail'}
-    {#key screen.id}
-      <ConnectionDetail
-        id={screen.id}
-        fresh={screen.fresh}
-        onclose={() => (screen = { kind: 'list' })}
-      />
-    {/key}
-  {:else}
-    <section class="list">
-      <!-- No title of its own: the page already has one. -->
-      <div class="head">
-        <p class="hint lead">
-          Let the assistant use other services you have an account with: search a chat, file an
-          issue, look through a drive. What it may do is set per tool, inside each connection.
-        </p>
-        {#if connections.view && connections.connections.length > 0}
-          <button class="btn btn-primary" onclick={() => (screen = { kind: 'add' })}>
-            <Icon name="plus" size={13} /> Add connection
-          </button>
-        {/if}
-      </div>
-      <details class="hint how">
-        <summary>How this works</summary>
-        <p>
-          Each connection is one account on a service that offers its tools to assistants (an “MCP
-          server”), so the same service can be connected twice.
-        </p>
-      </details>
+{#if tabs.length > 1 && screen.kind === 'list'}
+  <SubTabs
+    {tabs}
+    bind:value={() => sub, (v: string) => (picked = v)}
+    label="Connections sections"
+  />
+{/if}
 
-      {#if connections.error}<p class="error" role="alert">{connections.error}</p>{/if}
+{#if sub === 'agents'}
+  <McpPanel />
+{:else if sub === 'browser'}
+  <BrowserExtensionPanel />
+{:else}
+  <div class="conn">
+    {#if screen.kind === 'add'}
+      <ConnectionAdd onadded={added} oncancel={() => (screen = { kind: 'list' })} />
+    {:else if screen.kind === 'detail'}
+      {#key screen.id}
+        <ConnectionDetail
+          id={screen.id}
+          fresh={screen.fresh}
+          onclose={() => (screen = { kind: 'list' })}
+        />
+      {/key}
+    {:else}
+      {#snippet addButton()}
+        <button class="btn btn-sm btn-primary" onclick={() => (screen = { kind: 'add' })}>
+          <Icon name="plus" size={13} /> Add connection
+        </button>
+      {/snippet}
+      <SettingsSection
+        title="Services"
+        note="Accounts you have elsewhere that the assistant may use."
+        info="For example search a chat, file an issue or look through a drive. Each connection is one account on an MCP server, so one service can be added twice. What it may do is set per tool, inside each connection."
+        aside={connections.view && connections.connections.length > 0 ? addButton : undefined}
+      >
+        {#if connections.error}<p class="set-pad error" role="alert">{connections.error}</p>{/if}
 
-      {#if !connections.view}
-        <Loading centred />
-      {:else if connections.connections.length === 0}
-        <EmptyState lead="Nothing is connected yet" centred={false}>
-          {#snippet note()}
-            Add one to let the assistant reach a service you use.
-          {/snippet}
-          {#snippet action()}
-            <button class="btn btn-primary" onclick={() => (screen = { kind: 'add' })}>
-              <Icon name="plus" size={13} /> Add connection
-            </button>
-          {/snippet}
-        </EmptyState>
-      {:else}
-        <ul class="rows">
+        {#if !connections.view}
+          <Loading centred />
+        {:else if connections.connections.length === 0}
+          <EmptyState lead="Nothing is connected yet" centred={false}>
+            {#snippet note()}
+              Add one to let the assistant reach a service you use.
+            {/snippet}
+            {#snippet action()}
+              <button class="btn btn-primary" onclick={() => (screen = { kind: 'add' })}>
+                <Icon name="plus" size={13} /> Add connection
+              </button>
+            {/snippet}
+          </EmptyState>
+        {:else}
           {#each connections.connections as v (v.connection.id)}
             {@const busy = connections.busy[v.connection.id]}
-            <li>
+            <div class="item">
               <button
-                class="list-row row"
+                class="set-row set-link"
                 onclick={() => (screen = { kind: 'detail', id: v.connection.id, fresh: false })}
               >
-                <span class="main">
-                  <span class="name">{v.connection.name}</span>
-                  <span class="sub">{subtitle(v)}</span>
+                <span class="set-words">
+                  <span class="set-name">{v.connection.name}</span>
+                  <span class="set-hint">{subtitle(v)}</span>
                 </span>
                 {#if busy}<span class="spinner" role="status" aria-label="Working"></span>{/if}
                 <span class="status tone-{v.status}">
                   <span class="dot"></span>{statusLabel(v.status)}
                 </span>
+                <span class="set-go"><Icon name="chevron" size={14} /></span>
               </button>
               <!-- Beside the row rather than in it: the row is a button that
                    opens the connection, and a button cannot hold another. -->
@@ -251,13 +295,13 @@
                   {/if}
                 </div>
               {/if}
-            </li>
+            </div>
           {/each}
-        </ul>
-      {/if}
-    </section>
-  {/if}
-</div>
+        {/if}
+      </SettingsSection>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .conn {
@@ -265,78 +309,11 @@
     flex-direction: column;
     min-width: 0;
   }
-  .list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--sp-3);
-  }
-  .head .hint {
-    margin: 0;
-  }
-  .head .btn {
-    flex: none;
-  }
-  .how summary {
-    cursor: pointer;
-    font-weight: 600;
-  }
-  .how p {
-    margin: var(--sp-2) 0 0;
-  }
-  .list > .hint {
-    margin: 0;
-  }
-  .lead {
-    color: var(--fg-muted);
-  }
 
-  .rows {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  /* `.list-row` is the card; this is what sits inside one here. It is drawn
-     the full width of the column rather than inset, since nothing around it
-     is a list's own gutter. */
-  .row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    width: 100%;
-    margin-inline: 0;
-    min-height: var(--row-h);
-    padding: var(--sp-2) var(--sp-3);
-  }
-  .main {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-base);
-    font-weight: 550;
-    color: var(--fg);
-  }
-  .sub {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+  /* A row inside its own box, so that the box's corners are the card's. */
+  .item:first-child > .set-link {
+    border-top-left-radius: var(--radius-lg);
+    border-top-right-radius: var(--radius-lg);
   }
 
   /* Following a connection's helpers: one line under its row, set in to
@@ -346,7 +323,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-1) var(--sp-3);
-    padding: 0 var(--sp-3) var(--sp-2);
+    padding: 0 var(--set-inset, var(--sp-4)) var(--sp-3);
   }
   .follow .why {
     flex: 1;
@@ -367,32 +344,6 @@
 
   /* ── Shared by this tab's other files ──────────────────────────────── */
 
-  /* A caption over a field -- not app.css's `.field-label`, which sits in a
-     block layout and carries a bottom margin the stacked fields here space
-     with `gap` instead. */
-  .conn :global(.setting) {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .conn :global(.caption) {
-    display: flex;
-    align-items: center;
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  .conn :global(.pair) {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .conn :global(.mono) {
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-  }
   .conn :global(.problem) {
     margin: 0;
     font-size: var(--text-sm);
@@ -400,11 +351,8 @@
     color: var(--danger);
     overflow-wrap: anywhere;
   }
-  .conn :global(.hint) {
-    overflow-wrap: anywhere;
-  }
 
-  /* A text-only action inside a line of settings: Remove, Reset, Show more. */
+  /* A text-only action inside a line of settings: Show more, Stop it. */
   .conn :global(.link) {
     flex: none;
     color: var(--accent);
@@ -413,22 +361,6 @@
   }
   .conn :global(.link:hover) {
     text-decoration: underline;
-  }
-  .conn :global(.link:disabled) {
-    opacity: 0.5;
-    text-decoration: none;
-  }
-
-  .conn :global(.more > summary) {
-    cursor: pointer;
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-  .conn :global(.more-body) {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    margin-top: var(--sp-3);
   }
 
   /* How a connection is doing, in the theme's own colours. */
