@@ -88,6 +88,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import GrowthHint from '../meetings/GrowthHint.svelte'
+  import ComposeAddressRow from './ComposeAddressRow.svelte'
   import ComposeAttachments from './ComposeAttachments.svelte'
   import SendCheckWarning from './SendCheckWarning.svelte'
 
@@ -719,6 +720,26 @@
     setTimeout(() => {
       if (suggestingField === field && document.activeElement !== input) suggestions = []
     }, 150)
+  }
+
+  /** What a row of addresses asks of the sheet. */
+  const addressRows = {
+    type: (field: 'to' | 'cc' | 'bcc', text: string) => {
+      setTyped(field, text)
+      void addressField(text, field)
+    },
+    keydown: onAddressKeydown,
+    blur: onAddressBlur,
+    pick: addAddress,
+    hover: (index: number) => (activeSuggestion = index),
+    remove: removeAddress,
+    chipMenu,
+    chipDragStart: onChipDragStart,
+    chipDragEnd: onChipDragEnd,
+    dragOver: onRowDragOver,
+    dragLeave: () => (dropInto = null),
+    drop: onRowDrop,
+    showCcBcc: () => (showCcBcc = true),
   }
 
   // ── the editor ───────────────────────────────────────────────────
@@ -1682,86 +1703,6 @@
     </div>
   {/if}
 
-  {#snippet addressRow(field: 'to' | 'cc' | 'bcc')}
-    {@const label = FIELD_LABELS[field]}
-    <div
-      class="line address"
-      class:drop-into={dropInto === field}
-      role="group"
-      aria-label={label}
-      ondragover={(e) => onRowDragOver(e, field)}
-      ondragleave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dropInto === field) {
-          dropInto = null
-        }
-      }}
-      ondrop={(e) => onRowDrop(e, field)}
-    >
-      <span class="label">{label}</span>
-      <div class="chips">
-        {#each working[field] as a (a.email)}
-          <span
-            class="chip"
-            class:lifted={dragging?.field === field && dragging.email === a.email}
-            title={`${a.email} · drag to To, Cc or Bcc, or right-click to move`}
-            role="listitem"
-            draggable="true"
-            ondragstart={(e) => onChipDragStart(e, field, a.email)}
-            ondragend={onChipDragEnd}
-            oncontextmenu={(e) => chipMenu(e, field, a.email)}
-            >{a.name || a.email}<button
-              aria-label={`Remove ${a.name || a.email}`}
-              onclick={() => removeAddress(field, a.email)}><Icon name="close" size={10} /></button
-            ></span
-          >
-        {/each}
-        <input
-          use:focusOnMount={field === 'to' &&
-            (focusFields || (!underThread && working.to.length === 0))}
-          value={typedIn(field)}
-          aria-label={label}
-          aria-autocomplete="list"
-          aria-expanded={suggestingField === field && suggestions.length > 0}
-          autocomplete="off"
-          spellcheck="false"
-          oninput={(e) => {
-            setTyped(field, e.currentTarget.value)
-            void addressField(e.currentTarget.value, field)
-          }}
-          onkeydown={(e) => onAddressKeydown(e, field)}
-          onblur={(e) => onAddressBlur(field, e.currentTarget)}
-          placeholder={field === 'to' && working.to.length === 0 ? 'Name or email address' : ''}
-        />
-      </div>
-      {#if field === 'to' && !showCcBcc}
-        <button class="textlink" onclick={() => (showCcBcc = true)}>Cc/Bcc</button>
-      {/if}
-      {#if suggestingField === field && suggestions.length > 0}
-        <div class="suggestions" role="listbox" aria-label="Suggested people">
-          {#each suggestions as s, i (s.email)}
-            <button
-              class="suggestion"
-              class:active={i === activeSuggestion}
-              role="option"
-              aria-selected={i === activeSuggestion}
-              onmousedown={(e) => e.preventDefault()}
-              onmouseenter={() => (activeSuggestion = i)}
-              onclick={() => addAddress(field, s)}
-            >
-              <span class="avatar" aria-hidden="true"
-                >{(s.name || s.email).trim().charAt(0).toUpperCase()}</span
-              >
-              <span class="s-text">
-                <span class="s-name">{s.name || s.email}</span>
-                {#if s.name}<span class="s-email">{s.email}</span>{/if}
-              </span>
-            </button>
-          {/each}
-        </div>
-      {/if}
-    </div>
-  {/snippet}
-
   {#if working.sendError && working.state.type === 'editing'}
     <p class="unsent" role="status">
       <Icon name="alert" size={13} />
@@ -1797,10 +1738,42 @@
           </select>
         </div>
       {/if}
-      {@render addressRow('to')}
+      <ComposeAddressRow
+        field="to"
+        label={FIELD_LABELS.to}
+        addresses={working.to}
+        typed={toText}
+        suggestions={suggestingField === 'to' ? suggestions : []}
+        active={activeSuggestion}
+        lifted={dragging?.field === 'to' ? dragging.email : null}
+        dropInto={dropInto === 'to'}
+        offerCcBcc={!showCcBcc}
+        focus={focusFields || (!underThread && working.to.length === 0)}
+        on={addressRows}
+      />
       {#if showCcBcc}
-        {@render addressRow('cc')}
-        {@render addressRow('bcc')}
+        <ComposeAddressRow
+          field="cc"
+          label={FIELD_LABELS.cc}
+          addresses={working.cc}
+          typed={ccText}
+          suggestions={suggestingField === 'cc' ? suggestions : []}
+          active={activeSuggestion}
+          lifted={dragging?.field === 'cc' ? dragging.email : null}
+          dropInto={dropInto === 'cc'}
+          on={addressRows}
+        />
+        <ComposeAddressRow
+          field="bcc"
+          label={FIELD_LABELS.bcc}
+          addresses={working.bcc}
+          typed={bccText}
+          suggestions={suggestingField === 'bcc' ? suggestions : []}
+          active={activeSuggestion}
+          lifted={dragging?.field === 'bcc' ? dragging.email : null}
+          dropInto={dropInto === 'bcc'}
+          on={addressRows}
+        />
       {/if}
 
       <div class="line">
@@ -2222,49 +2195,12 @@
     padding: var(--sp-1) 0;
     border-bottom: 1px solid var(--border);
   }
-  /* What the suggestions hang from. */
-  .line.address {
-    position: relative;
-  }
   .label {
     flex: none;
     width: 52px;
     font-size: var(--text-sm);
     color: var(--fg-faint);
   }
-  .chips {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    align-items: center;
-  }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    font-size: var(--text-sm);
-  }
-  .chip[draggable='true'] {
-    cursor: grab;
-  }
-  .chip.lifted {
-    opacity: 0.45;
-  }
-  /* The line a dragged chip will land on. */
-  .line.address.drop-into {
-    background: color-mix(in srgb, var(--journal-accent, var(--accent)) 14%, var(--bg-hover));
-  }
-  .chip button {
-    display: grid;
-    place-items: center;
-    color: var(--fg-faint);
-  }
-  .chips input,
   .subject {
     flex: 1;
     min-width: 80px;
@@ -2273,12 +2209,8 @@
     color: var(--fg);
     font-size: var(--text-base);
   }
-  .chips input:focus,
   .subject:focus {
     outline: none;
-  }
-  .chips input::placeholder {
-    color: var(--fg-faint);
   }
   .subject {
     width: 100%;
@@ -2301,68 +2233,6 @@
   }
   .textlink:hover {
     color: var(--fg);
-  }
-
-  /* Under the field being typed in, over whatever is below it -- the
-     subject, the body -- rather than pushing it all down a row at a time
-     as the list fills. */
-  .suggestions {
-    position: absolute;
-    top: calc(100% + 2px);
-    left: 60px;
-    z-index: 30;
-    display: flex;
-    flex-direction: column;
-    width: min(420px, calc(100% - 60px));
-    max-height: 280px;
-    overflow-y: auto;
-    padding: 4px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--float);
-    box-shadow: var(--shadow-lg);
-  }
-  .suggestion {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    padding: 6px var(--sp-2);
-    border-radius: var(--radius-sm);
-    text-align: left;
-  }
-  .suggestion.active {
-    background: var(--bg-hover);
-  }
-  .avatar {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    background: color-mix(in oklab, var(--accent) 22%, var(--bg-hover));
-    color: var(--fg);
-    font-size: var(--text-xs);
-    font-weight: 650;
-  }
-  .s-text {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .s-name,
-  .s-email {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .s-name {
-    font-size: var(--text-sm);
-    color: var(--fg);
-  }
-  .s-email {
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
   }
 
   /* The editor and the folded quote under it. Filling the pane, this is
@@ -2676,35 +2546,15 @@
   :global([data-phone]) .line {
     min-height: 48px;
   }
-  :global([data-phone]) .chips input,
   :global([data-phone]) .subject,
   :global([data-phone]) .from,
   :global([data-phone]) .ai-prompt input {
     min-height: 40px;
     font-size: var(--text-md);
   }
-  :global([data-phone]) .chips input {
-    min-width: 64px;
-  }
-  :global([data-phone]) .chip {
-    min-height: 32px;
-    padding: 0 0 0 var(--sp-3);
-  }
-  :global([data-phone]) .chip button {
-    width: 32px;
-    height: 32px;
-  }
   :global([data-phone]) .textlink {
     min-height: 44px;
     padding: 0 var(--sp-2);
-  }
-  :global([data-phone]) .suggestions {
-    left: 0;
-    width: 100%;
-    max-height: 40vh;
-  }
-  :global([data-phone]) .suggestion {
-    min-height: 48px;
   }
 
   /* The words. The editor takes the room between the fields and the tools,
