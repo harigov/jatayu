@@ -12,7 +12,8 @@ use jiff::civil::{Date, Time};
 use serde_json::{Value, json};
 
 use super::{
-    Args, Hears, Keeps, Tool, ToolContext, day, flag, list, log_change, one_of, schema, text,
+    Args, Hears, Keeps, Tool, ToolContext, access, day, flag, list, log_change, one_of, schema,
+    text,
 };
 use crate::agent::changes::{Before, ChangeArea, RecordRef};
 use crate::error::{Error, Result};
@@ -307,6 +308,13 @@ pub(super) static TOOLS: &[Tool] = &[
                         )
                     ),
                     (
+                        "deciding",
+                        text(
+                            "The one of `measures` that decides the verdict, by id or exact \
+                             name. Optional: the first decides when none is named."
+                        )
+                    ),
+                    (
                         "exposure",
                         json!({
                             "type": "object",
@@ -400,8 +408,10 @@ pub(super) static TOOLS: &[Tool] = &[
             ),
             "Start an experiment under a goal: a question, what it measures, what changes and \
              what to compare it with. The change itself lives in one place -- the plan, a \
-             medication or a repeating task -- and the experiment only links to it. Only in a \
-             conversation with them: starting one is a change to strategy.",
+             medication or a repeating task -- and the experiment only links to it. Where the \
+             deciding measure is taken from meetings, it needs meetings on 10 different days \
+             before the change: make the baseline about three weeks, collected or recorded. Only in a conversation with them: starting one is a change \
+             to strategy.",
             run_start_experiment
         )
     },
@@ -1060,6 +1070,10 @@ fn resolve_medication(
     label: &str,
     raw: &str,
 ) -> Result<MedicationId> {
+    // Before anything is looked up: a refusal below names the medications.
+    if !access(ctx).reads(super::Domain::Health) {
+        return Err(args.bad("this connection may not see Health, so it cannot name a medication"));
+    }
     let raw = raw.trim();
     if let Ok(id) = raw.parse::<MedicationId>() {
         return Ok(id);
@@ -1083,9 +1097,6 @@ fn measures_from_args(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Vec<Trac
     let mut out = Vec::new();
     for raw in args.strings("measures") {
         let tracker = super::trackers::lookup_tracker(ctx, args, &raw)?;
-        if super::trackers::is_out_of_reach(ctx, &tracker) {
-            return Err(Error::NotFound { kind: "tracker", id: tracker.id.to_string() });
-        }
         if !out.contains(&tracker.id) {
             out.push(tracker.id);
         }
@@ -1126,12 +1137,6 @@ fn exposure_from_value(
                             args.bad(format!("`{label}.tracker` is required for kind tracker"))
                         })?;
                     let tracker = super::trackers::lookup_tracker(ctx, args, raw)?;
-                    if super::trackers::is_out_of_reach(ctx, &tracker) {
-                        return Err(Error::NotFound {
-                            kind: "tracker",
-                            id: tracker.id.to_string(),
-                        });
-                    }
                     Ok(Some(Exposure::Tracker { id: tracker.id }))
                 }
                 "medication" => {
@@ -1288,7 +1293,12 @@ fn experiment_draft_from_args(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<
             "`question` is at most {MAX_QUESTION_CHARS} characters; this one is {chars}"
         )));
     }
+    let deciding = match args.opt_str("deciding").map(str::trim).filter(|d| !d.is_empty()) {
+        Some(raw) => Some(super::trackers::lookup_tracker(ctx, args, raw)?.id),
+        None => None,
+    };
     Ok(ExperimentDraft {
+        deciding,
         question: question.to_string(),
         measures: measures_from_args(ctx, args)?,
         exposure: exposure_from_value(ctx, args, "exposure", args.value.get("exposure"))?,
@@ -1366,40 +1376,37 @@ fn resolve_experiment(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<(Goal, S
 
 fn run_experiment_numbers(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let (goal, id) = resolve_experiment(ctx, args)?;
-    let mut numbers = ctx.vault.experiment_numbers(goal.id, &id, ctx.today)?;
-    if !ctx.withheld.is_empty() {
-        let hidden: Vec<TrackerId> = ctx
-            .vault
-            .trackers()?
-            .iter()
-            .filter(|t| super::trackers::is_out_of_reach(ctx, t))
-            .map(|t| t.id)
-            .collect();
-        numbers.measures.retain(|m| !hidden.contains(&m.tracker_id));
-        if let Some(experiment) = goal.experiments.iter().find(|e| e.id == id)
-            && let Some(exposure) = experiment.exposure
-        {
-            let hide = match exposure {
-                Exposure::Tracker { id } => hidden.contains(&id),
-                Exposure::Medication { .. } => ctx.withholds(super::Domain::Health),
-                Exposure::Sessions => false,
-            };
-            if hide {
-                numbers.exposure = None;
-            }
-        }
-        if ctx.hides_assistants_writing() {
-            numbers.other_changes.clear();
-        }
+    let mut numbers = ctx.vault.experiment_numbers(&access(ctx), goal.id, &id, ctx.today)?;
+    if ctx.hides_assistants_writing() {
+        numbers.other_changes.clear();
     }
     // The read model serialises in the interface's camelCase; every key the
     // model reads from a tool is snake_case, so the numbers are too.
     let mut out = snake_keys(serde_json::to_value(&numbers)?);
+    count_points(&mut out);
     if let Some(map) = out.as_object_mut() {
         map.insert("goal_id".into(), json!(goal.id.to_string()));
         map.insert("goal_title".into(), json!(goal.title));
     }
     Ok(out)
+}
+
+/// Every event's point, with when and on what, is for the interface to draw.
+/// The model is told how many there are on each side: the medians and what they
+/// amount to are already beside them.
+fn count_points(numbers: &mut Value) {
+    let Some(measures) = numbers.get_mut("measures").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for measure in measures {
+        for side in ["before", "during"] {
+            let side = measure.get_mut("events").and_then(|events| events.get_mut(side));
+            if let Some(side) = side.and_then(Value::as_object_mut) {
+                let count = side.remove("points").and_then(|p| p.as_array().map(Vec::len));
+                side.insert("count".into(), json!(count.unwrap_or(0)));
+            }
+        }
+    }
 }
 
 /// `value` with every object key turned from camelCase into snake_case, all
@@ -1454,7 +1461,7 @@ fn run_conclude_experiment(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Val
         )));
     }
     if outcome != ExperimentOutcome::Inconclusive {
-        let numbers = ctx.vault.experiment_numbers(before.id, &id, ctx.today)?;
+        let numbers = ctx.vault.experiment_numbers(&access(ctx), before.id, &id, ctx.today)?;
         if let Some(reason) = numbers.inconclusive_because {
             return Err(args.bad(format!(
                 "the numbers cannot support that verdict: {reason}. Conclude it as \
@@ -1535,19 +1542,7 @@ fn experiment_json(e: &Experiment) -> Value {
 
 fn run_goal_progress(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let goal = find_goal(ctx, args)?;
-    let mut progress = ctx.vault.goal_progress(goal.id, ctx.today)?;
-    // A measure read from Health stays out of reach of a caller kept from it,
-    // as it does in list_trackers.
-    if !ctx.withheld.is_empty() {
-        let hidden: Vec<TrackerId> = ctx
-            .vault
-            .trackers()?
-            .iter()
-            .filter(|t| super::trackers::is_out_of_reach(ctx, t))
-            .map(|t| t.id)
-            .collect();
-        progress.measures.retain(|m| !hidden.contains(&m.tracker_id));
-    }
+    let progress = ctx.vault.goal_progress(&access(ctx), goal.id, ctx.today)?;
     let measures: Vec<Value> = progress
         .measures
         .iter()

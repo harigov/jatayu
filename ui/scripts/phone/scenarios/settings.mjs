@@ -13,7 +13,7 @@ const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 /** Settings, on its list of pages. */
 async function openSettings({ page, settle }) {
   if (desktop()) {
-    await press(page.locator('.foot .barbtn[title^="Settings"]'))
+    await press(page.locator('.foot .barbtn[data-shortcut="app:settings"]'))
   } else {
     await press(page.getByRole('button', { name: 'More', exact: true }))
     await settle()
@@ -129,7 +129,7 @@ const onPage = (name, label, steps) =>
   })
 
 onPage('accounts-menu', 'Accounts', async ({ page, settle }) => {
-  await press(page.locator('button.more').first())
+  await press(page.getByRole('button', { name: /^More, for/ }).first())
   await settle()
 })
 onPage('accounts-detail', 'Accounts', async ({ page, settle }) => {
@@ -166,7 +166,7 @@ onPage('templates-edit', 'Templates', async ({ page, settle }) => {
 })
 onPage('about-you-area-menu', 'About you', async ({ page, settle }) => {
   await openSub({ page, settle }, 'Areas')
-  await press(page.locator('button.more').first())
+  await press(page.getByRole('button', { name: /^More, for/ }).first())
   await settle()
 })
 

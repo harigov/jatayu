@@ -22,8 +22,8 @@
 
   import { untrack } from 'svelte'
   import { agent } from '../lib/agent.svelte'
-  import { focusOnMount, trapFocus } from '../lib/focus'
-  import { closesOnBack, details, phone } from '../lib/phone.svelte'
+  import { focusOnMount } from '../lib/focus'
+  import { details, phone } from '../lib/phone.svelte'
   import { menu } from '../lib/menu.svelte'
   import { canSendByMail } from '../lib/send-by-mail'
   import { pullToRefresh } from '../lib/pull-refresh'
@@ -32,8 +32,6 @@
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { KINDS_BY_APP } from '../lib/trash.svelte'
   import { purposeItems } from '../lib/menus'
-  import { keysLabel } from '../lib/keys'
-  import { userAgentMac } from '../lib/platform'
   import { pieces } from '../lib/entry-rows'
   import { fileUrl, mediaUrl } from '../lib/api'
   import { purpose as purposeStore } from '../lib/purpose.svelte'
@@ -62,6 +60,7 @@
   import ListBar from './ListBar.svelte'
   import ProposalGhost from './ProposalGhost.svelte'
   import RecordingCard from './RecordingCard.svelte'
+  import Sheet from './Sheet.svelte'
 
   // On a phone this is drawn twice, and each draws half of it. The list of
   // notes is the app's home, in the stage (`home`, from `NotesView`), and
@@ -113,24 +112,18 @@
   let pendingDelete = $state<{ id: NoteId; title: string } | null>(null)
 
   /** How "new" is pressed here, for the hints: never a hard-coded Ctrl. */
-  const newKeys = keysLabel('mod+n', userAgentMac)
 
   // ── Record a call ────────────────────────────────────────────────────
 
   let recordSheet = $state(false)
   let recordTitle = $state('')
   let recordError = $state<string | null>(null)
-  // A phone's back gesture puts the sheet away rather than leaving the app.
-  closesOnBack(
-    () => recordSheet,
-    () => (recordSheet = false),
-  )
-
   // `meetings.starting` (not a local flag) gates the Start button below --
   // see that field's own doc: this keeps a press here from racing a press
   // of "Take notes" on `EventDetail`'s panel or `MeetingOfferBanner`'s
   // offer, all three of which call the same `startCapture`.
   async function startRecordCall() {
+    if (meetings.starting) return
     recordError = null
     try {
       await meetings.startCapture({ title: recordTitle.trim() || null })
@@ -279,7 +272,7 @@
 
   function navMenu(): MenuItem[] {
     return tidyMenu([
-      { label: 'New note', icon: 'plus', hint: newKeys, run: () => void start() },
+      { label: 'New note', icon: 'plus', shortcut: 'app:new', run: () => void start() },
       ...(noteTemplates.length
         ? [{ label: 'New note from template', icon: 'layers' as const, items: templateItems() }]
         : []),
@@ -287,11 +280,7 @@
         ? [{ label: 'Record a call', icon: 'mic' as const, run: () => (recordSheet = true) }]
         : []),
       SEP,
-      ...SORTS.map((s) => ({
-        label: s.label,
-        checked: notes.sort === s.value,
-        run: () => void notes.setSort(s.value),
-      })),
+      ...sortItems(),
       SEP,
       { label: 'Recently deleted', icon: 'trash', run: () => (showDeleted = true) },
     ])
@@ -309,6 +298,14 @@
     tag: notes.tag ? `#${notes.tag}` : null,
     area: notes.area ? (purposeStore.area(notes.area)?.name ?? 'Goal or area') : null,
   })
+
+  function sortItems(): MenuItem[] {
+    return SORTS.map((s) => ({
+      label: s.label,
+      checked: notes.sort === s.value,
+      run: () => void notes.setSort(s.value),
+    }))
+  }
 
   function filterMenu(): MenuItem[] {
     const sortedTags = [...notes.tags].sort((a, b) =>
@@ -367,7 +364,10 @@
               id: k.key ?? 'all',
               label: k.label,
               icon: k.key ? ORIGIN_ICONS[k.key] : 'list',
-              count: k.count.toLocaleString(),
+              // The counts are for a phone's title menu. In the sidebar they
+              // wrapped the chips onto two lines, and the line under the
+              // title already counts the kind that is open.
+              count: phone.on ? k.count.toLocaleString() : undefined,
               on: notes.origin === k.key,
               run: () => notes.setOrigin(k.key),
             }))
@@ -380,20 +380,17 @@
         notes.setArea(null)
         void notes.setTag(null)
       },
-      sort: {
-        label: SORTS.find((s) => s.value === notes.sort)?.label ?? 'Sort',
-        menu: () =>
-          SORTS.map((s) => ({
-            label: s.label,
-            checked: notes.sort === s.value,
-            run: () => void notes.setSort(s.value),
-          })),
-      },
+      // A button on a phone; a row of the ⋯ in the sidebar, which has no
+      // width for it.
+      sort: phone.on
+        ? { label: SORTS.find((s) => s.value === notes.sort)?.label ?? 'Sort', menu: sortItems }
+        : undefined,
       main: { id: 'new', label: 'New note', icon: 'plus', run: () => void start() },
       // In the ⋯ rather than as buttons: the sidebar is too narrow for more
-      // than the main one, Filter, Sort and the ⋯ beside the title.
+      // than Filter, the main one and the ⋯ beside the title.
       more: () =>
         tidyMenu([
+          !phone.on && { label: 'Sort by', icon: 'sort' as const, items: sortItems() },
           noteTemplates.length > 0 && {
             label: 'New note from template',
             icon: 'layers' as const,
@@ -419,14 +416,9 @@
   }
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (recordSheet && e.key === 'Escape') recordSheet = false
-  }}
-/>
-
 <nav
   class="scroll side-nav"
+  data-key-list
   class:home={phoneHome}
   bind:this={scroller}
   onscroll={phoneHome ? () => scroller && (memory.top = scroller.scrollTop) : undefined}
@@ -486,6 +478,7 @@
         <button
           class="side-row hit"
           class:sel={!phoneHome && notes.selected === hit.id}
+          data-row={hit.id}
           onclick={() => void open(hit.id)}
           oncontextmenu={(e) => menu.show(e, hitMenu(hit))}
         >
@@ -507,15 +500,18 @@
     {/if}
   {:else if rows.length === 0 && ghosts.length === 0}
     {#if (notes.origin || notes.area) && notes.list.length > 0}
-      <p class="hint">
-        {#if notes.area && !notes.origin}
-          Nothing filed under that goal or area here.
-        {:else if notes.origin}
-          {emptyLine(notes.origin)}
-        {/if}
-      </p>
+      <EmptyState
+        lead={notes.origin
+          ? emptyLine(notes.origin)
+          : 'Nothing filed under that goal or area here.'}
+        centred={false}
+      >
+        {#snippet note()}Clear the filter to see every note.{/snippet}
+      </EmptyState>
     {:else if notes.tag}
-      <p class="hint">No notes tagged {notes.tag}.</p>
+      <EmptyState lead={`No notes tagged ${notes.tag}.`} centred={false}>
+        {#snippet note()}Clear the filter to see every note.{/snippet}
+      </EmptyState>
     {:else}
       <EmptyState lead="No notes yet" centred={false}>
         {#snippet note()}A recipe, a reading list, the notes from a call.{/snippet}
@@ -554,7 +550,7 @@
           class:sel={!phoneHome && notes.selected === note.id}
           oncontextmenu={(e) => menu.show(e, noteMenu(note))}
         >
-          <button class="rowbody" onclick={() => void open(note.id)}>
+          <button class="rowbody" data-row={note.id} onclick={() => void open(note.id)}>
             {#if marked}
               <span
                 class="mark {note.origin}"
@@ -625,16 +621,27 @@
   <RecentlyDeleted sheet kinds={KINDS_BY_APP.notes} onclose={() => (showDeleted = false)} />
 {/if}
 
+{#snippet recordButtons()}
+  <span class="spacer"></span>
+  <button class="btn" onclick={() => (recordSheet = false)}>Cancel</button>
+  <button class="btn btn-primary" type="submit" form="record-call" disabled={meetings.starting}>
+    {meetings.starting ? 'Starting…' : 'Start'}
+  </button>
+{/snippet}
+
 {#if recordSheet}
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="scrim" onclick={() => (recordSheet = false)}></div>
-  <div class="sheet small" role="dialog" aria-modal="true" aria-label="Record a call" use:trapFocus>
-    <h2>Record a call</h2>
+  <Sheet
+    title="Record a call"
+    onclose={() => (recordSheet = false)}
+    onsubmit={startRecordCall}
+    footer={recordButtons}
+  >
     <p class="hint">
       Starts recording now, on this computer. There is no calendar event behind it, so the note it
       writes is titled whatever you give it here.
     </p>
     <form
+      id="record-call"
       class="record-form"
       onsubmit={(e) => {
         e.preventDefault()
@@ -643,21 +650,15 @@
     >
       <input
         use:focusOnMount
+        class="field"
         bind:value={recordTitle}
         placeholder="Title (optional)"
         aria-label="Title"
         spellcheck="false"
       />
-      <button class="btn btn-primary" type="submit" disabled={meetings.starting}>
-        {meetings.starting ? 'Starting…' : 'Start'}
-      </button>
     </form>
     {#if recordError}<p class="error">{recordError}</p>{/if}
-    <div class="sheet-row">
-      <span class="spacer"></span>
-      <button class="btn" onclick={() => (recordSheet = false)}>Cancel</button>
-    </div>
-  </div>
+  </Sheet>
 {/if}
 
 <style>
@@ -666,6 +667,21 @@
      the shared filter bar. What is the notes app's own: the tag chips, the
      section headings, rows two lines tall with a gutter for the mark, the
      proposed-deletion chip on a row, and the record-a-call sheet. */
+
+  /* The sidebar is narrow and already padded, so the list's bar takes its
+     padding back: without this the ⋯ was cut off at the edge, and the five
+     kinds wrapped onto two lines. */
+  .side-nav :global(.listbar) {
+    margin-inline: calc(var(--sp-3) * -1);
+    padding-inline: var(--sp-4) var(--sp-2);
+  }
+  .side-nav :global(.listbar .filter) {
+    gap: 6px;
+    padding-inline: 7px;
+  }
+  .record-form {
+    margin-top: var(--sp-3);
+  }
 
   /* A heading over a run of rows -- Pinned, Today, a month. Never a button
      and never focusable, as the mail list's date headings are not. Lined up
@@ -765,6 +781,14 @@
      name does. */
   .side-row.sel .title {
     color: inherit;
+  }
+  /* In the sidebar a title has room for only a few words on one line. */
+  .side-nav:not(.home) .rowbody .title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
   }
 
   .rtag {

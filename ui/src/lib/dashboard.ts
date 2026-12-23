@@ -242,6 +242,12 @@ export const NEEDS = [
    * asks `screentimeHome` for it when it mounts off the app's own page.
    */
   'screentimeHome',
+  /**
+   * How you spoke in each recorded meeting: points and their medians. One of
+   * `SELF_LOADING`: the Speaking card reads its own, since what it asks for
+   * depends on the choices made on it.
+   */
+  'speaking',
 ] as const
 export type Need = (typeof NEEDS)[number]
 
@@ -258,6 +264,7 @@ export const SELF_LOADING: ReadonlySet<Need> = new Set<Need>([
   'moneyHome',
   'stocks',
   'screentimeHome',
+  'speaking',
 ])
 
 /** Which picker, if the widget is about one particular thing. */
@@ -621,6 +628,18 @@ export const WIDGETS = {
     sizes: ['small', 'medium', 'large'],
     needs: ['meetings'],
     windows: [7, 30, 90],
+    window: 30,
+  },
+  speaking: {
+    label: 'Speaking',
+    note: 'How you spoke in each recorded meeting: pace, pauses, loudness and more, a dot a meeting.',
+    group: 'Meetings',
+    app: 'calendar',
+    icon: 'mic',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['speaking'],
+    windows: [30, 90, 365],
     window: 30,
   },
 
@@ -1799,7 +1818,10 @@ const STALE_AFTER: Readonly<Record<string, readonly Need[]>> = {
   conversation: [],
   memory: [],
   skill: [],
-  transcript: [],
+  // A meeting's figures are written with its transcript and announced as it,
+  // or on their own (past meetings, an import): trackers that follow them move.
+  transcript: TRACKED,
+  observation: TRACKED,
   queue: [],
   routine: [],
   routineRun: [],

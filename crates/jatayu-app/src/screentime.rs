@@ -1121,6 +1121,7 @@ impl Forward for ShellForward {
         ctx: Ctx,
         args: serde_json::Value,
         sink: jatayu_service::agent::Sink,
+        tab: Option<Arc<dyn jatayu_service::tab::Tab>>,
     ) -> Boxed<()> {
         let session = self.app.state::<AppState>().session();
         // Only this computer's own vault. A window looking at another
@@ -1139,7 +1140,7 @@ impl Forward for ShellForward {
                 ))
             });
         }
-        Box::pin(async move { session.as_session().send_message(ctx, args, sink).await })
+        Box::pin(async move { session.as_session().send_message_from(ctx, args, sink, tab).await })
     }
 }
 

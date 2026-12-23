@@ -246,8 +246,9 @@ assert.equal(dialogQueries, 2, 'the dialog question must be asked afresh on each
 const asksAboutDialogs = ACTIONS.find((a) => {
   if (!a.when) return false
   dialogQueries = 0
-  a.when()
-  return dialogQueries > 0
+  const applies = a.when()
+  // One that applies here, so that a "no" below is the dialog's doing.
+  return dialogQueries > 0 && applies
 })
 assert.ok(asksAboutDialogs, 'no row consults the document about dialogs; has the gate moved?')
 

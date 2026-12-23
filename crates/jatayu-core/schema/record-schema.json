@@ -4476,6 +4476,14 @@
             "format": "date",
             "type": "string"
           },
+          "deciding": {
+            "description": "The one of [`measures`](Experiment::measures) that decides, named when\nthe experiment starts so that the answer is not whichever number\nhappened to move. The rest are also looked at. `None`, as on every\nexperiment from before this was asked, names none: each of them then\nhas to have enough to say.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "decision": {
             "anyOf": [
               {
@@ -16347,6 +16355,40 @@
         ],
         "type": "object"
       },
+      "MicHeard": {
+        "description": "The microphone a recording was made with, as the shell that made it says.",
+        "oneOf": [
+          {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "const": "named",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "It changed part way.",
+            "properties": {
+              "type": {
+                "const": "mixed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "RecordingNote": {
         "description": "A line the person wrote down during a recording.",
         "properties": {
@@ -16585,6 +16627,24 @@
         "description": "Whether the pipeline has already looked for the calendar meeting a\nrecording begun without one belongs to -- so a retry does not ask\nthe model twice. Never set on a recording begun with its meeting.",
         "type": "boolean"
       },
+      "machine": {
+        "description": "The computer it was made on, as a person would call it.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "mic": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MicHeard"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The microphone, which the shell knows once it has finished with it."
+      },
       "noteId": {
         "description": "The note this recording's words are written into. Set as soon as the\ncall ends, when the pipeline writes the draft (title, details and the\ntranscript, with the summary still to come), and kept at `Done`.\nCleared if the note is deleted.",
         "format": "uuid",
@@ -16628,6 +16688,10 @@
         "type": "string"
       },
       "title": {
+        "type": "string"
+      },
+      "tz": {
+        "description": "IANA name of the zone it was made in. Empty on one made before this was\nkept.",
         "type": "string"
       },
       "updatedAt": {
@@ -21527,6 +21591,56 @@
         ],
         "type": "string"
       },
+      "Circumstance": {
+        "description": "Something that was true at the time and changes how a number is read.",
+        "oneOf": [
+          {
+            "properties": {
+              "type": {
+                "const": "text",
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "flag",
+                "type": "string"
+              },
+              "value": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "It changed part way.",
+            "properties": {
+              "type": {
+                "const": "mixed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Metric": {
         "oneOf": [
           {
@@ -21611,6 +21725,22 @@
             "type": "string"
           }
         ]
+      },
+      "Only": {
+        "description": "Follow only what this was true of.",
+        "properties": {
+          "is": {
+            "$ref": "#/$defs/Circumstance"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "is"
+        ],
+        "type": "object"
       },
       "Period": {
         "description": "The calendar span a [`Target`] is counted over.\n\nCalendar-aligned rather than rolling: \"this week\" starts on the week's\nfirst day and \"this year\" on the first of January, because that is how\npeople plan, and a rolling seven days never says when it starts over.\nWhich day a week starts on is a setting of the interface, so anything\nhere that needs it takes it as a parameter.",
@@ -21853,7 +21983,7 @@
         ]
       },
       "TrackerSource": {
-        "description": "Where a tracker's numbers come from.\n\nMost trackers are [`Manual`](TrackerSource::Manual): somebody records a\nreading. The others are *derived*: their readings are computed, at query\ntime, from records the vault already keeps, which is what lets \"twelve\nbooks this year\" or \"an hour or two of piano a week\" be a tracker with a\ntarget like any other — charted, streaked and asked about by the\nassistant through the same calls — without anybody writing the same\nfact down twice.\n\nDerived readings are never stored, so they cannot go stale when a block\nis moved or a finish date corrected, and they cannot be written: the\nvault refuses a reading against a derived tracker.",
+        "description": "Where a tracker's numbers come from.\n\nMost trackers are [`Manual`](TrackerSource::Manual): somebody records a\nreading. The others are *derived*: their readings are computed, at query\ntime, from records the vault already keeps, which is what lets \"twelve\nbooks this year\" or \"an hour or two of piano a week\" be a tracker with a\ntarget like any other — charted, streaked and asked about by the\nassistant through the same calls — without anybody writing the same\nfact down twice.\n\nDerived readings are never stored, so they cannot go stale when a block\nis moved or a finish date corrected, and they cannot be written: the\nvault refuses a reading against a derived tracker.\n\nRead and written by hand ([`TrackerSource::Unknown`] is why): the derived\ncode, which `remote = \"Self\"` turns into plain functions, does every other\nvariant.",
         "oneOf": [
           {
             "description": "Readings are recorded by hand. Everything before this existed.",
@@ -21987,6 +22117,29 @@
             },
             "required": [
               "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A measure an app writes observations of (see [`crate::measure`]), by\nits key: `meetings.pace`. A point for every event, and the day's\nnumber is what the measure says several come to -- a median, for how\nfast somebody spoke -- worked out when asked.\n\n`only` narrows it to events something was true of: pace in one-to-one\nmeetings, loudness on one microphone. All of them must hold.",
+            "properties": {
+              "measure": {
+                "type": "string"
+              },
+              "only": {
+                "items": {
+                  "$ref": "#/$defs/Only"
+                },
+                "type": "array"
+              },
+              "type": {
+                "const": "measure",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "measure"
             ],
             "type": "object"
           }
@@ -22127,6 +22280,29 @@
   },
   "Transcript": {
     "$defs": {
+      "AreaScore": {
+        "description": "One area, with the words it was judged on.",
+        "properties": {
+          "quote": {
+            "description": "A line of the owner's, word for word, that the score rests on.",
+            "type": "string"
+          },
+          "score": {
+            "description": "1 to 10, to half a mark.",
+            "format": "double",
+            "type": "number"
+          },
+          "why": {
+            "description": "Why, in a sentence.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "score",
+          "quote"
+        ],
+        "type": "object"
+      },
       "Attribution": {
         "description": "How a speaker's name was arrived at. Shown, because a guess and a match\nshould not look the same.",
         "oneOf": [
@@ -22201,6 +22377,146 @@
           }
         ]
       },
+      "Eloquence": {
+        "description": "A meeting's scores. Kept on the transcript, which is what they are of.",
+        "properties": {
+          "clarity": {
+            "$ref": "#/$defs/AreaScore"
+          },
+          "concision": {
+            "$ref": "#/$defs/AreaScore"
+          },
+          "judgedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "judgedFrom": {
+            "description": "A digest of the owner's lines it was judged from: when they change, it\nno longer stands.",
+            "type": "string"
+          },
+          "model": {
+            "description": "The model that judged, as its settings name it.",
+            "type": "string"
+          },
+          "rubric": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "structure": {
+            "$ref": "#/$defs/AreaScore"
+          },
+          "suggestion": {
+            "description": "One thing to try next time.",
+            "type": "string"
+          },
+          "wording": {
+            "$ref": "#/$defs/AreaScore"
+          }
+        },
+        "required": [
+          "clarity",
+          "concision",
+          "structure",
+          "wording",
+          "model",
+          "rubric",
+          "judgedFrom",
+          "judgedAt"
+        ],
+        "type": "object"
+      },
+      "EloquenceCheck": {
+        "description": "What checking the scores keeps beside them, on the transcript.",
+        "properties": {
+          "again": {
+            "description": "The same meeting judged a second time: clarity, concision, structure,\nword choice.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "own": {
+            "description": "What the owner gave it, 1 to 10, without having seen the score.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seen": {
+            "description": "They have seen a score of this meeting since they gave it, though that\nscore has gone with the lines it was of.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "MicHeard": {
+        "description": "The microphone a recording was made with, as the shell that made it says.",
+        "oneOf": [
+          {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "const": "named",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "It changed part way.",
+            "properties": {
+              "type": {
+                "const": "mixed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "PitchHistogram": {
+        "description": "Frames with a pitch, counted by semitone. `counts[0]` is `lowest`, numbered\nas MIDI numbers notes (69 is the A of 440 Hz), and each next one a semitone\nhigher.",
+        "properties": {
+          "counts": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "lowest": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lowest",
+          "counts"
+        ],
+        "type": "object"
+      },
       "Segment": {
         "properties": {
           "endMs": {
@@ -22215,6 +22531,17 @@
               "number",
               "null"
             ]
+          },
+          "pitch": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PitchHistogram"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How high the voice was -- see [`pitch`]. Lines heard on the microphone\nonly: nobody else's voice is measured this way."
           },
           "speaker": {
             "format": "uint16",
@@ -22287,6 +22614,128 @@
           "how"
         ],
         "type": "object"
+      },
+      "SpeechOutline": {
+        "description": "When there was a voice on one track, in frames of [`FRAME_MS`]: quiet for\nthe first number, a voice for the second, quiet for the third, and so on.\nAn hour's call is a few thousand small numbers.",
+        "items": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "TranscriptPart": {
+        "description": "One recording's share of a transcript. A meeting somebody left and came\nback to has two, on one clock.",
+        "properties": {
+          "callApp": {
+            "description": "`Recording::app`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "final": {
+            "description": "The words are the finished ones. Until every part's are, nothing is\nworked out from the transcript: a draft's are the owner's alone, or\neverybody's under the owner's name.",
+            "type": "boolean"
+          },
+          "inRoom": {
+            "description": "Everybody was in one room, on the one microphone.",
+            "type": "boolean"
+          },
+          "invited": {
+            "description": "How many people were invited besides the owner; `None` when nobody\nknows, as for a call that was on no calendar.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "machine": {
+            "description": "The computer it was recorded on.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mic": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MicHeard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "micSpeech": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpeechOutline"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When there was a voice on the microphone and on the computer's own\nsound, on this part's own clock (`offset_ms` is not in it). `None` for\na meeting recorded before these were kept."
+          },
+          "offsetMs": {
+            "description": "Where it begins on the transcript's clock.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "recogniser": {
+            "description": "What turned the speech into text: `Transcript::backend`, for this part.",
+            "type": "string"
+          },
+          "recordingId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "series": {
+            "description": "`EventRef::series_key` of a meeting that repeats.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "systemSpeech": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpeechOutline"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tz": {
+            "description": "IANA name of the zone it was recorded in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "offsetMs",
+          "startedAt",
+          "tz",
+          "final"
+        ],
+        "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -22300,6 +22749,27 @@
         "format": "date-time",
         "type": "string"
       },
+      "eloquence": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Eloquence"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How well the owner put it, when they asked for that to be judged."
+      },
+      "eloquenceCheck": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/EloquenceCheck"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "id": {
         "format": "uuid",
         "type": "string"
@@ -22310,9 +22780,20 @@
           "null"
         ]
       },
+      "leftOut": {
+        "description": "The owner asked for this meeting to be left out of what is measured.",
+        "type": "boolean"
+      },
       "noteId": {
         "format": "uuid",
         "type": "string"
+      },
+      "parts": {
+        "description": "What was kept of each recording's sound and of what was true of it, in\norder. Empty for a meeting recorded before any of it was.",
+        "items": {
+          "$ref": "#/$defs/TranscriptPart"
+        },
+        "type": "array"
       },
       "recordingId": {
         "format": "uuid",

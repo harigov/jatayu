@@ -1,6 +1,7 @@
 // Words for feedback: the line about a meeting's talk time and the name of
 // what a note is about. Pure, so they can be checked without a window.
 
+import { paceLabel } from './speaking-format'
 import type { GrowthAbout, TalkStats, Voice } from './types'
 
 function count(n: number, one: string, many = `${one}s`): string {
@@ -52,12 +53,14 @@ export function shareLabel(voice: Voice): string {
 }
 
 /**
- * "38% of the words · typically −27 dB, from −31 to −22 · steady". A level is
+ * "38% of the words · 142 words a minute · typically −27 dB, from −31 to −22 ·
+ * steady". A level is
  * only ever set against the same person's own usual, never against another's:
- * their microphones and gain differ.
+ * their microphones and gain differ. Whatever is not known is not said.
  */
 export function voiceDetail(voice: Voice): string {
   const parts = [`${shareLabel(voice)} of the words`]
+  if (paceLabel(voice.pace)) parts.push(`${Math.round(voice.pace!)} words a minute`)
   const heard = voice.level
   if (heard) {
     // One line is always "steady": with few, how they varied is not said.

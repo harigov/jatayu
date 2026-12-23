@@ -419,7 +419,7 @@
                 <button
                   class="quick-btn"
                   disabled={reading}
-                  title="Your quick model reads this day and offers readings and tags. Nothing is recorded until you accept."
+                  title="Your quick model offers readings and tags from this day. Nothing is kept until you accept."
                   onclick={() => void readTheDay()}
                 >
                   <Icon name="sparkle" size={12} />
@@ -644,7 +644,7 @@
     display: block;
     resize: none;
     overflow: hidden;
-    font-size: max(16px, var(--text-page-title));
+    font-size: max(var(--text-md), var(--text-page-title));
   }
   :global([data-phone]) .status {
     height: auto;

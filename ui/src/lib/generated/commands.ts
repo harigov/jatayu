@@ -115,6 +115,7 @@ import type {
   DraftId,
   DueDose,
   EditableEvent,
+  EloquenceCheckView,
   Entry,
   EntryId,
   EntryPlanMark,
@@ -250,6 +251,10 @@ import type {
   MealId,
   MealItem,
   MealResponse,
+  MeasureBucket,
+  MeasureEntry,
+  MeasureSummary,
+  MeasuredTarget,
   Medication,
   MedicationId,
   MeetingActivity,
@@ -257,6 +262,7 @@ import type {
   MeetingNow,
   MeetingSettings,
   MeetingSettingsView,
+  MeetingSpeaking,
   Memory,
   MemoryId,
   MemoryOrigin,
@@ -265,6 +271,7 @@ import type {
   MerchantSpend,
   Metric,
   MetricEntry,
+  MicHeard,
   MicroInfo,
   MindSummary,
   MirrorPage,
@@ -326,6 +333,8 @@ import type {
   PodcastBrief,
   PodcastGenre,
   PodcastHit,
+  Point,
+  PointQuery,
   Portfolio,
   PortfolioPoint,
   PracticeCardState,
@@ -484,6 +493,7 @@ import type {
   TrainingRoutine,
   TrainingSummary,
   Transcript,
+  TranscriptId,
   TrashId,
   TrashSummary,
   TraySummary,
@@ -885,6 +895,7 @@ export interface Commands {
     result: WrittenText
   }
   editThreadDraft: { args: { copies: MailMessageId[] }; result: Draft }
+  eloquenceCheck: { args: Record<string, never>; result: EloquenceCheckView }
   emptyFilesTrash: { args: Record<string, never>; result: number }
   emptyMailbox: { args: { mailbox: MailboxId }; result: number }
   emptyTrash: { args: Record<string, never>; result: number }
@@ -928,7 +939,7 @@ export interface Commands {
   findTopics: { args: { id: StoryId }; result: void }
   finishPracticeCase: { args: { id: PracticeItemId; answer?: string }; result: PracticeItem }
   finishPracticeGaps: { args: { id: PracticeItemId }; result: PracticeItem }
-  finishRecording: { args: { id: RecordingId }; result: Recording }
+  finishRecording: { args: { id: RecordingId; mic?: MicHeard | null }; result: Recording }
   finishUpload: { args: { upload: string }; result: FileEntry }
   flush: { args: Record<string, never>; result: void }
   followHelpers: { args: { connection: ConnectionId }; result: string }
@@ -1061,6 +1072,7 @@ export interface Commands {
   labTrends: { args: Record<string, never>; result: LabTrend[] }
   label: { args: { threads: ThreadId[]; label: string }; result: Op[] }
   learnFromReplies: { args: Record<string, never>; result: VoiceLearningView }
+  leaveMeetingOut: { args: { noteId: NoteId; out: boolean }; result: MeetingSpeaking | null }
   libraryStats: { args: Record<string, never>; result: LibraryStats }
   lintTemplate: { args: { template: Template }; result: string[] }
   listAccountCalendars: { args: { account: AccountId }; result: RemoteCalendarInfo[] }
@@ -1110,6 +1122,7 @@ export interface Commands {
   listLogs: { args: { query: LogQuery }; result: LogEntry[] }
   listMailboxes: { args: { account: AccountId }; result: Mailbox[] }
   listMeals: { args: { from: string; to: string }; result: Meal[] }
+  listMeasures: { args: Record<string, never>; result: MeasureEntry[] }
   listMedications: { args: Record<string, never>; result: Medication[] }
   listMemories: { args: Record<string, never>; result: Memory[] }
   listMemoryTopics: { args: Record<string, never>; result: MemoryTopic[] }
@@ -1220,6 +1233,9 @@ export interface Commands {
   }
   markUnread: { args: { threads: ThreadId[] }; result: Op[] }
   mealResponse: { args: { id: MealId }; result: MealResponse }
+  measurePoints: { args: { query: PointQuery }; result: Point[] }
+  measureSummary: { args: { query: PointQuery; bucket: MeasureBucket }; result: MeasureSummary[] }
+  measuredTargets: { args: Record<string, never>; result: MeasuredTarget[] }
   medicationAdherence: {
     args: { medicationId?: MedicationId | null; from: string; to: string; tz: string }
     result: Adherence
@@ -1229,6 +1245,7 @@ export interface Commands {
   meetingBrief: { args: { calendarId: CalendarId; uid: string }; result: MeetingBrief | null }
   meetingNow: { args: { app?: string | null }; result: MeetingNow }
   meetingSettings: { args: Record<string, never>; result: MeetingSettingsView }
+  meetingSpeaking: { args: { noteId: NoteId }; result: MeetingSpeaking | null }
   meetingVoices: { args: { noteId: NoteId }; result: Voice[] }
   mergeTrackers: { args: { from: TrackerId; into: TrackerId }; result: number }
   mindSummary: { args: { from: string; to: string }; result: MindSummary }
@@ -1366,6 +1383,7 @@ export interface Commands {
   quickTrackerDraft: { args: { name: string; line?: string }; result: QuickTrackerDraft | null }
   quickWeekNote: { args: { thisWeek: string; lastWeek?: string }; result: string }
   rankingStatus: { args: Record<string, never>; result: RankingStatus }
+  rateEloquence: { args: { noteId: NoteId; rating?: number | null }; result: EloquenceCheckView }
   readExport: { args: { handle: string; offset: number }; result: ExportChunk }
   readImport: { args: { handle: string }; result: ArchiveManifest }
   readSupplementLabel: { args: { photo: FileId }; result: SupplementLabel }
@@ -1556,6 +1574,7 @@ export interface Commands {
   saveWorkout: { args: { workout: Workout }; result: Workout }
   sayInPracticeCase: { args: { id: PracticeItemId; text: string }; result: PracticeItem }
   scheduledSends: { args: { account?: AccountId | null }; result: ScheduledSend[] }
+  scoreEloquence: { args: { noteId: NoteId }; result: MeetingSpeaking }
   screenSender: {
     args: {
       account: AccountId
@@ -1703,6 +1722,7 @@ export interface Commands {
   stackFiles: { args: { top: string; others: string[] }; result: void }
   star: { args: { threads: ThreadId[] }; result: Op[] }
   startBankLink: { args: { linkId?: BankLinkId | null }; result: LinkStart }
+  startEloquenceCheck: { args: Record<string, never>; result: EloquenceCheckView }
   startExperiment: { args: { goal: GoalId; draft: ExperimentDraft }; result: Experiment }
   startExport: { args: { parts?: string[]; media?: boolean }; result: ExportHandle }
   startImport: { args: { name?: string; bytes: number }; result: ImportUpload }
@@ -1750,10 +1770,12 @@ export interface Commands {
   trainingSummary: { args: { from: string; to: string }; result: TrainingSummary }
   transcribeEpisode: { args: { id: StoryId }; result: void }
   transcribeFile: { args: { id: FileId }; result: void }
+  transcriptNote: { args: { id: TranscriptId }; result: NoteId | null }
   trash: { args: { threads: ThreadId[] }; result: Op[] }
   trashFiles: { args: { ids: string[] }; result: FileEntry[] }
   trashFolder: { args: { path: string }; result: number }
   traySummary: { args: { meeting?: boolean }; result: TraySummary }
+  trustEloquence: { args: { trusted: boolean }; result: EloquenceCheckView }
   trustSite: { args: { site: string }; result: AgentSettings }
   tryPracticeCaseAgain: { args: { id: PracticeItemId }; result: PracticeItem }
   undoChange: { args: { id: ChangeId }; result: AssistantChange }
@@ -1988,6 +2010,7 @@ export const COMMAND_NAMES = {
   draftInterview: 'draft_interview',
   draftWithAi: 'draft_with_ai',
   editThreadDraft: 'edit_thread_draft',
+  eloquenceCheck: 'eloquence_check',
   emptyFilesTrash: 'empty_files_trash',
   emptyMailbox: 'empty_mailbox',
   emptyTrash: 'empty_trash',
@@ -2089,6 +2112,7 @@ export const COMMAND_NAMES = {
   labTrends: 'lab_trends',
   label: 'label',
   learnFromReplies: 'learn_from_replies',
+  leaveMeetingOut: 'leave_meeting_out',
   libraryStats: 'library_stats',
   lintTemplate: 'lint_template',
   listAccountCalendars: 'list_account_calendars',
@@ -2129,6 +2153,7 @@ export const COMMAND_NAMES = {
   listLogs: 'list_logs',
   listMailboxes: 'list_mailboxes',
   listMeals: 'list_meals',
+  listMeasures: 'list_measures',
   listMedications: 'list_medications',
   listMemories: 'list_memories',
   listMemoryTopics: 'list_memory_topics',
@@ -2198,12 +2223,16 @@ export const COMMAND_NAMES = {
   markSubscription: 'mark_subscription',
   markUnread: 'mark_unread',
   mealResponse: 'meal_response',
+  measurePoints: 'measure_points',
+  measureSummary: 'measure_summary',
+  measuredTargets: 'measured_targets',
   medicationAdherence: 'medication_adherence',
   medicationAlerts: 'medication_alerts',
   meetingActivity: 'meeting_activity',
   meetingBrief: 'meeting_brief',
   meetingNow: 'meeting_now',
   meetingSettings: 'meeting_settings',
+  meetingSpeaking: 'meeting_speaking',
   meetingVoices: 'meeting_voices',
   mergeTrackers: 'merge_trackers',
   mindSummary: 'mind_summary',
@@ -2297,6 +2326,7 @@ export const COMMAND_NAMES = {
   quickTrackerDraft: 'quick_tracker_draft',
   quickWeekNote: 'quick_week_note',
   rankingStatus: 'ranking_status',
+  rateEloquence: 'rate_eloquence',
   readExport: 'read_export',
   readImport: 'read_import',
   readSupplementLabel: 'read_supplement_label',
@@ -2428,6 +2458,7 @@ export const COMMAND_NAMES = {
   saveWorkout: 'save_workout',
   sayInPracticeCase: 'say_in_practice_case',
   scheduledSends: 'scheduled_sends',
+  scoreEloquence: 'score_eloquence',
   screenSender: 'screen_sender',
   screenTimeCollector: 'screen_time_collector',
   screenTimeReport: 'screen_time_report',
@@ -2494,6 +2525,7 @@ export const COMMAND_NAMES = {
   stackFiles: 'stack_files',
   star: 'star',
   startBankLink: 'start_bank_link',
+  startEloquenceCheck: 'start_eloquence_check',
   startExperiment: 'start_experiment',
   startExport: 'start_export',
   startImport: 'start_import',
@@ -2535,10 +2567,12 @@ export const COMMAND_NAMES = {
   trainingSummary: 'training_summary',
   transcribeEpisode: 'transcribe_episode',
   transcribeFile: 'transcribe_file',
+  transcriptNote: 'transcript_note',
   trash: 'trash',
   trashFiles: 'trash_files',
   trashFolder: 'trash_folder',
   traySummary: 'tray_summary',
+  trustEloquence: 'trust_eloquence',
   trustSite: 'trust_site',
   tryPracticeCaseAgain: 'try_practice_case_again',
   undoChange: 'undo_change',
@@ -2777,6 +2811,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'draft_interview',
   'draft_with_ai',
   'edit_thread_draft',
+  'eloquence_check',
   'empty_files_trash',
   'empty_mailbox',
   'empty_trash',
@@ -2878,6 +2913,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'lab_trends',
   'label',
   'learn_from_replies',
+  'leave_meeting_out',
   'library_stats',
   'lint_template',
   'list_account_calendars',
@@ -2918,6 +2954,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'list_logs',
   'list_mailboxes',
   'list_meals',
+  'list_measures',
   'list_medications',
   'list_memories',
   'list_memory_topics',
@@ -2987,12 +3024,16 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'mark_subscription',
   'mark_unread',
   'meal_response',
+  'measure_points',
+  'measure_summary',
+  'measured_targets',
   'medication_adherence',
   'medication_alerts',
   'meeting_activity',
   'meeting_brief',
   'meeting_now',
   'meeting_settings',
+  'meeting_speaking',
   'meeting_voices',
   'merge_trackers',
   'mind_summary',
@@ -3086,6 +3127,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'quick_tracker_draft',
   'quick_week_note',
   'ranking_status',
+  'rate_eloquence',
   'read_export',
   'read_import',
   'read_supplement_label',
@@ -3217,6 +3259,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_workout',
   'say_in_practice_case',
   'scheduled_sends',
+  'score_eloquence',
   'screen_sender',
   'screen_time_collector',
   'screen_time_report',
@@ -3282,6 +3325,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'stack_files',
   'star',
   'start_bank_link',
+  'start_eloquence_check',
   'start_experiment',
   'start_export',
   'start_import',
@@ -3323,10 +3367,12 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'training_summary',
   'transcribe_episode',
   'transcribe_file',
+  'transcript_note',
   'trash',
   'trash_files',
   'trash_folder',
   'tray_summary',
+  'trust_eloquence',
   'trust_site',
   'try_practice_case_again',
   'undo_change',
@@ -3564,6 +3610,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'keep_practice_card',
   'label',
   'learn_from_replies',
+  'leave_meeting_out',
   'lock',
   'log_dose',
   'log_meditation',
@@ -3595,6 +3642,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'poll_auto_lock',
   'prepare_picture',
   'push_public_key',
+  'rate_eloquence',
   'rebuild_mail_index',
   'recategorize_mail',
   'record_phone_health',
@@ -3715,6 +3763,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_web_search',
   'save_workout',
   'say_in_practice_case',
+  'score_eloquence',
   'screen_sender',
   'seed_areas',
   'seen_practice_item',
@@ -3760,6 +3809,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'stack_files',
   'star',
   'start_bank_link',
+  'start_eloquence_check',
   'start_experiment',
   'start_research',
   'stop_send',
@@ -3782,6 +3832,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'trash',
   'trash_files',
   'trash_folder',
+  'trust_eloquence',
   'trust_site',
   'try_practice_case_again',
   'undo_change',
@@ -3970,6 +4021,7 @@ export const CHANGE_KINDS = {
   keep_practice_card: 'practiceItem',
   label: 'thread',
   learn_from_replies: 'settings',
+  leave_meeting_out: 'transcript',
   log_dose: 'dose',
   log_meditation: 'healthSample',
   log_reading: 'reading',
@@ -3996,6 +4048,7 @@ export const CHANGE_KINDS = {
   new_practice_case: 'practiceItem',
   openrouter_connect_finish: 'settings',
   openrouter_use_everywhere: 'settings',
+  rate_eloquence: 'transcript',
   record_phone_health: 'healthSample',
   record_progress: 'consumption',
   record_screen_time: 'screenSpan',
@@ -4105,6 +4158,7 @@ export const CHANGE_KINDS = {
   save_web_search: 'settings',
   save_workout: 'workout',
   say_in_practice_case: 'practiceItem',
+  score_eloquence: 'transcript',
   screen_sender: 'settings',
   seed_areas: 'area',
   seen_practice_item: 'practiceItem',
@@ -4146,6 +4200,7 @@ export const CHANGE_KINDS = {
   split_practice_card: 'practiceItem',
   stack_files: 'file',
   star: 'thread',
+  start_eloquence_check: 'transcript',
   start_experiment: 'goal',
   start_research: 'job',
   stop_send: 'draft',
@@ -4161,6 +4216,7 @@ export const CHANGE_KINDS = {
   trash: 'thread',
   trash_files: 'file',
   trash_folder: 'file',
+  trust_eloquence: 'settings',
   trust_site: 'settings',
   try_practice_case_again: 'practiceItem',
   undo_change: 'change',

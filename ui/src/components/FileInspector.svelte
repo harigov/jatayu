@@ -93,6 +93,7 @@
   } from '../lib/types'
   import FileThumb from './FileThumb.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import PhoneBack from './PhoneBack.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import { asMenuItem, type TopBarAction } from '../lib/topbar'
@@ -749,7 +750,7 @@
           main: kit.main,
           voice: askByVoice(),
           actions: kit.actions,
-          more: () => kit.more.map(asMenuItem),
+          more: () => kit.more.map((a) => asMenuItem(a, 'files')),
         }
       : null,
   )
@@ -773,9 +774,13 @@
       <div class="top">
         <PhoneBack onclick={close} />
         <span class="when">{KIND_LABELS[f.kind]} · {formatSize(f.size)}</span>
-        <button class="close" title="Close" aria-label="Close the details" onclick={close}>
-          <Icon name="close" size={15} />
-        </button>
+        <IconButton
+          icon="close"
+          label="Close the details"
+          size="small"
+          class="shut"
+          onclick={close}
+        />
       </div>
     {/if}
 
@@ -836,7 +841,7 @@
                 role="radio"
                 aria-checked={f.rating === n}
                 aria-label="{n} {n === 1 ? 'star' : 'stars'}"
-                title={f.rating === n ? 'Clear the rating' : `${n} ${n === 1 ? 'star' : 'stars'}`}
+                title={f.rating === n ? 'Clear the rating' : undefined}
                 disabled={locked}
                 onmouseenter={() => (hovered = n)}
                 onclick={() => rate(f, n)}
@@ -1406,19 +1411,6 @@
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
-  .close {
-    width: 26px;
-    height: 26px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .close:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-
   .body {
     flex: 1;
     min-height: 0;
@@ -1847,7 +1839,7 @@
     gap: var(--sp-1);
     padding-left: var(--sp-1);
   }
-  :global([data-phone]) .close {
+  :global([data-phone]) .top :global(.shut) {
     display: none;
   }
   :global([data-phone]) .body {

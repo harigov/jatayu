@@ -71,7 +71,8 @@
   const leaving = $derived(sortable.filter((s) => choices[s.id] !== 'newsletter').length)
 
   async function apply() {
-    if (applying) return
+    // Ctrl/Cmd Enter arrives here whether or not the button would be pressed.
+    if (applying || loading || error || sortable.length === 0) return
     applying = true
     try {
       await feed.applyCategories(choices)
@@ -82,89 +83,81 @@
 </script>
 
 <Sheet
-  label="Sort newsletters again"
-  sheetClass="resort-sheet"
-  fit
+  title="Sort newsletters again"
+  size="medium"
   onclose={() => feed.closeResort()}
+  onsubmit={() => void apply()}
 >
-  <div class="sheet-scroll">
-    <h2>Sort again</h2>
-    <p class="hint lead">
-      The decision model looks at a few recent issues of each newsletter and says what they are. You
-      decide before anything moves.
-    </p>
+  <p class="hint lead">
+    The decision model looks at a few recent issues of each newsletter and says what they are. You
+    decide before anything moves.
+  </p>
 
-    {#if loading}
-      <Loading
-        label={ids.length === 1
-          ? 'Reading its recent issues…'
-          : 'Reading recent issues of each newsletter…'}
-      />
-    {:else if error}
-      <p class="trouble" role="alert">{error}</p>
-    {:else}
-      <ul class="rows">
-        {#each suggestions as s (s.id)}
-          <li class="row">
-            <div class="who">
-              <span class="name">{nameOf(s.id)}</span>
-              {#if s.category}
-                <span class="votes">{votesLine(s)}</span>
-              {:else}
-                <span class="votes">{s.reason || 'This one cannot be sorted.'}</span>
-              {/if}
-            </div>
+  {#if loading}
+    <Loading
+      label={ids.length === 1
+        ? 'Reading its recent issues…'
+        : 'Reading recent issues of each newsletter…'}
+    />
+  {:else if error}
+    <p class="trouble" role="alert">{error}</p>
+  {:else}
+    <ul class="rows">
+      {#each suggestions as s (s.id)}
+        <li class="row">
+          <div class="who">
+            <span class="name">{nameOf(s.id)}</span>
             {#if s.category}
-              <select
-                class="field pick"
-                aria-label="Category for {nameOf(s.id)}"
-                value={choices[s.id]}
-                onchange={(e) => (choices[s.id] = e.currentTarget.value as MailCategory)}
-              >
-                {#each SORT_CATEGORIES as c (c)}
-                  <option value={c}>{categoryLabel(c)}</option>
-                {/each}
-              </select>
+              <span class="votes">{votesLine(s)}</span>
+            {:else}
+              <span class="votes">{s.reason || 'This one cannot be sorted.'}</span>
             {/if}
-          </li>
-        {/each}
-      </ul>
-      {#if sortable.length > 0}
-        <p class="hint">
-          {#if leaving > 0}
-            Applying takes {leaving === 1 ? 'one newsletter' : `${leaving} newsletters`} out of the Feed
-            and moves their emails to the tab chosen in Mail.
-          {:else}
-            Everything here stays a newsletter, so there is nothing to move.
+          </div>
+          {#if s.category}
+            <select
+              class="field pick"
+              aria-label="Category for {nameOf(s.id)}"
+              value={choices[s.id]}
+              onchange={(e) => (choices[s.id] = e.currentTarget.value as MailCategory)}
+            >
+              {#each SORT_CATEGORIES as c (c)}
+                <option value={c}>{categoryLabel(c)}</option>
+              {/each}
+            </select>
           {/if}
-        </p>
-      {/if}
+        </li>
+      {/each}
+    </ul>
+    {#if sortable.length > 0}
+      <p class="hint">
+        {#if leaving > 0}
+          Applying takes {leaving === 1 ? 'one newsletter' : `${leaving} newsletters`} out of the Feed
+          and moves their emails to the tab chosen in Mail.
+        {:else}
+          Everything here stays a newsletter, so there is nothing to move.
+        {/if}
+      </p>
     {/if}
+  {/if}
 
-    <div class="sheet-row">
-      <span class="spacer"></span>
-      <button class="btn" onclick={() => feed.closeResort()}>Cancel</button>
-      {#if !loading && !error}
-        <button
-          class="btn btn-primary"
-          disabled={applying || sortable.length === 0}
-          onclick={() => void apply()}
-        >
-          Apply
-        </button>
-      {/if}
-    </div>
-  </div>
+  {#snippet footer()}
+    <span class="spacer"></span>
+    <button class="btn" onclick={() => feed.closeResort()}>Cancel</button>
+    {#if !loading && !error}
+      <button
+        class="btn btn-primary"
+        disabled={applying || sortable.length === 0}
+        onclick={() => void apply()}
+      >
+        Apply
+      </button>
+    {/if}
+  {/snippet}
 </Sheet>
 
 <style>
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
   .lead {
-    margin: var(--sp-2) 0 var(--sp-3);
+    margin-bottom: var(--sp-3);
   }
   .rows {
     display: flex;
@@ -206,10 +199,5 @@
     margin: var(--sp-3) 0;
     color: var(--danger);
     font-size: var(--text-sm);
-  }
-
-  /* Wider than the shared sheet: a name, how the sample voted, and a menu. */
-  :global(.sheet.resort-sheet) {
-    width: min(560px, calc(100vw - var(--sp-8)));
   }
 </style>

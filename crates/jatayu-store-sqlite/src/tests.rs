@@ -11,6 +11,7 @@ use jatayu_core::calendar::Event;
 use jatayu_core::crypto::{AeadCipher, Cipher, NullCipher, SecretKey};
 use jatayu_core::id::{AccountId, MailMessageId, TemplateId, ThreadId, TranscriptId};
 use jatayu_core::mail::{Address, CategorySource, Mailbox, MailboxRole, Message, MessageFlags};
+use jatayu_core::measure::{Observation, ObservationQuery, ObservedValue, Origin, Projection};
 use jatayu_core::meeting::{
     Attribution, Recording, Segment, Speaker, Stage, Transcript, Voiceprint,
 };
@@ -24,6 +25,7 @@ use jatayu_core::store::conformance;
 use jatayu_core::store::mail::{IngestMessage, MailStore, ThreadFilter};
 use jatayu_core::store::meetings::MeetingStore;
 use jatayu_core::store::notes::NoteStore;
+use jatayu_core::store::observations::ObservationStore;
 use jatayu_core::store::secrets::SecretStore;
 use jatayu_core::store::tasks::{TaskQuery, TaskSort, TaskStore};
 use jatayu_core::store::trackers::{ReadingQuery, TrackerStore};
@@ -442,7 +444,7 @@ fn a_fresh_database_opens_at_the_baseline_and_reopening_keeps_it() {
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
-        assert_eq!(v, 11);
+        assert_eq!(v, 12);
     }
 }
 
@@ -620,6 +622,134 @@ fn a_version_8_database_steps_up_and_gains_the_thread_invite_index() {
         )
         .unwrap();
     assert_eq!(n, 1, "thread_invite must exist after the step");
+}
+
+/// A transcript of one line, and an observation as if made from it.
+fn a_measured_transcript() -> (Transcript, Observation) {
+    let now = jiff::Timestamp::now();
+    let transcript = Transcript {
+        id: TranscriptId::new(),
+        note_id: NoteId::new(),
+        recording_id: None,
+        language: None,
+        backend: "local:parakeet".into(),
+        speakers: Vec::new(),
+        segments: vec![Segment {
+            start_ms: 0,
+            end_ms: 1_000,
+            speaker: 0,
+            text: "hello".into(),
+            level_db: None,
+            pitch: None,
+        }],
+        room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
+        created_at: now,
+        updated_at: now,
+    };
+    let observation = Observation {
+        origin: Origin::transcript(transcript.id),
+        at: now,
+        until: None,
+        tz: "UTC".into(),
+        local_date: jiff::civil::date(2026, 3, 2),
+        values: [(
+            "meetings.pace".to_string(),
+            ObservedValue { value: 142.0, method: "voiced.1".into() },
+        )]
+        .into(),
+        context: [("mic".to_string(), "Petra's headset".into())].into(),
+        projector: 1,
+        origin_updated_at: now,
+    };
+    (transcript, observation)
+}
+
+#[test]
+fn a_version_11_database_steps_up_and_gains_the_observations_table() {
+    // A vault made by a build before measures: every table but observations.
+    let dir = tempfile::tempdir().unwrap();
+    let (transcript, observation) = a_measured_transcript();
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    store.put_transcript(&transcript, &Projection::Leave).unwrap();
+    drop(store);
+    {
+        let db = raw(dir.path());
+        db.execute_batch("DROP TABLE observations;").unwrap();
+        db.pragma_update(None, "user_version", 11i64).unwrap();
+    }
+
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    let db = raw(dir.path());
+    let v = db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(v, SCHEMA_VERSION);
+    let n: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master
+             WHERE name IN ('observations', 'observations_by_day')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(n, 2, "the table and its index must exist after the step");
+    assert!(store.list_observations(&ObservationQuery::default()).unwrap().is_empty());
+    assert_eq!(store.get_transcript(transcript.id).unwrap(), transcript);
+    store.put_observation(&observation).unwrap();
+    drop(store);
+
+    // Opening it again is not another step.
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    assert_eq!(store.get_observation(&observation.origin).unwrap(), Some(observation));
+    assert_eq!(store.get_transcript(transcript.id).unwrap(), transcript);
+}
+
+#[test]
+fn a_transcript_and_its_observation_are_written_and_deleted_together_or_not_at_all() {
+    let dir = tempfile::tempdir().unwrap();
+    let (transcript, observation) = a_measured_transcript();
+    let write = Projection::Write(Box::new(observation.clone()));
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    let db = raw(dir.path());
+
+    db.execute_batch(
+        "CREATE TRIGGER refuse BEFORE INSERT ON observations
+         BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+    )
+    .unwrap();
+    assert!(store.put_transcript(&transcript, &write).is_err());
+    assert!(store.get_transcript(transcript.id).is_err(), "the transcript was not saved either");
+
+    db.execute_batch("DROP TRIGGER refuse;").unwrap();
+    store.put_transcript(&transcript, &write).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER refuse BEFORE DELETE ON observations
+         BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+    )
+    .unwrap();
+    assert!(store.delete_transcript(transcript.id).is_err());
+    assert_eq!(store.get_transcript(transcript.id).unwrap(), transcript);
+    assert_eq!(store.get_observation(&observation.origin).unwrap(), Some(observation));
+}
+
+#[test]
+fn an_observation_a_later_version_wrote_is_left_out_of_a_list() {
+    // Unencrypted, so that a row this build cannot read can be written by hand.
+    let dir = tempfile::tempdir().unwrap();
+    let (_, observation) = a_measured_transcript();
+    let store = SqliteStore::open(ctx(dir.path(), false)).unwrap();
+    store.put_observation(&observation).unwrap();
+    raw(dir.path())
+        .execute(
+            "INSERT INTO observations (id, app, local_date, at_us, data)
+             VALUES ('later:1', 'later', '2026-03-02', 0, CAST('{\"new\":1}' AS BLOB))",
+            [],
+        )
+        .unwrap();
+
+    assert_eq!(store.list_observations(&ObservationQuery::default()).unwrap(), vec![observation]);
 }
 
 #[test]
@@ -1507,8 +1637,13 @@ fn deleting_a_note_takes_its_transcript_and_clears_the_recording_pointer() {
             speaker: 0,
             text: "let's ship on friday".into(),
             level_db: None,
+            pitch: None,
         }],
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     };
@@ -1563,8 +1698,13 @@ fn an_autosave_keeps_the_note_s_transcript_searchable() {
             speaker: 0,
             text: "let's ship on friday".into(),
             level_db: None,
+            pitch: None,
         }],
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     };
@@ -1617,12 +1757,17 @@ fn the_database_file_contains_no_readable_meeting_text() {
             speaker: 0,
             text: "a word nobody should see".into(),
             level_db: None,
+            pitch: None,
         }],
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     };
-    store.put_transcript(&transcript).unwrap();
+    store.put_transcript(&transcript, &Projection::Leave).unwrap();
 
     let voiceprint = Voiceprint {
         id: VoiceprintId::new(),

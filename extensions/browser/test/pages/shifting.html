@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>A form that moves under you</title>
+<form id="f" action="/done" method="post">
+  <input id="a" aria-label="First" />
+  <input id="b" aria-label="Second" />
+  <button id="go">Save</button>
+</form>
+<form id="bare" action="/done" method="post">
+  <input id="c" aria-label="Alone" />
+</form>
+<form id="seek" role="search" action="/done">
+  <input id="d" aria-label="Search things" />
+</form>
+<script>
+  window.log = [];
+  document.addEventListener("submit", (e) => {
+    e.preventDefault();
+    log.push("submit");
+  });
+  document.addEventListener("click", (e) => log.push(e.target.id));
+  document.addEventListener("keydown", (e) => log.push(e.key));
+  // What typing into a field sets off, as a test asks.
+  window.when = (id, then, later) =>
+    document.getElementById(id).addEventListener("input", () => {
+      if (later === undefined) then();
+      else setTimeout(then, later);
+    });
+</script>

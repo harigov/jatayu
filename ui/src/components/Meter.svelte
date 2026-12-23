@@ -17,13 +17,16 @@
     value: number
     /** The colour of the thing being measured. */
     color?: string
+    /** Written in place of the percentage, where a share of the limit means
+     *  nothing: a median against its bound. */
+    figure?: string
     /** One line under the bar: what the ratio is of. */
     note?: string
     /** Called when the row is chosen. Makes the whole row a button. */
     onpick?: () => void
   }
 
-  const { label, value, color = 'var(--accent)', note, onpick }: Props = $props()
+  const { label, value, color = 'var(--accent)', figure, note, onpick }: Props = $props()
 
   const pct = $derived(Math.round(Math.min(1, Math.max(0, value)) * 100))
 </script>
@@ -38,7 +41,7 @@
 >
   <span class="top">
     <span class="name">{label}</span>
-    <span class="pct">{pct}%</span>
+    <span class="pct">{figure ?? `${pct}%`}</span>
   </span>
   <span class="track">
     <span class="fill" style="width: {pct}%"></span>

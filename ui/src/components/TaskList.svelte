@@ -13,8 +13,6 @@
     todo,
   } from '../lib/todo.svelte'
   import { plural } from '../lib/format'
-  import { keysLabel } from '../lib/keys'
-  import { appleKeyboard } from '../lib/platform'
   import { todayIso } from '../lib/time'
   import { dueBucket, purposeKey, type Bucket } from '../lib/tasklist'
   import { menu } from '../lib/menu.svelte'
@@ -135,7 +133,7 @@
       {
         label: 'New task',
         icon: 'plus',
-        hint: keysLabel('Mod+N', appleKeyboard),
+        shortcut: 'app:new',
         // The capture line is `TodoView`'s, and this component is inside it
         // rather than around it; `App.svelte` reaches the search field the
         // same way for Ctrl+F.
@@ -183,6 +181,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="scroll list"
+  data-key-list
   oncontextmenu={(e) => menu.show(e, listMenu())}
   use:rovingFocus={todo.selectedTask}
   use:pullToRefresh={{ refresh: () => todo.refresh() }}

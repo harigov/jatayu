@@ -23,7 +23,9 @@
   import { plural, relativeTime } from '../lib/format'
   import type { ListBarSpec } from '../lib/list-bar'
   import type { ScreenAppRow, ScreenCategoryId } from '../lib/types'
+  import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import ListBar from './ListBar.svelte'
   import ScreenTimeCategoryPicker from './ScreenTimeCategoryPicker.svelte'
 
@@ -174,11 +176,14 @@
 
   <div class="list scroll">
     {#if screentime.apps.length === 0}
-      <p class="quiet">No apps or sites seen yet. They appear here as they are used.</p>
+      <EmptyState lead="No apps or sites seen yet." centred={false}>
+        {#snippet note()}They appear here as they are used.{/snippet}
+      </EmptyState>
     {:else if rows.length === 0}
-      <p class="quiet">
-        {needle ? `Nothing matches “${screentime.appsQuery.trim()}”.` : 'Nothing here.'}
-      </p>
+      <EmptyState
+        lead={needle ? `Nothing matches “${screentime.appsQuery.trim()}”.` : 'Nothing here.'}
+        centred={false}
+      />
     {:else}
       <ul>
         {#each rows as row (row.key)}
@@ -239,26 +244,24 @@
                 />
               </div>
 
-              <button
-                class="icon-btn ignore"
-                class:on={ignored}
-                aria-pressed={ignored}
-                aria-label={ignored ? `Count ${name} again` : `Ignore ${name}`}
-                title={ignored
-                  ? 'Ignored: left out of every total. Count it again'
-                  : 'Ignore: leave it out of every total'}
+              <IconButton
+                icon={ignored ? 'hidden' : 'eye'}
+                label={ignored
+                  ? `Count ${name} again`
+                  : `Ignore ${name}: leave it out of every total`}
+                size="small"
+                on={ignored}
+                class="ignore"
                 onclick={() => void screentime.saveLabel(row.key, row.kind, { ignored: !ignored })}
-              >
-                <Icon name={ignored ? 'hidden' : 'eye'} size={15} />
-              </button>
-              <button
-                class="icon-btn more"
-                aria-label="More for {name}"
-                title="More"
-                onclick={(e) => menu.show(e, rowMenu(row))}
-              >
-                <Icon name="more" size={15} />
-              </button>
+              />
+              <IconButton
+                icon="more"
+                label="More for {name}"
+                size="small"
+                menu
+                class="row-more"
+                onclick={(e: MouseEvent) => menu.show(e, rowMenu(row))}
+              />
             </div>
           </li>
         {/each}
@@ -390,32 +393,6 @@
     justify-content: flex-end;
   }
 
-  .icon-btn {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .icon-btn:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .icon-btn.on {
-    color: var(--fg);
-    background: var(--bg-active);
-  }
-
-  .quiet {
-    margin: 0;
-    padding: var(--sp-8) var(--sp-6);
-    text-align: center;
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-  }
-
   /* ── A phone ────────────────────────────────────────────────────────
      A row is two lines, the name and where it was seen on the first and,
      on the second, the time with the category's
@@ -451,16 +428,16 @@
     grid-row: 2;
     width: auto;
   }
-  :global([data-phone]) .icon-btn {
+  :global([data-phone]) .list-row :global(.icon-button) {
     width: 40px;
     height: 40px;
   }
   /* Ignore is one visible button on a desktop; on a phone it is the menu's
      (the "more" button, or a long press), so a row keeps one button. */
-  :global([data-phone]) .icon-btn.ignore {
+  :global([data-phone]) .list-row :global(.icon-button.ignore) {
     display: none;
   }
-  :global([data-phone]) .icon-btn.more {
+  :global([data-phone]) .list-row :global(.row-more) {
     grid-column: 4;
     grid-row: 2;
   }

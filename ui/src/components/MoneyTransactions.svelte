@@ -13,11 +13,8 @@
   // ticked; and once anything is ticked, the filter bar gives way to what can
   // be done to all of them at once. A plain click opens the row in the rail.
   //
-  // j and k step through the list, x ticks the open row and Escape closes
-  // it: those are `shortcuts.svelte.ts`'s Money rows. The one key this list
-  // keeps for itself is Escape with nothing open, which unticks everything,
-  // under the same rules as that table: never while typing, never under a
-  // dialog, never with a modifier held.
+  // j and k step through the list, x ticks the open row, and Escape unticks
+  // everything and then closes it: those are `shortcuts.svelte.ts`'s Money rows.
   //
   // Deleting asks first -- the store does the asking (`money.question`) --
   // and is offered only for what was imported or typed in.
@@ -28,11 +25,10 @@
   import { formatMoney, parseMoney, shownPayee } from '../lib/money'
   import { dateFormat } from '../lib/format'
   import { todayIso } from '../lib/time'
-  import { focusOnMount, trapFocus } from '../lib/focus'
-  import { isTyping } from '../lib/keys'
+  import { focusOnMount } from '../lib/focus'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
-  import { closesOnBack, details, phone } from '../lib/phone.svelte'
+  import { details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import type { ListBarSpec } from '../lib/list-bar'
   import { askByVoice } from '../lib/action-pane.svelte'
@@ -45,6 +41,7 @@
   import MoneyAmount from './MoneyAmount.svelte'
   import MoneyCategoryPicker from './MoneyCategoryPicker.svelte'
   import Loading from './Loading.svelte'
+  import Sheet from './Sheet.svelte'
   import VirtualList from './VirtualList.svelte'
 
   /** The bar over the list, which `MoneyView` makes for every pane. */
@@ -181,7 +178,7 @@
     selected: money.selected.length,
     back: phone.on
       ? undefined
-      : { label: 'Untick all (Escape)', run: () => money.clearSelection() },
+      : { label: 'Untick all', shortcut: 'money:untick', run: () => money.clearSelection() },
     main: { id: 'categorise', label: 'Categorise', icon: 'tag', menu: categorizeItems },
     voice: askByVoice(),
     actions: [
@@ -214,32 +211,6 @@
           title: `${money.selected.length} selected`,
           back: { label: 'Transactions', run: () => money.clearSelection() },
         },
-  )
-
-  // ── Keys ────────────────────────────────────────────────────────────
-
-  function onkeydown(e: KeyboardEvent) {
-    // Already taken -- by the shortcut table's "close the transaction", or
-    // by a picker's own Escape.
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
-    // The typing-in sheet closes on Escape from anywhere inside it, a field
-    // included, as every sheet's does.
-    if (money.adding) {
-      if (e.key === 'Escape') money.closeAdd()
-      return
-    }
-    if (e.key !== 'Escape' || isTyping(e.target)) return
-    if (document.querySelector('[aria-modal="true"]')) return
-    if (!money.openId && money.selected.length > 0) {
-      e.preventDefault()
-      money.clearSelection()
-    }
-  }
-
-  // On a phone, back puts the typing-in sheet away.
-  closesOnBack(
-    () => money.adding,
-    () => money.closeAdd(),
   )
 
   // ── A transaction typed in ──────────────────────────────────────────
@@ -311,8 +282,6 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
-
 <section class="list" style:--tint={money.accent}>
   <!-- A phone has this in its top bar: `MoneyView`. -->
   <ListBar {spec} />
@@ -344,7 +313,11 @@
     {/if}
   {:else}
     <!-- The scrolling parent `VirtualList` measures; see `StoryList`. -->
-    <div class="scroll txn-rows" use:pullToRefresh={{ refresh: () => money.syncNow() }}>
+    <div
+      class="scroll txn-rows"
+      data-key-list
+      use:pullToRefresh={{ refresh: () => money.syncNow() }}
+    >
       <VirtualList
         items={rows}
         getKey={rowKey}
@@ -390,6 +363,7 @@
     </button>
     <button
       class="main"
+      data-row={t.id}
       aria-current={money.openId === t.id ? 'true' : undefined}
       onmousedown={noTextRange}
       onclick={(e) => clickRow(e, t)}
@@ -419,17 +393,16 @@
 {/snippet}
 
 {#if money.adding}
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="scrim" onclick={() => money.closeAdd()}></div>
-  <div
-    class="sheet"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Type in a transaction"
-    use:trapFocus
+  <Sheet
+    title="Add a transaction"
+    sheetClass="spills"
+    onclose={() => money.closeAdd()}
+    onsubmit={() => {
+      if (!saving) void saveNew()
+    }}
   >
-    <h2>Type in a transaction</h2>
     <form
+      id="new-txn"
       class="new"
       onsubmit={(e) => {
         e.preventDefault()
@@ -510,14 +483,13 @@
       />
 
       {#if newError}<p class="error">{newError}</p>{/if}
-
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button type="button" class="btn" onclick={() => money.closeAdd()}>Cancel</button>
-        <button type="submit" class="btn btn-primary" disabled={saving}>Add</button>
-      </div>
     </form>
-  </div>
+    {#snippet footer()}
+      <span class="spacer"></span>
+      <button class="btn" onclick={() => money.closeAdd()}>Cancel</button>
+      <button type="submit" form="new-txn" class="btn btn-primary" disabled={saving}>Add</button>
+    {/snippet}
+  </Sheet>
 {/if}
 
 <style>
@@ -535,8 +507,8 @@
     justify-content: space-between;
     text-align: left;
   }
-  .spacer {
-    flex: 1;
+  .account-pick :global(svg) {
+    rotate: 90deg;
   }
 
   .txn-rows {
@@ -638,7 +610,7 @@
   .pending {
     flex: none;
     height: 18px;
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
   .has-note {
     flex: none;
@@ -705,18 +677,15 @@
 
   /* ── Typing one in ─────────────────────────────────────────────── */
 
-  .sheet h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-3);
-  }
   .new {
     display: flex;
     flex-direction: column;
   }
   .new .field-label {
     margin-top: var(--sp-3);
+  }
+  .new > .field-label:first-child {
+    margin-top: 0;
   }
   .pair {
     display: grid;

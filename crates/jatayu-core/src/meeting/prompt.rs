@@ -969,6 +969,7 @@ mod tests {
                     speaker: key_of(name),
                     text: text.to_string(),
                     level_db: None,
+                    pitch: None,
                 };
                 at += 1000;
                 seg
@@ -983,6 +984,10 @@ mod tests {
             speakers,
             segments,
             room: false,
+            parts: Vec::new(),
+            eloquence: None,
+            eloquence_check: None,
+            left_out: false,
             created_at: jiff::Timestamp::now(),
             updated_at: jiff::Timestamp::now(),
         }

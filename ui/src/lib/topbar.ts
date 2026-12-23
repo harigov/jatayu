@@ -22,6 +22,9 @@ export interface TopBarAction {
   id: string
   /** Said aloud for an icon, and the row's words in the ⋯ menu. */
   label: string
+  /** Its row in the shortcut table, where that is not the app and the `id`:
+   *  an `archive` in Mail finds `mail:archive` by itself. */
+  shortcut?: string
   /** What is drawn. Without one the label is, as a word -- "Save". */
   icon?: IconName
   /** Pressed. `e` is for a menu or a sheet raised from the button; an action
@@ -192,16 +195,30 @@ export function fit(spec: TopBarSpec, width: number): Fitted {
 }
 
 /** An action as a row of the ⋯ menu. */
-export function asMenuItem(action: TopBarAction): MenuItem {
+export function asMenuItem(action: TopBarAction, section?: string): MenuItem {
   return {
     label: action.label,
     icon: action.icon,
+    shortcut: section ? shortcutOf(action, section) : action.shortcut,
     checked: action.on || undefined,
     hint: action.count ? String(action.count) : undefined,
     danger: action.danger,
     disabled: action.disabled || undefined,
     ...(action.menu ? { items: tidyMenu(action.menu()) } : { run: () => action.run?.() }),
   }
+}
+
+/** Is this a bar's main button and a +? Then `C` presses it, and it says so.
+ *  A plus is what every app draws for making something new. */
+export function startsNew(action: TopBarAction): boolean {
+  return !!action.primary && (action.icon ?? 'plus') === 'plus'
+}
+
+/** The row of the shortcut table for what `action` does in `section`: its own
+ *  word, or the app and its id. Whether there is such a row is the table's to
+ *  say (`key-hints.ts`): most actions have no key. */
+export function shortcutOf(action: TopBarAction, section: string): string {
+  return action.shortcut ?? `${section}:${action.id}`
 }
 
 /** What the ⋯ menu holds: the actions there was no room for, the screen's
@@ -214,9 +231,11 @@ export function moreMenu(
 ): MenuItem[] {
   const named = new Set(told(spec).map((a) => a.label))
   return tidyMenu([
-    ...rest.map(asMenuItem),
+    ...rest.filter((a) => !a.danger).map((a) => asMenuItem(a)),
     SEP,
     ...(spec.more?.() ?? []).filter((row) => row.kind || !named.has(row.label)),
+    SEP,
+    ...rest.filter((a) => a.danger).map((a) => asMenuItem(a)),
     SEP,
     spec.search === false && command,
   ])

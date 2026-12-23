@@ -239,15 +239,17 @@
               class="btn btn-sm btn-ghost-danger"
               disabled={busy}
               aria-haspopup="menu"
-              aria-label="Block (B)"
-              title="Block (B)"
+              aria-label="Block"
+              data-shortcut="mail:screener-block"
+              aria-keyshortcuts="B"
               onclick={(e) => menu.show(e, blockMenu(sender))}>Block ▾</button
             >
           {:else}
             <button
               class="btn btn-primary btn-sm"
               disabled={busy}
-              title="Allow (A)"
+              data-shortcut="mail:screener-allow"
+              aria-keyshortcuts="A"
               onclick={() => allow(sender)}>Allow</button
             >
             <button
@@ -261,8 +263,9 @@
               class="btn btn-sm btn-ghost-danger"
               disabled={busy}
               aria-haspopup="menu"
-              aria-label="Block (B)"
-              title="Block (B)"
+              aria-label="Block"
+              data-shortcut="mail:screener-block"
+              aria-keyshortcuts="B"
               onclick={(e) => menu.show(e, blockMenu(sender))}>Block ▾</button
             >
             {#if sender.organisation}

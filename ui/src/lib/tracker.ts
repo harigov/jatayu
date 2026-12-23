@@ -8,6 +8,7 @@
 
 import { formatMinutes } from './format'
 import type { TargetProgress } from './habits'
+import { formatMeasure, isMeasured, reduceValues, trackerAggregate } from './measures'
 import type {
   Journal,
   Metric,
@@ -18,7 +19,6 @@ import type {
   Tracker,
   TrackerSource,
 } from './types'
-import { aggregateOf } from './types'
 
 /** Rounded the way a person writes a number: 45, not 45.0000001. */
 export function formatNumber(n: number): string {
@@ -37,7 +37,7 @@ export function formatValue(tracker: Tracker, value: number): string {
  * How a *day* of this tracker reads, given everything recorded on it.
  *
  * Not the same question as the one above, and the difference is the whole
- * reason `aggregateOf` exists: two doses of 400 mg is "800 mg", two
+ * reason `trackerAggregate` exists: two doses of 400 mg is "800 mg", two
  * headaches of 3 and 7 is "5/10 avg" and never "10/10", and a habit is a
  * tick rather than a number at all.
  */
@@ -60,16 +60,8 @@ export function formatDay(tracker: Tracker, readings: Reading[]): string {
 
 /** The one number a day is worth, under this tracker's aggregate. */
 export function dayValue(tracker: Tracker, readings: Reading[]): number {
-  if (readings.length === 0) return 0
-  const sum = readings.reduce((n, r) => n + r.value, 0)
-  switch (aggregateOf(tracker.kind)) {
-    case 'count':
-      return readings.length
-    case 'mean':
-      return sum / readings.length
-    default:
-      return sum
-  }
+  const values = readings.map((r) => r.value)
+  return reduceValues(values, trackerAggregate(tracker)) ?? 0
 }
 
 /**
@@ -217,7 +209,7 @@ export function isDayReading(tracker: Pick<Tracker, 'source'>): boolean {
  * of an hour or two is thought of in hours. A days tally reads in days.
  */
 export function formatAmount(
-  tracker: Pick<Tracker, 'kind' | 'unit'>,
+  tracker: Pick<Tracker, 'kind' | 'unit' | 'source'>,
   value: number,
   tally: Target['tally'] = 'value',
 ): string {
@@ -226,6 +218,7 @@ export function formatAmount(
   }
   const perUnit = durationMinutes(tracker, 1)
   if (perUnit !== null) return formatMinutes(value * perUnit)
+  if (isMeasured(tracker)) return formatMeasure(value, tracker.unit)
   return tracker.unit ? `${formatNumber(value)} ${tracker.unit}` : formatNumber(value)
 }
 
@@ -234,7 +227,10 @@ export function formatAmount(
  * week", "at most 1h a day", "at least 12 a year". Mirrors
  * `Target::describe` in the core, which says the same to the assistant.
  */
-export function describeTarget(tracker: Pick<Tracker, 'kind' | 'unit'>, target: Target): string {
+export function describeTarget(
+  tracker: Pick<Tracker, 'kind' | 'unit' | 'source'>,
+  target: Target,
+): string {
   const amount = (v: number) => formatAmount(tracker, v, target.tally)
   const { min, max } = target
   // The commonest habit of all, which "at least 1 day a day" is not how
@@ -275,6 +271,9 @@ export interface ProgressWords {
   status: string | null
   /** Past a maximum: the one state drawn in the danger colour. */
   over: boolean
+  /** For a measured target, how a meter words it: what is asked, the figure it
+   *  came to, and where that leaves it. */
+  meter?: { label: string; figure: string; note: string }
 }
 
 /**
@@ -284,9 +283,10 @@ export interface ProgressWords {
  * "0.4 days behind pace" on a Monday -- and a day has none.
  */
 export function describeProgress(
-  tracker: Pick<Tracker, 'kind' | 'unit'>,
+  tracker: Pick<Tracker, 'kind' | 'unit' | 'source'>,
   p: TargetProgress,
 ): ProgressWords {
+  if (isMeasured(tracker)) return describeMeasured(tracker, p)
   const { target, value } = p
   const amount = (v: number) => formatAmount(tracker, v, target.tally)
   const bare = (v: number) =>
@@ -310,6 +310,49 @@ export function describeProgress(
     ratio,
     short: `${bare(value)}/${bare(bound)}`,
     line: `${amount(value)} ${THIS[target.per]} · ${describeTarget(tracker, target)}`,
+    status,
+    over,
+  }
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/**
+ * A measured target's period. It is a median or the like and not a tally
+ * filling up, so it is never "done" or "behind pace": it is where it stands.
+ * With no meetings there is nothing to stand anywhere, and it says so rather
+ * than reading nought.
+ */
+function describeMeasured(
+  tracker: Pick<Tracker, 'kind' | 'unit' | 'source'>,
+  p: TargetProgress,
+): ProgressWords {
+  const { target, value } = p
+  const amount = (v: number) => formatAmount(tracker, v, target.tally)
+  const wants = describeTarget(tracker, target)
+  const label = capital(wants)
+  if (!p.points) {
+    return {
+      ratio: 0,
+      short: 'none yet',
+      line: `No meetings yet ${THIS[target.per]} · ${wants}`,
+      meter: { label, figure: '–', note: `No meetings yet ${THIS[target.per]}` },
+      status: null,
+      over: false,
+    }
+  }
+  const bound = target.min ?? target.max ?? 0
+  const over = p.standing === 'over'
+  let status = 'on target'
+  if (over && target.max != null) status = `over by ${amount(value - target.max)}`
+  else if (p.standing === 'short' && target.min != null) {
+    status = p.state === 'met' ? 'kept' : `under by ${amount(target.min - value)}`
+  }
+  return {
+    ratio: bound > 0 ? value / bound : 1,
+    short: `${amount(value)}/${amount(bound)}`,
+    line: `${amount(value)} ${THIS[target.per]} · ${wants}`,
+    meter: { label, figure: amount(value), note: capital(`${THIS[target.per]}, ${status}`) },
     status,
     over,
   }

@@ -599,6 +599,9 @@ pub struct VoiceShare {
     /// usual".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// How fast they spoke: "142 wpm".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<String>,
 }
 
 /// One thing to take or leave in a [`Block::Proposals`].

@@ -42,6 +42,7 @@
   import type { HealthSource, HealthSourceId, PhoneStatus } from '../lib/types'
   import HealthConnectorSignIn from './HealthConnectorSignIn.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import SettingRow from './settings/SettingRow.svelte'
   import SettingsSection from './settings/SettingsSection.svelte'
 
@@ -474,14 +475,12 @@
               {:else}
                 <span class="name">
                   {s.name}
-                  <button
-                    class="icon-btn"
-                    aria-label="Rename {s.name}"
-                    title="Rename"
+                  <IconButton
+                    icon="pencil"
+                    size="small"
+                    label="Rename {s.name}"
                     onclick={() => startRename(s)}
-                  >
-                    <Icon name="pencil" size={13} />
-                  </button>
+                  />
                   {#if here}
                     <span class="tag">This phone</span>
                   {/if}
@@ -617,6 +616,7 @@
             draggable="true"
             tabindex="-1"
             aria-hidden="true"
+            aria-label="Drag {name}"
             ondragstart={(e) => onDragStart(e, i)}
             ondragend={onDragEnd}
           >
@@ -624,24 +624,22 @@
           </button>
           <span class="place">{i + 1}</span>
           <span class="set-item">{name}</span>
-          <button
-            class="icon-btn up"
-            aria-label="Move {name} up"
-            title="Move up"
+          <IconButton
+            icon="chevron"
+            size="small"
+            class="up"
+            label="Move {name} up"
             disabled={i === 0}
             onclick={() => reorder(i, i - 1)}
-          >
-            <Icon name="chevron" size={14} />
-          </button>
-          <button
-            class="icon-btn down"
-            aria-label="Move {name} down"
-            title="Move down"
+          />
+          <IconButton
+            icon="chevron"
+            size="small"
+            class="down"
+            label="Move {name} down"
             disabled={i === ranked.length - 1}
             onclick={() => reorder(i, i + 1)}
-          >
-            <Icon name="chevron" size={14} />
-          </button>
+          />
         </li>
       {/each}
     </ol>
@@ -716,23 +714,6 @@
     align-items: center;
     gap: var(--sp-2);
   }
-  .icon-btn {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .icon-btn:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .icon-btn:disabled {
-    opacity: 0.35;
-  }
-
   .facts {
     display: flex;
     flex-wrap: wrap;
@@ -785,10 +766,10 @@
     color: var(--fg-faint);
     font-variant-numeric: tabular-nums;
   }
-  .up :global(svg) {
+  .rank :global(.up svg) {
     rotate: -90deg;
   }
-  .down :global(svg) {
+  .rank :global(.down svg) {
     rotate: 90deg;
   }
 
@@ -806,10 +787,6 @@
   :global([data-phone]) .actions {
     flex: 1 1 100%;
     justify-content: flex-end;
-  }
-  :global([data-phone]) .icon-btn {
-    width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .rename {
     min-height: 44px;

@@ -18,35 +18,49 @@
 // sentence, there are as many as you like of them, and none of them collides
 // with what the platform or the webview has already taken.
 //
-// Bare single letters are reserved for what is on screen: `d`, `w` and `m`
-// switch the calendar's view, `s` stars the open entry, `v` flips the
-// library between covers and a list. Every one of those is `when`-gated to
-// the app that owns it, so the same letter can mean something different in
-// two apps without either of them being ambiguous.
+// Bare single letters are for what is on screen, and each is `when`-gated to
+// the app that owns it. The same letter means the same kind of thing in every
+// app that has it: `j` and `k` move, `e` is done with it, `s` stars it, `h`
+// puts it off, `#` deletes it, `b` lays the list out the other way. The whole
+// vocabulary, and where each came from, is in docs/plans/consistency.md, "Keys".
+// `listKeys`, `timeKeys` and `pressKeys` below write those rows, so the words
+// for them match too.
 //
 // # The one rule
 //
 // A bare letter is a letter when the caret is in a field. `whileTyping` is
 // how the few exceptions -- the ones with a modifier in them -- say so.
+//
+// # Ids
+//
+// `id: 'mail:archive'` is the app and the name of the action in its action
+// pane or list bar. It is how a button's tooltip and a menu's row find the key
+// (`hintFor`, through `key-hints.ts`), so no component types a key into its
+// words. Two spellings of one action share the id; the first is the one shown.
 
 import { agent } from './agent.svelte'
-import { api, mobileShell } from './api'
-import { APPS, hasSidebar } from './apps'
+import { api, isWeb, mobileShell } from './api'
+import { APPS, BAR_ORDER, hasSidebar } from './apps'
 import { appLock } from './applock.svelte'
 import { canOpenWindows, pinned } from './appwindow'
 import { calendar } from './calendar.svelte'
+import { EDITOR_KEYS, SCREEN_KEYS } from './editor-keys'
 import { feed } from './feed.svelte'
 import { phone } from './phone.svelte'
-import { health } from './health.svelte'
+import { HEALTH_RANGE_VIEWS, health } from './health.svelte'
+import { provideKeys } from './key-hints'
 import { SEQUENCE_MS, chordOf, isTyping, match, withoutShift, type Binding } from './keys'
 import { library } from './library.svelte'
 import { mailboxDisplayName, mailboxHasTabs, unifiedMailboxId } from './mail'
 import { mail } from './mail.svelte'
 import { mailwrite } from './mailwrite.svelte'
+import { tidyMenu } from './menu'
 import { menu } from './menu.svelte'
 import { thisMonth } from './money'
 import { money } from './money.svelte'
 import { notes } from './notes.svelte'
+import { notify } from './notify.svelte'
+import { offered, offeredNew } from './offers'
 import { overview } from './overview.svelte'
 import { panels } from './panels.svelte'
 import { GRADES } from './practice'
@@ -54,6 +68,7 @@ import { practice } from './practice.svelte'
 import { reader } from './reader.svelte'
 import { screentime } from './screentime.svelte'
 import { files } from './files.svelte'
+import { filesUi, removeSelection } from './files-ui.svelte'
 import { SETTINGS_ENTRIES, SETTINGS_PAGES } from './settings-map'
 import { settingsTabShown } from './settings-shown'
 import { sidebar } from './sidebar.svelte'
@@ -307,6 +322,195 @@ function stepScreenTime(delta: -1 | 1) {
   }
 }
 
+/** Is this app on screen, with nothing over it? What nearly every row below
+ *  asks. */
+function here(section: Section): () => boolean {
+  const open = inApp(section)
+  return () => anywhere() && open()
+}
+
+/** The rows of the list on screen, top to bottom: what is marked `data-row`
+ *  inside a `data-key-list`. A subtask's "add" line is a row for the arrow
+ *  keys and not a thing to open. */
+function rowsOnScreen(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-key-list] [data-row]')].filter(
+    (el) => !el.dataset.row!.endsWith(':add') && el.getClientRects().length > 0,
+  )
+}
+
+/** The row last stepped to: a list may draw the same thing twice (due today,
+ *  and in its project), and the id alone would find the first one again. */
+let steppedTo: HTMLElement | null = null
+
+/**
+ * Open the row after, or before, the open one, in the order they are drawn.
+ *
+ * Off the page rather than out of a store: how a list is grouped, folded and
+ * sorted is its component's business, and "next" means the next one down. With
+ * the open one out of sight, or nothing open, it starts at the first row there.
+ */
+function stepRow(current: string | null, open: (id: string) => unknown, step: 1 | -1) {
+  const rows = rowsOnScreen()
+  if (rows.length === 0) return
+  const known =
+    steppedTo?.isConnected && steppedTo.dataset.row === current ? rows.indexOf(steppedTo) : -1
+  const at = known >= 0 ? known : rows.findIndex((r) => r.dataset.row === current)
+  const next = at < 0 ? rows[0]! : rows[at + step]
+  if (!next) return
+  const onRow = document.activeElement?.closest('[data-row]') != null
+  steppedTo = next
+  void open(next.dataset.row!)
+  next.scrollIntoView({ block: 'nearest' })
+  if (onRow) next.focus({ preventScroll: true })
+}
+
+/** Is the keyboard free for the open thing: on nothing, or on its own row in
+ *  the list, rather than on some other button that a key would be meant for? */
+function onOpenThing(current: string | null): boolean {
+  if (!focusIsControl()) return true
+  const row = document.activeElement?.closest<HTMLElement>('[data-row]')
+  return row != null && row.dataset.row === current
+}
+
+/** Press what a bar on screen offers: see `offers.ts`. One that asks which
+ *  opens its menu under its button, or in the middle when it is behind the ⋯. */
+function pressOffered(id: string) {
+  const action = offered(id)
+  if (!action) return
+  if (!action.menu) return void action.run?.()
+  const at = document.querySelector(`[data-action="${id}"]`)?.getBoundingClientRect()
+  menu.showAt(
+    at?.left ?? window.innerWidth / 2,
+    at ? at.bottom + 4 : window.innerHeight / 2,
+    tidyMenu(action.menu()),
+  )
+}
+
+type Row = Binding & { group: Group }
+
+/** `j` and `k`, and the arrows while the list has the keyboard: the next and
+ *  the previous `one`. */
+function listKeys(
+  section: Section,
+  one: string,
+  step: (by: 1 | -1) => unknown,
+  when: () => boolean = () => true,
+): Row[] {
+  const on = here(section)
+  return (
+    [
+      ['j', 1],
+      ['ArrowDown', 1],
+      ['k', -1],
+      ['ArrowUp', -1],
+    ] as const
+  ).map(([keys, by]) => ({
+    id: `${section}:${by > 0 ? 'next' : 'previous'}`,
+    keys,
+    label: by > 0 ? `Next ${one}` : `Previous ${one}`,
+    group: APPS[section].label,
+    when: () => on() && when() && (keys.length === 1 || listOwnsArrows()),
+    run: () => void step(by),
+  }))
+}
+
+/** `listKeys` for a list whose rows are on the page to be read off it. With
+ *  none there -- a goal's page, an empty list -- the keys are left alone, and
+ *  an arrow scrolls. */
+function rowKeys(
+  section: Section,
+  one: string,
+  current: () => string | null,
+  open: (id: string) => unknown,
+  when: () => boolean = () => true,
+): Row[] {
+  return listKeys(
+    section,
+    one,
+    (by) => stepRow(current(), open, by),
+    () => when() && rowsOnScreen().length > 0,
+  )
+}
+
+/** `←`, `→` and `t`, wherever a page is one day, week or month of many. */
+function timeKeys(
+  section: Section,
+  when: () => boolean,
+  step: (by: 1 | -1) => unknown,
+  now: { label: string; run: () => unknown },
+  canGoOn: () => boolean = () => true,
+): Row[] {
+  const on = here(section)
+  const group = APPS[section].label
+  return [
+    {
+      id: `${section}:prev`,
+      keys: 'ArrowLeft',
+      label: 'Earlier',
+      group,
+      when: () => on() && when(),
+      run: () => void step(-1),
+    },
+    {
+      id: `${section}:next-stretch`,
+      keys: 'ArrowRight',
+      label: 'Later',
+      group,
+      when: () => on() && when() && canGoOn(),
+      run: () => void step(1),
+    },
+    {
+      id: `${section}:today`,
+      keys: 't',
+      label: now.label,
+      group,
+      when: () => on() && when(),
+      run: () => void now.run(),
+    },
+  ]
+}
+
+/**
+ * Keys that press an action of the app's own bars, by its id: the button and
+ * the key are one thing, so they cannot come to differ. `open` is the thing
+ * the action is about; Enter, Delete and Backspace wait until the keyboard is
+ * on it, or on nothing.
+ */
+function pressKeys(
+  section: Section,
+  spellings: string[],
+  action: string,
+  label: string,
+  open: () => string | null = () => null,
+): Row[] {
+  const on = here(section)
+  return spellings.map((keys) => ({
+    id: `${section}:${action}`,
+    keys,
+    label,
+    group: APPS[section].label,
+    when: () => on() && offered(action) !== null && (keys.length === 1 || onOpenThing(open())),
+    run: () => pressOffered(action),
+  }))
+}
+
+/** `#` is Gmail's; Delete and Backspace are everybody else's, Backspace being
+ *  the key a Mac labels "delete". */
+const DELETE_KEYS = ['#', 'Delete', 'Backspace']
+
+/** What the last thing done can be undone with, while it is still offered: a
+ *  message on its way out, or the newest toast with an Undo on it. */
+function undoable(): (() => void) | null {
+  if (mail.sendingUndo) return () => void mail.undoSend()
+  const toast = [...notify.toasts].reverse().find((t) => t.action?.label === 'Undo')
+  return toast ? () => notify.act(toast) : null
+}
+
+/** The `n`th app in the bar down the side, counting from one. */
+function appInBar(n: number): Section | undefined {
+  return BAR_ORDER.filter((s) => app.canShow(s))[n - 1]
+}
+
 /** Move the journal's selection by `step` rows through the loaded list. */
 function stepEntry(step: 1 | -1) {
   const rows = app.entries
@@ -361,7 +565,7 @@ export type Group = (typeof GROUPS)[number]
  * `string`: a misspelt heading would otherwise be a section of one that no
  * surface knows how to order.
  */
-export const ACTIONS: (Binding & { group: Group })[] = [
+export const ACTIONS: Row[] = [
   // ── The palette ─────────────────────────────────────────────────────
   //
   // First in the table because it is the way to everything else in it. The
@@ -381,109 +585,68 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     run: () => (panels.palette ? panels.closePalette() : panels.openPalette()),
   },
   // ── Go to ───────────────────────────────────────────────────────────
-  {
-    keys: 'g j',
-    label: 'Journal',
+  //
+  // `g`, then a letter of the app's name: Superhuman's, and Linear's. Where
+  // the first letter was taken, the reason for the one it has is beside it.
+  ...(
+    [
+      ['overview', 'o'],
+      ['notes', 'n'],
+      ['todo', 't'],
+      ['calendar', 'c'],
+      ['library', 'l'],
+      ['mail', 'm'],
+      ['feed', 'f'],
+      ['money', 'b'], // bank: `m` is Mail's
+      ['screentime', 'h'], // hourglass, its icon: `s` is Mail's Starred
+      ['files', 'e'], // explorer: `f` is the Feed's, and `d` Mail's Drafts
+      ['health', 'p'], // pulse, its icon: `h` is Screen time's
+      ['practice', 'q'], // quiz: `p` is Health's, and `r` Mail's unread
+      ['journal', 'j'],
+      ['assistant', 'a'],
+    ] as const satisfies readonly (readonly [Section, string])[]
+  ).map(([section, letter]): Row => ({
+    id: `go:${section}`,
+    keys: `g ${letter}`,
+    label: APPS[section].label,
     group: 'Go to',
-    when: () => anywhere() && app.canShow('journal'),
-    run: () => app.setSection('journal'),
+    when: () => anywhere() && app.canShow(section),
+    run: () => app.setSection(section),
+  })),
+  // Slack's, and every browser's: the first nine in the bar. A second
+  // spelling of the rows above, so the label is the app's own name, read when
+  // it is asked for -- which app is third depends on the vault. Left to the
+  // browser on web access, whose tabs they are.
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): Row => ({
+    keys: `mod+${n}`,
+    get label() {
+      const section = appInBar(n)
+      return section ? APPS[section].label : `App ${n} in the bar`
+    },
+    group: 'Go to',
+    whileTyping: true,
+    when: () => !isWeb && !pinned && anywhere() && appInBar(n) !== undefined,
+    run: () => app.setSection(appInBar(n)!),
+  })),
+  // Slack's and the Finder's. Not on web access either: a browser goes back a
+  // page with them.
+  {
+    id: 'go:back',
+    keys: 'mod+[',
+    label: 'Back to the app before',
+    group: 'Go to',
+    whileTyping: true,
+    when: () => !isWeb && anywhere() && app.visited(-1) !== null,
+    run: () => app.revisit(-1),
   },
   {
-    keys: 'g n',
-    label: 'Notes',
+    id: 'go:forward',
+    keys: 'mod+]',
+    label: 'Forward again',
     group: 'Go to',
-    when: () => anywhere() && app.canShow('notes'),
-    run: () => app.setSection('notes'),
-  },
-  {
-    keys: 'g t',
-    label: 'Todo',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('todo'),
-    run: () => app.setSection('todo'),
-  },
-  {
-    keys: 'g c',
-    label: 'Calendar',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('calendar'),
-    run: () => app.setSection('calendar'),
-  },
-  {
-    keys: 'g l',
-    label: 'Library',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('library'),
-    run: () => app.setSection('library'),
-  },
-  {
-    keys: 'g m',
-    label: 'Mail',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('mail'),
-    run: () => app.setSection('mail'),
-  },
-  {
-    keys: 'g f',
-    label: 'Feed',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('feed'),
-    run: () => app.setSection('feed'),
-  },
-  {
-    // `b` for bank: `m` is Mail's, and `$` is a shifted key on most layouts
-    // and on none at all on some.
-    keys: 'g b',
-    label: 'Money',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('money'),
-    run: () => app.setSection('money'),
-  },
-  {
-    // `h` for hourglass, its icon: `s` is Mail's Starred while Mail is open.
-    keys: 'g h',
-    label: 'Screen time',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('screentime'),
-    run: () => app.setSection('screentime'),
-  },
-  {
-    // `e` for explorer: `f` is the Feed's, and `d` is Mail's Drafts.
-    keys: 'g e',
-    label: 'Files',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('files'),
-    run: () => app.setSection('files'),
-  },
-  {
-    // `p` for pulse, its icon: `h` is Screen time's.
-    keys: 'g p',
-    label: 'Health',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('health'),
-    run: () => app.setSection('health'),
-  },
-  {
-    // `q` for quiz: `p` is Health's, and `r` is Mail's while Mail is open.
-    keys: 'g q',
-    label: 'Practice',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('practice'),
-    run: () => app.setSection('practice'),
-  },
-  {
-    keys: 'g o',
-    label: 'Overview',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('overview'),
-    run: () => app.setSection('overview'),
-  },
-  {
-    keys: 'g a',
-    label: 'Assistant',
-    group: 'Go to',
-    when: () => anywhere() && app.canShow('assistant'),
-    run: () => app.setSection('assistant'),
+    whileTyping: true,
+    when: () => !isWeb && anywhere() && app.visited(1) !== null,
+    run: () => app.revisit(1),
   },
   {
     keys: 'mod+j',
@@ -496,21 +659,24 @@ export const ACTIONS: (Binding & { group: Group })[] = [
 
   // ── Everywhere ──────────────────────────────────────────────────────
   {
+    id: 'app:new',
+    keys: 'c',
+    label: 'New, in this app',
+    group: 'Everywhere',
+    when: inAnyApp,
+    run: () => create(),
+  },
+  {
+    id: 'app:new',
     keys: 'mod+n',
-    label: 'Start the next thing',
+    label: 'New, in this app',
     group: 'Everywhere',
     whileTyping: true,
     when: inAnyApp,
     run: () => create(),
   },
   {
-    keys: 'c',
-    label: 'Start the next thing',
-    group: 'Everywhere',
-    when: inAnyApp,
-    run: () => create(),
-  },
-  {
+    id: 'app:search',
     keys: '/',
     label: 'Search this app',
     group: 'Everywhere',
@@ -518,6 +684,7 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     run: focusSearch,
   },
   {
+    id: 'app:search',
     keys: 'mod+f',
     label: 'Search this app',
     group: 'Everywhere',
@@ -525,7 +692,18 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     when: inAnyApp,
     run: focusSearch,
   },
+  // Only while an Undo is on screen to be pressed. In a field Ctrl/Cmd Z is
+  // the field's own.
+  ...['z', 'mod+z'].map((keys): Row => ({
+    id: 'app:undo',
+    keys,
+    label: 'Undo what was just done',
+    group: 'Everywhere',
+    when: () => anywhere() && undoable() !== null,
+    run: () => undoable()?.(),
+  })),
   {
+    id: 'window:sidebar',
     keys: 'mod+\\',
     label: 'Show or hide the sidebar',
     group: 'Everywhere',
@@ -562,6 +740,17 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     run: () => (app.section === 'assistant' ? agent.focusComposer() : void agent.toggle()),
   },
   {
+    // Slack's key for the panel at the right, from inside a field too.
+    id: 'assistant:open',
+    keys: 'mod+.',
+    label: 'The assistant',
+    group: 'Everywhere',
+    whileTyping: true,
+    when: () => anywhere() && agent.supported && (!pinned || app.section === 'assistant'),
+    run: () => (app.section === 'assistant' ? agent.focusComposer() : void agent.toggle()),
+  },
+  {
+    id: 'app:settings',
     keys: 'mod+,',
     label: 'Settings',
     group: 'Everywhere',
@@ -604,6 +793,7 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     run: () => void app.flushAll(),
   },
   {
+    id: 'app:lock',
     keys: 'mod+l',
     label: 'Lock the screen',
     group: 'Everywhere',
@@ -611,53 +801,112 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     when: () => app.screen === 'main',
     run: () => void app.lockScreen(),
   },
-  {
-    keys: '?',
-    label: 'This list',
+  // `?` is Gmail's, `Ctrl/Cmd /` Slack's and Claude's.
+  ...['?', 'mod+/'].map((keys): Row => ({
+    id: 'app:keys',
+    keys,
+    label: 'Keyboard shortcuts',
     group: 'Everywhere',
+    keywords: ['keys', 'help', 'hotkeys', 'cheat sheet'],
+    whileTyping: keys !== '?',
     // Opens when nothing is over the window, and closes when the thing over
     // the window is this sheet -- which is what makes it a toggle rather
     // than a key that only works in one direction.
     when: () => app.screen === 'main' && (panels.shortcuts || anywhere()),
     run: () => panels.toggleShortcuts(),
-  },
+  })),
 
   // ── Journal ─────────────────────────────────────────────────────────
+  ...listKeys('journal', 'entry', stepEntry),
+  ...pressKeys('journal', ['Enter'], 'edit', 'Write in this entry', () => app.selectedEntry),
   {
-    keys: 'j',
-    label: 'Next entry',
-    group: 'Journal',
-    when: () => anywhere() && inApp('journal')(),
-    run: () => stepEntry(1),
-  },
-  {
-    keys: 'k',
-    label: 'Previous entry',
-    group: 'Journal',
-    when: () => anywhere() && inApp('journal')(),
-    run: () => stepEntry(-1),
-  },
-  {
+    id: 'journal:star',
     keys: 's',
     label: 'Star this entry',
     group: 'Journal',
-    when: () => anywhere() && inApp('journal')() && !!app.selectedEntry,
+    when: () => here('journal')() && !!app.selectedEntry,
     run: () => void app.toggleStar(app.selectedEntry!),
   },
+  {
+    id: 'journal:today',
+    keys: 't',
+    label: "Today's entry",
+    group: 'Journal',
+    when: here('journal'),
+    run: () => void app.newEntry(),
+  },
+  ...pressKeys('journal', ['b'], 'layout', 'Show or hide the month'),
+  ...pressKeys('journal', DELETE_KEYS, 'delete', 'Delete this entry…', () => app.selectedEntry),
+
+  // ── Notes ───────────────────────────────────────────────────────────
+  //
+  // The caret is usually in the note: Escape lets go of it (`RichText`), and
+  // then the list moves under `j` and `k`. Enter goes back to it.
+  ...rowKeys(
+    'notes',
+    'note',
+    () => notes.selected,
+    (id) => notes.openNote(id),
+  ),
+  ...pressKeys('notes', ['Enter'], 'edit', 'Write in this note', () => notes.selected),
+  {
+    id: 'notes:pin',
+    keys: 's',
+    label: 'Pin this note, or unpin it',
+    group: 'Notes',
+    when: () => here('notes')() && !!notes.open,
+    run: () => void notes.togglePinned(),
+  },
+  ...pressKeys('notes', DELETE_KEYS, 'delete', 'Delete this note…', () => notes.selected),
 
   // ── Todo ────────────────────────────────────────────────────────────
+  ...rowKeys(
+    'todo',
+    'task',
+    () => todo.selectedTask,
+    (id) => todo.open(id),
+  ),
   {
-    keys: 'x',
+    id: 'todo:done',
+    keys: 'e',
+    label: 'Complete the task',
+    group: 'Todo',
+    when: () => here('todo')() && !!todo.selectedTask,
+    run: () => todo.toggleDone(todo.selectedTask!),
+  },
+  {
+    id: 'todo:due',
+    keys: 'h',
+    label: 'Put it off to another day…',
+    group: 'Todo',
+    when: () => here('todo')() && !!todo.selectedTask,
+    run: () => (todo.wantsDue = todo.selectedTask),
+  },
+  ...pressKeys('todo', DELETE_KEYS, 'delete', 'Delete the task…', () => todo.selectedTask),
+  // Not while the assistant is being talked to: Escape ends that first.
+  {
+    id: 'todo:back',
+    keys: 'Escape',
+    label: 'Close the task',
+    group: 'Todo',
+    when: () => here('todo')() && !!todo.selectedTask && !voice.active,
+    run: () => void todo.open(null),
+  },
+  {
+    // Not `x`, which ticks a row in every list that has ticks.
+    id: 'todo:finished',
+    keys: 'f',
     label: 'Show or hide finished tasks',
     group: 'Todo',
-    when: () => anywhere() && inApp('todo')(),
+    when: here('todo'),
     run: () => todo.setStatusFilter(todo.statusFilter === 'done' ? 'open' : 'done'),
   },
   {
+    id: 'todo:layout',
     keys: 'b',
-    label: 'The board, or the list',
+    label: 'As a board, or a list',
     group: 'Todo',
-    when: () => anywhere() && inApp('todo')() && todo.boardable,
+    when: () => here('todo')() && todo.boardable,
     run: () => todo.setView(todo.effectiveView === 'board' ? 'list' : 'board'),
   },
 
@@ -669,89 +918,93 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     keys: 'd',
     label: 'One day',
     group: 'Calendar',
-    when: () => anywhere() && inApp('calendar')(),
+    when: here('calendar'),
     run: () => calendar.setView('day'),
   },
   {
     keys: 'w',
     label: 'A week',
     group: 'Calendar',
-    when: () => anywhere() && inApp('calendar')(),
+    when: here('calendar'),
     run: () => calendar.setView('week'),
   },
   {
     keys: 'm',
     label: 'A month',
     group: 'Calendar',
-    when: () => anywhere() && inApp('calendar')(),
+    when: here('calendar'),
     run: () => calendar.setView('month'),
   },
+  ...timeKeys(
+    'calendar',
+    () => true,
+    (by) => calendar.step(by),
+    { label: 'Today', run: () => calendar.goToday() },
+  ),
   {
-    keys: 't',
-    label: 'Jump to today',
-    group: 'Calendar',
-    when: () => anywhere() && inApp('calendar')(),
-    run: () => calendar.goToday(),
-  },
-  {
+    id: 'calendar:rail',
     keys: 'mod+shift+b',
     label: 'Show or hide the side panel',
     group: 'Calendar',
     keywords: ['fold', 'collapse', 'expand', 'panel', 'rail', 'tasks'],
     icon: 'sidebarRight',
-    when: () => anywhere() && inApp('calendar')() && !phone.on,
+    when: () => here('calendar')() && !phone.on,
     run: () => calendar.toggleRail(),
   },
   {
-    keys: 'ArrowLeft',
-    label: 'Back',
-    group: 'Calendar',
-    when: () => anywhere() && inApp('calendar')(),
-    run: () => calendar.step(-1),
-  },
-  {
-    keys: 'ArrowRight',
-    label: 'Forward',
-    group: 'Calendar',
-    when: () => anywhere() && inApp('calendar')(),
-    run: () => calendar.step(1),
-  },
-  {
+    id: 'calendar:back',
     keys: 'Escape',
-    label: 'Drop the selection',
+    label: 'Close what is selected',
     group: 'Calendar',
-    when: () => anywhere() && inApp('calendar')() && calendar.selection !== null,
+    when: () => here('calendar')() && calendar.selection !== null,
     run: () => (calendar.selection = null),
   },
-  {
-    keys: 'Backspace',
+  // A block goes at once; an event, which may have guests, asks in its pane.
+  ...DELETE_KEYS.map((keys): Row => ({
+    keys,
     label: 'Remove the selected block',
     group: 'Calendar',
-    when: () => anywhere() && inApp('calendar')() && calendar.selection?.kind === 'block',
+    when: () => here('calendar')() && calendar.selection?.kind === 'block',
     run: () => removeSelectedBlock(),
-  },
-  {
-    keys: 'Delete',
-    label: 'Remove the selected block',
-    group: 'Calendar',
-    when: () => anywhere() && inApp('calendar')() && calendar.selection?.kind === 'block',
-    run: () => removeSelectedBlock(),
-  },
+  })),
+  ...pressKeys('calendar', DELETE_KEYS, 'delete', 'Delete the event…'),
+  ...pressKeys('calendar', ['Enter'], 'edit', 'Edit the event'),
 
   // ── Library ─────────────────────────────────────────────────────────
+  ...rowKeys(
+    'library',
+    'item',
+    () => library.selected,
+    (id) => library.open(id),
+  ),
+  ...pressKeys('library', ['e'], 'status', 'Start it, or mark it done'),
   {
-    keys: 'v',
-    label: 'Covers, or a list',
-    group: 'Library',
-    when: () => anywhere() && inApp('library')(),
-    run: () => library.setView(library.view === 'grid' ? 'list' : 'grid'),
-  },
-  {
+    id: 'library:favourite',
     keys: 's',
     label: 'Favourite this item',
     group: 'Library',
-    when: () => anywhere() && inApp('library')() && !!library.selected,
+    when: () => here('library')() && !!library.selected,
     run: () => void library.toggleFavourite(library.selected!),
+  },
+  ...pressKeys('library', ['h'], 'upnext', 'Add to Up Next, or take it out'),
+  ...pressKeys('library', ['p'], 'listen', 'Listen, or pause'),
+  ...pressKeys('library', DELETE_KEYS, 'delete', 'Delete this item…', () => library.selected),
+  {
+    id: 'library:back',
+    keys: 'Escape',
+    label: 'Close the item',
+    group: 'Library',
+    when: () => here('library')() && !!library.selected && !voice.active,
+    run: () => library.close(),
+  },
+  {
+    // Not `v`, which moves a thing in every list where things can be moved.
+    id: 'library:layout',
+    keys: 'b',
+    label: 'As covers, or a list',
+    group: 'Library',
+    when: here('library'),
+    run: () => library.setView(library.view === 'grid' ? 'list' : 'grid'),
   },
 
   // ── Mail ────────────────────────────────────────────────────────────
@@ -779,14 +1032,14 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     keys: 'j',
     label: 'Next thread',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')(),
+    when: here('mail'),
     run: () => stepThread(1),
   },
   {
     keys: 'k',
     label: 'Previous thread',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')(),
+    when: here('mail'),
     run: () => stepThread(-1),
   },
   // What every mail client with a list beside the message does with them --
@@ -796,28 +1049,28 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     keys: 'ArrowDown',
     label: 'Next thread',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && listOwnsArrows(),
+    when: () => here('mail')() && listOwnsArrows(),
     run: () => stepThread(1),
   },
   {
     keys: 'ArrowUp',
     label: 'Previous thread',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && listOwnsArrows(),
+    when: () => here('mail')() && listOwnsArrows(),
     run: () => stepThread(-1),
   },
   {
     keys: 'shift+ArrowDown',
     label: 'Select the next thread too',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && listOwnsArrows() && mailListShowing(),
+    when: () => here('mail')() && listOwnsArrows() && mailListShowing(),
     run: () => mail.extendChecked(1),
   },
   {
     keys: 'shift+ArrowUp',
     label: 'Select the previous thread too',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && listOwnsArrows() && mailListShowing(),
+    when: () => here('mail')() && listOwnsArrows() && mailListShowing(),
     run: () => mail.extendChecked(-1),
   },
   {
@@ -859,7 +1112,7 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     keys: 'o',
     label: 'Open the thread',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && !!mail.selectedThread,
+    when: () => here('mail')() && !!mail.selectedThread,
     run: () => void mail.openThreadById(mail.selectedThread!),
   },
   // Ahead of "Back to the list": with threads picked, Escape lets go of
@@ -868,39 +1121,42 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     keys: 'Escape',
     label: 'Clear the selection',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && mail.checked.size > 0,
+    when: () => here('mail')() && mail.checked.size > 0,
     run: () => mail.clearChecked(),
   },
   {
+    id: 'mail:back',
     keys: 'Escape',
     label: 'Back to the list',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && !!mail.openThread,
+    when: () => here('mail')() && !!mail.openThread,
     run: () => mail.closeThread(),
   },
   // Gmail's own key for "select this one". `x` is Todo's too, but each is
   // gated to its own app, so the two never meet.
   {
+    id: 'mail:select',
     keys: 'x',
     label: 'Select the thread',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && !!mail.selectedThread,
+    when: () => here('mail')() && !!mail.selectedThread,
     run: () => mail.toggleChecked(mail.selectedThread!),
   },
   {
     keys: 'mod+a',
     label: 'Select every thread',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && mailListShowing(),
+    when: () => here('mail')() && mailListShowing(),
     run: () => mail.checkAll(),
   },
   // From here to Mod+U, each acts on every picked thread when there are
   // some, and on the selected one otherwise -- see `mail.targets`.
   {
+    id: 'mail:archive',
     keys: 'e',
     label: 'Archive',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && mail.targets.length > 0,
+    when: () => here('mail')() && mail.targets.length > 0,
     run: () => void mail.archiveMany(mail.targets),
   },
   // `#` is Gmail's; Delete and Backspace are everybody else's, Backspace
@@ -908,10 +1164,10 @@ export const ACTIONS: (Binding & { group: Group })[] = [
   // Trash would change nothing, the same keys ask to delete it for good.
   // Delete and Backspace only from Mail's own panes: see `inMailPanes`.
   ...(['#', 'Delete', 'Backspace'] as const).flatMap((keys) => {
-    const reach = () =>
-      anywhere() && inApp('mail')() && mail.targets.length > 0 && (keys === '#' || inMailPanes())
+    const reach = () => here('mail')() && mail.targets.length > 0 && (keys === '#' || inMailPanes())
     return [
       {
+        id: 'mail:trash',
         keys,
         label: 'Trash',
         group: 'Mail' as const,
@@ -919,6 +1175,7 @@ export const ACTIONS: (Binding & { group: Group })[] = [
         run: () => mail.deleteTargets(),
       },
       {
+        id: 'mail:delete-forever',
         keys,
         label: 'Delete forever…',
         group: 'Mail' as const,
@@ -928,10 +1185,11 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     ]
   }),
   {
+    id: 'mail:star',
     keys: 's',
     label: 'Star',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && mail.targets.length > 0,
+    when: () => here('mail')() && mail.targets.length > 0,
     run: () => void mail.toggleStarMany(mail.targets),
   },
   // `!` (Shift+1): free in this table, the same way `#` (Shift+3, Trash)
@@ -939,51 +1197,58 @@ export const ACTIONS: (Binding & { group: Group })[] = [
   // actually produces for a printable key rather than the modifier, so `!`
   // is matched as its own bare chord, not `shift+1`.
   {
+    id: 'mail:priority',
     keys: '!',
     label: 'Toggle priority',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && mail.targets.length > 0,
+    when: () => here('mail')() && mail.targets.length > 0,
     run: () => void togglePriority(mail.targets),
   },
   {
+    id: 'mail:mark-unread',
     keys: 'u',
     label: 'Mark unread',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && mail.targets.length > 0,
+    when: () => here('mail')() && mail.targets.length > 0,
     run: () => void mail.markUnreadMany(mail.targets),
   },
   {
+    id: 'mail:mark-read',
     keys: 'i',
     label: 'Mark read',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && mail.targets.length > 0,
+    when: () => here('mail')() && mail.targets.length > 0,
     run: () => void mail.markReadMany(mail.targets),
   },
   {
+    id: 'mail:snooze',
     keys: 'h',
     label: 'Snooze…',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && mail.targets.length > 0,
+    when: () => here('mail')() && mail.targets.length > 0,
     run: () => (mail.wantsSnooze = mail.targets),
   },
   {
+    id: 'mail:label',
     keys: 'l',
     label: 'Label…',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && mail.targets.length > 0,
+    when: () => here('mail')() && mail.targets.length > 0,
     run: () => openLabelPicker(),
   },
   {
+    id: 'mail:move',
     keys: 'v',
     label: 'Move to…',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && mail.targets.length > 0,
+    when: () => here('mail')() && mail.targets.length > 0,
     run: () => moveMenu(),
   },
   // Superhuman's key for it, and free here. Not while typing, like every
   // chord without `whileTyping`: in a reply Mod+U is the editor's underline,
   // which takes the key before this table sees it.
   {
+    id: 'mail:unsubscribe',
     keys: 'mod+u',
     label: 'Unsubscribe…',
     group: 'Mail',
@@ -998,17 +1263,19 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     run: () => (mail.wantsUnsubscribe = mail.targets),
   },
   {
+    id: 'mail:reply',
     keys: 'r',
     label: 'Reply',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && !!mail.openThread,
+    when: () => here('mail')() && !!mail.openThread,
     run: () => void mail.reply(mail.openThread!.messages.at(-1)!.id, false),
   },
   {
+    id: 'mail:reply-all',
     keys: 'w',
     label: 'Reply all',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && !!mail.openThread,
+    when: () => here('mail')() && !!mail.openThread,
     run: () => void mail.reply(mail.openThread!.messages.at(-1)!.id, true),
   },
   // The desktop clients' own spellings of the two above -- Outlook's,
@@ -1017,52 +1284,54 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     keys: 'mod+r',
     label: 'Reply',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && !!mail.openThread,
+    when: () => here('mail')() && !!mail.openThread,
     run: () => void mail.reply(mail.openThread!.messages.at(-1)!.id, false),
   },
   {
     keys: 'mod+shift+r',
     label: 'Reply all',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && !!mail.openThread,
+    when: () => here('mail')() && !!mail.openThread,
     run: () => void mail.reply(mail.openThread!.messages.at(-1)!.id, true),
   },
   {
+    id: 'mail:forward',
     keys: 'f',
     label: 'Forward',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && !!mail.openThread,
+    when: () => here('mail')() && !!mail.openThread,
     run: () => void mail.forward(mail.openThread!.messages.at(-1)!.id),
   },
   {
     keys: 'g i',
     label: 'Inbox',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')(),
+    when: here('mail'),
     run: () => void selectMailboxByRole('inbox'),
   },
   {
     keys: 'g s',
     label: 'Starred',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')(),
+    when: here('mail'),
     run: () => void selectPseudoMailbox('starred'),
   },
   {
     keys: 'g d',
     label: 'Drafts',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')(),
+    when: here('mail'),
     run: () => void selectMailboxByRole('drafts'),
   },
   {
     keys: 'g u',
     label: 'Sent',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')(),
+    when: here('mail'),
     run: () => void selectMailboxByRole('sent'),
   },
   {
+    id: 'mail:only-unread',
     keys: 'g r',
     label: 'Show only unread',
     group: 'Mail',
@@ -1114,17 +1383,17 @@ export const ACTIONS: (Binding & { group: Group })[] = [
       !focusIsControl(),
     run: () => mail.stepCategory(-1),
   },
-  // (p) TODO: `z` for Summarise -- `s`/`u`/`i`/`h`/`l`/`v`/`r`/`w`/`f`/`e`/
-  // `o`/`j`/`k`/`#` are already Mail's own (see the departures noted at the
-  // top of this section) and every one of those letters is taken elsewhere
-  // in the table too; `z` is free everywhere.
+  // `y`, the last letter of "summary", as in the Feed: `s` stars in every app,
+  // and `z` undoes.
   {
-    keys: 'z',
+    id: 'mail:summarise',
+    keys: 'y',
     label: 'Summarise',
     group: 'Mail',
-    when: () => anywhere() && inApp('mail')() && !!mail.openThread,
+    when: () => here('mail')() && !!mail.openThread,
     run: () => void mail.summarizeOpenThread(),
   },
+  ...pressKeys('mail', ['p'], 'listen', 'Listen, or stop'),
   // The three suggested replies beside Reply -- `MailQuickReplies` offers
   // them through `mailwrite` while they are showing. Digits are free here:
   // nothing else in the table is a bare number.
@@ -1158,24 +1427,7 @@ export const ACTIONS: (Binding & { group: Group })[] = [
   // declared earlier and so always the one `match` picks -- and a row spelt
   // `shift+a` could never be reached by a live press. "Mark everything in
   // view read" is `m` here.
-  //
-  // `c` is already "Start the next thing" for every app, and that is "add a
-  // feed" here (`apps.ts`); its row below is the same key said under this
-  // app's own heading, so the help sheet lists it where somebody looks.
-  {
-    keys: 'j',
-    label: 'Next story',
-    group: 'Feed',
-    when: () => anywhere() && inApp('feed')(),
-    run: () => void feed.move(1),
-  },
-  {
-    keys: 'k',
-    label: 'Previous story',
-    group: 'Feed',
-    when: () => anywhere() && inApp('feed')(),
-    run: () => void feed.move(-1),
-  },
+  ...listKeys('feed', 'story', (by) => feed.move(by)),
   {
     keys: 'Enter',
     label: 'Open the story',
@@ -1183,90 +1435,95 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     // Not while a button, link or chip has focus: Enter belongs to that
     // control, and taking it here would re-open the story instead of
     // pressing Save or switching the filter.
-    when: () => anywhere() && inApp('feed')() && !!feed.selected && !focusIsControl(),
+    when: () => here('feed')() && !!feed.selected && !focusIsControl(),
     run: () => void feed.open(feed.selected!),
   },
   {
     keys: 'o',
     label: 'Open the story',
     group: 'Feed',
-    when: () => anywhere() && inApp('feed')(),
+    when: here('feed'),
     // With nothing open yet it opens the first, which is what `j` does.
     run: () => void (feed.selected ? feed.open(feed.selected) : feed.move(1)),
   },
   {
+    id: 'feed:back',
     keys: 'Escape',
     label: 'Back to the list',
     group: 'Feed',
-    when: () => anywhere() && inApp('feed')() && !!feed.selected,
+    when: () => here('feed')() && !!feed.selected,
     run: () => feed.close(),
   },
   {
+    id: 'feed:original',
     keys: 'v',
     label: 'Open the original',
     group: 'Feed',
-    when: () => anywhere() && inApp('feed')() && !!feed.selected,
+    when: () => here('feed')() && !!feed.selected,
     run: () => void feed.openOriginal(feed.selected!),
   },
   {
+    id: 'feed:save',
     keys: 's',
     label: 'Save the story',
     group: 'Feed',
-    when: () => anywhere() && inApp('feed')() && !!feed.selected,
+    when: () => here('feed')() && !!feed.selected,
     run: () => void feed.toggleSaved(feed.selected!),
   },
   {
+    id: 'feed:unread',
     keys: 'u',
     label: 'Mark unread',
     group: 'Feed',
-    when: () => anywhere() && inApp('feed')() && !!feed.selected,
+    when: () => here('feed')() && !!feed.selected,
     run: () => void feed.markRead([feed.selected!], false),
   },
-  {
-    keys: 'i',
+  // `i` as in Mail, and `e`: done with it, as everywhere.
+  ...['i', 'e'].map((keys): Row => ({
+    id: 'feed:read',
+    keys,
     label: 'Mark read',
     group: 'Feed',
-    when: () => anywhere() && inApp('feed')() && !!feed.selected,
+    when: () => here('feed')() && !!feed.selected,
     run: () => void feed.markRead([feed.selected!], true),
-  },
-  // `#` as in Mail; Delete and Backspace are everybody else's, and only when
-  // no button, field or chip has focus -- Backspace belongs to a field, and
-  // Delete to a checkbox in the sidebar's picking.
-  ...(['#', 'Delete', 'Backspace'] as const).map((keys) => ({
+  })),
+  ...pressKeys('feed', ['h'], 'upnext', 'Add to Up Next, or take it out'),
+  ...pressKeys('feed', ['p'], 'listen', 'Listen, or pause'),
+  ...pressKeys('feed', ['y'], 'summarise', 'Summarise'),
+  // Delete and Backspace only when no button, field or chip has focus --
+  // Backspace belongs to a field, and Delete to a checkbox in the sidebar's
+  // picking.
+  ...DELETE_KEYS.map((keys) => ({
+    id: 'feed:delete',
     keys,
     label: 'Delete the story',
     group: 'Feed' as const,
-    when: () =>
-      anywhere() && inApp('feed')() && !!feed.selected && (keys === '#' || !focusIsControl()),
+    when: () => here('feed')() && !!feed.selected && (keys === '#' || onOpenThing(feed.selected)),
     run: () => void feed.deleteStories([feed.selected!], { advance: !phone.on }),
   })),
   {
+    id: 'feed:mark-read',
     keys: 'm',
     label: 'Mark everything in view read',
     group: 'Feed',
-    when: () => anywhere() && inApp('feed')(),
+    when: here('feed'),
     run: () => void feed.markAllRead(),
   },
   {
+    id: 'feed:library',
     keys: 'l',
     label: 'Add to the library',
     group: 'Feed',
-    when: () => anywhere() && inApp('feed')() && !!feed.selected && app.canShow('library'),
+    when: () => here('feed')() && !!feed.selected && app.canShow('library'),
     run: () => void feed.addToLibrary(feed.selected!),
   },
   {
+    id: 'feed:refresh',
     keys: 'r',
     label: 'Refresh',
     group: 'Feed',
-    when: () => anywhere() && inApp('feed')(),
+    when: here('feed'),
     run: () => void feed.refresh(),
-  },
-  {
-    keys: 'c',
-    label: 'Add a feed',
-    group: 'Feed',
-    when: () => anywhere() && inApp('feed')(),
-    run: () => feed.openAdd(),
   },
 
   // ── Money ───────────────────────────────────────────────────────────
@@ -1274,113 +1531,163 @@ export const ACTIONS: (Binding & { group: Group })[] = [
   // The Feed's shape where the two agree: `j` and `k` through the list,
   // Escape back out of the detail, `r` to ask the network. The arrows step
   // the month, as they step the calendar's week, and `t` comes back to this
-  // one, as it comes back to today there. `c` is "Start the next thing" for
-  // every app (`apps.ts`), said again under this app's heading so the help
-  // sheet lists it where somebody looks.
+  // one, as it comes back to today there.
+  ...listKeys(
+    'money',
+    'transaction',
+    (by) => money.move(by),
+    () => money.view === 'transactions',
+  ),
   {
-    keys: 'j',
-    label: 'Next transaction',
-    group: 'Money',
-    when: () => anywhere() && inApp('money')() && money.view === 'transactions',
-    run: () => void money.move(1),
-  },
-  {
-    keys: 'k',
-    label: 'Previous transaction',
-    group: 'Money',
-    when: () => anywhere() && inApp('money')() && money.view === 'transactions',
-    run: () => void money.move(-1),
-  },
-  {
+    id: 'money:tick',
     keys: 'x',
     label: 'Tick the transaction',
     group: 'Money',
-    when: () => anywhere() && inApp('money')() && money.view === 'transactions' && !!money.openId,
+    when: () => here('money')() && money.view === 'transactions' && !!money.openId,
     run: () => money.toggleSelect(money.openId!),
   },
   {
+    id: 'money:tick-all',
+    keys: 'mod+a',
+    label: 'Tick every transaction',
+    group: 'Money',
+    when: () => here('money')() && money.view === 'transactions',
+    run: () => money.selectAll(),
+  },
+  ...pressKeys('money', ['l'], 'categorise', 'Categorise…'),
+  ...pressKeys('money', DELETE_KEYS, 'delete', 'Delete it…', () => money.openId),
+  // The ticks first, and only a second press closes the open one: as in Mail.
+  {
+    id: 'money:untick',
+    keys: 'Escape',
+    label: 'Untick everything',
+    group: 'Money',
+    when: () => here('money')() && money.selected.length > 0,
+    run: () => money.clearSelection(),
+  },
+  {
+    id: 'money:back',
     keys: 'Escape',
     label: 'Close the transaction',
     group: 'Money',
-    when: () => anywhere() && inApp('money')() && !!money.openId,
+    when: () => here('money')() && !!money.openId,
     run: () => money.open(null),
   },
-  {
-    keys: 'ArrowLeft',
-    label: 'The month before',
-    group: 'Money',
-    when: () => anywhere() && inApp('money')() && monthly(),
-    run: () => void money.shiftMonth(-1),
-  },
-  {
-    keys: 'ArrowRight',
-    label: 'The month after',
-    group: 'Money',
-    when: () => anywhere() && inApp('money')() && monthly(),
-    run: () => void money.shiftMonth(1),
-  },
-  {
-    keys: 't',
+  ...timeKeys('money', monthly, (by) => money.shiftMonth(by), {
     label: 'This month',
-    group: 'Money',
-    when: () => anywhere() && inApp('money')() && monthly(),
-    run: () => void money.setMonth(thisMonth()),
-  },
+    run: () => money.setMonth(thisMonth()),
+  }),
   {
+    id: 'money:sync',
     keys: 'r',
     label: 'Sync banks',
     group: 'Money',
-    when: () => anywhere() && inApp('money')() && money.links.length > 0,
+    when: () => here('money')() && money.links.length > 0,
     run: () => void money.syncNow(),
-  },
-  {
-    keys: 'c',
-    label: 'Add a transaction',
-    group: 'Money',
-    when: () => anywhere() && inApp('money')(),
-    run: () => money.create(),
   },
 
   // ── Screen time ─────────────────────────────────────────────────────
   //
   // Money's shape: the arrows step the range on the summary (and the day on
-  // the timeline), `t` comes back to today, and `c` is "Start the next
-  // thing" -- a category, the one thing typed in here.
+  // the timeline) and `t` comes back to today.
+  ...timeKeys(
+    'screentime',
+    stepsInTime,
+    stepScreenTime,
+    { label: 'Today', run: () => screentime.goToday() },
+    () => !atScreenPresent(),
+  ),
+
+  // ── Files ───────────────────────────────────────────────────────────
+  //
+  // With the keyboard in the grid or the list, its own arrows, Shift and
+  // Enter come first: see `FilesGrid`. These are the same things from
+  // wherever the keyboard is.
+  ...listKeys(
+    'files',
+    'file',
+    (by) => filesUi.step?.(by),
+    () => filesUi.step !== null,
+  ),
+  ...['Enter', 'o'].map((keys): Row => ({
+    id: 'files:open',
+    keys,
+    label: 'Open the file',
+    group: 'Files',
+    when: () => here('files')() && !!files.focused && (keys === 'o' || !focusIsControl()),
+    run: () => files.open(files.focused!),
+  })),
   {
-    keys: 'ArrowLeft',
-    label: 'Earlier',
-    group: 'Screen time',
-    when: () => anywhere() && inApp('screentime')() && stepsInTime(),
-    run: () => stepScreenTime(-1),
+    id: 'files:favourite',
+    keys: 's',
+    label: 'Favourite the file',
+    group: 'Files',
+    when: () => here('files')() && !!files.focused,
+    run: () => void files.toggleFavourite(files.focused!),
   },
   {
-    keys: 'ArrowRight',
-    label: 'Later',
-    group: 'Screen time',
-    when: () => anywhere() && inApp('screentime')() && stepsInTime() && !atScreenPresent(),
-    run: () => stepScreenTime(1),
+    id: 'files:move',
+    keys: 'v',
+    label: 'Move to…',
+    group: 'Files',
+    when: () => here('files')() && files.selection.length > 0 && files.view !== 'trash',
+    run: () => filesUi.pickFolder([...files.selection]),
   },
+  ...pressKeys('files', ['p'], 'play', 'Play, or pause'),
   {
-    keys: 't',
-    label: 'Today',
-    group: 'Screen time',
-    when: () => anywhere() && inApp('screentime')() && stepsInTime(),
-    run: () => screentime.goToday(),
+    id: 'files:select-all',
+    keys: 'mod+a',
+    label: 'Select every file',
+    group: 'Files',
+    when: here('files'),
+    run: () => files.selectAll(),
   },
+  ...DELETE_KEYS.map((keys): Row => ({
+    id: 'files:delete',
+    keys,
+    label: 'Move to the trash',
+    group: 'Files',
+    when: () =>
+      here('files')() && files.selection.length > 0 && (keys === '#' || !focusIsControl()),
+    run: () => removeSelection(),
+  })),
   {
-    keys: 'c',
-    label: 'New category',
-    group: 'Screen time',
-    when: () => anywhere() && inApp('screentime')(),
-    run: () => screentime.create(),
+    id: 'files:back',
+    keys: 'Escape',
+    label: 'Select nothing',
+    group: 'Files',
+    when: () => here('files')() && files.selection.length > 0 && !voice.active,
+    run: () => files.clearSelection(),
   },
+  ...pressKeys('files', ['b'], 'layout', 'As a grid, or a list'),
+
+  // ── Health ──────────────────────────────────────────────────────────
+  ...timeKeys(
+    'health',
+    () => health.view === 'today' || HEALTH_RANGE_VIEWS.includes(health.view),
+    (by) => (health.view === 'nutrition' ? health.stepDay(by) : health.step(by)),
+    {
+      label: 'Today',
+      run: () => (health.view === 'nutrition' ? health.setDate(todayIso()) : health.goToday()),
+    },
+    () => (health.view === 'nutrition' ? health.date < todayIso() : !health.atPresent),
+  ),
+
+  // ── Assistant ───────────────────────────────────────────────────────
+  ...rowKeys(
+    'assistant',
+    'conversation',
+    () => agent.conversationId,
+    (id) => agent.openThread(id),
+    () => !agent.busy,
+  ),
 
   // ── Practice ────────────────────────────────────────────────────────
   //
   // Only in a session, once the strong answer is showing: the grade is then
   // all that is left to say, and a keystroke each for that and for going on
   // is how a few cards go quickly.
-  ...GRADES.map(({ grade, label }, i): Binding & { group: Group } => ({
+  ...GRADES.map(({ grade, label }, i): Row => ({
     keys: String(i + 1),
     label: `Grade it “${label}”`,
     group: 'Practice',
@@ -1879,7 +2186,7 @@ export const ACTIONS: (Binding & { group: Group })[] = [
   // A row for each page of Settings, found by the name of anything on it:
   // "quiet hours" offers Notifications. Read from the same map as the pages,
   // so a page added there is offered here.
-  ...SETTINGS_PAGES.map((page): Binding & { group: Group } => ({
+  ...SETTINGS_PAGES.map((page): Row => ({
     label: `Settings: ${page.label}`,
     group: 'Everywhere',
     keywords: SETTINGS_ENTRIES.filter((e) => e.tab === page.id).flatMap((e) => [
@@ -1895,6 +2202,12 @@ export const ACTIONS: (Binding & { group: Group })[] = [
 /**
  * What "the next thing" means in the app that is open.
  *
+ * On a page with a + of its own it is that: a rule in Money's Rules, a
+ * condition in Health's Conditions, and not the app's usual transaction or
+ * reading, which would leave the page to make something else. One that is off
+ * just now is not passed over for the usual one either. A + that asks which
+ * of several is left to the app, which has a usual one.
+ *
  * Reads `apps.ts`'s own `create` per app rather than a table kept here: that
  * used to be an `if`/`else` chain with the journal on the end of it, so a
  * new app that forgot to add a clause did not fail to compile, it silently
@@ -1902,6 +2215,11 @@ export const ACTIONS: (Binding & { group: Group })[] = [
  * nowhere else.
  */
 function create() {
+  const here = offeredNew()
+  if (here && !here.menu) {
+    if (!here.disabled) void here.run?.()
+    return
+  }
   void APPS[app.section].create({
     app,
     notes,
@@ -2020,14 +2338,14 @@ function keyboardIn(selector: string): boolean {
 }
 
 /**
- * Do the arrow keys belong to the thread list right now?
+ * Do the arrow keys belong to the list right now?
  *
  * Whichever pane has the keyboard has them, as in any mail client with a
- * list beside the message: the list column, and they move through the
- * threads; the reading pane, and it scrolls with them.
+ * list beside the message: the list column, and they move through its rows;
+ * the reading pane, and it scrolls with them.
  */
 function listOwnsArrows(): boolean {
-  return keyboardIn('[data-thread-list]')
+  return keyboardIn('[data-key-list]')
 }
 
 /**
@@ -2266,8 +2584,13 @@ function group(bindings: Binding[]): { group: string; items: Binding[] }[] {
  * is already on screen.
  */
 export function hintFor(id: string): string | undefined {
-  return ACTIONS.find((a) => a.id === id)?.keys
+  return (
+    ACTIONS.find((a) => a.id === id && a.keys !== undefined)?.keys ??
+    EDITOR_KEYS.find((k) => k.id === id)?.keys[0] ??
+    SCREEN_KEYS[id]
+  )
 }
+provideKeys(hintFor)
 
 /** Every spelling of one action, for the row the sheet draws. */
 export function spellings(binding: Binding): string[] {

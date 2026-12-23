@@ -50,8 +50,7 @@
   import { CATEGORY_TABS } from '../lib/mail'
   import { sorting } from '../lib/sorting.svelte'
   import { errorMessage } from '../lib/errors'
-  import { focusOnMount, trapFocus } from '../lib/focus'
-  import { closesOnBack } from '../lib/phone.svelte'
+  import { focusOnMount } from '../lib/focus'
   import { householdProvider } from '../lib/oauth-catch'
   import { panels } from '../lib/panels.svelte'
   import type {
@@ -70,6 +69,7 @@
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
   import SignatureField from './SignatureField.svelte'
+  import Sheet from './Sheet.svelte'
   import SignInLink from './SignInLink.svelte'
   import PasteSignInAddress from './PasteSignInAddress.svelte'
   import SubTabs from './SubTabs.svelte'
@@ -593,46 +593,40 @@
     const ok = await accounts.remove(original.id)
     if (ok) onclose()
   }
-
-  // A phone's back button is its Escape: not while a sign-in is being waited on.
-  closesOnBack(
-    () => true,
-    () => signInPhase !== 'waiting' && onclose(),
-  )
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key === 'Escape' && signInPhase !== 'waiting') onclose()
-  }}
-/>
+{#snippet foot()}
+  <button class="btn btn-ghost-danger" onclick={() => (pendingRemove = true)}
+    >Remove account…</button
+  >
+  <!-- The footer's spacer as well: see `.notice`. -->
+  <span class="notice" role="status">{notice ?? ''}</span>
+  <button class="btn" onclick={onclose}>Cancel</button>
+  <button class="btn btn-primary" disabled={saving || !dirty} onclick={save}>
+    {saving ? 'Saving…' : 'Save changes'}
+  </button>
+{/snippet}
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="scrim phone-fit" onclick={() => signInPhase !== 'waiting' && onclose()}></div>
-<div
-  class="sheet wide phone-fit"
-  role="dialog"
-  aria-modal="true"
-  aria-label="Account"
-  use:trapFocus
+<Sheet
+  title={original?.address ?? 'Account'}
+  label="Account"
+  size="medium"
+  sheetClass="account-sheet"
+  {onclose}
+  locked={signInPhase === 'waiting'}
+  onsubmit={() => {
+    if (dirty && !saving) void save()
+  }}
+  footer={original && draft ? foot : undefined}
 >
   {#if !original || !draft}
-    <Loading label="Loading account…" />
+    <div class="body"><Loading label="Loading account…" /></div>
   {:else}
     {@const st = statusLabel(original.status)}
     <div class="head">
-      <header>
-        <div>
-          <h2>{original.address}</h2>
-          <p class="sub">
-            {accounts.preset(original.provider)?.label ?? PROVIDER_LABELS[original.provider]}
-          </p>
-        </div>
-        <button class="ghost" onclick={onclose} title="Close" aria-label="Close"
-          ><Icon name="close" size={16} /></button
-        >
-      </header>
-
+      <p class="sub">
+        {accounts.preset(original.provider)?.label ?? PROVIDER_LABELS[original.provider]}
+      </p>
       <p class="status tone-{st.tone}">
         <span class="dot"></span>
         {st.label}{#if st.detail}<span> — {st.detail}</span>{/if}
@@ -956,7 +950,7 @@
               onclick={signInForCalendarAccess}
             />
           {:else if remoteLoading}
-            <p class="set-pad">Looking…</p>
+            <div class="set-pad"><Loading label="Looking…" /></div>
           {:else if remoteError}
             <p class="set-pad set-problem" role="alert">{remoteError}</p>
           {:else if remoteCalendars && remoteCalendars.length === 0}
@@ -1030,20 +1024,8 @@
         </SettingsSection>
       {/if}
     </div>
-
-    <footer class="foot">
-      <button
-        class="btn btn-ghost-danger"
-        title="Removes this account and deletes the local copy of its mail. Nothing changes on the server itself."
-        onclick={() => (pendingRemove = true)}>Remove account…</button
-      >
-      <span class="notice" role="status">{notice ?? ''}</span>
-      <button class="btn btn-primary" disabled={saving || !dirty} onclick={save}>
-        {saving ? 'Saving…' : 'Save changes'}
-      </button>
-    </footer>
   {/if}
-</div>
+</Sheet>
 
 {#if pendingRemove && original}
   <ConfirmDialog
@@ -1056,25 +1038,30 @@
 {/if}
 
 <style>
-  /* Centred rather than hung from the shared sheet's 22%, and a fixed height
-     rather than one fitted to the tab: switching from a short tab to a long
-     one would otherwise grow the dialog under the pointer, and the footer
-     with it. A column of header, body and footer, the body the only part
-     that scrolls -- the sheet itself never does, since its frosted layer
-     would scroll away with the first screenful (see app.css's
-     `.sheet-scroll`). */
-  .wide {
-    top: 50%;
-    translate: -50% -50%;
-    width: min(560px, calc(100vw - var(--sp-8)));
-    height: min(640px, calc(100vh - var(--sp-8)));
+  /* A fixed height rather than one fitted to the tab: switching from a short
+     tab to a long one would otherwise grow the dialog under the pointer, and
+     the footer with it. The address, the status and the tabs stay put and
+     only the tab's own content scrolls, so the sheet's middle is a column
+     whose scroller is `.body`. */
+  :global(.sheet.account-sheet) {
+    height: min(640px, calc(100dvh - var(--sp-10)));
+  }
+  :global([data-phone] .sheet.account-sheet) {
+    height: 100dvh;
+  }
+  :global(.sheet.account-sheet > .sheet-body) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    padding: 0;
+  }
+  :global(.sheet.account-sheet > .sheet-head > h2) {
+    overflow-wrap: anywhere;
   }
 
   .head {
     flex: none;
+    padding: 0 var(--sp-5);
   }
   /* The shared strip's own gap is sized for a page; under a dialog's
      header it pushes the first field half a screen down. */
@@ -1088,50 +1075,17 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    margin: 0 calc(var(--sp-4) * -1);
-    padding: var(--sp-1) var(--sp-4) 0;
+    padding: var(--sp-1) var(--sp-5) var(--sp-5);
+  }
+  :global([data-phone]) .head,
+  :global([data-phone]) .body {
+    padding-inline: var(--sp-4);
   }
 
-  .foot {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin: 0 calc(var(--sp-4) * -1);
-    padding: var(--sp-3) var(--sp-4) 0;
-    border-top: 1px solid var(--border);
-  }
-
-  header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    margin-bottom: var(--sp-3);
-  }
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    overflow-wrap: anywhere;
-  }
   .sub {
-    margin: 2px 0 0;
+    margin: 0 0 var(--sp-2);
     font-size: var(--text-xs);
     color: var(--fg-faint);
-  }
-  .ghost {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-subtle);
-  }
-  .ghost:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   .status {

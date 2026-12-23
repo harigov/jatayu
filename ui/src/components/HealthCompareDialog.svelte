@@ -7,7 +7,7 @@
   import { fileUrl } from '../lib/api'
   import { dateFormat } from '../lib/format'
   import Sheet from './Sheet.svelte'
-  import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import type { BodyCheckin, CheckinPhoto } from '../lib/types'
 
   interface Props {
@@ -93,71 +93,49 @@
   }
 </script>
 
-<Sheet label="Compare photos" sheetClass="compare-sheet" {onclose}>
-  <div class="sheet-scroll">
-    <h2>Compare photos</h2>
-    {#if list.length === 0}
-      <p class="note">No check-in front photos yet.</p>
-    {:else}
-      <div class="pair">
-        {#each sides as side (side.key)}
-          <div class="side">
-            <div class="side-head">
-              <button
-                type="button"
-                class="arrow prev"
-                aria-label={`Previous ${side.label.toLowerCase()} photo`}
-                title="Previous"
-                disabled={side.at <= 0}
-                onclick={() => step(side.key, -1)}
-              >
-                <Icon name="chevron" size={14} />
-              </button>
-              <span class="side-label">{side.label}</span>
-              <button
-                type="button"
-                class="arrow"
-                aria-label={`Next ${side.label.toLowerCase()} photo`}
-                title="Next"
-                disabled={side.at < 0 || side.at >= list.length - 1}
-                onclick={() => step(side.key, 1)}
-              >
-                <Icon name="chevron" size={14} />
-              </button>
-            </div>
-            <div class="photo">
-              {#if side.photo && side.checkin}
-                <img
-                  src={fileUrl(side.photo.file)}
-                  alt={`${side.label} front photo from ${dateLabel(side.checkin)}`}
-                />
-              {:else}
-                <span class="no-photo">No front photo</span>
-              {/if}
-            </div>
-            <span class="date">{side.checkin ? dateLabel(side.checkin) : '—'}</span>
+<Sheet title="Compare photos" size="medium" {onclose}>
+  {#if list.length === 0}
+    <p class="note">No check-in front photos yet.</p>
+  {:else}
+    <div class="pair">
+      {#each sides as side (side.key)}
+        <div class="side">
+          <div class="side-head">
+            <IconButton
+              icon="chevron"
+              size="small"
+              class="prev"
+              label={`Previous ${side.label.toLowerCase()} photo`}
+              disabled={side.at <= 0}
+              onclick={() => step(side.key, -1)}
+            />
+            <span class="eyebrow">{side.label}</span>
+            <IconButton
+              icon="chevron"
+              size="small"
+              label={`Next ${side.label.toLowerCase()} photo`}
+              disabled={side.at < 0 || side.at >= list.length - 1}
+              onclick={() => step(side.key, 1)}
+            />
           </div>
-        {/each}
-      </div>
-    {/if}
-    <div class="sheet-row">
-      <span class="spacer"></span>
-      <button type="button" class="btn" onclick={onclose}>Close</button>
+          <div class="photo">
+            {#if side.photo && side.checkin}
+              <img
+                src={fileUrl(side.photo.file)}
+                alt={`${side.label} front photo from ${dateLabel(side.checkin)}`}
+              />
+            {:else}
+              <span class="no-photo">No front photo</span>
+            {/if}
+          </div>
+          <span class="date">{side.checkin ? dateLabel(side.checkin) : '—'}</span>
+        </div>
+      {/each}
     </div>
-  </div>
+  {/if}
 </Sheet>
 
 <style>
-  :global(.sheet.compare-sheet) {
-    width: min(640px, calc(100vw - var(--sp-8)));
-  }
-
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-3);
-  }
   .note {
     margin: 0 0 var(--sp-3);
     color: var(--fg-subtle);
@@ -180,32 +158,7 @@
     justify-content: space-between;
     gap: var(--sp-2);
   }
-  .side-label {
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  .arrow {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
-  }
-  .arrow:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .arrow:disabled {
-    opacity: 0.35;
-    pointer-events: none;
-  }
-  .arrow.prev :global(.icon) {
+  .side-head :global(.icon-button.prev svg) {
     transform: rotate(180deg);
   }
   .photo {

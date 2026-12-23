@@ -351,7 +351,7 @@
     padding: 1px var(--sp-2);
     border-radius: var(--radius-pill);
     background: var(--bg-active);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 550;
     color: var(--fg-muted);
   }

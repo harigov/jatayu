@@ -200,12 +200,7 @@
       {@const answer = guest.response ? RESPONSE[guest.response] : undefined}
       <span class="tag guest" title={guest.name ? `${guest.name} <${guest.email}>` : guest.email}>
         {#if answer}
-          <span
-            class="mark {answer.mark}"
-            role="img"
-            title={answer.label}
-            aria-label={answer.label}
-          >
+          <span class="mark {answer.mark}" role="img" aria-label={answer.label}>
             {#if answer.mark === 'accepted'}
               <Icon name="tick" size={10} weight={2.4} />
             {:else if answer.mark === 'declined'}
@@ -219,7 +214,6 @@
         <button
           type="button"
           class="x"
-          title="Remove {guest.name || guest.email}"
           aria-label="Remove {guest.name || guest.email}"
           {disabled}
           onclick={() => remove(guest.email)}
@@ -412,7 +406,7 @@
   :global([data-phone]) .guestin {
     min-width: 160px;
     height: 44px;
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .suggestion {
     min-height: 48px;

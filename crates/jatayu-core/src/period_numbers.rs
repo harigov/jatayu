@@ -7,6 +7,7 @@
 //! rather than counted as empty, because an unread calendar must never look
 //! like a free week.
 
+use crate::measure::{Access, CountedTarget};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::civil::{Date, Time, time};
@@ -256,12 +257,19 @@ struct TargetRow {
     /// The target's own period, which need not be the one asked about.
     from: Date,
     to: Date,
-    value: f64,
+    /// The median, or whatever the measure's own is, for a measured tracker;
+    /// absent, with `standing`, when nothing was measured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value: Option<f64>,
+    /// How many meetings a measured value is made of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meetings: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     min: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max: Option<f64>,
-    standing: Standing,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    standing: Option<Standing>,
 }
 
 #[derive(Serialize)]
@@ -718,10 +726,10 @@ impl Reader<'_> {
             // ended.
             let rows = self
                 .vault
-                .goal_targets_progress(&pursued, to)?
+                .target_lines(&Access::everything().unprompted(), &pursued, to)?
                 .into_iter()
-                .filter(|line| (self.shown)(&line.tracker))
-                .map(|line| TargetRow {
+                .filter(|c| (self.shown)(&c.line.tracker))
+                .map(|CountedTarget { line, points }| TargetRow {
                     goal_id: line.goal_id,
                     goal: clean(&line.goal_title),
                     tracker_id: line.tracker.id.to_string(),
@@ -730,10 +738,11 @@ impl Reader<'_> {
                     per: line.target.per.as_str(),
                     from: line.progress.from,
                     to: line.progress.to,
-                    value: one_decimal(line.progress.value),
+                    value: (points != Some(0)).then(|| one_decimal(line.progress.value)),
+                    meetings: points,
                     min: line.target.min,
                     max: line.target.max,
-                    standing: line.progress.standing,
+                    standing: (points != Some(0)).then_some(line.progress.standing),
                 })
                 .collect();
             out.targets = capped(rows);

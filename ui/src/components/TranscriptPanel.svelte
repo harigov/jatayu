@@ -14,12 +14,14 @@
   import { growth } from '../lib/growth.svelte'
   import { dbLabel, shareLabel, talkLine, voiceDetail } from '../lib/growth-format'
   import { plural } from '../lib/format'
+  import { PACE_TITLE, paceLabel } from '../lib/speaking-format'
   import {
     formatOffset,
     quietSpeakers,
     speakerColor,
     speakerNameStyle,
   } from '../lib/meetings-format'
+  import { measures } from '../lib/measures.svelte'
   import { meetings } from '../lib/meetings.svelte'
   import { notes } from '../lib/notes.svelte'
   import { templates as templateStore } from '../lib/templates.svelte'
@@ -36,6 +38,7 @@
   import GrowthHint from './GrowthHint.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import SpeakingSummary from './SpeakingSummary.svelte'
 
   let {
     noteId,
@@ -98,6 +101,10 @@
   let voices = $state<Voice[]>([])
   let voicesAsked = 0
   const voiceByKey = $derived(new Map(voices.map((v) => [v.key, v])))
+  const ownUsualDb = $derived(voices.find((v) => v.you)?.level?.usualDb)
+  // This window's own naming of a voice raises no change for it to see, and
+  // changes whose lines are whose.
+  let namings = $state(0)
 
   async function loadVoices(id: NoteId) {
     const asked = ++voicesAsked
@@ -243,6 +250,7 @@
       // transcript this panel no longer shows.
       if (requestedFor !== noteId) return
       transcript = t
+      namings += 1
       offerRewrite = true
       void loadVoices(requestedFor)
     } catch (e) {
@@ -329,7 +337,9 @@
 
 {#snippet part(voice: Voice | undefined)}
   {#if voice}
+    {@const pace = paceLabel(voice.pace)}
     <span class="share">{shareLabel(voice)}</span>
+    {#if pace}<span class="share" title={PACE_TITLE}>{pace}</span>{/if}
     {#if voice.level}<span class="share">{dbLabel(voice.level.medianDb)}</span>{/if}
   {/if}
 {/snippet}
@@ -345,6 +355,11 @@
         {#if feedback}<GrowthHint note={feedback} labelled={false} />{/if}
       </div>
     {/if}
+    <SpeakingSummary
+      {noteId}
+      revision={meetings.transcriptRevision + measures.revision + namings}
+      usualDb={ownUsualDb}
+    />
     <button class="head" onclick={() => (expanded = !expanded)} aria-expanded={expanded}>
       <Icon name="chevron" size={14} weight={1.6} />
       <span class="title">Transcript</span>
@@ -360,7 +375,7 @@
             <span
               class="chip"
               style="--c: {speakerColor(s.key, s.how.type === 'owner')}"
-              title={voice?.level ? voiceDetail(voice) : undefined}
+              title={voice?.level || paceLabel(voice?.pace) ? voiceDetail(voice!) : undefined}
             >
               <span class="swatch" aria-hidden="true"></span>
               {#if style === 'unknown'}
@@ -519,6 +534,9 @@
   .head[aria-expanded='true'] :global(svg) {
     rotate: 90deg;
   }
+  :global([data-phone]) .head {
+    min-height: 44px;
+  }
   .title {
     font-weight: 600;
     color: var(--fg);
@@ -540,14 +558,25 @@
     flex-wrap: wrap;
     gap: var(--sp-2);
   }
+  /* A share, a level and a pace are more than a phone's width holds beside a
+     long name: they wrap inside the chip rather than push it off the page. */
   .chip {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 2px 6px;
+    min-width: 0;
+    max-width: 100%;
     padding: 4px var(--sp-2);
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-lg);
     background: color-mix(in oklab, var(--c) 14%, transparent);
     font-size: var(--text-sm);
+  }
+  /* A name too long for the chip wraps beside its swatch, not under it. */
+  .chip > .name {
+    min-width: 0;
+    max-width: calc(100% - 14px);
+    overflow-wrap: anywhere;
   }
   .swatch {
     width: 8px;
@@ -557,6 +586,7 @@
     background: var(--c);
   }
   .share {
+    white-space: nowrap;
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
@@ -610,6 +640,7 @@
 
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
@@ -618,7 +649,8 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    flex: 1;
+    flex: 1 1 12rem;
+    min-width: 0;
     max-width: 320px;
     height: 30px;
     padding: 0 var(--sp-2);
@@ -708,7 +740,12 @@
     font-variant-numeric: tabular-nums;
   }
   .who-name {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: color-mix(in oklab, var(--c) 70%, var(--fg));
     font-size: var(--text-sm);
     font-weight: 600;

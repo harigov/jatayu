@@ -505,7 +505,7 @@ const scenarios = [
       await openGoals(ctx)
       await press(ctx.page.locator('.goalrow', { hasText: 'Ship the vault rewrite' }))
       await ctx.settle(600)
-      await press(ctx.page.getByRole('button', { name: /^Edit targets for/ }).first())
+      await press(ctx.page.getByRole('button', { name: /^Edit targets/ }).first())
       await ctx.settle()
     },
   },

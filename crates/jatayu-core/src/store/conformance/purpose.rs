@@ -204,6 +204,7 @@ fn a_goal_round_trips_plans_targets_reviews_and_experiments(store: &dyn JournalS
         legacy_note_id: None,
     });
     goal.experiments = vec![Experiment {
+        deciding: None,
         id: "x1234abcd".into(),
         question: "Does magnesium help sleep?".into(),
         measures: vec![],

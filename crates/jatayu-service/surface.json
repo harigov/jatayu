@@ -4141,6 +4141,17 @@
     },
     {
       "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "eloquence_check",
+      "orScope": null,
+      "returns": "EloquenceCheckView",
+      "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
       "changes": {
         "kind": "file",
         "op": "deleted"
@@ -4695,6 +4706,11 @@
           "name": "id",
           "required": true,
           "type": "RecordingId"
+        },
+        {
+          "name": "mic",
+          "required": false,
+          "type": "MicHeard | null"
         }
       ],
       "changes": {
@@ -6182,6 +6198,31 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "noteId",
+          "required": true,
+          "type": "NoteId"
+        },
+        {
+          "name": "out",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "changes": {
+        "kind": "transcript",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "leave_meeting_out",
+      "orScope": null,
+      "returns": "MeetingSpeaking | null",
+      "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -6796,6 +6837,17 @@
       "orScope": null,
       "returns": "Meal[]",
       "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "list_measures",
+      "orScope": null,
+      "returns": "MeasureEntry[]",
+      "scope": "trackers",
       "sensitive": false,
       "streams": false
     },
@@ -7994,6 +8046,56 @@
     {
       "args": [
         {
+          "name": "query",
+          "required": true,
+          "type": "PointQuery"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "measure_points",
+      "orScope": null,
+      "returns": "Point[]",
+      "scope": "trackers",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "query",
+          "required": true,
+          "type": "PointQuery"
+        },
+        {
+          "name": "bucket",
+          "required": true,
+          "type": "MeasureBucket"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "measure_summary",
+      "orScope": null,
+      "returns": "MeasureSummary[]",
+      "scope": "trackers",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "measured_targets",
+      "orScope": null,
+      "returns": "MeasuredTarget[]",
+      "scope": "trackers",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "medicationId",
           "required": false,
           "type": "MedicationId | null"
@@ -8123,6 +8225,23 @@
       "name": "meeting_settings",
       "orScope": null,
       "returns": "MeetingSettingsView",
+      "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "noteId",
+          "required": true,
+          "type": "NoteId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "meeting_speaking",
+      "orScope": null,
+      "returns": "MeetingSpeaking | null",
       "scope": "meetings",
       "sensitive": false,
       "streams": false
@@ -9835,6 +9954,31 @@
       "orScope": null,
       "returns": "RankingStatus",
       "scope": "news",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "noteId",
+          "required": true,
+          "type": "NoteId"
+        },
+        {
+          "name": "rating",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": {
+        "kind": "transcript",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "rate_eloquence",
+      "orScope": null,
+      "returns": "EloquenceCheckView",
+      "scope": "meetings",
       "sensitive": false,
       "streams": false
     },
@@ -12626,6 +12770,26 @@
     {
       "args": [
         {
+          "name": "noteId",
+          "required": true,
+          "type": "NoteId"
+        }
+      ],
+      "changes": {
+        "kind": "transcript",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "score_eloquence",
+      "orScope": null,
+      "returns": "MeetingSpeaking",
+      "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "account",
           "required": true,
           "type": "AccountId"
@@ -14170,6 +14334,20 @@
       "streams": false
     },
     {
+      "args": [],
+      "changes": {
+        "kind": "transcript",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "start_eloquence_check",
+      "orScope": null,
+      "returns": "EloquenceCheckView",
+      "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [
         {
           "name": "goal",
@@ -14941,6 +15119,23 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": true,
+          "type": "TranscriptId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "transcript_note",
+      "orScope": null,
+      "returns": "NoteId | null",
+      "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "threads",
           "required": true,
           "type": "ThreadId[]"
@@ -15012,6 +15207,26 @@
       "orScope": null,
       "returns": "TraySummary",
       "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "trusted",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "trust_eloquence",
+      "orScope": null,
+      "returns": "EloquenceCheckView",
+      "scope": "meetings",
       "sensitive": false,
       "streams": false
     },

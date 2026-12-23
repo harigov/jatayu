@@ -106,6 +106,7 @@ pub mod sights;
 pub mod signin;
 pub mod speech;
 pub mod supervisor;
+pub mod tab;
 pub(crate) mod textstream;
 pub(crate) mod token_cache;
 pub(crate) mod touched;

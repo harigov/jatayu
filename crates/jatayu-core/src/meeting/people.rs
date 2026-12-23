@@ -799,6 +799,7 @@ mod tests {
             speaker,
             text: text.into(),
             level_db: None,
+            pitch: None,
         }
     }
 

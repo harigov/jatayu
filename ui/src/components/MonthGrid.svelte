@@ -247,12 +247,7 @@
               {Number(iso.slice(8, 10))}
             </button>
             {#if calendar.hasEntry(iso)}
-              <span
-                class="wrote"
-                role="img"
-                title="You wrote something on this day"
-                aria-label="You wrote something on this day"
-              >
+              <span class="wrote" role="img" aria-label="You wrote something on this day">
                 <Icon name="quote" size={10} weight={2} />
               </span>
             {/if}

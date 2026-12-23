@@ -149,7 +149,7 @@
   .row,
   .month {
     color: var(--fg-faint);
-    font-size: 10px;
+    font-size: var(--text-2xs);
   }
   .row {
     align-self: center;
@@ -207,7 +207,7 @@
   }
   .none {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   :global([data-phone]) .grid {

@@ -93,7 +93,7 @@
     <header class="head">
       <div class="pane-titles">
         <!-- Settings draws the page's own title above this. -->
-        {#if sheet || kinds}<h2 class="pane-title">{title}</h2>{/if}
+        {#if kinds && !sheet}<h2 class="pane-title">{title}</h2>{/if}
         <span class="pane-sub">
           {#if store.loaded}
             {shown.length === 0 ? 'Nothing here' : plural(shown.length, 'thing')}
@@ -145,18 +145,11 @@
         {/each}
       </ul>
     {/if}
-
-    {#if sheet}
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button class="btn" onclick={() => onclose?.()}>Close</button>
-      </div>
-    {/if}
   </div>
 {/snippet}
 
 {#if sheet}
-  <Sheet label={title} onclose={() => onclose?.()}>
+  <Sheet {title} size="medium" onclose={() => onclose?.()}>
     {@render body()}
   </Sheet>
 {:else}
@@ -191,22 +184,13 @@
     min-width: 0;
   }
 
-  /* In a dialog: the sheet's own width (`.sheet` in app.css), and the list
-     scrolls inside it rather than the sheet growing past the window. A row's
-     buttons go under what it names there, where both do not fit beside. */
-  .panel.in-sheet {
-    width: 100%;
-    max-height: 70vh;
-  }
+  /* In a dialog: a row's buttons go under what it names, where both do not
+     fit beside. */
   .in-sheet .rows > .row {
     flex-wrap: wrap;
   }
   .in-sheet .acts {
     margin-left: auto;
-  }
-  .in-sheet .rows {
-    overflow-y: auto;
-    min-height: 0;
   }
 
   .head {
@@ -215,10 +199,6 @@
     justify-content: space-between;
     align-items: flex-start;
     gap: var(--sp-4);
-  }
-
-  .spacer {
-    flex: 1;
   }
 
   .row {

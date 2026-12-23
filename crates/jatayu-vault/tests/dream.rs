@@ -4,6 +4,7 @@
 
 use jatayu_core::dream;
 use jatayu_core::llm::{ModelTier, ReasoningEffort};
+use jatayu_core::measure::Access;
 use jatayu_core::purpose::{Area, Goal};
 use jatayu_core::routine::{
     DREAM_EFFORT, DREAM_STEPS, DreamScope, Outcome as RunOutcome, Routine, RoutineKind, RoutineRun,
@@ -257,7 +258,7 @@ fn a_tracker_with_a_target_says_where_its_period_stands_even_when_nothing_was_lo
 
     // Retired, it is no longer a finding: an archived habit is not one the
     // dream should be proposing time for.
-    let mut retired = vault.tracker(piano.id).unwrap();
+    let mut retired = vault.tracker(&Access::everything(), piano.id).unwrap();
     retired.archived = true;
     vault.save_tracker(&retired).unwrap();
     let d = dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();

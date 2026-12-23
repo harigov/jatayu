@@ -18,11 +18,13 @@
   // field is left.
 
   import { defaultKarma, signed } from '../lib/karma'
+  import { canAim, isMeasured, isUnknownSource, UNKNOWN_SOURCE_WORDS } from '../lib/measures'
   import { describeTarget, isDayReading } from '../lib/tracker'
   import { tracking } from '../lib/tracking.svelte'
   import { PERIODS } from '../lib/types'
   import type { GoalTarget, Period, Target, Tracker } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   type Shape = Pick<Tracker, 'kind' | 'unit' | 'source'>
 
@@ -51,6 +53,10 @@
       shape ?? tracking.tracker(row.metric) ?? metrics.find((m) => m.id === row.metric) ?? PLAIN
     )
   }
+
+  /** What a new row may count: not loudness, which cannot be aimed at, nor a
+   *  source this version cannot read. */
+  const offered = $derived(metrics.filter(canAim))
 
   /** The Karma a target can be set to: a few steps either way, and the
    *  value it already has if somebody set an odd one elsewhere. */
@@ -124,8 +130,10 @@
     )
   }
 
-  /** Whether a target can have a tiny version: a daily amount with a minimum. */
-  const canTiny = (t: Target) => t.min != null && t.per === 'day' && t.tally === 'value'
+  /** Whether a target can have a tiny version: a daily amount with a minimum,
+   *  and one that somebody does, not one measured off how they spoke. */
+  const canTiny = (m: Shape, t: Target) =>
+    !isMeasured(m) && t.min != null && t.per === 'day' && t.tally === 'value'
 
   /** What was typed in each row's tiny field that was not kept, and why. */
   let tinyProblem = $state<Record<number, string | undefined>>({})
@@ -176,7 +184,7 @@
   }
 
   function add() {
-    const first = shape ? null : metrics[0]
+    const first = shape ? null : offered[0]
     const m: Shape = shape ?? first ?? PLAIN
     const tally = fixedTallyOf(m) ?? 'value'
     const per = isDayReading(m) ? 'day' : 'week'
@@ -218,148 +226,161 @@
     {@const fixedTally = fixedTallyOf(m)}
     {@const valueWord = valueWordOf(m)}
     <div class="target">
-      {#if !shape}
+      {#if isUnknownSource(m)}
+        <div class="line">
+          <span class="word">{tracking.tracker(row.metric)?.name ?? 'A stat'}</span>
+          <IconButton
+            class="drop"
+            size="small"
+            icon="close"
+            label="Remove this target"
+            onclick={() => remove(i)}
+          />
+        </div>
+        <p class="reads">{UNKNOWN_SOURCE_WORDS}.</p>
+      {:else}
+        {#if !shape}
+          <div class="line">
+            <select
+              class="metric"
+              aria-label="What it counts"
+              value={row.metric}
+              onchange={(e) => setMetric(i, e.currentTarget.value)}
+            >
+              {#if !offered.some((x) => x.id === row.metric)}
+                <option value={row.metric} disabled={row.metric !== ''}>
+                  {row.metric === ''
+                    ? 'Pick what to count'
+                    : (tracking.tracker(row.metric)?.name ?? 'A stat that is gone')}
+                </option>
+              {/if}
+              {#each offered as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
+            </select>
+          </div>
+        {/if}
         <div class="line">
           <select
-            class="metric"
-            aria-label="What it counts"
-            value={row.metric}
-            onchange={(e) => setMetric(i, e.currentTarget.value)}
+            aria-label="Bound"
+            value={bound}
+            onchange={(e) => setBound(i, e.currentTarget.value as Bound)}
           >
-            {#if !metrics.some((x) => x.id === row.metric)}
-              <option value={row.metric} disabled={row.metric !== ''}>
-                {row.metric === ''
-                  ? 'Pick what to count'
-                  : (tracking.tracker(row.metric)?.name ?? 'A stat that is gone')}
-              </option>
-            {/if}
-            {#each metrics as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
+            <option value="min">At least</option>
+            <option value="max">At most</option>
+            <option value="range">Between</option>
           </select>
-        </div>
-      {/if}
-      <div class="line">
-        <select
-          aria-label="Bound"
-          value={bound}
-          onchange={(e) => setBound(i, e.currentTarget.value as Bound)}
-        >
-          <option value="min">At least</option>
-          <option value="max">At most</option>
-          <option value="range">Between</option>
-        </select>
-        {#if bound !== 'max'}
-          <input
-            class="num"
-            type="number"
-            min="0"
-            step="any"
-            aria-label={bound === 'range' ? 'At least' : 'Amount'}
-            value={t.min ?? ''}
-            onchange={(e) => {
-              const n = number(e.currentTarget.value)
-              if (n !== undefined) update(i, { min: n })
-            }}
-          />
-        {/if}
-        {#if bound === 'range'}<span class="and">and</span>{/if}
-        {#if bound !== 'min'}
-          <input
-            class="num"
-            type="number"
-            min="0"
-            step="any"
-            aria-label={bound === 'range' ? 'At most' : 'Amount'}
-            value={t.max ?? ''}
-            onchange={(e) => {
-              const n = number(e.currentTarget.value)
-              if (n !== undefined) update(i, { max: n })
-            }}
-          />
-        {/if}
-        {#if fixedTally}
-          <span class="word">{fixedTally === 'days' ? 'days' : valueWord}</span>
-        {:else}
-          <select
-            aria-label="Counted in"
-            value={t.tally}
-            onchange={(e) => update(i, { tally: e.currentTarget.value as Target['tally'] })}
-          >
-            <option value="value">{valueWord}</option>
-            <option value="days">days</option>
-          </select>
-        {/if}
-        <select
-          aria-label="Period"
-          value={t.per}
-          onchange={(e) => update(i, { per: e.currentTarget.value as Period })}
-        >
-          {#each periodsFor(m, t) as p (p)}<option value={p}>{PERIOD_WORDS[p]}</option>{/each}
-        </select>
-        <button
-          class="drop"
-          title="Remove this target"
-          aria-label="Remove"
-          onclick={() => remove(i)}
-        >
-          <Icon name="close" size={13} />
-        </button>
-      </div>
-      {#if canTiny(t)}
-        <div class="line tiny">
-          <label>
-            <span class="word">Tiny version</span>
+          {#if bound !== 'max'}
             <input
               class="num"
               type="number"
               min="0"
               step="any"
-              aria-label="Tiny version"
-              aria-describedby="tiny-hint-{i}"
-              aria-invalid={tinyProblem[i] ? 'true' : undefined}
-              value={t.tiny ?? ''}
-              onchange={(e) => setTiny(i, e.currentTarget.value)}
+              aria-label={bound === 'range' ? 'At least' : 'Amount'}
+              value={t.min ?? ''}
+              onchange={(e) => {
+                const n = number(e.currentTarget.value)
+                if (n !== undefined) update(i, { min: n })
+              }}
             />
-          </label>
-          <span class="word">{m.unit}</span>
+          {/if}
+          {#if bound === 'range'}<span class="and">and</span>{/if}
+          {#if bound !== 'min'}
+            <input
+              class="num"
+              type="number"
+              min="0"
+              step="any"
+              aria-label={bound === 'range' ? 'At most' : 'Amount'}
+              value={t.max ?? ''}
+              onchange={(e) => {
+                const n = number(e.currentTarget.value)
+                if (n !== undefined) update(i, { max: n })
+              }}
+            />
+          {/if}
+          {#if fixedTally}
+            <span class="word">{fixedTally === 'days' ? 'days' : valueWord}</span>
+          {:else}
+            <select
+              aria-label="Counted in"
+              value={t.tally}
+              onchange={(e) => update(i, { tally: e.currentTarget.value as Target['tally'] })}
+            >
+              <option value="value">{valueWord}</option>
+              <option value="days">days</option>
+            </select>
+          {/if}
+          <select
+            aria-label="Period"
+            value={t.per}
+            onchange={(e) => update(i, { per: e.currentTarget.value as Period })}
+          >
+            {#each periodsFor(m, t) as p (p)}<option value={p}>{PERIOD_WORDS[p]}</option>{/each}
+          </select>
+          <IconButton
+            class="drop"
+            size="small"
+            icon="close"
+            label="Remove this target"
+            onclick={() => remove(i)}
+          />
         </div>
-        <p class="reads" id="tiny-hint-{i}">
-          {tinyProblem[i] ??
-            'Counts as kept on a hard day: 5 minutes of a 30-minute walk. Optional.'}
-        </p>
-      {/if}
-      <!-- What a day of it is worth. A habit being built earns on a day it is
+        {#if canTiny(m, t)}
+          <div class="line tiny">
+            <label>
+              <span class="word">Tiny version</span>
+              <input
+                class="num"
+                type="number"
+                min="0"
+                step="any"
+                aria-label="Tiny version"
+                aria-describedby="tiny-hint-{i}"
+                aria-invalid={tinyProblem[i] ? 'true' : undefined}
+                value={t.tiny ?? ''}
+                onchange={(e) => setTiny(i, e.currentTarget.value)}
+              />
+            </label>
+            <span class="word">{m.unit}</span>
+          </div>
+          <p class="reads" id="tiny-hint-{i}">
+            {tinyProblem[i] ??
+              'Counts as kept on a hard day: 5 minutes of a 30-minute walk. Optional.'}
+          </p>
+        {/if}
+        <!-- What a day of it is worth. A habit being built earns on a day it is
            kept; one being broken -- a drink, a cigarette -- costs on a day it
            happens, or with a daily limit, a day over it. -->
-      <div class="line karma">
-        <label>
-          <span class="word">Karma</span>
-          <select
-            aria-label="Karma"
-            value={row.karma == null ? '' : String(row.karma)}
-            onchange={(e) => {
-              const v = e.currentTarget.value
-              updateRow(i, { karma: v === '' ? null : Number(v) })
-            }}
-          >
-            <option value="">Usual ({karmaChoice(karmaDefault(row))})</option>
-            {#each karmaChoices(row.karma) as k (k)}
-              <option value={String(k)}>{karmaChoice(k)}</option>
-            {/each}
-          </select>
-        </label>
-      </div>
-      <!-- The sentence it will be read back as, with time in hours: typing
+        <div class="line karma">
+          <label>
+            <span class="word">Karma</span>
+            <select
+              aria-label="Karma"
+              value={row.karma == null ? '' : String(row.karma)}
+              onchange={(e) => {
+                const v = e.currentTarget.value
+                updateRow(i, { karma: v === '' ? null : Number(v) })
+              }}
+            >
+              <option value="">Usual ({karmaChoice(karmaDefault(row))})</option>
+              {#each karmaChoices(row.karma) as k (k)}
+                <option value={String(k)}>{karmaChoice(k)}</option>
+              {/each}
+            </select>
+          </label>
+        </div>
+        <!-- The sentence it will be read back as, with time in hours: typing
            "90" into a minutes field is easy to get wrong by a factor. -->
-      <p class="reads">
-        {#if t.min == null && t.max == null}
-          Give it a number.
-        {:else}
-          Reads as “{describeTarget(m, t)}”.
-        {/if}
-      </p>
+        <p class="reads">
+          {#if t.min == null && t.max == null}
+            Give it a number.
+          {:else}
+            Reads as “{describeTarget(m, t)}”.
+          {/if}
+        </p>
+      {/if}
     </div>
   {/each}
-  {#if shape || metrics.length > 0}
+  {#if shape || offered.length > 0}
     <button class="add" onclick={add}>
       <Icon name="plus" size={13} />
       {addLabel}
@@ -423,18 +444,8 @@
     font-size: var(--text-sm);
   }
 
-  .drop {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
+  .line :global(.drop) {
     margin-left: auto;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .drop:hover {
-    background: var(--bg-hover);
-    color: var(--danger);
   }
 
   .reads {
@@ -466,14 +477,10 @@
   :global([data-phone]) .num {
     height: 44px;
     padding: 0 var(--sp-2);
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
   :global([data-phone]) .num {
     width: 5.5rem;
-  }
-  :global([data-phone]) .drop {
-    width: 44px;
-    height: 44px;
   }
   :global([data-phone]) .add {
     min-height: 44px;

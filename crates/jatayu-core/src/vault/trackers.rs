@@ -6,9 +6,11 @@
 //! now, and what is left in the journal is which chips it draws.
 
 use super::Vault;
+use super::measured::{day_point, progress_over_points};
 use super::session::Domain;
 use crate::error::{Error, Result};
 use crate::id::{ItemId, KindId, ReadingId, TrackerId};
+use crate::measure::{self, Access, CountedTarget, Point, one_number};
 use crate::plan::{GoalTarget, TargetLine};
 use crate::purpose::{Goal, Purpose};
 use crate::record::RecordKind;
@@ -20,7 +22,15 @@ use crate::tracker::{Reading, Tracker, TrackerSource};
 use crate::trash::Trashed;
 use crate::trash::tasks::{HeldGoalTarget, TrashedReading, TrashedTracker};
 use jiff::civil::Date;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+
+/// Why a tracker a later version made cannot be written here.
+const FROM_LATER: &str = "this tracker counts something a newer version of Jatayu knows about: \
+     update to change it";
+
+/// Why nothing can be aimed at on a loudness.
+pub(super) const NO_LOUDNESS_TARGET: &str =
+    "a loudness only means something against the same microphone, so it cannot have a target";
 
 impl Vault {
     /// Does this vault's backend store trackers at all?
@@ -28,42 +38,89 @@ impl Vault {
         self.with_trackers(|_| Ok(())).is_ok()
     }
 
-    fn with_trackers<T>(&self, f: impl FnOnce(&dyn TrackerStore) -> Result<T>) -> Result<T> {
+    pub(super) fn with_trackers<T>(
+        &self,
+        f: impl FnOnce(&dyn TrackerStore) -> Result<T>,
+    ) -> Result<T> {
         self.with_domain(Domain::Trackers, |s| s.trackers().map(f))
     }
 
-    pub fn trackers(&self) -> Result<Vec<Tracker>> {
+    /// Every tracker `access` may see, archived ones included.
+    pub fn trackers(&self, access: &Access) -> Result<Vec<Tracker>> {
         self.with_trackers(|t| {
             let mut all = t.list_trackers()?;
+            all.retain(|t| access.tracker(t));
             all.sort_by_key(|t| (t.sort_order, t.created_at));
             Ok(all)
         })
     }
 
-    pub fn tracker(&self, id: TrackerId) -> Result<Tracker> {
-        self.with_trackers(|t| t.get_tracker(id))
+    /// One tracker. One `access` may not see is not found, the same answer an
+    /// id that names nothing gets, so asking says nothing about what the
+    /// vault holds.
+    pub fn tracker(&self, access: &Access, id: TrackerId) -> Result<Tracker> {
+        let tracker = self.with_trackers(|t| t.get_tracker(id))?;
+        if !access.tracker(&tracker) {
+            return Err(Error::NotFound { kind: "tracker", id: id.to_string() });
+        }
+        Ok(tracker)
     }
 
+    /// Refused for a tracker a later version made, which saving here would
+    /// lose something of, and for one that follows what nothing writes down.
     pub fn save_tracker(&self, tracker: &Tracker) -> Result<()> {
         self.writable()?;
+        let stored = self.with_trackers(|t| t.get_tracker(tracker.id)).ok();
+        if tracker.source.is_unknown() || stored.as_ref().is_some_and(|s| s.source.is_unknown()) {
+            return Err(Error::Invalid(FROM_LATER.into()));
+        }
         let mut tracker = tracker.clone();
         tracker.normalize();
         tracker.check_question()?;
         // Only a new or changed name is held to the cap; one already stored
         // over it must not block saving anything else about the tracker.
-        let changed = self
-            .with_trackers(|t| t.get_tracker(tracker.id))
-            .map_or(true, |s| s.name.trim() != tracker.name);
+        let changed = stored.is_none_or(|s| s.name.trim() != tracker.name);
         if changed {
             tracker.check()?;
         }
         if tracker.name.is_empty() {
             return Err(Error::Invalid("a tracker needs a name".into()));
         }
+        self.check_followed(&tracker)?;
         tracker.touch();
         let id = tracker.id;
         self.with_trackers(|t| t.put_tracker(&tracker))?;
         self.wrote(RecordKind::Tracker, id);
+        Ok(())
+    }
+
+    /// A tracker on a measure follows one that is observed, narrowed only by
+    /// conditions there are, and never aims at a loudness.
+    fn check_followed(&self, tracker: &Tracker) -> Result<()> {
+        let TrackerSource::Measure { measure, only } = &tracker.source else { return Ok(()) };
+        let Some(info) = measure::find(measure).filter(|m| m.is_observed()) else {
+            return Err(Error::Invalid(format!(
+                "a tracker cannot follow \u{201c}{measure}\u{201d}: nothing writes it down"
+            )));
+        };
+        if let Some(only) = only.iter().find(|o| !info.known_by.contains(&o.key.as_str())) {
+            return Err(Error::Invalid(format!(
+                "\u{201c}{}\u{201d} is not something a {} is known by",
+                only.key, info.event
+            )));
+        }
+        if info.within.is_none() {
+            return Ok(());
+        }
+        let aimed_at = !tracker.targets.is_empty()
+            || (self.supports_purpose()
+                && self
+                    .goals(&GoalQuery::default())?
+                    .iter()
+                    .any(|g| g.targets.iter().any(|t| t.metric == tracker.id)));
+        if aimed_at {
+            return Err(Error::Invalid(NO_LOUDNESS_TARGET.into()));
+        }
         Ok(())
     }
 
@@ -149,8 +206,13 @@ impl Vault {
         // And both must be recorded by hand: a derived tracker's readings are
         // not rows to move, and rows moved onto one would never be read.
         let (a, b) = self.with_trackers(|t| Ok((t.get_tracker(from)?, t.get_tracker(into)?)))?;
-        refuse_derived(&a)?;
-        refuse_derived(&b)?;
+        if let Some(worked_out) = [&a, &b].into_iter().find(|t| !t.is_manual()) {
+            return Err(Error::Invalid(format!(
+                "\u{201c}{}\u{201d} is worked out from what the vault already records, so there \
+                 are no readings to merge into it or out of it",
+                worked_out.name
+            )));
+        }
         let moved = self.with_trackers(|t| t.merge_trackers(from, into))?;
         // `from` is what the store's own merge removes; `into` is written
         // too (its reading count changes) but its own edit is not one this
@@ -178,6 +240,10 @@ impl Vault {
                     let mut seen = std::collections::HashSet::new();
                     let mut measures = Vec::with_capacity(experiment.measures.len());
                     let mut touched = false;
+                    if experiment.deciding == Some(from) {
+                        experiment.deciding = Some(into);
+                        touched = true;
+                    }
                     for metric in &experiment.measures {
                         let mapped = if *metric == from {
                             touched = true;
@@ -216,36 +282,62 @@ impl Vault {
     /// an id that is stable for the tracker and the day, so a list that is
     /// asked for twice draws the same rows, but no such reading is stored and
     /// asking for it by id finds nothing.
-    pub fn readings(&self, query: &ReadingQuery) -> Result<Vec<Reading>> {
-        let stored = self.with_trackers(|t| t.list_readings(query))?;
-        let derived = self.derived_days(query, None)?;
+    pub fn readings(&self, access: &Access, query: &ReadingQuery) -> Result<Vec<Reading>> {
+        let all = self.with_trackers(|t| t.list_trackers())?;
+        let dropped = unread(access, &all);
+        let mut stored = self.with_trackers(|t| t.list_readings(query))?;
+        stored.retain(|r| !dropped.contains(&r.tracker_id));
+        let derived = self.derived_days(access, query, &all)?;
         if derived.is_empty() {
             return Ok(stored);
         }
-        let mut all = stored;
-        all.extend(derived.iter().map(derived_reading));
-        Ok(query.apply(all))
+        stored.extend(derived.iter().map(derived_reading));
+        Ok(query.apply(stored))
     }
 
-    pub fn reading(&self, id: ReadingId) -> Result<Reading> {
-        self.with_trackers(|t| t.get_reading(id))
+    /// One reading. One on a tracker `access` may not see is not found.
+    pub fn reading(&self, access: &Access, id: ReadingId) -> Result<Reading> {
+        let reading = self.with_trackers(|t| t.get_reading(id))?;
+        match self.with_trackers(|t| t.get_tracker(reading.tracker_id)) {
+            Ok(tracker) if !access.tracker(&tracker) => {
+                Err(Error::NotFound { kind: "reading", id: id.to_string() })
+            }
+            Ok(_) | Err(Error::NotFound { .. }) => Ok(reading),
+            Err(e) => Err(e),
+        }
     }
 
     /// One row per tracker per day. What every chart is built from, and so
     /// where a derived tracker's numbers join everyone else's.
-    pub fn tracker_days(&self, query: &ReadingQuery) -> Result<Vec<TrackerDay>> {
-        self.tracker_days_among(query, None)
+    ///
+    /// A measured tracker's row already holds what the day comes to -- the
+    /// median of its meetings, say -- as both `sum` and `max`, with `count`
+    /// saying how many there were, so nothing that reads rows adds up words a
+    /// minute.
+    pub fn tracker_days(&self, access: &Access, query: &ReadingQuery) -> Result<Vec<TrackerDay>> {
+        self.tracker_days_among(access, query, None)
     }
 
     /// [`tracker_days`](Vault::tracker_days), for a caller that already holds
     /// the tracker definitions and should not have them listed again.
     pub(super) fn tracker_days_among(
         &self,
+        access: &Access,
         query: &ReadingQuery,
         trackers: Option<&[Tracker]>,
     ) -> Result<Vec<TrackerDay>> {
+        let listed;
+        let all = match trackers {
+            Some(trackers) => trackers,
+            None => {
+                listed = self.with_trackers(|t| t.list_trackers())?;
+                &listed
+            }
+        };
+        let dropped = unread(access, all);
         let mut days = self.with_trackers(|t| t.tracker_days(query))?;
-        let derived = self.derived_days(query, trackers)?;
+        days.retain(|d| !dropped.contains(&d.tracker_id));
+        let derived = self.derived_days(access, query, all)?;
         if !derived.is_empty() {
             days.extend(derived);
             days.sort_by_key(|d| (d.date, d.tracker_id));
@@ -254,38 +346,83 @@ impl Vault {
     }
 
     /// Every target of every given goal, measured over its current period,
-    /// one line per target.
+    /// one line per target. A target on a tracker `access` may not see is
+    /// left out.
     ///
     /// One `tracker_days` query, reaching back to the start of the longest
     /// period any target asks about, rather than one per target. Weeks start
     /// on Monday; see [`Period::start_of`](crate::tracker::Period::start_of).
-    pub fn goal_targets_progress(&self, goals: &[Goal], today: Date) -> Result<Vec<TargetLine>> {
-        let all = self.trackers()?;
+    /// A measured tracker's targets are worked out over its points instead,
+    /// as [`Vault::measured_targets`] answers them.
+    pub fn goal_targets_progress(
+        &self,
+        access: &Access,
+        goals: &[Goal],
+        today: Date,
+    ) -> Result<Vec<TargetLine>> {
+        Ok(self.target_lines(access, goals, today)?.into_iter().map(|c| c.line).collect())
+    }
+
+    /// [`Vault::goal_targets_progress`], for what puts it into words and has
+    /// to know when a measured period holds nothing.
+    pub(crate) fn target_lines(
+        &self,
+        access: &Access,
+        goals: &[Goal],
+        today: Date,
+    ) -> Result<Vec<CountedTarget>> {
+        let all = self.trackers(access)?;
         let mut chosen: Vec<(&Goal, &Tracker, &GoalTarget)> = Vec::new();
-        let mut tracker_ids: Vec<TrackerId> = Vec::new();
         for goal in goals {
             for target in &goal.targets {
                 let Some(tracker) = all.iter().find(|t| t.id == target.metric) else { continue };
                 chosen.push((goal, tracker, target));
-                if !tracker_ids.contains(&target.metric) {
-                    tracker_ids.push(target.metric);
-                }
             }
         }
         let Some(from) = chosen.iter().map(|(_, _, g)| g.target.per.start_of(today)).min() else {
             return Ok(Vec::new());
         };
-        let query = ReadingQuery { tracker_ids, ..ReadingQuery::between(from, today) };
-        let days = self.tracker_days_among(&query, Some(&all))?;
+        let mut measured: Vec<&Tracker> = Vec::new();
+        let mut daily: Vec<TrackerId> = Vec::new();
+        for (_, tracker, _) in &chosen {
+            if tracker.source.is_measured() {
+                if !measured.iter().any(|t| t.id == tracker.id) {
+                    measured.push(tracker);
+                }
+            } else if !daily.contains(&tracker.id) {
+                daily.push(tracker.id);
+            }
+        }
+        let points = self.observed_points(&measured, from, today)?;
+        // No ids would ask for every tracker's days, not for none.
+        let days = if daily.is_empty() {
+            Vec::new()
+        } else {
+            let query = ReadingQuery { tracker_ids: daily, ..ReadingQuery::between(from, today) };
+            self.tracker_days_among(access, &query, Some(&all))?
+        };
         Ok(chosen
             .into_iter()
-            .map(|(goal, tracker, target)| TargetLine {
-                goal_id: goal.id,
-                goal_title: goal.title.clone(),
-                tracker: tracker.clone(),
-                target: target.target,
-                karma: target.karma,
-                progress: tracker.progress(&target.target, &days, today),
+            .map(|(goal, tracker, target)| {
+                let (count, progress) = match measured.iter().position(|t| t.id == tracker.id) {
+                    Some(i) => {
+                        let (count, progress) =
+                            progress_over_points(tracker, &target.target, &points[i], today);
+                        (Some(count), progress)
+                    }
+                    None => (None, tracker.progress(&target.target, &days, today)),
+                };
+                CountedTarget {
+                    line: TargetLine {
+                        goal_id: goal.id,
+                        goal_title: goal.title.clone(),
+                        tracker: tracker.clone(),
+                        target: target.target,
+                        karma: target.karma,
+                        progress,
+                    },
+                    points: count,
+                }
             })
             .collect())
     }
@@ -305,10 +442,11 @@ impl Vault {
     /// A backend without the domain a source reads from answers nothing for
     /// it rather than failing the whole query: the manual readings beside
     /// them still have to draw.
-    fn derived_days(
+    pub(super) fn derived_days(
         &self,
+        access: &Access,
         query: &ReadingQuery,
-        known: Option<&[Tracker]>,
+        all: &[Tracker],
     ) -> Result<Vec<TrackerDay>> {
         if query.recorded_only
             || query.journal_id.is_some()
@@ -317,17 +455,9 @@ impl Vault {
         {
             return Ok(Vec::new());
         }
-        let listed;
-        let all = match known {
-            Some(trackers) => trackers,
-            None => {
-                listed = self.trackers()?;
-                &listed
-            }
-        };
         let derived: Vec<Tracker> = all
             .iter()
-            .filter(|t| !t.is_manual())
+            .filter(|t| !t.is_manual() && access.tracker(t))
             .filter(|t| query.tracker_ids.is_empty() || query.tracker_ids.contains(&t.id))
             .cloned()
             .collect();
@@ -370,6 +500,10 @@ impl Vault {
         if !workouts.is_empty() && self.supports_health() {
             out.extend(self.workout_days(&workouts, window)?);
         }
+        let measured: Vec<&Tracker> = derived.iter().filter(|t| t.source.is_measured()).collect();
+        if !measured.is_empty() {
+            out.extend(self.measured_days(&measured, window)?);
+        }
         let done: Vec<&Tracker> =
             derived.iter().filter(|t| t.source == TrackerSource::TasksDone).collect();
         if !done.is_empty() && self.supports_tasks() {
@@ -378,36 +512,83 @@ impl Vault {
         Ok(out)
     }
 
-    /// Workouts per day, for each tracker's own activity (or every one):
-    /// how many, their minutes, or their kilometres, on the day each started
-    /// in this vault's time zone. Hidden workouts never count, and a day with
-    /// nothing has no row. Reaches back nearly as far as Health will read: a
-    /// day short of it, because Health measures the span in hours and a clock
-    /// change can make a span of days an hour longer than its days.
+    /// What each day of a measured tracker comes to.
+    fn measured_days(
+        &self,
+        trackers: &[&Tracker],
+        window: PurposeWindow,
+    ) -> Result<Vec<TrackerDay>> {
+        let mut out = Vec::new();
+        let points = self.observed_points(trackers, window.from, window.to)?;
+        for (tracker, points) in trackers.iter().zip(points) {
+            let mut by_day: BTreeMap<Date, Vec<&Point>> = BTreeMap::new();
+            for point in &points {
+                by_day.entry(point.date).or_default().push(point);
+            }
+            for (date, points) in by_day {
+                if let Some((value, count)) = one_number(&points, tracker.aggregate()) {
+                    out.push(TrackerDay { count, ..derived_day(tracker.id, date, value) });
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Workouts per day: each tracker's [points](Vault::workout_points), added
+    /// up. A day with nothing has no row.
     fn workout_days(
         &self,
         trackers: &[&Tracker],
         window: PurposeWindow,
     ) -> Result<Vec<TrackerDay>> {
+        let mut out = Vec::new();
+        let points = self.workout_points(trackers, window.from, window.to)?;
+        for (tracker, points) in trackers.iter().zip(points) {
+            let mut by_day: BTreeMap<Date, f64> = BTreeMap::new();
+            for point in points {
+                *by_day.entry(point.date).or_default() += point.value;
+            }
+            out.extend(by_day.into_iter().map(|(date, v)| derived_day(tracker.id, date, v)));
+        }
+        Ok(out)
+    }
+
+    /// A point a workout, for each tracker's own activity (or every one): one,
+    /// its minutes, or its kilometres, on the day it started in this vault's
+    /// time zone. Hidden workouts never count, nor does one with nothing to
+    /// add, such as a distance nobody recorded. Reaches back nearly as far as
+    /// Health will read: a day short of it, because Health measures the span
+    /// in hours and a clock change can make a span of days an hour longer than
+    /// its days.
+    pub(super) fn workout_points(
+        &self,
+        trackers: &[&Tracker],
+        from: Date,
+        to: Date,
+    ) -> Result<Vec<Vec<Point>>> {
+        let none = || trackers.iter().map(|_| Vec::new()).collect();
         let tz = self.zone();
         let today = jiff::Timestamp::now().to_zoned(tz.clone()).date();
-        let to = window.to.min(today);
-        let from = window.from.max(
+        let to = to.min(today);
+        let from = from.max(
             to.checked_sub(jiff::Span::new().days(crate::health::MAX_RANGE_DAYS - 2)).unwrap_or(to),
         );
         if from > to {
-            return Ok(Vec::new());
+            return Ok(none());
         }
         let (Ok(start), Ok(end)) =
             (from.to_zoned(tz.clone()), to.tomorrow().and_then(|d| d.to_zoned(tz.clone())))
         else {
-            return Ok(Vec::new());
+            return Ok(none());
         };
         let workouts = self.list_workouts(start.timestamp(), end.timestamp())?;
         let mut out = Vec::new();
         for tracker in trackers {
-            let TrackerSource::Workouts { activity, measure } = &tracker.source else { continue };
-            let mut by_day: BTreeMap<Date, f64> = BTreeMap::new();
+            let TrackerSource::Workouts { activity, measure } = &tracker.source else {
+                out.push(Vec::new());
+                continue;
+            };
+            let mut points = Vec::new();
             for w in &workouts {
                 if w.hidden || activity.is_some_and(|a| a != w.activity) {
                     continue;
@@ -425,14 +606,25 @@ impl Vault {
                         w.distance_m.filter(|m| m.is_finite()).unwrap_or(0.0).max(0.0) / 1000.0
                     }
                 };
-                *by_day.entry(day).or_default() += value;
+                if value <= 0.0 {
+                    continue;
+                }
+                let mut point = Point {
+                    at: Some(w.start),
+                    until: Some(w.end),
+                    origin: Some(measure::Origin::workout(w.id)),
+                    ..day_point(tracker, day, value)
+                };
+                if let Ok(serde_json::Value::String(word)) = serde_json::to_value(w.activity) {
+                    point.context.insert(
+                        measure::context::ACTIVITY.into(),
+                        measure::Circumstance::Text(word),
+                    );
+                }
+                points.push(point);
             }
-            out.extend(
-                by_day
-                    .into_iter()
-                    .filter(|(_, v)| *v > 0.0)
-                    .map(|(date, v)| derived_day(tracker.id, date, v)),
-            );
+            points.sort_by_key(|p| (p.date, p.at));
+            out.push(points);
         }
         Ok(out)
     }
@@ -630,7 +822,7 @@ impl Vault {
     /// refused here rather than becoming an unnameable row.
     pub fn save_reading(&self, reading: &Reading) -> Result<()> {
         self.writable()?;
-        let tracker = self.tracker(reading.tracker_id)?;
+        let tracker = self.tracker(&Access::everything(), reading.tracker_id)?;
         refuse_derived(&tracker)?;
 
         let mut reading = reading.clone();
@@ -722,7 +914,7 @@ impl Vault {
     /// name, which is what [`Vault::save_reading`] refuses too.
     pub(crate) fn put_back_reading(&self, reading: &Reading) -> Result<()> {
         self.writable()?;
-        if self.tracker(reading.tracker_id).is_err() {
+        if self.tracker(&Access::everything(), reading.tracker_id).is_err() {
             return Err(Error::Invalid(
                 "this reading's tracker is gone; put the tracker back first".into(),
             ));
@@ -738,11 +930,25 @@ fn refuse_derived(tracker: &Tracker) -> Result<()> {
     if tracker.is_manual() {
         return Ok(());
     }
+    if tracker.source.is_unknown() {
+        return Err(Error::Invalid(FROM_LATER.into()));
+    }
     Err(Error::Invalid(format!(
         "\u{201c}{}\u{201d} is worked out from what the vault already records, and cannot be \
          recorded by hand",
         tracker.name
     )))
+}
+
+/// The trackers whose stored readings `access` is not answered with: those it
+/// may not see, and any that no longer reads them -- a measured tracker's days
+/// are its observations, and one a later version made has no values here.
+fn unread(access: &Access, trackers: &[Tracker]) -> HashSet<TrackerId> {
+    trackers
+        .iter()
+        .filter(|t| !access.tracker(t) || t.source.is_measured() || t.source.is_unknown())
+        .map(|t| t.id)
+        .collect()
 }
 
 fn derived_day(tracker_id: TrackerId, date: Date, value: f64) -> TrackerDay {

@@ -28,6 +28,7 @@
   import EmptyState from './EmptyState.svelte'
   import HealthLine from './HealthLine.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   const FLAGS: { value: LabFlag; label: string }[] = [
     { value: 'none', label: 'No flag' },
@@ -554,22 +555,19 @@
                   {/if}
                 </td>
                 <td class="acts">
-                  <button
-                    class="icon"
-                    aria-label="Correct the result from {dateText(lab.collected)}"
-                    title="Correct"
+                  <IconButton
+                    icon="pencil"
+                    size="small"
+                    label="Correct the result from {dateText(lab.collected)}"
                     onclick={() => startEdit(lab)}
-                  >
-                    <Icon name="pencil" size={14} />
-                  </button>
-                  <button
-                    class="icon"
-                    aria-label="Delete the result from {dateText(lab.collected)}"
-                    title="Delete"
+                  />
+                  <IconButton
+                    icon="trash"
+                    size="small"
+                    danger
+                    label="Delete the result from {dateText(lab.collected)}"
                     onclick={() => health.deleteLab(lab)}
-                  >
-                    <Icon name="trash" size={14} />
-                  </button>
+                  />
                 </td>
               </tr>
             {/each}
@@ -593,12 +591,6 @@
       {:else if rows.length > 0}
         <div class="l-head">
           <span class="eyebrow">Tests</span>
-          {#if !draft && !phone.on}
-            <button class="btn btn-outline btn-sm" onclick={startAdd}>
-              <Icon name="plus" size={13} />
-              Add a result
-            </button>
-          {/if}
         </div>
         <div class="cols" aria-hidden="true">
           <span>Test</span>
@@ -799,18 +791,6 @@
     white-space: nowrap;
     text-align: right;
   }
-  .icon {
-    display: inline-grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .icon:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
 
   .editor {
     display: flex;
@@ -971,10 +951,6 @@
     grid-column: 2;
     grid-row: 1 / span 2;
     align-self: center;
-  }
-  :global([data-phone]) .icon {
-    width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .link {
     display: inline-flex;

@@ -7,6 +7,7 @@
   import { practice } from '../../lib/practice.svelte'
   import { purpose as purposes } from '../../lib/purpose.svelte'
   import type { PracticeTopic, Purpose } from '../../lib/types'
+  import IconButton from '../IconButton.svelte'
   import PurposeField from '../PurposeField.svelte'
   import Sheet from '../Sheet.svelte'
 
@@ -36,6 +37,10 @@
     skills = [...starter.skills]
   }
 
+  /** So Ctrl/Cmd Enter and the foot's button can send it. */
+  let form = $state<HTMLFormElement | null>(null)
+  const id = $props.id()
+
   async function save(e: SubmitEvent) {
     e.preventDefault()
     if (busy || !name.trim()) return
@@ -61,78 +66,80 @@
   }
 </script>
 
-<Sheet label={topic ? 'Edit topic' : 'New topic'} {onclose} sheetClass="wide practice-sheet" fit>
-  <div class="sheet-scroll">
-    <form class="practice-form" onsubmit={save}>
-      <h2>{topic ? 'Edit topic' : 'New topic'}</h2>
-
-      {#if !topic}
-        <div class="starters" role="group" aria-label="Start from">
-          {#each STARTER_TOPICS as starter (starter.name)}
-            <button
-              type="button"
-              class="chip"
-              class:on={name === starter.name}
-              aria-pressed={name === starter.name}
-              onclick={() => use(starter)}
-            >
-              {starter.name}
-            </button>
-          {/each}
-        </div>
-      {/if}
-
-      <label>
-        <span class="field-label">Name</span>
-        <input class="field" maxlength="60" autocomplete="off" bind:value={name} />
-      </label>
-      <label>
-        <span class="field-label">What good looks like</span>
-        <textarea class="field" rows="3" maxlength="1000" bind:value={aim}></textarea>
-      </label>
-
-      <fieldset>
-        <legend class="field-label">What its cases are judged on</legend>
-        {#each skills as _, i (i)}
-          <div class="skill">
-            <input
-              class="field"
-              maxlength="90"
-              aria-label="Skill {i + 1}"
-              autocomplete="off"
-              bind:value={skills[i]}
-            />
-            <button
-              type="button"
-              class="btn btn-sm"
-              aria-label="Remove skill {i + 1}"
-              onclick={() => skills.splice(i, 1)}
-            >
-              Remove
-            </button>
-          </div>
-        {/each}
-        {#if skills.length < MOST}
-          <button type="button" class="btn btn-sm add" onclick={() => skills.push('')}>
-            Add a skill
+<Sheet
+  title={topic ? 'Edit topic' : 'New topic'}
+  size="medium"
+  sheetClass="practice-sheet spills"
+  {onclose}
+  onsubmit={() => form?.requestSubmit()}
+>
+  <form {id} class="practice-form" bind:this={form} onsubmit={save}>
+    {#if !topic}
+      <div class="starters" role="group" aria-label="Start from">
+        {#each STARTER_TOPICS as starter (starter.name)}
+          <button
+            type="button"
+            class="chip"
+            class:on={name === starter.name}
+            aria-pressed={name === starter.name}
+            onclick={() => use(starter)}
+          >
+            {starter.name}
           </button>
-        {/if}
-      </fieldset>
-
-      <div class="purpose">
-        <span class="field-label">For</span>
-        <PurposeField value={purpose} onchange={(next: Purpose | null) => (purpose = next)} />
+        {/each}
       </div>
+    {/if}
 
-      {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
-      <div class="sheet-row">
-        <button type="button" class="btn" onclick={onclose}>Cancel</button>
-        <button class="btn btn-primary" disabled={busy || !name.trim()}>
-          {topic ? 'Save' : 'Create'}
+    <label>
+      <span class="field-label">Name</span>
+      <input class="field" maxlength="60" autocomplete="off" bind:value={name} />
+    </label>
+    <label>
+      <span class="field-label">What good looks like</span>
+      <textarea class="field" rows="3" maxlength="1000" bind:value={aim}></textarea>
+    </label>
+
+    <fieldset>
+      <legend class="field-label">What its cases are judged on</legend>
+      {#each skills as _, i (i)}
+        <div class="skill">
+          <input
+            class="field"
+            maxlength="90"
+            aria-label="Skill {i + 1}"
+            autocomplete="off"
+            bind:value={skills[i]}
+          />
+          <IconButton
+            icon="close"
+            label="Remove skill {i + 1}"
+            size="small"
+            onclick={() => skills.splice(i, 1)}
+          />
+        </div>
+      {/each}
+      {#if skills.length < MOST}
+        <button type="button" class="btn btn-sm add" onclick={() => skills.push('')}>
+          Add a skill
         </button>
-      </div>
-    </form>
-  </div>
+      {/if}
+    </fieldset>
+
+    <div class="purpose">
+      <span class="field-label">For</span>
+      <PurposeField value={purpose} onchange={(next: Purpose | null) => (purpose = next)} />
+    </div>
+
+    {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
+  </form>
+
+  {#snippet footer()}
+    <span class="spacer"></span>
+    <button type="button" class="btn" onclick={onclose}>Cancel</button>
+    <button class="btn btn-primary" form={id} disabled={busy || !name.trim()}>
+      {topic ? 'Save' : 'Create'}
+    </button>
+  {/snippet}
 </Sheet>
 
 <style>

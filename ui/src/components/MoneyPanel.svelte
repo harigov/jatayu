@@ -648,7 +648,7 @@
   }
   .quiet {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   .stack {

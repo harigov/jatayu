@@ -28,13 +28,23 @@
 //!   [`Vault::seal_spool_bytes`] and `jatayu_service::meeting::spool`,
 //!   which is the only caller.
 
+use std::borrow::Cow;
+
+use jiff::{SignedDuration, Timestamp};
+
 use super::Vault;
 use super::session::{Domain, Unlocked};
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::id::{NoteId, RecordingId, TranscriptId, VoiceprintId};
-use crate::meeting::{MeetingSettings, Recording, Transcript, Voiceprint};
+use crate::measure::{Observation, Origin, Projection};
+use crate::meeting::parts::TranscriptPart;
+use crate::meeting::{
+    FAILED_SPOOL_DAYS, MeetingSettings, Recording, Stage, Transcript, Voiceprint, eloquence,
+    people, speaking,
+};
 use crate::record::RecordKind;
 use crate::store::meetings::{MeetingStore, RecordingQuery};
+use crate::zone::system_tz;
 
 impl Vault {
     /// Does this vault's backend hold meeting notes at all?
@@ -54,7 +64,16 @@ impl Vault {
 
     pub fn save_meeting_settings(&self, settings: &MeetingSettings) -> Result<()> {
         self.writable()?;
-        self.with_meetings(|m| m.put_meeting_settings(settings))
+        let endpoint =
+            |s: &MeetingSettings| s.eloquence.model.as_ref().map(|m| m.endpoint().to_string());
+        let before = endpoint(&self.meeting_settings()?);
+        self.with_meetings(|m| m.put_meeting_settings(settings))?;
+        // The key it was reached with goes when nothing else uses it, as when
+        // a model is moved.
+        if before.is_some() && before != endpoint(settings) {
+            self.write(|u| super::llm::forget_unused_keys(u.store.as_ref()))?;
+        }
+        Ok(())
     }
 
     // ---- the spool's own bytes ---------------------------------------------
@@ -123,17 +142,54 @@ impl Vault {
     /// transcript saved without its note being reindexed is a transcript
     /// nobody can find by searching for what was said in it, which is the
     /// whole point of keeping one. See [`reindex_note`].
+    ///
+    /// A score of lines that have since changed is dropped, and the
+    /// observation made from the transcript is written or removed with it.
     pub fn save_transcript(&self, transcript: &Transcript) -> Result<()> {
         self.writable()?;
         let note_id = transcript.note_id;
+        let transcript = without_stale_score(transcript);
+        let projection = speaking::project(&transcript);
         self.write_in(&self.gates.text, |u| {
             let meetings = u.meetings()?;
-            meetings.put_transcript(transcript)?;
+            meetings.put_transcript(&transcript, &projection)?;
             reindex_note(u, note_id);
             Ok(())
         })?;
-        self.wrote(RecordKind::Transcript, transcript.id);
+        self.wrote_projected(&transcript, &projection);
         Ok(())
+    }
+
+    /// Leave the meeting in note `note_id` out of the owner's figures, or let
+    /// it back; `false` when there was nothing to change. What was said is as
+    /// it was, so the note's search entry is left alone.
+    pub fn leave_meeting_out(&self, note_id: NoteId, out: bool, now: Timestamp) -> Result<bool> {
+        self.writable()?;
+        let changed = self.write_in(&self.gates.text, |u| {
+            let meetings = u.meetings()?;
+            let Some(mut transcript) = meetings.transcript_for_note(note_id)? else {
+                return Err(Error::not_found("transcript", note_id));
+            };
+            if transcript.left_out == out {
+                return Ok(None);
+            }
+            transcript.left_out = out;
+            transcript.updated_at = now;
+            let projection = speaking::project(&transcript);
+            meetings.put_transcript(&transcript, &projection)?;
+            Ok(Some((transcript, projection)))
+        })?;
+        if let Some((transcript, projection)) = &changed {
+            self.wrote_projected(transcript, projection);
+        }
+        Ok(changed.is_some())
+    }
+
+    fn wrote_projected(&self, transcript: &Transcript, projection: &Projection) {
+        self.wrote(RecordKind::Transcript, transcript.id);
+        if !matches!(projection, Projection::Leave) {
+            self.wrote(RecordKind::Observation, transcript.id);
+        }
     }
 
     /// Delete a transcript, and drop its words back out of search.
@@ -149,7 +205,87 @@ impl Vault {
             Ok(())
         })?;
         self.wrote(RecordKind::Transcript, id);
+        self.wrote(RecordKind::Observation, id);
         Ok(())
+    }
+
+    // ---- past meetings ------------------------------------------------------
+
+    /// Bring transcripts' observations up to date, `limit` transcripts at a
+    /// time from after `after`: those saved before there were any, and those
+    /// worked out by an older version of the code.
+    ///
+    /// A transcript recorded before its parts were kept is given one, so that
+    /// it can be measured by the length of its lines. It remembers nothing,
+    /// and the write gate is taken a transcript at a time. One whose figures
+    /// are there is not opened: an observation is saved with its transcript or
+    /// not at all, and no build older than observations can open this vault.
+    /// One with none is, each time, which is how the parts of a recording that
+    /// has since failed for good come to be written.
+    pub fn project_past_meetings(
+        &self,
+        after: Option<TranscriptId>,
+        limit: usize,
+    ) -> Result<PastMeetings> {
+        self.writable()?;
+        if limit == 0 || !self.supports_meetings() || !self.supports_observations() {
+            return Ok(PastMeetings::default());
+        }
+        let mut ids = self.with_meetings(|m| m.transcript_ids())?;
+        ids.retain(|(id, _)| after.is_none_or(|after| *id > after));
+        let next = (ids.len() > limit).then(|| ids[limit - 1].0);
+        ids.truncate(limit);
+        let ids = self.with_observations(|o| {
+            let mut due = Vec::new();
+            for (id, _) in ids {
+                // Figures that will not read are left to [`project_one`],
+                // which passes over that one meeting and not the whole bite.
+                match o.get_observation(&Origin::transcript(id)) {
+                    Ok(held) if is_current(held.as_ref()) => {}
+                    _ => due.push(id),
+                }
+            }
+            Ok(due)
+        })?;
+        if ids.is_empty() {
+            return Ok(PastMeetings { done: 0, next });
+        }
+        let known = Known {
+            recordings: self.recordings(&RecordingQuery::default())?,
+            owner: self.owner_addressed(),
+            now: Timestamp::now(),
+        };
+        let mut done = 0;
+        for id in ids {
+            match self.write_in(&self.gates.text, |u| project_one(u, id, &known)) {
+                Ok(None) => {}
+                Ok(Some((transcript, projection))) => {
+                    self.wrote_projected(&transcript, &projection);
+                    done += 1;
+                }
+                Err(Error::Locked) => return Err(Error::Locked),
+                Err(e) => {
+                    tracing::warn!(transcript = %id, code = e.code(), "a meeting was passed over");
+                }
+            }
+        }
+        Ok(PastMeetings { done, next })
+    }
+
+    /// The owner as a calendar names them, to leave out of who was invited.
+    fn owner_addressed(&self) -> people::Owner {
+        let addresses = self
+            .accounts()
+            .unwrap_or_default()
+            .into_iter()
+            .flat_map(|a| {
+                std::iter::once(a.address).chain(a.identities.into_iter().map(|i| i.address))
+            })
+            .map(|a| a.to_ascii_lowercase())
+            .collect();
+        let profile = self.profile().unwrap_or_default();
+        let name = format!("{} {}", profile.first_name.trim(), profile.last_name.trim());
+        people::Owner { addresses, name: name.trim().to_string() }
     }
 
     // ---- voiceprints --------------------------------------------------------
@@ -199,6 +335,147 @@ impl Vault {
         }
         Ok(())
     }
+}
+
+/// `transcript`, without a score whose lines have changed since it was
+/// judged. What the owner gave it themselves stays.
+///
+/// While any part is provisional nothing is dropped: a call rejoined adds its
+/// lines before they are final, and throwing the rejoin away takes them out
+/// again. Until then the score matches no lines and is shown nowhere.
+fn without_stale_score(transcript: &Transcript) -> Cow<'_, Transcript> {
+    let mut kept = Cow::Borrowed(transcript);
+    if transcript.parts.iter().any(|p| !p.is_final) {
+        return kept;
+    }
+    if transcript
+        .eloquence
+        .as_ref()
+        .is_some_and(|e| e.judged_from != eloquence::judged_from(transcript))
+    {
+        let stripped = kept.to_mut();
+        stripped.eloquence = None;
+        if let Some(check) = &mut stripped.eloquence_check {
+            check.again = None;
+            check.seen |= check.own.is_some();
+        }
+    }
+    kept
+}
+
+/// How far [`Vault::project_past_meetings`] got.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PastMeetings {
+    /// How many meetings were changed.
+    pub done: usize,
+    /// Where to go on from; `None` once every one has been looked at.
+    pub next: Option<TranscriptId>,
+}
+
+/// What a bite of the pass over past meetings reads once for all of them.
+struct Known {
+    recordings: Vec<Recording>,
+    owner: people::Owner,
+    now: Timestamp,
+}
+
+impl Known {
+    /// The recordings a transcript came from.
+    fn of<'a>(&'a self, t: &'a Transcript) -> impl Iterator<Item = &'a Recording> {
+        self.recordings
+            .iter()
+            .filter(|r| t.recording_id == Some(r.id) || r.note_id == Some(t.note_id))
+    }
+
+    /// Is one of its recordings still to be written up, so that the parts are
+    /// the pipeline's to add?
+    fn waiting(&self, t: &Transcript) -> bool {
+        self.of(t).any(|r| match r.stage {
+            Stage::Done => false,
+            Stage::Failed { .. } => {
+                self.now.duration_since(r.updated_at).as_hours() < FAILED_SPOOL_DAYS * 24
+            }
+            _ => true,
+        })
+    }
+
+    /// The one part of a transcript recorded before parts were kept: what its
+    /// recording still says, and nothing of the sound.
+    fn part_of(&self, t: &Transcript) -> TranscriptPart {
+        let first = self.of(t).min_by_key(|r| r.started_at);
+        let event = first.and_then(|r| r.event.as_ref());
+        let started_at = first.map_or(t.created_at, |r| r.started_at);
+        let lines = t.segments.iter().map(|s| s.end_ms).max().unwrap_or(0);
+        let ended_at = self.of(t).filter_map(|r| r.ended_at).max().or_else(|| {
+            let lines = SignedDuration::from_millis(i64::try_from(lines).ok()?);
+            started_at.checked_add(lines).ok()
+        });
+        TranscriptPart {
+            recording_id: first.map(|r| r.id),
+            offset_ms: 0,
+            started_at,
+            ended_at,
+            tz: first.map(|r| r.tz.clone()).filter(|tz| !tz.is_empty()).unwrap_or_else(system_tz),
+            is_final: true,
+            in_room: t.room,
+            recogniser: t.backend.clone(),
+            call_app: first.and_then(|r| r.app.clone()),
+            machine: first.and_then(|r| r.machine.clone()),
+            invited: event.map(|e| people::invitees(e, &self.owner).len() as u32),
+            series: event.map(|e| e.series_key()),
+            mic: first.and_then(|r| r.mic.clone()),
+            mic_speech: None,
+            system_speech: None,
+        }
+    }
+}
+
+/// Are a meeting's figures there, and worked out as this version does or a
+/// newer one?
+fn is_current(held: Option<&Observation>) -> bool {
+    held.is_some_and(|o| o.projector >= speaking::PROJECTOR)
+}
+
+/// One transcript of the pass: what was changed, or `None` when it was
+/// already as it should be.
+fn project_one(
+    u: &Unlocked,
+    id: TranscriptId,
+    known: &Known,
+) -> Result<Option<(Transcript, Projection)>> {
+    let meetings = u.meetings()?;
+    let Some(observations) = u.store.observations() else { return Ok(None) };
+    let origin = Origin::transcript(id);
+    let held = observations.get_observation(&origin)?;
+    if is_current(held.as_ref()) {
+        return Ok(None);
+    }
+    let mut transcript = meetings.get_transcript(id)?;
+
+    let add_part = transcript.parts.is_empty();
+    if add_part {
+        if known.waiting(&transcript) {
+            return Ok(None);
+        }
+        transcript.parts.push(known.part_of(&transcript));
+    }
+    let projection = match speaking::project(&transcript) {
+        // There is nothing to clear where nothing is held.
+        Projection::Clear if held.is_none() => Projection::Leave,
+        projection => projection,
+    };
+    if add_part {
+        // Not `save_transcript`: nothing anybody wrote has changed, so
+        // neither has `updated_at` or what search holds.
+        meetings.put_transcript(&transcript, &projection)?;
+    } else {
+        match &projection {
+            Projection::Leave => return Ok(None),
+            Projection::Clear => observations.delete_observation(&origin)?,
+            Projection::Write(o) => observations.put_observation(o)?,
+        }
+    }
+    Ok(Some((transcript, projection)))
 }
 
 /// Re-derive one note's search entry from what is actually stored: the note

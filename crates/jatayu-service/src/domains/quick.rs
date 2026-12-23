@@ -27,6 +27,7 @@
 use std::sync::Arc;
 
 use jatayu_core::agent::AgentSettings;
+use jatayu_core::measure::Access;
 use jatayu_core::model::system_tz;
 use jatayu_core::purpose::{Area, Goal, Purpose};
 use jatayu_core::quick::{self, QuickAsk, QuickContext, QuickPolicy};
@@ -286,11 +287,12 @@ pub struct Reading {
 /// the reading would arrive as a new one that shares the derived one's name.
 async fn recordable_trackers(
     vault: &Arc<jatayu_core::Vault>,
+    access: Access,
 ) -> CommandResult<(Vec<Tracker>, Vec<String>)> {
     let vault = vault.clone();
     blocking(move || {
         let (manual, derived): (Vec<Tracker>, Vec<Tracker>) =
-            vault.trackers()?.into_iter().partition(Tracker::is_manual);
+            vault.trackers(&access)?.into_iter().partition(Tracker::is_manual);
         Ok((manual, derived.into_iter().map(|t| t.name.to_lowercase()).collect()))
     })
     .await
@@ -604,7 +606,7 @@ async fn quick_entry_readings(
 ) -> CommandResult<Vec<Reading>> {
     ctx.require(crate::ctx::Scope::Journals)?;
     let vault = svc.require()?;
-    let (trackers, reserved) = recordable_trackers(&vault).await?;
+    let (trackers, reserved) = recordable_trackers(&vault, ctx.access()).await?;
     let id = args.entry_id;
     let list = trackers.clone();
     let mut answer: quick::ReadingsAnswer =
@@ -712,7 +714,7 @@ async fn quick_reading_from_line(
     args: Line,
 ) -> CommandResult<Option<Reading>> {
     let vault = svc.require()?;
-    let (trackers, reserved) = recordable_trackers(&vault).await?;
+    let (trackers, reserved) = recordable_trackers(&vault, ctx.access()).await?;
     let (list, line) = (trackers.clone(), args.line);
     let mut draft: quick::ReadingDraft = ask(&svc, &ctx, "tracker.parse", move |_, qctx| {
         Ok(quick::tracker_parse(qctx, &line, &list))

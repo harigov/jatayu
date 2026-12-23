@@ -88,6 +88,7 @@
 //! mail the person never opened to the assistant, or never acknowledged for
 //! this provider, to a model.
 
+use crate::measure::{Access, PointQuery, measured_words, one_number};
 use std::collections::BTreeMap;
 
 use jiff::civil::Date;
@@ -114,7 +115,7 @@ use crate::store::purpose::PurposeWindow;
 use crate::store::tasks::{TaskQuery, TaskSort};
 use crate::store::trackers::ReadingQuery;
 use crate::task::TaskStatus;
-use crate::tracker::Period;
+use crate::tracker::{Period, Tally};
 use crate::vault::Vault;
 use crate::zone::zone_of;
 
@@ -1693,12 +1694,15 @@ fn purpose_label(vault: &Vault, purpose: Option<Purpose>) -> String {
 }
 
 fn readings_section(vault: &Vault, from: Date, to: Date) -> Vec<String> {
-    let Ok(days) =
-        vault.tracker_days(&ReadingQuery { from: Some(from), to: Some(to), ..Default::default() })
-    else {
+    // A dream is the assistant speaking first.
+    let access = Access::everything().unprompted();
+    let Ok(days) = vault.tracker_days(
+        &access,
+        &ReadingQuery { from: Some(from), to: Some(to), ..Default::default() },
+    ) else {
         return Vec::new();
     };
-    let trackers = vault.trackers().unwrap_or_default();
+    let trackers = vault.trackers(&access).unwrap_or_default();
     let window_days = ((to - from).get_days() + 1).max(1) as u64;
     let mut by_tracker: BTreeMap<_, (u64, f64)> = BTreeMap::new();
     for day in &days {
@@ -1715,40 +1719,70 @@ fn readings_section(vault: &Vault, from: Date, to: Date) -> Vec<String> {
     // every night would have the dream proposing time for a habit somebody
     // gave up.
     let goals = vault.goals(&crate::store::purpose::GoalQuery::open()).unwrap_or_default();
-    let measured: Vec<_> = vault
-        .goal_targets_progress(&goals, to)
+    let targets: Vec<_> = vault
+        .target_lines(&access, &goals, to)
         .unwrap_or_default()
         .into_iter()
-        .filter(|line| !line.tracker.archived)
+        .filter(|c| !c.line.tracker.archived)
         .collect();
     // A tracker with a target and nothing at all in the window is still
     // worth a line: an unmet "an hour of piano a week" is the finding.
-    for line in &measured {
-        by_tracker.entry(line.tracker.id).or_insert((0, 0.0));
+    for counted in &targets {
+        by_tracker.entry(counted.line.tracker.id).or_insert((0, 0.0));
     }
+    // What the window's meetings come to, for the trackers measured from them:
+    // their days cannot be added up.
+    let measured: Vec<_> = by_tracker
+        .keys()
+        .filter(|id| trackers.iter().any(|t| t.id == **id && t.source.is_measured()))
+        .copied()
+        .collect();
+    let points = if measured.is_empty() {
+        Vec::new()
+    } else {
+        let query = PointQuery { from, to, trackers: measured, measures: Vec::new() };
+        vault.measured(&access, &query).unwrap_or_default()
+    };
     let mut rows: Vec<_> = by_tracker.into_iter().collect();
     rows.sort_by_key(|row| std::cmp::Reverse(row.1.0));
     capped(rows, MAX_DIGEST_ITEMS, |(id, (count, sum))| {
-        let measured_here: Vec<_> = measured.iter().filter(|l| l.tracker.id == *id).collect();
-        let name = measured_here
-            .first()
-            .map(|line| line.tracker.name.clone())
-            .or_else(|| trackers.iter().find(|t| &t.id == id).map(|t| t.name.clone()))
-            .unwrap_or_else(|| "a tracker".into());
-        let mut line = format!("{name}: logged {count}/{window_days} day(s), total {sum}");
-        for line_target in measured_here {
-            let t = &line_target.tracker;
-            let target = &line_target.target;
-            let p = &line_target.progress;
+        let here: Vec<_> = targets.iter().filter(|c| c.line.tracker.id == *id).collect();
+        let tracker =
+            here.first().map(|c| &c.line.tracker).or_else(|| trackers.iter().find(|t| &t.id == id));
+        let name = tracker.map_or("a tracker", |t| t.name.as_str());
+        let mut line = match tracker.filter(|t| t.source.is_measured()) {
+            Some(tracker) => {
+                let mine: Vec<_> = points.iter().filter(|p| p.tracker_id == Some(*id)).collect();
+                let (value, n) = one_number(&mine, tracker.aggregate()).unwrap_or((0.0, 0));
+                format!("{name}: {}", measured_words(tracker, value, n, Tally::Value))
+            }
+            None => format!("{name}: logged {count}/{window_days} day(s), total {sum}"),
+        };
+        for counted in here {
+            let t = &counted.line.tracker;
+            let target = &counted.line.target;
+            let p = &counted.line.progress;
+            if counted.points == Some(0) {
+                line.push_str(&format!(
+                    "; target {} \u{2014} nothing measured for {}..{}",
+                    target.describe(&t.unit),
+                    p.from,
+                    p.to,
+                ));
+                continue;
+            }
+            let so_far = match counted.points {
+                Some(n) => measured_words(t, p.value, n, target.tally),
+                None => crate::tracker::format_number(p.value),
+            };
             let standing = match p.standing {
                 crate::tracker::Standing::Short => "short",
                 crate::tracker::Standing::Within => "within",
                 crate::tracker::Standing::Over => "over",
             };
             line.push_str(&format!(
-                "; target {} \u{2014} {} so far for {}..{}, {standing}",
+                "; target {} \u{2014} {so_far} so far for {}..{}, {standing}",
                 target.describe(&t.unit),
-                crate::tracker::format_number(p.value),
                 p.from,
                 p.to,
             ));

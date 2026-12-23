@@ -16,13 +16,14 @@
 // goal as the sidebar draws.
 
 import { api } from './api'
-import { periodStart, progress, type TargetProgress } from './habits'
+import { measuredProgress, periodStart, progress, type TargetProgress } from './habits'
+import { isMeasured, isUnknownSource } from './measures'
 import { purpose } from './purpose.svelte'
 import { app, quietly } from './state.svelte'
 import { latest } from './store/latest'
 import { localeWeekStart, todayIso } from './time'
 import { tracking } from './tracking.svelte'
-import type { GoalId, GoalTarget, Target, Tracker, TrackerDay } from './types'
+import type { GoalId, GoalTarget, MeasuredTarget, Target, Tracker, TrackerDay } from './types'
 
 /** One target of one goal, measured over its current period. */
 export interface Measure {
@@ -36,6 +37,9 @@ export interface Measure {
 
 class TargetsState {
   days = $state<TrackerDay[]>([])
+  /** Where the targets on measured trackers stand: the core's sums, since
+   *  those cannot be made from days. */
+  measured = $state<MeasuredTarget[]>([])
   #generation = latest()
   #weekStart = localeWeekStart()
 
@@ -43,6 +47,7 @@ class TargetsState {
     app.onLock(() => {
       this.#generation.next()
       this.days = []
+      this.measured = []
     })
   }
 
@@ -58,28 +63,44 @@ class TargetsState {
 
   /**
    * Every target of this goal, measured, in order. A target whose tracker is
-   * gone or retired is left out: there is nothing to count it on.
+   * gone or retired is left out: there is nothing to count it on. So is one on
+   * a tracker from a newer version, which is not missed for being unreadable.
    */
   measuresOf(goal: GoalId): Measure[] {
     const today = todayIso()
     return this.targetsOf(goal).flatMap((goalTarget) => {
       const tracker = tracking.tracker(goalTarget.metric)
-      if (!tracker || tracker.archived) return []
+      if (!tracker || tracker.archived || isUnknownSource(tracker)) return []
       return [
         {
           tracker,
           target: goalTarget.target,
           goalTarget,
-          progress: progress(
-            this.days.filter((d) => d.trackerId === tracker.id),
-            tracker,
-            goalTarget.target,
-            today,
-            this.#weekStart,
-          ),
+          progress: isMeasured(tracker)
+            ? measuredProgress(this.#measuredFor(goal, goalTarget), goalTarget.target, today)
+            : progress(
+                this.days.filter((d) => d.trackerId === tracker.id),
+                tracker,
+                goalTarget.target,
+                today,
+                this.#weekStart,
+              ),
         },
       ]
     })
+  }
+
+  /** The core's answer for one target: the same tracker, period and bounds. */
+  #measuredFor(goal: GoalId, { metric, target }: GoalTarget): MeasuredTarget | undefined {
+    return this.measured.find(
+      (m) =>
+        m.goalId === goal &&
+        m.trackerId === metric &&
+        m.target.per === target.per &&
+        m.target.tally === target.tally &&
+        (m.target.min ?? null) === (target.min ?? null) &&
+        (m.target.max ?? null) === (target.max ?? null),
+    )
   }
 
   /** The one measure a goal's sidebar row has room for: its first target. */
@@ -100,18 +121,30 @@ class TargetsState {
     const all = purpose.goals.flatMap((g) => g.targets ?? [])
     const metrics = [...new Set(all.map((t) => t.metric))].filter((id) => tracking.tracker(id))
     if (metrics.length === 0) {
-      if (this.#generation.isCurrent(mine)) this.days = []
+      if (this.#generation.isCurrent(mine)) {
+        this.days = []
+        this.measured = []
+      }
       return
     }
+    // A measured tracker's progress never comes from its days.
+    const measured = metrics.filter((id) => isMeasured(tracking.tracker(id)!))
+    const counted = metrics.filter((id) => !measured.includes(id))
     let from = today
     for (const t of all) {
-      if (!metrics.includes(t.metric)) continue
+      if (!counted.includes(t.metric)) continue
       const start = periodStart(today, t.target.per, this.#weekStart)
       if (start < from) from = start
     }
     try {
-      const days = await api.trackerDays({ trackerIds: metrics, from, to: today })
-      if (this.#generation.isCurrent(mine)) this.days = days
+      const [days, found] = await Promise.all([
+        // No ids is every tracker, so nothing to count is not asked.
+        counted.length > 0 ? api.trackerDays({ trackerIds: counted, from, to: today }) : [],
+        measured.length > 0 ? api.measuredTargets() : [],
+      ])
+      if (!this.#generation.isCurrent(mine)) return
+      this.days = days
+      this.measured = found
     } catch (e) {
       await quietly(e)
     }

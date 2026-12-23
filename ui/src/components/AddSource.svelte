@@ -19,8 +19,7 @@
   import { feed } from '../lib/feed.svelte'
   import { HN_LIST_LABELS, HN_LIST_NOTES, clampPoints, hostOf } from '../lib/feed'
   import { plural } from '../lib/format'
-  import { closesOnBack } from '../lib/phone.svelte'
-  import { focusOnMount, trapFocus } from '../lib/focus'
+  import { focusOnMount } from '../lib/focus'
   import {
     HN_LISTS,
     type FoundFeed,
@@ -28,13 +27,11 @@
     type OpmlImportReport,
     type NewsletterSender,
   } from '../lib/types'
+  import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
-
-  // A phone's back button puts the sheet away rather than leaving the app.
-  closesOnBack(
-    () => true,
-    () => feed.closeAdd(),
-  )
+  import Loading from './Loading.svelte'
+  import Sheet from './Sheet.svelte'
+  import SubTabs from './SubTabs.svelte'
 
   type Tab = 'address' | 'hackerNews' | 'mail' | 'opml'
 
@@ -174,6 +171,13 @@
     feed.openDirectory()
   }
 
+  /** Ctrl/Cmd Enter: the open tab's main button, which each call checks is ready. */
+  function submit() {
+    if (tab === 'address') void followFound()
+    else if (tab === 'hackerNews') void followHackerNews()
+    else feed.closeAdd()
+  }
+
   // ── OPML ─────────────────────────────────────────────────────────────
 
   let file = $state<HTMLInputElement | null>(null)
@@ -251,333 +255,265 @@
   })
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key === 'Escape') feed.closeAdd()
-  }}
-/>
+<Sheet
+  title="Follow something"
+  size="large"
+  sheetClass="add-sheet"
+  onclose={() => feed.closeAdd()}
+  onsubmit={submit}
+>
+  <SubTabs tabs={TABS} bind:value={() => tab, choose} label="How to follow it" />
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="scrim" onclick={() => feed.closeAdd()}></div>
-<div class="sheet wide" role="dialog" aria-modal="true" aria-label="Follow something" use:trapFocus>
-  <div class="sheet-scroll">
-    <h2>Follow something</h2>
-
-    <div class="tabs" role="tablist" aria-label="How to follow it">
-      {#each TABS as t (t.id)}
-        <button
-          class="tab"
-          class:on={tab === t.id}
-          role="tab"
-          aria-selected={tab === t.id}
-          onclick={() => choose(t.id)}
-        >
-          {t.label}
-        </button>
-      {/each}
-    </div>
-
-    {#if tab === 'address'}
-      <label class="field-label" for="follow-address">Web address</label>
-      <div class="find">
-        <input
-          id="follow-address"
-          class="field"
-          placeholder="A feed, or any page that has one"
-          spellcheck="false"
-          autocomplete="off"
-          bind:value={address}
-          use:focusOnMount
-          oninput={() => {
-            found = null
-            problem = null
-          }}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') void find()
-          }}
-        />
-        <button
-          class="btn btn-outline"
-          disabled={!address.trim() || finding}
-          onclick={() => void find()}
-        >
-          {finding ? 'Looking…' : 'Find feeds'}
-        </button>
-      </div>
-      <p class="hint under">
-        A site's address is enough: its feed is found from the page. Substack, YouTube, Mastodon,
-        GitHub and most blogs and news sites have one.
-      </p>
-      <p class="hint under">
-        No address to hand?
-        <button class="link" onclick={browse}>Browse podcasts and feeds</button>
-      </p>
-
-      {#if found !== null}
-        {#if found.length === 0}
-          <p class="hint none">
-            No feed was found there. Try the address of the page itself, or a link ending in
-            <code>.xml</code>, <code>.rss</code> or <code>.atom</code>.
-          </p>
-        {:else}
-          <ul class="choices" role="radiogroup" aria-label="Feeds found">
-            {#each found as f (f.url)}
-              <li>
-                <label class="choice" class:on={chosen === f.url}>
-                  <input type="radio" name="found" value={f.url} bind:group={chosen} />
-                  <span class="text">
-                    <b>{f.title || hostOf(f.url) || f.url}</b>
-                    <small>{f.url}</small>
-                  </span>
-                </label>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      {/if}
-
-      {#if problem}<p class="error spaced">{problem}</p>{/if}
-
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button class="btn" onclick={() => feed.closeAdd()}>Cancel</button>
-        <button
-          class="btn btn-primary"
-          disabled={!found?.some((f) => f.url === chosen) || busy}
-          onclick={() => void followFound()}
-        >
-          {busy ? 'Following…' : 'Follow'}
-        </button>
-      </div>
-    {:else if tab === 'hackerNews'}
-      <ul class="choices" role="radiogroup" aria-label="Which list">
-        {#each HN_LISTS as l (l)}
-          <li>
-            <label class="choice" class:on={list === l}>
-              <input
-                type="radio"
-                name="hn-list"
-                value={l}
-                checked={list === l}
-                onchange={() => pickList(l)}
-              />
-              <span class="text">
-                <b>{HN_LIST_LABELS[l]}</b>
-                <small>{HN_LIST_NOTES[l]}</small>
-              </span>
-            </label>
-          </li>
-        {/each}
-      </ul>
-
-      <label class="field-label spaced" for="follow-points">
-        Only stories above <span class="opt">{list === 'top' ? 'points' : 'points, optional'}</span>
-      </label>
+  {#if tab === 'address'}
+    <label class="field-label" for="follow-address">Web address</label>
+    <div class="find">
       <input
-        id="follow-points"
-        class="field points"
-        type="number"
-        min="0"
-        step="10"
-        bind:value={minPoints}
+        id="follow-address"
+        class="field"
+        placeholder="A feed, or any page that has one"
+        spellcheck="false"
+        autocomplete="off"
+        bind:value={address}
+        use:focusOnMount
+        oninput={() => {
+          found = null
+          problem = null
+        }}
+        onkeydown={(e) => {
+          // With a modifier it is the sheet's main button instead.
+          if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) void find()
+        }}
       />
-      {#if needsPoints}
-        <p class="hint under">This list is every story above a score, so it needs one.</p>
-      {/if}
+      <button
+        class="btn btn-outline"
+        disabled={!address.trim() || finding}
+        onclick={() => void find()}
+      >
+        {finding ? 'Looking…' : 'Find feeds'}
+      </button>
+    </div>
+    <p class="hint under">
+      A site's address is enough: its feed is found from the page. Substack, YouTube, Mastodon,
+      GitHub and most blogs and news sites have one.
+    </p>
+    <p class="hint under">
+      No address to hand?
+      <button class="link" onclick={browse}>Browse podcasts and feeds</button>
+    </p>
 
-      {#if problem}<p class="error spaced">{problem}</p>{/if}
-
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button class="btn" onclick={() => feed.closeAdd()}>Cancel</button>
-        <button
-          class="btn btn-primary"
-          disabled={needsPoints || busy}
-          onclick={() => void followHackerNews()}
-        >
-          {busy ? 'Following…' : 'Follow'}
-        </button>
-      </div>
-    {:else if tab === 'mail'}
-      <p class="hint lead">
-        Newsletters that already arrive in your mail. The messages stay in Mail and the Feed only
-        points at them, so reading one here marks it read there. A source can be set to keep its
-        issues out of the inbox in its settings.
-      </p>
-
-      <ul class="senders">
-        <li class="sender">
-          <span class="who">
-            <b>All newsletters</b>
-            <small>Everything Mail files under Newsletters, but for senders followed below</small>
-          </span>
-          {#if allFollowed}
-            <span class="hint following"><Icon name="tick" size={14} /> Following</span>
-          {:else}
-            <button
-              class="btn btn-outline"
-              disabled={following !== null}
-              onclick={() => void followAll()}
-            >
-              {following === '*' ? 'Following…' : 'Follow'}
-            </button>
-          {/if}
-        </li>
-      </ul>
-
-      {#if loadingSenders && senders === null}
-        <p class="hint none">Looking through your mail…</p>
-      {:else if senders !== null && senders.length === 0}
-        <p class="hint none">No newsletters have arrived in the last 90 days.</p>
-      {:else if senders !== null}
-        {#if senders.length > 8}
-          <input
-            class="field find-sender"
-            type="search"
-            placeholder="Search senders"
-            aria-label="Search senders"
-            bind:value={filter}
-          />
-        {/if}
-        <ul class="senders">
-          {#each shownSenders as s (s.email)}
-            {@const done = s.followed || followedNow.has(s.email)}
-            <li class="sender">
-              <span class="who">
-                <b>{s.name || s.email}</b>
-                <small>{s.name ? `${s.email} · ` : ''}{plural(s.messages, 'message')}</small>
-              </span>
-              {#if done}
-                <span class="hint following">
-                  <Icon name="tick" size={14} /> Following
+    {#if found !== null}
+      {#if found.length === 0}
+        <p class="hint none">
+          No feed was found there. Try the address of the page itself, or a link ending in
+          <code>.xml</code>, <code>.rss</code> or <code>.atom</code>.
+        </p>
+      {:else}
+        <ul class="choices" role="radiogroup" aria-label="Feeds found">
+          {#each found as f (f.url)}
+            <li>
+              <label class="choice" class:on={chosen === f.url}>
+                <input type="radio" name="found" value={f.url} bind:group={chosen} />
+                <span class="text">
+                  <b>{f.title || hostOf(f.url) || f.url}</b>
+                  <small>{f.url}</small>
                 </span>
-              {:else}
-                <button
-                  class="btn btn-outline"
-                  disabled={following !== null}
-                  onclick={() => void followSender(s)}
-                >
-                  {following === s.email ? 'Following…' : 'Follow'}
-                </button>
-              {/if}
+              </label>
             </li>
-          {:else}
-            <li class="hint none">Nobody matches “{filter.trim()}”.</li>
           {/each}
         </ul>
       {/if}
+    {/if}
 
-      {#if problem}<p class="error spaced">{problem}</p>{/if}
+    {#if problem}<p class="error spaced">{problem}</p>{/if}
+  {:else if tab === 'hackerNews'}
+    <ul class="choices" role="radiogroup" aria-label="Which list">
+      {#each HN_LISTS as l (l)}
+        <li>
+          <label class="choice" class:on={list === l}>
+            <input
+              type="radio"
+              name="hn-list"
+              value={l}
+              checked={list === l}
+              onchange={() => pickList(l)}
+            />
+            <span class="text">
+              <b>{HN_LIST_LABELS[l]}</b>
+              <small>{HN_LIST_NOTES[l]}</small>
+            </span>
+          </label>
+        </li>
+      {/each}
+    </ul>
 
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button class="btn btn-primary" onclick={() => feed.closeAdd()}>Done</button>
-      </div>
-    {:else}
-      <p class="hint lead">
-        Every feed reader can export what it follows as an OPML file. Choose one here to follow the
-        same feeds.
-      </p>
+    <label class="field-label spaced" for="follow-points">
+      Only stories above <span class="opt">{list === 'top' ? 'points' : 'points, optional'}</span>
+    </label>
+    <input
+      id="follow-points"
+      class="field points"
+      type="number"
+      min="0"
+      step="10"
+      bind:value={minPoints}
+    />
+    {#if needsPoints}
+      <p class="hint under">This list is every story above a score, so it needs one.</p>
+    {/if}
 
-      <div class="sheet-row top">
-        <button class="btn btn-outline" disabled={busy} onclick={() => file?.click()}>
-          <Icon name="upload" size={14} />
-          {busy ? 'Reading…' : 'Choose an OPML file'}
-        </button>
-        <input
-          class="vh"
-          type="file"
-          accept=".opml,.xml,text/xml,application/xml,text/x-opml"
-          bind:this={file}
-          onchange={(e) => void pickFile(e)}
-        />
-      </div>
+    {#if problem}<p class="error spaced">{problem}</p>{/if}
+  {:else if tab === 'mail'}
+    <p class="hint lead">
+      Newsletters that already arrive in your mail. The messages stay in Mail and the Feed only
+      points at them, so reading one here marks it read there. A source can be set to keep its
+      issues out of the inbox in its settings.
+    </p>
 
-      {#if report}
-        <div class="report" role="status">
-          {#each reportLines(report) as line (line)}
-            <p>{line}</p>
-          {/each}
-        </div>
-      {/if}
-
-      <hr class="sep spaced" />
-
-      <p class="hint lead">
-        Or take yours with you: everything you follow, as a file any other reader will open.
-      </p>
-      <div class="sheet-row top">
-        <button
-          class="btn btn-outline"
-          disabled={busy || feed.sources.length === 0}
-          onclick={() => void exportFeeds()}
-        >
-          Export OPML
-        </button>
-        {#if exported !== null}
-          <span class="hint">Saved as subscriptions.opml.</span>
-          <button class="link" onclick={() => void copyExport()}>
-            {copied ? 'Copied' : 'Nothing saved? Copy it instead'}
+    <ul class="senders">
+      <li class="sender">
+        <span class="who">
+          <b>All newsletters</b>
+          <small>Everything Mail files under Newsletters, but for senders followed below</small>
+        </span>
+        {#if allFollowed}
+          <span class="hint following"><Icon name="tick" size={14} /> Following</span>
+        {:else}
+          <button
+            class="btn btn-outline"
+            disabled={following !== null}
+            onclick={() => void followAll()}
+          >
+            {following === '*' ? 'Following…' : 'Follow'}
           </button>
         {/if}
-      </div>
+      </li>
+    </ul>
 
-      {#if problem}<p class="error spaced">{problem}</p>{/if}
+    {#if loadingSenders && senders === null}
+      <Loading label="Looking through your mail…" />
+    {:else if senders !== null && senders.length === 0}
+      <EmptyState lead="No newsletters have arrived in the last 90 days." centred={false} />
+    {:else if senders !== null}
+      {#if senders.length > 8}
+        <input
+          class="field find-sender"
+          type="search"
+          placeholder="Search senders"
+          aria-label="Search senders"
+          bind:value={filter}
+        />
+      {/if}
+      <ul class="senders">
+        {#each shownSenders as s (s.email)}
+          {@const done = s.followed || followedNow.has(s.email)}
+          <li class="sender">
+            <span class="who">
+              <b>{s.name || s.email}</b>
+              <small>{s.name ? `${s.email} · ` : ''}{plural(s.messages, 'message')}</small>
+            </span>
+            {#if done}
+              <span class="hint following">
+                <Icon name="tick" size={14} /> Following
+              </span>
+            {:else}
+              <button
+                class="btn btn-outline"
+                disabled={following !== null}
+                onclick={() => void followSender(s)}
+              >
+                {following === s.email ? 'Following…' : 'Follow'}
+              </button>
+            {/if}
+          </li>
+        {:else}
+          <li class="hint none">Nobody matches “{filter.trim()}”.</li>
+        {/each}
+      </ul>
+    {/if}
 
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button class="btn btn-primary" onclick={() => feed.closeAdd()}>Done</button>
+    {#if problem}<p class="error spaced">{problem}</p>{/if}
+  {:else}
+    <p class="hint lead">
+      Every feed reader can export what it follows as an OPML file. Choose one here to follow the
+      same feeds.
+    </p>
+
+    <div class="sheet-row top">
+      <button class="btn btn-outline" disabled={busy} onclick={() => file?.click()}>
+        <Icon name="upload" size={14} />
+        {busy ? 'Reading…' : 'Choose an OPML file'}
+      </button>
+      <input
+        class="vh"
+        type="file"
+        accept=".opml,.xml,text/xml,application/xml,text/x-opml"
+        bind:this={file}
+        onchange={(e) => void pickFile(e)}
+      />
+    </div>
+
+    {#if report}
+      <div class="report" role="status">
+        {#each reportLines(report) as line (line)}
+          <p>{line}</p>
+        {/each}
       </div>
     {/if}
-  </div>
-</div>
+
+    <hr class="sep spaced" />
+
+    <p class="hint lead">
+      Or take yours with you: everything you follow, as a file any other reader will open.
+    </p>
+    <div class="sheet-row top">
+      <button
+        class="btn btn-outline"
+        disabled={busy || feed.sources.length === 0}
+        onclick={() => void exportFeeds()}
+      >
+        Export OPML
+      </button>
+      {#if exported !== null}
+        <span class="hint">Saved as subscriptions.opml.</span>
+        <button class="link" onclick={() => void copyExport()}>
+          {copied ? 'Copied' : 'Nothing saved? Copy it instead'}
+        </button>
+      {/if}
+    </div>
+
+    {#if problem}<p class="error spaced">{problem}</p>{/if}
+  {/if}
+
+  {#snippet footer()}
+    <span class="spacer"></span>
+    {#if tab === 'address'}
+      <button class="btn" onclick={() => feed.closeAdd()}>Cancel</button>
+      <button
+        class="btn btn-primary"
+        disabled={!found?.some((f) => f.url === chosen) || busy}
+        onclick={() => void followFound()}
+      >
+        {busy ? 'Following…' : 'Follow'}
+      </button>
+    {:else if tab === 'hackerNews'}
+      <button class="btn" onclick={() => feed.closeAdd()}>Cancel</button>
+      <button
+        class="btn btn-primary"
+        disabled={needsPoints || busy}
+        onclick={() => void followHackerNews()}
+      >
+        {busy ? 'Following…' : 'Follow'}
+      </button>
+    {:else}
+      <button class="btn btn-primary" onclick={() => feed.closeAdd()}>Done</button>
+    {/if}
+  {/snippet}
+</Sheet>
 
 <style>
-  /* Centred rather than hung from the shared sheet's 22%: the longest tab is
-     a list of senders, and it would otherwise run off the bottom of the
-     window before the max-height made it scroll. */
-  .wide {
-    top: 50%;
-    translate: -50% -50%;
-    width: min(540px, calc(100vw - var(--sp-8)));
-    max-height: calc(100vh - var(--sp-8));
-  }
-
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-3);
-  }
-
-  .tabs {
-    display: flex;
-    gap: 2px;
-    padding: 2px;
+  /* The tabs sit closer to what they choose than a page's sections do. */
+  :global(.sheet.add-sheet .subtabs) {
     margin-bottom: var(--sp-4);
-    border-radius: var(--radius-sm);
-    background: var(--bg-active);
-  }
-  .tab {
-    flex: 1;
-    height: 28px;
-    padding: 0 var(--sp-2);
-    border-radius: 4px;
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-subtle);
-    white-space: nowrap;
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .tab:hover {
-    color: var(--fg);
-  }
-  .tab.on {
-    background: var(--bg-raised);
-    color: var(--fg);
-    box-shadow: var(--shadow-sm);
   }
 
   .spaced {
@@ -742,20 +678,6 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* Hung from the top like every sheet on a phone, and clear of the bar of
-     apps: the longest tab scrolls inside it. */
-  :global([data-phone]) .sheet.wide {
-    top: calc(var(--safe-top) + max(8dvh, var(--sp-4)));
-    translate: -50% 0;
-    width: calc(100vw - var(--sp-6) - var(--safe-left) - var(--safe-right));
-    max-height: calc(
-      100dvh - var(--safe-top) - max(8dvh, var(--sp-4)) - var(--bottombar-h) - var(--safe-bottom) -
-        var(--sp-3)
-    );
-  }
-  :global([data-phone]) .tab {
-    height: 40px;
-  }
   :global([data-phone]) .choice {
     min-height: 52px;
     align-items: center;
@@ -782,11 +704,5 @@
      padding, which does not move the lines. */
   :global([data-phone]) .link {
     padding: 7px 2px;
-  }
-  :global([data-phone]) .tabs {
-    flex-wrap: wrap;
-  }
-  :global([data-phone]) .tab {
-    flex: 1 1 auto;
   }
 </style>

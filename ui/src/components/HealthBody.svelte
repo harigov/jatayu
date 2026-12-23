@@ -56,6 +56,7 @@
   import Figure from './Figure.svelte'
   import HealthCompareDialog from './HealthCompareDialog.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import type {
     BodyCheckin,
     BodyComposition,
@@ -1261,15 +1262,10 @@
             type="button"
             class="view-btn"
             aria-label="Zoom out"
-            title="Zoom out"
             onclick={() => zoom(1 / 1.25)}>−</button
           >
-          <button
-            type="button"
-            class="view-btn"
-            aria-label="Zoom in"
-            title="Zoom in"
-            onclick={() => zoom(1.25)}>+</button
+          <button type="button" class="view-btn" aria-label="Zoom in" onclick={() => zoom(1.25)}
+            >+</button
           >
         </div>
       </div>
@@ -1299,7 +1295,7 @@
                 {growth.then ? `Since ${checkinDateLabel(growth.then)}` : 'Growth'}
               </h3>
               {#if health.bodyCheckins.length > 1}
-                <div class="switch growth-switch" role="group" aria-label="Growth period">
+                <div class="mode-switch growth-switch" role="group" aria-label="Growth period">
                   {#each GROWTH_PERIODS as item (item.value)}
                     <button
                       type="button"
@@ -1389,15 +1385,13 @@
                         <small>{item.source === 'photos' ? 'Photos' : 'By hand'}</small>
                       </span>
                     </button>
-                    <button
-                      type="button"
+                    <IconButton
+                      icon="trash"
+                      size="small"
                       class="history-delete"
-                      aria-label={`Delete check-in from ${checkinDateLabel(item)}`}
-                      title="Delete"
+                      label={`Delete check-in from ${checkinDateLabel(item)}`}
                       onclick={() => health.deleteCheckin(item)}
-                    >
-                      <Icon name="trash" size={13} />
-                    </button>
+                    />
                   </li>
                 {/each}
               </ul>
@@ -1442,7 +1436,7 @@
               <h3 class="panel-title" id="body-key">
                 {bySets ? 'Sets vs target' : 'Muscle state'}
               </h3>
-              <div class="switch" role="group" aria-label="Colour the body by">
+              <div class="mode-switch" role="group" aria-label="Colour the body by">
                 <button
                   type="button"
                   class:on={!bySets}
@@ -1655,13 +1649,12 @@
                   {bodyRegionName(picked.region)}
                   <span class="chip">{sideName(picked.side)}</span>
                 </h3>
-                <button
-                  type="button"
-                  class="close"
-                  aria-label="Close"
-                  title="Close"
-                  onclick={() => (picked = null)}>×</button
-                >
+                <IconButton
+                  icon="close"
+                  size="small"
+                  label="Close"
+                  onclick={() => (picked = null)}
+                />
               </div>
               {#if lens === 'muscles'}
                 {#if pickedMuscle}
@@ -2313,7 +2306,7 @@
   .panel-title {
     margin: 0;
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 650;
     letter-spacing: 0.07em;
     text-transform: uppercase;
@@ -2340,7 +2333,7 @@
     min-width: 0;
   }
   .figure-value {
-    font-size: 28px;
+    font-size: var(--text-2xl);
     font-weight: 650;
     line-height: 1.05;
     letter-spacing: -0.01em;
@@ -2348,7 +2341,7 @@
   .figure-of {
     margin-left: 1px;
     color: var(--fg-subtle);
-    font-size: 15px;
+    font-size: var(--text-base);
     font-weight: 600;
   }
   .figure-label {
@@ -2357,7 +2350,7 @@
   }
   .figure-note {
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
   .figure .meter {
     margin-top: 4px;
@@ -2389,21 +2382,21 @@
     background: rgb(255 255 255 / 0.07);
   }
 
-  .switch {
+  .mode-switch {
     display: flex;
     gap: 2px;
     padding: 2px;
     border-radius: var(--radius-pill);
     background: var(--bg-sunken);
   }
-  .switch button {
+  .mode-switch button {
     padding: 2px 9px;
     border-radius: var(--radius-pill);
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 600;
   }
-  .switch button.on {
+  .mode-switch button.on {
     background: rgb(255 255 255 / 0.14);
     color: var(--fg);
   }
@@ -2494,7 +2487,7 @@
   }
   .row-name small {
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 400;
   }
   .row-value {
@@ -2508,7 +2501,7 @@
     align-items: center;
     gap: 5px;
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
   .band-swatch {
     width: 12px;
@@ -2548,7 +2541,7 @@
     inset: 0;
     display: grid;
     place-items: center;
-    font-size: 26px;
+    font-size: var(--text-2xl);
     font-weight: 650;
   }
   .readiness-words {
@@ -2608,10 +2601,10 @@
   }
   .vital-label small {
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
   .vital-value {
-    font-size: 20px;
+    font-size: var(--text-lg);
     font-weight: 650;
     line-height: 1.2;
     text-align: right;
@@ -2648,7 +2641,7 @@
     font-weight: 650;
   }
   .comp-value {
-    font-size: 22px;
+    font-size: var(--text-xl);
     font-weight: 650;
     line-height: 1.1;
     letter-spacing: -0.01em;
@@ -2656,7 +2649,7 @@
   }
   .comp-trend {
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
   }
   .comp-trend.good {
@@ -2667,7 +2660,7 @@
   }
   .comp-source {
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1.35;
   }
   /* A thin track with the healthy band drawn taller across it, the raised
@@ -2737,7 +2730,7 @@
   }
   .suggest-title small {
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 400;
   }
   .suggest-row {
@@ -2751,7 +2744,7 @@
     font-size: var(--text-xs);
   }
   .suggest-value {
-    font-size: 17px;
+    font-size: var(--text-md);
     font-weight: 650;
     font-variant-numeric: tabular-nums;
     text-align: right;
@@ -2759,7 +2752,7 @@
   .suggest-value small {
     display: block;
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 500;
   }
 
@@ -2855,7 +2848,7 @@
   .panel-subtitle {
     margin: 0 0 6px;
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 650;
     letter-spacing: 0.07em;
     text-transform: uppercase;
@@ -2937,19 +2930,14 @@
   }
   .history-words small {
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 400;
   }
-  .history-delete {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
+  .panel :global(.icon-button.history-delete) {
     margin-right: 2px;
-    border-radius: 50%;
     color: var(--fg-subtle);
   }
-  .history-delete:hover {
+  .panel :global(.icon-button.history-delete:hover) {
     background: var(--bg-hover);
     color: var(--fg);
   }
@@ -2973,22 +2961,17 @@
     padding: 1px 7px;
     background: var(--bg-sunken);
     color: var(--fg-muted);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 600;
   }
   .chip.warn {
     background: color-mix(in oklab, var(--warning) 18%, transparent);
     color: var(--warning);
   }
-  .close {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
+  .details :global(.icon-button) {
     color: var(--fg-subtle);
-    font-size: 17px;
-    line-height: 1;
   }
-  .close:hover {
+  .details :global(.icon-button:hover) {
     background: var(--bg-hover);
     color: var(--fg);
   }

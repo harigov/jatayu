@@ -31,6 +31,7 @@ use super::session::Domain;
 use crate::crypto::SecretKey;
 use crate::error::{Error, Result};
 use crate::id::{ScreenAppId, ScreenCategoryId, ScreenSpanId};
+use crate::measure::Access;
 use crate::record::RecordKind;
 use crate::screentime::limits::{carry_apps, clean_limits};
 use crate::screentime::report::{self, Labels};
@@ -412,7 +413,7 @@ impl Vault {
     pub fn delete_screen_category(&self, id: ScreenCategoryId) -> Result<()> {
         self.writable()?;
         if self.supports_trackers() {
-            let measuring = self.trackers()?.into_iter().find(|t| {
+            let measuring = self.trackers(&Access::everything())?.into_iter().find(|t| {
                 matches!(
                     &t.source,
                     crate::tracker::TrackerSource::ScreenTime { category: Some(c), .. } if *c == id

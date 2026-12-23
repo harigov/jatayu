@@ -1,9 +1,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use jatayu_core::meeting::outline::SpeechOutline;
+use jatayu_core::meeting::parts::MicHeard;
 use jatayu_core::meeting::{
     Attribution, ChunkMeta, EventRef, Recording, SAMPLE_RATE, Stage, Track, TrackSegment,
-    TranscriberConfig, Voiceprint,
+    TranscriberConfig, Transcript, Voiceprint,
 };
 use jatayu_core::{RecordingId, Vault};
 use jiff::Timestamp;
@@ -2212,6 +2214,10 @@ fn blank_part(id: RecordingId) -> jatayu_core::meeting::Transcript {
         speakers: Vec::new(),
         segments: Vec::new(),
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     }
@@ -2773,4 +2779,215 @@ async fn a_call_found_to_be_the_one_before_carried_on_ends_in_its_note() {
     assert_eq!(second.note_id, first.note_id, "one call, one note");
     let transcript = vault.transcript_for_note(first.note_id.unwrap()).unwrap().unwrap();
     assert!(transcript.as_lines().contains("sorry my microphone died"));
+}
+
+// ---- what is kept of the sound ------------------------------------------
+
+/// A 220 Hz tone for `ms`.
+fn hum(ms: u64) -> Vec<i16> {
+    (0..ms_to_samples(ms))
+        .map(|i| {
+            let phase = 2.0 * std::f32::consts::PI * 220.0 * i as f32 / SAMPLE_RATE as f32;
+            (8_000.0 * phase.sin()) as i16
+        })
+        .collect()
+}
+
+/// A room with nobody talking: a faint noise floor, as a microphone has, for
+/// the voice to stand over.
+fn quiet(ms: u64) -> Vec<i16> {
+    (0..ms_to_samples(ms)).map(|i| (i * 7_919 % 41) as i16 - 20).collect()
+}
+
+fn line(start_ms: u64, end_ms: u64) -> TrackSegment {
+    TrackSegment {
+        track: Track::Mic,
+        start_ms,
+        end_ms,
+        text: "words".into(),
+        speaker_hint: None,
+        hint_scope: 0,
+    }
+}
+
+#[test]
+fn a_track_is_read_once_for_its_levels_pitch_and_outline() {
+    let id = RecordingId::new();
+    let audio = FakeAudio::new();
+    // A chunk of talk, one with no line on it, and after a gap a third.
+    audio.put(id, Track::Mic, 0, [hum(1_000), quiet(1_000)].concat());
+    audio.put(id, Track::Mic, 1, [quiet(500), hum(500), quiet(1_000)].concat());
+    audio.put(id, Track::Mic, 2, [quiet(1_000), hum(1_000)].concat());
+    let chunks = [
+        meta(Track::Mic, 2, 6_000, 2_000),
+        meta(Track::Mic, 0, 0, 2_000),
+        meta(Track::Mic, 1, 2_000, 2_000),
+    ];
+    let lines = [line(0, 1_000), line(7_000, 8_000)];
+
+    let heard = heard_on(&audio, id, Track::Mic, &chunks, &lines, |i| i == 1);
+    assert_eq!(audio.reads.load(Ordering::SeqCst), 3);
+    assert!(heard.levels.iter().all(Option::is_some), "{:?}", heard.levels);
+    assert_eq!(heard.pitches[0], None, "not asked for");
+    let pitch = heard.pitches[1].as_ref().expect("a voice").percentile(50.0).unwrap();
+    assert!((pitch - 57.0).abs() <= 0.5, "{pitch}");
+    let voiced: Vec<(u64, u64)> = heard.outline.unwrap().voiced().collect();
+    assert_eq!(voiced, [(0, 1_000), (2_500, 3_000), (7_000, 8_000)]);
+
+    let never = heard_on(&audio, id, Track::System, &chunks, &[], |_| true);
+    assert_eq!(never.outline, None);
+}
+
+/// [`seed_identifying`] with a second of tone on each track, one after the
+/// other.
+fn seed_heard(vault: &Vault, audio: &FakeAudio) -> RecordingId {
+    let id = seed_identifying(vault, audio);
+    audio.put(id, Track::Mic, 0, [hum(1_000), quiet(1_000)].concat());
+    audio.put(id, Track::System, 0, [quiet(1_000), hum(1_000)].concat());
+    let mut recording = vault.recording(id).unwrap();
+    for segment in &mut recording.partial {
+        (segment.start_ms, segment.end_ms) = match segment.track {
+            Track::Mic => (0, 1_000),
+            Track::System => (1_000, 2_000),
+        };
+    }
+    recording.app = Some("Zoom".into());
+    recording.machine = Some("desk".into());
+    recording.mic = Some(MicHeard::Named { name: "Headset".into() });
+    recording.tz = "Asia/Kolkata".into();
+    vault.save_recording(&recording).unwrap();
+    id
+}
+
+fn transcript_of(vault: &Vault, id: RecordingId) -> Transcript {
+    let note_id = vault.recording(id).unwrap().note_id.expect("a note");
+    vault.transcript_for_note(note_id).unwrap().expect("a transcript")
+}
+
+#[tokio::test]
+async fn a_finished_call_has_one_final_part_with_both_outlines() {
+    let (_dir, vault) = test_vault();
+    let audio = Arc::new(FakeAudio::new());
+    let id = seed_heard(&vault, &audio);
+    let seen = Arc::new(Seen::default());
+
+    super::draft::ensure_draft(&vault, id, seen.as_ref()).await.unwrap();
+    let draft = transcript_of(&vault, id);
+    assert_eq!(draft.parts.len(), 1);
+    let part = &draft.parts[0];
+    assert!(!part.is_final && part.mic_speech.is_none() && part.system_speech.is_none());
+
+    run_all(&vault, &audio, id, Arc::new(FakeSummariser), &seen).await.unwrap();
+
+    let transcript = transcript_of(&vault, id);
+    assert_eq!(transcript.parts.len(), 1);
+    let part = &transcript.parts[0];
+    let recording = vault.recording(id).unwrap();
+    assert!(part.is_final && !part.in_room);
+    assert_eq!(part.recording_id, Some(id));
+    assert_eq!(part.started_at, recording.started_at);
+    assert_eq!(part.tz, "Asia/Kolkata");
+    assert_eq!(part.recogniser, transcript.backend);
+    assert_eq!(part.call_app.as_deref(), Some("Zoom"));
+    assert_eq!(part.machine.as_deref(), Some("desk"));
+    assert_eq!(part.mic, recording.mic);
+    assert_eq!(part.invited, Some(1));
+    assert_eq!(part.series, recording.event.as_ref().map(EventRef::series_key));
+    let voiced = |o: &Option<SpeechOutline>| o.as_ref().unwrap().voiced().collect::<Vec<_>>();
+    assert_eq!(voiced(&part.mic_speech), [(0, 1_000)]);
+    assert_eq!(voiced(&part.system_speech), [(1_000, 2_000)]);
+    // The owner's voice has a pitch, and nobody else's is measured.
+    assert!(transcript.segments[0].pitch.is_some());
+    assert_eq!(transcript.segments[1].pitch, None);
+}
+
+#[tokio::test]
+async fn a_room_whose_voices_were_not_told_apart_measures_nobodys_pitch() {
+    let (_dir, vault) = test_vault();
+    let audio = Arc::new(FakeAudio::new());
+    let id = seed_heard(&vault, &audio);
+    let mut recording = vault.recording(id).unwrap();
+    recording.partial.retain(|s| s.track == Track::Mic);
+    recording.partial[0].text = "one two three four five six seven eight nine ten ".repeat(3);
+    vault.save_recording(&recording).unwrap();
+
+    run_all(&vault, &audio, id, Arc::new(FakeSummariser), &Arc::default()).await.unwrap();
+
+    let transcript = transcript_of(&vault, id);
+    assert!(transcript.room && transcript.parts[0].in_room);
+    assert!(transcript.parts[0].mic_speech.is_some());
+    assert_eq!(transcript.parts[0].system_speech, None);
+    assert!(transcript.segments.iter().all(|s| s.pitch.is_none()));
+}
+
+#[tokio::test]
+async fn a_rejoined_call_has_two_parts_and_none_is_final_while_it_is_being_written() {
+    let (_dir, vault) = test_vault();
+    let audio = Arc::new(FakeAudio::new());
+    let (first, second) = seed_rejoin(&vault, &audio, Duration::from_secs(20 * 60));
+    let seen = Arc::new(Seen::default());
+    let finals =
+        |t: &Transcript| t.parts.iter().map(|p| (p.recording_id, p.is_final)).collect::<Vec<_>>();
+
+    run_all(&vault, &audio, first, Arc::new(FakeSummariser), &seen).await.unwrap();
+    assert_eq!(finals(&transcript_of(&vault, first)), [(Some(first), true)]);
+    let left = {
+        let mut transcript = transcript_of(&vault, first);
+        transcript.left_out = true;
+        vault.save_transcript(&transcript).unwrap();
+        transcript.parts[0].clone()
+    };
+
+    super::draft::ensure_draft(&vault, second, seen.as_ref()).await.unwrap();
+    // Adopted again after a wake, the part is still there once.
+    super::draft::ensure_draft(&vault, second, seen.as_ref()).await.unwrap();
+    let joined = transcript_of(&vault, first);
+    assert_eq!(finals(&joined), [(Some(first), true), (Some(second), false)]);
+    assert_eq!(joined.parts[1].offset_ms, 20 * 60_000);
+
+    run_all(&vault, &audio, second, Arc::new(FakeSummariser), &seen).await.unwrap();
+    let joined = transcript_of(&vault, first);
+    assert_eq!(finals(&joined), [(Some(first), true), (Some(second), true)]);
+    assert_eq!(joined.parts[0], left, "the earlier part is as it was");
+    assert!(joined.parts[1].mic_speech.is_some());
+    assert!(joined.left_out, "what the person chose stays");
+}
+
+#[tokio::test]
+async fn a_rejoin_after_a_failed_part_leaves_every_part_final() {
+    let (_dir, vault) = test_vault();
+    let audio = Arc::new(FakeAudio::new());
+    let (first, second) = seed_rejoin(&vault, &audio, Duration::from_secs(5 * 60));
+    let seen = Arc::new(Seen::default());
+    run_all(&vault, &audio, first, Arc::new(FailingSummariser), &seen).await.unwrap_err();
+    assert!(!transcript_of(&vault, first).parts[0].is_final, "a draft's part");
+
+    run_all(&vault, &audio, second, Arc::new(FakeSummariser), &seen).await.unwrap();
+
+    let parts = transcript_of(&vault, second).parts;
+    assert_eq!(parts.len(), 2);
+    assert!(parts.iter().all(|p| p.is_final), "{parts:?}");
+}
+
+#[tokio::test]
+async fn discarding_a_later_part_takes_its_part_out_even_with_nothing_said() {
+    let (_dir, vault) = test_vault();
+    let audio = Arc::new(FakeAudio::new());
+    let (first, second) = seed_rejoin(&vault, &audio, Duration::from_secs(20 * 60));
+    let seen = Arc::new(Seen::default());
+    run_all(&vault, &audio, first, Arc::new(FakeSummariser), &seen).await.unwrap();
+    crate::meeting::spool::mutate_recording(&vault, second, |r| {
+        r.partial.clear();
+        Ok(())
+    })
+    .unwrap();
+    super::draft::ensure_draft(&vault, second, seen.as_ref()).await.unwrap();
+    assert_eq!(transcript_of(&vault, first).parts.len(), 2);
+
+    let recording = vault.recording(second).unwrap();
+    super::draft::release_note(&vault, &recording).unwrap();
+
+    let parts = transcript_of(&vault, first).parts;
+    assert_eq!(parts.len(), 1);
+    assert!(parts[0].is_final);
 }

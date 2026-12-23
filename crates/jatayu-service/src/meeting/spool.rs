@@ -74,12 +74,12 @@ use std::time::Duration;
 use jatayu_core::id::{EventId, RecordingId, TemplateId};
 use jatayu_core::meeting::{
     CHUNK_SECONDS, ChunkMeta, EventRef, FAILED_SPOOL_DAYS, REJOIN_WINDOW_MS, Recording,
-    SAMPLE_RATE, Stage, Track, chunk_aad,
+    SAMPLE_RATE, Stage, Track, chunk_aad, parts::MicHeard,
 };
 use jatayu_core::store::meetings::RecordingQuery;
 use jatayu_core::{Error, Vault};
 
-use crate::ctx::Scope;
+use crate::ctx::{Caller, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Notification, Op};
 use crate::meeting::pipeline;
@@ -107,6 +107,9 @@ pub const RECOVERY_STALE: Duration = Duration::from_secs(120);
 /// everything else the scheduler does then.
 const EXPIRE_SWEEP_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
+/// Longest microphone name kept, in characters.
+const MAX_MIC_NAME: usize = 120;
+
 // When the expiry last ran is kept per person, in `SchedulerMarks`
 // (`last_expire_sweep`): one shared mark let the first person's sweep starve
 // everybody else's for an hour.
@@ -128,6 +131,50 @@ pub struct BeginArgs {
     pub follows: Option<RecordingId>,
     /// See `BeginRecording::app`.
     pub app: Option<String>,
+    /// The computer the microphone is on, when it is known: see
+    /// [`machine_of`].
+    pub machine: Option<String>,
+}
+
+/// The computer the microphone of a recording `caller` asks for is on, as a
+/// person would call it. A window here, or a program on the local socket, is
+/// on this computer. A paired device records with its own microphone, and the
+/// call carries no name for it, so it is unknown rather than this computer's.
+pub fn machine_of(caller: &Caller) -> Option<String> {
+    match caller {
+        Caller::Local | Caller::Window(_) | Caller::Socket => {
+            friendly_host(&crate::backup::host_name())
+        }
+        Caller::Device(_) | Caller::Desktop(_) | Caller::Assistant(_) => None,
+    }
+}
+
+/// A host name as a person would say it: `sam-laptop.local` is `sam-laptop`.
+/// An address stays whole, since its first label alone means nothing, and
+/// `localhost` names no computer in particular.
+fn friendly_host(raw: &str) -> Option<String> {
+    let raw = raw.trim().trim_end_matches('.');
+    let name = if raw.parse::<std::net::IpAddr>().is_ok() {
+        raw
+    } else {
+        raw.split('.').next().unwrap_or(raw).trim()
+    };
+    (!name.is_empty() && name != "localhost")
+        .then(|| name.chars().take(jatayu_core::screentime::MAX_DEVICE).collect())
+}
+
+/// A microphone's name as it is kept: no control characters, trimmed and cut
+/// to [`MAX_MIC_NAME`]. A name with nothing left in it is no name.
+fn clean_mic(mic: MicHeard) -> Option<MicHeard> {
+    match mic {
+        MicHeard::Named { name } => {
+            let name: String = name.chars().filter(|c| !c.is_control()).collect();
+            let name: String = name.trim().chars().take(MAX_MIC_NAME).collect();
+            let name = name.trim_end().to_string();
+            (!name.is_empty()).then_some(MicHeard::Named { name })
+        }
+        MicHeard::Mixed => Some(MicHeard::Mixed),
+    }
 }
 
 /// The earlier recording a recording of `event` starting at `started_at`
@@ -550,6 +597,14 @@ pub fn begin(svc: &Arc<Service>, args: BeginArgs) -> CommandResult<Recording> {
     recording.apart_from = args.apart_from;
     recording.follows = args.follows;
     recording.app = args.app.clone();
+    recording.machine = args.machine;
+    // `Etc/Unknown` is what a machine that cannot tell its own zone says.
+    recording.tz = svc
+        .zone()
+        .iana_name()
+        .filter(|name| *name != "Etc/Unknown")
+        .unwrap_or_default()
+        .to_string();
     // Kept apart, the recording's meeting is not the apart one's (dropped
     // above), so what this finds is an earlier part of its own meeting.
     //
@@ -737,8 +792,13 @@ pub fn append(
 }
 
 /// End a recording ordinarily: stamp when it ended, move it to
-/// `Stage::Transcribing`, and hand it to the pipeline.
-pub fn finish(svc: &Arc<Service>, id: RecordingId) -> CommandResult<Recording> {
+/// `Stage::Transcribing`, and hand it to the pipeline. `mic` is what the
+/// shell heard the call through, which it only knows once it has finished.
+pub fn finish(
+    svc: &Arc<Service>,
+    id: RecordingId,
+    mic: Option<MicHeard>,
+) -> CommandResult<Recording> {
     let vault = svc.require()?;
     let recording = mutate_recording(&vault, id, |recording| {
         if !matches!(recording.stage, Stage::Recording) {
@@ -749,6 +809,10 @@ pub fn finish(svc: &Arc<Service>, id: RecordingId) -> CommandResult<Recording> {
         }
         recording.ended_at = Some(svc.now());
         recording.stage = Stage::Transcribing;
+        // Saying nothing about the microphone leaves what is there.
+        if let Some(mic) = mic.and_then(clean_mic) {
+            recording.mic = Some(mic);
+        }
         recording.updated_at = svc.now();
         Ok(())
     })?;
@@ -1285,7 +1349,7 @@ mod tests {
         let (svc, vault, _dir) = env();
         let recording = seed(&vault, Stage::Recording);
 
-        let finished = finish(&svc, recording.id).unwrap();
+        let finished = finish(&svc, recording.id, None).unwrap();
         assert_eq!(finished.stage, Stage::Transcribing);
         assert!(finished.ended_at.is_some());
         assert!(svc.meeting_since_append(recording.id).is_none(), "forgotten on finish");
@@ -1347,7 +1411,7 @@ mod tests {
                 std::thread::spawn(move || {
                     let _guard = handle.enter();
                     barrier.wait();
-                    finish(&svc, id)
+                    finish(&svc, id, None)
                 })
             };
 
@@ -1392,7 +1456,7 @@ mod tests {
     fn finish_refuses_a_recording_that_is_not_recording() {
         let (svc, vault, _dir) = env();
         let recording = seed(&vault, Stage::Done);
-        let err = finish(&svc, recording.id).unwrap_err();
+        let err = finish(&svc, recording.id, None).unwrap_err();
         assert_eq!(err.code, "invalid");
     }
 
@@ -1755,7 +1819,78 @@ this note fills in by itself when the summary is ready._"
             apart_from: None,
             follows: None,
             app: None,
+            machine: None,
         }
+    }
+
+    #[test]
+    fn a_recording_begun_from_a_window_says_which_computer_and_which_zone() {
+        let (svc, vault, _dir) = env();
+        enable(&vault);
+        let mut a = args(None, None);
+        a.machine = machine_of(&Caller::Window("window:app-notes".into()));
+        assert_eq!(a.machine, friendly_host(&crate::backup::host_name()));
+
+        let recording = begin(&svc, a).unwrap();
+
+        let saved = vault.recording(recording.id).unwrap();
+        assert_eq!(saved.machine, machine_of(&Caller::Local));
+        assert_eq!(Some(saved.tz.as_str()), svc.zone().iana_name());
+        assert!(saved.mic.is_none(), "not known until the end");
+    }
+
+    #[test]
+    fn a_recording_begun_from_a_paired_device_is_not_put_on_this_computer() {
+        let (svc, vault, _dir) = env();
+        enable(&vault);
+        let mut a = args(None, None);
+        a.machine = machine_of(&Caller::Device("phone".into()));
+
+        let recording = begin(&svc, a).unwrap();
+
+        assert_eq!(vault.recording(recording.id).unwrap().machine, None);
+        assert_eq!(machine_of(&Caller::Desktop("laptop".into())), None);
+    }
+
+    #[test]
+    fn a_host_name_is_said_as_a_person_would() {
+        let said = |raw: &str| friendly_host(raw);
+        assert_eq!(said("sam-laptop.local").as_deref(), Some("sam-laptop"));
+        assert_eq!(said("sam-laptop.example.com.").as_deref(), Some("sam-laptop"));
+        assert_eq!(said("192.168.1.4").as_deref(), Some("192.168.1.4"));
+        assert_eq!(said("localhost.localdomain"), None);
+        assert_eq!(said("  "), None);
+    }
+
+    fn named(name: &str) -> MicHeard {
+        MicHeard::Named { name: name.into() }
+    }
+
+    #[test]
+    fn a_microphone_name_is_trimmed_cut_and_never_empty() {
+        assert_eq!(clean_mic(named("  Jabra\u{7} Evolve2\n")), Some(named("Jabra Evolve2")));
+        assert_eq!(clean_mic(named(" \t ")), None);
+        assert_eq!(clean_mic(named(&"é".repeat(200))), Some(named(&"é".repeat(120))));
+        assert_eq!(clean_mic(MicHeard::Mixed), Some(MicHeard::Mixed));
+    }
+
+    // A runtime, because handing the recording on starts the pipeline's task.
+    #[tokio::test]
+    async fn finish_keeps_the_microphone_and_a_second_without_one_does_not_clear_it() {
+        let (svc, vault, _dir) = env();
+        let recording = seed(&vault, Stage::Recording);
+
+        finish(&svc, recording.id, Some(named(" Headset "))).unwrap();
+        assert_eq!(vault.recording(recording.id).unwrap().mic, Some(named("Headset")));
+
+        assert!(finish(&svc, recording.id, None).is_err(), "already finished");
+        assert_eq!(vault.recording(recording.id).unwrap().mic, Some(named("Headset")));
+
+        // Nor does one on a row that has a name already.
+        let mut again = seed(&vault, Stage::Recording);
+        again.mic = Some(MicHeard::Mixed);
+        vault.save_recording(&again).unwrap();
+        assert_eq!(finish(&svc, again.id, None).unwrap().mic, Some(MicHeard::Mixed));
     }
 
     #[test]
@@ -1893,6 +2028,7 @@ this note fills in by itself when the summary is ready._"
             end_ms: start_ms + 1000,
             text: text.into(),
             level_db: None,
+            pitch: None,
         };
         let transcript = Transcript {
             id: jatayu_core::id::TranscriptId::new(),
@@ -1914,6 +2050,10 @@ this note fills in by itself when the summary is ready._"
                 segment("provisional rejoin words", 20 * 60_000),
             ],
             room: false,
+            parts: Vec::new(),
+            eloquence: None,
+            eloquence_check: None,
+            left_out: false,
             created_at: now,
             updated_at: now,
         };

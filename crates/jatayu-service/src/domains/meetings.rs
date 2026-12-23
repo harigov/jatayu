@@ -40,6 +40,8 @@ use crate::meeting::{live, spool, watch};
 use crate::service::{Service, blocking};
 use base64::Engine;
 use jatayu_core::id::EventId;
+use jatayu_core::meeting::parts::MicHeard;
+use jatayu_core::meeting::speaking;
 use jatayu_core::meeting::{
     MeetingSettings, Recording, RecordingNote, Stage, Track, TranscriberConfig, Transcript,
     Voiceprint,
@@ -123,6 +125,16 @@ pub struct BeginRecording {
     /// named it (`Recording::app`).
     #[serde(default)]
     pub app: Option<String>,
+}
+
+/// The end of a recording, and what only the shell that made it can say.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FinishRecording {
+    pub id: RecordingId,
+    /// The microphone it was made with. Left out when it cannot be told.
+    #[serde(default)]
+    pub mic: Option<MicHeard>,
 }
 
 /// What `meeting_now` is told: the call application that has just taken
@@ -496,6 +508,10 @@ async fn save_meeting_settings(
         // see: meeting notes left on over a broken one say so in this view,
         // and a recording refuses to begin until it is fixed.
         let saved = vault.meeting_settings()?;
+        // Which scores are trusted is decided from their check
+        // (`trust_eloquence`), and a page saving settings it read before
+        // that must not undo it.
+        settings.eloquence.trusted = saved.eloquence.trusted.clone();
         if settings.enabled && !saved.enabled {
             let checked = view(&vault, settings.clone())?;
             if !checked.usable {
@@ -575,7 +591,12 @@ async fn get_transcript(
     _ctx: Ctx,
     args: GetTranscript,
 ) -> CommandResult<Option<Transcript>> {
-    svc.on_vault(move |vault| vault.transcript_for_note(args.note_id)).await
+    svc.on_vault(move |vault| {
+        let Some(transcript) = vault.transcript_for_note(args.note_id)? else { return Ok(None) };
+        let trusted = vault.eloquence_trusted()?;
+        Ok(Some(speaking::for_interface(transcript, trusted.as_deref())))
+    })
+    .await
 }
 
 async fn list_voiceprints(
@@ -607,7 +628,7 @@ async fn delete_all_voiceprints(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) ->
 
 async fn begin_recording(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: BeginRecording,
 ) -> CommandResult<Recording> {
     blocking(move || {
@@ -622,6 +643,7 @@ async fn begin_recording(
                 apart_from: args.apart_from,
                 follows: args.follows,
                 app: args.app,
+                machine: spool::machine_of(&ctx.caller),
             },
         )
     })
@@ -690,9 +712,9 @@ async fn append_recording_chunk(
 async fn finish_recording(
     svc: Arc<Service>,
     _ctx: Ctx,
-    args: RecordingRef,
+    args: FinishRecording,
 ) -> CommandResult<Recording> {
-    blocking(move || spool::finish(&svc, args.id)).await
+    blocking(move || spool::finish(&svc, args.id, args.mic)).await
 }
 
 async fn discard_recording(svc: Arc<Service>, _ctx: Ctx, args: RecordingRef) -> CommandResult<()> {
@@ -881,9 +903,9 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "finish_recording", scope: Meetings, effect: Write,
         change: Recording / Updated,
-        id: |a: &RecordingRef| Some(a.id.to_string()),
-        args: RecordingRef, returns: "Recording",
-        signature: &[("id", "RecordingId", true)],
+        id: |a: &FinishRecording| Some(a.id.to_string()),
+        args: FinishRecording, returns: "Recording",
+        signature: &[("id", "RecordingId", true), ("mic", "MicHeard | null", false)],
         run: finish_recording,
     },
     command! {
@@ -1076,6 +1098,26 @@ mod tests {
             .unwrap_err();
         assert!(err.message.contains("cannot turn meeting notes on"), "{}", err.message);
         assert!(err.message.contains("Settings → Models"), "{}", err.message);
+    }
+
+    #[tokio::test]
+    async fn a_save_cannot_change_which_scores_are_trusted() {
+        let (svc, _dir, vault) = service();
+        let mut stored = MeetingSettings::default();
+        stored.eloquence.trusted = Some("model-a/1".into());
+        vault.save_meeting_settings(&stored).unwrap();
+
+        for sent in [None, Some("model-b/1".to_string())] {
+            let mut settings = MeetingSettings::default();
+            settings.eloquence.enabled = true;
+            settings.eloquence.trusted = sent;
+            let saved =
+                save_meeting_settings(svc.clone(), Ctx::local(), SaveMeetingSettings { settings })
+                    .await
+                    .unwrap();
+            assert!(saved.settings.eloquence.enabled, "the rest is saved");
+            assert_eq!(saved.settings.eloquence.trusted.as_deref(), Some("model-a/1"));
+        }
     }
 
     #[tokio::test]

@@ -10,7 +10,8 @@ note and the code disagree, the code is right. How things are now is in
 [`../design.md`](../design.md). Many notes open with what went differently from
 the plan: read that part first.
 
-**Rules that still hold for every change** are in [settings.md](settings.md)
+**Rules that still hold for every change** are in [consistency.md](consistency.md)
+(shared parts, tooltips, words and keys), [settings.md](settings.md)
 (where a setting goes and how it is drawn), [architecture-refactor.md](architecture-refactor.md)
 (what a refactor may not change), "Platforms: the convention" in
 [architecture-review.md](architecture-review.md), and [../mobile.md](../mobile.md)
@@ -27,6 +28,7 @@ line below. When a later note replaces one, say so on both lines.
 | [architecture-review.md](architecture-review.md)                   | The second pass, November 2026: what was found and left, and the convention for platform code       |
 | [platforms-and-builtin-speech.md](platforms-and-builtin-speech.md) | CI for every platform, and the speech that comes with the system                                    |
 | [ux-review.md](ux-review.md)                                       | A product and design review of every app, November 2026                                             |
+| [consistency.md](consistency.md)                                   | One way to draw and say things: tooltips, icon buttons, dialogs, words, and what each key means      |
 | [settings.md](settings.md)                                         | Settings: where each setting goes, which control, how long its words are, how it saves              |
 | [screen-and-chrome.md](screen-and-chrome.md)                       | What the assistant knows is on screen; folding sidebars; the one search bar                         |
 | [time-sensitive-filing-glance.md](time-sensitive-filing-glance.md) | Time-sensitive tasks, automatic filing, the counts in the top bar                                   |
@@ -106,6 +108,7 @@ line below. When a later note replaces one, say so on both lines.
 | [planning.md](planning.md)               | Planning a week, month, quarter or year with the assistant                                     |
 | [overview.md](overview.md)               | The first goals and the Overview. Its roles are called areas now, and its screens have changed |
 | [karma.md](karma.md)                     | Points for each day's deeds                                                                    |
+| [measures.md](measures.md)               | One schema for every tracked number, how you speak in meetings, and experiments by meeting     |
 | [practice.md](practice.md)               | Learning: cards asked back over time, cases to talk or write through, rounds of questions      |
 
 ## Feed, reading and files
@@ -138,6 +141,7 @@ line below. When a later note replaces one, say so on both lines.
 | [money-dashboard.md](money-dashboard.md)     | Money's page of cards, subscriptions and stocks                                                                             |
 | [screentime.md](screentime.md)               | Recording which app and site had somebody's attention                                                                       |
 | [browser-extension.md](browser-extension.md) | The browser extension: clipping, limits, asking                                                                             |
+| [browser-assistant.md](browser-assistant.md) | The drawer beside the page: chat, acting in the tab, WebMCP                                                                 |
 
 ## Phones, servers and security
 

@@ -37,6 +37,7 @@
   import type { SwipeAction } from '../lib/swipe'
   import { tick } from 'svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import SwipeRow from './SwipeRow.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import ProgressPie from './ProgressPie.svelte'
@@ -309,7 +310,6 @@
         class:on={task.status === 'done'}
         class:p-high={phone.on && task.priority === 'high'}
         class:p-urgent={phone.on && task.priority === 'urgent'}
-        title={tickName}
         aria-label={tickName}
         onclick={() => todo.toggleDone(task.id)}
       >
@@ -531,36 +531,38 @@
       <!-- On hover, or when the keyboard is in the row: the things done to a
          task often enough to be worth one click rather than a right-click. -->
       <div class="actions" class:held={menu.at !== null && menuOwner.id === task.id}>
-        <button class="act" title="Rename" aria-label="Rename" onclick={() => (renaming = true)}>
-          <Icon name="pencil" size={13} weight={1.7} />
-        </button>
-        {#if depth === 0}
-          <button
-            class="act"
-            title="Add a subtask"
-            aria-label="Add a subtask"
-            onclick={() => (adding = true)}
-          >
-            <Icon name="plus" size={13} weight={1.8} />
-          </button>
-        {/if}
-        <button
+        <IconButton
           class="act"
+          size="small"
+          icon="pencil"
+          label="Rename"
+          onclick={() => (renaming = true)}
+        />
+        {#if depth === 0}
+          <IconButton
+            class="act"
+            size="small"
+            icon="plus"
+            label="Add a subtask"
+            onclick={() => (adding = true)}
+          />
+        {/if}
+        <IconButton
+          class="act"
+          size="small"
+          icon="more"
+          label="More actions"
+          menu
           data-menu-trigger
-          title="More"
-          aria-label="More actions"
-          aria-haspopup="menu"
-          onclick={(e) => (menu.at && menuOwner.id === task.id ? menu.close() : openMenu(e))}
-        >
-          <Icon name="more" size={14} weight={1.8} />
-        </button>
+          onclick={(e: MouseEvent) =>
+            menu.at && menuOwner.id === task.id ? menu.close() : openMenu(e)}
+        />
       </div>
 
       {#if progress[1] > 0}
         <button
           class="disclose"
           class:open
-          title="{progress[0]} of {progress[1]} done — {open ? 'hide' : 'show'} them"
           aria-label="{progress[0]} of {progress[1]} done — {open ? 'hide' : 'show'} them"
           aria-expanded={open}
           onclick={() => todo.toggleExpanded(task.id)}
@@ -922,18 +924,9 @@
   .row.lifted .actions {
     opacity: 0;
   }
-  .act {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .act:hover {
-    background: var(--bg-active);
-    color: var(--fg);
+  /* No taller than the row's one line. */
+  .actions :global(.act) {
+    margin-block: -3px;
   }
 
   /* Always shown, not just on hover -- a proposed deletion is not the kind
@@ -1118,10 +1111,10 @@
     border-radius: var(--radius-sm);
     background: var(--bg-raised);
   }
-  :global([data-phone]) .act:not([data-menu-trigger]) {
+  :global([data-phone]) .actions :global(.act:not([data-menu-trigger])) {
     display: none;
   }
-  :global([data-phone]) .act {
+  :global([data-phone]) .actions :global(.act) {
     width: 44px;
     height: 44px;
   }

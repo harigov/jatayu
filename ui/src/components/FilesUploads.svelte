@@ -10,6 +10,7 @@
   import { formatSize } from '../lib/files'
   import { files } from '../lib/files.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   const rows = $derived(files.uploads)
   const finished = $derived(rows.filter((u) => u.state !== 'sending'))
@@ -34,14 +35,13 @@
           <div class="line">
             <span class="name" title={u.name}>{u.name}</span>
             {#if u.state === 'sending'}
-              <button
+              <IconButton
+                icon="close"
+                label="Cancel {u.name}"
+                size="small"
                 class="stop"
-                aria-label="Cancel {u.name}"
-                title="Cancel"
                 onclick={() => files.cancelUpload(u.key)}
-              >
-                <Icon name="close" size={12} />
-              </button>
+              />
             {:else if u.state === 'done'}
               <span class="state good"><Icon name="tick" size={13} /></span>
             {/if}
@@ -121,18 +121,9 @@
     font-size: var(--text-sm);
     color: var(--fg);
   }
-  .stop {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    color: var(--fg-faint);
-  }
-  .stop:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
+  /* A row is as tall as its words, button or not. */
+  .line :global(.stop) {
+    margin: -5px -6px -5px 0;
   }
   .state.good {
     display: flex;
@@ -179,10 +170,5 @@
   :global([data-phone]) .clear {
     min-height: 36px;
     padding: 0 var(--sp-2);
-  }
-  :global([data-phone]) .stop {
-    width: 36px;
-    height: 36px;
-    margin: -8px -6px -8px 0;
   }
 </style>

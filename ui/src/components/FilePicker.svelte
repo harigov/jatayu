@@ -9,19 +9,20 @@
   // narrows it by asking the catalog rather than by filtering what is held,
   // so a document from long ago is one word away however much is in the
   // folder. It is keyboard-first like a palette: the field keeps focus, the
-  // arrows move through the rows, Enter chooses, Escape leaves.
+  // arrows move through the rows, Enter chooses, Escape leaves (`Sheet`).
 
   import { tick } from 'svelte'
   import { api } from '../lib/api'
   import { formatName, isReadable, placeOf } from '../lib/documents'
   import { formatSize } from '../lib/files'
-  import { focusOnMount, trapFocus } from '../lib/focus'
-  import { closesOnBack } from '../lib/phone.svelte'
+  import { focusOnMount } from '../lib/focus'
   import { quietly } from '../lib/state.svelte'
   import { debounce } from '../lib/store/debounce'
   import { latest } from '../lib/store/latest'
   import type { FileEntry, FileId } from '../lib/types'
   import Icon from './Icon.svelte'
+  import Loading from './Loading.svelte'
+  import Sheet from './Sheet.svelte'
 
   interface Props {
     title: string
@@ -131,37 +132,33 @@
     list?.querySelector(`[data-at="${cursor}"]`)?.scrollIntoView({ block: 'nearest' })
   }
 
-  // Back puts it away, on a phone.
-  closesOnBack(
-    () => true,
-    () => onclose(),
-  )
+  /** The arrows, wherever in the dialog the keyboard is. */
+  function onarrows(e: KeyboardEvent) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    void move(e.key === 'ArrowDown' ? 1 : -1)
+  }
 
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      onclose()
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      void move(1)
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      void move(-1)
-    } else if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
-      // Only from the field: Enter on Cancel is a press of Cancel.
-      e.preventDefault()
-      submit()
-    }
+  /** Enter, only from the field: Enter on Cancel is a press of Cancel. Taken
+   *  here, so that the sheet's Ctrl Enter does not choose a second time. */
+  function onenter(e: KeyboardEvent) {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    submit()
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window onkeydown={onarrows} />
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="scrim" onclick={onclose}></div>
-<div class="sheet picker" role="dialog" aria-modal="true" aria-label={title} use:trapFocus>
-  <h2 class="title">{title}</h2>
+<!-- Ctrl Enter chooses what is ticked, and nothing while nothing is. -->
+<Sheet
+  {title}
+  size="medium"
+  {onclose}
+  onsubmit={() => {
+    if (multiple && chosen.length > 0) onchoose(chosen)
+  }}
+>
   {#if note}<p class="hint">{note}</p>{/if}
 
   <input
@@ -178,6 +175,7 @@
     value={query}
     use:focusOnMount
     oninput={(e) => typed(e.currentTarget.value)}
+    onkeydown={onenter}
   />
 
   <div
@@ -217,7 +215,7 @@
       </button>
     {/each}
     {#if loading && shown.length === 0}
-      <p class="status" role="status">Looking…</p>
+      <Loading label="Looking…" />
     {:else if failed}
       <p class="status err">The documents could not be listed.</p>
     {:else if shown.length === 0}
@@ -234,7 +232,7 @@
     {/if}
   </div>
 
-  <div class="sheet-row">
+  {#snippet footer()}
     {#if multiple && chosen.length > 0}
       <span class="count">{chosen.length} ticked</span>
     {/if}
@@ -245,24 +243,11 @@
         {confirm}
       </button>
     {/if}
-  </div>
-</div>
+  {/snippet}
+</Sheet>
 
 <style>
-  /* Wider than a question: a file's name wants room, and a path under it. */
-  .picker {
-    top: 14%;
-    width: min(560px, calc(100vw - var(--sp-8)));
-  }
-  .title {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
-  .title + .hint {
-    margin-top: var(--sp-1);
-  }
-  .field {
+  .hint + .field {
     margin-top: var(--sp-3);
   }
 
@@ -346,12 +331,8 @@
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────
-     The sheet's own width and place (app.css), and rows a finger can aim at,
-     with what sizes them left for the inspector to say. */
-  :global([data-phone]) .picker {
-    top: calc(var(--safe-top) + max(8dvh, var(--sp-4)));
-    width: calc(100vw - var(--sp-6) - var(--safe-left) - var(--safe-right));
-  }
+     Rows a finger can aim at, with what sizes them left for the inspector to
+     say. */
   :global([data-phone]) .list {
     max-height: min(46dvh, 380px);
   }

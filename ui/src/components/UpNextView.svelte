@@ -50,6 +50,7 @@
   import { inTopBar } from '../lib/topbar.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
 
   // Loaded when the page opens: the sidebar's count is read from the same
@@ -433,7 +434,7 @@
             ondragend={dragEnd}
           >
             <span class="grip" aria-hidden="true"><Icon name="grip" size={14} /></span>
-            <span class="mode" title={modeWord(item)} role="img" aria-label={modeWord(item)}>
+            <span class="mode" role="img" aria-label={modeWord(item)}>
               <Icon name={markIcon(item, now)} size={18} />
             </span>
 
@@ -441,7 +442,7 @@
               <button
                 class="title"
                 class:read={!!item.consumption?.finished}
-                title="Open it"
+                title={titleOf(item)}
                 onclick={() => void open(item)}
                 onkeydown={(e) => titleKeys(e, item)}
               >
@@ -487,48 +488,46 @@
                 class="round"
                 class:go={!needsDownload(item) && modeOf(item) !== 'read'}
                 class:now
-                title={primaryLabel(item)}
                 aria-label={primaryLabel(item)}
                 onclick={() => primary(item)}
               >
                 <Icon name={icon} size={15} filled={icon === 'play' || icon === 'pause'} />
               </button>
-              <button
-                class="small more phone-only"
+              <IconButton
+                icon="more"
+                label="More for “{titleOf(item)}”"
+                class="more phone-only"
+                menu
                 data-menu-trigger
-                aria-label="More for “{titleOf(item)}”"
-                aria-haspopup="menu"
                 aria-expanded={menu.at !== null}
-                onclick={(e) => (menu.at ? menu.close() : menu.show(e, entryMenu(item, i)))}
-              >
-                <Icon name="more" size={18} />
-              </button>
-              <button
-                class="small move"
-                title="Move up (Alt and the up arrow)"
-                aria-label="Move “{titleOf(item)}” up"
+                onclick={(e: MouseEvent) =>
+                  menu.at ? menu.close() : menu.show(e, entryMenu(item, i))}
+              />
+              <IconButton
+                icon="chevron"
+                label="Move “{titleOf(item)}” up"
+                size="small"
+                class="move move-up"
+                shortcut="upnext:up"
                 disabled={i === 0}
                 onclick={() => void shift(item, -1)}
-              >
-                <span class="up"><Icon name="chevron" size={14} /></span>
-              </button>
-              <button
-                class="small move"
-                title="Move down (Alt and the down arrow)"
-                aria-label="Move “{titleOf(item)}” down"
+              />
+              <IconButton
+                icon="chevron"
+                label="Move “{titleOf(item)}” down"
+                size="small"
+                class="move move-down"
+                shortcut="upnext:down"
                 disabled={i === items.length - 1}
                 onclick={() => void shift(item, 1)}
-              >
-                <span class="down"><Icon name="chevron" size={14} /></span>
-              </button>
-              <button
-                class="small"
-                title="Take it out of Up Next"
-                aria-label="Take “{titleOf(item)}” out of Up Next"
+              />
+              <IconButton
+                icon="close"
+                label="Take “{titleOf(item)}” out of Up Next"
+                size="small"
+                class="take"
                 onclick={() => void upnext.remove(item.entry.id)}
-              >
-                <Icon name="close" size={14} />
-              </button>
+              />
             </div>
           </li>
         {/each}
@@ -567,7 +566,6 @@
         </div>
         <button
           class="round"
-          title="Resume"
           aria-label="Resume “{entry.title.trim() || 'Untitled'}”"
           onclick={() => void inProgress.resume(entry)}
         >
@@ -844,38 +842,18 @@
   }
   /* The row's small controls: quiet until the row is under the pointer or
      holds focus, and never out of the tab order. */
-  .small {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    color: var(--fg-faint);
+  .controls :global(.icon-button:not(:disabled)) {
     opacity: 0.55;
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease),
-      opacity var(--fast) var(--ease);
   }
-  .entry:hover .small,
-  .entry:focus-within .small {
+  .entry:hover .controls :global(.icon-button:not(:disabled)),
+  .entry:focus-within .controls :global(.icon-button:not(:disabled)) {
     opacity: 1;
   }
-  .small:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .small:disabled {
-    opacity: 0.2;
-    pointer-events: none;
-  }
   /* The chevron points right, as it does in the sidebar; turned up and down. */
-  .up {
-    display: grid;
+  .controls :global(.move-up svg) {
     transform: rotate(-90deg);
   }
-  .down {
-    display: grid;
+  .controls :global(.move-down svg) {
     transform: rotate(90deg);
   }
 
@@ -896,7 +874,7 @@
     padding: var(--sp-2) var(--sp-1) var(--sp-2) var(--sp-3);
   }
   :global([data-phone]) .grip,
-  :global([data-phone]) .small:not(.more) {
+  :global([data-phone]) .controls :global(:is(.move, .take)) {
     display: none;
   }
   :global([data-phone]) .round {
@@ -911,7 +889,7 @@
     background: transparent;
     color: var(--fg-muted);
   }
-  :global([data-phone]) .small.more {
+  :global([data-phone]) .controls :global(.icon-button.more) {
     width: 44px;
     height: 44px;
     opacity: 1;

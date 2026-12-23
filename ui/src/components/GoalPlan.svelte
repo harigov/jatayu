@@ -188,12 +188,12 @@
     {/if}
 
     {#if (plan.guardrails ?? '').trim()}
-      <h3>Never more than</h3>
+      <h3 class="eyebrow">Never more than</h3>
       <p class="about">{plan.guardrails}</p>
     {/if}
 
     {#if facts.length > 0}
-      <h3>Where things stand</h3>
+      <h3 class="eyebrow">Where things stand</h3>
       <dl class="facts">
         {#each facts as f (f.key)}
           <dt>{f.key}</dt>
@@ -223,7 +223,7 @@
     {/if}
 
     {#if versions.length > 0}
-      <h3>Earlier versions</h3>
+      <h3 class="eyebrow">Earlier versions</h3>
       <button
         class="linkbtn"
         aria-expanded={versionsOpen}
@@ -257,7 +257,7 @@
     {/if}
   </section>
 
-  <h3>Coming up</h3>
+  <h3 class="eyebrow">Coming up</h3>
   {#if sessions.length === 0}
     <p class="about">
       {#if attention === 'quiet'}
@@ -298,11 +298,6 @@
 <style>
   h3 {
     margin: var(--sp-5) 0 var(--sp-2);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
   }
   .empty {
     display: flex;
@@ -316,10 +311,7 @@
   }
   .empty h3 {
     margin: 0;
-    color: var(--fg);
     font-size: var(--text-base);
-    letter-spacing: 0;
-    text-transform: none;
   }
   .ask {
     display: inline-flex;
@@ -512,7 +504,7 @@
   :global([data-phone]) textarea,
   :global([data-phone]) input {
     min-height: 44px;
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
   :global([data-phone]) .mini,
   :global([data-phone]) .linkbtn,

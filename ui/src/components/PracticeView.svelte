@@ -477,22 +477,12 @@
     text-align: left;
   }
 
-  /* What Practice's sheets share. They are drawn by `Sheet`, which carries no
-     styles, so these are said once here for all of them. */
-  :global(.sheet.practice-sheet) {
-    top: 8%;
-    width: min(560px, calc(100vw - var(--sp-8)));
-    max-height: 84dvh;
-  }
+  /* What Practice's sheets share. `Sheet` draws the frame and carries no
+     styles for what is inside, so the forms are dressed once here. */
   :global(.practice-sheet .practice-form) {
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-  }
-  :global(.practice-sheet .practice-form h2) {
-    margin: 0;
-    font-size: var(--text-md);
-    font-weight: 620;
   }
   :global(.practice-sheet .practice-form label:not(.check-row)) {
     display: flex;
@@ -505,19 +495,11 @@
   :global(.practice-sheet .practice-form textarea) {
     resize: vertical;
   }
-  :global(.practice-sheet .practice-form .sheet-row) {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    margin-top: var(--sp-1);
-  }
 
   :global([data-phone]) .body {
     padding: var(--sp-3) var(--sp-3) var(--fab-clear);
   }
   :global([data-phone]) .topic-row {
     min-height: 52px;
-  }
-  :global([data-phone] .sheet.practice-sheet) {
-    width: calc(100vw - var(--sp-6) - var(--safe-left) - var(--safe-right));
   }
 </style>

@@ -11,6 +11,8 @@
 // this store does, so `days` asks and does not cache.
 
 import { api } from './api'
+import { isMeasured } from './measures'
+import { measures } from './measures.svelte'
 import { describeQuickTrack, isRecordable, parseQuickTrack } from './quicktrack'
 import { isManual } from './tracker'
 import { app, handle, isLocked, quietly } from './state.svelte'
@@ -72,6 +74,9 @@ class TrackingState {
       if (!this.#generation.isCurrent(mine)) return
       this.trackers = all
       this.#loaded = true
+      // What a measured tracker's numbers are and how they add up is the
+      // catalogue's to say.
+      if (all.some(isMeasured)) await measures.load()
     } catch (e) {
       await handle(e)
     }

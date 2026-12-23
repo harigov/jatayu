@@ -313,6 +313,8 @@ import type {
   StockId,
   StockInput,
   SubscriptionVerdict,
+  MeasureBucket,
+  PointQuery,
 } from './types'
 import { VaultError } from './types'
 import type { AdminOp, AdminStatus, AdminWhoami } from './admin'
@@ -2541,6 +2543,20 @@ export const api = {
   /** One row per tracker per day: the aggregate a chart is built from. */
   trackerDays: (query: ReadingQuery) => call('trackerDays', { query }),
 
+  /** Everything that can be measured, that this connection may read. */
+  measures: () => call('listMeasures', {}),
+  /**
+   * Every point there is for some trackers and measures, oldest first: one an
+   * event where that is known (a meeting, a workout), one a day where not.
+   */
+  measurePoints: (query: PointQuery) => call('measurePoints', { query }),
+  /** The same points as one number a day, week or month, worked out by the
+   *  core: nothing here adds up or averages a measure itself. */
+  measureSummary: (query: PointQuery, bucket: MeasureBucket) =>
+    call('measureSummary', { query, bucket }),
+  /** Where every goal's target on a measured tracker stands. */
+  measuredTargets: () => call('measuredTargets', {}),
+
   /**
    * Karma: every day from `from` to `to` that came to anything, and the
    * total since Karma started. Worked out from the other records on each
@@ -2630,6 +2646,21 @@ export const api = {
   /** The person's part in the meeting whose words are in `noteId`; null when it cannot tell. */
   meetingVoices: (noteId: string): Promise<Voice[]> => call('meetingVoices', { noteId }),
   talkStats: (noteId: string): Promise<TalkStats | null> => call('talkStats', { noteId }),
+  /** How you spoke in the meeting whose words are in `noteId`. */
+  meetingSpeaking: (noteId: string) => call('meetingSpeaking', { noteId }),
+  /** The note a transcript is under; null once it is gone. */
+  transcriptNote: (id: string) => call('transcriptNote', { id }),
+  /** Keep a meeting out of every chart, tracker and experiment, or let it back. */
+  leaveMeetingOut: (noteId: string, out: boolean) => call('leaveMeetingOut', { noteId, out }),
+  /** Score how well you put it in one meeting, now. */
+  scoreEloquence: (noteId: string) => call('scoreEloquence', { noteId }),
+  eloquenceCheck: () => call('eloquenceCheck', {}),
+  /** Score the check's meetings twice each, in the background. */
+  startEloquenceCheck: () => call('startEloquenceCheck', {}),
+  /** Your own mark, 1 to 10; null takes it back. */
+  rateEloquence: (noteId: string, rating: number | null) =>
+    call('rateEloquence', { noteId, rating }),
+  trustEloquence: (trusted: boolean) => call('trustEloquence', { trusted }),
 
   // ── The models ────────────────────────────────────────────────────────
   //

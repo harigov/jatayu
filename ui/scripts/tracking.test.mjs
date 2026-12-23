@@ -245,5 +245,189 @@ check(
   check('its compact form is against the minimum', words.short, '40m/1h')
 }
 
+// ── measured numbers ──
+{
+  const { modules, close: done } = await load([
+    '/src/lib/measures.ts',
+    '/src/lib/tracker-presets.ts',
+    '/src/lib/mock-measures.ts',
+    '/src/lib/tracker.ts',
+    '/src/lib/karma.ts',
+  ])
+  const [m, presets, mock, t, karma] = modules
+  const pace = tracker({
+    kind: 'amount',
+    unit: 'wpm',
+    source: { type: 'measure', measure: 'meetings.pace' },
+  })
+  const unknown = tracker({ source: { type: 'somethingNew' } })
+  check('a measured tracker no goal asks of earns nothing', karma.karmaOf({ ...pace, karma: 5 }), 0)
+  check('nor does one this build cannot read', karma.karmaOf({ ...unknown, karma: 5 }), 0)
+  check(
+    'two meetings in a day are never added',
+    t.dayValue(pace, [{ value: 150 }, { value: 170 }]),
+    160,
+  )
+  check('an unreadable source is known for one', m.isUnknownSource(unknown), true)
+  check('and cannot be aimed at', m.canAim(unknown), false)
+  check(
+    'nor can loudness',
+    m.canAim(tracker({ source: { type: 'measure', measure: 'meetings.loudness' } })),
+    false,
+  )
+  check('a loudness has a real minus sign', m.formatMeasure(-27.25, 'dB'), '−27.2 dB')
+  check(
+    'no points say so, and nothing about missing',
+    t
+      .describeProgress(pace, {
+        target: { max: 160, per: 'week', tally: 'value' },
+        value: 0,
+        points: 0,
+        state: 'open',
+      })
+      .line.startsWith('No meetings yet this week'),
+    true,
+  )
+
+  const s = (from, method, value = 1, count = 1) => ({ measure: 'm', from, method, value, count })
+  const runs = m.lineRuns(
+    [s('2026-03-03', 'b'), s('2026-03-02', 'a'), s('2026-03-03', 'a'), s('2026-04-20', 'b')],
+    'day',
+  )
+  check(
+    'a line breaks at a change of method and at a long silence, even out of order',
+    runs.map((r) => r.map((p) => `${p.from}${p.method}`)),
+    [['2026-03-02a', '2026-03-03a'], ['2026-03-03b'], ['2026-04-20b']],
+  )
+  check('nothing draws no line', m.lineRuns([], 'week'), [])
+  const on = (from, within) => ({ ...s(from, 'a'), within })
+  check(
+    'a line breaks where the microphone of a loudness does',
+    m
+      .lineRuns(
+        [on('2026-03-02', 'Desk'), on('2026-03-03', 'Headset'), on('2026-03-03', 'Desk')],
+        'day',
+      )
+      .map((r) => r.map((p) => p.within)),
+    [['Desk', 'Desk'], ['Headset']],
+  )
+  const heard = (value, mic) => ({
+    measure: 'meetings.loudness',
+    method: 'dbfs.1',
+    value,
+    context: mic ? { mic } : {},
+  })
+  const named = (value) => ({ type: 'text', value })
+  m.readCatalogueFrom((key) => ({ key, within: key === 'meetings.loudness' ? 'mic' : null }))
+  const usual = m.usualOf([
+    heard(-30, named('Desk')),
+    heard(-28, named('Desk')),
+    heard(-26, named('Desk')),
+    heard(-12, named('Headset')),
+    heard(-50, { type: 'mixed' }),
+    heard(-60),
+  ])
+  check(
+    'what is usual of a loudness is for each microphone, and none is none',
+    [
+      usual.size,
+      usual.get(m.wayOfPoint(heard(0, named('Desk')))),
+      usual.get(m.wayOf({ method: 'dbfs.1', within: 'Headset' })),
+      m.wayOfPoint(heard(0, { type: 'mixed' })),
+      m.wayOfPoint(heard(0)),
+    ],
+    [2, -28, -12, null, null],
+  )
+  check(
+    'a pace is one lot whatever it was heard with',
+    m.usualOf([
+      { measure: 'meetings.pace', method: 'a', value: 140, context: { mic: named('Desk') } },
+      { measure: 'meetings.pace', method: 'a', value: 160, context: {} },
+    ]).size,
+    1,
+  )
+  m.readCatalogueFrom(() => undefined)
+  check(
+    'a week of two methods is judged on the one with more meetings',
+    [...m.mainSummaries([s('2026-03-02', 'a', 150, 2), s('2026-03-02', 'b', 120, 5)])],
+    [['2026-03-02', 120]],
+  )
+
+  const text = (value) => ({ type: 'text', value })
+  const points = [
+    { context: { mic: text('Desk'), group: text('small') } },
+    { context: { mic: text('Desk'), group: text('one-to-one') } },
+    { context: { mic: { type: 'mixed' } } },
+    {},
+  ]
+  check(
+    'only what really was there is offered to narrow by',
+    m.conditionsOf(points).map((c) => [c.label, c.count]),
+    [
+      ['Desk', 2],
+      ['One-to-one', 1],
+    ],
+  )
+  check(
+    'an unknown condition meets nothing',
+    m.meets({}, [{ key: 'mic', is: text('Desk') }]),
+    false,
+  )
+
+  const catalogue = mock.mockMeasures('list_measures', {})
+  check(
+    'pitch is not offered',
+    presets.MEASURE_PRESETS.some((p) => p.measure.includes('pitch')),
+    false,
+  )
+  check('nobody without Meetings is offered a preset', presets.offeredMeasurePresets([]), [])
+  const loudness = presets.offeredMeasurePresets(catalogue).find((p) => p.name === 'Loudness')
+  const made = presets.fromMeasurePreset(tracker(), loudness, catalogue, 'Desk')
+  check(
+    'loudness keeps to one microphone and says which',
+    [made.name, made.source.only],
+    ['Loudness on Desk', [{ key: 'mic', is: text('Desk') }]],
+  )
+
+  const range = { from: '2000-01-01', to: '2999-01-01' }
+  const read = (only) =>
+    mock.mockMeasures('measure_points', {
+      query: { ...range, measures: [{ measure: 'meetings.pace', only }] },
+    })
+  const all = read([])
+  check(
+    'the mock is the same twice over',
+    read([]).map((p) => p.value),
+    all.map((p) => p.value),
+  )
+  check('it holds two methods', new Set(all.map((p) => p.method)).size, 2)
+  check('and two microphones', m.microphonesOf(all).length, 2)
+  const weekly = mock.mockMeasures('measure_summary', {
+    query: { ...range, measures: [{ measure: 'meetings.pace' }] },
+    bucket: 'week',
+  })
+  check(
+    'every point is in one weekly number',
+    weekly.reduce((n, w) => n + w.count, 0),
+    all.length,
+  )
+  // Minutes speaking add up every meeting, however each was timed.
+  const minutes = mock.mockMeasures('measure_summary', {
+    query: { ...range, measures: [{ measure: 'meetings.minutes' }] },
+    bucket: 'year',
+  })
+  const spoken = mock.mockPoints('meetings.minutes', [], range.from, range.to)
+  check('which were timed two ways', new Set(spoken.map((p) => p.method)).size, 2)
+  check(
+    'and a year of them is one total',
+    minutes.map((s) => [s.method, s.count]),
+    [...new Set(spoken.map((p) => p.date.slice(0, 4)))].map((year) => [
+      null,
+      spoken.filter((p) => p.date.startsWith(year)).length,
+    ]),
+  )
+  await done()
+}
+
 await close()
 finish('tracking')

@@ -47,6 +47,10 @@
   const needed = $derived(!topic)
   const ready = $derived(!needed || !!about.trim())
 
+  /** So Ctrl/Cmd Enter and the foot's button can send it. */
+  let form = $state<HTMLFormElement | null>(null)
+  const id = $props.id()
+
   async function start(e: SubmitEvent) {
     e.preventDefault()
     if (busy || !ready) return
@@ -59,33 +63,38 @@
   }
 </script>
 
-<Sheet label={words.title} {onclose} sheetClass="wide practice-sheet" fit>
-  <div class="sheet-scroll">
-    <form class="practice-form" onsubmit={start}>
-      <h2>{words.title}</h2>
-      <label>
-        <span class="field-label">{words.label}{needed ? '' : ' (optional)'}</span>
-        <textarea class="field" rows="3" maxlength="1000" bind:value={about}></textarea>
-      </label>
-      <label>
-        <span class="field-label">Topic</span>
-        <select class="field" bind:value={topic}>
-          <option value="">No topic</option>
-          {#each practice.topics as t (t.id)}
-            <option value={t.id}>{t.name}</option>
-          {/each}
-        </select>
-      </label>
-      {#if kind === 'case' && mode !== 'teach' && !chosen?.skills.length}
-        <p class="hint">The case chooses what will be judged, as no topic here lists it.</p>
-      {/if}
-      {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
-      <div class="sheet-row">
-        <button type="button" class="btn" onclick={onclose}>Cancel</button>
-        <button class="btn btn-primary" disabled={busy || !ready}>{words.action}</button>
-      </div>
-    </form>
-  </div>
+<Sheet
+  title={words.title}
+  size="medium"
+  sheetClass="practice-sheet"
+  {onclose}
+  onsubmit={() => form?.requestSubmit()}
+>
+  <form {id} class="practice-form" bind:this={form} onsubmit={start}>
+    <label>
+      <span class="field-label">{words.label}{needed ? '' : ' (optional)'}</span>
+      <textarea class="field" rows="3" maxlength="1000" bind:value={about}></textarea>
+    </label>
+    <label>
+      <span class="field-label">Topic</span>
+      <select class="field" bind:value={topic}>
+        <option value="">No topic</option>
+        {#each practice.topics as t (t.id)}
+          <option value={t.id}>{t.name}</option>
+        {/each}
+      </select>
+    </label>
+    {#if kind === 'case' && mode !== 'teach' && !chosen?.skills.length}
+      <p class="hint">The case chooses what will be judged, as no topic here lists it.</p>
+    {/if}
+    {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
+  </form>
+
+  {#snippet footer()}
+    <span class="spacer"></span>
+    <button type="button" class="btn" onclick={onclose}>Cancel</button>
+    <button class="btn btn-primary" form={id} disabled={busy || !ready}>{words.action}</button>
+  {/snippet}
 </Sheet>
 
 <style>

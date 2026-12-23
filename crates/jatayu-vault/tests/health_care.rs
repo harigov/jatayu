@@ -6,6 +6,7 @@
 //! and what deleting a condition leaves behind.
 
 mod support;
+use jatayu_core::measure::Access;
 use support::vault;
 
 use jatayu_core::files::{FileOrigin, FileStatus, ImportOptions, RefKind};
@@ -517,11 +518,15 @@ fn a_template_makes_its_symptom_trackers_and_a_plan_the_person_owns() {
 
     // "FATIGUE" is the symptom "Fatigue" again.
     assert_eq!(made.plan.tracker_ids.len(), 2);
-    let names: Vec<String> =
-        made.plan.tracker_ids.iter().map(|id| vault.tracker(*id).unwrap().name).collect();
+    let names: Vec<String> = made
+        .plan
+        .tracker_ids
+        .iter()
+        .map(|id| vault.tracker(&Access::everything(), *id).unwrap().name)
+        .collect();
     assert_eq!(names, ["Fatigue", "feeling cold"]);
     for id in &made.plan.tracker_ids {
-        let tracker = vault.tracker(*id).unwrap();
+        let tracker = vault.tracker(&Access::everything(), *id).unwrap();
         assert_eq!(tracker.kind, TrackerKind::Scale);
         assert_eq!(tracker.scale_max, 10.0);
     }
@@ -633,17 +638,17 @@ fn deleting_a_condition_strips_it_from_what_named_it_and_removes_its_trackers_on
     assert_eq!(vault.get_medication(pills.id).unwrap().condition_ids, [kept.id]);
     assert!(vault.get_health_document(note.id).unwrap().condition_ids.is_empty());
     for tracker in &doomed.plan.tracker_ids {
-        assert_eq!(vault.tracker(*tracker).unwrap_err().code(), "not_found");
+        assert_eq!(vault.tracker(&Access::everything(), *tracker).unwrap_err().code(), "not_found");
     }
     for tracker in &kept.plan.tracker_ids {
-        vault.tracker(*tracker).unwrap();
+        vault.tracker(&Access::everything(), *tracker).unwrap();
     }
 
     // Without the flag the trackers stay: their readings are a history.
     vault.delete_condition(kept.id, false).unwrap();
     assert!(vault.get_medication(pills.id).unwrap().condition_ids.is_empty());
     for tracker in &kept.plan.tracker_ids {
-        vault.tracker(*tracker).unwrap();
+        vault.tracker(&Access::everything(), *tracker).unwrap();
     }
 }
 

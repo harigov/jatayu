@@ -41,6 +41,12 @@
 // both, rather than being counted as a success exactly when you stopped
 // paying attention.
 //
+// A measured tracker (`measures.ts`) is one point an event, and its day is a
+// median. So its days are never added up or averaged: a week's or a month's
+// number is the core's, handed in as `MeasuredPeriods`, and a period with
+// none is unrecorded. A tracker from a newer version has no periods at all
+// that anybody here can judge.
+//
 // A reading from Health is the same, for the same reason and a stronger one:
 // a day with no resting heart rate, or no glucose, is a day the watch was
 // off, not a day under the limit and not a day short of the minimum -- so a
@@ -48,8 +54,8 @@
 
 import { addDays, isoDate, startOfDay, startOfWeek } from './time'
 import { isDayReading } from './tracker'
-import { aggregateOf } from './types'
-import type { GoalTarget, Period, Target, Tracker, TrackerDay } from './types'
+import { isMeasured, isUnknownSource, trackerAggregate } from './measures'
+import type { GoalTarget, MeasuredTarget, Period, Target, Tracker, TrackerDay } from './types'
 
 /** Where a period's number stands against its target's bounds. */
 export type Standing = 'short' | 'within' | 'over'
@@ -98,6 +104,9 @@ export interface HabitSummary {
   /** Times a kept period followed at least two missed ones. */
   returns?: number
 }
+
+/** A measured tracker's number for each period, by the period's first day. */
+export type MeasuredPeriods = ReadonlyMap<string, number>
 
 /** What a tracker with no target of its own is held to: some of it, daily. */
 export const DAILY: Target = { min: 1, per: 'day', tally: 'days' }
@@ -203,8 +212,11 @@ function spanDays(a: string, b: string): number {
  * counts any reading. Everywhere else a zero is a check deliberately
  * ticked as not done, and that is not a day it was done.
  */
-export function recorded(day: TrackerDay, tracker: Pick<Tracker, 'kind'>): boolean {
-  return tracker.kind === 'scale' ? day.count > 0 : day.sum > 0
+export function recorded(day: TrackerDay, tracker: Pick<Tracker, 'kind' | 'source'>): boolean {
+  if (isUnknownSource(tracker)) return false
+  // A loudness is below nought and a share of the talking can be nought: a
+  // measured day that is there was measured.
+  return tracker.kind === 'scale' || isMeasured(tracker) ? day.count > 0 : day.sum > 0
 }
 
 /**
@@ -213,17 +225,25 @@ export function recorded(day: TrackerDay, tracker: Pick<Tracker, 'kind'>): boole
  * `days` must already be the ones inside the stretch and belong to one
  * tracker. A check always counts days, whatever the target says: a tick has
  * no value worth adding up.
+ *
+ * A measured tracker's day already holds the day's number, and several days
+ * of it are never combined here: over more than one this answers nought, and
+ * a caller with a longer period asks the core.
  */
 export function periodValue(
   days: TrackerDay[],
-  tracker: Pick<Tracker, 'kind'>,
+  tracker: Pick<Tracker, 'kind' | 'source'>,
   tally: Target['tally'],
 ): number {
   if (tally === 'days' || tracker.kind === 'check') {
     return new Set(days.filter((d) => recorded(d, tracker)).map((d) => d.date)).size
   }
+  if (isMeasured(tracker)) {
+    const held = days.filter((d) => d.count > 0)
+    return held.length === 1 ? held[0]!.sum : 0
+  }
   const sum = days.reduce((n, d) => n + d.sum, 0)
-  if (aggregateOf(tracker.kind) !== 'mean') return sum
+  if (trackerAggregate(tracker) !== 'mean') return sum
   // A mean over every reading in the period, not a mean of daily means: a
   // day with four headaches says more than a day with one.
   const count = days.reduce((n, d) => n + d.count, 0)
@@ -258,6 +278,14 @@ function stateOf(
   // day cannot take that back.
   if (target.max == null && keptBy(target, value)) return 'met'
   return 'open'
+}
+
+/**
+ * A measured period still running: a median can fall back as well as rise,
+ * so nothing about it is past for good.
+ */
+function openState(target: Target, value: number, anything: boolean): PeriodState {
+  return anything && keptBy(target, value) ? 'met' : 'open'
 }
 
 /**
@@ -343,10 +371,16 @@ export function summarise(
   window: { from: string; to: string; today: string },
   weekStart: number,
   paused?: (iso: string) => boolean,
+  measured?: MeasuredPeriods,
 ): HabitSummary {
   const goal = target ?? DAILY
   const manual = !tracker.source || tracker.source.type === 'manual'
-  const reading = isDayReading(tracker)
+  const events = isMeasured(tracker)
+  const unknown = isUnknownSource(tracker)
+  const reading = isDayReading(tracker) || events
+  // The core's weeks start on Monday, and a measured week is its number.
+  if (events) weekStart = 1
+  const fromCore = events && goal.tally === 'value' && goal.per !== 'day'
   const hitDays = [...new Set(days.filter((d) => recorded(d, tracker)).map((d) => d.date))].sort()
   const current = periodStart(window.today, goal.per, weekStart)
 
@@ -359,7 +393,9 @@ export function summarise(
     .map((start) => {
       const end = periodEnd(start, goal.per)
       const inside = days.filter((d) => d.date >= start && d.date <= end)
-      const value = periodValue(inside, tracker, goal.tally)
+      const held = fromCore ? measured?.get(start) : undefined
+      const value = fromCore ? (held ?? 0) : periodValue(inside, tracker, goal.tally)
+      const anything = fromCore ? held !== undefined : inside.some((d) => d.count > 0)
       // The period holding today is still running, and so is anything
       // after it -- a window that runs into next week has periods that
       // have not begun, and neither kind is a failure.
@@ -370,16 +406,12 @@ export function summarise(
         end,
         value,
         standing: standingOf(goal, value),
-        state: isPaused
-          ? 'unrecorded'
-          : stateOf(
-              goal,
-              value,
-              partial,
-              inside.some((d) => d.count > 0),
-              manual,
-              reading,
-            ),
+        state:
+          isPaused || unknown
+            ? 'unrecorded'
+            : events && partial
+              ? openState(goal, value, anything)
+              : stateOf(goal, value, partial, anything, manual, reading),
         partial,
         ...(isPaused ? { paused: true } : {}),
       }
@@ -412,6 +444,33 @@ export interface TargetProgress {
    * September, 9 would be on pace.
    */
   expected: number | null
+  /** For a measured tracker: how many events the period has had so far. With
+   *  none, `value` means nothing. */
+  points?: number
+}
+
+/**
+ * A goal target on a measured tracker, as the core worked it out
+ * (`measuredTargets`). Without an answer, the period has had nothing.
+ */
+export function measuredProgress(
+  found: MeasuredTarget | undefined,
+  target: Target,
+  today: string,
+): TargetProgress {
+  const start = found?.progress.from ?? periodStart(today, target.per, 1)
+  const points = found?.points ?? 0
+  const value = points > 0 ? found!.progress.value : 0
+  return {
+    target,
+    start,
+    end: found?.progress.to ?? periodEnd(start, target.per),
+    value,
+    standing: points > 0 ? found!.progress.standing : 'within',
+    state: openState(target, value, points > 0),
+    expected: null,
+    points,
+  }
 }
 
 /**
@@ -526,9 +585,15 @@ export function consistency(
   days: TrackerDay[],
   tracker: Pick<Tracker, 'kind' | 'source'>,
   target: Target,
-  opts: { today: string; weekStart: number; paused?: (iso: string) => boolean },
+  opts: {
+    today: string
+    weekStart: number
+    paused?: (iso: string) => boolean
+    measured?: MeasuredPeriods
+  },
 ): Consistency {
-  const { today, weekStart, paused } = opts
+  const { today, paused, measured } = opts
+  const weekStart = isMeasured(tracker) ? 1 : opts.weekStart
   const per = target.per
   const unit = per === 'day' ? 'days' : 'weeks'
   const upto = days.filter((d) => d.date <= today)
@@ -540,7 +605,15 @@ export function consistency(
   // would drop today. A few years back is plenty for a best or a total.
   const floor = addDays(today, -900)
   const from = periodStart(first > floor ? first : floor, per, weekStart)
-  const summary = summarise(upto, tracker, target, { from, to: today, today }, weekStart, paused)
+  const summary = summarise(
+    upto,
+    tracker,
+    target,
+    { from, to: today, today },
+    weekStart,
+    paused,
+    measured,
+  )
   const current = periodStart(today, per, weekStart)
   const counted = summary.periods.filter((p) => p.start <= current)
 

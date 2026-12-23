@@ -17,6 +17,8 @@
   import { fromDisplay } from '../lib/health'
   import type { Food, FoodHit } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
+  import Loading from './Loading.svelte'
 
   interface Props {
     onpick: (food: Food) => void
@@ -232,16 +234,15 @@
       <span class="sub">Per 100 g: {per100(food)}</span>
     </button>
     {#if health.foods.some((f) => f.id === food.id)}
-      <button
+      <IconButton
+        icon="star"
+        size="small"
         class="star"
-        class:on={food.favorite}
-        aria-label={food.favorite ? `Unstar ${food.name}` : `Star ${food.name}`}
-        aria-pressed={food.favorite}
-        title={food.favorite ? 'Starred' : 'Star it for quick access'}
+        filled={food.favorite}
+        on={food.favorite}
+        label={food.favorite ? `Unstar ${food.name}` : `Star ${food.name}`}
         onclick={() => toggleFavourite(food)}
-      >
-        <Icon name="star" size={15} filled={food.favorite} />
-      </button>
+      />
     {/if}
   </li>
 {/snippet}
@@ -268,7 +269,7 @@
   {#if query.trim().length >= 2}
     <div class="results" aria-live="polite">
       {#if searching}
-        <p class="quiet">Looking…</p>
+        <Loading label="Looking…" />
       {:else if hits.length === 0}
         <p class="quiet">
           Nothing found for “{searched}”. Check the spelling, or make the food below.
@@ -508,20 +509,7 @@
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
-  .star {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-faint);
-  }
-  .star:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .star.on {
+  .food :global(.icon-button.star.on) {
     color: var(--star);
   }
 
@@ -582,10 +570,6 @@
   :global([data-phone]) .pick {
     min-height: 48px;
     justify-content: center;
-  }
-  :global([data-phone]) .star {
-    width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .two {
     grid-template-columns: minmax(0, 1fr);

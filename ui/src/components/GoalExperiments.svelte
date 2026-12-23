@@ -14,7 +14,8 @@
   import { purpose } from '../lib/purpose.svelte'
   import { tracking } from '../lib/tracking.svelte'
   import { friendlyDate, plural } from '../lib/format'
-  import { experimentStatusLabel, formatEffect, outcomeLabel } from '../lib/goal-plan'
+  import { baselineDays, experimentStatusLabel, formatEffect, outcomeLabel } from '../lib/goal-plan'
+  import { isMeasured, isUnknownSource } from '../lib/measures'
   import { formatNumber } from '../lib/tracker'
   import { addDays, todayIso } from '../lib/time'
   import type {
@@ -33,6 +34,7 @@
   } from '../lib/types'
   import { experimentMessage, talkAbout } from './goalpage.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
+  import ExperimentEvents from './ExperimentEvents.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
   import Sheet from './Sheet.svelte'
@@ -171,18 +173,31 @@
   let taskId = $state('')
   let saving = $state(false)
 
-  /** What the goal counts, which is what an experiment can watch for it. */
-  const metrics = $derived.by(() => {
+  /**
+   * What an experiment can watch: what the goal counts (or everything, for a
+   * goal that counts nothing), and beside it how you speak in meetings, which
+   * is watched only when asked for.
+   */
+  const counted = $derived.by(() => {
     const ids = [...new Set((goal.targets ?? []).map((t) => t.metric))]
-    const own = ids.flatMap((id) => tracking.tracker(id) ?? [])
-    return own.length > 0 ? own : tracking.live
+    const own = ids.flatMap((id) => tracking.tracker(id) ?? []).filter((t) => !isUnknownSource(t))
+    return own.length > 0 ? own : tracking.live.filter((t) => !isUnknownSource(t) && !isMeasured(t))
   })
+  const metrics = $derived([
+    ...counted,
+    ...tracking.live.filter((t) => isMeasured(t) && !counted.some((c) => c.id === t.id)),
+  ])
+
+  /** The measure picked to decide the experiment, if one has been. */
+  let picked = $state('')
+  const deciding = $derived(watch.includes(picked) ? picked : (watch[0] ?? null))
 
   async function openStart() {
     question = ''
-    watch = metrics.map((m) => m.id)
+    watch = counted.map((m) => m.id)
+    picked = ''
     base = 'collect'
-    days = 7
+    daysTouched = false
     to = addDays(today, -1)
     from = addDays(today, -14)
     checkBy = addDays(today, 28)
@@ -198,6 +213,16 @@
       .tasks({ statuses: ['backlog', 'todo', 'doing', 'blocked'], sessions: false, limit: 200 })
       .catch(() => [])
   }
+
+  // The days before follow what decides, until they are set by hand.
+  let daysTouched = $state(false)
+  const before = $derived.by(() => {
+    const tracker = deciding ? tracking.tracker(deciding) : undefined
+    return baselineDays(!!tracker && isMeasured(tracker))
+  })
+  $effect(() => {
+    if (starting && !daysTouched) days = before.usual
+  })
 
   // The look-again day follows the baseline, until it is set by hand: a week
   // of collecting and a month of trying is one date, not two to keep in step.
@@ -222,7 +247,7 @@
       if (!from || !to || from > to) return null
       baseline = { kind: 'window', from, to }
     } else {
-      baseline = { kind: 'collect', days: Math.max(1, Math.round(days) || 7) }
+      baseline = { kind: 'collect', days: Math.max(1, Math.round(days) || before.usual) }
     }
     const changes: ExperimentChange[] = []
     let exposure: Exposure | null = null
@@ -237,7 +262,7 @@
       if (!taskId) return null
       changes.push({ kind: 'task', id: taskId })
     }
-    return { question: q, measures: watch, exposure, baseline, checkBy, changes }
+    return { question: q, measures: watch, deciding, exposure, baseline, checkBy, changes }
   })
 
   async function start() {
@@ -277,6 +302,41 @@
   </p>
 {/if}
 
+<!-- A measure with a point an event is drawn point by point; a daily one is
+     a line in a table of averages. -->
+{#snippet compared(list: MeasureComparison[], n: ExperimentNumbers)}
+  {#each list.filter((m) => m.events) as m (m.trackerId)}
+    <ExperimentEvents
+      name={m.name}
+      unit={m.unit}
+      events={m.events!}
+      before={n.before}
+      during={n.during}
+    />
+  {/each}
+  {@const daily = list.filter((m) => !m.events)}
+  {#if daily.length > 0}
+    <table class="nums">
+      <thead>
+        <tr><th></th><th>Before</th><th>After</th><th>Change</th></tr>
+      </thead>
+      <tbody>
+        {#each daily as m (m.trackerId)}
+          <tr>
+            <th scope="row">{m.name}</th>
+            <td>{sample(m.before, m.unit)}</td>
+            <td>{sample(m.during, m.unit)}</td>
+            <td>
+              {change(m)}
+              {#if m.effect != null}<span class="dim"> · {formatEffect(m.effect)}</span>{/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+{/snippet}
+
 {#snippet row(x: Experiment)}
   <li class="exp">
     <button class="head" aria-expanded={shown === x.id} onclick={() => toggle(x)}>
@@ -302,6 +362,9 @@
             .map(nameOf)
             .join(', ') || 'what this goal counts'}
         </p>
+        {#if x.deciding && (x.measures?.length ?? 0) > 1}
+          <p class="line"><b>Decided by:</b> {nameOf(x.deciding)}</p>
+        {/if}
         {#if x.status === 'collecting'}
           <p class="line dim">
             Collecting the days before the change
@@ -317,27 +380,18 @@
           <p class="line dim">
             Before: {span(numbers.before)} · After: {span(numbers.during)}
           </p>
-          {#if numbers.measures.length > 0}
-            <table class="nums">
-              <thead>
-                <tr><th></th><th>Before</th><th>After</th><th>Change</th></tr>
-              </thead>
-              <tbody>
-                {#each numbers.measures as m (m.trackerId)}
-                  <tr>
-                    <th scope="row">{m.name}</th>
-                    <td>{sample(m.before, m.unit)}</td>
-                    <td>{sample(m.during, m.unit)}</td>
-                    <td>
-                      {change(m)}
-                      {#if m.effect != null}<span class="dim">
-                          · {formatEffect(m.effect)}</span
-                        >{/if}
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
+          {@const decides = numbers.measures.filter((m) => m.decides)}
+          {#if decides.length > 0}
+            {@render compared(decides, numbers)}
+            {#if numbers.measures.length > decides.length}
+              <p class="line dim">Also looked at</p>
+              {@render compared(
+                numbers.measures.filter((m) => !m.decides),
+                numbers,
+              )}
+            {/if}
+          {:else}
+            {@render compared(numbers.measures, numbers)}
           {/if}
           {#if numbers.exposure}
             <p class="line">
@@ -352,9 +406,10 @@
               {#each numbers.otherChanges as c (c)}<li>{c}</li>{/each}
             </ul>
           {/if}
-          {#if numbers.inconclusiveBecause}
+          <!-- A measure with a point an event says so under its own chart. -->
+          {#if numbers.inconclusiveBecause && !numbers.measures.some((m) => m.events?.tooFew === numbers?.inconclusiveBecause)}
             <p class="line caution" role="status">
-              Too soon to say: {numbers.inconclusiveBecause}.
+              Cannot say yet: {numbers.inconclusiveBecause}.
             </p>
           {/if}
         {/if}
@@ -403,7 +458,7 @@
   </ul>
 {/if}
 {#if finished.length > 0}
-  <h3>Finished</h3>
+  <h3 class="eyebrow">Finished</h3>
   <ul class="list">
     {#each finished as x (x.id)}{@render row(x)}{/each}
   </ul>
@@ -420,119 +475,136 @@
 {/if}
 
 {#if starting}
-  <Sheet label="Try something" onclose={() => (starting = false)}>
-    <div class="sheet-scroll">
-      <h2 class="sheet-title">Try something</h2>
-      <p class="hint">Pick a change and what to watch. The app compares before with after.</p>
+  <Sheet
+    title="Try something"
+    size="medium"
+    onclose={() => (starting = false)}
+    onsubmit={() => void start()}
+  >
+    <p class="hint intro">Pick a change and what to watch. The app compares before with after.</p>
 
-      <label class="field-label" for="x-question">What do you want to find out?</label>
-      <input
-        id="x-question"
-        class="field"
-        maxlength="300"
-        placeholder="Does magnesium help my sleep?"
-        bind:value={question}
-      />
+    <label class="field-label" for="x-question">What do you want to find out?</label>
+    <input
+      id="x-question"
+      class="field"
+      maxlength="300"
+      placeholder="Does magnesium help my sleep?"
+      bind:value={question}
+    />
 
-      {#if metrics.length > 0}
-        <span class="field-label gap">What to watch</span>
-        <div class="checks">
-          {#each metrics as m (m.id)}
-            <label class="check">
-              <input
-                type="checkbox"
-                checked={watch.includes(m.id)}
-                onchange={() => toggleWatch(m.id)}
-              />
-              {m.name}
-            </label>
-          {/each}
-        </div>
-      {/if}
-
-      <span class="field-label gap" id="x-base">The days before</span>
-      <div class="seg-group" role="radiogroup" aria-labelledby="x-base">
-        <button
-          class="seg-opt"
-          class:on={base === 'collect'}
-          role="radio"
-          aria-checked={base === 'collect'}
-          onclick={() => (base = 'collect')}>Collect them first</button
-        >
-        <button
-          class="seg-opt"
-          class:on={base === 'window'}
-          role="radio"
-          aria-checked={base === 'window'}
-          onclick={() => (base = 'window')}>Use days I have</button
-        >
+    {#if metrics.length > 0}
+      <span class="field-label gap">What to watch</span>
+      <div class="checks">
+        {#each metrics as m (m.id)}
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={watch.includes(m.id)}
+              onchange={() => toggleWatch(m.id)}
+            />
+            {m.name}
+          </label>
+        {/each}
       </div>
-      {#if base === 'collect'}
-        <label class="inline">
-          Collect for
-          <input class="field num" type="number" min="3" max="60" bind:value={days} />
-          days
-        </label>
-      {:else}
-        <div class="inline">
-          <input class="field" type="date" aria-label="From" max={today} bind:value={from} />
-          to
-          <input class="field" type="date" aria-label="To" max={today} bind:value={to} />
-        </div>
-      {/if}
-
-      <label class="field-label gap" for="x-by">Look again on</label>
-      <input
-        id="x-by"
-        class="field"
-        type="date"
-        min={addDays(today, 1)}
-        bind:value={checkBy}
-        oninput={() => (checkByTouched = true)}
-      />
-
-      <label class="field-label gap" for="x-change">What is changing</label>
-      <select id="x-change" class="field" bind:value={changeKind}>
-        <option value="none">I will say when it starts</option>
-        {#if hasPlan}<option value="plan">A change to the plan</option>{/if}
-        {#if meds.length > 0}<option value="medication">A medicine or supplement</option>{/if}
-        {#if taskList.length > 0}<option value="task">A to-do</option>{/if}
-      </select>
-      {#if changeKind === 'medication'}
-        <select class="field gap-s" aria-label="Which medicine" bind:value={medicationId}>
-          <option value="">Pick one…</option>
-          {#each meds.filter((m) => m.status === 'active') as m (m.id)}
+      {#if watch.length > 1}
+        <label class="field-label gap" for="x-decides">Which one decides</label>
+        <select
+          id="x-decides"
+          class="field"
+          value={deciding}
+          onchange={(e) => (picked = e.currentTarget.value)}
+        >
+          {#each metrics.filter((m) => watch.includes(m.id)) as m (m.id)}
             <option value={m.id}>{m.name}</option>
           {/each}
         </select>
-      {:else if changeKind === 'task'}
-        <select class="field gap-s" aria-label="Which to-do" bind:value={taskId}>
-          <option value="">Pick one…</option>
-          {#each taskList as t (t.id)}
-            <option value={t.id}>{t.title}</option>
-          {/each}
-        </select>
       {/if}
+    {/if}
 
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button class="btn" onclick={() => (starting = false)}>Cancel</button>
-        <button class="btn btn-primary" disabled={!draft || saving} onclick={() => void start()}>
-          Start
-        </button>
-      </div>
+    <span class="field-label gap" id="x-base">The days before</span>
+    <div class="seg-group" role="radiogroup" aria-labelledby="x-base">
+      <button
+        class="seg-opt"
+        class:on={base === 'collect'}
+        role="radio"
+        aria-checked={base === 'collect'}
+        onclick={() => (base = 'collect')}>Collect them first</button
+      >
+      <button
+        class="seg-opt"
+        class:on={base === 'window'}
+        role="radio"
+        aria-checked={base === 'window'}
+        onclick={() => (base = 'window')}>Use days I have</button
+      >
     </div>
+    {#if base === 'collect'}
+      <label class="inline">
+        Collect for
+        <input
+          class="field num"
+          type="number"
+          min={before.least}
+          max="60"
+          bind:value={days}
+          oninput={() => (daysTouched = true)}
+        />
+        days
+      </label>
+    {:else}
+      <div class="inline">
+        <input class="field" type="date" aria-label="From" max={today} bind:value={from} />
+        to
+        <input class="field" type="date" aria-label="To" max={today} bind:value={to} />
+      </div>
+    {/if}
+
+    <label class="field-label gap" for="x-by">Look again on</label>
+    <input
+      id="x-by"
+      class="field"
+      type="date"
+      min={addDays(today, 1)}
+      bind:value={checkBy}
+      oninput={() => (checkByTouched = true)}
+    />
+
+    <label class="field-label gap" for="x-change">What is changing</label>
+    <select id="x-change" class="field" bind:value={changeKind}>
+      <option value="none">I will say when it starts</option>
+      {#if hasPlan}<option value="plan">A change to the plan</option>{/if}
+      {#if meds.length > 0}<option value="medication">A medicine or supplement</option>{/if}
+      {#if taskList.length > 0}<option value="task">A to-do</option>{/if}
+    </select>
+    {#if changeKind === 'medication'}
+      <select class="field gap-s" aria-label="Which medicine" bind:value={medicationId}>
+        <option value="">Pick one…</option>
+        {#each meds.filter((m) => m.status === 'active') as m (m.id)}
+          <option value={m.id}>{m.name}</option>
+        {/each}
+      </select>
+    {:else if changeKind === 'task'}
+      <select class="field gap-s" aria-label="Which to-do" bind:value={taskId}>
+        <option value="">Pick one…</option>
+        {#each taskList as t (t.id)}
+          <option value={t.id}>{t.title}</option>
+        {/each}
+      </select>
+    {/if}
+
+    {#snippet footer()}
+      <span class="spacer"></span>
+      <button class="btn" onclick={() => (starting = false)}>Cancel</button>
+      <button class="btn btn-primary" disabled={!draft || saving} onclick={() => void start()}>
+        Start
+      </button>
+    {/snippet}
   </Sheet>
 {/if}
 
 <style>
   h3 {
     margin: var(--sp-5) 0 var(--sp-2);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
   }
   .bar {
     display: flex;
@@ -686,12 +758,8 @@
   }
 
   /* The start dialog */
-  .sheet-title {
-    font-size: var(--text-md);
-    font-weight: 620;
-  }
-  .sheet-title + .hint {
-    margin: var(--sp-1) 0 var(--sp-3);
+  .intro {
+    margin: 0 0 var(--sp-3);
   }
   .gap {
     margin-top: var(--sp-3);

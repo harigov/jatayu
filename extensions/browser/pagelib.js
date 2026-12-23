@@ -254,9 +254,11 @@
     };
   }
 
-  // `POST /v1/extension/ask`: `{conversationId?, prompt, page?}`. Answers
-  // `{body, notes}`: `notes` are sentences for the person about anything cut.
-  // Throws an Error to show when there is no question.
+  // `POST /v1/extension/ask`: `{conversationId?, prompt, page?, act?}`.
+  // Answers `{body, notes}`: `notes` are sentences for the person about
+  // anything cut. Throws an Error to show when there is no question. `act`
+  // lends the turn the tab. It may come with no page: from an empty tab the
+  // assistant can still be told to go somewhere.
   function askBody(args) {
     const a = args || {};
     const prompt = typeof a.prompt === "string" ? a.prompt.trim() : "";
@@ -298,6 +300,7 @@
         selection: selection.text,
       };
     }
+    if (a.act === true) body.act = true;
     return { body, notes };
   }
 
@@ -681,10 +684,22 @@
   // ----- Words for a person ------------------------------------------------
 
   // What a tool call is doing, from its name alone (the arguments are not
-  // shown: they may be as long as a note). The assistant on this route is
-  // read-only, so what it runs is looking.
+  // shown: they may be as long as a note). On this route the assistant only
+  // reads what Jatayu keeps; the `tab_*` tools are what it does in the page,
+  // and each of those gets the extension's own line once it is done.
+  const TAB_DOING = {
+    tab_look: "Looking at the page…",
+    tab_open: "Opening a page…",
+    tab_click: "Clicking…",
+    tab_fill: "Filling in…",
+    tab_scroll: "Scrolling…",
+    tab_back: "Going back…",
+    tab_use_page_tool: "Using a tool on the page…",
+  };
+
   function describeTool(name) {
     const n = typeof name === "string" ? name : "";
+    if (Object.prototype.hasOwnProperty.call(TAB_DOING, n)) return TAB_DOING[n];
     if (/^(search_|list_|get_)/.test(n)) return "Looking through your notes…";
     return "Working…";
   }
