@@ -555,7 +555,8 @@ made only when every recording's words are final, so that a draft, which has
 everybody under your name, is never measured. The store writes it in the
 transcript's own transaction, so no path can forget it: it is worked out again
 when lines move between voices, and deleted when the transcript is, or when
-there is no longer enough of you. Naming your own voice leaves it yours. A
+there is no longer enough of you. Giving your own voice your own name leaves it
+yours, and anybody else's takes the figures away. A
 meeting can be left out from its note, which takes it out of every chart,
 tracker and experiment.
 

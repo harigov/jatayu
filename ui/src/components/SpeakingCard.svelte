@@ -25,10 +25,12 @@
     isScore,
     lineRuns,
     LOUDNESS,
-    median,
     meets,
     microphonesOf,
     UNTRUSTED_SCORE_WORDS,
+    usualOf,
+    wayOf,
+    wayOfPoint,
   } from '../lib/measures'
   import { measures } from '../lib/measures.svelte'
   import { quietly } from '../lib/state.svelte'
@@ -148,21 +150,16 @@
       .catch(quietly)
   })
 
-  const shown = $derived((own ?? []).filter((p) => meets(p, only)))
+  const shown = $derived(
+    (own ?? []).filter((p) => meets(p, only) && (!loud || wayOfPoint(p) !== null)),
+  )
   /** Loudness with no microphone named: there is nothing to set it against. */
-  const noMic = $derived(loud && (own?.length ?? 0) > 0 && !shown.some((p) => p.context?.mic))
+  const noMic = $derived(loud && (own?.length ?? 0) > 0 && shown.length === 0)
 
-  /** The usual level of each way of measuring, over what is on screen. */
-  const usual = $derived.by(() => {
-    const byMethod = new Map<string, number[]>()
-    for (const p of shown) {
-      const method = p.method ?? ''
-      byMethod.set(method, [...(byMethod.get(method) ?? []), p.value])
-    }
-    return new Map([...byMethod].map(([method, values]) => [method, median(values) ?? 0]))
-  })
-  const drawn = (value: number, method: string | null | undefined) =>
-    loud ? value - (usual.get(method ?? '') ?? 0) : value
+  /** The usual level on each microphone, over what is on screen. */
+  const usual = $derived(usualOf(shown))
+  const drawn = (value: number, way: string | null | undefined) =>
+    loud ? value - (usual.get(way ?? '') ?? 0) : value
 
   const start = $derived(startOfDay(from).getTime())
   const end = $derived(startOfDay(addDays(today, 1)).getTime())
@@ -177,7 +174,7 @@
       ...(p.at ? { hour: 'numeric' as const, minute: '2-digit' as const } : {}),
     }).format(at(p))
     const value = loud
-      ? `${formatChange(drawn(p.value, p.method), unit)} from your usual (${formatMeasure(p.value, unit)})`
+      ? `${formatChange(drawn(p.value, wayOfPoint(p)), unit)} from your usual (${formatMeasure(p.value, unit)})`
       : formatMeasure(p.value, unit)
     const were = Object.entries(p.context ?? {})
       .filter(([k]) => ['mic', 'group', 'series', 'place'].includes(k))
@@ -188,7 +185,7 @@
   const dots = $derived<ChartDot[]>(
     shown.map((p) => ({
       t: at(p),
-      value: drawn(p.value, p.method),
+      value: drawn(p.value, wayOfPoint(p)),
       words: words(p),
       open: () => void measures.openOrigin(p.origin),
     })),
@@ -202,7 +199,7 @@
       run.map((s) => {
         // The middle of the span it is the median of, held inside the chart.
         const mid = startOfDay(s.from).getTime() + (bucket === 'day' ? 0.5 : 3.5) * 86_400_000
-        return { t: Math.min(end, Math.max(start, mid)), value: drawn(s.value, s.method) }
+        return { t: Math.min(end, Math.max(start, mid)), value: drawn(s.value, wayOf(s)) }
       }),
     ),
   )

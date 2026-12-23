@@ -2,7 +2,7 @@
 //! symptoms, counts.
 
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     Args, Domain, Hears, Keeps, Recoverable, Tool, ToolContext, Window, access, day, decimal,
@@ -578,23 +578,21 @@ fn tenth(v: f64) -> f64 {
 
 /// What a measured tracker's points come to by its own aggregate, never
 /// added up unless that is it: "median 142 wpm over 6 meetings". One line for
-/// each way of measuring that may not be put into one number with another. An
-/// amount is one line, whatever way each was measured.
+/// each lot that may be put into one number: a way of measuring, and for a
+/// loudness a microphone. An amount is one line, whatever way each was
+/// measured; a point like no other is in none.
 fn summed_up(tracker: &Tracker, points: &[&Point]) -> Vec<String> {
     let Some(info) = tracker.source.measure() else { return Vec::new() };
-    let mut by_method: BTreeMap<Option<&str>, Vec<f64>> = BTreeMap::new();
+    let mut lots: BTreeMap<_, Vec<f64>> = BTreeMap::new();
     for p in points {
-        let method = match p.like_for(tracker.aggregate()) {
-            Some((method, _)) => method,
-            None => p.method.as_deref(),
-        };
-        by_method.entry(method).or_default().push(p.value);
+        if let Some(like) = p.like_for(tracker.aggregate()) {
+            lots.entry(like).or_default().push(p.value);
+        }
     }
-    let several = by_method.len() > 1;
-    by_method
-        .into_iter()
-        .filter_map(|(method, values)| {
-            let value = measure::reduce(&values, tracker.aggregate())?;
+    let methods = lots.keys().map(|(method, _)| method).collect::<BTreeSet<_>>().len();
+    lots.iter()
+        .filter_map(|(&(method, within), values)| {
+            let value = measure::reduce(values, tracker.aggregate())?;
             let unit =
                 if tracker.unit.is_empty() { String::new() } else { format!(" {}", tracker.unit) };
             let mut line = format!(
@@ -604,7 +602,10 @@ fn summed_up(tracker: &Tracker, points: &[&Point]) -> Vec<String> {
                 values.len(),
                 events_word(&info, values.len())
             );
-            if let Some(method) = method.filter(|_| several) {
+            if let Some((within, key)) = within.zip(info.within) {
+                line.push_str(&format!(" ({key}: {within})"));
+            }
+            if let Some(method) = method.filter(|_| methods > 1) {
                 line.push_str(&format!(" (measured as {method})"));
             }
             Some(line)
@@ -1045,6 +1046,11 @@ fn run_tracker_summary(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
             });
             if let Some(method) = s.method {
                 row["method"] = json!(method);
+            }
+            if let Some(within) = s.within
+                && let Some(key) = measure::find(&s.measure).and_then(|info| info.within)
+            {
+                row[key] = json!(within);
             }
             days.push((s.from, id, row));
         }

@@ -244,6 +244,10 @@ async fn a_meeting_shows_its_figures_and_can_be_left_out_and_let_back() {
 #[tokio::test]
 async fn naming_yourself_does_not_make_you_somebody_else() {
     let (svc, _dir) = support::vault::service(None);
+    let vault = svc.get().unwrap();
+    vault
+        .save_profile(&jatayu_core::Profile { first_name: "Sam".into(), ..Default::default() })
+        .unwrap();
     let id = met(&svc, -20.0, None).await;
     let named =
         call(&svc, "name_speaker", json!({ "noteId": id, "speakerKey": 0, "name": "Sam" })).await;
@@ -252,6 +256,13 @@ async fn naming_yourself_does_not_make_you_somebody_else() {
     assert!(named["speakers"][1].get("centroid").is_none_or(|c| c == &json!([])), "{named}");
     let shown = call(&svc, "meeting_speaking", json!({ "noteId": id })).await;
     assert!(shown["observation"].is_object(), "{shown}");
+
+    // It was somebody else at the microphone: none of it was theirs.
+    let named =
+        call(&svc, "name_speaker", json!({ "noteId": id, "speakerKey": 0, "name": "Dana" })).await;
+    assert_eq!(named["speakers"][0]["how"]["type"], json!("named"), "{named}");
+    let shown = call(&svc, "meeting_speaking", json!({ "noteId": id })).await;
+    assert!(shown["observation"].is_null(), "{shown}");
 }
 
 #[tokio::test]

@@ -260,6 +260,26 @@ fn a_weeks_minutes_count_every_meeting_however_each_was_timed() {
 }
 
 #[test]
+fn the_assistant_is_told_a_loudness_for_each_microphone_and_never_one_for_two() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let loudness = meetings::LOUDNESS;
+    meeting(&v, MONDAY, 9, &[(loudness, -30.0)], &[(context::MIC, "Desk")]);
+    meeting(&v, MONDAY, 11, &[(loudness, -28.0)], &[(context::MIC, "Desk")]);
+    meeting(&v, TUESDAY, 9, &[(loudness, -12.0)], &[(context::MIC, "Headset")]);
+    meeting(&v, TUESDAY, 11, &[(loudness, -55.0)], &[]);
+    let loud = following(&v, "Loudness", loudness, &[]);
+    let ctx = ToolContext::new(&v, SUNDAY, "UTC");
+    let asked = serde_json::json!({ "tracker_id": loud.id, "from": MONDAY, "to": SUNDAY });
+    let told = tools::dispatch(&ctx, "list_readings", &asked).unwrap().to_string();
+    assert!(told.contains("-29 dB over 2 meetings (mic: Desk)"), "{told}");
+    assert!(told.contains("-12 dB over 1 meeting (mic: Headset)"), "{told}");
+    assert!(!told.contains("over 3 meetings") && !told.contains("over 4 meetings"), "{told}");
+    let days = tools::dispatch(&ctx, "tracker_summary", &asked).unwrap().to_string();
+    assert!(days.contains(r#""mic":"Desk""#) && days.contains(r#""mic":"Headset""#), "{days}");
+}
+
+#[test]
 fn days_of_a_measured_tracker_can_be_counted_too() {
     let dir = tempfile::tempdir().unwrap();
     let v = vault(dir.path());

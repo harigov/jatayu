@@ -311,6 +311,42 @@ check(
       .map((r) => r.map((p) => p.within)),
     [['Desk', 'Desk'], ['Headset']],
   )
+  const heard = (value, mic) => ({
+    measure: 'meetings.loudness',
+    method: 'dbfs.1',
+    value,
+    context: mic ? { mic } : {},
+  })
+  const named = (value) => ({ type: 'text', value })
+  m.readCatalogueFrom((key) => ({ key, within: key === 'meetings.loudness' ? 'mic' : null }))
+  const usual = m.usualOf([
+    heard(-30, named('Desk')),
+    heard(-28, named('Desk')),
+    heard(-26, named('Desk')),
+    heard(-12, named('Headset')),
+    heard(-50, { type: 'mixed' }),
+    heard(-60),
+  ])
+  check(
+    'what is usual of a loudness is for each microphone, and none is none',
+    [
+      usual.size,
+      usual.get(m.wayOfPoint(heard(0, named('Desk')))),
+      usual.get(m.wayOf({ method: 'dbfs.1', within: 'Headset' })),
+      m.wayOfPoint(heard(0, { type: 'mixed' })),
+      m.wayOfPoint(heard(0)),
+    ],
+    [2, -28, -12, null, null],
+  )
+  check(
+    'a pace is one lot whatever it was heard with',
+    m.usualOf([
+      { measure: 'meetings.pace', method: 'a', value: 140, context: { mic: named('Desk') } },
+      { measure: 'meetings.pace', method: 'a', value: 160, context: {} },
+    ]).size,
+    1,
+  )
+  m.readCatalogueFrom(() => undefined)
   check(
     'a week of two methods is judged on the one with more meetings',
     [...m.mainSummaries([s('2026-03-02', 'a', 150, 2), s('2026-03-02', 'b', 120, 5)])],

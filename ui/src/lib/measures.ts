@@ -251,7 +251,27 @@ export function bucketFor(days: number): MeasureBucket {
 
 /** What two numbers share when a line may join them: how they were measured,
  *  and the microphone of a loudness (`MeasureEntry.within`). */
-const wayOf = (s: MeasureSummary | undefined) => s && `${s.method ?? ''}\u0000${s.within ?? ''}`
+export const wayOf = (s: Pick<MeasureSummary, 'method' | 'within'> | undefined) =>
+  s && `${s.method ?? ''}\u0000${s.within ?? ''}`
+
+/** The same for a point; `null` for a loudness whose microphone is not known,
+ *  which there is nothing to set against. */
+export function wayOfPoint(p: Pick<Point, 'measure' | 'method' | 'context'>): string | null {
+  const key = measureEntry(p.measure)?.within
+  if (!key) return wayOf({ method: p.method })!
+  const is = p.context?.[key]
+  return is?.type === 'text' ? wayOf({ method: p.method, within: is.value })! : null
+}
+
+/** The middle of each way of measuring among `points`: what is usual on each. */
+export function usualOf(points: readonly Point[]): Map<string, number> {
+  const held = new Map<string, number[]>()
+  for (const p of points) {
+    const way = wayOfPoint(p)
+    if (way !== null) held.set(way, [...(held.get(way) ?? []), p.value])
+  }
+  return new Map([...held].map(([way, values]) => [way, median(values)!]))
+}
 
 /**
  * The summaries as the runs a line is drawn in, each one way of measuring.
