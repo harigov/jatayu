@@ -106,6 +106,7 @@ line below. When a later note replaces one, say so on both lines.
 | [planning.md](planning.md)               | Planning a week, month, quarter or year with the assistant                                     |
 | [overview.md](overview.md)               | The first goals and the Overview. Its roles are called areas now, and its screens have changed |
 | [karma.md](karma.md)                     | Points for each day's deeds                                                                    |
+| [measures.md](measures.md)               | Proposed: one schema for every tracked number, and how you speak in meetings                   |
 
 ## Feed, reading and files
 
