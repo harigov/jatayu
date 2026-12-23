@@ -88,6 +88,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import GrowthHint from '../meetings/GrowthHint.svelte'
+  import ComposeAttachments from './ComposeAttachments.svelte'
   import SendCheckWarning from './SendCheckWarning.svelte'
 
   /** Polish, Shorter, Longer, Friendlier, More formal, Fix -- the Improve
@@ -1910,18 +1911,7 @@
     {/if}
   </div>
 
-  {#if fileAttachments.length > 0}
-    <div class="attachments">
-      {#each fileAttachments as { attachment: a, index } (index)}
-        <span class="chip"
-          >{a.filename}<button
-            aria-label="Remove {a.filename}"
-            onclick={() => removeAttachment(index)}><Icon name="close" size={10} /></button
-          ></span
-        >
-      {/each}
-    </div>
-  {/if}
+  <ComposeAttachments attachments={fileAttachments} onremove={removeAttachment} />
 
   {#if findings && !proposal}
     <SendCheckWarning
@@ -2499,12 +2489,6 @@
     width: 100%;
     border: 0;
     background: transparent;
-  }
-
-  .attachments {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
   }
 
   .foot {
