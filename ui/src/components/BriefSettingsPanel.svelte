@@ -12,8 +12,7 @@
   // and it applies the moment it is flipped, as a switch does.
   //
   // One tab per brief rather than three forms stacked, so each ends on a
-  // Save of its own pinned at the foot of the pane -- SettingsView's `.save`,
-  // which has to be the last thing on a page -- and a half-edited evening
+  // Save of its own pinned at the foot of the pane (`SaveBar`), and a half-edited evening
   // brief is never saved along with the morning one. Edits are kept per
   // brief, so moving between the tabs loses nothing. A brief never asks
   // anything while it is written (it is a read-only turn), so the routine
@@ -58,6 +57,7 @@
   import type {
     Account,
     BriefKind,
+    BriefLength,
     BriefSection,
     BriefSpec,
     ModelTier,
@@ -72,6 +72,18 @@
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
   import SubTabs from './SubTabs.svelte'
+  import ActionRow from './settings/ActionRow.svelte'
+  import Advanced from './settings/Advanced.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import FactRow from './settings/FactRow.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import NumberRow from './settings/NumberRow.svelte'
+  import PickRow from './settings/PickRow.svelte'
+  import SaveBar from './settings/SaveBar.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
+  import TextRow from './settings/TextRow.svelte'
 
   void briefs.start()
   // What the model and the steps are measured against, as in the routine
@@ -192,11 +204,8 @@
     if (podcast) setPodcast({ ...podcast, sources: toggleSource(podcast.sources, id, picked) })
   }
 
-  /** Each keystroke is taken as it stands, within the limits: a "1" on the way
-   *  to "10" is the shortest it may be for now. The field itself is put right
-   *  on leaving it. */
-  function setMinutes(raw: string) {
-    if (podcast) setPodcast({ ...podcast, minutes: clampMinutes(Number(raw)) })
+  function setMinutes(minutes: number) {
+    if (podcast) setPodcast({ ...podcast, minutes: clampMinutes(minutes) })
   }
 
   /** What a source is, and that it is paused: "Podcast · paused". */
@@ -250,7 +259,7 @@
   function aboutMinutes(minutes: number): string {
     const whole = Math.floor(minutes)
     const half = minutes - whole >= 0.5
-    return `about ${whole > 0 ? whole : ''}${half ? '½' : ''} min`
+    return `${whole > 0 ? whole : ''}${half ? '½' : ''} min`
   }
 
   // ── Where it goes ────────────────────────────────────────────────────
@@ -304,11 +313,26 @@
   }
 
   /** Empty is the assistant's own ceiling. */
-  function setSteps(raw: string) {
-    if (!draft) return
-    const steps = Math.round(Number(raw))
-    draft.maxSteps =
-      raw.trim() === '' || !Number.isFinite(steps) ? null : Math.min(100, Math.max(1, steps))
+  function setSteps(steps: number | null) {
+    if (draft) draft.maxSteps = steps
+  }
+
+  function setCall(call: boolean) {
+    if (draft?.delivery) draft.delivery.call = call
+  }
+
+  function setAccount(email: string) {
+    if (draft?.delivery) draft.delivery.email = email
+  }
+
+  /** What each brief is, in a line. `KIND_INFO`'s own blurbs for the last two
+   *  run longer than a row's hint, and the rest of what they say is in the
+   *  rows below. */
+  const HINTS: Record<BriefKind, string> = {
+    morning: 'What matters today, who you’re meeting and what is due.',
+    evening: 'A short close to the day, and what tomorrow needs from you.',
+    weekly: 'Sunday: today, last week and the week ahead. Replaces that morning’s brief.',
+    podcast: 'Your own show each morning, from the podcasts and feeds you choose.',
   }
 
   // ── Doing things ─────────────────────────────────────────────────────
@@ -377,25 +401,13 @@
 </script>
 
 {#if !briefs.enabled}
-  <p class="hint">
-    This vault's storage does not keep routines, and a brief is one. A SQLite or Postgres vault
-    does.
-  </p>
-{:else}
-  <p class="hint lead">
-    What a good chief of staff hands you before the day starts: only what helps you act — who you
-    are meeting, what is due, what is waiting on you. Every brief is kept in the Brief panel on the
-    Overview.
-  </p>
-  <details class="hint how">
-    <summary>How this works</summary>
-    <p>
-      Each brief is written from what this vault already holds, and nothing is changed while it is
-      written. To hear one, press <b>Listen</b> in the Brief panel on the Overview, or in voice mode or
-      on a call say “read me my brief”.
+  <div class="set-card">
+    <p class="set-pad">
+      This vault's storage does not keep routines, and a brief is one. A SQLite or Postgres vault
+      does.
     </p>
-  </details>
-
+  </div>
+{:else}
   <SubTabs
     tabs={TABS}
     bind:value={
@@ -411,39 +423,53 @@
   {#if !briefs.loaded}
     <Loading centred />
   {:else}
-    <div class="panes">
-      <label class="check-row">
-        <input
-          type="checkbox"
+    <div>
+      <div class="set-card set-section">
+        <SwitchRow
+          label={KIND_INFO[kind].name}
+          hint={HINTS[kind]}
+          info="It holds what helps you act, written from this vault without changing anything. To hear it, press Listen in the Brief panel on the Overview, or say “read me my brief” in voice mode."
           checked={on}
           disabled={switching}
-          onchange={(e) => void setOn(e.currentTarget.checked)}
+          onchange={setOn}
         />
-        <span>
-          <b>{KIND_INFO[kind].name}</b>
-          <small>{KIND_INFO[kind].blurb}</small>
-          {#if on && routine}
-            <small class="note">
-              {routine.when}{#if routine.lastRunAt}&nbsp;· last made {relativeTime(
-                  routine.lastRunAt,
-                )}{/if}
-            </small>
-          {/if}
-        </span>
-      </label>
+        {#if on && routine}
+          <FactRow
+            label="Set for"
+            value="{routine.when}{routine.lastRunAt
+              ? ` · last made ${relativeTime(routine.lastRunAt)}`
+              : ''}"
+          />
+        {/if}
+        <ActionRow
+          label="Make one now"
+          hint={dirty ? 'Save first.' : 'Written now rather than at its time.'}
+          button={making ? 'Making it…' : 'Make one now'}
+          busy={making}
+          disabled={dirty}
+          onclick={() => briefs.makeNow(kind)}
+        />
+        <LinkRow
+          label="Open in Overview"
+          hint="Every brief is kept in the Brief panel there."
+          onclick={openInOverview}
+        />
+      </div>
 
       {#if on && draft && spec}
-        <div class="field-row">
-          <span class="eyebrow">When</span>
+        <SettingsSection
+          title="When"
+          note="{kind === 'weekly'
+            ? 'On its day, it takes the morning brief’s place. '
+            : kind === 'podcast'
+              ? 'Ready a few minutes after this time. No day chosen means every day. '
+              : 'No day chosen means every day. '}Missed by over {graceText(
+            draft.graceMinutes,
+          )} (asleep or shut), it is skipped."
+        >
           {#if schedule}
-            <div class="when">
-              <input
-                class="field time"
-                type="time"
-                aria-label="Time"
-                value={schedule.at}
-                oninput={(e) => setTime(e.currentTarget.value)}
-              />
+            <TextRow label="Time" type="time" value={schedule.at} oninput={setTime} />
+            <SettingRow label="Days">
               <div class="days" role="group" aria-label="Days">
                 {#each DAYS as d (d.value)}
                   {@const picked = schedule.days.includes(d.value)}
@@ -460,62 +486,36 @@
                   </button>
                 {/each}
               </div>
-            </div>
-            <span class="hint">
-              {#if kind === 'weekly'}
-                On its day, the weekly brief takes the morning brief's place.
-              {:else if kind === 'podcast'}
-                It is ready a few minutes after this time: the script is written, then recorded. No
-                day chosen means every day.
-              {:else}
-                No day chosen means every day.
-              {/if}
-              Missed by more than {graceText(draft.graceMinutes)} — the computer asleep, the app shut
-              — it is recorded as skipped rather than made late.
-            </span>
+            </SettingRow>
           {:else}
-            <p class="hint">{routine?.when}</p>
+            <p class="set-pad">{routine?.when}</p>
           {/if}
-        </div>
+        </SettingsSection>
 
         {#if kind === 'podcast' && podcast}
-          <div class="field-row">
-            <span class="eyebrow">What it covers</span>
-            <label class="check-row">
-              <input
-                type="radio"
-                name="podcast-sources"
-                checked={!picking}
-                onchange={coverEverything}
-              />
-              <span>
-                <b>Everything I follow</b>
-                <small>
-                  Every podcast, newsletter and feed in your Feed, whatever is new since the last
-                  one.
-                </small>
-              </span>
-            </label>
-            <label class="check-row">
-              <input
-                type="radio"
-                name="podcast-sources"
-                checked={picking}
-                onchange={() => (choosing = true)}
-              />
-              <span>
-                <b>Only these</b>
-                <small>Pick the shows, newsletters and feeds it is made from.</small>
-              </span>
-            </label>
+          <SettingsSection title="What it covers">
+            <PickRow
+              group="podcast-sources"
+              label="Everything I follow"
+              hint="Every podcast, newsletter and feed in your Feed that is new since the last."
+              picked={!picking}
+              onpick={coverEverything}
+            />
+            <PickRow
+              group="podcast-sources"
+              label="Only these"
+              hint="Pick the shows, newsletters and feeds it is made from."
+              picked={picking}
+              onpick={() => (choosing = true)}
+            />
             {#if picking}
               {#if choices.length === 0}
-                <p class="hint sub">
+                <p class="set-pad set-empty">
                   You follow nothing yet. Follow podcasts and feeds in the Feed, and they are listed
                   here.
                 </p>
               {:else}
-                <ol class="sections sources sub" aria-label="Sources">
+                <ol class="sections sources" aria-label="Sources">
                   {#each choices as c (c.source.id)}
                     {@const picked = podcast.sources.includes(c.source.id)}
                     {@const icon = sourceIcon(c.source)}
@@ -535,23 +535,21 @@
                     </li>
                   {/each}
                 </ol>
-                <span class="hint sub">
+                <p class="set-pad set-empty">
                   {#if pickedCount === 0}
                     None picked yet: until one is, it covers everything you follow.
                   {:else}
                     {pickedCount} of {choices.length} picked.
                   {/if}
-                </span>
+                </p>
               {/if}
             {/if}
-          </div>
+          </SettingsSection>
         {:else}
-          <div class="field-row">
-            <span class="eyebrow">What to include</span>
-            <span class="hint">
-              In this order. A section with nothing worth saying on the day is left out rather than
-              filled.
-            </span>
+          <SettingsSection
+            title="What to include"
+            note="In this order. A section with nothing worth saying that day is left out."
+          >
             <ol class="sections">
               {#each rows as s (s)}
                 {@const included = spec.sections.includes(s)}
@@ -596,9 +594,9 @@
                     </div>
                   {/if}
                   {#if s === 'weather' && included}
-                    <p class="hint section-note">
+                    <p class="section-note">
                       Asks Open-Meteo for the forecast where you live, as
-                      <button class="link" onclick={() => panels.openSettings('profile')}
+                      <button class="set-textlink" onclick={() => panels.openSettings('profile')}
                         >About you</button
                       > has it.
                     </p>
@@ -606,276 +604,139 @@
                 </li>
               {/each}
             </ol>
-          </div>
+            <ChoiceRow
+              label="Length"
+              hint="About {aboutMinutes(
+                LENGTH_INFO[spec.length].minutes,
+              )} to hear. Reading it is a little quicker."
+              value={spec.length}
+              options={BRIEF_LENGTHS.map((value) => ({ value, label: LENGTH_INFO[value].label }))}
+              onchange={(length: BriefLength) => spec && setSpec({ ...spec, length })}
+            />
+          </SettingsSection>
         {/if}
 
         {#if kind === 'podcast' && podcast}
-          <div class="field-row">
-            <span class="eyebrow">About how long</span>
-            <div class="when">
-              <input
-                class="field mins"
-                type="number"
-                min={PODCAST_MINUTES.least}
-                max={PODCAST_MINUTES.most}
-                aria-label="Minutes"
-                value={podcast.minutes}
-                oninput={(e) => setMinutes(e.currentTarget.value)}
-                onchange={(e) => (e.currentTarget.value = String(podcast.minutes))}
-              />
-              <span class="hint">minutes to hear</span>
-            </div>
-            <span class="hint">
-              Between {PODCAST_MINUTES.least} and {PODCAST_MINUTES.most}. The script is written to
-              about this length, the most important stories first.
-            </span>
-          </div>
-
-          <div class="field-row">
-            <span class="eyebrow">Who says it</span>
-            <span class="hint">
-              One voice for now: the voice chosen in
-              <button class="link" onclick={() => panels.openSettings('models')}>Models</button> reads
-              it all. More voices, as two hosts in conversation, come later.
-            </span>
-          </div>
-        {:else}
-          <div class="field-row">
-            <span class="eyebrow">Length</span>
-            <div class="seg-group lengths" role="radiogroup" aria-label="Length">
-              {#each BRIEF_LENGTHS as length (length)}
-                <button
-                  class="seg-opt"
-                  class:on={spec.length === length}
-                  role="radio"
-                  aria-checked={spec.length === length}
-                  onclick={() => setSpec({ ...spec, length })}
-                >
-                  {LENGTH_INFO[length].label}
-                  <small>{aboutMinutes(LENGTH_INFO[length].minutes)}</small>
-                </button>
-              {/each}
-            </div>
-            <span class="hint">
-              How long it takes to hear. The written brief is a little quicker to read.
-            </span>
-          </div>
+          <SettingsSection title="How long and who says it">
+            <NumberRow
+              label="About how long"
+              hint="{PODCAST_MINUTES.least} to {PODCAST_MINUTES.most}. The script leads with the biggest stories."
+              unit="minutes"
+              min={PODCAST_MINUTES.least}
+              max={PODCAST_MINUTES.most}
+              value={podcast.minutes}
+              onchange={(n: number | null) => n !== null && setMinutes(n)}
+            />
+            <LinkRow
+              label="Who says it"
+              hint="One voice for now, chosen in Models. Two hosts come later."
+              tab="models"
+              part="voice"
+            />
+          </SettingsSection>
         {/if}
 
-        <div class="field-row">
-          <span class="eyebrow">Where it goes</span>
-          <label class="check-row">
-            <input type="checkbox" checked disabled />
-            <span>
-              <b>In the Overview</b>
-              <small>
-                {#if kind === 'podcast'}
-                  Always: in the Brief panel on the Overview, ready to play, and in Up Next.
-                {:else}
-                  Always: in the Brief panel on the Overview.
-                {/if}
-              </small>
-            </span>
-          </label>
+        <SettingsSection title="Where it goes">
+          <FactRow
+            label="In the Overview"
+            value={kind === 'podcast' ? 'Always, and in Up Next' : 'Always'}
+          />
           {#if phoneChoice.offer}
-            <label class="check-row">
-              <input
-                type="checkbox"
-                checked={!!draft.delivery?.phone}
-                onchange={(e) => setPhone(e.currentTarget.checked)}
-              />
-              <span>
-                <b>Your phone</b>
-                <small>
-                  A notification saying it is ready, and nothing of what it says. Opening it shows
-                  the brief.
-                </small>
-              </span>
-            </label>
+            <SwitchRow
+              label="Your phone"
+              hint="A notification that it is ready, with nothing of what it says."
+              info="Opening it shows the brief."
+              checked={!!draft.delivery?.phone}
+              onchange={setPhone}
+            />
           {/if}
           {#if draft.delivery?.phone}
-            <label class="check-row sub">
-              <input type="checkbox" bind:checked={draft.delivery.call} />
-              <span>
-                <b>Call me with it</b>
-                <small>
-                  Your phone rings at its time, the assistant says the brief, and you can ask it
-                  anything about it. If you don't pick up, it's the missed call on your phone.
-                </small>
-              </span>
-            </label>
-          {/if}
-          <label class="check-row">
-            <input
-              type="checkbox"
-              checked={!!draft.delivery?.email}
-              disabled={mailAccounts.length === 0 && !draft.delivery?.email}
-              onchange={(e) => setEmail(e.currentTarget.checked)}
+            <SwitchRow
+              child
+              label="Call me with it"
+              hint="Your phone rings at its time and the assistant says the brief."
+              info="You can ask it anything about it. If you don’t pick up, it’s the missed call on your phone."
+              checked={draft.delivery.call ?? false}
+              onchange={setCall}
             />
-            <span>
-              <b>Email it to me</b>
-              <small>
-                {#if sendingAccount}
-                  From {sendingAccount.address} to itself.
-                {:else}
-                  Add a mail account to have it emailed to you.
-                {/if}
-              </small>
-            </span>
-          </label>
+          {/if}
+          <SwitchRow
+            label="Email it to me"
+            hint={sendingAccount
+              ? `From ${sendingAccount.address} to itself.`
+              : 'Add a mail account to have it emailed to you.'}
+            checked={!!draft.delivery?.email}
+            disabled={mailAccounts.length === 0 && !draft.delivery?.email}
+            onchange={setEmail}
+          />
           {#if draft.delivery?.email && mailAccounts.length > 1}
-            <select class="field sub" aria-label="Mail account" bind:value={draft.delivery.email}>
-              {#each mailAccounts as account (account.id)}
-                <option value={account.id}>{account.address}</option>
-              {/each}
-            </select>
-          {/if}
-        </div>
-
-        <div class="field-row">
-          <span class="eyebrow">How it is written</span>
-          <div class="when">
-            <select
-              class="field model"
-              aria-label="Model"
-              value={draft.model ?? 'medium'}
-              onchange={(e) => setModel(e.currentTarget.value as ModelTier)}
-            >
-              {#each TIERS as tier (tier)}
-                <option value={tier}>{tierLabel(tier)}</option>
-              {/each}
-            </select>
-            <input
-              class="field mins"
-              type="number"
-              min="1"
-              max="100"
-              aria-label="Most steps"
-              placeholder={String(defaultSteps)}
-              value={draft.maxSteps ?? ''}
-              oninput={(e) => setSteps(e.currentTarget.value)}
+            <ChoiceRow
+              child
+              label="Mail account"
+              value={draft.delivery.email}
+              options={mailAccounts.map((a) => ({ value: a.id, label: a.address }))}
+              onchange={setAccount}
             />
-            <span class="hint">steps at most</span>
-          </div>
-          <span class="hint">
-            Which model writes it, as set up under Models, and how many steps it may take — each one
-            a look at a note, a thread or a meeting's notes for one more useful fact. Left empty, it
-            gets the assistant's own {defaultSteps}.
-          </span>
-        </div>
+          {/if}
+        </SettingsSection>
 
-        <label class="field-row">
-          <span class="eyebrow">Anything else to include</span>
-          <textarea
-            class="field area"
-            rows="4"
+        <SettingsSection title="How it is written">
+          <TextRow
+            label="Anything else to include"
+            hint="Added to the app’s own instructions. For what no section above covers."
+            lines={4}
             placeholder="End with one line about my Spanish practice."
-            bind:value={draft.instructions}
-          ></textarea>
-          <span class="hint">
-            In your own words, added to the app's own instructions for the brief — which already say
-            what a good one is. Whatever none of the sections above covers goes here.
-          </span>
-        </label>
+            value={draft.instructions}
+            oninput={(instructions: string) => draft && (draft.instructions = instructions)}
+          />
+          <Advanced>
+            <ChoiceRow
+              label="Model"
+              hint="Which model writes it, as set up under Models."
+              value={draft.model ?? 'medium'}
+              options={TIERS.map((value) => ({ value, label: tierLabel(value) }))}
+              onchange={setModel}
+            />
+            <NumberRow
+              label="Most steps"
+              hint="Empty is the assistant’s own {defaultSteps}."
+              info="Each step is a look at a note, a thread or a meeting’s notes for one more useful fact."
+              min={1}
+              max={100}
+              clearable
+              placeholder={String(defaultSteps)}
+              value={draft.maxSteps ?? null}
+              onchange={setSteps}
+            />
+          </Advanced>
+        </SettingsSection>
+      {/if}
+
+      <!-- The pre-meeting brief is made for one meeting, so it is set up with
+           the meetings. -->
+      <div class="set-card set-section meeting">
+        <LinkRow
+          label="Before a meeting"
+          hint="The brief for each meeting with other people, under Meetings."
+          tab="meetings"
+          part="general"
+          section="Before a meeting"
+        />
+      </div>
+      {#if briefs.error}
+        <p class="set-problem" role="alert">{briefs.error}</p>
       {/if}
     </div>
 
-    <div class="save save-row">
-      {#if briefs.error}
-        <span class="notice err" role="alert">{briefs.error}</span>
-      {:else if notice}
-        <span class="notice" role="status">{notice}</span>
-      {:else}
-        <span class="notice"></span>
-      {/if}
-      <button class="btn" onclick={() => void openInOverview()}>Open in Overview</button>
-      <button
-        class="btn"
-        disabled={making || dirty}
-        title={dirty
-          ? 'Save first'
-          : `Write the ${KIND_INFO[kind].name.toLowerCase()} now, rather than at its time`}
-        onclick={() => void briefs.makeNow(kind)}
-      >
-        {making ? 'Making it…' : 'Make one now'}
-      </button>
-      {#if on}
-        <button class="btn btn-primary" disabled={saving || !dirty} onclick={() => void save()}>
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-      {/if}
-    </div>
+    {#if on}
+      <SaveBar {dirty} {saving} notice={dirty ? null : notice} onsave={save} />
+    {/if}
   {/if}
 {/if}
 
 <style>
-  .lead {
-    margin-bottom: var(--sp-4);
-  }
-
-  .panes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-6);
-    min-width: 0;
-  }
-
-  .field-row {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-
-  .how {
-    margin: 0 0 var(--sp-4);
-  }
-  .how summary {
-    cursor: pointer;
-    font-weight: 600;
-  }
-  .how p {
-    margin: var(--sp-2) 0 0;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-  }
-  small.note {
-    color: var(--fg-muted);
-  }
-
-  /* What belongs to the choice above it: calling goes with the phone, and
-     which link or account sits under the box that turned it on. */
-  .sub {
-    margin-left: calc(13px + var(--sp-3));
-  }
-  select.sub {
-    align-self: flex-start;
-    width: auto;
-    min-width: 16rem;
-    max-width: calc(100% - 13px - var(--sp-3));
-  }
-
-  .when {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-3);
-  }
-  .time {
-    width: 8rem;
-  }
-  /* As wide as a model's name, not the whole row, so the step limit sits
-     beside it. */
-  .model {
-    width: auto;
-    max-width: 24rem;
-  }
-  .mins {
-    width: 5rem;
+  .meeting {
+    margin-top: var(--sp-8);
   }
 
   .days {
@@ -910,15 +771,13 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
   }
   .section {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2) var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) var(--set-inset, var(--sp-4));
   }
   .section + .section {
     border-top: 1px solid var(--border);
@@ -973,6 +832,7 @@
     flex-basis: 100%;
     padding-left: calc(13px + 15px + var(--sp-3) * 2);
     font-size: var(--text-xs);
+    color: var(--fg-subtle);
   }
 
   .actions {
@@ -1002,42 +862,11 @@
     transform: rotate(90deg);
   }
 
-  /* The shared segmented control, with a second line of small print under
-     each label: how long that length takes to hear. */
-  .lengths .seg-opt {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1px;
-    min-height: 40px;
-  }
-  .lengths .seg-opt small {
-    font-size: var(--text-xs);
-    font-weight: 450;
-    color: var(--fg-faint);
-  }
-
-  .area {
-    resize: vertical;
-    font-family: inherit;
-    line-height: 1.5;
-  }
-
-  .link {
-    color: var(--accent);
-    font-size: inherit;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-
-  .notice.err {
-    color: var(--danger);
-  }
-
   /* A phone: the days of the week share the line and are a finger tall, and
      the buttons that move a section are too. */
+  :global([data-phone] .set-row > .set-control:has(> .days)) {
+    flex: 1 1 100%;
+  }
   :global([data-phone]) .days {
     width: 100%;
   }

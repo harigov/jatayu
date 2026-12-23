@@ -20,7 +20,7 @@
 //!
 //! # Not gated on "let it use the web"
 //!
-//! `AgentSettings::web` (Settings → Assistant → "Let it use the web") is
+//! `AgentSettings::web` (Settings → Web search → Access) is
 //! what decides whether the assistant may reach `web_search`,
 //! `read_web_page` and `get_weather` *on its own initiative*, mid-
 //! conversation, deciding for itself that a question needs the network --

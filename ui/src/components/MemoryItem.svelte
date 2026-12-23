@@ -123,20 +123,28 @@
   {#if !editing}
     <div class="actions">
       {#if struck}
-        <button class="link" onclick={() => void assistant.restore(memory.id)}>Restore</button>
-        <button class="link" onclick={() => onforget(memory)}>Delete</button>
+        <button class="btn btn-sm btn-outline" onclick={() => void assistant.restore(memory.id)}
+          >Restore</button
+        >
+        <button class="btn btn-sm btn-ghost-danger" onclick={() => onforget(memory)}>Delete</button>
       {:else}
         {#if noticed}
-          <button class="link" onclick={() => void assistant.answerNoticed(memory.id, 'confirmed')}>
+          <button
+            class="btn btn-sm btn-outline"
+            onclick={() => void assistant.answerNoticed(memory.id, 'confirmed')}
+          >
             That’s right
           </button>
-          <button class="link" onclick={() => void assistant.answerNoticed(memory.id, 'rejected')}>
+          <button
+            class="btn btn-sm btn-outline"
+            onclick={() => void assistant.answerNoticed(memory.id, 'rejected')}
+          >
             That’s wrong
           </button>
         {/if}
-        <button class="link" onclick={begin}>Edit</button>
+        <button class="btn btn-sm btn-outline" onclick={begin}>Edit</button>
         <select
-          class="move"
+          class="field move"
           aria-label="Move to another topic"
           value=""
           onchange={(e) => {
@@ -154,18 +162,18 @@
             {/if}
           {/each}
         </select>
-        <button class="link" onclick={() => onforget(memory)}>Forget</button>
+        <button class="btn btn-sm btn-ghost-danger" onclick={() => onforget(memory)}>Forget</button>
       {/if}
     </div>
   {/if}
 </div>
 
 <style>
+  /* A row of the card `MemoryView` puts these in. */
   .memory {
     display: grid;
-    gap: var(--sp-1);
-    padding: var(--sp-3) 0;
-    border-bottom: 1px solid var(--border);
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--set-inset, var(--sp-4));
   }
 
   .line {
@@ -260,22 +268,23 @@
     padding-left: var(--sp-4);
   }
 
-  .move {
+  .field.move {
+    width: auto;
     max-width: 11rem;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--accent);
+    height: 28px;
+    padding: 0 var(--sp-2);
     font-size: var(--text-sm);
   }
 
-  :global([data-phone]) .actions .link,
-  :global([data-phone]) .meta .link,
-  :global([data-phone]) .move {
+  :global([data-phone]) .meta .link {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
     font-size: var(--text-base);
+  }
+  :global([data-phone]) .actions .btn,
+  :global([data-phone]) .field.move {
+    min-height: 44px;
   }
   :global([data-phone]) .memtext {
     min-height: 44px;

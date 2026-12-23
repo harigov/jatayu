@@ -47,6 +47,9 @@
   import Icon from './Icon.svelte'
   import SignInLink from './SignInLink.svelte'
   import PasteSignInAddress from './PasteSignInAddress.svelte'
+  import Choice from './settings/Choice.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   let {
     onclose,
@@ -264,6 +267,11 @@
     }
   }
 
+  const SECURITY: { value: Endpoint['security']; label: string }[] = [
+    { value: 'tls', label: 'TLS' },
+    { value: 'startTls', label: 'STARTTLS' },
+  ]
+
   function submit() {
     if (preset?.oauth) void startOAuth()
     else void submitPassword()
@@ -343,16 +351,14 @@
       {/if}
     </div>
   {:else}
-    <div class="seg-group providers" role="radiogroup" aria-label="Provider">
-      {#each accounts.presets as p (p.provider)}
-        <button
-          class="seg-opt"
-          class:on={provider === p.provider}
-          role="radio"
-          aria-checked={provider === p.provider}
-          onclick={() => (provider = p.provider)}>{p.label}</button
-        >
-      {/each}
+    <div class="provider">
+      <span class="field-label">Provider</span>
+      <Choice
+        label="Provider"
+        value={provider}
+        options={accounts.presets.map((p) => ({ value: p.provider, label: p.label }))}
+        onchange={(p: MailProvider) => (provider = p)}
+      />
     </div>
 
     <div class="row">
@@ -440,7 +446,7 @@
       {/if}
 
       {#if provider === 'custom'}
-        <div class="row">
+        <div class="row imap-first">
           <div class="grow">
             <label class="field-label" for="acct-imap-host">Incoming (IMAP) host</label>
             <input
@@ -460,11 +466,13 @@
             />
           </div>
           <div>
-            <label class="field-label" for="acct-imap-sec">Security</label>
-            <select id="acct-imap-sec" class="field" bind:value={customImap.security}>
-              <option value="tls">TLS</option>
-              <option value="startTls">STARTTLS</option>
-            </select>
+            <span class="field-label">Security</span>
+            <Choice
+              label="Incoming security"
+              value={customImap.security}
+              options={SECURITY}
+              onchange={(v: Endpoint['security']) => (customImap.security = v)}
+            />
           </div>
         </div>
         <div class="row">
@@ -487,26 +495,30 @@
             />
           </div>
           <div>
-            <label class="field-label" for="acct-smtp-sec">Security</label>
-            <select id="acct-smtp-sec" class="field" bind:value={customSmtp.security}>
-              <option value="tls">TLS</option>
-              <option value="startTls">STARTTLS</option>
-            </select>
+            <span class="field-label">Security</span>
+            <Choice
+              label="Outgoing security"
+              value={customSmtp.security}
+              options={SECURITY}
+              onchange={(v: Endpoint['security']) => (customSmtp.security = v)}
+            />
           </div>
         </div>
       {/if}
     {/if}
 
-    <div class="services" role="group" aria-label="Services">
-      <label class="check">
-        <input type="checkbox" bind:checked={services.mail} />
-        Mail
-      </label>
-      <label class="check">
-        <input type="checkbox" bind:checked={services.calendar} />
-        Calendar
-      </label>
-    </div>
+    <SettingsSection title="Services">
+      <SwitchRow
+        label="Mail"
+        checked={services.mail}
+        onchange={(on: boolean) => (services.mail = on)}
+      />
+      <SwitchRow
+        label="Calendar"
+        checked={services.calendar}
+        onchange={(on: boolean) => (services.calendar = on)}
+      />
+    </SettingsSection>
 
     <p class="hint mcp-note">
       <Icon name="globe" size={13} />
@@ -560,13 +572,9 @@
     margin-bottom: var(--sp-3);
   }
 
-  /* The shared segmented control, wrapped: a dozen providers do not fit on
-     one line. */
-  .providers {
-    flex-wrap: wrap;
+  .provider {
     margin-bottom: var(--sp-3);
   }
-
   .row {
     display: flex;
     gap: var(--sp-3);
@@ -587,17 +595,16 @@
     letter-spacing: 0;
   }
 
-  .services {
-    display: flex;
-    gap: var(--sp-4);
-    margin: var(--sp-3) 0;
+  .sheet :global(.set-section) {
+    margin-top: var(--sp-4);
   }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    font-size: var(--text-sm);
-    cursor: pointer;
+  /* The sheet is narrower than a page, where a switch would drop under its
+     name. */
+  .sheet :global(.set-row) {
+    flex-wrap: nowrap;
+  }
+  .imap-first {
+    margin-top: var(--sp-3);
   }
 
   .hint {
@@ -618,6 +625,9 @@
     border-radius: var(--radius-sm);
     background: var(--bg-sunken);
   }
+  .hint.mcp-note {
+    margin-top: var(--sp-3);
+  }
   .mcp-note :global(svg) {
     margin-top: 2px;
     flex: none;
@@ -632,5 +642,12 @@
   }
   .url-row {
     margin-bottom: var(--sp-3);
+  }
+
+  :global([data-phone]) .row {
+    flex-wrap: wrap;
+  }
+  :global([data-phone]) .row .grow {
+    flex: 1 1 100%;
   }
 </style>

@@ -1,8 +1,8 @@
 <script lang="ts">
   // One notice: who or where it is from, the one line, and -- while it still
   // wants an answer -- its answers as buttons, the one Jatayu would pick
-  // marked. Drawn by Settings → Notices under Needs you (answers, nothing
-  // about where it went) and under Recent (where it went and how it ended).
+  // marked. Drawn by Settings → Activity under Needs you (answers, nothing
+  // about where it went) and under Recent notices (where it went and how it ended).
   //
   // Everything here but the buttons' meaning was written by a source: a
   // coding agent's question, a mail's sender, a page. It is drawn as plain

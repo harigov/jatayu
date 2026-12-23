@@ -64,10 +64,10 @@ pub const MAX_ASK_BYTES: usize = 1024 * 1024;
 
 /// What the refusal says when a token may not save links and pages.
 pub(crate) const CLIP_REFUSAL: &str = "this token may not save links or pages; connect the \
-     browser again in Settings → Screen time with \"Save links and pages\" ticked";
+     browser again in Settings → Connections with \"Save links and pages\" ticked";
 /// What the refusal says when a token may not ask the assistant.
 pub(crate) const ASK_REFUSAL: &str = "this token may not ask the assistant; connect the browser \
-     again in Settings → Screen time with \"Ask the assistant\" ticked";
+     again in Settings → Connections with \"Ask the assistant\" ticked";
 
 /// Which of the extension's routes a request is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -19878,7 +19878,7 @@
             "type": "null"
           }
         ],
-        "description": "Which of the person's own categories (Settings → Mail sorting) a\ndecision model sorted this thread into -- see [`super::SortedAs`],\nincluding why it names the message it was decided for. `None` for a\nthread no decision model has sorted, or one that has moved on since."
+        "description": "Which of the person's own categories (Settings → Mail) a\ndecision model sorted this thread into -- see [`super::SortedAs`],\nincluding why it names the message it was decided for. `None` for a\nthread no decision model has sorted, or one that has moved on since."
       },
       "starred": {
         "default": false,

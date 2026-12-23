@@ -163,7 +163,7 @@
   const ask = $derived(
     card.site
       ? `${asking.ask} “Always allow” opens pages on ${card.site} without asking again. ` +
-          'You can take that back in Settings → Assistant.'
+          'You can take that back in Settings → Web search.'
       : asking.ask,
   )
   /**

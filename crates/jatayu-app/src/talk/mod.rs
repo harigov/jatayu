@@ -1,7 +1,7 @@
 //! Talking to the assistant from anywhere: press the talk key, ask, hear the
 //! answer.
 //!
-//! Voice mode without the window. The talk key (Settings → AI features →
+//! Voice mode without the window. The talk key (Settings → Keyboard & voice →
 //! Voice assistant) opens a spoken conversation wherever the person is; the
 //! panel in the corner of the screen ([`crate::panel`]) shows it -- listening,
 //! what was heard, the assistant thinking and answering, a question that

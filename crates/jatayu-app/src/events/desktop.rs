@@ -20,7 +20,7 @@ use super::{WindowSink, badge_counts};
 ///
 /// Windows answers for itself. A Mac has no public way to ask whether a Focus
 /// is on, so it answers no: there, the person who shares a screen routes mail
-/// and notes to the desktop's notifications in Settings → Panel.
+/// and notes to the desktop's notifications in Settings → Notifications → Devices.
 ///
 /// Blocking: GSettings waits on the settings daemon, so this is asked from a
 /// thread that may wait, never from the service's event sink itself.

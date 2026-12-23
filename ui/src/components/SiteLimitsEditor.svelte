@@ -33,6 +33,11 @@
   } from '../lib/site-limits'
   import type { ScreenItem, SiteLimit } from '../lib/types'
   import Icon from './Icon.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
+  import TextRow from './settings/TextRow.svelte'
 
   const limits = $derived<SiteLimit[]>(screentime.settings?.limits ?? [])
 
@@ -237,11 +242,15 @@
     }
   }
 
-  function toggle(limit: SiteLimit, enabled: boolean) {
-    void change(
+  /** The box is put back to what the vault says once it has answered: a
+   *  switch must not say a limit is on when the vault refused it. */
+  async function toggle(limit: SiteLimit, box: HTMLInputElement) {
+    const enabled = box.checked
+    await change(
       limit.id,
       limits.map((l) => (l.id === limit.id ? { ...l, enabled } : l)),
     )
+    box.checked = limits.find((l) => l.id === limit.id)?.enabled ?? false
   }
 
   function remove(limit: SiteLimit) {
@@ -253,59 +262,61 @@
   }
 </script>
 
-<div class="limits">
-  <p class="hint">
-    The browser extension keeps to a limit’s websites, counting each browser on its own, and the
-    Jatayu app keeps to its apps on an Android phone with the focus guard on. On an iPhone a limit
-    covers the apps you choose for it there. Nothing is blocked unless a limit is set here.
-  </p>
-
+<SettingsSection
+  title="Limits"
+  note="Nothing is blocked unless a limit is set here."
+  info="The browser extension keeps to a limit’s websites, counting each browser on its own. Jatayu keeps to its apps on Android with the focus guard on; on an iPhone, to the apps you choose for it there."
+>
   {#if limits.length === 0 && !draft}
-    <p class="hint">No limits yet.</p>
+    <p class="set-pad set-empty">No limits yet.</p>
   {/if}
 
   {#if limits.length > 0}
-    <ul class="list">
+    <ul class="set-list">
       {#each limits as limit (limit.id)}
         <li class="item" class:off={!limit.enabled}>
-          <button
-            class="switch"
-            class:on={limit.enabled}
-            role="switch"
-            aria-checked={limit.enabled}
-            aria-label="{limitTitle(limit, nameOf)} is {limit.enabled ? 'on' : 'off'}"
-            disabled={working !== null}
-            onclick={() => toggle(limit, !limit.enabled)}
-          >
-            <span class="knob"></span>
-          </button>
           <span class="words">
             <b>{limitTitle(limit, nameOf)}</b>
             <small>{limitSummary(limit, nameOf)}</small>
           </span>
           <span class="acts">
             {#if confirming === limit.id}
-              <button class="btn btn-sm btn-outline btn-ghost-danger" onclick={() => remove(limit)}>
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost-danger"
+                onclick={() => remove(limit)}
+              >
                 Delete it
               </button>
-              <button class="btn btn-sm btn-outline" onclick={() => (confirming = null)}>
+              <button type="button" class="btn btn-sm" onclick={() => (confirming = null)}>
                 Keep
               </button>
             {:else}
               <button
+                type="button"
                 class="btn btn-sm btn-outline"
                 disabled={working !== null}
                 aria-label="Edit {limitTitle(limit, nameOf)}"
                 onclick={() => edit(limit)}>Edit</button
               >
               <button
-                class="btn btn-sm btn-outline btn-ghost-danger"
+                type="button"
+                class="btn btn-sm btn-ghost-danger"
                 disabled={working !== null}
                 aria-label="Delete {limitTitle(limit, nameOf)}"
                 onclick={() => (confirming = limit.id)}>Delete</button
               >
             {/if}
           </span>
+          <input
+            class="switch"
+            type="checkbox"
+            role="switch"
+            checked={limit.enabled}
+            aria-label="{limitTitle(limit, nameOf)} is {limit.enabled ? 'on' : 'off'}"
+            disabled={working !== null}
+            onchange={(e) => void toggle(limit, e.currentTarget)}
+          />
           {#if iphone}
             {@const chosen = phoneSync.status?.guard.picked[limit.id]}
             <span class="iphone">
@@ -313,6 +324,7 @@
                 {chosen ? `On this iPhone: ${chosen}` : 'Nothing chosen on this iPhone yet'}
               </small>
               <button
+                type="button"
                 class="btn btn-sm btn-outline"
                 disabled={working !== null || phoneSync.busy}
                 aria-label="Choose on this iPhone what {limitTitle(limit, nameOf)} covers"
@@ -325,107 +337,114 @@
     </ul>
   {/if}
 
-  {#if listProblem}<p class="error" role="alert">{listProblem}</p>{/if}
+  {#if listProblem}<p class="set-pad set-problem" role="alert">{listProblem}</p>{/if}
 
   {#if draft}
-    <form class="form" onsubmit={(e) => void submit(e)}>
-      <label class="part">
-        <span>Name (optional)</span>
-        <input bind:value={draft.name} placeholder="Social" maxlength="60" autocomplete="off" />
-      </label>
+    <form class="set-rows" onsubmit={(e) => void submit(e)}>
+      <TextRow
+        label="Name (optional)"
+        value={draft.name}
+        placeholder="Social"
+        maxlength={60}
+        oninput={(v: string) => {
+          if (draft) draft.name = v
+        }}
+      />
 
-      <label class="part">
-        <span>Websites</span>
-        <textarea
-          bind:value={draft.sites}
-          rows="3"
-          placeholder="youtube.com, reddit.com"
-          spellcheck="false"
-          autocomplete="off"
-        ></textarea>
-        <small class="hint">
-          Kept to by the browser extension. One a line, or separated by commas. A pasted address is
-          fine. Each covers its own subdomains.
-        </small>
-      </label>
+      <TextRow
+        label="Websites"
+        hint="For the browser extension. One a line, or separated by commas."
+        info="A pasted address is fine. Each website covers its own subdomains."
+        value={draft.sites}
+        lines={3}
+        placeholder="youtube.com, reddit.com"
+        oninput={(v: string) => {
+          if (draft) draft.sites = v
+        }}
+      />
 
-      <div class="part">
-        <span id="limit-apps">Apps</span>
-        {#if draft.apps.length > 0}
-          <ul class="chips" aria-labelledby="limit-apps">
-            {#each draft.apps as id (id)}
-              <li class="chip" title={id}>
-                <span class="chip-name">{nameOf(id)}</span>
-                <button
-                  type="button"
-                  class="chip-x"
-                  aria-label="Take {nameOf(id)} off this limit"
-                  onclick={() => removeApp(id)}
-                >
-                  <Icon name="close" size={12} />
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-        <input
-          class="app-box"
-          type="search"
-          bind:value={appQuery}
-          placeholder="Find an app, or type its id"
-          aria-label="Find an app to add"
-          aria-describedby="limit-apps-hint"
-          spellcheck="false"
-          autocomplete="off"
-          autocapitalize="off"
-          enterkeyhint="done"
-          oninput={() => (appProblem = null)}
-          onkeydown={(e) => {
-            // Enter adds an app here; it must not send the form.
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              addFromBox()
-            }
-          }}
-        />
-        {#if offered.length > 0 || typedId}
-          <ul class="found" aria-label="Apps to add">
-            {#each offered as c (c.id)}
-              <li>
-                <button type="button" class="found-row" onclick={() => addApps([c.id])}>
-                  <Icon name="plus" size={14} />
-                  <span class="found-words">
-                    <b>{c.name}</b>
-                    {#if c.name !== c.id}<small>{c.id}</small>{/if}
-                  </span>
-                  {#if c.phone}<span class="tag">Phone</span>{/if}
-                </button>
-              </li>
-            {/each}
-            {#if typedId}
-              {@const id = typedId}
-              <li>
-                <button type="button" class="found-row" onclick={() => addApps([id])}>
-                  <Icon name="plus" size={14} />
-                  <span class="found-words">
-                    <b>{id}</b>
-                    <small>Add it as it is typed</small>
-                  </span>
-                </button>
-              </li>
-            {/if}
-          </ul>
-        {/if}
-        {#if appProblem}<p class="error" role="alert">{appProblem}</p>{/if}
-        <small class="hint" id="limit-apps-hint">
-          Kept to by the Jatayu app on an Android phone with its focus guard on. Choose from the
-          apps Screen time has seen, or type an app’s id, such as com.instagram.android.
-          {#if iphone}On this iPhone, choose a limit’s apps from the list once it is saved.{/if}
-        </small>
-      </div>
+      <SettingRow
+        label="Apps"
+        labelId="limit-apps"
+        hintId="limit-apps-hint"
+        hint={iphone
+          ? 'For Android phones. On this iPhone, choose apps once the limit is saved.'
+          : 'For an Android phone with Jatayu’s focus guard on.'}
+        info="Choose from the apps Screen time has seen, or type an app’s id, such as com.instagram.android."
+        stack
+      >
+        <div class="apps">
+          {#if draft.apps.length > 0}
+            <ul class="chips" aria-labelledby="limit-apps">
+              {#each draft.apps as id (id)}
+                <li class="chip" title={id}>
+                  <span class="chip-name">{nameOf(id)}</span>
+                  <button
+                    type="button"
+                    class="chip-x"
+                    aria-label="Take {nameOf(id)} off this limit"
+                    onclick={() => removeApp(id)}
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          <input
+            class="field"
+            type="search"
+            bind:value={appQuery}
+            placeholder="Find an app, or type its id"
+            aria-label="Find an app to add"
+            aria-describedby="limit-apps-hint"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            enterkeyhint="done"
+            oninput={() => (appProblem = null)}
+            onkeydown={(e) => {
+              // Enter adds an app here; it must not send the form.
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                addFromBox()
+              }
+            }}
+          />
+          {#if offered.length > 0 || typedId}
+            <ul class="found" aria-label="Apps to add">
+              {#each offered as c (c.id)}
+                <li>
+                  <button type="button" class="found-row" onclick={() => addApps([c.id])}>
+                    <Icon name="plus" size={14} />
+                    <span class="found-words">
+                      <b>{c.name}</b>
+                      {#if c.name !== c.id}<small>{c.id}</small>{/if}
+                    </span>
+                    {#if c.phone}<span class="tag">Phone</span>{/if}
+                  </button>
+                </li>
+              {/each}
+              {#if typedId}
+                {@const id = typedId}
+                <li>
+                  <button type="button" class="found-row" onclick={() => addApps([id])}>
+                    <Icon name="plus" size={14} />
+                    <span class="found-words">
+                      <b>{id}</b>
+                      <small>Add it as it is typed</small>
+                    </span>
+                  </button>
+                </li>
+              {/if}
+            </ul>
+          {/if}
+          {#if appProblem}<p class="set-problem" role="alert">{appProblem}</p>{/if}
+        </div>
+      </SettingRow>
 
       {#if namesNothing(draft)}
-        <p class="hint nothing">
+        <p class="set-pad nothing">
           <Icon name="info" size={14} />
           <span>
             No websites or apps yet. As it stands it covers only apps you choose on an iPhone: the
@@ -434,74 +453,81 @@
         </p>
       {/if}
 
-      <div class="part">
-        <span id="limit-kind">Kind</span>
-        <div class="seg-group" role="radiogroup" aria-labelledby="limit-kind">
-          {#each KINDS as k (k.id)}
-            <button
-              type="button"
-              class="seg-opt"
-              role="radio"
-              class:on={draft.kind === k.id}
-              aria-checked={draft.kind === k.id}
-              onclick={() => {
-                if (draft) draft.kind = k.id
-              }}>{k.label}</button
-            >
-          {/each}
-        </div>
-        <small class="hint">{KINDS.find((k) => k.id === draft?.kind)?.help}</small>
-      </div>
+      <ChoiceRow
+        label="Kind"
+        hint={KINDS.find((k) => k.id === draft?.kind)?.help}
+        value={draft.kind}
+        options={KINDS.map((k) => ({ value: k.id, label: k.label }))}
+        onchange={(kind: LimitKind) => {
+          if (draft) draft.kind = kind
+        }}
+      />
 
+      <!-- Bound boxes rather than `NumberRow`s: the form takes what is typed
+           as it stands, and the vault says what is wrong with it. -->
       {#if draft.kind === 'minutes'}
-        <label class="inline">
-          <span>Allow</span>
-          <input type="number" min="1" max="1440" bind:value={draft.dailyMinutes} />
-          <span>minutes a day</span>
-        </label>
-      {:else if draft.kind === 'sessions'}
-        <label class="inline">
-          <span>Each session lasts</span>
-          <input type="number" min="1" max="1440" bind:value={draft.sessionMinutes} />
-          <span>minutes</span>
-        </label>
-        <label class="inline">
-          <span>At most</span>
+        <SettingRow label="Allow" for="limit-daily">
           <input
+            id="limit-daily"
+            class="field set-number"
+            type="number"
+            min="1"
+            max="1440"
+            bind:value={draft.dailyMinutes}
+          />
+          <span class="set-unit">minutes a day</span>
+        </SettingRow>
+      {:else if draft.kind === 'sessions'}
+        <SettingRow label="Each session lasts" for="limit-session">
+          <input
+            id="limit-session"
+            class="field set-number"
+            type="number"
+            min="1"
+            max="1440"
+            bind:value={draft.sessionMinutes}
+          />
+          <span class="set-unit">minutes</span>
+        </SettingRow>
+        <SettingRow label="At most" for="limit-count">
+          <input
+            id="limit-count"
+            class="field set-number"
             type="number"
             min="1"
             max="100"
             placeholder="any"
             bind:value={draft.sessionsPerDay}
           />
-          <span>sessions a day</span>
-        </label>
-        <label class="inline">
-          <span>With a break of</span>
+          <span class="set-unit">sessions a day</span>
+        </SettingRow>
+        <SettingRow label="With a break of" for="limit-break">
           <input
+            id="limit-break"
+            class="field set-number"
             type="number"
             min="0"
             max="1440"
             placeholder="none"
             bind:value={draft.cooldownMinutes}
           />
-          <span>minutes between (optional)</span>
-        </label>
-        <label class="inline">
-          <span>And no more than</span>
+          <span class="set-unit">minutes between (optional)</span>
+        </SettingRow>
+        <SettingRow label="And no more than" for="limit-cap">
           <input
+            id="limit-cap"
+            class="field set-number"
             type="number"
             min="0"
             max="1440"
             placeholder="any"
             bind:value={draft.sessionDailyMinutes}
           />
-          <span>minutes a day (optional)</span>
-        </label>
+          <span class="set-unit">minutes a day (optional)</span>
+        </SettingRow>
       {/if}
 
-      <div class="part">
-        <span id="limit-days">Days</span>
+      <SettingRow label="Days" labelId="limit-days" hint="None picked means every day.">
         <div class="days" role="group" aria-labelledby="limit-days">
           {#each WEEKDAYS as w (w.n)}
             <button
@@ -514,30 +540,39 @@
             >
           {/each}
         </div>
-        <small class="hint">None picked means every day.</small>
-      </div>
+      </SettingRow>
 
-      <label class="check-row">
-        <input type="checkbox" bind:checked={draft.useWindow} />
-        <span>
-          <b>Only between certain hours</b>
-          <small
-            >Outside them nothing is limited at all. An end before the start runs past midnight.</small
-          >
-        </span>
-      </label>
+      <SwitchRow
+        label="Only between certain hours"
+        hint="Nothing is limited outside them. An end before the start runs past midnight."
+        checked={draft.useWindow}
+        onchange={(on: boolean) => {
+          if (draft) draft.useWindow = on
+        }}
+      />
       {#if draft.useWindow}
-        <div class="inline">
-          <span>From</span>
-          <input type="time" bind:value={draft.windowStart} aria-label="From" required />
-          <span>to</span>
-          <input type="time" bind:value={draft.windowEnd} aria-label="To" required />
-        </div>
+        <SettingRow label="Hours" child>
+          <input
+            class="field time"
+            type="time"
+            bind:value={draft.windowStart}
+            aria-label="From"
+            required
+          />
+          <span class="set-unit">to</span>
+          <input
+            class="field time"
+            type="time"
+            bind:value={draft.windowEnd}
+            aria-label="To"
+            required
+          />
+        </SettingRow>
       {/if}
 
-      {#if problem}<p class="error" role="alert">{problem}</p>{/if}
+      {#if problem}<p class="set-pad set-problem" role="alert">{problem}</p>{/if}
 
-      <div class="buttons">
+      <div class="set-pad set-buttons end">
         <button type="button" class="btn btn-outline" disabled={saving} onclick={cancel}>
           Cancel
         </button>
@@ -547,54 +582,24 @@
       </div>
     </form>
   {:else}
-    <div>
-      <button class="btn btn-outline" onclick={add}>
+    <div class="set-pad">
+      <button type="button" class="btn btn-outline" onclick={add}>
         <Icon name="plus" size={14} /> Add a limit
       </button>
     </div>
   {/if}
-</div>
+</SettingsSection>
 
 <style>
-  .limits {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-  }
-  .error {
-    margin: 0;
-  }
-  .list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .item {
-    display: flex;
+  .set-list > li.item {
     flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    min-width: 0;
   }
   .item.off .words {
     opacity: 0.55;
   }
   .words {
     display: flex;
-    flex: 1;
+    flex: 1 1 10rem;
     flex-direction: column;
     gap: 2px;
     min-width: 0;
@@ -616,7 +621,7 @@
   }
 
   /* An iPhone's own choice for the limit: a line of its own under the rest
-     of the row, lined up with the words. */
+     of the row. */
   .iphone {
     display: flex;
     flex-basis: 100%;
@@ -624,7 +629,6 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-2);
-    padding-left: calc(34px + var(--sp-3));
     min-width: 0;
   }
   .iphone small {
@@ -633,95 +637,8 @@
     overflow-wrap: anywhere;
   }
 
-  .switch {
-    flex: none;
-    position: relative;
-    width: 34px;
-    height: 20px;
-    border-radius: 10px;
-    background: var(--bg-sunken);
-    border: 1px solid var(--border);
-    transition: background var(--fast) var(--ease);
-  }
-  .switch.on {
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-  .knob {
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--bg-raised);
-    box-shadow: var(--shadow-sm);
-    transition: translate var(--fast) var(--ease);
-  }
-  .switch.on .knob {
-    translate: 14px 0;
-  }
-  .switch:disabled {
-    opacity: 0.6;
-  }
-
-  .form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-4);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-  }
-  .part {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .part > span,
-  .inline > span:first-child {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  .inline {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-  input:not([type='checkbox']),
-  textarea {
-    min-width: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
-    user-select: text;
-  }
-  input:not([type='checkbox']):focus,
-  textarea:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
-  }
-  .part input {
-    max-width: 24rem;
-  }
-  .inline input[type='number'] {
-    width: 5.5rem;
-    text-align: right;
-  }
-  textarea {
-    resize: vertical;
-    max-width: 24rem;
+  .field.time {
+    width: auto;
   }
   .days {
     display: flex;
@@ -733,14 +650,15 @@
     border-color: var(--accent);
     color: var(--fg);
   }
-  .buttons {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--sp-2);
-  }
 
   /* The Apps field: what is chosen as chips, the box under them, and what
      the box finds as rows a press adds. */
+  .apps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
   .chips {
     display: flex;
     flex-wrap: wrap;
@@ -781,13 +699,9 @@
     background: var(--bg-sunken);
     color: var(--fg);
   }
-  .app-box {
-    max-width: 24rem;
-  }
   .found {
     display: flex;
     flex-direction: column;
-    max-width: 24rem;
     margin: 0;
     padding: var(--sp-1);
     border: 1px solid var(--border);
@@ -837,31 +751,18 @@
     translate: 0 2px;
   }
 
-  /* Finger-sized on a phone: the switch, a chip's remove button and the
-     rows the box finds. */
-  :global([data-phone]) .switch {
-    width: 46px;
-    height: 28px;
-    border-radius: 14px;
-  }
-  :global([data-phone]) .knob {
-    width: 22px;
-    height: 22px;
-  }
-  :global([data-phone]) .switch.on .knob {
-    translate: 18px 0;
-  }
-  /* The track stays the size it looks; what a finger can press reaches
-     past it, to 46 px tall (measured from inside its 1 px border), and
-     stays within the row's own padding. */
-  :global([data-phone]) .switch::before {
-    content: '';
-    position: absolute;
-    inset: -10px -4px;
+  /* A phone: the switch stays beside the name, and the buttons take the
+     line under them. */
+  :global([data-phone]) .acts {
+    order: 1;
+    flex-basis: 100%;
   }
   :global([data-phone]) .iphone {
-    padding-left: 0;
+    order: 2;
   }
+
+  /* Finger-sized on a phone: a chip's remove button and the rows the box
+     finds. */
   :global([data-phone]) .chip {
     min-height: 36px;
     padding-left: var(--sp-3);

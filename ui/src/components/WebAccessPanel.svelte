@@ -2,9 +2,10 @@
   // Opening this vault in a browser on the tailnet.
   //
   // The switch, the address to open, and what is in the way when something
-  // is. It sits in the Vault tab beside SharePanel and McpPanel because it is
-  // the same kind of thing: a way into this vault from somewhere other than
-  // this window. See `docs/plans/web-access.md`.
+  // is. It sits in Settings → Devices beside SharePanel because it is the same
+  // kind of thing: a way into this vault from somewhere other than this
+  // window. `DevicesPanel` only draws it on a computer that can serve the
+  // vault. See `docs/plans/web-access.md`.
   //
   // Not a device list: a browser signs in with the vault password and is
   // signed out when the vault locks, so there is nothing to revoke. Locking
@@ -13,7 +14,11 @@
   import { app } from '../lib/state.svelte'
   import { notify } from '../lib/notify.svelte'
   import type { WebStatus } from '../lib/types'
-  import RemoteNote from './RemoteNote.svelte'
+  import Advanced from './settings/Advanced.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import NumberRow from './settings/NumberRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   let web = $state<WebStatus | null>(null)
   let busy = $state(false)
@@ -66,71 +71,52 @@
   const encrypted = $derived(app.status?.encrypted !== false)
 </script>
 
-{#if app.remote || !app.can('serveOthers')}
-  <!-- A phone or a browser is a window onto the vault; the switch is on the
-       computer that holds it, and saying so beats a section that is simply gone.
-       A phone that keeps its own vault serves no web page. -->
-  <section>
-    <span class="eyebrow">Open in a browser</span>
-    {#if app.remote}
-      <RemoteNote what="Web access" />
-    {:else}
-      <p class="hint">A phone does not serve its vault to a browser.</p>
-    {/if}
-  </section>
-{:else if web}
-  <section>
-    <span class="eyebrow">Open in a browser</span>
-
-    <label class="check-row">
-      <input
-        type="checkbox"
-        checked={web.running}
-        disabled={busy || (!web.running && !encrypted)}
-        onchange={toggle}
-      />
-      <span>
-        <b>Open this vault in a browser on your tailnet</b>
-        <small>
-          Your phone or another computer signed in to Tailscale as you can open this vault in a web
-          browser, with the vault password. Nothing outside your tailnet can reach it, and every
-          browser is signed out when the vault locks.
-        </small>
-      </span>
-    </label>
+{#if web}
+  <SettingsSection title="Open in a browser">
+    <SwitchRow
+      label="Open this vault in a browser on your tailnet"
+      hint="Your devices on Tailscale can then open it, with the vault password."
+      info="Your phone or another computer signed in to Tailscale as you can use this vault in a web browser. Nothing outside your tailnet can reach it, and every browser is signed out when the vault locks."
+      checked={web.running}
+      disabled={busy || (!web.running && !encrypted)}
+      onchange={toggle}
+    />
 
     {#if !encrypted}
-      <p class="hint">
-        This vault has no password, so a browser would have nothing to sign in with. Give it one
-        below first.
-      </p>
+      <LinkRow
+        label="This vault has no password"
+        hint="A browser would have nothing to sign in with. See Security."
+        tab="vault"
+      />
     {/if}
 
     {#if !web.running}
-      <label class="field-row">
-        <span>Port</span>
-        <input
-          class="field port"
-          type="number"
-          min="1"
-          max="65535"
-          bind:value={port}
-          disabled={busy}
-        />
-      </label>
-      <p class="hint">
+      <div class="set-pad">
         Needs Tailscale on this computer with MagicDNS and HTTPS certificates turned on for your
         tailnet, and permission for this app to ask for a certificate: run
         <code>sudo tailscale set --operator=$USER</code> once.
-      </p>
+      </div>
+      <Advanced>
+        <NumberRow
+          label="Port"
+          value={port ? Number(port) : null}
+          min={1}
+          max={65535}
+          clearable
+          disabled={busy}
+          onchange={(n: number | null) => (port = n === null ? '' : String(n))}
+        />
+      </Advanced>
     {:else}
       {#if web.problem}
-        <p class="problem">{web.problem}</p>
-        <p class="hint">It tries again every minute.</p>
+        <div class="set-pad">
+          <p class="problem">{web.problem}</p>
+          <p>It tries again every minute.</p>
+        </div>
       {/if}
 
       {#if url}
-        <div class="address">
+        <div class="set-pad address">
           {#if web.qrSvg}
             <!-- Drawn by the backend from `url` (jatayu_server::pairing::qr_svg),
                  never from anything a page or a peer sent. -->
@@ -139,15 +125,17 @@
           {/if}
           <div class="address-what">
             {#if web.qrSvg}
-              <p class="hint">Scan this with your phone's camera to open it there.</p>
+              <p>Scan this with your phone's camera to open it there.</p>
             {/if}
             <div class="row">
               <code class="link">{url}</code>
-              <button class="btn" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+              <button class="btn btn-sm btn-outline" onclick={copy}>
+                {copied ? 'Copied' : 'Copy'}
+              </button>
             </div>
           </div>
         </div>
-        <p class="hint">
+        <div class="set-pad">
           {#if web.sessions === 0}
             No browser is signed in.
           {:else if web.sessions === 1}
@@ -156,49 +144,27 @@
             {web.sessions} browsers are signed in.
           {/if}
           Lock the vault to sign them all out.
-        </p>
+        </div>
       {/if}
     {/if}
-  </section>
+  </SettingsSection>
 {/if}
 
 <style>
-  /* See McpPanel's identical rule: a child component's section is not a
-     literal sibling of SettingsView's, so it brings its own gap. */
-  section {
-    margin-top: var(--sp-6);
-    /* And SettingsView's own column, which its scoped `section` rule does
-       not reach into a child component to give. Without it the eyebrow ran
-       on into the switch beside it. */
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
+  p {
+    margin: 0;
   }
 
-  .field-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: var(--text-sm);
-  }
-
-  .field-row .port {
-    flex: 1;
-    padding: 0.35rem 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-    color: inherit;
-    font: inherit;
+  code {
+    overflow-wrap: anywhere;
+    user-select: text;
   }
 
   .link {
     display: block;
     flex: 1;
-    overflow-wrap: anywhere;
+    min-width: 0;
     font-size: var(--text-xs);
-    color: var(--fg-muted);
     background: var(--bg-sunken);
     padding: 0.35rem 0.45rem;
     border-radius: 4px;
@@ -207,20 +173,20 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: var(--sp-2);
   }
 
-  /* The code beside the address, as Share on the network draws its link. */
+  /* The code beside the address, as Share on your network draws its link. */
   .address {
     display: flex;
-    gap: 0.9rem;
+    gap: var(--sp-4);
     align-items: flex-start;
   }
 
   .address-what {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: var(--sp-2);
     flex: 1;
     min-width: 0;
   }
@@ -251,15 +217,6 @@
   }
 
   .problem {
-    font-size: var(--text-sm);
     color: var(--danger);
-  }
-
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-    overflow-wrap: anywhere;
   }
 </style>

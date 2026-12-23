@@ -9,17 +9,16 @@
 
   import { accounts } from '../lib/accounts.svelte'
   import { PROVIDER_LABELS, statusLabel } from '../lib/accounts'
-  import * as mailApi from '../lib/mail-api'
-  import { errorMessage } from '../lib/errors'
   import { app } from '../lib/state.svelte'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
-  import type { AccountId, AccountView, RemoteImageAllowances } from '../lib/types'
+  import type { AccountId, AccountView } from '../lib/types'
   import AddAccount from './AddAccount.svelte'
   import AccountDetail from './AccountDetail.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
   void accounts.load()
   void accounts.loadPresets()
@@ -29,53 +28,6 @@
   let pendingDelete = $state<AccountView | null>(null)
 
   const writable = $derived(app.status?.writable !== false)
-
-  // ── Remote images ────────────────────────────────────────────────────
-  //
-  // The standing allow-list `allow_remote_images {sender|domain}` writes to,
-  // read back here so a person can see, and undo, what they let load
-  // without having to remember which message it was on. Vault-wide, like
-  // the command itself -- not a per-account list, since a sender is a
-  // sender whichever inbox it turned up in.
-
-  let remoteImages = $state<RemoteImageAllowances | null>(null)
-  let remoteImagesError = $state<string | null>(null)
-
-  async function loadRemoteImages() {
-    try {
-      remoteImages = await mailApi.listRemoteImageAllowances()
-    } catch (e) {
-      remoteImagesError = errorMessage(e)
-    }
-  }
-  $effect(() => {
-    if (app.canShow('mail')) void loadRemoteImages()
-  })
-
-  async function revokeSender(sender: string) {
-    try {
-      await mailApi.revokeRemoteImageAllowance({ sender })
-      await loadRemoteImages()
-    } catch (e) {
-      remoteImagesError = errorMessage(e)
-    }
-  }
-  async function setAutomatic(on: boolean) {
-    try {
-      await mailApi.setAutomaticRemoteImages(on)
-    } catch (e) {
-      remoteImagesError = errorMessage(e)
-    }
-    await loadRemoteImages()
-  }
-  async function revokeDomain(domain: string) {
-    try {
-      await mailApi.revokeRemoteImageAllowance({ domain })
-      await loadRemoteImages()
-    } catch (e) {
-      remoteImagesError = errorMessage(e)
-    }
-  }
 
   function providerLabel(account: AccountView): string {
     return accounts.preset(account.provider)?.label ?? PROVIDER_LABELS[account.provider]
@@ -101,133 +53,74 @@
   }
 </script>
 
-<section>
+<SettingsSection
+  title="Mailboxes"
+  info="An account holds how to reach a mailbox and how to sign in to it. Mail and Calendar both ask it, so signing in once is enough for both."
+>
   <!-- The button up here, and solid: below the list it read as a stray line
        of text, and a long list pushed it out of sight. -->
-  <div class="head">
-    <h3 class="eyebrow">Mailboxes signed in</h3>
-    <button class="btn btn-primary" disabled={!writable} onclick={() => (adding = true)}>
+  {#snippet aside()}
+    <button class="btn btn-primary btn-sm add" disabled={!writable} onclick={() => (adding = true)}>
       <Icon name="plus" size={13} /> Add account
     </button>
-  </div>
-  <p class="hint">
-    An account holds how to reach a mailbox and how to sign in to it. Mail and the calendar both ask
-    it for a service rather than holding a credential of their own, so signing in once here is
-    enough for both.
-  </p>
+  {/snippet}
 
   {#if accounts.loading && accounts.list.length === 0}
-    <Loading label="Loading accounts…" />
+    <div class="set-pad"><Loading label="Loading accounts…" /></div>
   {:else if accounts.list.length === 0}
-    <p class="hint">
+    <p class="set-pad set-empty">
       No mailboxes yet. Add one to read its mail offline and see its calendar alongside your own.
     </p>
-  {/if}
-
-  <ul class="rows">
-    {#each accounts.list as account (account.id)}
-      {@const st = statusLabel(account.status)}
-      <li>
-        <div
-          class="row account"
-          role="button"
-          tabindex="0"
-          onclick={() => (detailId = account.id)}
-          onkeydown={(e) => e.key === 'Enter' && (detailId = account.id)}
-          oncontextmenu={(e) => menu.show(e, rowMenu(account))}
-        >
-          <div class="main">
-            <span class="address">{account.address}</span>
-            <span class="provider">{providerLabel(account)}</span>
-          </div>
-
-          <!-- One box so a phone can put what the account does and how it is
-               doing on a line of their own under its name; on a desktop it
-               is not a box at all. -->
-          <div class="meta">
-            <div class="services">
-              {#if account.services.mail}<span class="tag">Mail</span>{/if}
-              {#if account.services.calendar}<span class="tag">Calendar</span>{/if}
+  {:else}
+    <ul class="rows set-rows">
+      {#each accounts.list as account (account.id)}
+        {@const st = statusLabel(account.status)}
+        <li>
+          <div
+            class="row account set-row"
+            role="button"
+            tabindex="0"
+            onclick={() => (detailId = account.id)}
+            onkeydown={(e) => e.key === 'Enter' && (detailId = account.id)}
+            oncontextmenu={(e) => menu.show(e, rowMenu(account))}
+          >
+            <div class="main set-words">
+              <span class="address set-name">{account.address}</span>
+              <span class="set-hint">{providerLabel(account)}</span>
             </div>
 
-            <span class="status tone-{st.tone}" title={st.detail ?? undefined}>
-              <span class="dot"></span>
-              {st.label}{#if st.detail}<span class="detail">— {st.detail}</span>{/if}
-            </span>
+            <!-- One box so a phone can put what the account does and how it is
+                 doing on a line of their own under its name; on a desktop it
+                 is not a box at all. -->
+            <div class="meta">
+              <div class="services">
+                {#if account.services.mail}<span class="tag">Mail</span>{/if}
+                {#if account.services.calendar}<span class="tag">Calendar</span>{/if}
+              </div>
+
+              <span class="status tone-{st.tone}" title={st.detail ?? undefined}>
+                <span class="dot"></span>
+                {st.label}{#if st.detail}<span class="detail">: {st.detail}</span>{/if}
+              </span>
+            </div>
+
+            <button
+              class="more"
+              title="What can be done to this account"
+              aria-label="More, for {account.address}"
+              onclick={(e) => {
+                e.stopPropagation()
+                menu.show(e, rowMenu(account))
+              }}
+            >
+              <Icon name="more" size={15} />
+            </button>
           </div>
-
-          <button
-            class="more"
-            title="What can be done to this account"
-            aria-label="More, for {account.address}"
-            onclick={(e) => {
-              e.stopPropagation()
-              menu.show(e, rowMenu(account))
-            }}
-          >
-            <Icon name="more" size={15} />
-          </button>
-        </div>
-      </li>
-    {/each}
-  </ul>
-</section>
-
-{#if app.canShow('mail')}
-  <section>
-    <h3 class="eyebrow">Remote images</h3>
-    <p class="hint">
-      Every sender, domain and company whose pictures load without asking, across every account.
-      Revoking one hides its pictures again, unless the company it writes from is listed too; a
-      company you revoke is not recognised again.
-    </p>
-    {#if remoteImages}
-      <label class="check-row">
-        <input
-          type="checkbox"
-          checked={remoteImages.automatic}
-          onchange={(e) => void setAutomatic(e.currentTarget.checked)}
-        />
-        <span>
-          <b>Show pictures from established companies</b>
-          <small>
-            A model is asked once about each company's domain, and only the domain is sent: never
-            the address, the subject or the message.
-          </small>
-        </span>
-      </label>
-    {/if}
-    {#if remoteImagesError}
-      <p class="hint error">{remoteImagesError}</p>
-    {:else if remoteImages && remoteImages.senders.length === 0 && remoteImages.domains.length === 0 && remoteImages.companies.length === 0}
-      <p class="hint">Nothing has been allowed yet.</p>
-    {:else if remoteImages}
-      <ul class="rows">
-        {#each remoteImages.companies as company (company)}
-          <li class="row remoteimg-row">
-            <span class="address">{company}</span>
-            <span class="provider">Company</span>
-            <button class="btn" onclick={() => void revokeDomain(company)}>Revoke</button>
-          </li>
-        {/each}
-        {#each remoteImages.senders as sender (sender)}
-          <li class="row remoteimg-row">
-            <span class="address">{sender}</span>
-            <span class="provider">Sender</span>
-            <button class="btn" onclick={() => void revokeSender(sender)}>Revoke</button>
-          </li>
-        {/each}
-        {#each remoteImages.domains as domain (domain)}
-          <li class="row remoteimg-row">
-            <span class="address">{domain}</span>
-            <span class="provider">Domain</span>
-            <button class="btn" onclick={() => void revokeDomain(domain)}>Revoke</button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </section>
-{/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</SettingsSection>
 
 {#if adding}
   <AddAccount onclose={() => (adding = false)} />
@@ -248,80 +141,26 @@
 {/if}
 
 <style>
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-  }
-  /* Missing here, the mailbox list ran straight into "Remote images" with no
-     air between them -- every other tab's own sections get this space from
-     `SettingsView`'s own rule, which only reaches literal sibling `<section>`
-     tags in that file and not a child component's. */
-  section + section {
-    margin-top: var(--sp-6);
-  }
-
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-  }
-
   .rows {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-
   .row {
-    display: flex;
-    align-items: center;
+    flex-wrap: nowrap;
     gap: var(--sp-3);
-    min-height: var(--row-h);
-    padding: var(--sp-2);
-    border-radius: var(--radius-sm);
     cursor: pointer;
   }
   .row:hover {
     background: var(--bg-hover);
   }
-
-  .remoteimg-row {
-    cursor: default;
-    gap: var(--sp-3);
-  }
-  .remoteimg-row .address {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .remoteimg-row .provider {
-    flex: none;
-  }
-
   .main {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    flex: 1;
+    flex: 1 1 auto;
   }
   .address {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-base);
-    font-weight: 550;
-    color: var(--fg);
-  }
-  .provider {
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
   }
 
   .meta {
@@ -371,8 +210,8 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 22px;
-    height: 22px;
+    width: 28px;
+    height: 28px;
     border-radius: var(--radius-sm);
     color: var(--fg-faint);
   }
@@ -381,15 +220,11 @@
     color: var(--fg);
   }
 
-  .hint {
-    margin: 0;
-    color: var(--fg-subtle);
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-  }
-
   /* A phone: the address gets the line, with what the account does and how it
      is doing under it, and a finger-sized button for its menu at the end. */
+  :global([data-phone]) .add {
+    min-height: 40px;
+  }
   :global([data-phone]) .account {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px;
@@ -397,7 +232,6 @@
       'main more'
       'meta more';
     row-gap: var(--sp-1);
-    padding: var(--sp-2) 0 var(--sp-2) var(--sp-2);
   }
   :global([data-phone]) .account .main {
     grid-area: main;
@@ -418,8 +252,5 @@
     grid-area: more;
     width: 44px;
     height: 44px;
-  }
-  :global([data-phone]) .remoteimg-row .btn {
-    flex: none;
   }
 </style>

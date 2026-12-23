@@ -1,6 +1,5 @@
 <script lang="ts">
-  // Settings → Vault → Security, on a shared server: "When the server
-  // restarts".
+  // Settings → Security, on a shared server: "When the server restarts".
   //
   // After a restart a person's vault is shut until one of their devices opens
   // it again, and a phone with the app closed is told nothing. If the
@@ -25,6 +24,9 @@
     type WakeContact,
     type WakeTest,
   } from '../lib/wake'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   let contact = $state<WakeContact | null>(null)
   let busy = $state(false)
@@ -84,58 +86,53 @@
 </script>
 
 {#if contact && wakeOffered(contact)}
-  <section aria-labelledby="wake-head">
-    <h3 class="eyebrow" id="wake-head">When the server restarts</h3>
-    <p class="hint">
-      If {contact.serverName} restarts and your vault is still locked, Jatayu can tell you.
-    </p>
-
+  <SettingsSection
+    title="When the server restarts"
+    note="Jatayu can tell you if {contact.serverName} restarts and your vault stays locked."
+  >
     {#if contact.ntfyAvailable}
-      <label class="check-row">
-        <input
-          type="checkbox"
-          checked={!!contact.ntfyTopic}
-          disabled={busy}
-          onchange={(e) => void change({ ntfy: e.currentTarget.checked })}
-        />
-        <span>
-          <b>Notify me with ntfy</b>
-          <small>A message on your phone, through the ntfy app, even when Jatayu is closed.</small>
-        </span>
-      </label>
+      <SwitchRow
+        label="Notify me with ntfy"
+        hint="A message on your phone through the ntfy app, even when Jatayu is closed."
+        checked={!!contact.ntfyTopic}
+        disabled={busy}
+        onchange={(ntfy: boolean) => change({ ntfy })}
+      />
       {#if contact.ntfyTopic}
-        <div class="topic">
-          <code>{contact.ntfyTopic}</code>
-          <button class="btn btn-sm btn-outline" onclick={copyTopic}>
-            {copied ? 'Copied' : 'Copy'}
-          </button>
-          <button
-            class="btn btn-sm btn-outline"
-            disabled={busy}
-            onclick={() => void apply(() => api.rotateWakeTopic())}
-          >
-            New topic
-          </button>
+        <div class="set-pad topic">
+          <div class="set-buttons">
+            <code>{contact.ntfyTopic}</code>
+            <button type="button" class="btn btn-sm btn-outline" onclick={copyTopic}>
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline"
+              disabled={busy}
+              onclick={() => void apply(() => api.rotateWakeTopic())}
+            >
+              New topic
+            </button>
+          </div>
+          <p>
+            Open the ntfy app, {contact.ntfyServer
+              ? `add the server ${contact.ntfyServer}`
+              : 'add the server your administrator named'}, and subscribe to this topic. Keep it to
+            yourself: anyone who knows it can read these messages. A new topic ends the old one.
+          </p>
         </div>
-        <p class="hint">
-          Open the ntfy app, {contact.ntfyServer
-            ? `add the server ${contact.ntfyServer}`
-            : 'add the server your administrator named'}, and subscribe to this topic. Keep it to
-          yourself: anyone who knows it can read these messages. A new topic ends the old one.
-        </p>
       {/if}
     {/if}
 
     {#if contact.emailAvailable}
-      <form
-        class="email"
-        onsubmit={(e) => {
-          e.preventDefault()
-          if (emailOk && emailChanged) void change({ email: email.trim() })
-        }}
-      >
-        <label class="field-label" for="wake-email">Email me at</label>
-        <div class="row">
+      <SettingRow label="Email me at" for="wake-email" stack>
+        <form
+          class="set-inline"
+          onsubmit={(e) => {
+            e.preventDefault()
+            if (emailOk && emailChanged) void change({ email: email.trim() })
+          }}
+        >
           <input
             id="wake-email"
             class="field"
@@ -146,57 +143,46 @@
             disabled={busy}
           />
           <button
-            class="btn btn-sm btn-outline"
+            class="btn btn-outline"
             type="submit"
             disabled={busy || !emailChanged || !emailOk}
           >
             {email.trim() === '' && contact.email ? 'Clear' : 'Save'}
           </button>
-        </div>
-        {#if !emailOk}<p class="hint">That does not look like an email address.</p>{/if}
-      </form>
+        </form>
+      </SettingRow>
+      {#if !emailOk}
+        <p class="set-pad set-problem">That does not look like an email address.</p>
+      {/if}
     {/if}
 
-    <div class="row">
-      <button class="btn btn-sm btn-outline" disabled={busy || !anyOn} onclick={test}>
+    <SettingRow label="Test message">
+      <button
+        type="button"
+        class="btn btn-outline"
+        disabled={busy || !anyOn}
+        onclick={() => void test()}
+      >
         Send a test
       </button>
-      {#if tested}<span class="hint" role="status">{testSentence(tested.outcomes)}</span>{/if}
-    </div>
-    {#if problem}<p class="error">{problem}</p>{/if}
-
-    <p class="hint">
+    </SettingRow>
+    {#if tested}<p class="set-pad" role="status">{testSentence(tested.outcomes)}</p>{/if}
+    {#if problem}<p class="set-pad set-problem" role="alert">{problem}</p>{/if}
+    <p class="set-pad">
       These messages say only that the server restarted. They never contain anything from your
       vault.
     </p>
-  </section>
+  </SettingsSection>
 {/if}
 
 <style>
-  section {
+  .topic {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
+    gap: var(--sp-2);
   }
   p {
     margin: 0;
-  }
-  .topic,
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .email {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-  }
-  .email .field {
-    flex: 1;
-    min-width: 200px;
   }
   code {
     padding: var(--sp-1) var(--sp-2);

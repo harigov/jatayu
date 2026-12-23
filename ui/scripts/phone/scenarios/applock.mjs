@@ -1,4 +1,4 @@
-// The phone's app lock: its card in Settings → Vault → Security, off, turned
+// The phone's app lock: its card in Settings → Security, off, turned
 // on (with Face ID on an iPhone, the fingerprint on Android), on a phone that
 // has no passcode to ask with, and the cover itself with its button once the
 // person has said no to the system's prompt. See ../scenarios.mjs.
@@ -12,8 +12,8 @@ import { press } from '../helpers.mjs'
 
 const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 
-/** Settings → Vault, which opens on Security. */
-async function openVault({ page, settle }) {
+/** Settings → Security. */
+async function openSecurity({ page, settle }) {
   if (desktop()) return
   await press(page.getByRole('button', { name: 'More', exact: true }))
   await settle()
@@ -21,25 +21,25 @@ async function openVault({ page, settle }) {
   await settle()
   const row = page
     .locator('nav[aria-label="Settings sections"] .tab')
-    .filter({ has: page.locator('.side-text', { hasText: /^Vault$/ }) })
+    .filter({ has: page.locator('.side-text', { hasText: /^Security$/ }) })
   await press(row.first())
   await settle()
 }
 
-/** The box that turns the lock on, pressed. */
+/** The switch that turns the lock on, pressed. */
 async function turnOn({ page, settle }) {
-  await press(page.getByRole('checkbox', { name: /to open Jatayu/ }))
+  await press(page.getByRole('switch', { name: /to open Jatayu/ }))
   await settle()
 }
 
 export default {
   applock: [
-    { name: 'card-off', section: 'overview', run: openVault },
+    { name: 'card-off', section: 'overview', run: openSecurity },
     {
       name: 'card-on',
       section: 'overview',
       run: async (ctx) => {
-        await openVault(ctx)
+        await openSecurity(ctx)
         if (!desktop()) await turnOn(ctx)
       },
     },
@@ -48,11 +48,11 @@ export default {
       section: 'overview',
       query: 'ios',
       run: async (ctx) => {
-        await openVault(ctx)
+        await openSecurity(ctx)
         if (!desktop()) await turnOn(ctx)
       },
     },
-    { name: 'card-no-passcode', section: 'overview', query: 'nopasscode', run: openVault },
+    { name: 'card-no-passcode', section: 'overview', query: 'nopasscode', run: openSecurity },
     {
       name: 'cover-locked',
       section: 'overview',

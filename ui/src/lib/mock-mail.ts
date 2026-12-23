@@ -2067,7 +2067,7 @@ export function mockRespondToInvite(
 //
 // `mail_actions_by_origin`'s mock: a handful of the seeded threads above,
 // replayed as if one kind of caller had acted on them, so Settings →
-// Sharing's own list and the assistant's settings have real threads to name
+// Activity's lists have real threads to name
 // and open rather than a second, disconnected set of ids.
 
 const ACCOUNT_ADDRESS: Record<AccountId, string> = {

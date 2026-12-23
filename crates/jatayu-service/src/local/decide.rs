@@ -435,7 +435,7 @@ pub async fn warm(model: LocalDecisionModel) {
 
 /// How long `model` takes over one message on this computer: loading it if
 /// it was not in memory, then the average of a few decisions about made-up
-/// mail, the way Settings → Mail sorting starts out.
+/// mail, the way Settings → Mail starts out.
 pub async fn benchmark(model: LocalDecisionModel) -> CommandResult<DecisionBenchmark> {
     if let Some(pool) = crate::infer::pool() {
         return remote::benchmark(pool, model).await;
@@ -1295,7 +1295,7 @@ pub(crate) mod run {
 }
 
 /// What [`benchmark`] asks: a handful of made-up messages against the
-/// categories Settings → Mail sorting starts with. Also what the real-model
+/// categories Settings → Mail starts with. Also what the real-model
 /// test in `tests/decide_real.rs` checks a model's answers against.
 pub mod samples {
     use crate::decision::ChoiceOption;

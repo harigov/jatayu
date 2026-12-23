@@ -96,7 +96,7 @@
         {id}
         class="field"
         type="password"
-        autocomplete="off"
+        autocomplete="new-password"
         spellcheck="false"
         aria-describedby={hint ? `${id}-hint` : undefined}
         {placeholder}

@@ -4,7 +4,7 @@
   // what it has learned from the replies they sent -- shown, so it can be put
   // right or forgotten, rather than kept somewhere they cannot see.
   //
-  // Beside Mail sorting and for the same reason: it is about the mail, and it
+  // Under Mail and for the same reason: it is about the mail, and it
   // is the models that read it. Also here, what every message is checked for
   // when Send is pressed -- answered in `MailCompose.svelte`. The signature is
   // not here, because that is one per account and belongs with the account.
@@ -23,12 +23,17 @@
   import { errorMessage, handle, isLocked } from '../lib/errors'
   import { relativeTime } from '../lib/format'
   import { notify } from '../lib/notify.svelte'
-  import { panels } from '../lib/panels.svelte'
+  import { settingsParts } from '../lib/settings-map'
+  import { takesPart } from '../lib/settings-part.svelte'
   import type { MailWriting, VoiceLearningView } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
   import SubTabs from './SubTabs.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import SaveBar from './settings/SaveBar.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   /** `MAX_INSTRUCTIONS_CHARS` in `crates/jatayu-core/src/mail/writing.rs`. */
   const MAX_INSTRUCTIONS = 4_000
@@ -70,7 +75,14 @@
   let loadError = $state<string | null>(null)
   let notice = $state<string | null>(null)
   let saving = $state(false)
-  let sub = $state<'writing' | 'checks' | 'learning'>('writing')
+  const tabs = settingsParts('writing')
+  let sub = $state('how')
+  takesPart(
+    tabs.map((p) => p.id),
+    (id) => (sub = id),
+  )
+  /** The draft as saved, which is what Save waits to differ from. */
+  let savedKey = $state('')
 
   let noticeTimer: ReturnType<typeof setTimeout> | null = null
   onDestroy(() => {
@@ -84,6 +96,7 @@
     .then((writing) => {
       draft = editable(writing)
       savedLearn = draft.learn
+      savedKey = JSON.stringify(draft)
     })
     .catch((e: unknown) => (loadError = errorMessage(e)))
   void accounts.load()
@@ -198,6 +211,9 @@
     draft?.sendChecks.splice(index, 1)
   }
 
+  // A check typed in the box and not added is a change too: Save takes it.
+  const dirty = $derived(!!draft && (JSON.stringify(draft) !== savedKey || !!newCheck.trim()))
+
   async function save() {
     if (!draft) return
     notice = null
@@ -212,6 +228,7 @@
     try {
       draft = editable(await api.saveMailWriting({ ...$state.snapshot(draft), sendChecks }))
       savedLearn = draft.learn
+      savedKey = JSON.stringify(draft)
       notice = 'Saved.'
       if (noticeTimer) clearTimeout(noticeTimer)
       noticeTimer = setTimeout(() => {
@@ -227,118 +244,88 @@
 </script>
 
 {#if !draft && loadError}
-  <p class="hint">Mail writing could not be read: {loadError}</p>
+  <p class="set-problem" role="alert">Mail writing could not be read: {loadError}</p>
 {:else if !draft}
   <Loading />
 {:else}
-  <SubTabs
-    tabs={[
-      { id: 'writing', label: 'How you write' },
-      { id: 'checks', label: 'Checks before sending' },
-      { id: 'learning', label: 'What it has learned' },
-    ]}
-    bind:value={sub}
-    label="Mail writing"
-  />
+  <SubTabs {tabs} bind:value={sub} label="Mail writing" />
 
-  <div class="panes">
-    {#if sub === 'writing'}
-      <p class="hint lead">
-        How your mail should sound when the assistant writes it for you: the three replies under a
-        message, Write with AI, rewriting what you wrote, drafts it prepares ahead, and mail the
-        assistant drafts. It already reads your sent mail for how you write. This is for what it
-        cannot work out from that.
-      </p>
-    {/if}
+  {#if nobodyOn}
+    <div class="set-card set-notice">
+      <LinkRow
+        label="Writing help is off on every account"
+        hint="None of this is used until it is switched on under AI features."
+        tab="ai"
+        part="mail"
+      />
+    </div>
+  {/if}
 
-    {#if nobodyOn}
-      <p class="hint">
-        Writing help is off on every account, so none of this is used yet. It is switched on for
-        each one under
-        <button class="link" onclick={() => panels.openSettings('accounts')}>Accounts</button>.
-      </p>
-    {/if}
-
-    {#if sub === 'writing'}
-      <section>
-        <label class="sr-only" for="writing-instructions">How you write</label>
+  {#if sub === 'how'}
+    <SettingsSection
+      title="How you write"
+      note="What it cannot work out from your sent mail. This wins where the two disagree."
+      info="Used for suggested replies, Write with AI, rewrites, drafts prepared ahead and mail the assistant drafts. It cannot make up facts for you. For something true of one account only, say which address."
+    >
+      <div class="set-pad">
         <textarea
-          id="writing-instructions"
+          class="field"
+          aria-label="How you write"
           rows="9"
           maxlength={MAX_INSTRUCTIONS}
           placeholder="Short and direct, no pleasantries. I never say &quot;hope you're well&quot;. First names, always. A bit warmer with customers. I sign off &quot;Thanks&quot; with colleagues and with nothing at all with friends. No meetings before 10 or on Fridays."
           bind:value={draft.instructions}
         ></textarea>
-        <p class="hint">
-          In your own words. It wins over what was read from your sent mail wherever the two
-          disagree, but it cannot make up facts for you. For something true of only one account, say
-          which address.
-        </p>
-      </section>
+      </div>
+    </SettingsSection>
 
-      <section>
-        <span class="eyebrow">Your calendar</span>
-        <label class="check-row">
-          <input type="checkbox" bind:checked={draft.useCalendar} />
-          <span>
-            <b>Use my calendar to suggest meeting times</b>
-            <small>
-              Off until you tick it. With each suggested reply and each Write with AI, the next four
-              weeks of the calendars you show in Calendar go to the model: times and titles, never
-              descriptions or guest lists. From an account with writing help off it gets the times
-              only, so it can keep clear of them. It is told to keep what is on them to itself, and
-              you read every draft before it goes.
-            </small>
-          </span>
-        </label>
-        <p class="hint">
-          Anything with somebody else on it, or a place to be, counts as a meeting, and its time is
-          never offered. Your own events with nobody else on them, and time blocks, count as plans
-          for your day: it works around them where it can, and can use the time if nothing else
-          fits. It assumes weekdays from 9 to 5 unless you say otherwise above. If a calendar you
-          show cannot be read right now, it leaves times out rather than guess.
-        </p>
-      </section>
-    {:else if sub === 'checks'}
-      <section>
-        <span class="sr-only" id="writing-checks">Checks before sending</span>
-        <p class="hint">
-          When you press Send, each check that is switched on is run on the message by your sorting
-          model, or your smaller model when none is set up. It needs writing help on for the account
-          you send from. A check that does not pass warns you, and you can still send.
-        </p>
-        {#if draft.sendChecks.length > 0}
-          <ul class="checks" aria-labelledby="writing-checks">
-            {#each draft.sendChecks as check, i (i)}
-              <li class="check">
-                <input
-                  class="check-on"
-                  type="checkbox"
-                  bind:checked={check.on}
-                  aria-label="Run check {i + 1} before sending"
-                  title={check.on ? 'On: runs when you send' : 'Off: kept, but not run'}
-                />
-                <input
-                  class="field"
-                  class:off={!check.on}
-                  bind:value={check.text}
-                  maxlength={MAX_CHECK_CHARS}
-                  aria-label="Check {i + 1}"
-                />
-                <button
-                  class="remove"
-                  aria-label="Remove this check"
-                  title="Remove"
-                  onclick={() => removeCheck(i)}
-                >
-                  <Icon name="close" size={12} />
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
+    <SettingsSection title="Your calendar">
+      <SwitchRow
+        label="Use my calendar to suggest meeting times"
+        hint="Sends the next four weeks of your shown calendars to the model: times and titles."
+        info="Never descriptions or guest lists. Accounts with writing help off get times only. Events with others or a place are busy; your own blocks can give way. Weekdays 9 to 5 unless you say otherwise. An unreadable calendar means no times."
+        checked={draft.useCalendar}
+        onchange={(on: boolean) => draft && (draft.useCalendar = on)}
+      />
+    </SettingsSection>
+  {:else if sub === 'checks'}
+    <SettingsSection
+      title="Checks before sending"
+      note="Your sorting or smaller model reads each message on Send. You can still send."
+      info="Each check that is on is run when you press Send, and one that does not pass warns you. It needs writing help on for the account you send from."
+    >
+      {#if draft.sendChecks.length > 0}
+        <ul class="set-list" aria-label="Checks before sending">
+          {#each draft.sendChecks as check, i (i)}
+            <li>
+              <input
+                class="switch"
+                type="checkbox"
+                role="switch"
+                bind:checked={check.on}
+                aria-label="Run check {i + 1} before sending"
+                title={check.on ? 'On: runs when you send' : 'Off: kept, but not run'}
+              />
+              <input
+                class="field set-item"
+                class:off={!check.on}
+                bind:value={check.text}
+                maxlength={MAX_CHECK_CHARS}
+                aria-label="Check {i + 1}"
+              />
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost-danger"
+                aria-label="Remove this check"
+                onclick={() => removeCheck(i)}>Remove</button
+              >
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <div class="set-pad">
         <form
-          class="add-check"
+          class="set-inline"
           onsubmit={(e) => {
             e.preventDefault()
             addCheck()
@@ -355,56 +342,55 @@
           <button class="btn btn-outline" disabled={checkFull || !newCheck.trim()}>Add</button>
         </form>
         {#if checkFull}
-          <p class="hint">That is the most there can be: {MAX_CHECKS}.</p>
+          <p class="set-after">That is the most there can be: {MAX_CHECKS}.</p>
         {:else if draft.sendChecks.length === 0}
-          <div class="suggested">
+          <div class="set-buttons set-after">
             {#each SUGGESTED_CHECKS as suggestion (suggestion)}
-              <button class="btn btn-sm btn-outline" onclick={() => addCheck(suggestion)}>
+              <button
+                class="btn btn-sm btn-outline suggestion"
+                onclick={() => addCheck(suggestion)}
+              >
                 <Icon name="plus" size={12} />
                 {suggestion}
               </button>
             {/each}
           </div>
         {/if}
-      </section>
-    {:else}
-      <section>
-        <span class="eyebrow">Your replies</span>
-        <label class="check-row">
-          <input type="checkbox" bind:checked={draft.learn} />
-          <span>
-            <b>Learn from the replies I send</b>
-            <small>
-              Now and then your replies are read — the message each answered, the replies it
-              suggested if it did, and what you wrote instead — and a few short notes are kept on
-              how you reply. Everything it writes for you goes with them after that, under what you
-              say in How you write, which wins. It reads only accounts with writing help on, on the
-              same model.
-            </small>
-          </span>
-        </label>
-      </section>
+      </div>
+    </SettingsSection>
+  {:else}
+    <SettingsSection title="Your replies">
+      <SwitchRow
+        label="Learn from the replies I send"
+        hint="Your replies are read by the model and kept as short notes on how you reply."
+        info="Now and then each reply, the message it answered and any suggestions are read. Only accounts with writing help on, same model. The notes go with everything it writes; How you write wins."
+        checked={draft.learn}
+        onchange={(on: boolean) => draft && (draft.learn = on)}
+      />
+    </SettingsSection>
 
-      <!-- A card of its own, set apart from the switch above: what is in
-           it is saved by its own buttons, and the Save at the foot of the
-           tab is not for it -- only for the switch. -->
-      <section class="card">
-        <label class="sr-only" for="writing-learned">What it has learned</label>
+    <!-- Apart from the switch above: what is in it is saved by its own
+         buttons, and the Save at the foot is only for the switch. -->
+    <SettingsSection title="What it has learned" note="The notes have their own Save notes button.">
+      <div class="set-pad">
         {#if learnedError}
-          <p class="hint">What it has learned could not be read: {learnedError}</p>
+          <p class="set-problem" role="alert">
+            What it has learned could not be read: {learnedError}
+          </p>
         {:else if !learned}
           <Loading />
         {:else}
           <textarea
-            id="writing-learned"
+            class="field"
+            aria-label="What it has learned"
             rows="7"
             maxlength={MAX_NOTES}
             placeholder="Nothing yet."
             disabled={!learnOn || busy !== null}
             bind:value={notes}
           ></textarea>
-          <p class="hint">{learnedLine}</p>
-          <div class="learned-actions">
+          <p class="set-after">{learnedLine}</p>
+          <div class="set-buttons set-after">
             <button
               class="btn btn-sm btn-outline"
               disabled={!canLearn || notesEdited || busy !== null}
@@ -421,12 +407,11 @@
             >
               {busy === 'save' ? 'Saving…' : 'Save notes'}
             </button>
-            <span class="spacer"></span>
             <!-- Not held back with learning off: forgetting is what somebody
                  switching it off may well want next. -->
             {#if learned.notes.trim()}
               <button
-                class="btn btn-sm btn-ghost-danger"
+                class="btn btn-sm btn-ghost-danger forget"
                 disabled={busy !== null}
                 onclick={() => (forgetting = true)}
               >
@@ -435,30 +420,18 @@
             {/if}
           </div>
           {#if !learnOn}
-            <p class="hint">
+            <p class="set-after">
               Learning is off, so these notes are left as they are and nothing new is learned.
             </p>
           {:else if !savedLearn}
-            <p class="hint">Save to switch learning on, then it can learn.</p>
+            <p class="set-after">Save to switch learning on, then it can learn.</p>
           {/if}
         {/if}
-      </section>
-    {/if}
-  </div>
+      </div>
+    </SettingsSection>
+  {/if}
 
-  <div class="save save-row">
-    {#if notice}<span class="notice" role="status">{notice}</span>{/if}
-    <button
-      class="btn btn-primary"
-      onclick={() => void save()}
-      disabled={saving}
-      title={sub === 'learning'
-        ? 'Saves the switch above. The notes have their own Save notes button.'
-        : undefined}
-    >
-      {saving ? 'Saving…' : 'Save'}
-    </button>
-  </div>
+  <SaveBar {dirty} {saving} {notice} onsave={save} />
 {/if}
 
 {#if forgetting}
@@ -472,124 +445,23 @@
 {/if}
 
 <style>
-  .panes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-6);
-    min-width: 0;
-  }
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-    overflow-wrap: anywhere;
-  }
-  .hint.lead {
-    color: var(--fg-muted);
-  }
-  .link {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--accent);
-    font: inherit;
-    cursor: pointer;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
   textarea {
-    width: 100%;
-    min-width: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
-    line-height: var(--leading-normal);
     resize: vertical;
-    user-select: text;
-  }
-  textarea:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
-  }
-  /* The same card Mail sorting draws its "Older mail" in. */
-  .card {
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-  }
-  textarea:disabled {
-    opacity: 0.7;
-  }
-  .learned-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .spacer {
-    flex: 1;
-  }
-  /* One check to a line: whether it runs, what it says, and a way to drop it. */
-  .checks {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .check,
-  .add-check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .check-on {
-    flex: none;
-    margin: 0 var(--sp-1);
-    accent-color: var(--accent);
-    cursor: pointer;
-  }
-  .check .field,
-  .add-check .field {
-    flex: 1;
-    min-width: 0;
+    line-height: var(--leading-normal);
   }
   /* A check left in the list but not run. */
   .field.off {
     color: var(--fg-subtle);
   }
-  .remove {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
+  .set-after {
+    margin-top: var(--sp-2);
   }
-  .remove:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
+  .forget {
+    margin-left: auto;
   }
-  .suggested {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
+  .suggestion {
+    height: auto;
+    min-height: 28px;
+    white-space: normal;
   }
 </style>

@@ -1785,7 +1785,7 @@ assert.equal(followUpScope(null), null)
   assert.equal(nudgeRecipients({ to: [me], cc: [] }, own), '', 'to nobody but you')
 }
 
-// What Settings → Mail sorting holds Save back for.
+// What Settings → Mail holds Save back for.
 {
   const fine = { windowDays: null, nudgeAfterDays: null }
   assert.deepEqual(followUpSettingsProblems(FOLLOW_UP_DEFAULTS), fine, 'the defaults are right')
@@ -1823,7 +1823,7 @@ assert.equal(followUpScope(null), null)
   )
 }
 
-// Whether follow-ups are running: what Settings → Mail sorting and the Inbox's
+// Whether follow-ups are running: what Settings → Mail and the Inbox's
 // notice say about the pass that finds them.
 {
   const now = new Date('2026-09-14T10:00:00')

@@ -17,12 +17,16 @@
   import { app } from '../lib/state.svelte'
   import { ALL_USES, USE_LABELS, templates } from '../lib/templates.svelte'
   import { closesOnBack } from '../lib/phone.svelte'
-  import { panels } from '../lib/panels.svelte'
   import { todayIso } from '../lib/time'
   import type { RenderedTemplate, Template, TemplateUse } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import Advanced from './settings/Advanced.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import TextRow from './settings/TextRow.svelte'
 
   let editing = $state<Template | null>(null)
   let pendingDelete = $state<Template | null>(null)
@@ -235,176 +239,176 @@
   }
 </script>
 
-<div class="panel">
-  {#if !editing}
-    <header class="head">
-      <p class="lead">
-        A template is the page a journal entry, a note or a meeting's notes starts with. Journals
-        choose theirs in their own settings, from the journal’s menu in the sidebar; meetings in
-        <button class="link" onclick={() => panels.openSettings('meetings')}>Meetings</button>.
-      </p>
-      <span class="spacer"></span>
-      <button class="btn btn-primary" onclick={() => void draft()}>New template</button>
-    </header>
-  {/if}
+{#if editing}
+  <SettingsSection
+    title={templates.all.some((t) => t.id === editing?.id) ? 'Edit template' : 'New template'}
+  >
+    <TextRow
+      label="Name"
+      placeholder="Weekly review"
+      value={editing.name}
+      oninput={(v: string) => editing && (editing.name = v)}
+    />
 
-  <div class="body">
-    {#if editing}
-      <section class="editor" aria-label="Edit template">
-        <label class="field-row">
-          <span class="field-label">Name</span>
-          <input class="field" placeholder="Weekly review" bind:value={editing.name} />
-        </label>
-
-        <div class="field-row">
-          <span class="field-label">Use it for</span>
-          <div class="uses">
-            {#each ALL_USES as place (place)}
-              <label class="use">
-                <input
-                  type="checkbox"
-                  checked={editing.uses.includes(place)}
-                  onchange={() => toggleUse(place)}
-                />
-                <span>{USE_LABELS[place]}</span>
-              </label>
-            {/each}
-          </div>
-        </div>
-
-        {#if forWriting}
-          <label class="field-row">
-            <span class="field-label">Title</span>
+    <div>
+      <div class="set-group">Use it for</div>
+      <div class="set-ticks" role="group" aria-label="Use it for">
+        {#each ALL_USES as place (place)}
+          <label>
             <input
-              class="field"
-              placeholder="Week {'{{week}}'} review — leave empty to start untitled"
-              bind:value={editing.title}
-              spellcheck="false"
+              type="checkbox"
+              checked={editing.uses.includes(place)}
+              onchange={() => toggleUse(place)}
             />
+            {USE_LABELS[place]}
           </label>
-        {/if}
+        {/each}
+      </div>
+    </div>
 
-        <label class="field-row">
-          <span class="field-label">Text</span>
-          <textarea
-            class="field area"
-            rows="14"
-            placeholder={'## {{weekday}}\nWhat today is for, in a sentence.\n\n## Grateful for'}
-            bind:value={editing.body}
-            spellcheck="false"
-          ></textarea>
-          <span class="hint">
-            Markdown. Headings are kept as written, and the line under a heading is a prompt for
-            whoever writes that part: you, in an entry or a note; the model, in meeting notes.
-          </span>
-        </label>
+    {#if forWriting}
+      <TextRow
+        label="Title"
+        placeholder="Week {'{{week}}'} review (empty starts untitled)"
+        value={editing.title}
+        oninput={(v: string) => editing && (editing.title = v)}
+      />
+    {/if}
 
-        <details class="placeholders">
-          <summary>Placeholders</summary>
-          <dl>
-            <dt>Every template</dt>
-            <dd>
-              <code>{'{{date}}'}</code> <code>{'{{weekday}}'}</code> <code>{'{{day}}'}</code>
-              <code>{'{{month}}'}</code> <code>{'{{year}}'}</code> <code>{'{{week}}'}</code>
-              <code>{'{{quarter}}'}</code> — the day it is used for. Add an offset to move it:
-              <code>{'{{date+7d}}'}</code>, <code>{'{{weekday-1d}}'}</code>,
-              <code>{'{{month+1m}}'}</code> (<code>d</code>, <code>w</code>, <code>m</code>,
-              <code>y</code>). <code>{'{{date:%a %-d %b}}'}</code> picks its own format.
-            </dd>
-            <dt>Journal</dt>
-            <dd><code>{'{{journal}}'}</code> — the journal's name.</dd>
-            <dt>Meeting notes</dt>
-            <dd>
-              <code>{'{{title}}'}</code> <code>{'{{start}}'}</code> <code>{'{{end}}'}</code>
-              <code>{'{{duration}}'}</code> <code>{'{{organizer}}'}</code>
-              <code>{'{{attendees}}'}</code> <code>{'{{present}}'}</code>
-              <code>{'{{calendar}}'}</code> — and a heading of <code>{'{{topics}}'}</code> becomes one
-              section per topic discussed.
-            </dd>
-          </dl>
-        </details>
+    <SettingRow
+      label="Text"
+      for="template-body"
+      stack
+      hint="Markdown. Headings are kept; the line under one is a prompt for who writes it."
+      info="That is you in an entry or a note, and the model in meeting notes."
+    >
+      <textarea
+        id="template-body"
+        class="field area"
+        rows="14"
+        placeholder={'## {{weekday}}\nWhat today is for, in a sentence.\n\n## Grateful for'}
+        bind:value={editing.body}
+        spellcheck="false"
+      ></textarea>
+    </SettingRow>
 
+    <Advanced label="Placeholders">
+      <div class="set-pad placeholders">
+        <dl>
+          <dt>Every template</dt>
+          <dd>
+            <code>{'{{date}}'}</code> <code>{'{{weekday}}'}</code> <code>{'{{day}}'}</code>
+            <code>{'{{month}}'}</code> <code>{'{{year}}'}</code> <code>{'{{week}}'}</code>
+            <code>{'{{quarter}}'}</code> — the day it is used for. Add an offset to move it:
+            <code>{'{{date+7d}}'}</code>, <code>{'{{weekday-1d}}'}</code>,
+            <code>{'{{month+1m}}'}</code> (<code>d</code>, <code>w</code>, <code>m</code>,
+            <code>y</code>). <code>{'{{date:%a %-d %b}}'}</code> picks its own format.
+          </dd>
+          <dt>Journal</dt>
+          <dd><code>{'{{journal}}'}</code> — the journal's name.</dd>
+          <dt>Meeting notes</dt>
+          <dd>
+            <code>{'{{title}}'}</code> <code>{'{{start}}'}</code> <code>{'{{end}}'}</code>
+            <code>{'{{duration}}'}</code> <code>{'{{organizer}}'}</code>
+            <code>{'{{attendees}}'}</code> <code>{'{{present}}'}</code>
+            <code>{'{{calendar}}'}</code> — and a heading of <code>{'{{topics}}'}</code> becomes one section
+            per topic discussed.
+          </dd>
+        </dl>
+      </div>
+    </Advanced>
+
+    {#if forWriting}
+      <TextRow
+        label="Tags"
+        hint="What an entry or a note started from it is tagged with."
+        placeholder="review, weekly"
+        value={tagsText}
+        oninput={(v: string) => (tagsText = v)}
+      />
+    {/if}
+
+    {#if issues.length > 0}
+      <ul class="set-pad issues" aria-label="Problems">
+        {#each issues as issue (issue)}
+          <li><Icon name="alert" size={13} /> {issue}</li>
+        {/each}
+      </ul>
+    {/if}
+
+    <div class="set-pad">
+      <div class="preview-bar">
         {#if forWriting}
-          <label class="field-row">
-            <span class="field-label">Tags</span>
-            <input
-              class="field"
-              placeholder="review, weekly"
-              bind:value={tagsText}
-              spellcheck="false"
-            />
-            <span class="hint">What an entry or a note started from it is tagged with.</span>
-          </label>
-        {/if}
-
-        {#if issues.length > 0}
-          <ul class="issues" aria-label="Problems">
-            {#each issues as issue (issue)}
-              <li><Icon name="alert" size={13} /> {issue}</li>
-            {/each}
-          </ul>
-        {/if}
-
-        <div class="preview-bar">
-          {#if forWriting}
-            <input
-              class="field date"
-              type="date"
-              bind:value={previewDate}
-              aria-label="Preview day"
-            />
-            {#if editing.uses.includes('journal') && app.ownJournals.length > 0}
-              <select class="field" bind:value={previewJournal} aria-label="Preview journal">
-                <option value={null}>No journal</option>
-                {#each app.ownJournals as j (j.id)}
-                  <option value={j.id}>{j.name}</option>
-                {/each}
-              </select>
-            {/if}
-            <button class="btn btn-outline" disabled={previewing} onclick={() => void previewDay()}>
-              Preview
-            </button>
+          <input class="field" type="date" bind:value={previewDate} aria-label="Preview day" />
+          {#if editing.uses.includes('journal') && app.ownJournals.length > 0}
+            <select class="field" bind:value={previewJournal} aria-label="Preview journal">
+              <option value={null}>No journal</option>
+              {#each app.ownJournals as j (j.id)}
+                <option value={j.id}>{j.name}</option>
+              {/each}
+            </select>
           {/if}
-          {#if editing.uses.includes('meetings')}
-            <button
-              class="btn btn-outline"
-              disabled={previewing}
-              title="Writes up a sample call with your model"
-              onclick={() => void previewMeeting()}
-            >
-              {previewing ? 'Writing…' : 'Preview meeting notes'}
-            </button>
-          {/if}
-        </div>
-        {#if previewError}<p class="notice err">{previewError}</p>{/if}
-        {#if preview}
-          <article class="preview">
-            {#if preview.title}<h1 class="ptitle">{preview.title}</h1>{/if}
-            <!-- Safe: `renderMarkdown` escapes before it formats, the same
-                 argument the assistant's run summaries make. -->
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            <div class="md">{@html previewHtml}</div>
-          </article>
-        {/if}
-        {#if meetingPreview}<pre class="preview mono">{meetingPreview}</pre>{/if}
-
-        <footer class="editorfoot">
-          {#if templates.all.some((t) => t.id === editing?.id)}
-            <button class="btn btn-danger" onclick={() => (pendingDelete = editing)}>Delete</button>
-          {/if}
-          <span class="spacer"></span>
-          <button class="btn" onclick={() => (editing = null)}>Cancel</button>
-          <button class="btn btn-primary" disabled={saving || !canSave} onclick={() => void save()}>
-            Save
+          <button class="btn btn-outline" disabled={previewing} onclick={() => void previewDay()}>
+            Preview
           </button>
-        </footer>
-        {#if !canSave}
-          <p class="hint">
-            A template needs a name, and some text or a title, before it can be saved.
-          </p>
         {/if}
-      </section>
-    {:else if templates.loaded && templates.all.length === 0}
+        {#if editing.uses.includes('meetings')}
+          <button
+            class="btn btn-outline"
+            disabled={previewing}
+            title="Writes up a sample call with your model"
+            onclick={() => void previewMeeting()}
+          >
+            {previewing ? 'Writing…' : 'Preview meeting notes'}
+          </button>
+        {/if}
+      </div>
+      {#if editing.uses.includes('meetings')}
+        <p class="after">Previewing meeting notes sends a sample call to your model.</p>
+      {/if}
+      {#if previewError}<p class="set-problem" role="alert">{previewError}</p>{/if}
+      {#if preview}
+        <article class="preview">
+          {#if preview.title}<h1 class="ptitle">{preview.title}</h1>{/if}
+          <!-- Safe: `renderMarkdown` escapes before it formats, the same
+               argument the assistant's run summaries make. -->
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+          <div class="md">{@html previewHtml}</div>
+        </article>
+      {/if}
+      {#if meetingPreview}<pre class="preview mono">{meetingPreview}</pre>{/if}
+    </div>
+
+    <div class="set-pad">
+      <div class="set-buttons">
+        {#if templates.all.some((t) => t.id === editing?.id)}
+          <button class="btn btn-ghost-danger" onclick={() => (pendingDelete = editing)}>
+            Delete
+          </button>
+        {/if}
+        <span class="spacer"></span>
+        <button class="btn" onclick={() => (editing = null)}>Cancel</button>
+        <button class="btn btn-primary" disabled={saving || !canSave} onclick={() => void save()}>
+          Save
+        </button>
+      </div>
+      {#if !canSave}
+        <p class="after">A template needs a name, and some text or a title, to be saved.</p>
+      {/if}
+    </div>
+  </SettingsSection>
+{:else}
+  <SettingsSection
+    title="Your templates"
+    plain
+    note="Journals choose theirs in their own settings, from the journal’s menu in the sidebar."
+    info="A template is the page a journal entry, a note or a meeting's notes starts with."
+  >
+    {#snippet aside()}
+      <button class="btn btn-primary btn-sm new" onclick={() => void draft()}>New template</button>
+    {/snippet}
+
+    {#if templates.loaded && templates.all.length === 0}
       <EmptyState lead="No templates yet">
         {#snippet icon()}<Icon name="layers" size={34} weight={1.4} />{/snippet}
         {#snippet note()}
@@ -417,33 +421,50 @@
         {/snippet}
       </EmptyState>
     {:else}
-      {#each templates.all as t (t.id)}
-        <article class="card" class:off={t.uses.length === 0}>
-          <header class="cardhead">
-            <span class="name">{t.name}</span>
-            <span class="spacer"></span>
-            {#each t.uses as place (place)}
-              <span class="pill">{USE_LABELS[place]}</span>
-            {/each}
-            {#if t.uses.length === 0}<span class="pill dim">Not offered</span>{/if}
-          </header>
-          {#if outline(t.body)}<p class="said">{outline(t.body)}</p>{/if}
-          {#if journalUse.get(t.id) || meetingDefault === t.id}
-            <p class="where">
-              {#if journalUse.get(t.id)}Starts days in {journalUse.get(t.id)!.join(', ')}.{/if}
-              {#if meetingDefault === t.id}The default for meeting notes.{/if}
-            </p>
-          {/if}
-          <footer class="cardfoot">
-            <button class="link" onclick={() => edit(t)}>Edit</button>
-            <button class="link" onclick={() => void duplicate(t)}>Duplicate</button>
-            <button class="link" onclick={() => (pendingDelete = t)}>Delete</button>
-          </footer>
-        </article>
-      {/each}
+      <div class="cards">
+        {#each templates.all as t (t.id)}
+          <article class="set-card" class:off={t.uses.length === 0}>
+            <div class="set-pad">
+              <header class="cardhead">
+                <span class="name">{t.name}</span>
+                <span class="spacer"></span>
+                {#each t.uses as place (place)}
+                  <span class="tag">{USE_LABELS[place]}</span>
+                {/each}
+                {#if t.uses.length === 0}<span class="tag">Not offered</span>{/if}
+              </header>
+              {#if outline(t.body)}<p class="said">{outline(t.body)}</p>{/if}
+              {#if journalUse.get(t.id) || meetingDefault === t.id}
+                <p class="where">
+                  {#if journalUse.get(t.id)}Starts days in {journalUse.get(t.id)!.join(', ')}.{/if}
+                  {#if meetingDefault === t.id}The default for meeting notes.{/if}
+                </p>
+              {/if}
+            </div>
+            <div class="set-pad set-buttons">
+              <button class="btn btn-sm btn-outline" onclick={() => edit(t)}>Edit</button>
+              <button class="btn btn-sm btn-outline" onclick={() => void duplicate(t)}>
+                Duplicate
+              </button>
+              <span class="spacer"></span>
+              <button class="btn btn-sm btn-ghost-danger" onclick={() => (pendingDelete = t)}>
+                Delete
+              </button>
+            </div>
+          </article>
+        {/each}
+      </div>
     {/if}
+  </SettingsSection>
+
+  <div class="set-card set-notice links">
+    <LinkRow
+      label="Meeting notes template"
+      hint="The one a recording is written up from is chosen under Meetings."
+      tab="meetings"
+    />
   </div>
-</div>
+{/if}
 
 {#if pendingDelete}
   <ConfirmDialog
@@ -459,129 +480,39 @@
 {/if}
 
 <style>
-  .panel {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-
-  .head {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-4);
-  }
-
   .spacer {
     flex: 1;
   }
-
-  .lead {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    line-height: 1.55;
-    max-width: 44ch;
-  }
-
-  .body {
+  .cards {
     display: grid;
-    align-content: start;
     gap: var(--sp-3);
     min-width: 0;
   }
-
-  .card {
-    display: grid;
-    gap: var(--sp-2);
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-  }
-
-  .card.off {
+  .set-card.off {
     opacity: 0.65;
   }
-
-  .cardhead,
-  .cardfoot {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-  }
-
   .cardhead {
-    gap: var(--sp-2);
-  }
-
-  .name {
-    font-weight: 600;
-  }
-
-  .pill {
-    padding: 1px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-  }
-
-  .pill.dim {
-    color: var(--fg-faint);
-  }
-
-  .said,
-  .where {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    line-height: 1.55;
-  }
-
-  .where {
-    color: var(--fg-faint);
-  }
-
-  .link {
-    color: var(--accent);
-    font-size: var(--text-sm);
-  }
-
-  .link:hover {
-    text-decoration: underline;
-  }
-
-  .editor {
-    display: grid;
-    gap: var(--sp-4);
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-  }
-
-  .field-row {
-    display: grid;
-    gap: var(--sp-2);
-  }
-  /* The row's own gap spaces the label; `.field-label` adds its own. */
-  .field-row .field-label {
-    margin-bottom: 0;
-  }
-
-  .uses {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-4);
-  }
-
-  .use {
-    display: flex;
     align-items: center;
     gap: var(--sp-2);
-    font-size: var(--text-sm);
   }
-
+  .name {
+    font-size: var(--text-base);
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .said,
+  .where,
+  .after {
+    margin-top: var(--sp-2);
+  }
+  .where {
+    color: var(--fg-subtle);
+  }
+  .links {
+    margin-top: var(--sp-6);
+  }
   .area {
     resize: vertical;
     font-family: var(--font-mono);
@@ -590,54 +521,32 @@
     white-space: pre-wrap;
   }
 
-  .hint {
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    line-height: 1.5;
-  }
-
-  .placeholders {
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-
-  .placeholders summary {
-    cursor: pointer;
-    color: var(--fg-muted);
-  }
-
   .placeholders dl {
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: max-content minmax(0, 1fr);
     gap: var(--sp-2) var(--sp-4);
-    margin-top: var(--sp-3);
     line-height: 1.7;
   }
-
   .placeholders dt {
     color: var(--fg-faint);
   }
-
   .placeholders code {
     font-size: var(--text-xs);
+    overflow-wrap: anywhere;
   }
 
   .issues {
     display: grid;
     gap: var(--sp-1);
-    padding: 0;
+    margin: 0;
     list-style: none;
     color: var(--accent);
-    font-size: var(--text-sm);
   }
-
   .issues li {
     display: flex;
     align-items: baseline;
     gap: var(--sp-2);
-    line-height: 1.5;
   }
-
   .issues li :global(svg) {
     flex: none;
     transform: translateY(2px);
@@ -649,37 +558,32 @@
     align-items: center;
     gap: var(--sp-2);
   }
-
   .preview-bar .field {
     width: auto;
   }
-
   .preview {
+    margin-top: var(--sp-3);
     padding: var(--sp-4);
     border: 1px dashed var(--border);
     border-radius: var(--radius);
     background: var(--bg-raised);
     overflow-x: auto;
   }
-
   .preview.mono {
     font-size: var(--text-sm);
     white-space: pre-wrap;
   }
-
   .ptitle {
     margin-bottom: var(--sp-2);
     font-size: var(--text-lg);
     font-weight: 600;
   }
-
   .md :global(h1),
   .md :global(h2),
   .md :global(h3) {
     margin: var(--sp-3) 0 var(--sp-1);
     font-weight: 600;
   }
-
   .md :global(p),
   .md :global(ul),
   .md :global(ol),
@@ -687,20 +591,15 @@
     margin: 0 0 var(--sp-2);
     line-height: 1.55;
   }
-
   .md :global(ul),
   .md :global(ol) {
     padding-left: var(--sp-5);
   }
 
-  .notice.err {
-    color: var(--danger);
-    font-size: var(--text-sm);
+  :global([data-phone]) .new {
+    min-height: 40px;
   }
-
-  .editorfoot {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
+  :global([data-phone]) .placeholders dl {
+    grid-template-columns: minmax(0, 1fr);
   }
 </style>

@@ -1,4 +1,4 @@
-//! `mail_actions_by_origin`: what Settings → Sharing's own "What connected
+//! `mail_actions_by_origin`: what Settings → Activity's own "What connected
 //! agents did with mail" and the assistant's matching settings section read.
 //! Driven through `run_tool` for the write, exactly the path an MCP client
 //! or the assistant actually takes, so the op this command later resolves is

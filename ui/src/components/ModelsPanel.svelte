@@ -57,8 +57,9 @@
     connectOpenRouter,
     openRouterModelRefusal,
   } from '../lib/openrouter'
-  import { panels } from '../lib/panels.svelte'
   import { OPENROUTER_URL } from '../lib/providers'
+  import { settingsParts } from '../lib/settings-map'
+  import { takesPart } from '../lib/settings-part.svelte'
   import { app, quietly } from '../lib/state.svelte'
   import type {
     DecisionApi,
@@ -80,11 +81,22 @@
   } from '../lib/types'
   import { GOOGLE_IMAGE_MODELS, OPENAI_IMAGE_MODELS } from '../lib/types'
   import DeviceSpeechCard from './DeviceSpeechCard.svelte'
-  import Icon from './Icon.svelte'
+  import ConfirmDialog from './ConfirmDialog.svelte'
   import Loading from './Loading.svelte'
   import Meter from './Meter.svelte'
+  import SpeechWords from './SpeechWords.svelte'
   import SubTabs from './SubTabs.svelte'
   import UsageCard from './UsageCard.svelte'
+  import Advanced from './settings/Advanced.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import PickRow from './settings/PickRow.svelte'
+  import SaveBar from './settings/SaveBar.svelte'
+  import SecretRow from './settings/SecretRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
+  import TextRow from './settings/TextRow.svelte'
 
   /** Only an app shell knows what this device can hear and speak with; the
    *  browser preview stands in for one. */
@@ -139,6 +151,7 @@
     if (await models.refresh()) {
       if (models.settings) draft = structuredClone($state.snapshot(models.settings))
       keys = { ...NO_KEYS }
+      saves += 1
     }
     speechChanged()
   }
@@ -163,6 +176,9 @@
       await connectOpenRouter()
       return 'OpenRouter is connected.'
     })
+
+  /** It rewrites every model and saves at once, so it is asked first. */
+  let confirmEverywhere = $state(false)
 
   const routerEverywhere = () =>
     routerDo(async () => {
@@ -224,6 +240,9 @@
   let keys = $state<Record<ModelSlot, string>>({ ...NO_KEYS })
   let notice = $state<string | null>(null)
   let saving = $state(false)
+  /** Goes up when the draft is started again, so that a key box opened to
+   *  replace a key closes. */
+  let saves = $state(0)
   // Nothing to save until the draft differs from what the vault holds, or a
   // key has been typed. A key stored or removed with its own button goes
   // straight to the vault and does not count.
@@ -266,14 +285,12 @@
   void models.refreshImages().catch(quietly)
 
   type Sub = 'language' | 'decision' | 'speech' | 'voice' | 'image'
-  const SUBS: { id: Sub; label: string }[] = [
-    { id: 'language', label: 'Language' },
-    { id: 'decision', label: 'Decision' },
-    { id: 'speech', label: 'Speech' },
-    { id: 'voice', label: 'Voice' },
-    { id: 'image', label: 'Image' },
-  ]
+  const SUBS = settingsParts('models') as { id: Sub; label: string }[]
   let sub = $state<Sub>('language')
+  takesPart(
+    SUBS.map((s) => s.id),
+    (id) => (sub = id),
+  )
 
   // ── Names the providers offer ────────────────────────────────────
   //
@@ -365,11 +382,15 @@
     tier: LangTier
     title: string
     /** What it is used for -- the first thing a card says. */
-    uses: string
+    note: string
+    /** The rest of it, behind the (i). */
+    info: string
     /** What a card switched on starts as. `null` for Medium, which is never off. */
     fresh: Omit<LLMConfig, 'provider' | 'baseUrl'> | null
+    /** What happens while it is off. */
+    off?: string
     placeholder: string
-    /** Under the reasoning effort: what to weigh when picking one for this work. */
+    /** Behind the reasoning effort's (i): what to weigh for this work. */
     effortHint: string
     /** The levels this card offers. */
     efforts: { value: ReasoningEffort; label: string }[]
@@ -401,8 +422,10 @@
     {
       tier: 'large',
       title: 'Large',
-      uses: 'Deep research: the jobs the assistant goes away to work on, reading pages and writing up what it found as a note.',
+      note: 'Deep research: jobs the assistant goes away to work on.',
+      info: 'It reads pages and writes up what it found as a note.',
       fresh: { model: 'gpt-5.1', temperature: null, maxTokens: null, reasoningEffort: null },
+      off: 'Off: research runs on the Medium model.',
       placeholder: 'gpt-5.1',
       effortHint:
         'How long it thinks before it acts. A research job runs unattended, so this is where High is worth what it costs.',
@@ -411,18 +434,21 @@
     {
       tier: 'medium',
       title: 'Medium',
-      uses: 'The assistant: conversations, routines, dreams, meeting notes, and the mail features that write prose — summaries and drafts.',
+      note: 'The assistant, meeting notes and mail writing.',
+      info: 'Conversations, routines, dreams, meeting notes, and the mail features that write prose: summaries and drafts.',
       fresh: null,
       placeholder: 'gpt-5.1-mini',
       effortHint:
-        'How long it thinks before it answers or reaches for a tool. Higher is slower and costs more, and plans multi-step work better — mail summaries and drafts wait for it too.',
+        'How long it thinks before it answers or reaches for a tool. Higher plans multi-step work better, and mail summaries and drafts wait for it too.',
       efforts: EFFORTS,
     },
     {
       tier: 'small',
       title: 'Small',
-      uses: 'Quick, one-shot work: filling in fields and suggesting things as you type, sorting mail, and suggesting short replies.',
+      note: 'Quick, one-shot work as you type.',
+      info: 'Filling in fields and suggesting things as you type, sorting mail, and suggesting short replies. It never falls back to a bigger model: a bill at the assistant’s rates for every keystroke is not one anybody agreed to.',
       fresh: { model: 'gpt-5.1-nano', temperature: 0, maxTokens: 1024, reasoningEffort: null },
+      off: 'Off: none of this is done. It never falls back to a bigger model.',
       placeholder: 'gpt-5.1-nano',
       effortHint:
         'Low at most: these run as you type, and thinking comes out of the few tokens and seconds a quick answer is given.',
@@ -431,11 +457,13 @@
     {
       tier: 'voiceMode',
       title: 'Voice mode',
-      uses: 'Spoken turns: voice mode at the desk, calls and voice messages. When off they use the Medium model and its reasoning effort.',
+      note: 'Spoken turns: voice mode, calls and voice messages.',
+      info: 'What answers when you talk rather than type.',
       fresh: { model: 'gpt-5.1-mini', temperature: null, maxTokens: null, reasoningEffort: 'low' },
+      off: 'Off: spoken turns use the Medium model and its reasoning effort.',
       placeholder: 'gpt-5.1-mini',
       effortHint:
-        'How long it thinks before it speaks. Low is enough to understand the request and its consequences without making the wait feel long.',
+        'How long it thinks before it speaks. Low is enough to understand the request and its consequences without a long wait.',
       efforts: EFFORTS,
     },
   ]
@@ -513,7 +541,7 @@
   }
 
   function pickLocal(d: DecisionConfig) {
-    // Clicking the chip that is already on keeps the model picked under it.
+    // Choosing what is already chosen keeps the model picked under it.
     if (d.api === 'local') return
     d.api = 'local'
     d.url = null
@@ -625,8 +653,8 @@
   }
 
   /** Choosing where speech becomes text. The language stays: it is about
-   *  what is said, not who listens. Clicking the chip already on keeps what
-   *  was typed under it. */
+   *  what is said, not who listens. Choosing the one already chosen keeps
+   *  what was typed under it. */
   function chooseTranscriber(kind: Exclude<TranscriberConfig['type'], 'builtin'>) {
     if (!draft?.speech || draft.speech.transcriber.type === kind) return
     draft.speech.transcriber =
@@ -731,8 +759,8 @@
   }
 
   /** Choosing where the voice is made. The speed stays: it is about how it
-   *  is heard, not who makes it. Clicking the chip already on keeps what was
-   *  typed under it. */
+   *  is heard, not who makes it. Choosing the one already chosen keeps what
+   *  was typed under it. */
   function chooseSynthesiser(kind: Exclude<SynthesiserConfig['type'], 'builtin'>) {
     if (!draft?.voice || draft.voice.synthesiser.type === kind) return
     draft.voice.synthesiser =
@@ -1029,6 +1057,33 @@
     if (imageUrl) URL.revokeObjectURL(imageUrl)
   })
 
+  /** Where the decision model runs, as one of the choices offered for it. */
+  function decisionWhere(d: DecisionConfig): string {
+    if (d.api === 'local' || d.api === 'llm') return d.api
+    const preset = KNOWN_DECISION_ENDPOINTS.find(
+      (k) => k.api === d.api && decisionEndpointOf(d) === k.url,
+    )
+    return preset?.label ?? 'custom'
+  }
+
+  function chooseDecision(d: DecisionConfig, where: string) {
+    if (where === 'local') return pickLocal(d)
+    if (where === 'llm') return pickLlm(d)
+    const preset = KNOWN_DECISION_ENDPOINTS.find((k) => k.label === where)
+    if (preset) pickDecision(d, preset)
+  }
+
+  /** The providers a language model can be at, and "Custom" for an address
+   *  typed under Advanced, so that the row never stands empty. */
+  function providersFor(url: string) {
+    const known = KNOWN_LLM_ENDPOINTS.map((p) => ({ value: p.url, label: p.label }))
+    return known.some((p) => p.value === url) ? known : [...known, { value: url, label: 'Custom' }]
+  }
+
+  function sharedNote(provider: string, shared: string[]): string {
+    return `For ${provider}${shared.length ? `, shared with ${shared.join(' and ')}` : ''}`
+  }
+
   async function save() {
     if (!draft) return
     clearNotice()
@@ -1060,6 +1115,7 @@
         await models.setKey('image', keys.image.trim())
       }
       keys = { ...NO_KEYS }
+      saves += 1
       draft = structuredClone($state.snapshot(models.settings!))
       speechChanged()
       say('Saved.')
@@ -1081,42 +1137,88 @@
   }
 </script>
 
+{#snippet serverBadge()}<span class="server-badge">The server’s</span>{/snippet}
+
+<!-- What a model on this computer can be told to do: fetch it, stop, time it,
+     throw it away. -->
+{#snippet download(
+  info: LocalModelInfo | undefined,
+  cancel: () => Promise<void>,
+  remove: () => Promise<void>,
+  get: () => Promise<void>,
+  check?: { busy: boolean; run: () => Promise<void> },
+)}
+  {#if info?.progress}
+    <div class="progress">
+      <Meter
+        label="Downloading"
+        value={info.progress.done / info.progress.total}
+        note={`${humanBytes(info.progress.done)} of ${humanBytes(info.progress.total)}`}
+      />
+      <button class="btn btn-sm" onclick={() => void onLocal(cancel)}>Cancel</button>
+    </div>
+  {:else if info?.installed}
+    {#if check}
+      <button class="btn btn-sm" disabled={check.busy} onclick={() => void check.run()}>
+        {check.busy ? 'Checking…' : 'Check speed'}
+      </button>
+    {/if}
+    <button class="btn btn-sm btn-ghost-danger" onclick={() => void onLocal(remove)}>Delete</button>
+  {:else}
+    <button class="btn btn-sm btn-outline" onclick={() => void onLocal(get)}>Download</button>
+  {/if}
+{/snippet}
+
+{#snippet failed(error: string | null | undefined)}
+  {#if error}<p class="set-pad set-problem">The download failed: {error}</p>{/if}
+{/snippet}
+
 <!-- The kit, wherever speech is chosen: for the vault, or for this device alone. -->
 {#snippet speechKitRow()}
   {#if speechKit}
     {@const kit = speechKit}
-    <div class="model-row">
-      <div class="model-text">
-        <b>Speech kit</b>
-        <small>{kit.description} · {humanBytes(kit.bytes)}</small>
-        {#if kit.error}<small class="failed">The download failed: {kit.error}</small>{/if}
-      </div>
-      {#if kit.progress}
-        <div class="model-progress">
-          <Meter
-            label="Downloading"
-            value={kit.progress.done / kit.progress.total}
-            note={`${humanBytes(kit.progress.done)} of ${humanBytes(kit.progress.total)}`}
-          />
-          <button class="btn" onclick={() => void onLocal(() => models.cancelSpeech(kit.id))}
-            >Cancel</button
-          >
-        </div>
-      {:else if kit.installed}
-        <button class="btn" onclick={() => void onLocal(() => models.deleteSpeech(kit.id))}
-          >Delete</button
-        >
-      {:else}
-        <button class="btn" onclick={() => void onLocal(() => models.downloadSpeech(kit.id))}
-          >Download</button
-        >
-      {/if}
+    <div>
+      <SettingRow
+        label="Speech kit"
+        hint={`${kit.description} · ${humanBytes(kit.bytes)}`}
+        info="Needed whichever way speech becomes text: it finds the speech in a call before anything is transcribed, and tells voices apart."
+      >
+        {@render download(
+          kit,
+          () => models.cancelSpeech(kit.id),
+          () => models.deleteSpeech(kit.id),
+          () => models.downloadSpeech(kit.id),
+        )}
+      </SettingRow>
+      {@render failed(kit.error)}
     </div>
-    <p class="hint">
-      Needed whichever way speech becomes text: it finds the speech in a call before anything is
-      transcribed, and tells voices apart.
-    </p>
   {/if}
+{/snippet}
+
+<!-- A model's name: free text, with what the provider lists offered. -->
+{#snippet nameRow(
+  id: string,
+  value: string,
+  placeholder: string | undefined,
+  names: string[],
+  set: (v: string) => void,
+  label = 'Model name',
+)}
+  <SettingRow {label} for={id} stack>
+    <input
+      {id}
+      class="field"
+      list="{id}-names"
+      {value}
+      {placeholder}
+      autocomplete="off"
+      spellcheck="false"
+      oninput={(e) => set(e.currentTarget.value)}
+    />
+    <datalist id="{id}-names">
+      {#each names as name (name)}<option value={name}></option>{/each}
+    </datalist>
+  </SettingRow>
 {/snippet}
 
 {#if !models.supported}
@@ -1129,1161 +1231,811 @@
 {:else if !draft}
   <Loading centred />
 {:else}
-  <p class="hint lead">
-    Each kind of model is chosen once, here, and everything that needs one uses it. What you ask
-    about is sent to the provider of whichever model does the work; a model on this computer sends
-    nothing anywhere.
-  </p>
-  <details class="hint how intro">
-    <summary>How this works</summary>
-    <p>
-      Which features may ask a model is chosen under
-      <button class="link" onclick={() => panels.openSettings('ai')}>AI features</button>.
-    </p>
-  </details>
-
   <SubTabs tabs={SUBS} bind:value={sub} label="Kinds of model" />
-
-  {#if app.onSharedServer}
-    <p class="hint">
-      This server answers for every model you do not choose yourself, with the administrator's own
-      keys. Downloading, deleting and timing models on the server's computer is set by the server's
-      administrator. A model you choose here overrides the server's for that slot.
-    </p>
-  {/if}
 
   <!-- Their month so far against what the administrator allows: counts only. -->
   {#if app.onSharedServer}
-    <UsageCard />
+    <div class="above">
+      <p class="hint">
+        The administrator’s models answer for any you do not choose here. Downloading, deleting and
+        timing models on the server’s computer is the administrator’s.
+      </p>
+      <UsageCard />
+    </div>
   {/if}
 
-  <div class="panes">
-    {#if sub === 'language'}
-      <p class="hint">
-        Three models, one for each size of work, and a Voice mode card for spoken turns — each with
-        its own provider and model name.
-      </p>
-
-      <section class="card" aria-labelledby="model-openrouter">
-        <div class="head">
-          <span class="eyebrow" id="model-openrouter">OpenRouter</span>
-        </div>
-        {#if routerKeyed}
-          <p class="hint">
-            {#if account}
-              {@const left = creditLeft(account)}
-              <b>{left != null ? `${dollars(left)} left` : `${dollars(account.usage)} used`}</b>
-              {#if account.label}on the key “{account.label}”{/if}.
-              {#if account.isFreeTier}This account is on the free tier.{/if}
-            {:else if accountError}
-              The account could not be read: {accountError}
-            {:else}
-              Reading the account…
-            {/if}
-          </p>
-          <div class="router-actions">
-            <button class="btn" onclick={() => void addCredit()}>Add credit</button>
-            <button class="btn" disabled={routerBusy} onclick={() => void routerEverywhere()}>
-              Use OpenRouter for everything
-            </button>
-            {#if canConnect}
-              <button class="btn" disabled={routerBusy} onclick={() => void connectRouter()}>
-                {routerBusy ? 'Waiting for OpenRouter…' : 'Reconnect'}
-              </button>
-            {/if}
-          </div>
-        {:else if canConnect}
-          <p class="hint">One account for every model, with no key to copy.</p>
-          <div class="router-actions">
+  {#if sub === 'language'}
+    <SettingsSection title="OpenRouter">
+      {#if routerKeyed}
+        {@const left = account ? creditLeft(account) : null}
+        <SettingRow
+          label={account && left == null ? 'Credit used' : 'Credit left'}
+          hint={account
+            ? [
+                account.label ? `On the key “${account.label}”.` : '',
+                account.isFreeTier ? 'This account is on the free tier.' : '',
+              ]
+                .join(' ')
+                .trim()
+            : accountError
+              ? `The account could not be read: ${accountError}`
+              : 'Reading the account…'}
+        >
+          {#if account}
+            <span class="set-value">{dollars(left ?? account.usage)}</span>
+          {/if}
+          <button class="btn btn-sm btn-outline" onclick={() => void addCredit()}>Add credit</button
+          >
+        </SettingRow>
+        <SettingRow label="Use OpenRouter for everything" hint="Changes every model and saves.">
+          <button
+            class="btn btn-sm btn-outline"
+            disabled={routerBusy}
+            onclick={() => (confirmEverywhere = true)}>Use everywhere</button
+          >
+        </SettingRow>
+        {#if canConnect}
+          <SettingRow label="Connection">
             <button
-              class="btn btn-primary"
+              class="btn btn-sm btn-outline"
               disabled={routerBusy}
               onclick={() => void connectRouter()}
             >
-              {routerBusy ? 'Waiting for OpenRouter…' : 'Connect OpenRouter'}
+              {routerBusy ? 'Waiting for OpenRouter…' : 'Reconnect'}
             </button>
-          </div>
+          </SettingRow>
         {/if}
-        <p class="hint">{OPENROUTER_PRIVACY}</p>
-      </section>
+      {:else if canConnect}
+        <SettingRow label="One account for every model" hint="No key to copy.">
+          <button
+            class="btn btn-primary"
+            disabled={routerBusy}
+            onclick={() => void connectRouter()}
+          >
+            {routerBusy ? 'Waiting for OpenRouter…' : 'Connect OpenRouter'}
+          </button>
+        </SettingRow>
+      {/if}
+      <p class="set-pad">{OPENROUTER_PRIVACY}</p>
+    </SettingsSection>
 
-      {#each CARDS as card (card.tier)}
-        {@const config = configOf(card.tier)}
-        <section class="card" aria-labelledby="model-{card.tier}">
-          <div class="head">
-            <span class="eyebrow" id="model-{card.tier}">{card.title}</span>
-            {#if models.serverOwns(card.tier)}<span class="server-badge">The server's</span>{/if}
-            {#if card.fresh}
-              <label class="check-row compact">
-                <input
-                  type="checkbox"
-                  checked={config != null}
-                  onchange={(e) => toggle(card, e.currentTarget.checked)}
-                />
-                <span>Use its own model</span>
-              </label>
-            {/if}
-          </div>
-          <p class="hint">{card.uses}</p>
-
-          {#if !config}
-            <p class="hint">
-              {#if card.tier === 'large'}
-                Off: research runs on the Medium model.
-              {:else if card.tier === 'voiceMode'}
-                Off: spoken turns use the Medium model and its reasoning effort.
-              {:else}
-                Off: none of this is done. It never falls back to a bigger model — these run as you
-                type, and a bill at the assistant's rates for every keystroke is not one anybody
-                agreed to.
-              {/if}
-            </p>
-          {:else}
-            {@const local = isLoopback(config.baseUrl)}
-            {@const keyed = models.hasKey(config)}
-            {@const shared = sharing(card)}
-            <div class="presets" role="group" aria-label="{card.title} provider">
-              {#each KNOWN_LLM_ENDPOINTS as preset (preset.label)}
-                <button
-                  class="chip"
-                  class:on={(config.baseUrl ?? '') === preset.url}
-                  aria-pressed={(config.baseUrl ?? '') === preset.url}
-                  onclick={() => (config.baseUrl = preset.url || null)}
-                >
-                  {preset.label}
-                </button>
-              {/each}
-            </div>
-
-            <label class="setting">
-              <span>Model name</span>
-              <input
-                list="names-{card.tier}"
-                bind:value={config.model}
-                placeholder={card.placeholder}
-                spellcheck="false"
-              />
-              <datalist id="names-{card.tier}">
-                {#each namesAt('chat', endpointOf(config.baseUrl)) as id (id)}
-                  <option value={id}></option>
-                {/each}
-              </datalist>
-            </label>
-            {#if atOpenRouter(config.baseUrl) && openRouterModelRefusal(config.model)}
-              <p class="error" role="alert">{openRouterModelRefusal(config.model)}</p>
-            {/if}
-
-            <!-- Rarely changed, so folded away -- but open when the card
-                 already points somewhere custom or has an effort set, so a
-                 custom endpoint is never hidden from the person who made it. -->
-            <details
-              class="advanced"
-              open={config.reasoningEffort != null ||
-                !KNOWN_LLM_ENDPOINTS.some((p) => p.url === (config.baseUrl ?? ''))}
-            >
-              <summary>Advanced</summary>
-              <label class="setting">
-                <span>Server address</span>
-                <input
-                  value={config.baseUrl ?? ''}
-                  oninput={(e) => (config.baseUrl = e.currentTarget.value.trim() || null)}
-                  placeholder="https://api.openai.com/v1"
-                  spellcheck="false"
-                />
-              </label>
-              <p class="hint">
-                Anything that speaks the OpenAI chat API works -- Google's and Anthropic's do, at
-                the addresses above. Leave it empty for OpenAI itself.
-              </p>
-
-              <label class="setting">
-                <span>Reasoning effort</span>
-                <select
-                  value={config.reasoningEffort ?? ''}
-                  onchange={(e) =>
-                    (config.reasoningEffort = (e.currentTarget.value ||
-                      null) as ReasoningEffort | null)}
-                >
-                  <option value="">The provider's default</option>
-                  {#each card.efforts as effort (effort.value)}
-                    <option value={effort.value}>{effort.label}</option>
-                  {/each}
-                </select>
-              </label>
-              <p class="hint">
-                {card.effortHint} Left at the provider's default, it is the provider's choice, and can
-                be no thinking at all — OpenAI's gpt-5.1 defaults to None.
-              </p>
-            </details>
-
-            {#if keyed}
-              <div class="stored">
-                <span>
-                  <Icon name="lock" size={14} />
-                  A key for {providerLabel(config.baseUrl)} is stored{shared.length
-                    ? `, shared with ${shared.join(' and ')}`
-                    : ''}.
-                </span>
-                {#if savedEndpoint(card.tier) === endpointOf(config.baseUrl)}
-                  <button class="link" onclick={() => void removeKey(card.tier)}>Remove</button>
-                {/if}
-              </div>
-            {/if}
-            <label class="setting">
-              <span>{keyed ? 'Replace the key' : 'API key'}</span>
-              <input
-                type="password"
-                bind:value={keys[card.tier]}
-                placeholder={local ? 'Not needed for a model on this machine' : 'sk-…'}
-                spellcheck="false"
-                autocomplete="off"
-              />
-            </label>
-            {#if !keyed && !local && shared.length}
-              <p class="hint">One key serves {card.title} and {shared.join(' and ')}.</p>
-            {/if}
+    {#each CARDS as card (card.tier)}
+      {@const config = configOf(card.tier)}
+      <SettingsSection
+        title={card.title}
+        note={card.note}
+        info={card.info}
+        aside={models.serverOwns(card.tier) ? serverBadge : undefined}
+      >
+        {#if card.fresh}
+          <SwitchRow
+            label="Use its own model"
+            hint={config ? null : card.off}
+            checked={config != null}
+            onchange={(on: boolean) => toggle(card, on)}
+          />
+        {/if}
+        {#if config}
+          {@const local = isLoopback(config.baseUrl)}
+          {@const keyed = models.hasKey(config)}
+          {@const shared = sharing(card)}
+          {@const url = config.baseUrl ?? ''}
+          <ChoiceRow
+            label="Provider"
+            hint={local
+              ? 'Runs on your own machine, so nothing is sent.'
+              : 'What you ask it about is sent to this provider.'}
+            value={url}
+            options={providersFor(url)}
+            onchange={(v: string) => (config.baseUrl = v || null)}
+          />
+          {@render nameRow(
+            `model-${card.tier}`,
+            config.model,
+            card.placeholder,
+            namesAt('chat', endpointOf(config.baseUrl)),
+            (v) => (config.model = v),
+          )}
+          {#if atOpenRouter(config.baseUrl) && openRouterModelRefusal(config.model)}
+            <p class="set-pad set-problem" role="alert">{openRouterModelRefusal(config.model)}</p>
           {/if}
-
-          {#if card.tier === 'small'}
-            <p class="hint">
-              Which of these it is used for is chosen under
-              <button class="link" onclick={() => panels.openSettings('ai')}>AI features</button>,
-              app by app, for mail and on this computer, each switch saying what it sends.
-            </p>
-          {/if}
-        </section>
-      {/each}
-    {/if}
-
-    {#if sub === 'decision'}
-      <section class="card" aria-labelledby="model-decision">
-        <div class="head">
-          <span class="eyebrow" id="model-decision">Decision</span>
-          {#if models.serverOwns('decision')}<span class="server-badge">The server's</span>{/if}
-          <label class="check-row compact">
-            <input
-              type="checkbox"
-              checked={draft.decision != null}
-              onchange={(e) => toggleDecision(e.currentTarget.checked)}
+          {#key `${saves} ${url}`}
+            <SecretRow
+              label="API key"
+              hint={!keyed && !local && shared.length
+                ? `One key serves ${card.title} and ${shared.join(' and ')}.`
+                : null}
+              stored={keyed}
+              storedNote={sharedNote(providerLabel(config.baseUrl), shared)}
+              placeholder={local ? 'Not needed for a model on this machine' : 'sk-…'}
+              value={keys[card.tier]}
+              oninput={(k: string) => (keys[card.tier] = k)}
+              onremove={savedEndpoint(card.tier) === endpointOf(config.baseUrl)
+                ? () => removeKey(card.tier)
+                : undefined}
             />
-            <span>Use a decision model</span>
-          </label>
-        </div>
-        <p class="hint">
-          Sorting mail into your own categories, set under <button
-            class="link"
-            onclick={() => panels.openSettings('sorting')}>Mail sorting</button
-          >. A decision model does not write: it is shown a message and your categories, and picks
-          one. At a provider that takes a fraction of a second and a fraction of what a chat model
-          costs; on this computer it costs nothing, takes a second or a few, and your mail never
-          leaves it.
-        </p>
-        {#if !draft.decision}
-          <p class="hint">Off: mail is sorted on the Small model, into the five inbox tabs.</p>
-        {:else}
-          {@const decision = draft.decision}
-          {@const here = decision.api === 'local'}
-          <div class="presets" role="group" aria-label="Where the decision model runs">
-            {#if models.localDecisions || here}
-              <button
-                class="chip"
-                class:on={here}
-                aria-pressed={here}
-                onclick={() => pickLocal(decision)}
-              >
-                On this computer
-              </button>
-            {/if}
-            {#each KNOWN_DECISION_ENDPOINTS as preset (preset.label)}
-              {@const on =
-                !here && decision.api === preset.api && decisionEndpointOf(decision) === preset.url}
-              <button
-                class="chip"
-                class:on
-                aria-pressed={on}
-                onclick={() => pickDecision(decision, preset)}
-              >
-                {preset.label}
-              </button>
-            {/each}
-            <button
-              class="chip"
-              class:on={decision.api === 'llm'}
-              aria-pressed={decision.api === 'llm'}
-              onclick={() => pickLlm(decision)}
-            >
-              A language model
-            </button>
-          </div>
+          {/key}
+        {/if}
+        {#if card.tier === 'small'}
+          <LinkRow
+            label="What uses it"
+            hint="Chosen app by app in AI features, each switch saying what it sends."
+            tab="ai"
+          />
+        {/if}
+        {#if config}
+          <!-- Rarely changed, so folded away -- but open when the card
+               already points somewhere custom or has an effort set, so a
+               custom endpoint is never hidden from the person who made it. -->
+          <Advanced
+            open={config.reasoningEffort != null ||
+              !KNOWN_LLM_ENDPOINTS.some((p) => p.url === (config.baseUrl ?? ''))}
+          >
+            <TextRow
+              label="Server address"
+              hint="Any OpenAI-compatible server. Empty means OpenAI itself."
+              info="Anything that speaks the OpenAI chat API works. Google’s and Anthropic’s do, at the addresses their provider choice fills in."
+              value={config.baseUrl ?? ''}
+              placeholder="https://api.openai.com/v1"
+              oninput={(v: string) => (config.baseUrl = v.trim() || null)}
+            />
+            <ChoiceRow
+              label="Reasoning effort"
+              hint="Higher is slower and costs more."
+              info={`${card.effortHint} The provider’s default can be no thinking at all.`}
+              value={config.reasoningEffort ?? ''}
+              options={[{ value: '', label: 'Provider’s default' }, ...card.efforts]}
+              onchange={(v: string) =>
+                (config.reasoningEffort = (v || null) as ReasoningEffort | null)}
+            />
+          </Advanced>
+        {/if}
+      </SettingsSection>
+    {/each}
+  {/if}
 
-          {#if here}
-            {#if !models.localDecisions}
-              <p class="hint">
-                This copy of Jatayu cannot run a decision model itself. Choose a provider above.
-              </p>
-            {/if}
+  {#if sub === 'decision'}
+    <SettingsSection
+      title="Decision model"
+      info="It does not write: it is shown a message and your categories, and picks one. At a provider that takes a fraction of a second and costs a fraction of a chat model. On this computer it is free and takes a second or a few."
+      aside={models.serverOwns('decision') ? serverBadge : undefined}
+    >
+      <SwitchRow
+        label="Use a decision model"
+        hint={draft.decision
+          ? 'It sorts mail into your own categories.'
+          : 'Off: mail is sorted on the Small model, into the five inbox tabs.'}
+        checked={draft.decision != null}
+        onchange={(on: boolean) => toggleDecision(on)}
+      />
+      <LinkRow
+        label="Mail sorting"
+        hint="The categories it picks from."
+        tab="sorting"
+        part="categories"
+      />
+      {#if draft.decision}
+        {@const decision = draft.decision}
+        {@const here = decision.api === 'local'}
+        {@const where = decisionWhere(decision)}
+        <ChoiceRow
+          label="Where the decision model runs"
+          hint={here
+            ? 'Runs here, so your mail goes nowhere.'
+            : 'Mail being sorted is sent to this provider.'}
+          value={where}
+          options={[
+            ...(models.localDecisions || here
+              ? [{ value: 'local', label: 'On this computer' }]
+              : []),
+            ...KNOWN_DECISION_ENDPOINTS.map((k) => ({ value: k.label, label: k.label })),
+            { value: 'llm', label: 'A language model' },
+            ...(where === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
+          ]}
+          onchange={(v: string) => chooseDecision(decision, v)}
+        />
+
+        {#if here}
+          {#if !models.localDecisions}
+            <p class="set-pad">
+              This copy of Jatayu cannot run a decision model itself. Choose a provider above.
+            </p>
+          {/if}
+          <div role="radiogroup" aria-label="Decision model on this computer" class="set-rows">
             {#each models.local as m (m.id)}
-              <label class="model-row pick">
-                <input
-                  type="radio"
-                  name="decision-model"
-                  checked={decision.model === m.id}
-                  onchange={() => (decision.model = m.id)}
-                />
-                <div class="model-text">
-                  <b>{m.name}</b>
-                  <small>{m.description} · {humanBytes(m.bytes)}</small>
-                  {#if timed[m.id]}<small class="speed">{timed[m.id]}</small>{/if}
-                  {#if m.error}<small class="failed">The download failed: {m.error}</small>{/if}
-                </div>
-                {#if m.progress}
-                  <div class="model-progress">
-                    <Meter
-                      label="Downloading"
-                      value={m.progress.done / m.progress.total}
-                      note={`${humanBytes(m.progress.done)} of ${humanBytes(m.progress.total)}`}
-                    />
-                    <button class="btn" onclick={() => void onLocal(() => models.cancelLocal(m.id))}
-                      >Cancel</button
-                    >
-                  </div>
-                {:else if m.installed}
-                  <button
-                    class="btn"
-                    disabled={timing === m.id}
-                    onclick={() => void checkSpeed(m.id)}
-                  >
-                    {timing === m.id ? 'Checking…' : 'Check speed'}
-                  </button>
-                  <button class="btn" onclick={() => void onLocal(() => models.deleteLocal(m.id))}
-                    >Delete</button
-                  >
-                {:else}
-                  <button class="btn" onclick={() => void onLocal(() => models.downloadLocal(m.id))}
-                    >Download</button
-                  >
-                {/if}
-              </label>
-            {/each}
-            <p class="hint">
-              Runs here, so your mail goes nowhere: no account's “I understand” is needed, only
-              sorting switched on under AI features. Nothing is sorted until the model you pick is
-              downloaded. It is loaded when mail is sorted, and let go of after 15 minutes unused.
-            </p>
-          {:else}
-            {@const endpoint = decisionEndpointOf(decision) ?? ''}
-            {@const local = isLoopback(decision.url)}
-            {@const keyed = models.hasKeyAt(endpoint)}
-            <label class="setting">
-              <span>Request format</span>
-              <select
-                value={decision.api}
-                onchange={(e) => setDecisionApi(decision, e.currentTarget.value as DecisionApi)}
-              >
-                {#each DECISION_APIS as api (api.value)}
-                  <option value={api.value}>{api.label}</option>
-                {/each}
-              </select>
-            </label>
-
-            <label class="setting">
-              <span>Server</span>
-              <input
-                value={decision.url ?? ''}
-                oninput={(e) => (decision.url = e.currentTarget.value.trim() || null)}
-                placeholder={decisionEndpointOf({ api: decision.api, url: null }) ?? ''}
-                spellcheck="false"
-              />
-            </label>
-            {#if decision.api === 'llm'}
-              <p class="hint">
-                The chat address of any OpenAI-compatible provider, ending in /v1. It is asked to
-                choose among your categories like any other decision model, and it uses the key
-                stored for that address: the same one the language models there use.
-              </p>
-            {:else}
-              <p class="hint">The whole address requests are posted to, path and all.</p>
-            {/if}
-
-            <label class="setting">
-              <span>Model name</span>
-              <input
-                list="names-decision"
-                bind:value={decision.model}
-                placeholder={decision.api === 'llm'
-                  ? (draft.small?.model ?? 'gpt-6-luna')
-                  : KNOWN_DECISION_ENDPOINTS.find((k) => k.api === decision.api)?.model}
-                spellcheck="false"
-              />
-              <datalist id="names-decision">
-                {#each namesAt(decision.api === 'llm' ? 'chat' : 'decision', endpoint) as id (id)}
-                  <option value={id}></option>
-                {/each}
-              </datalist>
-            </label>
-
-            {#if keyed}
-              <div class="stored">
-                <span>
-                  <Icon name="lock" size={14} />
-                  A key for {decisionProviderLabel(decision)} is stored{decision.api === 'llm'
-                    ? ', shared with the language models there'
-                    : ''}.
-                </span>
-                {#if models.settings?.decision && decisionEndpointOf(models.settings.decision) === endpoint}
-                  <button class="link" onclick={() => void removeKey('decision')}>Remove</button>
-                {/if}
+              <div>
+                <PickRow
+                  group="decision-model"
+                  label={m.name}
+                  hint={`${m.description} · ${humanBytes(m.bytes)}${timed[m.id] ? `. ${timed[m.id]}` : ''}`}
+                  picked={decision.model === m.id}
+                  onpick={() => (decision.model = m.id)}
+                >
+                  {@render download(
+                    m,
+                    () => models.cancelLocal(m.id),
+                    () => models.deleteLocal(m.id),
+                    () => models.downloadLocal(m.id),
+                    { busy: timing === m.id, run: () => checkSpeed(m.id) },
+                  )}
+                </PickRow>
+                {@render failed(m.error)}
               </div>
-            {/if}
-            <label class="setting">
-              <span>{keyed ? 'Replace the key' : 'API key'}</span>
-              <input
-                type="password"
-                bind:value={keys.decision}
-                placeholder={local ? 'Not needed for a model on this machine' : 'Its API key'}
-                spellcheck="false"
-                autocomplete="off"
-              />
-            </label>
-            <p class="hint">
-              Switching it on, or moving it to another provider, changes where mail may go, so each
-              account's “I understand” under Accounts needs ticking again before anything is sorted.
-            </p>
-          {/if}
-        {/if}
-      </section>
-    {/if}
-
-    {#if sub === 'speech'}
-      <section class="card" aria-labelledby="model-speech">
-        <div class="head">
-          <span class="eyebrow" id="model-speech">Speech</span>
-          {#if models.serverOwns('speech')}<span class="server-badge">The server's</span>{/if}
-          <label class="check-row compact">
-            <input
-              type="checkbox"
-              checked={draft.speech != null}
-              onchange={(e) => toggleSpeech(e.currentTarget.checked)}
-            />
-            <span>Use a speech model</span>
-          </label>
-        </div>
-        <p class="hint">
-          Turning speech into text. Meeting notes use it today, to transcribe a call; it is set
-          here, once, so anything else in the app that listens uses the same model and the same key.
-        </p>
-        {#if !draft.speech}
-          <p class="hint">
-            Off: nothing turns speech into text, so meeting notes cannot be switched on.
+            {/each}
+          </div>
+          <p class="set-pad">
+            No account’s “I understand” is needed, only sorting switched on under AI features.
+            Nothing is sorted until the model is downloaded. It is let go of after 15 minutes
+            unused.
           </p>
         {:else}
-          {@const speech = draft.speech}
-          {@const t = speech.transcriber}
-          {@const endpoint = speechEndpointOf(t)}
-          {@const keyed = endpoint != null && models.hasKeyAt(endpoint)}
-          {@const shared = cardsAt(endpoint, 'Speech')}
-          {@const needsKey =
-            t.type === 'openAi' ||
-            t.type === 'google' ||
-            (t.type === 'compatible' && !!endpoint && !isLoopback(endpoint))}
+          {@const endpoint = decisionEndpointOf(decision) ?? ''}
+          {@const local = isLoopback(decision.url)}
+          {@const keyed = models.hasKeyAt(endpoint)}
+          {@render nameRow(
+            'model-decision',
+            decision.model,
+            decision.api === 'llm'
+              ? (draft.small?.model ?? 'gpt-6-luna')
+              : KNOWN_DECISION_ENDPOINTS.find((k) => k.api === decision.api)?.model,
+            namesAt(decision.api === 'llm' ? 'chat' : 'decision', endpoint),
+            (v) => (decision.model = v),
+          )}
+          {#key `${saves} ${endpoint}`}
+            <SecretRow
+              label="API key"
+              stored={keyed}
+              storedNote={`For ${decisionProviderLabel(decision)}${decision.api === 'llm' ? ', shared with the language models there' : ''}`}
+              placeholder={local ? 'Not needed for a model on this machine' : 'Its API key'}
+              value={keys.decision}
+              oninput={(k: string) => (keys.decision = k)}
+              onremove={models.settings?.decision &&
+              decisionEndpointOf(models.settings.decision) === endpoint
+                ? () => removeKey('decision')
+                : undefined}
+            />
+          {/key}
+          <p class="set-pad">
+            Switching it on or changing provider changes where mail may go: tick each account’s “I
+            understand” under Accounts again before anything is sorted.
+          </p>
+          <Advanced open={where === 'llm' || where === 'custom'}>
+            <ChoiceRow
+              label="Request format"
+              value={decision.api}
+              options={DECISION_APIS}
+              onchange={(v: DecisionApi) => setDecisionApi(decision, v)}
+            />
+            <TextRow
+              label="Server address"
+              hint={decision.api === 'llm'
+                ? 'The chat address of an OpenAI-compatible provider, ending in /v1.'
+                : 'The whole address requests are posted to, path and all.'}
+              info={decision.api === 'llm'
+                ? 'It is asked to choose among your categories like any other decision model, and uses the key stored for that address: the one the language models there use.'
+                : null}
+              value={decision.url ?? ''}
+              placeholder={decisionEndpointOf({ api: decision.api, url: null }) ?? ''}
+              oninput={(v: string) => (decision.url = v.trim() || null)}
+            />
+          </Advanced>
+        {/if}
+      {/if}
+    </SettingsSection>
+  {/if}
 
-          {@render speechKitRow()}
+  {#if sub === 'speech'}
+    <SettingsSection
+      title="Speech to text"
+      info="Meeting notes use it to transcribe a call. It is set here once, so anything else in Jatayu that listens uses the same model and the same key."
+      aside={models.serverOwns('speech') ? serverBadge : undefined}
+    >
+      <SwitchRow
+        label="Use a speech model"
+        hint={draft.speech
+          ? null
+          : 'Off: nothing turns speech into text, so meeting notes cannot be switched on.'}
+        checked={draft.speech != null}
+        onchange={(on: boolean) => toggleSpeech(on)}
+      />
+      {#if draft.speech}
+        {@const speech = draft.speech}
+        {@const t = speech.transcriber}
+        {@const endpoint = speechEndpointOf(t)}
+        {@const keyed = endpoint != null && models.hasKeyAt(endpoint)}
+        {@const shared = cardsAt(endpoint, 'Speech')}
+        {@const needsKey =
+          t.type === 'openAi' ||
+          t.type === 'google' ||
+          (t.type === 'compatible' && !!endpoint && !isLoopback(endpoint))}
 
-          <div class="presets" role="group" aria-label="Where speech becomes text">
-            {#if models.localSpeech || t.type === 'local'}
-              <button
-                class="chip"
-                class:on={t.type === 'local'}
-                aria-pressed={t.type === 'local'}
-                onclick={() => chooseTranscriber('local')}
-              >
-                On this computer
-              </button>
-            {/if}
-            {#each SPEECH_CHOICES as choice (choice.kind)}
-              <button
-                class="chip"
-                class:on={t.type === choice.kind}
-                aria-pressed={t.type === choice.kind}
-                onclick={() => chooseTranscriber(choice.kind)}
-              >
-                {choice.label}
-              </button>
-            {/each}
-          </div>
+        {@render speechKitRow()}
 
-          {#if t.type === 'local'}
-            {#if !models.localSpeech}
-              <p class="hint">
-                This copy of Jatayu cannot run a recogniser itself. Choose a provider above.
-              </p>
-            {/if}
+        <ChoiceRow
+          label="Where speech becomes text"
+          hint={t.type === 'local'
+            ? 'Runs here, so a call never leaves this computer.'
+            : needsKey
+              ? `A recorded call’s speech, cut from silence here, is sent to ${speechProviderLabel(t)}.`
+              : endpoint
+                ? 'Audio never leaves this computer: the server runs here.'
+                : null}
+          value={t.type}
+          options={[
+            ...(models.localSpeech || t.type === 'local'
+              ? [{ value: 'local' as const, label: 'On this computer' }]
+              : []),
+            ...SPEECH_CHOICES.map((c) => ({ value: c.kind, label: c.label })),
+          ]}
+          onchange={(v: TranscriberConfig['type']) => v !== 'builtin' && chooseTranscriber(v)}
+        />
+
+        {#if t.type === 'local'}
+          {#if !models.localSpeech}
+            <p class="set-pad">
+              This copy of Jatayu cannot run a recogniser itself. Choose a provider above.
+            </p>
+          {/if}
+          <div role="radiogroup" aria-label="Recogniser on this computer" class="set-rows">
             {#each LOCAL_RECOGNISERS.filter((m) => !m.llama || models.localDecisions || t.model === m.id) as m (m.id)}
               {@const info = speechInfo(m.id)}
-              <label class="model-row pick">
-                <input
-                  type="radio"
-                  name="speech-model"
-                  checked={t.model === m.id}
-                  onchange={() => (speech.transcriber = { type: 'local', model: m.id })}
-                />
-                <div class="model-text">
-                  <b>{m.name}</b>
-                  <small>{m.blurb}{info ? ` · ${humanBytes(info.bytes)}` : ''}</small>
-                  {#if speechTimed[m.id]}<small class="speed">{speechTimed[m.id]}</small>{/if}
-                  {#if info?.error}
-                    <small class="failed">The download failed: {info.error}</small>
-                  {/if}
-                </div>
-                {#if info?.progress}
-                  <div class="model-progress">
-                    <Meter
-                      label="Downloading"
-                      value={info.progress.done / info.progress.total}
-                      note={`${humanBytes(info.progress.done)} of ${humanBytes(info.progress.total)}`}
-                    />
-                    <button
-                      class="btn"
-                      onclick={() => void onLocal(() => models.cancelSpeech(m.id))}>Cancel</button
-                    >
-                  </div>
-                {:else if info?.installed}
-                  <button
-                    class="btn"
-                    disabled={speechTiming === m.id}
-                    onclick={() => void checkSpeechSpeed(m.id)}
-                  >
-                    {speechTiming === m.id ? 'Checking…' : 'Check speed'}
-                  </button>
-                  <button class="btn" onclick={() => void onLocal(() => models.deleteSpeech(m.id))}
-                    >Delete</button
-                  >
-                {:else}
-                  <button
-                    class="btn"
-                    onclick={() => void onLocal(() => models.downloadSpeech(m.id))}>Download</button
-                  >
-                {/if}
-              </label>
-            {/each}
-            <p class="hint">
-              Runs here, so a call never leaves this computer. Choose one and download it after;
-              nothing is transcribed until it and the speech kit are both downloaded.
-            </p>
-          {:else if t.type === 'openAi'}
-            <label class="setting">
-              <span>Model name</span>
-              <input
-                list="openai-speech-models"
-                bind:value={t.model}
-                placeholder="gpt-4o-transcribe-diarize"
-                spellcheck="false"
-              />
-              <datalist id="openai-speech-models">
-                {#each namesAt( 'transcription', endpoint, ['gpt-4o-transcribe-diarize', 'gpt-4o-transcribe'] ) as id (id)}
-                  <option value={id}></option>
-                {/each}
-              </datalist>
-            </label>
-          {:else if t.type === 'google'}
-            <label class="setting">
-              <span>Model name</span>
-              <input
-                list="google-speech-models"
-                bind:value={t.model}
-                placeholder="gemini-2.5-flash"
-                spellcheck="false"
-              />
-              <datalist id="google-speech-models">
-                {#each namesAt('transcription', endpoint, ['gemini-2.5-flash']) as id (id)}
-                  <option value={id}></option>
-                {/each}
-              </datalist>
-            </label>
-          {:else if t.type === 'compatible'}
-            <label class="setting">
-              <span>Server address</span>
-              <input
-                value={t.baseUrl}
-                oninput={(e) => (t.baseUrl = e.currentTarget.value.trim())}
-                placeholder="http://localhost:8000/v1"
-                spellcheck="false"
-              />
-            </label>
-            <label class="setting">
-              <span>Model name</span>
-              <input
-                list="compatible-speech-models"
-                bind:value={t.model}
-                placeholder="whisper-1"
-                spellcheck="false"
-              />
-              <datalist id="compatible-speech-models">
-                {#each namesAt('transcription', endpoint) as id (id)}
-                  <option value={id}></option>
-                {/each}
-              </datalist>
-            </label>
-            <p class="hint">
-              Anything that speaks OpenAI's transcription API: whisper.cpp's server, Speaches, and
-              OpenRouter.
-            </p>
-          {/if}
-
-          {#if t.type !== 'local'}
-            {#if keyed}
-              <div class="stored">
-                <span>
-                  <Icon name="lock" size={14} />
-                  A key for {speechProviderLabel(t)} is stored{shared.length
-                    ? `, shared with ${shared.join(' and ')}`
-                    : ''}.
-                </span>
-                {#if savedSpeechEndpoint === endpoint}
-                  <button class="link" onclick={() => void removeKey('speech')}>Remove</button>
-                {/if}
-              </div>
-            {/if}
-            <label class="setting">
-              <span>{keyed ? 'Replace the key' : 'API key'}</span>
-              <input
-                type="password"
-                bind:value={keys.speech}
-                placeholder={needsKey ? 'Its API key' : 'Not needed for a server on this machine'}
-                spellcheck="false"
-                autocomplete="off"
-              />
-            </label>
-            {#if !keyed && needsKey && shared.length}
-              <p class="hint">One key serves Speech and {shared.join(' and ')}.</p>
-            {/if}
-            {#if needsKey}
-              <p class="hint">
-                While a call is recorded its speech is sent to {speechProviderLabel(t)} — only speech,
-                cut from silence on this computer first.
-              </p>
-            {:else if endpoint}
-              <p class="hint">Audio never leaves this computer: the server runs here.</p>
-            {/if}
-          {/if}
-
-          <label class="setting">
-            <span>Language</span>
-            <input
-              value={speech.language ?? ''}
-              oninput={(e) => (speech.language = e.currentTarget.value.trim() || null)}
-              placeholder="Detect automatically"
-              spellcheck="false"
-            />
-          </label>
-          <p class="hint">
-            A language code such as en or de, told to the recogniser. Left empty, it works out which
-            language is being spoken.
-          </p>
-
-          <div class="row">
-            <button
-              class="btn"
-              disabled={testingSpeech || !models.settings?.speech}
-              onclick={() => void testSpeech()}
-            >
-              {testingSpeech ? 'Testing…' : 'Test'}
-            </button>
-            {#if speechTested}
-              <span class="hint" role="status">{speechTested}</span>
-            {:else if speechUnsaved}
-              <span class="hint" role="status">Test tries what is saved, so save first.</span>
-            {/if}
-          </div>
-        {/if}
-      </section>
-      {#if onDevice}
-        <DeviceSpeechCard kind="speech" kit={draft.speech ? undefined : speechKitRow} />
-      {/if}
-    {/if}
-
-    {#if sub === 'voice'}
-      <section class="card" aria-labelledby="model-voice">
-        <div class="head">
-          <span class="eyebrow" id="model-voice">Voice</span>
-          {#if models.serverOwns('voice')}<span class="server-badge">The server's</span>{/if}
-          <label class="check-row compact">
-            <input
-              type="checkbox"
-              checked={draft.voice != null}
-              onchange={(e) => toggleVoice(e.currentTarget.checked)}
-            />
-            <span>Use a voice model</span>
-          </label>
-        </div>
-        <p class="hint">
-          What the assistant sounds like when you talk to it, with the microphone beside the message
-          box. It is set here, once, with its own key.
-        </p>
-        {#if !draft.voice}
-          <p class="hint">Off: the assistant has no voice, so it cannot be talked to.</p>
-        {:else}
-          {@const voice = draft.voice}
-          {@const t = voice.synthesiser}
-          {@const endpoint = voiceEndpointOf(t)}
-          {@const keyed = endpoint != null && models.hasKeyAt(endpoint)}
-          {@const shared = cardsAt(endpoint, 'Voice')}
-          {@const needsKey =
-            t.type === 'openAi' ||
-            t.type === 'google' ||
-            (t.type === 'compatible' && !!endpoint && !isLoopback(endpoint))}
-
-          <p class="hint">
-            Talking also needs a speech model, under
-            <button class="link" onclick={() => (sub = 'speech')}>Speech</button>, and its speech
-            kit: they are how you are heard.
-          </p>
-
-          <div class="presets" role="group" aria-label="Where the voice is made">
-            {#if models.localVoice || t.type === 'local'}
-              <button
-                class="chip"
-                class:on={t.type === 'local'}
-                aria-pressed={t.type === 'local'}
-                onclick={() => chooseSynthesiser('local')}
-              >
-                On this computer
-              </button>
-            {/if}
-            {#each VOICE_CHOICES as choice (choice.kind)}
-              <button
-                class="chip"
-                class:on={t.type === choice.kind}
-                aria-pressed={t.type === choice.kind}
-                onclick={() => chooseSynthesiser(choice.kind)}
-              >
-                {choice.label}
-              </button>
-            {/each}
-          </div>
-
-          {#if t.type === 'local'}
-            {#if !models.localVoice}
-              <p class="hint">
-                This copy of Jatayu cannot make a voice itself. Choose a provider above.
-              </p>
-            {/if}
-            {#each models.voiceModels as m (m.id)}
-              <div class="model-row">
-                <div class="model-text">
-                  <b>{m.name}</b>
-                  <small>{m.description} · {humanBytes(m.bytes)}</small>
-                  {#if m.error}<small class="failed">The download failed: {m.error}</small>{/if}
-                </div>
-                {#if m.progress}
-                  <div class="model-progress">
-                    <Meter
-                      label="Downloading"
-                      value={m.progress.done / m.progress.total}
-                      note={`${humanBytes(m.progress.done)} of ${humanBytes(m.progress.total)}`}
-                    />
-                    <button class="btn" onclick={() => void onLocal(() => models.cancelVoice(m.id))}
-                      >Cancel</button
-                    >
-                  </div>
-                {:else if m.installed}
-                  <button class="btn" onclick={() => void onLocal(() => models.deleteVoice(m.id))}
-                    >Delete</button
-                  >
-                {:else}
-                  <button class="btn" onclick={() => void onLocal(() => models.downloadVoice(m.id))}
-                    >Download</button
-                  >
-                {/if}
-              </div>
-            {/each}
-            {@const speakers = LOCAL_VOICES[t.voice].speakers}
-            <label class="setting">
-              <span>Voice</span>
-              <select
-                value={t.voice}
-                onchange={(e) => {
-                  const voice = e.currentTarget.value as LocalVoice
-                  if (draft?.voice) draft.voice.synthesiser = localVoice(voice)
-                }}
-              >
-                {#each Object.entries(LOCAL_VOICES) as [id, v] (id)}
-                  <option value={id}>{v.name}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="setting">
-              <span>Speaker</span>
-              <select
-                value={t.speaker}
-                onchange={(e) => (t.speaker = Number(e.currentTarget.value))}
-              >
-                {#each ['American', 'British'] as accent (accent)}
-                  <optgroup label={accent}>
-                    {#each speakers.filter((s) => s.accent === accent) as speaker (speaker.value)}
-                      <option value={speaker.value}>{speaker.label}</option>
-                    {/each}
-                  </optgroup>
-                {/each}
-              </select>
-            </label>
-            <p class="hint">
-              Runs here, so what the assistant says is never sent anywhere. English only. Nothing is
-              spoken until the voice is downloaded.
-            </p>
-            {#if speaksOtherThanEnglish(draft.speech?.language)}
-              <p class="hint lead">
-                The speech model is set to “{draft.speech?.language}”, but this voice speaks only
-                English, so replies in another language will sound wrong. OpenAI or a compatible
-                server above can speak it.
-              </p>
-            {/if}
-          {:else if t.type !== 'builtin'}
-            {#if t.type === 'compatible'}
-              <label class="setting">
-                <span>Server address</span>
-                <input
-                  value={t.baseUrl}
-                  oninput={(e) => (t.baseUrl = e.currentTarget.value.trim())}
-                  placeholder="http://localhost:8880/v1"
-                  spellcheck="false"
-                />
-              </label>
-              <p class="hint">
-                Any server that speaks OpenAI's speech API works, such as Kokoro-FastAPI or
-                OpenRouter. Its base URL ends in /v1.
-              </p>
-            {/if}
-            {@const voices = voicesAt(
-              endpoint,
-              'model' in t ? t.model : '',
-              t.type === 'google' ? GOOGLE_VOICES : [],
-            )}
-            <label class="setting">
-              <span>Model name</span>
-              <input
-                list="names-voice"
-                bind:value={t.model}
-                placeholder={t.type === 'openAi'
-                  ? 'gpt-4o-mini-tts'
-                  : t.type === 'google'
-                    ? 'gemini-3.8-flash-tts'
-                    : 'kokoro'}
-                spellcheck="false"
-              />
-              <datalist id="names-voice">
-                {#each namesAt('speech', endpoint, t.type === 'google' ? ['gemini-3.8-flash-tts'] : []) as id (id)}
-                  <option value={id}></option>
-                {/each}
-              </datalist>
-            </label>
-            <label class="setting">
-              <span>Voice</span>
-              {#if t.type === 'google'}
-                <select bind:value={t.voice}>
-                  <!-- A saved voice the list does not name is kept, not dropped. -->
-                  {#if t.voice && !voices.includes(t.voice)}
-                    <option value={t.voice}>{t.voice}</option>
-                  {/if}
-                  {#each voices as name (name)}
-                    <option value={name}>{name}</option>
-                  {/each}
-                </select>
-              {:else}
-                <input
-                  list="voices-voice"
-                  bind:value={t.voice}
-                  placeholder={t.type === 'openAi' ? 'alloy' : 'af_heart'}
-                  spellcheck="false"
-                />
-                <datalist id="voices-voice">
-                  {#each voices as name (name)}
-                    <option value={name}></option>
-                  {/each}
-                </datalist>
-              {/if}
-            </label>
-
-            {#if keyed}
-              <div class="stored">
-                <span>
-                  <Icon name="lock" size={14} />
-                  A key for {voiceProviderLabel(t)} is stored{shared.length
-                    ? `, shared with ${shared.join(' and ')}`
-                    : ''}.
-                </span>
-                {#if savedVoiceEndpoint === endpoint}
-                  <button class="link" onclick={() => void removeKey('voice')}>Remove</button>
-                {/if}
-              </div>
-            {/if}
-            <label class="setting">
-              <span>{keyed ? 'Replace the key' : 'API key'}</span>
-              <input
-                type="password"
-                bind:value={keys.voice}
-                placeholder={needsKey ? 'Its API key' : 'Not needed for a server on this machine'}
-                spellcheck="false"
-                autocomplete="off"
-              />
-            </label>
-            {#if !keyed && needsKey && shared.length}
-              <p class="hint">One key serves Voice and {shared.join(' and ')}.</p>
-            {/if}
-            {#if needsKey}
-              <p class="hint">
-                What the assistant says is sent to {voiceProviderLabel(t)} to be spoken, a sentence at
-                a time.
-              </p>
-            {:else if endpoint}
-              <p class="hint">
-                What the assistant says never leaves this computer: the server runs here.
-              </p>
-            {/if}
-          {/if}
-
-          <label class="setting">
-            <span>Speed · {Number(voice.speed.toFixed(2))}×</span>
-            <input
-              type="range"
-              min="0.5"
-              max="2"
-              step="0.05"
-              value={voice.speed}
-              oninput={(e) => (voice.speed = Number(e.currentTarget.value))}
-            />
-          </label>
-
-          <div class="row">
-            <button
-              class="btn"
-              disabled={tryingVoice || !models.settings?.voice || voiceUnsaved}
-              onclick={() => void tryVoice()}
-            >
-              {tryingVoice ? 'Playing…' : 'Try it'}
-            </button>
-            {#if voiceTried}
-              <span class="hint" role="status">{voiceTried}</span>
-            {:else if voiceUnsaved}
-              <span class="hint" role="status">Try it plays what is saved, so save first.</span>
-            {/if}
-          </div>
-        {/if}
-      </section>
-      {#if onDevice}<DeviceSpeechCard kind="voice" />{/if}
-
-      <section class="card" aria-labelledby="model-pronunciations">
-        <div class="head">
-          <span class="eyebrow" id="model-pronunciations">Pronunciations</span>
-        </div>
-        <p class="hint">
-          Words every voice says your way: names, places, brands. Spell how each sounds in plain
-          letters, with hyphens between the syllables and the stressed one in capitals, like
-          “shiv-AWN” for Siobhan. You can also tell the assistant, while you talk, that it said
-          something wrong. Saved as soon as you add or remove one.
-        </p>
-        {#if pronunciations.length > 0}
-          <ul class="sayings">
-            {#each pronunciations as p (p.word)}
-              <li>
-                <span class="saying"><b>{p.word}</b> <span class="said">{p.say}</span></span>
-                <button
-                  class="btn btn-sm btn-ghost-danger"
-                  aria-label="Stop saying {p.word} as {p.say}"
-                  disabled={sayBusy}
-                  onclick={() => void removePronunciation(p.word)}
+              <div>
+                <PickRow
+                  group="speech-model"
+                  label={m.name}
+                  hint={`${m.blurb}${info ? ` · ${humanBytes(info.bytes)}` : ''}${speechTimed[m.id] ? `. ${speechTimed[m.id]}` : ''}`}
+                  picked={t.model === m.id}
+                  onpick={() => (speech.transcriber = { type: 'local', model: m.id })}
                 >
-                  Remove
-                </button>
-              </li>
+                  {@render download(
+                    info,
+                    () => models.cancelSpeech(m.id),
+                    () => models.deleteSpeech(m.id),
+                    () => models.downloadSpeech(m.id),
+                    { busy: speechTiming === m.id, run: () => checkSpeechSpeed(m.id) },
+                  )}
+                </PickRow>
+                {@render failed(info?.error)}
+              </div>
             {/each}
-          </ul>
-        {:else}
-          <p class="hint">None yet.</p>
+          </div>
+          <p class="set-pad">
+            Nothing is transcribed until the chosen model and the speech kit are both downloaded.
+          </p>
+        {:else if t.type === 'openAi'}
+          {@render nameRow(
+            'model-speech',
+            t.model,
+            'gpt-4o-transcribe-diarize',
+            namesAt('transcription', endpoint, ['gpt-4o-transcribe-diarize', 'gpt-4o-transcribe']),
+            (v) => (t.model = v),
+          )}
+        {:else if t.type === 'google'}
+          {@render nameRow(
+            'model-speech',
+            t.model,
+            'gemini-2.5-flash',
+            namesAt('transcription', endpoint, ['gemini-2.5-flash']),
+            (v) => (t.model = v),
+          )}
+        {:else if t.type === 'compatible'}
+          {@render nameRow(
+            'model-speech',
+            t.model,
+            'whisper-1',
+            namesAt('transcription', endpoint),
+            (v) => (t.model = v),
+          )}
         {/if}
-        <div class="say-add">
-          <input
-            bind:value={sayWord}
-            placeholder="Siobhan"
-            aria-label="The word, as it is written"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <input
-            bind:value={saySound}
-            placeholder="shiv-AWN"
-            aria-label="How it sounds"
-            autocomplete="off"
-            spellcheck="false"
-            onkeydown={(e) => {
-              if (e.key !== 'Enter' || e.isComposing) return
-              e.preventDefault()
-              void addPronunciation()
-            }}
-          />
+
+        {#if t.type !== 'local'}
+          {#key `${saves} ${endpoint}`}
+            <SecretRow
+              label="API key"
+              hint={!keyed && needsKey && shared.length
+                ? `One key serves Speech and ${shared.join(' and ')}.`
+                : null}
+              stored={keyed}
+              storedNote={sharedNote(speechProviderLabel(t), shared)}
+              placeholder={needsKey ? 'Its API key' : 'Not needed for a server on this machine'}
+              value={keys.speech}
+              oninput={(k: string) => (keys.speech = k)}
+              onremove={savedSpeechEndpoint === endpoint ? () => removeKey('speech') : undefined}
+            />
+          {/key}
+        {/if}
+
+        <TextRow
+          label="Language"
+          hint="A code such as en or de. Empty, the recogniser works out which is spoken."
+          value={speech.language ?? ''}
+          placeholder="Detect automatically"
+          oninput={(v: string) => (speech.language = v.trim() || null)}
+        />
+
+        <SettingRow label="Test the speech model" hint="Tries what is saved.">
           <button
             class="btn btn-sm btn-outline"
-            disabled={sayBusy || !sayWord.trim() || !saySound.trim()}
-            onclick={() => void addPronunciation()}
+            disabled={testingSpeech || !models.settings?.speech}
+            onclick={() => void testSpeech()}
           >
-            Add
+            {testingSpeech ? 'Testing…' : 'Test'}
           </button>
-        </div>
-        {#if sayError}<p class="error" role="alert">{sayError}</p>{/if}
-      </section>
-    {/if}
-
-    {#if sub === 'image'}
-      <section class="card" aria-labelledby="model-image">
-        <div class="head">
-          <span class="eyebrow" id="model-image">Image</span>
-          {#if models.serverOwns('image')}<span class="server-badge">The server's</span>{/if}
-          <label class="check-row compact">
-            <input
-              type="checkbox"
-              checked={draft.image != null}
-              onchange={(e) => toggleImage(e.currentTarget.checked)}
+        </SettingRow>
+        {#if speechTested}
+          <p class="set-pad" role="status">{speechTested}</p>
+        {:else if speechUnsaved}
+          <p class="set-pad" role="status">Test tries what is saved, so save first.</p>
+        {/if}
+        {#if t.type === 'compatible'}
+          <Advanced open>
+            <TextRow
+              label="Server address"
+              hint="Anything that speaks OpenAI’s transcription API."
+              info="For example whisper.cpp’s server, Speaches, or OpenRouter."
+              value={t.baseUrl}
+              placeholder="http://localhost:8000/v1"
+              oninput={(v: string) => (t.baseUrl = v.trim())}
             />
-            <span>Use an image model</span>
-          </label>
-        </div>
-        <p class="hint">
-          What makes a picture when one is asked for. It is set here, once, the same way the voice
-          is. A model on this computer keeps the prompt here.
-        </p>
-        {#if !draft.image}
-          <p class="hint">Off: nothing can make a picture.</p>
-        {:else}
-          {@const image = draft.image}
-          {@const g = image.generator}
-          {@const endpoint = imageEndpointOf(g)}
-          {@const keyed = endpoint != null && models.hasKeyAt(endpoint)}
-          {@const shared = cardsAt(endpoint, 'Image')}
-          <div class="presets" role="group" aria-label="Which image model">
-            {#each IMAGE_CHOICES as choice (choice.kind)}
-              <button
-                class="chip"
-                class:on={imageChoiceOn(g, choice.kind)}
-                aria-pressed={imageChoiceOn(g, choice.kind)}
-                onclick={() => chooseImage(choice.kind)}
-              >
-                {choice.label}
-              </button>
-            {/each}
-          </div>
+          </Advanced>
+        {/if}
+      {/if}
+    </SettingsSection>
+    {#if onDevice}
+      <DeviceSpeechCard kind="speech" kit={draft.speech ? undefined : speechKitRow} />
+    {/if}
+    <SpeechWords />
+  {/if}
 
-          {#if g.type === 'local'}
-            {#each models.imageModels.filter((m) => m.id === 'sdCli' || m.id === g.model) as m (m.id)}
-              <div class="model-row">
-                <div class="model-text">
-                  <b>{m.name}</b>
-                  <small>{m.description} · {humanBytes(m.bytes)}</small>
-                  {#if m.error}<small class="failed">The download failed: {m.error}</small>{/if}
-                </div>
-                {#if m.progress}
-                  <div class="model-progress">
-                    <Meter
-                      label="Downloading"
-                      value={m.progress.done / m.progress.total}
-                      note={`${humanBytes(m.progress.done)} of ${humanBytes(m.progress.total)}`}
-                    />
-                    <button class="btn" onclick={() => void onLocal(() => models.cancelImage(m.id))}
-                      >Cancel</button
-                    >
-                  </div>
-                {:else if m.installed}
-                  <button class="btn" onclick={() => void onLocal(() => models.deleteImage(m.id))}
-                    >Delete</button
-                  >
-                {:else}
-                  <button class="btn" onclick={() => void onLocal(() => models.downloadImage(m.id))}
-                    >Download</button
-                  >
-                {/if}
+  {#if sub === 'voice'}
+    <SettingsSection
+      title="Voice"
+      info="What the assistant sounds like when you talk to it, with the microphone beside the message box. It is set here once, with its own key."
+      aside={models.serverOwns('voice') ? serverBadge : undefined}
+    >
+      <SwitchRow
+        label="Use a voice model"
+        hint={draft.voice ? null : 'Off: the assistant has no voice, so it cannot be talked to.'}
+        checked={draft.voice != null}
+        onchange={(on: boolean) => toggleVoice(on)}
+      />
+      {#if draft.voice}
+        {@const voice = draft.voice}
+        {@const t = voice.synthesiser}
+        {@const endpoint = voiceEndpointOf(t)}
+        {@const keyed = endpoint != null && models.hasKeyAt(endpoint)}
+        {@const shared = cardsAt(endpoint, 'Voice')}
+        {@const needsKey =
+          t.type === 'openAi' ||
+          t.type === 'google' ||
+          (t.type === 'compatible' && !!endpoint && !isLoopback(endpoint))}
+
+        <LinkRow
+          label="Speech model"
+          hint="Talking also needs it, and its speech kit: they are how you are heard."
+          onclick={() => (sub = 'speech')}
+        />
+
+        <ChoiceRow
+          label="Where the voice is made"
+          hint={t.type === 'local'
+            ? 'Runs here, so what the assistant says is never sent anywhere.'
+            : needsKey
+              ? `What the assistant says is sent to ${voiceProviderLabel(t)}, a sentence at a time.`
+              : endpoint
+                ? 'What the assistant says never leaves this computer: the server runs here.'
+                : null}
+          value={t.type}
+          options={[
+            ...(models.localVoice || t.type === 'local'
+              ? [{ value: 'local' as const, label: 'On this computer' }]
+              : []),
+            ...VOICE_CHOICES.map((c) => ({ value: c.kind, label: c.label })),
+          ]}
+          onchange={(v: SynthesiserConfig['type']) => v !== 'builtin' && chooseSynthesiser(v)}
+        />
+
+        {#if t.type === 'local'}
+          {#if !models.localVoice}
+            <p class="set-pad">
+              This copy of Jatayu cannot make a voice itself. Choose a provider above.
+            </p>
+          {/if}
+          <div role="radiogroup" aria-label="Voice on this computer" class="set-rows">
+            {#each Object.entries(LOCAL_VOICES) as [id, v] (id)}
+              {@const m = models.voiceModels.find((m) => m.id === id)}
+              <div>
+                <PickRow
+                  group="voice-model"
+                  label={v.name}
+                  hint={m ? `${m.description} · ${humanBytes(m.bytes)}` : null}
+                  picked={t.voice === id}
+                  onpick={() => {
+                    if (draft?.voice && t.voice !== id)
+                      draft.voice.synthesiser = localVoice(id as LocalVoice)
+                  }}
+                >
+                  {#if m}
+                    {@render download(
+                      m,
+                      () => models.cancelVoice(m.id),
+                      () => models.deleteVoice(m.id),
+                      () => models.downloadVoice(m.id),
+                    )}
+                  {/if}
+                </PickRow>
+                {@render failed(m?.error)}
               </div>
             {/each}
-            <p class="hint">
-              Quantized weights, run on this computer. Download the engine and the model first. A
-              picture at 512 pixels can take a few minutes.
+          </div>
+          <p class="set-pad">English only. Nothing is spoken until the voice is downloaded.</p>
+          {@const speakers = LOCAL_VOICES[t.voice].speakers}
+          <SettingRow label="Speaker" for="voice-speaker">
+            <select
+              id="voice-speaker"
+              class="field set-select"
+              value={t.speaker}
+              onchange={(e) => (t.speaker = Number(e.currentTarget.value))}
+            >
+              {#each ['American', 'British'] as accent (accent)}
+                <optgroup label={accent}>
+                  {#each speakers.filter((s) => s.accent === accent) as speaker (speaker.value)}
+                    <option value={speaker.value}>{speaker.label}</option>
+                  {/each}
+                </optgroup>
+              {/each}
+            </select>
+          </SettingRow>
+          {#if speaksOtherThanEnglish(draft.speech?.language)}
+            <p class="set-pad">
+              The speech model is set to “{draft.speech?.language}”, but this voice speaks only
+              English, so replies in another language will sound wrong. OpenAI or a compatible
+              server above can speak it.
             </p>
-          {:else}
-            {@const needsKey = g.type !== 'compatible' || (!!endpoint && !isLoopback(endpoint))}
-            {#if g.type === 'compatible'}
-              <label class="setting">
-                <span>Server address</span>
-                <input
-                  value={g.baseUrl}
-                  oninput={(e) => (g.baseUrl = e.currentTarget.value.trim())}
-                  placeholder="https://openrouter.ai/api/v1"
-                  spellcheck="false"
-                />
-              </label>
-              <p class="hint">
-                Any server that speaks OpenAI's images API works. OpenRouter works here: its base
-                URL is https://openrouter.ai/api/v1.
-              </p>
-            {/if}
-            <label class="setting">
-              <span>Model</span>
-              {#if g.type === 'openAi'}
-                <select bind:value={g.model}>
-                  {#each OPENAI_IMAGE_MODELS as name (name)}
-                    <option value={name}>{name}</option>
-                  {/each}
-                </select>
-              {:else}
-                <input
-                  list="names-image"
-                  bind:value={g.model}
-                  placeholder={g.type === 'google' ? GOOGLE_IMAGE_MODELS[0] : 'a model name'}
-                  spellcheck="false"
-                />
-                <datalist id="names-image">
-                  {#each namesAt('image', endpoint, g.type === 'google' ? GOOGLE_IMAGE_MODELS : []) as id (id)}
-                    <option value={id}></option>
-                  {/each}
-                </datalist>
-              {/if}
-            </label>
-            {#if keyed}
-              <p class="hint">
-                A key for {imageProviderLabel(g)} is stored{shared.length
-                  ? `, shared with ${shared.join(' and ')}`
-                  : ''}.
-                {#if savedImageEndpoint === endpoint}
-                  <button class="link" onclick={() => void removeKey('image')}>Remove</button>
-                {/if}
-              </p>
-            {:else}
-              <label class="setting">
-                <span>API key</span>
-                <input
-                  type="password"
-                  bind:value={keys.image}
-                  autocomplete="off"
-                  spellcheck="false"
-                />
-              </label>
-              {#if shared.length}
-                <p class="hint">One key serves Image and {shared.join(' and ')}.</p>
-              {/if}
-            {/if}
-            {#if needsKey}
-              <p class="hint">
-                The prompt is sent to {imageProviderLabel(g)}, and the picture comes back.
-              </p>
-            {:else if endpoint}
-              <p class="hint">The prompt never leaves this computer: the server runs here.</p>
-            {/if}
           {/if}
+        {:else if t.type !== 'builtin'}
+          {@const voices = voicesAt(
+            endpoint,
+            'model' in t ? t.model : '',
+            t.type === 'google' ? GOOGLE_VOICES : [],
+          )}
+          {@render nameRow(
+            'model-voice',
+            'model' in t ? t.model : '',
+            t.type === 'openAi'
+              ? 'gpt-4o-mini-tts'
+              : t.type === 'google'
+                ? 'gemini-3.8-flash-tts'
+                : 'kokoro',
+            namesAt('speech', endpoint, t.type === 'google' ? ['gemini-3.8-flash-tts'] : []),
+            (v) => 'model' in t && (t.model = v),
+          )}
+          {#if t.type === 'google'}
+            <ChoiceRow
+              label="Voice"
+              value={t.voice}
+              options={[
+                // A saved voice the list does not name is kept, not dropped.
+                ...(t.voice && !voices.includes(t.voice) ? [t.voice] : []),
+                ...voices,
+              ].map((name) => ({ value: name, label: name }))}
+              onchange={(v: string) => (t.voice = v)}
+            />
+          {:else}
+            {@render nameRow(
+              'voice-voice',
+              t.voice,
+              t.type === 'openAi' ? 'alloy' : 'af_heart',
+              voices,
+              (v) => (t.voice = v),
+              'Voice',
+            )}
+          {/if}
+          {#key `${saves} ${endpoint}`}
+            <SecretRow
+              label="API key"
+              hint={!keyed && needsKey && shared.length
+                ? `One key serves Voice and ${shared.join(' and ')}.`
+                : null}
+              stored={keyed}
+              storedNote={sharedNote(voiceProviderLabel(t), shared)}
+              placeholder={needsKey ? 'Its API key' : 'Not needed for a server on this machine'}
+              value={keys.voice}
+              oninput={(k: string) => (keys.voice = k)}
+              onremove={savedVoiceEndpoint === endpoint ? () => removeKey('voice') : undefined}
+            />
+          {/key}
+        {/if}
 
-          <label class="setting">
-            <span>Try a prompt</span>
-            <input bind:value={imagePrompt} spellcheck="true" />
-          </label>
-          <div class="row">
+        <SettingRow label="Speed" for="voice-speed">
+          <span class="set-value">{Number(voice.speed.toFixed(2))}×</span>
+          <input
+            id="voice-speed"
+            type="range"
+            min="0.5"
+            max="2"
+            step="0.05"
+            value={voice.speed}
+            oninput={(e) => (voice.speed = Number(e.currentTarget.value))}
+          />
+        </SettingRow>
+
+        <SettingRow label="Hear it" hint="Plays what is saved.">
+          <button
+            class="btn btn-sm btn-outline"
+            disabled={tryingVoice || !models.settings?.voice || voiceUnsaved}
+            onclick={() => void tryVoice()}
+          >
+            {tryingVoice ? 'Playing…' : 'Try it'}
+          </button>
+        </SettingRow>
+        {#if voiceTried}
+          <p class="set-pad" role="status">{voiceTried}</p>
+        {:else if voiceUnsaved}
+          <p class="set-pad" role="status">Try it plays what is saved, so save first.</p>
+        {/if}
+        {#if t.type === 'compatible'}
+          <Advanced open>
+            <TextRow
+              label="Server address"
+              hint="Any server that speaks OpenAI’s speech API. Its address ends in /v1."
+              info="For example Kokoro-FastAPI or OpenRouter."
+              value={t.baseUrl}
+              placeholder="http://localhost:8880/v1"
+              oninput={(v: string) => (t.baseUrl = v.trim())}
+            />
+          </Advanced>
+        {/if}
+      {/if}
+    </SettingsSection>
+    {#if onDevice}<DeviceSpeechCard kind="voice" />{/if}
+
+    <SettingsSection
+      title="Pronunciations"
+      note="Words every voice says your way. Saved as you add or remove one."
+      info="Spell how each sounds in plain letters, hyphens between syllables and the stressed one in capitals, like “shiv-AWN” for Siobhan. You can also tell the assistant, while you talk, that it said something wrong."
+    >
+      {#if pronunciations.length > 0}
+        <ul class="set-list" aria-label="Pronunciations">
+          {#each pronunciations as p (p.word)}
+            <li>
+              <span class="set-item"><b>{p.word}</b> <span class="said">{p.say}</span></span>
+              <button
+                class="btn btn-sm btn-ghost-danger"
+                aria-label="Stop saying {p.word} as {p.say}"
+                disabled={sayBusy}
+                onclick={() => void removePronunciation(p.word)}
+              >
+                Remove
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="set-pad set-empty">None yet.</p>
+      {/if}
+      <div class="set-pad set-inline">
+        <input
+          class="field"
+          bind:value={sayWord}
+          placeholder="Siobhan"
+          aria-label="The word, as it is written"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <input
+          class="field"
+          bind:value={saySound}
+          placeholder="shiv-AWN"
+          aria-label="How it sounds"
+          autocomplete="off"
+          spellcheck="false"
+          onkeydown={(e) => {
+            if (e.key !== 'Enter' || e.isComposing) return
+            e.preventDefault()
+            void addPronunciation()
+          }}
+        />
+        <button
+          class="btn btn-outline"
+          disabled={sayBusy || !sayWord.trim() || !saySound.trim()}
+          onclick={() => void addPronunciation()}
+        >
+          Add
+        </button>
+      </div>
+      {#if sayError}<p class="set-pad set-problem" role="alert">{sayError}</p>{/if}
+    </SettingsSection>
+  {/if}
+
+  {#if sub === 'image'}
+    <SettingsSection
+      title="Image"
+      info="What makes a picture when one is asked for. It is set here once, the same way the voice is."
+      aside={models.serverOwns('image') ? serverBadge : undefined}
+    >
+      <SwitchRow
+        label="Use an image model"
+        hint={draft.image ? null : 'Off: nothing can make a picture.'}
+        checked={draft.image != null}
+        onchange={(on: boolean) => toggleImage(on)}
+      />
+      {#if draft.image}
+        {@const image = draft.image}
+        {@const g = image.generator}
+        {@const endpoint = imageEndpointOf(g)}
+        {@const keyed = endpoint != null && models.hasKeyAt(endpoint)}
+        {@const shared = cardsAt(endpoint, 'Image')}
+        {@const needsKey =
+          g.type !== 'local' && (g.type !== 'compatible' || (!!endpoint && !isLoopback(endpoint)))}
+        <ChoiceRow
+          label="Which image model"
+          hint={g.type === 'local'
+            ? 'Runs on this computer, so the prompt stays here.'
+            : needsKey
+              ? `The prompt is sent to ${imageProviderLabel(g)}, and the picture comes back.`
+              : endpoint
+                ? 'The prompt never leaves this computer: the server runs here.'
+                : null}
+          value={g.type === 'local' ? g.model : g.type}
+          options={IMAGE_CHOICES.map((c) => ({ value: c.kind, label: c.label }))}
+          onchange={(v: ImageChoice) => chooseImage(v)}
+        />
+
+        {#if g.type === 'local'}
+          {#each models.imageModels.filter((m) => m.id === 'sdCli' || m.id === g.model) as m (m.id)}
+            <div>
+              <SettingRow label={m.name} hint={`${m.description} · ${humanBytes(m.bytes)}`}>
+                {@render download(
+                  m,
+                  () => models.cancelImage(m.id),
+                  () => models.deleteImage(m.id),
+                  () => models.downloadImage(m.id),
+                )}
+              </SettingRow>
+              {@render failed(m.error)}
+            </div>
+          {/each}
+          <p class="set-pad">
+            Download the engine and the model first. A picture at 512 pixels can take a few minutes.
+          </p>
+        {:else}
+          {#if g.type === 'openAi'}
+            <ChoiceRow
+              label="Model name"
+              value={g.model}
+              options={OPENAI_IMAGE_MODELS.map((name) => ({ value: name, label: name }))}
+              onchange={(v: string) => (g.model = v)}
+            />
+          {:else}
+            {@render nameRow(
+              'model-image',
+              g.model,
+              g.type === 'google' ? GOOGLE_IMAGE_MODELS[0] : 'a model name',
+              namesAt('image', endpoint, g.type === 'google' ? GOOGLE_IMAGE_MODELS : []),
+              (v) => (g.model = v),
+            )}
+          {/if}
+          {#key `${saves} ${endpoint}`}
+            <SecretRow
+              label="API key"
+              hint={!keyed && shared.length
+                ? `One key serves Image and ${shared.join(' and ')}.`
+                : null}
+              stored={keyed}
+              storedNote={sharedNote(imageProviderLabel(g), shared)}
+              value={keys.image}
+              oninput={(k: string) => (keys.image = k)}
+              onremove={savedImageEndpoint === endpoint ? () => removeKey('image') : undefined}
+            />
+          {/key}
+        {/if}
+
+        <SettingRow label="Try a prompt" for="image-prompt" hint="Uses what is saved." stack>
+          <div class="set-inline">
+            <input id="image-prompt" class="field" bind:value={imagePrompt} spellcheck="true" />
             <button
-              class="btn"
+              class="btn btn-outline"
               disabled={makingImage ||
                 !models.settings?.image ||
                 imageUnsaved ||
@@ -2292,290 +2044,96 @@
             >
               {makingImage ? 'Making…' : 'Try it'}
             </button>
-            {#if imageTried}
-              <span class="hint" role="status">{imageTried}</span>
-            {:else if imageUnsaved}
-              <span class="hint" role="status">Try it uses what is saved, so save first.</span>
-            {/if}
           </div>
-          {#if imageUrl}
-            <img class="picture" src={imageUrl} alt={imagePrompt} />
-          {/if}
+        </SettingRow>
+        {#if imageTried}
+          <p class="set-pad" role="status">{imageTried}</p>
+        {:else if imageUnsaved}
+          <p class="set-pad" role="status">Try it uses what is saved, so save first.</p>
         {/if}
-      </section>
-    {/if}
+        {#if imageUrl}
+          <div class="set-pad"><img class="picture" src={imageUrl} alt={imagePrompt} /></div>
+        {/if}
+        {#if g.type === 'compatible'}
+          <Advanced open>
+            <TextRow
+              label="Server address"
+              hint="Any server that speaks OpenAI’s images API."
+              info="OpenRouter works here: its address is https://openrouter.ai/api/v1."
+              value={g.baseUrl}
+              placeholder="https://openrouter.ai/api/v1"
+              oninput={(v: string) => (g.baseUrl = v.trim())}
+            />
+          </Advanced>
+        {/if}
+      {/if}
+    </SettingsSection>
+  {/if}
 
-    <p class="hint">
-      Keys are encrypted with everything else in the vault, so they are unreadable while it is
-      locked — and nothing can spend them while it is locked either. Moving a model to another
-      address does not take its key along, and a key no model points at any more is forgotten when
-      you save.
-    </p>
-  </div>
+  <p class="hint foot">
+    Keys are encrypted with your vault, and unusable while it is locked. Moving a model to another
+    address leaves its key behind; a key no model points at is forgotten when you save.
+  </p>
 
-  <div class="save save-row">
-    {#if notice}<span class="notice" role="status">{notice}</span>{/if}
-    <button class="btn btn-primary" onclick={() => void save()} disabled={saving || !dirty}>
-      {saving ? 'Saving…' : 'Save'}
-    </button>
-  </div>
+  {#if confirmEverywhere}
+    <ConfirmDialog
+      title="Use OpenRouter for everything?"
+      detail="Every model changes to an OpenRouter one and is saved at once. Anything here you have not saved is dropped."
+      confirmLabel="Use OpenRouter"
+      danger={false}
+      onconfirm={() => {
+        confirmEverywhere = false
+        void routerEverywhere()
+      }}
+      oncancel={() => (confirmEverywhere = false)}
+    />
+  {/if}
+
+  <SaveBar {dirty} {saving} {notice} onsave={save} />
 {/if}
 
 <style>
-  /* Every box in here is `width: 100%` of a column that has `min-width: 0` --
-     see `AgentPanel`'s note on why both halves are needed. */
-  .panes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-6);
-    min-width: 0;
-  }
-  section {
+  .above {
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-    min-width: 0;
+    margin-bottom: var(--sp-6);
   }
-  .card {
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
+  .above p {
+    margin: 0;
   }
   /* Whose the model is, when it is the server's: said next to the title, and
      the person's own choice below it overrides it. */
   .server-badge {
-    margin-left: var(--sp-2);
     padding: 1px 7px;
     border: 1px solid var(--border);
     border-radius: 999px;
     font-size: var(--text-xs);
     color: var(--fg-muted);
   }
-
-  .head {
+  .progress {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
+    gap: var(--sp-2);
+    min-width: 14rem;
   }
   /* A picture at its own size up to the card's width: OpenAI's are 1024
      pixels across, wider than the card. */
   .picture {
-    align-self: flex-start;
+    display: block;
     max-width: 100%;
     height: auto;
     border-radius: var(--radius);
-  }
-
-  /* The shared switch row, drawn smaller and beside the card's title: one
-     line saying what ticking it does. */
-  .check-row.compact {
-    align-items: center;
-    gap: var(--sp-2);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-  .check-row.compact input {
-    margin-top: 0;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-    overflow-wrap: anywhere;
-  }
-  .hint.lead {
-    color: var(--fg-muted);
-  }
-  .how summary {
-    cursor: pointer;
-    font-weight: 600;
-  }
-  .how p {
-    margin: var(--sp-2) 0 0;
-  }
-  .advanced > :not(summary) {
-    margin-top: var(--sp-3);
-  }
-  .advanced > summary {
-    cursor: pointer;
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  /* The lead says what holds on every tab, so it sits over the tabs, with the
-     same room under it as there is between the cards. */
-  .intro {
-    margin-bottom: var(--sp-6);
-  }
-
-  .presets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
-  .chip {
-    height: 30px;
-    padding: 0 var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: var(--bg);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    font-weight: 550;
-  }
-  .chip.on {
-    border-color: var(--accent);
-    background: var(--bg-selected);
-    color: var(--fg);
-  }
-
-  /* The pronunciations: each word with how it is said and a way to take it
-     off, then one row to add another. As the safe websites in the assistant's
-     pane are drawn; a long one wraps rather than widening the pane. */
-  .sayings {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .sayings li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-2);
-    min-width: 0;
-    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-  }
-  .saying {
-    min-width: 0;
-    font-size: var(--text-sm);
-    overflow-wrap: anywhere;
   }
   .said {
     margin-left: var(--sp-2);
     color: var(--fg-muted);
   }
-  .say-add {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .say-add input {
-    flex: 1;
-    min-width: 0;
-  }
-  .say-add .btn {
-    flex: none;
-  }
-
-  /* The label wrapped around a caption and an input -- not the global
-     utility of the same job in `app.css`; see `AgentPanel` for what wearing
-     both did. */
-  .setting {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .setting > span {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  input,
-  select {
-    width: 100%;
-    min-width: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
-    user-select: text;
-  }
-  input:focus,
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
-  }
-  input[type='checkbox'],
-  input[type='radio'] {
-    width: auto;
-    padding: 0;
-  }
-  input[type='radio'] {
-    flex: none;
-    accent-color: var(--accent);
-  }
-  /* A slider is not a box with a border round it. */
   input[type='range'] {
-    padding: 0;
-    border: 0;
-    background: none;
+    width: min(14rem, 40vw);
     accent-color: var(--accent);
   }
-
-  .stored {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-3);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-    font-size: var(--text-sm);
-    min-width: 0;
-  }
-  .stored span {
-    display: flex;
-    flex: 1;
-    align-items: baseline;
-    gap: var(--sp-2);
-    min-width: 0;
-    line-height: var(--leading-normal);
-    color: var(--fg-muted);
-  }
-  .router-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
-  .link {
-    flex: none;
-    color: var(--accent);
-    font-size: var(--text-sm);
-    font-weight: 550;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-
-  .row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-
-  /* A phone: the switch on a card and the provider chips are a
-     finger's size. */
-  :global([data-phone]) .check-row.compact {
-    min-height: 44px;
-    padding-inline: var(--sp-1);
-  }
-  :global([data-phone]) .chip {
-    height: 40px;
+  .foot {
+    margin: var(--sp-6) 0 0;
   }
 </style>

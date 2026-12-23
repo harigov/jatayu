@@ -6,7 +6,7 @@
 //! The service announces a lone new message as a notification that also
 //! carries the message, structured ([`NoticeCard::Mail`],
 //! `jatayu_service::arrivals::new_mail_notice`); several at once stay one
-//! line and never reach this module. [`offer`] takes it when Settings → Panel
+//! line and never reach this module. [`offer`] takes it when Settings → Notifications → Devices
 //! routes mail to the panel, and then the notification goes no further -- no
 //! banner as well as the card. Unless the main window turns out to be in front
 //! of the person, visible and focused: there a toast in the window is the

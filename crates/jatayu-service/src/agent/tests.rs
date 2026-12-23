@@ -1288,7 +1288,7 @@ fn the_preamble_describes_only_what_was_offered() {
     }
     .to_string();
     assert!(off.contains("cannot reach the web"));
-    assert!(off.contains("Settings \u{2192} Assistant"));
+    assert!(off.contains("Settings \u{2192} Web search"));
     assert!(!off.contains("read_web_page"));
     assert!(!off.contains("look_up_item"));
     assert!(!off.contains("search_images") && !off.contains("get_directions"));

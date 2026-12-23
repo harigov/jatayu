@@ -16,13 +16,13 @@
   import { boldParts } from '../lib/health'
   import { plural } from '../lib/format'
   import type { ConnectorInfo } from '../lib/types'
+  import Advanced from './settings/Advanced.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
   interface Props {
     info: ConnectorInfo
   }
   let { info }: Props = $props()
-
-  const id = $props.id()
 
   const form = $derived(info.import)
   const report = $derived(health.importReports[info.id])
@@ -64,112 +64,85 @@
 {/snippet}
 
 {#if form}
-  <section class="import" aria-labelledby="import-head-{id}">
-    <span class="eyebrow" id="import-head-{id}">{form.title}</span>
+  <SettingsSection title={form.title}>
+    <div class="set-pad body">
+      <p>{form.lead}</p>
+      <div class="set-buttons">
+        <button class="btn btn-outline" disabled={working} onclick={() => chooser?.click()}>
+          {working ? 'Importing…' : form.button}
+        </button>
+        <input
+          class="hidden"
+          type="file"
+          accept={form.accept.join(',')}
+          tabindex="-1"
+          aria-hidden="true"
+          bind:this={chooser}
+          onchange={(e) => void onChoose(e)}
+        />
+      </div>
 
-    <p class="hint">{form.lead}</p>
+      {#if tooBig}
+        <p class="set-problem" role="alert">{tooBig}</p>
+      {/if}
+
+      {#if problem}
+        <p class="set-problem" role="alert">The import stopped: {problem}</p>
+      {/if}
+
+      {#if report}
+        <dl class="report" aria-label="What came in">
+          <div>
+            <dt>Readings added</dt>
+            <dd>{report.samplesAdded.toLocaleString()}</dd>
+          </div>
+          <div>
+            <dt>Already here</dt>
+            <dd>{report.samplesDuplicate.toLocaleString()}</dd>
+          </div>
+          <div>
+            <dt>Not readable</dt>
+            <dd>{report.samplesRejected.toLocaleString()}</dd>
+          </div>
+        </dl>
+        {#if skipped.length > 0}
+          <p role="status">
+            {plural(skipped.length, 'kind')} of record left out, counted and still in the file: {skipped
+              .map(([name, count]) => `${name} ${count.toLocaleString()}`)
+              .join(', ')}.
+          </p>
+        {/if}
+      {/if}
+    </div>
 
     {#if form.steps.length > 0}
-      <details class="how">
-        <summary>{form.stepsTitle}</summary>
-        <ol>
+      <Advanced label={form.stepsTitle}>
+        <ol class="set-pad how">
           {#each form.steps as step, i (i)}
             <li>{@render bold(step)}</li>
           {/each}
         </ol>
-      </details>
+      </Advanced>
     {/if}
-
-    <div class="row">
-      <button class="btn btn-outline" disabled={working} onclick={() => chooser?.click()}>
-        {working ? 'Importing…' : form.button}
-      </button>
-      <input
-        class="hidden"
-        type="file"
-        accept={form.accept.join(',')}
-        tabindex="-1"
-        aria-hidden="true"
-        bind:this={chooser}
-        onchange={(e) => void onChoose(e)}
-      />
-    </div>
-
-    {#if tooBig}
-      <p class="error" role="alert">{tooBig}</p>
-    {/if}
-
-    {#if problem}
-      <p class="error" role="alert">The import stopped: {problem}</p>
-    {/if}
-
-    {#if report}
-      <dl class="report" aria-label="What came in">
-        <div>
-          <dt>Readings added</dt>
-          <dd>{report.samplesAdded.toLocaleString()}</dd>
-        </div>
-        <div>
-          <dt>Already here</dt>
-          <dd>{report.samplesDuplicate.toLocaleString()}</dd>
-        </div>
-        <div>
-          <dt>Not readable</dt>
-          <dd>{report.samplesRejected.toLocaleString()}</dd>
-        </div>
-      </dl>
-      {#if skipped.length > 0}
-        <p class="hint" role="status">
-          {plural(skipped.length, 'kind')} of record left out, counted and still in the file: {skipped
-            .map(([name, count]) => `${name} ${count.toLocaleString()}`)
-            .join(', ')}.
-        </p>
-      {/if}
-    {/if}
-  </section>
+  </SettingsSection>
 {/if}
 
 <style>
-  .import {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
+  .body > * + * {
+    margin-top: var(--sp-3);
   }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
+  .body {
     overflow-wrap: anywhere;
-  }
-  .error {
-    margin: 0;
   }
   .hidden {
     display: none;
   }
-  .row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
+  .how {
+    margin: 0;
+    padding-left: calc(var(--set-inset, var(--sp-4)) + 1.4em);
   }
-  .how summary {
-    cursor: pointer;
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--accent);
-  }
-  .how ol {
-    margin: var(--sp-2) 0 0;
-    padding-left: 1.4em;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-muted);
+  .how li + li {
+    margin-top: var(--sp-1);
   }
   .how b {
     font-weight: 600;
@@ -179,7 +152,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-3) var(--sp-6);
-    margin: 0;
+    margin-bottom: 0;
   }
   .report div {
     display: flex;
@@ -197,12 +170,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  :global([data-phone]) .how summary {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-  }
-  :global([data-phone]) .row .btn {
+  :global([data-phone]) .set-buttons .btn {
     flex: 1 1 10em;
   }
 </style>

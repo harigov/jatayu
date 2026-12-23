@@ -1,6 +1,6 @@
 //! What is taken out of this computer's microphone before anything listens
 //! to the person: other people's voices, and noise the ordinary filter
-//! leaves behind. Settings → AI features → On this computer.
+//! leaves behind. Settings → Keyboard & voice.
 //!
 //! Three switches, each this computer's, beside the wake word's and the talk
 //! key's in the config directory -- a room and a microphone belong to a

@@ -8,20 +8,24 @@
     dirty,
     saving = false,
     notice,
+    problem,
     onsave,
   }: {
     dirty: boolean
     saving?: boolean
-    /** "Saved.", or what went wrong. */
+    /** "Saved." */
     notice?: string | null
+    /** What went wrong, in place of it. */
+    problem?: string | null
     onsave: () => unknown
   } = $props()
 </script>
 
 <div class="save save-row">
-  {#if notice}<span class="notice" role="status">{notice}</span>{:else if dirty}<span class="notice"
-      >Not saved yet</span
-    >{/if}
+  {#if problem}<span class="notice set-problem" role="alert">{problem}</span>{:else if notice}<span
+      class="notice"
+      role="status">{notice}</span
+    >{:else if dirty}<span class="notice">Not saved yet</span>{/if}
   <button class="btn btn-primary" onclick={() => void onsave()} disabled={saving || !dirty}>
     {saving ? 'Saving…' : 'Save'}
   </button>

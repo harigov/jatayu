@@ -73,6 +73,12 @@
   import SignInLink from './SignInLink.svelte'
   import PasteSignInAddress from './PasteSignInAddress.svelte'
   import SubTabs from './SubTabs.svelte'
+  import ActionRow from './settings/ActionRow.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
+  import TextRow from './settings/TextRow.svelte'
   import Loading from './Loading.svelte'
   import { shownTab } from '../lib/subtabs'
 
@@ -324,7 +330,7 @@
     const minutes = original?.syncMinutes
     return minutes != null && minutes > 1 ? minutes : null
   })
-  /** The select's own value: `SYNC_INTERVALS`' minutes as a string, `''`
+  /** The choice's own value: `SYNC_INTERVALS`' minutes as a string, `''`
    *  for the default. */
   const syncChoice = $derived(syncMinutes === null ? '' : String(syncMinutes))
   /** An interval saved by something other than this select -- the backend
@@ -500,6 +506,11 @@
     }
   }
 
+  const SECURITY: { value: Endpoint['security']; label: string }[] = [
+    { value: 'tls', label: 'TLS' },
+    { value: 'startTls', label: 'STARTTLS' },
+  ]
+
   function startSignIn() {
     if (!original) return
     extraScopes = calendarScopesToAsk()
@@ -638,207 +649,154 @@
         <!-- First on the tab the sheet opens on: an account whose status
              above says it needs signing in should not have its button hidden
              behind another tab. -->
-        <section>
-          <h3 class="eyebrow">Signing in</h3>
+        <SettingsSection title="Signing in">
           {#if signInPhase === 'idle'}
-            <div>
-              <button class="btn" onclick={startSignIn}>Sign in again</button>
-            </div>
+            <ActionRow
+              label={original.auth.type === 'oAuth' ? 'Sign in with the provider' : 'Password'}
+              button="Sign in again"
+              onclick={startSignIn}
+            />
           {:else if signInPhase === 'clientSecret'}
-            <p class="hint">
-              Google and Microsoft do not hand a client secret back once it is set the first time —
-              type it again to continue.
-            </p>
-            <input
-              class="field"
-              type="password"
-              placeholder="Client secret"
-              bind:value={clientSecretInput}
-              use:focusOnMount
-            />
-            <div class="sheet-row">
-              <span class="spacer"></span>
-              <button class="btn" onclick={() => (signInPhase = 'idle')}>Cancel</button>
-              <button class="btn btn-primary" onclick={() => void runOAuthSignIn()}>Continue</button
-              >
-            </div>
-          {:else if signInPhase === 'waiting' && original.auth.type === 'password'}
-            <input
-              class="field"
-              type="password"
-              placeholder="Password"
-              bind:value={passwordInput}
-              autocomplete="new-password"
-              use:focusOnMount
-            />
-            <div class="sheet-row">
-              <span class="spacer"></span>
-              <button class="btn" onclick={() => (signInPhase = 'idle')}>Cancel</button>
-              <button
-                class="btn btn-primary"
-                disabled={!passwordInput.trim()}
-                onclick={submitPassword}
-              >
-                Save password
-              </button>
-            </div>
-          {:else if signInPhase === 'waiting'}
-            <p class="hint">
-              {#if openedInBrowser}
-                Finish signing in in the browser window that just opened. If none did, open this
-                link:
-              {:else if signIn}
-                This build cannot open a browser itself. Open this link and finish signing in there:
-              {/if}
-            </p>
-            {#if signIn}
-              <SignInLink url={signIn.url} />
-              {#if signIn.canPaste}
-                <PasteSignInAddress />
-              {/if}
-            {/if}
-            <div class="sheet-row">
-              <span class="spacer"></span>
-              <button class="btn" onclick={cancelSignIn}>Cancel</button>
-            </div>
-          {:else if signInPhase === 'success'}
-            {#if original.services.calendar && calendarScopesMissing}
-              <p class="error">
-                Signed in, but without permission to change calendars. The consent page gives each
-                permission its own checkbox — sign in again and tick the calendar ones too.
+            <div class="set-pad flow">
+              <p>
+                Google and Microsoft do not hand a client secret back once it is set the first time.
+                Type it again to continue.
               </p>
-              <div>
-                <button class="btn" onclick={startSignIn}>Sign in again</button>
-              </div>
-            {:else}
-              <p class="hint">Signed in.</p>
-            {/if}
-          {:else if signInPhase === 'cancelled'}
-            <p class="hint">Cancelled.</p>
-            <div>
-              <button class="btn" onclick={startSignIn}>Try again</button>
-            </div>
-          {:else if signInPhase === 'error'}
-            <p class="error">{signInError}</p>
-            <div>
-              <button class="btn" onclick={startSignIn}>Try again</button>
-            </div>
-          {/if}
-        </section>
-
-        <section>
-          <label class="field-label" for="detail-name">Display name</label>
-          <input id="detail-name" class="field" bind:value={draft.displayName} />
-        </section>
-
-        <section>
-          <h3 class="eyebrow">Services</h3>
-          <div class="services">
-            <label class="check">
-              <input type="checkbox" bind:checked={draft.services.mail} />
-              Mail
-            </label>
-            <label class="check">
-              <input type="checkbox" bind:checked={draft.services.calendar} />
-              Calendar
-            </label>
-          </div>
-        </section>
-
-        <section>
-          <h3 class="eyebrow">Signature</h3>
-          <SignatureField label="Signature" bind:value={draft.signatureHtml} />
-          <p class="hint">
-            Starts off every new message, reply and forward from this account, under where you write
-            and above the quote. It is ordinary text there: change it or delete it for that one
-            message.
-          </p>
-        </section>
-
-        <section>
-          <h3 class="eyebrow">Identities</h3>
-          <p class="hint">
-            A second address this account can send as, chosen under From when you write. With no
-            signature of its own, it uses the one above.
-          </p>
-          {#each draft.identities as identity, i (i)}
-            <div class="identity">
-              <div class="row">
-                <input class="field" placeholder="Name" bind:value={identity.name} />
-                <input class="field" placeholder="Address" bind:value={identity.address} />
-                <button
-                  class="ghost"
-                  title="Remove this identity"
-                  onclick={() => removeIdentity(i)}
-                >
-                  <Icon name="trash" size={14} />
+              <input
+                class="field"
+                type="password"
+                aria-label="Client secret"
+                placeholder="Client secret"
+                bind:value={clientSecretInput}
+                use:focusOnMount
+              />
+              <div class="set-buttons end">
+                <button class="btn" onclick={() => (signInPhase = 'idle')}>Cancel</button>
+                <button class="btn btn-primary" onclick={() => void runOAuthSignIn()}>
+                  Continue
                 </button>
               </div>
-              <SignatureField
-                label="This identity's signature"
-                placeholder="Signature"
-                bind:value={identity.signatureHtml}
-              />
             </div>
-          {/each}
-          <div>
-            <button class="btn" onclick={addIdentity}
-              ><Icon name="plus" size={13} /> Add an identity</button
-            >
-          </div>
-        </section>
+          {:else if signInPhase === 'waiting' && original.auth.type === 'password'}
+            <div class="set-pad flow">
+              <input
+                class="field"
+                type="password"
+                aria-label="Password"
+                placeholder="Password"
+                bind:value={passwordInput}
+                autocomplete="new-password"
+                use:focusOnMount
+              />
+              <div class="set-buttons end">
+                <button class="btn" onclick={() => (signInPhase = 'idle')}>Cancel</button>
+                <button
+                  class="btn btn-primary"
+                  disabled={!passwordInput.trim()}
+                  onclick={submitPassword}
+                >
+                  Save password
+                </button>
+              </div>
+            </div>
+          {:else if signInPhase === 'waiting'}
+            <div class="set-pad flow">
+              <p>
+                {#if openedInBrowser}
+                  Finish signing in in the browser window that just opened. If none did, open this
+                  link:
+                {:else if signIn}
+                  This build cannot open a browser itself. Open this link and finish signing in
+                  there:
+                {/if}
+              </p>
+              {#if signIn}
+                <SignInLink url={signIn.url} />
+                {#if signIn.canPaste}
+                  <PasteSignInAddress />
+                {/if}
+              {/if}
+              <div class="set-buttons end">
+                <button class="btn" onclick={cancelSignIn}>Cancel</button>
+              </div>
+            </div>
+          {:else if signInPhase === 'success'}
+            <div class="set-pad flow">
+              {#if original.services.calendar && calendarScopesMissing}
+                <p class="error">
+                  Signed in, but without permission to change calendars. The consent page gives each
+                  permission its own checkbox: sign in again and tick the calendar ones too.
+                </p>
+                <div>
+                  <button class="btn btn-outline" onclick={startSignIn}>Sign in again</button>
+                </div>
+              {:else}
+                <p>Signed in.</p>
+              {/if}
+            </div>
+          {:else if signInPhase === 'cancelled'}
+            <ActionRow label="Cancelled." button="Try again" onclick={startSignIn} />
+          {:else if signInPhase === 'error'}
+            <div class="set-pad flow">
+              <p class="error" role="alert">{signInError}</p>
+              <div><button class="btn btn-outline" onclick={startSignIn}>Try again</button></div>
+            </div>
+          {/if}
+        </SettingsSection>
+
+        <SettingsSection title="Account">
+          <TextRow
+            label="Display name"
+            value={draft.displayName}
+            oninput={(v: string) => draft && (draft.displayName = v)}
+          />
+        </SettingsSection>
+
+        <SettingsSection title="Services" note="Saved with Save changes, which adds their tabs.">
+          <SwitchRow
+            label="Mail"
+            checked={draft.services.mail}
+            onchange={(on: boolean) => draft && (draft.services.mail = on)}
+          />
+          <SwitchRow
+            label="Calendar"
+            checked={draft.services.calendar}
+            onchange={(on: boolean) => draft && (draft.services.calendar = on)}
+          />
+        </SettingsSection>
       {:else if shownSub === 'mail'}
-        <section>
-          <label class="eyebrow" for="detail-sync">Check for new mail</label>
-          <select
-            id="detail-sync"
-            class="interval"
+        <SettingsSection title="New mail">
+          <ChoiceRow
+            label="Check for new mail"
+            hint="Inbox mail usually arrives at once. Every folder is also checked this often."
             value={syncChoice}
             disabled={syncSaving}
-            onchange={(e) => void setSyncMinutes(e.currentTarget.value)}
-          >
-            {#each SYNC_INTERVALS as interval (interval.label)}
-              <option value={interval.minutes === null ? '' : String(interval.minutes)}>
-                {interval.label}
-              </option>
-            {/each}
-            {#if syncOther}
-              <option value={String(syncOther)}>Every {syncOther} minutes</option>
-            {/if}
-          </select>
-          <p class="hint">
-            New mail in the Inbox normally arrives straight away. This is how often every folder is
-            checked again as well.
-          </p>
-        </section>
-
-        <section>
-          <label class="eyebrow" for="detail-notify">Notify me about</label>
+            options={[
+              ...SYNC_INTERVALS.map((i) => ({
+                value: i.minutes === null ? '' : String(i.minutes),
+                label: i.label,
+              })),
+              ...(syncOther
+                ? [{ value: String(syncOther), label: `Every ${syncOther} minutes` }]
+                : []),
+            ]}
+            onchange={(v: string) => void setSyncMinutes(v)}
+          />
           {#key notifyRedraw}
-            <select
-              id="detail-notify"
-              class="interval"
+            <ChoiceRow
+              label="Notify me about"
+              hint={notifyHint}
               value={notifyRule.type}
               disabled={notifySaving}
-              onchange={(e) =>
-                void setMailNotify(
-                  mailNotifyForChoice(
-                    e.currentTarget.value as MailNotify['type'],
-                    notifyRule,
-                    lastNotifyPick,
-                  ),
-                )}
-            >
-              {#each MAIL_NOTIFY_CHOICES as choice (choice.type)}
-                <option value={choice.type}>{choice.label}</option>
-              {/each}
-            </select>
-            <p class="hint">{notifyHint}</p>
+              options={MAIL_NOTIFY_CHOICES.map((c) => ({ value: c.type, label: c.label }))}
+              onchange={(type: MailNotify['type']) =>
+                void setMailNotify(mailNotifyForChoice(type, notifyRule, lastNotifyPick))}
+            />
             {#if notifyRule.type === 'categories'}
               {@const rule = notifyRule}
-              <div class="notify-picks" role="group" aria-label="Categories to notify about">
+              <div class="set-ticks" role="group" aria-label="Categories to notify about">
                 {#each CATEGORY_TABS as tab (tab.key)}
-                  <label class="check">
+                  <label>
                     <input
                       type="checkbox"
                       checked={rule.tabs.includes(tab.key)}
@@ -849,7 +807,7 @@
                   </label>
                 {/each}
                 {#each ownCategories as category (category.id)}
-                  <label class="check">
+                  <label>
                     <input
                       type="checkbox"
                       checked={rule.sorted.includes(category.id)}
@@ -862,126 +820,159 @@
               </div>
             {/if}
           {/key}
-        </section>
+        </SettingsSection>
 
-        <section>
-          <h3 class="eyebrow">Attachments</h3>
-          <label class="check-row">
-            <input type="checkbox" bind:checked={draft.capEnabled} />
-            <span>
-              <b>Cap how large an attachment is kept</b>
-              <small>
-                Off by default: every attachment is kept in full. On, anything larger than the limit
-                is left on the server instead of stored here.
-              </small>
-            </span>
-          </label>
-          {#if draft.capEnabled}
-            <div class="row cap-row">
-              <input class="field cap" type="number" min="1" bind:value={draft.capMb} />
-              <span class="hint">MB ({humanBytes(draft.capMb * 1_048_576)})</span>
-            </div>
-          {/if}
-        </section>
-      {:else if shownSub === 'servers'}
-        <section>
-          <h3 class="eyebrow">Servers</h3>
-          {#each [{ key: 'imap', label: 'Incoming (IMAP)' }, { key: 'smtp', label: 'Outgoing (SMTP)' }] as const as server (server.key)}
-            <div class="server">
-              <div class="grow">
-                <label class="field-label" for="detail-{server.key}-host">{server.label} host</label
-                >
+        <SettingsSection
+          title="Signature"
+          info="Starts off every new message, reply and forward from this account, above the quote. It is ordinary text there: change or delete it for one message."
+        >
+          <div class="set-pad">
+            <SignatureField label="Signature" bind:value={draft.signatureHtml} />
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
+          title="Identities"
+          note="Other addresses this account can send as, chosen under From."
+          info="An identity with no signature of its own uses the account's."
+        >
+          {#each draft.identities as identity, i (i)}
+            <div class="set-pad flow">
+              <div class="identity">
                 <input
-                  id="detail-{server.key}-host"
                   class="field"
-                  spellcheck="false"
-                  bind:value={draft[server.key].host}
+                  aria-label="Name"
+                  placeholder="Name"
+                  bind:value={identity.name}
                 />
-              </div>
-              <div>
-                <label class="field-label" for="detail-{server.key}-port">Port</label>
                 <input
-                  id="detail-{server.key}-port"
-                  class="field port"
-                  type="number"
-                  min="1"
-                  max="65535"
-                  bind:value={draft[server.key].port}
-                />
-              </div>
-              <div>
-                <label class="field-label" for="detail-{server.key}-sec">Security</label>
-                <select
-                  id="detail-{server.key}-sec"
                   class="field"
-                  bind:value={draft[server.key].security}
+                  aria-label="Address"
+                  placeholder="Address"
+                  bind:value={identity.address}
+                />
+                <button
+                  class="btn btn-sm btn-ghost-danger"
+                  aria-label="Remove this identity"
+                  onclick={() => removeIdentity(i)}>Remove</button
                 >
-                  <option value="tls">TLS</option>
-                  <option value="startTls">STARTTLS</option>
-                </select>
               </div>
-            </div>
-          {/each}
-          {#if draft.username !== null}
-            <div>
-              <label class="field-label" for="detail-username">Sign in as</label>
-              <input
-                id="detail-username"
-                class="field"
-                spellcheck="false"
-                autocomplete="username"
-                bind:value={draft.username}
+              <SignatureField
+                label="This identity's signature"
+                placeholder="Signature"
+                bind:value={identity.signatureHtml}
               />
             </div>
-          {/if}
-          <p class="hint">
-            Port 465 is TLS and 587 is STARTTLS on most servers. Saving new settings connects again
-            and retries any message waiting to be sent.
-          </p>
-          <div class="row">
-            <button
-              class="btn"
-              disabled={checkingSend || serversEdited}
-              title={serversEdited ? 'Save first: this checks the saved settings' : undefined}
-              onclick={checkSending}
-            >
-              {checkingSend ? 'Checking…' : 'Check sending'}
+          {/each}
+          <div class="set-pad">
+            <button class="btn btn-outline" onclick={addIdentity}>
+              <Icon name="plus" size={13} /> Add an identity
             </button>
-            {#if sendCheck}
-              <span class="check-result" class:bad={!sendCheck.ok} role="status"
-                >{sendCheck.text}</span
-              >
-            {/if}
           </div>
-        </section>
+        </SettingsSection>
+
+        <SettingsSection title="Attachments">
+          <SwitchRow
+            label="Cap how large an attachment is kept"
+            hint="Larger ones stay on the server. Off, every attachment is kept in full."
+            checked={draft.capEnabled}
+            onchange={(on: boolean) => draft && (draft.capEnabled = on)}
+          />
+          {#if draft.capEnabled}
+            <SettingRow
+              child
+              label="Largest kept"
+              for="detail-cap"
+              hint={humanBytes(draft.capMb * 1_048_576)}
+            >
+              <input
+                id="detail-cap"
+                class="field set-number"
+                type="number"
+                min="1"
+                bind:value={draft.capMb}
+              />
+              <span class="set-unit">MB</span>
+            </SettingRow>
+          {/if}
+        </SettingsSection>
+      {:else if shownSub === 'servers'}
+        {#each [{ key: 'imap', label: 'Incoming (IMAP)' }, { key: 'smtp', label: 'Outgoing (SMTP)' }] as const as server (server.key)}
+          <SettingsSection title={server.label}>
+            <TextRow
+              label="{server.label} host"
+              value={draft[server.key].host}
+              oninput={(v: string) => draft && (draft[server.key].host = v)}
+            />
+            <SettingRow label="Port" for="detail-{server.key}-port">
+              <input
+                id="detail-{server.key}-port"
+                class="field set-number"
+                type="number"
+                min="1"
+                max="65535"
+                bind:value={draft[server.key].port}
+              />
+            </SettingRow>
+            <ChoiceRow
+              label="Security"
+              value={draft[server.key].security}
+              options={SECURITY}
+              onchange={(v: Endpoint['security']) => draft && (draft[server.key].security = v)}
+            />
+          </SettingsSection>
+        {/each}
+        <SettingsSection
+          title="Connection"
+          note="Most servers use 465 with TLS and 587 with STARTTLS."
+          info="Saving new settings connects again and retries any message waiting to be sent."
+        >
+          {#if draft.username !== null}
+            <TextRow
+              label="Sign in as"
+              autocomplete="username"
+              value={draft.username}
+              oninput={(v: string) => draft && (draft.username = v)}
+            />
+          {/if}
+          <ActionRow
+            label="Check sending"
+            hint={serversEdited ? 'Save first: this checks the saved settings.' : null}
+            button={checkingSend ? 'Checking…' : 'Check sending'}
+            busy={checkingSend}
+            disabled={serversEdited}
+            onclick={checkSending}
+          />
+          {#if sendCheck}
+            <p class="set-pad" class:set-problem={!sendCheck.ok} role="status">{sendCheck.text}</p>
+          {/if}
+        </SettingsSection>
       {:else if shownSub === 'calendars'}
-        <section>
-          <h3 class="eyebrow">Calendars</h3>
+        <SettingsSection title="Calendars">
           {#if calendarScopesMissing}
-            <p class="hint">This account was signed in before calendar access was requested.</p>
-            <div>
-              <button class="btn" onclick={signInForCalendarAccess}>
-                Sign in again to allow calendar access
-              </button>
-            </div>
+            <ActionRow
+              label="Signed in before calendar access was requested"
+              button="Sign in again to allow calendar access"
+              onclick={signInForCalendarAccess}
+            />
           {:else if remoteLoading}
-            <p class="hint">Looking…</p>
+            <p class="set-pad">Looking…</p>
           {:else if remoteError}
-            <p class="error">{remoteError}</p>
+            <p class="set-pad set-problem" role="alert">{remoteError}</p>
           {:else if remoteCalendars && remoteCalendars.length === 0}
-            <p class="hint">This account has no calendars to offer.</p>
+            <p class="set-pad set-empty">This account has no calendars to offer.</p>
           {:else if remoteCalendars}
-            <ul class="remotelist">
+            <ul class="set-list" aria-label="Calendars">
               {#each remoteCalendars as r (r.remoteId)}
-                <li class="remoterow">
+                <li>
                   <span class="remotedot" style="--c: {r.color ?? '#64748b'}" aria-hidden="true"
                   ></span>
-                  <span class="remotename">{r.name}</span>
+                  <span class="set-item">{r.name}</span>
                   {#if r.subscribed}
-                    <span class="hint subscribed">Subscribed</span>
+                    <span class="set-unit">Subscribed</span>
                   {:else}
                     <button
-                      class="btn"
+                      class="btn btn-sm btn-outline"
                       disabled={subscribingRemoteId === r.remoteId}
                       onclick={() => toggleRemoteCalendar(r)}
                     >
@@ -992,54 +983,51 @@
               {/each}
             </ul>
           {/if}
-        </section>
+        </SettingsSection>
       {:else}
-        <section>
-          <h3 class="eyebrow">What agents may do</h3>
-          <AgentAccessGrid
-            assistantAccess={original.assistantAccess}
-            mcpAccess={original.mcpAccess}
-            {providerName}
-            acknowledged={providerAck != null &&
-              original.assistantProviderAcknowledged === providerAck}
-            {ackUnavailable}
-            onchange={(caller: AgentCallerKind, access: AgentMailAccess) =>
-              void accounts.setAccess(original.id, caller, access)}
-            onacknowledge={(ack: boolean) =>
-              (!ack || providerAck) &&
-              void api
-                .saveAccount(
-                  $state.snapshot({
-                    ...original,
-                    assistantProviderAcknowledged: ack ? providerAck : null,
-                  }),
-                )
-                .then(() => accounts.refresh())
-                .catch((e) => {
-                  notice = errorMessage(e)
-                  void accounts.refresh()
-                })}
-          />
-          <p class="hint">
-            Categorising, drafting ahead, summaries and writing help are switched on for every
-            account at once, under Settings → AI features. Except for sorting on a decision model on
-            this computer, they still wait for this account's "I understand" box above before they
-            read any of its mail.
-          </p>
+        <SettingsSection title="What agents may do">
+          <div class="set-pad">
+            <AgentAccessGrid
+              assistantAccess={original.assistantAccess}
+              mcpAccess={original.mcpAccess}
+              {providerName}
+              acknowledged={providerAck != null &&
+                original.assistantProviderAcknowledged === providerAck}
+              {ackUnavailable}
+              onchange={(caller: AgentCallerKind, access: AgentMailAccess) =>
+                void accounts.setAccess(original.id, caller, access)}
+              onacknowledge={(ack: boolean) =>
+                (!ack || providerAck) &&
+                void api
+                  .saveAccount(
+                    $state.snapshot({
+                      ...original,
+                      assistantProviderAcknowledged: ack ? providerAck : null,
+                    }),
+                  )
+                  .then(() => accounts.refresh())
+                  .catch((e) => {
+                    notice = errorMessage(e)
+                    void accounts.refresh()
+                  })}
+            />
+          </div>
           <!-- Leaving closes the sheet, so not with edits unsaved: they would
                go without a word. -->
-          <div>
-            <button
-              class="link"
-              disabled={dirty}
-              title={dirty ? 'Save or undo your changes first' : undefined}
-              onclick={() => {
-                panels.openSettings('ai')
-                onclose()
-              }}>Open AI features</button
-            >
-          </div>
-        </section>
+          <ActionRow
+            label="AI features"
+            hint={dirty
+              ? 'Save or undo your changes first.'
+              : 'Switched on there for every account. Each still waits for “I understand” above.'}
+            info="Categorising, drafting ahead, summaries and writing help. Except sorting on a decision model on this computer, they wait for this account's “I understand” box before reading its mail."
+            button="Open AI features"
+            disabled={dirty}
+            onclick={() => {
+              panels.openSettings('ai')
+              onclose()
+            }}
+          />
+        </SettingsSection>
       {/if}
     </div>
 
@@ -1170,109 +1158,27 @@
     background: var(--success);
   }
 
-  section {
+  /* The sheet is narrower than a page, where a switch or a button would drop
+     under its name. */
+  .body :global(.set-row:has(.switch)) {
+    flex-wrap: nowrap;
+  }
+
+  /* What a row is not: a sentence, a field and its buttons, stacked. */
+  .flow {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    margin-bottom: var(--sp-4);
   }
-
-  .row {
-    display: flex;
-    gap: var(--sp-2);
-    align-items: center;
-  }
-  .row .field {
-    flex: 1;
-  }
-
   .identity {
     display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-  }
-  .services {
-    display: flex;
-    gap: var(--sp-4);
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    font-size: var(--text-sm);
-    cursor: pointer;
-  }
-
-  .cap-row {
-    margin-top: var(--sp-1);
-  }
-
-  .server {
-    display: flex;
-    gap: var(--sp-2);
-    align-items: flex-end;
-  }
-  .server .grow {
-    flex: 1;
-    min-width: 0;
-  }
-  .server .grow .field {
-    width: 100%;
-  }
-  .server .port {
-    width: 6em;
-  }
-  .check-result {
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-    overflow-wrap: anywhere;
-  }
-  .check-result.bad {
-    color: var(--danger);
-  }
-
-  /* The same compact select the goal-target editor draws, sized to its
-     longest choice rather than the sheet. */
-  .interval {
-    align-self: flex-start;
-    height: 30px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--fg);
-    font-size: var(--text-sm);
-  }
-  .interval:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-  .notify-picks {
-    display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-1) var(--sp-3);
-  }
-  .cap {
-    width: 88px;
-  }
-
-  .remotelist {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .remoterow {
-    display: flex;
-    align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-2);
-    border-radius: var(--radius-sm);
+    align-items: center;
   }
-  .remoterow:hover {
-    background: var(--bg-hover);
+  .identity .field {
+    flex: 1 1 10rem;
+    min-width: 0;
   }
   .remotedot {
     width: 10px;
@@ -1280,24 +1186,6 @@
     flex: none;
     border-radius: 3px;
     background: var(--c);
-  }
-  .remotename {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-sm);
-  }
-  .subscribed {
-    margin: 0;
-  }
-
-  .hint {
-    margin: 0;
-    color: var(--fg-subtle);
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
   }
 
   /* The footer's spacer as well: an error from any part of the sheet lands
@@ -1308,13 +1196,5 @@
     font-size: var(--text-sm);
     color: var(--fg-muted);
     overflow-wrap: anywhere;
-  }
-
-  .link {
-    color: var(--accent);
-    font-size: var(--text-sm);
-  }
-  .link:hover {
-    text-decoration: underline;
   }
 </style>

@@ -18,10 +18,11 @@
   import { isoDate } from '../lib/time'
   import { isPairingLink, parseEnrollLink } from '../lib/pairing'
   import Icon from './Icon.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
-  /** Drawn in Settings → Vault → Sharing rather than on the setup screen: a
+  /** Drawn in Settings → Devices rather than on the setup screen: a
    *  computer that already has a vault of its own, which the setup screen
-   *  is never shown to. Headed like the sections beside it there. */
+   *  is never shown to. Drawn as a section like those beside it there. */
   let { inSettings = false }: { inSettings?: boolean } = $props()
 
   let link = $state('')
@@ -81,7 +82,7 @@
       if (!text) return
       if (!isPairingLink(text)) {
         scanProblem =
-          'That code is not a Jatayu link. Scan the one under Settings → Vault → Share on the network on your computer.'
+          'That code is not a Jatayu link. Scan the one under Settings → Devices → Share on your network on your computer.'
         return
       }
       link = text.trim()
@@ -214,24 +215,13 @@
   }
 </script>
 
-<section class="connect" class:in-settings={inSettings}>
-  {#if inSettings}
-    <span class="eyebrow">Use a vault on another computer</span>
-  {:else}
-    <h2>{mobileShell ? 'Connect to your computer' : 'Use a vault on another computer'}</h2>
-  {/if}
+{#snippet body()}
   <p class="lead">
-    Open <strong>Settings → Vault → Share on the network</strong> on the computer that holds your
+    Open <strong>Settings → Devices → Share on your network</strong> on the computer that holds your
     vault, then {mobileShell
       ? 'scan the code it shows, or paste its link here.'
       : 'paste the link it shows here.'}
   </p>
-  {#if inSettings}
-    <p class="lead">
-      This window then shows that vault instead of this one, which it closes -- and stops sharing --
-      until you choose <strong>Stop using the other computer</strong> in the command palette.
-    </p>
-  {/if}
 
   {#if known.length > 0}
     <ul class="known">
@@ -301,7 +291,7 @@
     <p class="lead" role="status">
       <strong>{unverified.name}</strong> was found on this network, but anybody on the same Wi-Fi
       could pretend to be it. To connect safely, copy the pairing link from that computer (<strong
-        >Settings → Vault → Share on the network</strong
+        >Settings → Devices → Share on your network</strong
       >) and {mobileShell ? 'scan or paste it below' : 'paste it below'}.
     </p>
   {/if}
@@ -309,7 +299,7 @@
   {#if picked}
     <p class="lead">
       <strong>{picked.name}</strong> is ready to be paired with. On that computer, open
-      <strong>Settings → Vault → Share on the network</strong> and choose
+      <strong>Settings → Devices → Share on your network</strong> and choose
       <strong>Add a phone or computer</strong>; type the code it shows.
     </p>
     <label class="linkfield">
@@ -478,13 +468,29 @@
       </p>
     </form>
   {/if}
+{/snippet}
 
-  <p class="caveat">
-    Nothing is copied to this {mobileShell ? 'phone' : 'computer'}. Your entries, your key and your
-    search index stay on the machine that holds them, so this {mobileShell ? 'phone' : 'window'} shows
-    nothing at all when that machine is unreachable.
-  </p>
-</section>
+{#if inSettings}
+  <SettingsSection
+    title="Use another vault"
+    note="This window then shows that vault, and closes and stops sharing this one."
+    info="Nothing is copied here: your entries, key and search index stay on that computer, so this window shows nothing when it is unreachable. Choose Stop using the other computer in the command palette to come back."
+  >
+    <div class="set-pad connect in-settings">{@render body()}</div>
+  </SettingsSection>
+{:else}
+  <section class="connect">
+    <h2>{mobileShell ? 'Connect to your computer' : 'Use a vault on another computer'}</h2>
+    {@render body()}
+
+    <p class="caveat">
+      Nothing is copied to this {mobileShell ? 'phone' : 'computer'}. Your entries, your key and
+      your search index stay on the machine that holds them, so this {mobileShell
+        ? 'phone'
+        : 'window'} shows nothing at all when that machine is unreachable.
+    </p>
+  </section>
+{/if}
 
 <style>
   .connect {
@@ -494,12 +500,19 @@
     max-width: 30rem;
   }
 
-  /* Spaced from the panel above it as SharePanel spaces itself: Settings'
-     own `section + section` rule does not reach a child component's. */
+  /* In Settings the section's card gives the edges, and the column is as wide
+     as its neighbours'. */
   .connect.in-settings {
-    margin-top: var(--sp-6);
+    max-width: none;
     gap: var(--sp-3);
     min-width: 0;
+  }
+
+  /* The heading inside the card, as a card's other group labels are drawn. */
+  .connect.in-settings .eyebrow {
+    font-size: var(--text-sm);
+    letter-spacing: 0;
+    text-transform: none;
   }
 
   h2 {

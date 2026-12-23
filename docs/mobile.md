@@ -13,7 +13,7 @@ The design is in `docs/plans/phone-own-vault.md`.
 
 **Connected to a computer.** The vault, its search index, the models, mail
 sync, the routines and the briefs stay on the computer that holds the vault.
-The phone pairs with it once -- Settings → Vault → Share on the network
+The phone pairs with it once -- Settings → Devices → Share on your network
 there, a pairing link here -- and from then on every command the interface
 runs goes to that computer over TLS, pinned to the certificate the link
 named. Exactly what a desktop window looking at another computer's vault
@@ -34,7 +34,7 @@ Not on a phone vault, and refused with a sentence that says so: driving a
 browser; local models (speech, decisions, pictures); tool servers started as
 programs (`stdio` MCP); serving other devices (sharing, web access, MCP
 serving); meeting notes; and instant reaction to new mail.
-Background limits are said once, in Settings → Notices: on Android a pass runs
+Background limits are said once, in Settings → Notifications: on Android a pass runs
 only while the app's process is alive, so swiping the app away stops it until
 the app is opened again; on iOS the system decides how often the app gets
 time, often hours apart; and nothing reacts the moment mail arrives.
@@ -128,7 +128,7 @@ adb install -r jatayu.apk        # USB debugging on, or `adb pair` for wireless
 ```
 
 The phone needs Android 8.0 or later, and to reach the computer: the same
-Wi-Fi, or Tailscale on both, with Settings → Vault → Share on the network on
+Wi-Fi, or Tailscale on both, with Settings → Devices → Share on your network on
 the computer listening on an address the phone can reach.
 
 **The emulator**, headless, with nothing on the desktop's screen or
@@ -575,7 +575,7 @@ them.
   token for this computer gets one: a keyboard-only child token
   (`POST /v1/keyboard/token`) that reaches only writing help and
   `/v1/dictation`. The phone's full token never leaves the app. Settings →
-  Vault → Security → *Jatayu keyboard* shows what is done and what is left,
+  Keyboard & voice shows what is done and what is left,
   and asks for the microphone, which the keyboard uses under the app's
   permission and cannot ask for. *Forget* there holds until the person sets it
   up again. Revoking the phone also revokes its keyboard; a keyboard whose

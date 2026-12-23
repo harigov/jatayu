@@ -1,5 +1,5 @@
 //! The categories mail is sorted into by a decision model, as somebody
-//! wrote them -- Settings → Mail sorting.
+//! wrote them -- Settings → Mail.
 //!
 //! Each [`SortCategory`] is a name, a description of what belongs in it, and
 //! the inbox tab it files under ([`SortCategory::treat_as`]). Every choice

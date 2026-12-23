@@ -38,9 +38,9 @@
 </script>
 
 {#if total === 0}
-  <p class="hint">Check the connection to see its tools.</p>
+  <p class="set-pad set-empty">Check the connection to see its tools.</p>
 {:else}
-  <div class="tools-head">
+  <div class="set-pad">
     <input
       class="field"
       type="search"
@@ -52,7 +52,7 @@
   </div>
 
   {#if rows.length === 0}
-    <p class="hint">No tool matches “{query}”.</p>
+    <p class="set-pad set-empty">No tool matches “{query}”.</p>
   {:else}
     <ul class="tools">
       {#each rows as row (row.tool.name)}
@@ -96,7 +96,7 @@
             </div>
             {#if row.chosen}
               <button
-                class="link"
+                class="btn btn-sm"
                 title="Follow the tool’s own hints again"
                 onclick={() => void connections.setPolicy(id, t.name, null)}
               >
@@ -122,7 +122,7 @@
     display: flex;
     align-items: flex-start;
     gap: var(--sp-4);
-    padding: var(--sp-3) 0;
+    padding: var(--sp-3) var(--set-inset, var(--sp-4));
     border-top: 1px solid var(--border);
     min-width: 0;
   }
@@ -184,5 +184,18 @@
   }
   .tool-set .seg-group {
     width: 168px;
+  }
+  /* A phone: the say goes under the words, which want the whole width. */
+  :global([data-phone]) .tool {
+    flex-direction: column;
+  }
+  :global([data-phone]) .tool-set {
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+  }
+  :global([data-phone]) .tool-set .seg-group {
+    flex: 1;
+    width: auto;
   }
 </style>

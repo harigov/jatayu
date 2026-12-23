@@ -156,7 +156,7 @@ impl Engine {
 
 /// Where the choice and the keys are set, for a message that sends somebody
 /// there.
-pub const WHERE: &str = "Settings \u{2192} Assistant \u{2192} Web and computer";
+pub const WHERE: &str = "Settings \u{2192} Web search";
 
 /// A search, ready for anything that can make a request. The key is not in
 /// it: `key_header` says where it goes.

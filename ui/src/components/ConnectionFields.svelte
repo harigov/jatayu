@@ -9,12 +9,12 @@
   // secrets are set (`set`), and then a field is "Set. Type to replace" and
   // never shows a value, since a value is never read back.
   //
+  // Drawn as rows of the parent's card, so it wraps nothing round them.
+  //
   // The parent owns `transport`, `auth` and `secrets`, all bound: this edits
   // them in place. Names (headers, variables) go in the transport and values
   // in `secrets`, because the two are stored apart and only the names may
   // ever be read again.
-  //
-  // Styles are `ConnectionsPanel`'s, reached through its `.conn` wrapper.
 
   import { untrack } from 'svelte'
   import { joinArgs, splitArgs } from '../lib/connections'
@@ -25,6 +25,11 @@
     ConnectionSecretsSet,
     ConnectionTransport,
   } from '../lib/types'
+  import Advanced from './settings/Advanced.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import SecretRow from './settings/SecretRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import TextRow from './settings/TextRow.svelte'
 
   let {
     transport = $bindable(),
@@ -115,6 +120,17 @@
     auth.redirectPort = Number.isFinite(n) && n > 0 && n < 65536 ? n : null
   }
 
+  /** Open from the start when something in it is filled in, or must be. */
+  const oauthOpen = untrack(
+    () => auth.type === 'oAuth' && (!!auth.clientId || auth.scopes.length > 0 || !!portText),
+  )
+
+  /** What the preset says of a secret it asks for, marked when it must be given. */
+  function needHint(need: ConnectionPresetNeed | null): string | null {
+    if (!need) return null
+    return need.optional ? need.help : `Required. ${need.help}`
+  }
+
   // ── Headers or variables ────────────────────────────────────────────
 
   /** One typed row: `saved` rows are the names the connection already has,
@@ -200,262 +216,174 @@
   }
 </script>
 
-<div class="fields">
-  {#if transport.type === 'http'}
-    <div class="setting">
-      <label class="caption" for="{uid}-url">Server address</label>
-      <input
-        id="{uid}-url"
-        class="field"
-        type="url"
-        value={transport.url}
-        oninput={(e) => setUrl(e.currentTarget.value)}
-        placeholder="https://mcp.example.com/mcp"
-        spellcheck="false"
-        autocomplete="off"
-      />
-    </div>
-  {:else}
-    <div class="setting">
-      <label class="caption" for="{uid}-command">Command</label>
-      <input
-        id="{uid}-command"
-        class="field mono"
-        value={transport.command}
-        oninput={(e) => setCommand(e.currentTarget.value)}
-        placeholder="npx"
-        spellcheck="false"
-        autocomplete="off"
-      />
-    </div>
-    <div class="setting">
-      <label class="caption" for="{uid}-args">Arguments</label>
-      <input
-        id="{uid}-args"
-        class="field mono"
-        value={argsText}
-        oninput={(e) => setArgs(e.currentTarget.value)}
-        placeholder="-y some-mcp-server@latest"
-        spellcheck="false"
-        autocomplete="off"
-      />
-      <span class="hint">Separated by spaces; put quotes around one that contains a space.</span>
-    </div>
-    <div class="setting">
-      <label class="caption" for="{uid}-cwd">Working folder (optional)</label>
-      <input
-        id="{uid}-cwd"
-        class="field mono"
-        value={transport.cwd ?? ''}
-        oninput={(e) => setCwd(e.currentTarget.value)}
-        placeholder="Where the program starts"
-        spellcheck="false"
-        autocomplete="off"
-      />
-    </div>
+{#snippet clientId()}
+  <TextRow
+    label={clientIdNeed?.label ?? 'Client ID (optional)'}
+    hint={needHint(clientIdNeed) ??
+      'Leave empty and the service registers this app itself, where it allows that.'}
+    value={auth.type === 'oAuth' ? (auth.clientId ?? '') : ''}
+    oninput={setClientId}
+  />
+{/snippet}
+
+{#snippet clientSecret()}
+  <SecretRow
+    label={clientSecretNeed?.label ?? 'Client secret (optional)'}
+    hint={needHint(clientSecretNeed)}
+    stored={!!set?.clientSecret}
+    value={secrets.clientSecret ?? ''}
+    oninput={(k: string) => (secrets.clientSecret = k)}
+    onremove={onremovesecret ? () => onremovesecret({ clientSecret: '' }) : undefined}
+  />
+{/snippet}
+
+{#if transport.type === 'http'}
+  <TextRow
+    label="Server address"
+    type="url"
+    value={transport.url}
+    placeholder="https://mcp.example.com/mcp"
+    oninput={setUrl}
+  />
+{:else}
+  <TextRow label="Command" value={transport.command} placeholder="npx" oninput={setCommand} />
+  <TextRow
+    label="Arguments"
+    hint="Separated by spaces; put quotes around one that contains a space."
+    value={argsText}
+    placeholder="-y some-mcp-server@latest"
+    oninput={setArgs}
+  />
+{/if}
+
+<!-- A program on this computer has no browser to sign in with: it is given
+     what it needs as variables, below. -->
+{#if http}
+  <ChoiceRow label="Sign-in" value={auth.type} options={SIGN_INS} onchange={chooseSignIn} />
+
+  {#if auth.type === 'bearer'}
+    <SecretRow
+      label={tokenNeed?.label ?? 'Token'}
+      hint={needHint(tokenNeed)}
+      stored={!!set?.bearer}
+      value={secrets.bearer ?? ''}
+      oninput={(k: string) => (secrets.bearer = k)}
+      onremove={onremovesecret ? () => onremovesecret({ bearer: '' }) : undefined}
+    />
+  {:else if auth.type === 'oAuth'}
+    <!-- What a service cannot do without is asked for in the open. -->
+    {#if clientIdNeed && !clientIdNeed.optional}{@render clientId()}{/if}
+    {#if clientSecretNeed && !clientSecretNeed.optional}{@render clientSecret()}{/if}
   {/if}
+{/if}
 
-  <!-- A program on this computer has no browser to sign in with: it is given
-       what it needs as variables, below. -->
-  {#if http}
-    <div class="setting">
-      <label class="caption" for="{uid}-signin">Sign-in</label>
-      <select
-        id="{uid}-signin"
-        class="field"
-        value={auth.type}
-        onchange={(e) => chooseSignIn(e.currentTarget.value)}
-      >
-        {#each SIGN_INS as s (s.value)}
-          <option value={s.value}>{s.label}</option>
-        {/each}
-      </select>
-    </div>
+{#each namedNeeds as need (need.kind + ':' + need.name)}
+  <SecretRow
+    label={need.label}
+    hint={needHint(need)}
+    stored={needStored(need)}
+    value={needValue(need)}
+    oninput={(v: string) => setNeed(need, v)}
+  />
+{/each}
 
-    {#if auth.type === 'bearer'}
-      <div class="setting">
-        <label class="caption" for="{uid}-token">
-          {tokenNeed?.label ?? 'Token'}
-          {#if tokenNeed && !tokenNeed.optional}<span class="tag">Required</span>{/if}
-        </label>
-        <div class="with-link">
+{#if auth.type === 'oAuth' && http}
+  <Advanced open={oauthOpen}>
+    {#if !clientIdNeed || clientIdNeed.optional}{@render clientId()}{/if}
+    {#if !clientSecretNeed || clientSecretNeed.optional}{@render clientSecret()}{/if}
+    <TextRow
+      label="Scopes (optional)"
+      hint="Empty asks for what the service suggests."
+      value={scopesText}
+      placeholder="Separated by spaces"
+      oninput={setScopes}
+    />
+    <SettingRow
+      label="Redirect port (optional)"
+      hint="Some services match the address exactly: use the port you registered."
+      for="{uid}-port"
+    >
+      <input
+        id="{uid}-port"
+        class="field set-number port"
+        type="number"
+        min="1"
+        max="65535"
+        value={portText}
+        oninput={(e) => setPort(e.currentTarget.value)}
+        placeholder="Any"
+      />
+    </SettingRow>
+  </Advanced>
+{/if}
+
+{#if !http}
+  <Advanced open={transport.type === 'stdio' && !!transport.cwd}>
+    <TextRow
+      label="Working folder (optional)"
+      value={transport.type === 'stdio' ? (transport.cwd ?? '') : ''}
+      placeholder="Where the program starts"
+      oninput={setCwd}
+    />
+  </Advanced>
+{/if}
+
+<Advanced label={http ? 'Headers' : 'Environment variables'} open={rows.length > 0}>
+  <div class="set-pad named">
+    <span>
+      {#if http}
+        Extra headers sent with every request. Values are stored sealed and never shown again.
+      {:else}
+        Variables the program is started with. Values are stored sealed and never shown again.
+      {/if}
+    </span>
+    {#each rows as row (row.key)}
+      <div class="kv">
+        {#if row.saved}
+          <span class="kv-name" title={row.name}>{row.name}</span>
+        {:else}
           <input
-            id="{uid}-token"
-            class="field"
-            type="password"
-            bind:value={secrets.bearer}
-            placeholder={set?.bearer ? 'Set. Type to replace.' : ''}
+            class="field mono"
+            aria-label={http ? 'Header name' : 'Variable name'}
+            value={row.name}
+            oninput={(e) => {
+              row.name = e.currentTarget.value
+              sync()
+            }}
+            placeholder={http ? 'X-Api-Key' : 'API_KEY'}
             spellcheck="false"
             autocomplete="off"
           />
-          {#if set?.bearer && onremovesecret}
-            <button class="link" onclick={() => onremovesecret({ bearer: '' })}>Remove</button>
-          {/if}
-        </div>
-        {#if tokenNeed}<span class="hint">{tokenNeed.help}</span>{/if}
-      </div>
-    {:else if auth.type === 'oAuth'}
-      <div class="setting">
-        <label class="caption" for="{uid}-clientid">
-          {clientIdNeed?.label ?? 'Client ID (optional)'}
-          {#if clientIdNeed && !clientIdNeed.optional}<span class="tag">Required</span>{/if}
-        </label>
+        {/if}
         <input
-          id="{uid}-clientid"
-          class="field mono"
-          value={auth.clientId ?? ''}
-          oninput={(e) => setClientId(e.currentTarget.value)}
+          class="field"
+          type="password"
+          aria-label="Value of {row.name || (http ? 'header' : 'variable')}"
+          value={row.value}
+          oninput={(e) => {
+            row.value = e.currentTarget.value
+            sync()
+          }}
+          placeholder={row.saved ? 'Set. Type to replace.' : 'Value'}
           spellcheck="false"
           autocomplete="off"
         />
-        <span class="hint">
-          {clientIdNeed?.help ??
-            'Leave empty and the service registers this app itself, where it allows that.'}
-        </span>
+        <button class="btn btn-sm btn-ghost-danger" onclick={() => removeRow(row)}>Remove</button>
       </div>
-      <div class="setting">
-        <label class="caption" for="{uid}-clientsecret">
-          {clientSecretNeed?.label ?? 'Client secret (optional)'}
-          {#if clientSecretNeed && !clientSecretNeed.optional}<span class="tag">Required</span>{/if}
-        </label>
-        <div class="with-link">
-          <input
-            id="{uid}-clientsecret"
-            class="field"
-            type="password"
-            bind:value={secrets.clientSecret}
-            placeholder={set?.clientSecret ? 'Set. Type to replace.' : ''}
-            spellcheck="false"
-            autocomplete="off"
-          />
-          {#if set?.clientSecret && onremovesecret}
-            <button class="link" onclick={() => onremovesecret({ clientSecret: '' })}>
-              Remove
-            </button>
-          {/if}
-        </div>
-        {#if clientSecretNeed}<span class="hint">{clientSecretNeed.help}</span>{/if}
-      </div>
-      <div class="pair">
-        <div class="setting">
-          <label class="caption" for="{uid}-scopes">Scopes (optional)</label>
-          <input
-            id="{uid}-scopes"
-            class="field mono"
-            value={scopesText}
-            oninput={(e) => setScopes(e.currentTarget.value)}
-            placeholder="Separated by spaces"
-            spellcheck="false"
-            autocomplete="off"
-          />
-        </div>
-        <div class="setting">
-          <label class="caption" for="{uid}-port">Redirect port (optional)</label>
-          <input
-            id="{uid}-port"
-            class="field"
-            type="number"
-            min="1"
-            max="65535"
-            value={portText}
-            oninput={(e) => setPort(e.currentTarget.value)}
-            placeholder="Any free port"
-          />
-        </div>
-      </div>
-      <span class="hint">
-        Empty scopes ask for what the service suggests. Some services match the redirect address
-        exactly, and then need the same port you registered for it.
-      </span>
-    {/if}
-  {/if}
-
-  {#each namedNeeds as need (need.kind + ':' + need.name)}
-    {@const stored = needStored(need)}
-    <div class="setting">
-      <label class="caption" for="{uid}-need-{need.name}">
-        {need.label}
-        {#if !need.optional}<span class="tag">Required</span>{/if}
-      </label>
-      <input
-        id="{uid}-need-{need.name}"
-        class="field"
-        type="password"
-        value={needValue(need)}
-        oninput={(e) => setNeed(need, e.currentTarget.value)}
-        placeholder={stored ? 'Set. Type to replace.' : ''}
-        spellcheck="false"
-        autocomplete="off"
-      />
-      <span class="hint">{need.help}</span>
+    {/each}
+    <div>
+      <button class="btn btn-sm btn-outline" onclick={addRow}>
+        Add {http ? 'a header' : 'a variable'}
+      </button>
     </div>
-  {/each}
-
-  <details class="more" open={rows.length > 0}>
-    <summary>{http ? 'Headers' : 'Environment variables'}</summary>
-    <div class="more-body">
-      <span class="hint">
-        {#if http}
-          Extra headers sent with every request. Values are stored sealed and never shown again.
-        {:else}
-          Variables the program is started with. Values are stored sealed and never shown again.
-        {/if}
-      </span>
-      {#each rows as row (row.key)}
-        <div class="kv">
-          {#if row.saved}
-            <span class="kv-name mono" title={row.name}>{row.name}</span>
-          {:else}
-            <input
-              class="field mono"
-              aria-label={http ? 'Header name' : 'Variable name'}
-              value={row.name}
-              oninput={(e) => {
-                row.name = e.currentTarget.value
-                sync()
-              }}
-              placeholder={http ? 'X-Api-Key' : 'API_KEY'}
-              spellcheck="false"
-              autocomplete="off"
-            />
-          {/if}
-          <input
-            class="field"
-            type="password"
-            aria-label="Value of {row.name || (http ? 'header' : 'variable')}"
-            value={row.value}
-            oninput={(e) => {
-              row.value = e.currentTarget.value
-              sync()
-            }}
-            placeholder={row.saved ? 'Set. Type to replace.' : 'Value'}
-            spellcheck="false"
-            autocomplete="off"
-          />
-          <button class="link" onclick={() => removeRow(row)}>Remove</button>
-        </div>
-      {/each}
-      <div>
-        <button class="btn btn-sm btn-outline" onclick={addRow}>
-          Add {http ? 'a header' : 'a variable'}
-        </button>
-      </div>
-    </div>
-  </details>
-</div>
+  </div>
+</Advanced>
 
 <style>
-  .fields {
+  .named {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-4);
-    min-width: 0;
-  }
-  .with-link {
-    display: flex;
-    align-items: center;
     gap: var(--sp-3);
-    min-width: 0;
   }
   .kv {
     display: flex;
@@ -463,9 +391,14 @@
     gap: var(--sp-2);
     min-width: 0;
   }
-  .kv > :global(.field) {
+  .kv > .field {
     flex: 1;
     min-width: 0;
+  }
+  .mono,
+  .kv-name {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
   }
   .kv-name {
     flex: 1;
@@ -475,7 +408,7 @@
     white-space: nowrap;
     color: var(--fg-muted);
   }
-  .caption .tag {
-    margin-left: var(--sp-2);
+  .port {
+    width: 6.5rem;
   }
 </style>

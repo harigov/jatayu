@@ -23,7 +23,7 @@
 //! # Things decided here
 //!
 //! - **Not put at all** when the person sends the assistant's questions to
-//!   notifications (Settings → Panel, [`Route`]), or while the vault is
+//!   notifications (Settings → Notifications → Devices, [`Route`]), or while the vault is
 //!   locked: the service then asks their phone alone, or nobody, as it did
 //!   before there was a panel to ask on.
 //! - **A press answers once.** The card goes at once and nothing waits on it
@@ -172,7 +172,7 @@ impl DeskAsker for PanelAsker {
     }
 
     /// Only while the person sends the assistant's questions to the panel
-    /// (Settings → Panel). Otherwise the service goes on as it did before
+    /// (Settings → Notifications → Devices). Otherwise the service goes on as it did before
     /// there was a panel to ask on.
     fn wanted(&self) -> bool {
         settings::get().asks == Route::Panel

@@ -4,10 +4,9 @@
   // long it keeps stories. See `docs/plans/podcasts.md` and
   // `docs/plans/feed-usability.md`.
   //
-  // One draft for the whole page, saved whole -- the service keeps one sealed
-  // row (`save_feed_settings`) -- with Save pinned at the foot of the pane
-  // (`SettingsView`'s `.save`, which has to be the last thing on the page).
-  // What is chosen here is the Feed's default for every show, feed and
+  // One draft for all four tabs, saved whole -- the service keeps one sealed
+  // row (`save_feed_settings`) -- with the `SaveBar` under whichever tab is
+  // drawn. What is chosen here is the Feed's default for every show, feed and
   // newsletter; a source's own page overrides any of it for that source alone.
   //
   // One thing on it is not the draft's: "Allow again" on a sender that was
@@ -30,6 +29,9 @@
   import { sameNewsletter } from '../lib/automation'
   import { MAX_RETENTION_DAYS } from '../lib/feed'
   import { panels } from '../lib/panels.svelte'
+  import { settingsParts } from '../lib/settings-map'
+  import { takesPart } from '../lib/settings-part.svelte'
+  import { shownTab } from '../lib/subtabs'
   import { upnext } from '../lib/upnext.svelte'
   import type {
     Criterion,
@@ -42,11 +44,25 @@
   } from '../lib/types'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import SubTabs from './SubTabs.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import NumberRow from './settings/NumberRow.svelte'
+  import SaveBar from './settings/SaveBar.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   void upnext.loadSettings()
   // For the status line under the criteria: which model ranks, and how far
   // along it is. Read with Recommended, as the service answers them together.
   void upnext.loadRecommended()
+
+  const tabs = settingsParts('feed')
+  let picked = $state('podcasts')
+  takesPart(
+    tabs.map((t) => t.id),
+    (id) => (picked = id),
+  )
+  const sub = $derived(shownTab(tabs, picked))
 
   // ── The draft ────────────────────────────────────────────────────────
 
@@ -75,43 +91,43 @@
 
   // ── Choices ──────────────────────────────────────────────────────────
 
-  const DOWNLOADS: { id: DownloadPolicy['type']; label: string }[] = [
-    { id: 'off', label: 'Off' },
-    { id: 'newest', label: 'Newest' },
-    { id: 'all', label: 'Every episode' },
+  const DOWNLOADS: { value: DownloadPolicy['type']; label: string }[] = [
+    { value: 'off', label: 'Off' },
+    { value: 'newest', label: 'Newest' },
+    { value: 'all', label: 'Every episode' },
   ]
-  const KEEPS: { id: KeepPolicy['type']; label: string }[] = [
-    { id: 'forever', label: 'Forever' },
-    { id: 'afterPlayed', label: 'After played' },
-    { id: 'newest', label: 'Newest' },
+  const DOWNLOAD_HINTS: Record<DownloadPolicy['type'], string> = {
+    off: 'Only what you ask for, or put in Up Next, is downloaded.',
+    newest: 'The newest of each show as they arrive, kept in your files folder.',
+    all: 'Every new episode of every show. They add up.',
+  }
+  const KEEPS: { value: KeepPolicy['type']; label: string }[] = [
+    { value: 'forever', label: 'Forever' },
+    { value: 'afterPlayed', label: 'After played' },
+    { value: 'newest', label: 'Newest' },
   ]
-  const TRANSCRIBES: { id: TranscribePolicy; label: string; blurb: string }[] = [
-    { id: 'off', label: 'Only when asked', blurb: 'A transcript is made when you ask for one.' },
-    {
-      id: 'whenDownloaded',
-      label: 'When downloaded',
-      blurb: 'As soon as an episode is here, so it can be read and searched before you play it.',
-    },
-    {
-      id: 'whenPlayed',
-      label: 'When played',
-      blurb: 'The first time you start an episode, so what you listen to is what is remembered.',
-    },
+  const KEEP_HINTS: Record<KeepPolicy['type'], string> = {
+    forever: 'Until you delete it.',
+    afterPlayed: 'Moved to the files trash that long after you play it to the end.',
+    newest: 'Older episodes of a show are moved to the files trash.',
+  }
+  const TRANSCRIBES: { value: TranscribePolicy; label: string }[] = [
+    { value: 'off', label: 'Only when asked' },
+    { value: 'whenDownloaded', label: 'When downloaded' },
+    { value: 'whenPlayed', label: 'When played' },
   ]
-
-  /** The skips the buttons offer, the odd one a person once chose included. */
-  const SKIP_BACK = [5, 10, 15, 30, 45, 60]
-  const SKIP_FORWARD = [10, 15, 30, 45, 60, 90]
-  function skips(choices: number[], now: number): number[] {
-    return choices.includes(now) ? choices : [...choices, now].sort((a, b) => a - b)
+  const TRANSCRIBE_HINTS: Record<TranscribePolicy, string> = {
+    off: 'A transcript is made when you ask for one.',
+    whenDownloaded: 'As soon as an episode is here, so it can be read and searched.',
+    whenPlayed: 'The first time you start an episode.',
   }
 
-  /** A whole number inside a range, or `null` for what is not one yet --
-   *  an empty box on the way to being typed into. */
-  function whole(raw: string, least: number, most: number): number | null {
-    if (raw.trim() === '') return null
-    const n = Math.round(Number(raw))
-    return Number.isFinite(n) ? Math.min(most, Math.max(least, n)) : null
+  /** The skips offered, the odd one a person once chose included. */
+  const SKIP_BACK = [5, 10, 15, 30, 45, 60]
+  const SKIP_FORWARD = [10, 15, 30, 45, 60, 90]
+  function skips(choices: number[], now: number): { value: number; label: string }[] {
+    const all = choices.includes(now) ? choices : [...choices, now].sort((a, b) => a - b)
+    return all.map((s) => ({ value: s, label: `${s} seconds` }))
   }
 
   // ── Podcasts ─────────────────────────────────────────────────────────
@@ -122,8 +138,7 @@
     draft.podcasts.download =
       type === 'newest' ? { type, count: now.type === 'newest' ? now.count : 1 } : { type }
   }
-  function setDownloadCount(raw: string) {
-    const count = whole(raw, 1, 99)
+  function setDownloadCount(count: number | null) {
     if (draft && count !== null && draft.podcasts.download.type === 'newest') {
       draft.podcasts.download = { type: 'newest', count }
     }
@@ -139,17 +154,11 @@
           ? { type, count: now.type === 'newest' ? now.count : 5 }
           : { type }
   }
-  function setKeepNumber(raw: string) {
-    if (!draft) return
+  function setKeepNumber(n: number | null) {
+    if (!draft || n === null) return
     const keep = draft.podcasts.keep
-    if (keep.type === 'afterPlayed') {
-      // The service keeps the window between a day and sixty.
-      const days = whole(raw, 1, 60)
-      if (days !== null) draft.podcasts.keep = { type: 'afterPlayed', days }
-    } else if (keep.type === 'newest') {
-      const count = whole(raw, 1, 99)
-      if (count !== null) draft.podcasts.keep = { type: 'newest', count }
-    }
+    if (keep.type === 'afterPlayed') draft.podcasts.keep = { type: 'afterPlayed', days: n }
+    else if (keep.type === 'newest') draft.podcasts.keep = { type: 'newest', count: n }
   }
 
   // ── Recommended ──────────────────────────────────────────────────────
@@ -201,11 +210,6 @@
     if (draft) draft.ranking.criteria = draft.ranking.criteria.filter((c) => c.id !== id)
   }
 
-  function setWindow(raw: string) {
-    const days = whole(raw, 1, 60)
-    if (draft && days !== null) draft.ranking.windowDays = days
-  }
-
   const status = $derived(upnext.ranking)
   let reranking = $state(false)
 
@@ -224,15 +228,13 @@
   function setAutofill(on: boolean) {
     if (draft) draft.autofill = on ? 5 : null
   }
-  function setAutofillCount(raw: string) {
-    const count = whole(raw, 1, 50)
-    if (draft && count !== null) draft.autofill = count
-  }
-
   // ── Clean-up ─────────────────────────────────────────────────────────
 
-  function setDays(kind: 'feeds' | 'newsletters', field: 'readDays' | 'unreadDays', raw: string) {
-    const days = whole(raw, 1, MAX_RETENTION_DAYS)
+  function setDays(
+    kind: 'feeds' | 'newsletters',
+    field: 'readDays' | 'unreadDays',
+    days: number | null,
+  ) {
     if (draft && days !== null) draft.cleanup[kind][field] = days
   }
 
@@ -324,194 +326,191 @@
   }
 </script>
 
-<p class="hint lead">
-  What the Feed does with podcasts, how Recommended is chosen, how Up Next and the player behave,
-  and how long stories are kept. A source's own page can say otherwise for that source.
-</p>
+<SubTabs {tabs} bind:value={() => sub, (v: string) => (picked = v)} label="Feed sections" />
+
+{#snippet days(
+  label: string,
+  hint: string | null,
+  kind: 'feeds' | 'newsletters',
+  field: 'readDays' | 'unreadDays',
+)}
+  <NumberRow
+    {label}
+    {hint}
+    value={draft?.cleanup[kind][field] ?? null}
+    min={1}
+    max={MAX_RETENTION_DAYS}
+    unit="days"
+    onchange={(n: number | null) => setDays(kind, field, n)}
+  />
+{/snippet}
 
 {#if !draft}
   {#if upnext.error}
-    <p class="hint err" role="alert">{upnext.error}</p>
+    <p class="set-problem" role="alert">{upnext.error}</p>
   {:else}
     <Loading />
   {/if}
 {:else}
   {@const d = draft}
-  <div class="sections">
-    <section class="block">
-      <h3 class="eyebrow">Podcasts</h3>
+  {#if sub === 'podcasts'}
+    <SettingsSection title="Downloads" note="A show’s own page can choose otherwise for that show.">
+      <ChoiceRow
+        label="Download new episodes"
+        hint={DOWNLOAD_HINTS[d.podcasts.download.type]}
+        info="Downloaded episodes are files in your files folder, under Feed, so they are searched and backed up with the rest."
+        value={d.podcasts.download.type}
+        options={DOWNLOADS}
+        onchange={setDownload}
+      />
+      {#if d.podcasts.download.type === 'newest'}
+        <NumberRow
+          child
+          label="How many of the newest episodes"
+          value={d.podcasts.download.count}
+          min={1}
+          max={99}
+          unit="of each show"
+          onchange={setDownloadCount}
+        />
+      {/if}
+      <ChoiceRow
+        label="Keep a downloaded episode"
+        hint={KEEP_HINTS[d.podcasts.keep.type]}
+        info="Only episodes the Feed downloaded are ever cleaned up, and never a favourite, a saved story or something in Up Next. Transcripts and kept articles are never removed."
+        value={d.podcasts.keep.type}
+        options={KEEPS}
+        onchange={setKeep}
+      />
+      {#if d.podcasts.keep.type === 'afterPlayed'}
+        <!-- The service keeps the window between a day and sixty. -->
+        <NumberRow
+          child
+          label="Days after it is played"
+          value={d.podcasts.keep.days}
+          min={1}
+          max={60}
+          unit={d.podcasts.keep.days === 1 ? 'day' : 'days'}
+          onchange={setKeepNumber}
+        />
+      {:else if d.podcasts.keep.type === 'newest'}
+        <NumberRow
+          child
+          label="How many episodes to keep"
+          value={d.podcasts.keep.count}
+          min={1}
+          max={99}
+          unit="of each show"
+          onchange={setKeepNumber}
+        />
+      {/if}
+    </SettingsSection>
 
-      <div class="field-row">
-        <span class="label" id="feed-download">Download new episodes</span>
-        <div class="when">
-          <div class="seg-group" role="radiogroup" aria-labelledby="feed-download">
-            {#each DOWNLOADS as choice (choice.id)}
-              <button
-                class="seg-opt"
-                role="radio"
-                class:on={d.podcasts.download.type === choice.id}
-                aria-checked={d.podcasts.download.type === choice.id}
-                onclick={() => setDownload(choice.id)}
-              >
-                {choice.label}
-              </button>
-            {/each}
-          </div>
-          {#if d.podcasts.download.type === 'newest'}
-            <input
-              class="field num"
-              type="number"
-              min="1"
-              max="99"
-              aria-label="How many of the newest episodes"
-              value={d.podcasts.download.count}
-              oninput={(e) => setDownloadCount(e.currentTarget.value)}
-            />
-            <span class="hint">of each show</span>
-          {/if}
-        </div>
-        <span class="hint">
-          {#if d.podcasts.download.type === 'off'}
-            Only what you ask for, or put in Up Next, is downloaded.
-          {:else if d.podcasts.download.type === 'newest'}
-            The newest {d.podcasts.download.count === 1
-              ? 'episode'
-              : `${d.podcasts.download.count} episodes`} of each show, as they arrive. Episodes are files
-            in your files folder, under Feed, so they are searched and backed up with the rest.
+    <SettingsSection title="Episodes">
+      <ChoiceRow
+        label="Transcribe episodes"
+        hint={TRANSCRIBE_HINTS[d.podcasts.transcribe]}
+        info="A transcript is what lets an episode be read as an article, asked about, and found by what was said."
+        value={d.podcasts.transcribe}
+        options={TRANSCRIBES}
+        onchange={(v: TranscribePolicy) => (d.podcasts.transcribe = v)}
+      />
+      <SwitchRow
+        label="Find topics and ads in episodes you play"
+        hint="From the episode’s chapters, or the Small model reading its transcript."
+        info="Only for episodes you play, and once each."
+        checked={d.topics}
+        onchange={(on: boolean) => (d.topics = on)}
+      />
+      {#if d.topics}
+        <SwitchRow
+          child
+          label="Skip ads by themselves"
+          hint="Otherwise the player offers a Skip ad button."
+          checked={d.skipAds}
+          onchange={(on: boolean) => (d.skipAds = on)}
+        />
+      {/if}
+      <SwitchRow
+        label="Put new episodes in Up Next"
+        hint="Each joins the end as it arrives, downloaded ahead to play offline."
+        checked={d.podcasts.queueNew}
+        onchange={(on: boolean) => (d.podcasts.queueNew = on)}
+      />
+    </SettingsSection>
+  {:else if sub === 'recommended'}
+    <SettingsSection title="Ranking">
+      <SwitchRow
+        label="Rank what is new for me"
+        hint="Recommended shows unread stories best first. Off, newest first."
+        info="Recommended and “For me” also lean on the shows you finish, the ones you start and drop, and your “More from this show” and “Less from this show” choices."
+        checked={d.ranking.enabled}
+        onchange={(on: boolean) => (d.ranking.enabled = on)}
+      />
+      {#if d.ranking.enabled}
+        <SwitchRow
+          child
+          label="Also ask about my goals"
+          hint="A story that helps with one of your active goals ranks higher."
+          checked={d.ranking.goals}
+          onchange={(on: boolean) => (d.ranking.goals = on)}
+        />
+        <NumberRow
+          child
+          label="Look back"
+          hint="Only stories this recent are recommended and ranked."
+          value={d.ranking.windowDays}
+          min={1}
+          max={60}
+          unit={d.ranking.windowDays === 1 ? 'day' : 'days'}
+          onchange={(n: number | null) => {
+            if (n !== null) d.ranking.windowDays = n
+          }}
+        />
+      {/if}
+      <div class="set-row" role="status">
+        <div class="set-words">
+          {#if !status}
+            <span class="set-hint">Checking what ranks Recommended…</span>
+          {:else if status.judge == null}
+            <span class="set-hint">
+              Nothing to rank with, so Recommended is newest first. Set up a decision model or the
+              Small model in
+              <button class="set-textlink" onclick={() => panels.openSettings('models')}
+                >Models</button
+              >.
+            </span>
           {:else}
-            Every new episode of every show you follow. They can add up: set how long they are kept
-            below.
+            <span class="set-hint">
+              Ranked by {status.judge === 'decision' ? 'the decision model' : 'the Small model'} ·
+              {status.ranked.toLocaleString()} ranked · {status.waiting.toLocaleString()} waiting
+            </span>
           {/if}
-        </span>
-      </div>
-
-      <div class="field-row">
-        <span class="label" id="feed-keep">Keep a downloaded episode</span>
-        <div class="when">
-          <div class="seg-group" role="radiogroup" aria-labelledby="feed-keep">
-            {#each KEEPS as k (k.id)}
-              <button
-                class="seg-opt"
-                role="radio"
-                class:on={d.podcasts.keep.type === k.id}
-                aria-checked={d.podcasts.keep.type === k.id}
-                onclick={() => setKeep(k.id)}
-              >
-                {k.label}
-              </button>
-            {/each}
-          </div>
-          {#if d.podcasts.keep.type === 'afterPlayed'}
-            <input
-              class="field num"
-              type="number"
-              min="1"
-              max="365"
-              aria-label="Days after it is played"
-              value={d.podcasts.keep.days}
-              oninput={(e) => setKeepNumber(e.currentTarget.value)}
-            />
-            <span class="hint">{d.podcasts.keep.days === 1 ? 'day' : 'days'}</span>
-          {:else if d.podcasts.keep.type === 'newest'}
-            <input
-              class="field num"
-              type="number"
-              min="1"
-              max="99"
-              aria-label="How many episodes to keep"
-              value={d.podcasts.keep.count}
-              oninput={(e) => setKeepNumber(e.currentTarget.value)}
-            />
-            <span class="hint">of each show</span>
-          {/if}
+          {#if status?.problem}<span class="set-hint bad">{status.problem}</span>{/if}
         </div>
-        <span class="hint">
-          {#if d.podcasts.keep.type === 'forever'}
-            Until you delete it.
-          {:else if d.podcasts.keep.type === 'afterPlayed'}
-            Moved to the files trash that long after you have played it to the end.
-          {:else}
-            Older episodes of a show are moved to the files trash.
-          {/if}
-          Only episodes the Feed downloaded are ever cleaned up, and never a favourite, a saved story,
-          or something in Up Next. Transcripts and kept articles are never removed.
-        </span>
-      </div>
-
-      <div class="field-row">
-        <span class="label" id="feed-transcribe">Transcribe episodes</span>
-        <div class="seg-group" role="radiogroup" aria-labelledby="feed-transcribe">
-          {#each TRANSCRIBES as t (t.id)}
-            <button
-              class="seg-opt"
-              role="radio"
-              class:on={d.podcasts.transcribe === t.id}
-              aria-checked={d.podcasts.transcribe === t.id}
-              onclick={() => (d.podcasts.transcribe = t.id)}
-            >
-              {t.label}
-            </button>
-          {/each}
+        <div class="set-control">
+          <button
+            class="btn btn-sm btn-outline"
+            disabled={reranking || dirty || !d.ranking.enabled || status?.judge == null}
+            title={dirty ? 'Save first' : 'Forget every rank and ask again'}
+            onclick={() => void rerank()}
+          >
+            <Icon name="refresh" size={14} />
+            {reranking ? 'Ranking again…' : 'Rank again'}
+          </button>
         </div>
-        <span class="hint">
-          {TRANSCRIBES.find((t) => t.id === d.podcasts.transcribe)?.blurb} A transcript is what lets an
-          episode be read as an article, asked about, and found by what was said.
-        </span>
       </div>
+    </SettingsSection>
 
-      <label class="check-row">
-        <input type="checkbox" bind:checked={d.topics} />
-        <span>
-          <b>Find topics and ads in episodes you play</b>
-          <small>
-            From the episode’s own chapters, or the Small model reading its transcript. Only for
-            episodes you play, and once each.
-          </small>
-        </span>
-      </label>
-
-      <label class="check-row" class:disabled={!d.topics}>
-        <input type="checkbox" disabled={!d.topics} bind:checked={d.skipAds} />
-        <span>
-          <b>Skip ads by themselves</b>
-          <small>Otherwise the player offers a Skip ad button.</small>
-        </span>
-      </label>
-
-      <label class="check-row">
-        <input type="checkbox" bind:checked={d.podcasts.queueNew} />
-        <span>
-          <b>Put new episodes in Up Next</b>
-          <small>
-            Each new episode of a show you follow joins the end of Up Next as it arrives, downloaded
-            ahead so it plays without the network.
-          </small>
-        </span>
-      </label>
-    </section>
-
-    <section class="block">
-      <h3 class="eyebrow">Recommended</h3>
-
-      <label class="check-row">
-        <input type="checkbox" bind:checked={d.ranking.enabled} />
-        <span>
-          <b>Rank what is new for me</b>
-          <small>
-            Recommended shows the unread stories of the sources you follow, best first. Off, it is
-            newest first.
-          </small>
-        </span>
-      </label>
-
-      <div class="field-row" class:quiet={!d.ranking.enabled}>
-        <span class="label" id="feed-criteria">What I want more or less of</span>
-        <span class="hint">
-          Each is a question the decision model asks of every story, in your words: “about building
-          software with AI”, “a long interview with a founder”. Slide it from avoid to want more.
-          Changing these ranks everything again.
-        </span>
-        <ul class="criteria" bind:this={list} aria-labelledby="feed-criteria">
+    <SettingsSection
+      title="What I want more or less of"
+      note={d.ranking.enabled
+        ? 'Changing these ranks everything again.'
+        : 'Ranking is off, so these wait until it is on.'}
+      info="Each is a question the decision model asks of every story, in your words, such as “a long interview with a founder”. Slide it from avoid to want more."
+    >
+      {#if d.ranking.criteria.length > 0}
+        <ul class="criteria" bind:this={list} aria-label="What I want more or less of">
           {#each d.ranking.criteria as c (c.id)}
             <li class="criterion">
               <input
@@ -549,412 +548,189 @@
             </li>
           {/each}
         </ul>
-        <div>
-          <button
-            class="btn btn-sm btn-outline"
-            disabled={!d.ranking.enabled}
-            onclick={() => void addCriterion()}
-          >
-            <Icon name="plus" size={14} /> Add a criterion
-          </button>
-        </div>
-
-        <div class="suggested">
-          <div class="suggested-head">
-            <span class="label">Suggested from what you finish</span>
-            <button
-              class="btn btn-sm btn-outline"
-              disabled={upnext.suggesting}
-              onclick={() => void upnext.suggestNow()}
-            >
-              <Icon name="sparkle" size={14} />
-              {upnext.suggesting ? 'Reading what you finish…' : 'Suggest now'}
-            </button>
-          </div>
-          {#if upnext.suggestError}
-            <span class="hint bad" role="alert">{upnext.suggestError}</span>
-          {/if}
-          {#if suggestions.length > 0}
-            <ul class="criteria">
-              {#each suggestions as suggestion (suggestion.id)}
-                <li class="criterion">
-                  <span class="words suggestion-text">{suggestion.text}</span>
-                  <span
-                    class="word"
-                    class:neg={suggestion.weight < 0}
-                    class:pos={suggestion.weight > 0}
-                  >
-                    {weightWord(suggestion.weight)}
-                  </span>
-                  {#if suggestion.because}<span class="hint because">{suggestion.because}</span
-                    >{/if}
-                  <button
-                    class="btn btn-sm btn-outline"
-                    disabled={!d.ranking.enabled}
-                    onclick={() => addSuggestion(suggestion)}
-                  >
-                    Add
-                  </button>
-                  <button
-                    class="btn btn-sm btn-outline"
-                    onclick={() => void upnext.answerSuggestion(suggestion.id, false)}
-                  >
-                    Not for me
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {:else if !upnext.suggesting}
-            <span class="hint">
-              Once a week, and when you press Suggest, the Feed reads the titles of what you
-              finished and what you dropped and proposes a few. Nothing is waiting now.
-            </span>
-          {/if}
-        </div>
-        <span class="hint">
-          Recommended and “For me” lean on more than these: the shows you finish, the ones you start
-          and drop, and your “More from this show” and “Less from this show” choices.
-        </span>
-      </div>
-
-      <label class="check-row" class:disabled={!d.ranking.enabled}>
-        <input type="checkbox" disabled={!d.ranking.enabled} bind:checked={d.ranking.goals} />
-        <span>
-          <b>Also ask about my goals</b>
-          <small>A story that helps with one of your active goals ranks higher.</small>
-        </span>
-      </label>
-
-      <div class="field-row" class:quiet={!d.ranking.enabled}>
-        <div class="when">
-          <label class="label" for="feed-window">Look back</label>
-          <input
-            id="feed-window"
-            class="field num"
-            type="number"
-            min="1"
-            max="60"
-            disabled={!d.ranking.enabled}
-            value={d.ranking.windowDays}
-            oninput={(e) => setWindow(e.currentTarget.value)}
-          />
-          <span class="hint">{d.ranking.windowDays === 1 ? 'day' : 'days'}</span>
-        </div>
-        <span class="hint">
-          Only stories this recent are recommended, and ranked: older ones are left alone.
-        </span>
-      </div>
-
-      <div class="status" role="status">
-        <div class="status-text">
-          {#if !status}
-            <span class="hint">Checking what ranks Recommended…</span>
-          {:else if status.judge == null}
-            <span class="hint">
-              Nothing to rank with, so Recommended is newest first. Set up a decision model or the
-              Small model in
-              <button class="link" onclick={() => panels.openSettings('models')}>Models</button>.
-            </span>
-          {:else}
-            <span class="hint">
-              Ranked by {status.judge === 'decision' ? 'the decision model' : 'the Small model'} ·
-              {status.ranked.toLocaleString()} ranked · {status.waiting.toLocaleString()} waiting
-            </span>
-          {/if}
-          {#if status?.problem}<span class="hint err">{status.problem}</span>{/if}
-        </div>
+      {/if}
+      <div class="set-pad">
         <button
           class="btn btn-sm btn-outline"
-          disabled={reranking || dirty || !d.ranking.enabled || status?.judge == null}
-          title={dirty ? 'Save first' : 'Forget every rank and ask again'}
-          onclick={() => void rerank()}
+          disabled={!d.ranking.enabled}
+          onclick={() => void addCriterion()}
         >
-          <Icon name="refresh" size={14} />
-          {reranking ? 'Ranking again…' : 'Rank again'}
+          <Icon name="plus" size={14} /> Add a criterion
         </button>
       </div>
-    </section>
+    </SettingsSection>
 
-    <section class="block">
-      <h3 class="eyebrow">Up Next and the player</h3>
-
-      <div class="field-row">
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={d.autofill != null}
-            onchange={(e) => setAutofill(e.currentTarget.checked)}
-          />
-          <span>
-            <b>Keep Up Next filled</b>
-            <small>
-              When it runs short, the best of Recommended is added, so there is always something to
-              play next.
-            </small>
-          </span>
-        </label>
-        {#if d.autofill != null}
-          <div class="when sub">
-            <label class="hint" for="feed-autofill">At least</label>
-            <input
-              id="feed-autofill"
-              class="field num"
-              type="number"
-              min="1"
-              max="50"
-              value={d.autofill}
-              oninput={(e) => setAutofillCount(e.currentTarget.value)}
-            />
-            <span class="hint">{d.autofill === 1 ? 'thing' : 'things'} long</span>
-          </div>
-        {/if}
-      </div>
-
-      <label class="check-row">
-        <input type="checkbox" bind:checked={d.autoplay} />
-        <span>
-          <b>Play the next one when one ends</b>
-          <small>
-            Work down Up Next in order, an article heard aloud in the same way, then the best of
-            Recommended, then the next episode or the latest playable podcast or Feed story, until
-            there is nothing left.
-          </small>
-        </span>
-      </label>
-
-      <label class="check-row">
-        <input type="checkbox" bind:checked={d.resumeAfterVoice} />
-        <span>
-          <b>Pick up where it was when a conversation ends</b>
-          <small>
-            Talking to the assistant pauses what is playing, an episode or an article read aloud.
-            When the conversation ends, it carries on from the same place.
-          </small>
-        </span>
-      </label>
-
-      <div class="when">
-        <label class="label" for="feed-skip-back">Skip back</label>
-        <select
-          id="feed-skip-back"
-          class="field sec"
-          value={d.skipBackS}
-          onchange={(e) => (d.skipBackS = Number(e.currentTarget.value))}
+    <SettingsSection
+      title="Suggested from what you finish"
+      info="Once a week, and when you press Suggest, the Feed reads the titles of what you finished and what you dropped and proposes a few."
+    >
+      {#snippet aside()}
+        <button
+          class="btn btn-sm btn-outline"
+          disabled={upnext.suggesting}
+          onclick={() => void upnext.suggestNow()}
         >
-          {#each skips(SKIP_BACK, d.skipBackS) as s (s)}
-            <option value={s}>{s} seconds</option>
-          {/each}
-        </select>
-        <label class="label" for="feed-skip-forward">Skip forward</label>
-        <select
-          id="feed-skip-forward"
-          class="field sec"
-          value={d.skipForwardS}
-          onchange={(e) => (d.skipForwardS = Number(e.currentTarget.value))}
-        >
-          {#each skips(SKIP_FORWARD, d.skipForwardS) as s (s)}
-            <option value={s}>{s} seconds</option>
-          {/each}
-        </select>
-      </div>
-    </section>
-
-    <section class="block">
-      <h3 class="eyebrow">Memory</h3>
-      <label class="check-row">
-        <input type="checkbox" bind:checked={d.keepRead} />
-        <span>
-          <b>Keep what I read or hear</b>
-          <small>
-            Every article you read or have read to you is also kept as Markdown under Feed, Articles
-            in your files folder. It stays there after the story has expired, searched with your
-            other files, so the Feed remembers what you took in.
-          </small>
-        </span>
-      </label>
-    </section>
-
-    <section class="block">
-      <h3 class="eyebrow">Clean-up</h3>
-
-      <div class="field-row">
-        <span class="label" id="feed-clean-feeds">Web feeds, Hacker News and podcasts</span>
-        <div class="when" role="group" aria-labelledby="feed-clean-feeds">
-          <input
-            class="field num"
-            type="number"
-            min="1"
-            max={MAX_RETENTION_DAYS}
-            aria-label="Days to keep a story from a feed after it is read"
-            value={d.cleanup.feeds.readDays}
-            oninput={(e) => setDays('feeds', 'readDays', e.currentTarget.value)}
-          />
-          <span class="hint">days once read, and</span>
-          <input
-            class="field num"
-            type="number"
-            min="1"
-            max={MAX_RETENTION_DAYS}
-            aria-label="Days to keep a story from a feed that was never read"
-            value={d.cleanup.feeds.unreadDays}
-            oninput={(e) => setDays('feeds', 'unreadDays', e.currentTarget.value)}
-          />
-          <span class="hint">days if not.</span>
-        </div>
-      </div>
-
-      <div class="field-row">
-        <span class="label" id="feed-clean-newsletters">Newsletters</span>
-        <div class="when" role="group" aria-labelledby="feed-clean-newsletters">
-          <input
-            class="field num"
-            type="number"
-            min="1"
-            max={MAX_RETENTION_DAYS}
-            aria-label="Days to keep a newsletter after it is read"
-            value={d.cleanup.newsletters.readDays}
-            oninput={(e) => setDays('newsletters', 'readDays', e.currentTarget.value)}
-          />
-          <span class="hint">days once read, and</span>
-          <input
-            class="field num"
-            type="number"
-            min="1"
-            max={MAX_RETENTION_DAYS}
-            aria-label="Days to keep a newsletter that was never read"
-            value={d.cleanup.newsletters.unreadDays}
-            oninput={(e) => setDays('newsletters', 'unreadDays', e.currentTarget.value)}
-          />
-          <span class="hint">days if not.</span>
-        </div>
-        <span class="hint">
-          Newsletters are only removed from the Feed — their emails stay in Mail. To bin a
-          newsletter’s emails too, turn that on in its own settings.
-        </span>
-      </div>
-
-      <p class="hint">
-        Saved stories are kept for good. A source’s own settings can choose another time for just
-        that source.
-      </p>
-
-      {#if (d.notNewsletters ?? []).length > 0}
-        <div class="field-row">
-          <span class="label" id="feed-not-newsletters">Not newsletters</span>
-          <span class="hint">
-            Taken out of the Feed as not being newsletters, so they are not found again. Their
-            emails are still in Mail.
-          </span>
-          <ul class="refs" aria-labelledby="feed-not-newsletters">
-            {#each d.notNewsletters ?? [] as n (`${n.sender}\n${n.name ?? ''}`)}
-              <li class="ref">
-                <span class="who">
-                  <b>{n.name?.trim() || n.sender}</b>
-                  {#if n.name?.trim()}<small>{n.sender}</small>{/if}
-                </span>
-                <button
-                  class="btn btn-sm btn-outline"
-                  disabled={allowing}
-                  onclick={() => void allowAgain(n)}
-                >
-                  Allow again
-                </button>
-              </li>
-            {/each}
-          </ul>
-        </div>
+          <Icon name="sparkle" size={14} />
+          {upnext.suggesting ? 'Reading what you finish…' : 'Suggest now'}
+        </button>
+      {/snippet}
+      {#if upnext.suggestError}
+        <p class="set-pad bad" role="alert">{upnext.suggestError}</p>
       {/if}
-    </section>
-  </div>
+      {#if suggestions.length > 0}
+        <ul class="criteria">
+          {#each suggestions as suggestion (suggestion.id)}
+            <li class="criterion">
+              <span class="words suggestion-text">{suggestion.text}</span>
+              <span
+                class="word"
+                class:neg={suggestion.weight < 0}
+                class:pos={suggestion.weight > 0}
+              >
+                {weightWord(suggestion.weight)}
+              </span>
+              {#if suggestion.because}<span class="set-hint because">{suggestion.because}</span
+                >{/if}
+              <button
+                class="btn btn-sm btn-outline"
+                disabled={!d.ranking.enabled}
+                onclick={() => addSuggestion(suggestion)}
+              >
+                Add
+              </button>
+              <button
+                class="btn btn-sm btn-outline"
+                onclick={() => void upnext.answerSuggestion(suggestion.id, false)}
+              >
+                Not for me
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {:else if !upnext.suggesting}
+        <p class="set-pad set-empty">Nothing is waiting now.</p>
+      {/if}
+    </SettingsSection>
+  {:else if sub === 'player'}
+    <SettingsSection title="Up Next">
+      <SwitchRow
+        label="Keep Up Next filled"
+        hint="When it runs short, the best of Recommended is added."
+        checked={d.autofill != null}
+        onchange={setAutofill}
+      />
+      {#if d.autofill != null}
+        <NumberRow
+          child
+          label="At least"
+          value={d.autofill}
+          min={1}
+          max={50}
+          unit={d.autofill === 1 ? 'thing long' : 'things long'}
+          onchange={(n: number | null) => {
+            if (n !== null) d.autofill = n
+          }}
+        />
+      {/if}
+      <SwitchRow
+        label="Play the next one when one ends"
+        hint="Works down Up Next, then Recommended and the Feed, until nothing is left."
+        info="Up Next in order, an article heard aloud in the same way, then the best of Recommended, then the next episode or the latest playable podcast or Feed story."
+        checked={d.autoplay}
+        onchange={(on: boolean) => (d.autoplay = on)}
+      />
+    </SettingsSection>
 
-  <div class="save save-row">
-    {#if problem}
-      <span class="notice err" role="alert">{problem}</span>
-    {:else if notice && !dirty}
-      <span class="notice" role="status">{notice}</span>
-    {:else}
-      <span class="notice" role="status"></span>
+    <SettingsSection title="Player">
+      <SwitchRow
+        label="Pick up where it was when a conversation ends"
+        hint="Talking to the assistant pauses an episode or an article read aloud."
+        info="When the conversation ends, it carries on from the same place."
+        checked={d.resumeAfterVoice}
+        onchange={(on: boolean) => (d.resumeAfterVoice = on)}
+      />
+      <ChoiceRow
+        label="Skip back"
+        value={d.skipBackS}
+        options={skips(SKIP_BACK, d.skipBackS)}
+        onchange={(v: number) => (d.skipBackS = v)}
+      />
+      <ChoiceRow
+        label="Skip forward"
+        value={d.skipForwardS}
+        options={skips(SKIP_FORWARD, d.skipForwardS)}
+        onchange={(v: number) => (d.skipForwardS = v)}
+      />
+    </SettingsSection>
+
+    <SettingsSection title="Memory">
+      <SwitchRow
+        label="Keep what I read or hear"
+        hint="Saved as Markdown under Feed, Articles in your files folder."
+        info="Every article you read or have read to you. It stays after the story has expired, searched with your other files, so the Feed remembers what you took in."
+        checked={d.keepRead}
+        onchange={(on: boolean) => (d.keepRead = on)}
+      />
+    </SettingsSection>
+  {:else}
+    <SettingsSection
+      title="Clean-up"
+      note="Saved stories are kept for good."
+      info="A source’s own settings can choose another time for just that source. To bin a newsletter’s emails too, turn that on in its own settings."
+    >
+      <div class="set-group">Web feeds, Hacker News and podcasts</div>
+      {@render days('Keep a feed story once read', null, 'feeds', 'readDays')}
+      {@render days('Keep a feed story never read', null, 'feeds', 'unreadDays')}
+      <div class="set-group">Newsletters</div>
+      {@render days(
+        'Keep a newsletter once read',
+        'Only removed from the Feed. The emails stay in Mail.',
+        'newsletters',
+        'readDays',
+      )}
+      {@render days('Keep a newsletter never read', null, 'newsletters', 'unreadDays')}
+    </SettingsSection>
+
+    {#if (d.notNewsletters ?? []).length > 0}
+      <SettingsSection
+        title="Not newsletters"
+        note="Taken out of the Feed, so not found again. Their emails are still in Mail."
+      >
+        <ul class="set-list" aria-label="Not newsletters">
+          {#each d.notNewsletters ?? [] as n (`${n.sender}\n${n.name ?? ''}`)}
+            <li>
+              <span class="set-item">
+                {n.name?.trim() || n.sender}
+                {#if n.name?.trim()}<small class="set-hint sender">{n.sender}</small>{/if}
+              </span>
+              <button
+                class="btn btn-sm btn-outline"
+                disabled={allowing}
+                onclick={() => void allowAgain(n)}
+              >
+                Allow again
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </SettingsSection>
     {/if}
-    <button class="btn btn-primary" disabled={saving || !dirty} onclick={() => void save()}>
-      {saving ? 'Saving…' : 'Save'}
-    </button>
-  </div>
+  {/if}
+
+  <SaveBar {dirty} {saving} notice={dirty ? null : notice} {problem} onsave={save} />
 {/if}
 
 <style>
-  .lead {
-    margin: 0 0 var(--sp-6);
-  }
-
-  .sections {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-8);
-    min-width: 0;
-  }
-
-  .block {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-5);
-    min-width: 0;
-  }
-  .eyebrow {
-    margin: 0;
-  }
-
-  .field-row {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  /* A group that does not apply while ranking is off: still readable, so
-     what it holds is there for when it is turned back on. */
-  .field-row.quiet {
-    opacity: 0.55;
-  }
-  .label {
-    font-size: var(--text-base);
-    font-weight: 600;
-    color: var(--fg);
-  }
-
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-  }
-  .hint.err,
-  .notice.err {
+  .bad {
     color: var(--danger);
   }
-
-  .when {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-3);
-  }
-  /* What belongs to the switch above it, lined up with its words. */
-  .sub {
-    margin-left: calc(13px + var(--sp-3));
-  }
-  .num {
-    width: 5rem;
-  }
-  .sec {
-    width: auto;
-    min-width: 8rem;
+  .sender {
+    display: block;
   }
 
   /* The questions Recommended asks: the words, how much, and a way out. */
   .criteria {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    margin: var(--sp-1) 0 0;
+    margin: 0;
     padding: 0;
     list-style: none;
   }
@@ -963,34 +739,20 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2) var(--sp-3);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    padding: var(--sp-3) var(--set-inset, var(--sp-4));
+  }
+  .criterion + .criterion {
+    border-top: 1px solid var(--border);
   }
   .words {
     flex: 1 1 100%;
   }
-  .suggested {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin-top: var(--sp-3);
-  }
-  .suggested-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-  }
   .suggestion-text {
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     color: var(--fg);
   }
   .because {
     flex: 1 1 100%;
-  }
-  .hint.bad {
-    color: var(--danger);
   }
   .weight {
     flex: 1;
@@ -1017,46 +779,6 @@
   .word.neg {
     color: var(--danger);
   }
-
-  /* The senders taken out as not being newsletters, and the way back. */
-  .refs {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin: var(--sp-1) 0 0;
-    padding: 0;
-    list-style: none;
-  }
-  .ref {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-  .who {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-  .who b {
-    font-size: var(--text-base);
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .who small {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .icon-btn {
     flex: none;
     display: grid;
@@ -1069,31 +791,5 @@
   .icon-btn:hover {
     background: var(--bg-hover);
     color: var(--fg);
-  }
-
-  .status {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    padding: var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-  }
-  .status-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-    flex: 1;
-  }
-
-  .link {
-    color: var(--accent);
-    font-size: inherit;
-  }
-  .link:hover {
-    text-decoration: underline;
   }
 </style>

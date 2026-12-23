@@ -555,7 +555,7 @@ class AgentState {
         this.#changes = this.#changes.filter((c) => c !== patch)
         // What is still waiting stays drawn over what the vault now holds.
         // Nothing read back means nothing to draw but what was there before.
-        this.settings = Object.assign({}, stored ?? before, ...this.#changes)
+        this.settings = Object.assign({}, stored ?? before, ...this.#changes) as AgentSettings
       }
     })
     this.#saving = save

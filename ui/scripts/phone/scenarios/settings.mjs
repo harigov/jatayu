@@ -35,7 +35,7 @@ async function openPage(ctx, label) {
 /** A sub-tab of the open page. */
 async function openSub(ctx, label) {
   const tab = ctx.page.getByRole('tab', { name: label, exact: true })
-  // Not every sub-tab is offered everywhere: Security needs a password.
+  // Not every sub-tab is offered everywhere: a phone has no site shortcuts.
   if ((await tab.count()) === 0) return
   await press(tab.first())
   await ctx.settle()
@@ -43,32 +43,37 @@ async function openSub(ctx, label) {
 
 /** [name, row label, sub-tabs worth a screen of their own] */
 const PAGES = [
+  ['activity', 'Activity', ['What it did', 'Changes', 'Mail', 'Recent notices']],
   ['general', 'General'],
-  ['profile', 'About you', ['Areas']],
-  ['models', 'Models', ['Decision', 'Speech', 'Voice', 'Image']],
-  ['ai', 'AI features', ['In the apps']],
-  ['sorting', 'Mail sorting', ['Follow-ups', 'Older mail']],
-  ['writing', 'Mail writing', ['Checks before sending', 'What it has learned']],
-  ['connections', 'Connections'],
-  ['backup', 'Backup', ['When', 'Copies']],
-  ['data', 'Data'],
-  ['vault', 'Vault', ['Sharing', 'About']],
+  ['appearance', 'Appearance'],
+  ['notices', 'Notifications', ['Sources', 'Quiet times', 'Devices']],
+  ['keys', 'Keyboard & voice', ['Voice typing', 'Voice assistant', 'Microphone']],
+  ['profile', 'About you', ['What matters now', 'Areas', 'Feedback']],
   ['accounts', 'Accounts'],
-  ['assistant', 'Assistant', ['Behaviour', 'Web and computer', 'Your day', 'Memory and mail']],
-  ['routines', 'Routines'],
-  ['briefs', 'Briefs', ['Evening brief', 'Weekly brief', 'Daily podcast']],
-  ['runs', 'What it did'],
+  ['models', 'Models', ['Decision', 'Speech', 'Voice', 'Image']],
+  ['web', 'Web search', ['Access', 'Site shortcuts']],
+  ['ai', 'AI features', ['In the apps']],
+  ['assistant', 'Assistant', ['Behaviour', 'Proactive', 'Computer']],
   ['memory', 'Memory'],
   ['skills', 'Skills'],
-  ['proposals', 'Waiting for you'],
+  ['routines', 'Routines'],
+  ['briefs', 'Briefs', ['Evening brief', 'Weekly brief', 'Daily podcast']],
+  ['connections', 'Connections', ['Other agents', 'Browser']],
+  ['sorting', 'Mail', ['Follow-ups & automatic', 'Screener', 'Older mail', 'Pictures']],
+  ['writing', 'Mail writing', ['Checks before sending', 'What it has learned']],
+  ['feed', 'Feed', ['Recommended', 'Player', 'Clean-up']],
   ['money', 'Money'],
-  ['screentime', 'Screen time'],
-  ['files', 'Files'],
-  ['feed', 'Feed'],
-  ['health', 'Health'],
+  ['screentime', 'Screen time', ['Limits', 'History']],
+  ['files', 'Files', ['Reading', 'Storage']],
+  ['health', 'Health', ['You', 'Goals', 'Reminders', 'Units & food']],
   ['meetings', 'Meetings', ['Calls', 'Voices']],
-  ['templates', 'Templates'],
   ['keepintouch', 'Keeping in touch'],
+  ['templates', 'Templates'],
+  ['vault', 'Security'],
+  ['devices', 'Devices'],
+  ['backup', 'Backup', ['When', 'Copies']],
+  ['data', 'Import & export'],
+  ['trash', 'Recently deleted'],
 ]
 
 const scenarios = [
@@ -92,6 +97,18 @@ for (const [name, label, subs = []] of PAGES) {
     })
   }
 }
+
+scenarios.push({
+  // The search box over the list: a word somebody would use for a setting,
+  // then the page it leads to, scrolled to its section.
+  name: 'search',
+  section: 'overview',
+  run: async (ctx) => {
+    await openSettings(ctx)
+    await ctx.page.getByRole('searchbox', { name: 'Search settings' }).fill('quiet hours')
+    await ctx.settle()
+  },
+})
 
 /** Something on a page, pressed: the sheets and forms a page raises. */
 const onPage = (name, label, steps) =>

@@ -53,8 +53,23 @@
   import ProposalGhost from './ProposalGhost.svelte'
   import SkillProposalPreview from './SkillProposalPreview.svelte'
   import SubTabs from './SubTabs.svelte'
+  import Advanced from './settings/Advanced.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import FactRow from './settings/FactRow.svelte'
+  import NumberRow from './settings/NumberRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
+  import TextRow from './settings/TextRow.svelte'
 
-  let { pane }: { pane: Pane } = $props()
+  let {
+    pane,
+    runsOnly = false,
+  }: {
+    pane: Pane
+    /** "What it did" without its change log, for a page that has a tab for each. */
+    runsOnly?: boolean
+  } = $props()
 
   // Loaded when a tab appears rather than when the store is imported, so a
   // vault whose owner never opens these never pays for the queries -- and
@@ -180,11 +195,17 @@
   }
 
   /** Empty is the assistant's own ceiling. */
-  function setSteps(raw: string) {
-    if (!editing) return
-    const steps = Math.round(Number(raw))
-    editing.maxSteps =
-      raw.trim() === '' || !Number.isFinite(steps) ? null : Math.min(100, Math.max(1, steps))
+  function setSteps(steps: number | null) {
+    if (editing) editing.maxSteps = steps
+  }
+
+  /** A field of the routine being written. */
+  function write(change: Partial<RoutineInfo>) {
+    if (editing) Object.assign(editing, change)
+  }
+
+  function setDelivery(change: { ask?: boolean; call?: boolean; email?: string }) {
+    if (editing?.delivery) Object.assign(editing.delivery, change)
   }
 
   /** One line for where a run's result went, and where it could not. */
@@ -406,12 +427,12 @@
     {#if pane === 'runs'}
       <!-- The runs, and beside them what it changed without asking, which can
            be put back. -->
-      <SubTabs
-        tabs={didTabs}
-        bind:value={() => assistant.didView, (v: 'runs' | 'changes') => (assistant.didView = v)}
-        label="Runs or changes"
-      />
-      {#if assistant.didView === 'changes'}
+      {#if !runsOnly}<SubTabs
+          tabs={didTabs}
+          bind:value={() => assistant.didView, (v: 'runs' | 'changes') => (assistant.didView = v)}
+          label="Runs or changes"
+        />{/if}
+      {#if assistant.didView === 'changes' && !runsOnly}
         <ChangeLog />
       {:else}
         <AssistantToday />
@@ -507,229 +528,163 @@
       {/if}
     {:else if pane === 'routines'}
       {#if editing}
-        <section class="editor">
-          <label class="field-row">
-            <span class="eyebrow">Name</span>
-            <input class="field" placeholder="Morning brief" bind:value={editing.name} />
-          </label>
-
-          <label class="field-row">
-            <span class="eyebrow">{editingIsDream ? 'Anything to add' : 'What it should do'}</span>
-            <textarea
-              class="field area"
-              rows="6"
+        <div>
+          <SettingsSection title="Routine">
+            <TextRow
+              label="Name"
+              placeholder="Morning brief"
+              value={editing.name}
+              oninput={(name: string) => write({ name })}
+            />
+            <TextRow
+              label={editingIsDream ? 'Anything to add' : 'What it should do'}
+              hint={editingIsDream
+                ? 'Added to what the dream is already asked. It still decides what to propose.'
+                : 'This is the whole prompt: say what to look at and what to leave behind.'}
+              lines={6}
               placeholder={editingIsDream
                 ? 'Pay particular attention to how the garden is doing.'
                 : 'Look at what is due today and leave me a note with the three things that matter.'}
-              bind:value={editing.instructions}
-            ></textarea>
-            <span class="hint">
-              {#if editingIsDream}
-                Added to what the dream is already asked to do. It still decides for itself what is
-                worth a proposal.
-              {:else}
-                This is the whole prompt. Nothing about the moment you wrote it survives, so say
-                what to look at and what to leave behind.
-              {/if}
-            </span>
-          </label>
+              value={editing.instructions}
+              oninput={(instructions: string) => write({ instructions })}
+            />
+            <SwitchRow
+              label="Switched on"
+              hint="Off stops it without losing what it says."
+              checked={editing.enabled}
+              onchange={(enabled: boolean) => write({ enabled })}
+            />
+            <Advanced>
+              <ChoiceRow
+                label="Model"
+                hint="Which model it is asked on, as set up under Models."
+                value={editing.model ?? 'medium'}
+                options={TIERS.map((value) => ({ value, label: tierLabel(value) }))}
+                onchange={setModel}
+              />
+              <NumberRow
+                label="Most steps"
+                hint="Empty is the assistant’s own {defaultSteps}."
+                info="Each step is a turn that may read or change something. It stops after this many."
+                min={1}
+                max={100}
+                clearable
+                placeholder={String(defaultSteps)}
+                value={editing.maxSteps ?? null}
+                onchange={setSteps}
+              />
+            </Advanced>
+          </SettingsSection>
 
-          {#if schedule}
-            <div class="field-row">
-              <span class="eyebrow">When</span>
-              <div class="when">
-                <input
-                  class="field time"
-                  type="time"
-                  value={schedule.at}
-                  oninput={(e) => setTime(e.currentTarget.value)}
-                />
-                {#if schedule.dayOfMonth != null}
-                  <span class="dim">On the {ordinal(schedule.dayOfMonth)} of the month</span>
-                {:else}
-                  <div class="days">
+          <SettingsSection
+            title="When"
+            note="Missed by more than {editing.graceMinutes} minutes, it is recorded as skipped rather than run late."
+          >
+            {#if schedule}
+              <TextRow label="Time" type="time" value={schedule.at} oninput={setTime} />
+              {#if schedule.dayOfMonth != null}
+                <FactRow label="Once a month" value="On the {ordinal(schedule.dayOfMonth)}" />
+              {:else}
+                <SettingRow label="Days" hint="No day chosen means every day.">
+                  <div class="days" role="group" aria-label="Days">
                     {#each DAYS as d, i (i)}
                       <button
                         class="day"
                         class:on={schedule.days.includes(d.value)}
                         title={d.value}
+                        aria-pressed={schedule.days.includes(d.value)}
                         onclick={() => toggleDay(d.value)}
                       >
                         {d.label}
                       </button>
                     {/each}
                   </div>
-                {/if}
-              </div>
-              <span class="hint">
-                {#if schedule.dayOfMonth != null}
-                  Once a month, on the {ordinal(schedule.dayOfMonth)}.
-                {:else}
-                  No day chosen means every day.
-                {/if}
-                If it misses its moment by more than {editing.graceMinutes} minutes it is recorded as
-                skipped rather than run late.
-              </span>
-            </div>
-          {:else if editing.trigger.type === 'beforeEvent'}
-            <div class="field-row">
-              <span class="eyebrow">When</span>
-              <div class="when">
-                <input
-                  class="field mins"
-                  type="number"
-                  min="5"
-                  max="1440"
-                  step="5"
-                  value={editing.trigger.leadMinutes}
-                  oninput={(e) => setLead(Number(e.currentTarget.value))}
-                />
-                <span class="hint">minutes before a meeting starts</span>
-              </div>
-              <span class="hint">
-                Once per meeting, checked every minute. A meeting the machine was asleep for is
-                missed rather than prepared for afterwards.
-              </span>
-            </div>
-          {:else}
-            <div class="field-row">
-              <span class="eyebrow">When</span>
-              <p class="hint">{triggerWords(editing.trigger)}</p>
-            </div>
-          {/if}
-
-          <label class="field-row">
-            <span class="eyebrow">Grace</span>
-            <input
-              class="field mins"
-              type="number"
-              min="0"
-              max="20160"
-              step="5"
-              bind:value={editing.graceMinutes}
-            />
-            <span class="hint">
-              Minutes past its moment it will still run. Missed by more than this, the run is
-              recorded as skipped rather than late.
-            </span>
-          </label>
-
-          <div class="field-row">
-            <span class="eyebrow">How it runs</span>
-            <div class="when">
-              <select
-                class="field model"
-                aria-label="Model"
-                value={editing.model ?? 'medium'}
-                onchange={(e) => setModel(e.currentTarget.value as ModelTier)}
-              >
-                {#each TIERS as tier (tier)}
-                  <option value={tier}>{tierLabel(tier)}</option>
-                {/each}
-              </select>
-              <input
-                class="field mins"
-                type="number"
-                min="1"
-                max="100"
-                aria-label="Most steps"
-                placeholder={String(defaultSteps)}
-                value={editing.maxSteps ?? ''}
-                oninput={(e) => setSteps(e.currentTarget.value)}
+                </SettingRow>
+              {/if}
+            {:else if editing.trigger.type === 'beforeEvent'}
+              <NumberRow
+                label="Before a meeting starts"
+                hint="Once per meeting. One missed while asleep is not made afterwards."
+                unit="minutes"
+                min={5}
+                max={1440}
+                step={5}
+                value={editing.trigger.leadMinutes}
+                onchange={(n: number | null) => n !== null && setLead(n)}
               />
-              <span class="hint">steps at most</span>
-            </div>
-            <span class="hint">
-              Which model it is asked on, from Settings → Models, and how many steps — each one a
-              turn that may read or change something — it may take before it stops. Left empty, it
-              gets the assistant's own {defaultSteps}.
-            </span>
-          </div>
+            {:else}
+              <FactRow label="Runs" value={triggerWords(editing.trigger)} />
+            {/if}
+            <Advanced>
+              <NumberRow
+                label="Grace"
+                hint="How long past its moment it will still run."
+                unit="minutes"
+                min={0}
+                max={20160}
+                step={5}
+                value={editing.graceMinutes}
+                onchange={(n: number | null) =>
+                  n !== null && write({ graceMinutes: Math.round(n) })}
+              />
+            </Advanced>
+          </SettingsSection>
 
           {#if !editingIsDream}
-            <div class="field-row">
-              <span class="eyebrow">When it is done</span>
-              <span class="hint">
-                Every run is kept here, under What it did. It can also come to you:
-              </span>
+            <SettingsSection
+              title="When it is done"
+              note="Every run is kept under What it did. It can also come to you."
+            >
               {#if phones.offer}
-                <label class="toggle">
-                  <input
-                    type="checkbox"
-                    checked={!!editing.delivery?.phone}
-                    onchange={(e) => setPhone(e.currentTarget.checked)}
-                  />
-                  <span>
-                    <b>Your phone</b>
-                    <small>
-                      A notification with the routine’s name, and nothing of what it found. Opening
-                      it shows the run, where you can carry on.
-                    </small>
-                  </span>
-                </label>
+                <SwitchRow
+                  label="Your phone"
+                  hint="A notification with the routine’s name, and nothing of what it found."
+                  info="Opening it shows the run, where you can carry on."
+                  checked={!!editing.delivery?.phone}
+                  onchange={setPhone}
+                />
               {/if}
               {#if editing.delivery?.phone}
-                <label class="toggle sub">
-                  <input type="checkbox" bind:checked={editing.delivery.ask} />
-                  <span>
-                    <b>Ask me when it needs me</b>
-                    <small>
-                      Before it deletes or sends anything, and when only you can answer. With no
-                      answer in half an hour it saves the change for later, or makes its best guess
-                      and says so.
-                    </small>
-                  </span>
-                </label>
-                <label class="toggle sub">
-                  <input type="checkbox" bind:checked={editing.delivery.call} />
-                  <span>
-                    <b>Call me with it</b>
-                    <small>
-                      Your phone rings, the assistant tells you, and you can ask it anything about
-                      it. If you don't pick up, it's the missed call on your phone.
-                    </small>
-                  </span>
-                </label>
-              {/if}
-              <label class="toggle">
-                <input
-                  type="checkbox"
-                  checked={!!editing.delivery?.email}
-                  disabled={assistant.mailAccounts.length === 0 && !editing.delivery?.email}
-                  onchange={(e) => setEmail(e.currentTarget.checked)}
+                <SwitchRow
+                  child
+                  label="Ask me when it needs me"
+                  hint="Before deleting or sending. Unanswered in 30 minutes, it saves that for later."
+                  info="It also asks when only you can answer. With no answer it makes its best guess and says so."
+                  checked={editing.delivery.ask ?? false}
+                  onchange={(ask: boolean) => setDelivery({ ask })}
                 />
-                <span>
-                  <b>By email</b>
-                  <small>
-                    {#if sendingAccount}
-                      From {sendingAccount.address} to itself.
-                    {:else}
-                      Add a mail account to have it emailed to you.
-                    {/if}
-                  </small>
-                </span>
-              </label>
-              {#if editing.delivery?.email && assistant.mailAccounts.length > 1}
-                <select class="field sub" bind:value={editing.delivery.email}>
-                  {#each assistant.mailAccounts as account (account.id)}
-                    <option value={account.id}>{account.address}</option>
-                  {/each}
-                </select>
+                <SwitchRow
+                  child
+                  label="Call me with it"
+                  hint="Your phone rings and the assistant tells you."
+                  info="You can ask it anything about it. If you don’t pick up, it’s the missed call on your phone."
+                  checked={editing.delivery.call ?? false}
+                  onchange={(call: boolean) => setDelivery({ call })}
+                />
               {/if}
-            </div>
+              <SwitchRow
+                label="Email it to me"
+                hint={sendingAccount
+                  ? `From ${sendingAccount.address} to itself.`
+                  : 'Add a mail account to have it emailed to you.'}
+                checked={!!editing.delivery?.email}
+                disabled={assistant.mailAccounts.length === 0 && !editing.delivery?.email}
+                onchange={setEmail}
+              />
+              {#if editing.delivery?.email && assistant.mailAccounts.length > 1}
+                <ChoiceRow
+                  child
+                  label="Mail account"
+                  value={editing.delivery.email}
+                  options={assistant.mailAccounts.map((a) => ({ value: a.id, label: a.address }))}
+                  onchange={(email: string) => setDelivery({ email })}
+                />
+              {/if}
+            </SettingsSection>
           {/if}
 
-          <label class="toggle">
-            <input type="checkbox" bind:checked={editing.enabled} />
-            <span>
-              <b>Switched on</b>
-              <small>Turn this off to stop it without losing what it says.</small>
-            </span>
-          </label>
-
-          <footer class="editorfoot">
+          <div class="set-buttons end editorfoot">
             <button class="btn" onclick={() => assistant.cancelEdit()}>Cancel</button>
-            <span class="spacer"></span>
             <button
               class="btn btn-primary"
               disabled={!editing.name.trim() || !editing.instructions.trim()}
@@ -737,28 +692,29 @@
             >
               Save
             </button>
-          </footer>
-        </section>
+          </div>
+        </div>
       {:else if assistant.routines.length === 0}
-        <section class="templates">
-          <p class="lead">
-            A routine is a time and an instruction in your own words. Start from one of these, or
-            write your own — every word of them can be changed.
-          </p>
+        <SettingsSection
+          title="Start from one"
+          note="A routine is a time and an instruction in your own words. Every word can be changed."
+        >
           {#each assistant.templates as t (t.name)}
             <button
-              class="template"
+              class="set-row set-link template"
               disabled={!t.available}
               onclick={() => void assistant.draft(t)}
             >
-              <span class="tname">{t.name}</span>
-              <span class="tnote">{t.note}</span>
-              {#if !t.available}
-                <span class="tnote dim">Needs a calendar in this vault.</span>
-              {/if}
+              <span class="set-words">
+                <span class="set-name">{t.name}</span>
+                <span class="set-hint">{t.note}</span>
+                {#if !t.available}
+                  <span class="set-hint">Needs a calendar in this vault.</span>
+                {/if}
+              </span>
             </button>
           {/each}
-        </section>
+        </SettingsSection>
       {:else}
         {#snippet routineCard(routine: RoutineInfo)}
           {@const isDream = routine.kind?.type === 'dream'}
@@ -770,63 +726,70 @@
           >
             <header class="cardhead">
               <span class="name">{routine.name}</span>
-              {#if !routine.enabled}<span class="tag">Off</span>{/if}
               {#if isDream && routine.kind?.type === 'dream'}
                 <span class="pill dream">{DREAM_SCOPE_LABELS[routine.kind.scope]}</span>
               {:else if routine.kind?.type === 'brief'}
                 <span class="pill dream">{BRIEF_PILLS[routine.kind.brief]}</span>
               {/if}
               <span class="spacer"></span>
-              <span class="dim">{whenLabel(routine)}</span>
-              {#if routine.model && routine.model !== 'medium'}
-                <span class="dim">· {TIER_LABELS[routine.model]}</span>
-              {/if}
-              {#if routine.delivery?.email || routine.delivery?.phone}
-                <span class="dim">
-                  · {[
-                    routine.delivery?.phone &&
-                      [routine.delivery.call ? 'call' : 'phone', routine.delivery.ask && 'asks']
-                        .filter(Boolean)
-                        .join(', '),
-                    routine.delivery?.email && 'email',
-                  ]
-                    .filter(Boolean)
-                    .join(' and ')}
-                </span>
+              <!-- A brief is switched on and off in Briefs, beside what it covers. -->
+              {#if !isBrief}
+                <input
+                  class="switch"
+                  type="checkbox"
+                  role="switch"
+                  aria-label="{routine.name} switched on"
+                  checked={routine.enabled}
+                  onchange={() => void assistant.toggle(routine)}
+                />
               {/if}
             </header>
+            <p class="dim">
+              {[
+                !routine.enabled && 'Off',
+                whenLabel(routine),
+                routine.model && routine.model !== 'medium' && TIER_LABELS[routine.model],
+                [
+                  routine.delivery?.phone &&
+                    [routine.delivery.call ? 'call' : 'phone', routine.delivery.ask && 'asks']
+                      .filter(Boolean)
+                      .join(', '),
+                  routine.delivery?.email && 'email',
+                ]
+                  .filter(Boolean)
+                  .join(' and '),
+                routine.lastRunAt ? `last ran ${relativeTime(routine.lastRunAt)}` : 'never run',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
             {#if routine.instructions}<p class="said">{routine.instructions}</p>{/if}
             <footer class="cardfoot">
               {#if isBrief}
-                <!-- Switched on and off there too, beside what it covers:
-                     a brief is never deleted, only switched off. -->
-                <button class="link" onclick={() => panels.openSettings('briefs')}>
+                <button
+                  class="btn btn-sm btn-outline"
+                  onclick={() => panels.openSettings('briefs')}
+                >
                   Edit in Briefs
                 </button>
-                <button class="link" onclick={() => void assistant.runNow(routine.id)}>
-                  Run now
-                </button>
               {:else}
-                <button class="link" onclick={() => assistant.edit(routine)}>Edit</button>
-                <button class="link" onclick={() => void assistant.runNow(routine.id)}>
-                  Run now
-                </button>
-                <button
-                  class={routine.enabled ? 'link' : 'btn btn-sm btn-outline'}
-                  onclick={() => void assistant.toggle(routine)}
-                >
-                  {routine.enabled ? 'Switch off' : 'Switch on'}
+                <button class="btn btn-sm btn-outline" onclick={() => assistant.edit(routine)}>
+                  Edit
                 </button>
               {/if}
-              <button class="link" onclick={() => assistant.toggleExpanded(routine.id)}>
+              <button
+                class="btn btn-sm btn-outline"
+                onclick={() => void assistant.runNow(routine.id)}
+              >
+                Run now
+              </button>
+              <button
+                class="btn btn-sm"
+                aria-expanded={assistant.expanded === routine.id}
+                onclick={() => assistant.toggleExpanded(routine.id)}
+              >
                 {assistant.expanded === routine.id ? 'Hide runs' : 'Runs'}
               </button>
-              <span class="spacer"></span>
-              {#if routine.lastRunAt}
-                <span class="dim">last ran {relativeTime(routine.lastRunAt)}</span>
-              {:else}
-                <span class="dim">never run</span>
-              {/if}
             </footer>
             {#if assistant.expanded === routine.id}
               <div class="runlog">
@@ -861,36 +824,43 @@
           </article>
         {/snippet}
 
-        <!-- Accounts and Memory both open with a sentence saying what the
-             list below is; a populated Routines list had none. -->
-        <p class="lead">
-          A routine is a time and an instruction in your own words, run on its own and logged below.
-        </p>
-
-        {#if dreamRoutines.length > 0}
-          <p class="lead heading">Dreams</p>
-          {#each dreamRoutines as routine (routine.id)}
-            {@render routineCard(routine)}
-          {/each}
-        {/if}
-        {#if briefRoutines.length > 0}
-          <p class="lead heading">Briefs</p>
-          <p class="lead">
-            Made by the app when a brief is switched on, and set up under
-            <button class="link" onclick={() => panels.openSettings('briefs')}>Briefs</button>.
-          </p>
-          {#each briefRoutines as routine (routine.id)}
-            {@render routineCard(routine)}
-          {/each}
-        {/if}
-        <!-- Under a heading of their own once there is one above them, or
-             they would read as more of the dreams or briefs. -->
-        {#if customRoutines.length > 0 && (dreamRoutines.length > 0 || briefRoutines.length > 0)}
-          <p class="lead heading">Your routines</p>
-        {/if}
-        {#each customRoutines as routine (routine.id)}
-          {@render routineCard(routine)}
-        {/each}
+        <div>
+          {#if dreamRoutines.length > 0}
+            <SettingsSection title="Dreams" plain>
+              <div class="cards">
+                {#each dreamRoutines as routine (routine.id)}
+                  {@render routineCard(routine)}
+                {/each}
+              </div>
+            </SettingsSection>
+          {/if}
+          {#if briefRoutines.length > 0}
+            <SettingsSection
+              title="Briefs"
+              note="Made by the app when a brief is switched on, and set up under Briefs."
+              plain
+            >
+              <div class="cards">
+                {#each briefRoutines as routine (routine.id)}
+                  {@render routineCard(routine)}
+                {/each}
+              </div>
+            </SettingsSection>
+          {/if}
+          {#if customRoutines.length > 0}
+            <SettingsSection
+              title="Your routines"
+              info="A routine is a time and an instruction in your own words, run on its own and logged."
+              plain
+            >
+              <div class="cards">
+                {#each customRoutines as routine (routine.id)}
+                  {@render routineCard(routine)}
+                {/each}
+              </div>
+            </SettingsSection>
+          {/if}
+        </div>
       {/if}
     {:else if pane === 'memory'}
       <MemoryView />
@@ -1061,58 +1031,28 @@
     text-decoration: underline;
   }
 
-  .editor,
-  .templates {
-    display: grid;
-    gap: var(--sp-4);
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
+  .cardhead .switch {
+    margin-left: auto;
   }
 
-  .field-row {
+  .cards {
     display: grid;
-    gap: var(--sp-2);
+    gap: var(--sp-3);
   }
 
-  .area {
-    resize: vertical;
-    font-family: inherit;
-    line-height: 1.5;
+  .editorfoot {
+    margin-top: var(--sp-4);
+  }
+
+  .template:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
   .hint {
     color: var(--fg-faint);
     font-size: var(--text-xs);
     line-height: 1.5;
-  }
-
-  .when {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-3);
-  }
-
-  .time {
-    width: 8rem;
-  }
-
-  /* The model picker: as wide as a model's name, not the whole row, so the
-     step limit sits beside it. */
-  .model {
-    width: auto;
-    max-width: 24rem;
-  }
-
-  /* The lead-minutes box on a `beforeEvent` trigger. Named for what it is
-     rather than `lead`, which this stylesheet already uses for the paragraph
-     that introduces a pane -- two rules of that name in one file, and the
-     narrower of them won, so every explanatory paragraph in this app was
-     drawn in an eighty-pixel column. */
-  .mins {
-    width: 5rem;
   }
 
   .days {
@@ -1133,63 +1073,6 @@
   .day.on {
     background: var(--accent);
     color: var(--fg-on-accent);
-  }
-
-  .toggle {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-3);
-  }
-
-  .toggle small {
-    display: block;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-  }
-
-  /* What belongs to the choice above it: asking goes with the phone, and which
-     account sits under the box that turned it on. */
-  .sub {
-    margin-left: calc(13px + var(--sp-3));
-  }
-
-  select.sub {
-    justify-self: start;
-    width: auto;
-    min-width: 16rem;
-    max-width: calc(100% - 13px - var(--sp-3));
-  }
-
-  .editorfoot {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-  }
-
-  .template {
-    display: grid;
-    gap: 2px;
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    text-align: left;
-  }
-
-  .template:hover:not(:disabled) {
-    background: var(--bg-hover);
-  }
-
-  .template:disabled {
-    opacity: 0.5;
-  }
-
-  .tname {
-    font-weight: 600;
-  }
-
-  .tnote {
-    color: var(--fg-faint);
-    font-size: var(--text-sm);
   }
 
   .memtext {
@@ -1253,8 +1136,7 @@
      answers. */
   :global([data-phone]) .cardhead,
   :global([data-phone]) .runrow,
-  :global([data-phone]) .answered,
-  :global([data-phone]) .editorfoot {
+  :global([data-phone]) .answered {
     flex-wrap: wrap;
   }
   :global([data-phone]) .cardfoot {
@@ -1278,24 +1160,23 @@
     min-height: 44px;
     padding: var(--sp-2) 0;
   }
+  :global([data-phone] .set-row > .set-control:has(> .days)) {
+    flex: 1 1 100%;
+  }
   :global([data-phone]) .days {
     width: 100%;
+  }
+  :global([data-phone]) .cardfoot:has(.btn) {
+    gap: var(--sp-2);
+    margin-inline: 0;
+  }
+  :global([data-phone]) .cardfoot .btn {
+    min-height: 44px;
   }
   :global([data-phone]) .day {
     flex: 1;
     min-width: 0;
     height: 44px;
-  }
-  :global([data-phone]) .template {
-    min-height: 56px;
-  }
-  :global([data-phone]) .editor,
-  :global([data-phone]) .templates {
-    padding: var(--sp-3);
-    /* One column as wide as the card and no wider: left to its content, the
-       column took the widest row's -- the clock field, which WebKit gives
-       seconds -- and the card ran off the screen's edge. */
-    grid-template-columns: minmax(0, 1fr);
   }
   /* A proposal's answers on a line of their own, as wide as they need: the
      card is the width of the screen, and beside a caption two buttons left it
@@ -1334,22 +1215,5 @@
     align-items: center;
     min-height: 44px;
     padding: 0 var(--sp-2);
-  }
-  :global([data-phone]) .time,
-  :global([data-phone]) .mins {
-    width: 100%;
-    max-width: 10rem;
-  }
-  :global([data-phone]) .model {
-    width: 100%;
-    max-width: none;
-  }
-  :global([data-phone]) select.sub {
-    min-width: 0;
-    width: calc(100% - 13px - var(--sp-3));
-  }
-  :global([data-phone]) .toggle {
-    min-height: 44px;
-    align-items: center;
   }
 </style>

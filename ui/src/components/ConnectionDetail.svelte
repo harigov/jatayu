@@ -21,6 +21,11 @@
   import Icon from './Icon.svelte'
   import SignInLink from './SignInLink.svelte'
   import PasteSignInAddress from './PasteSignInAddress.svelte'
+  import ActionRow from './settings/ActionRow.svelte'
+  import Advanced from './settings/Advanced.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
+  import TextRow from './settings/TextRow.svelte'
 
   let {
     id,
@@ -154,7 +159,7 @@
   }
 </script>
 
-<section class="stack">
+<div class="stack">
   <!-- A phone has the way back in its top bar: `ConnectionsPanel`. -->
   <div class="top desktop-only">
     <button class="back" onclick={onclose}>
@@ -177,167 +182,171 @@
     {#if connections.error}<p class="error" role="alert">{connections.error}</p>{/if}
 
     <!-- How it is doing -->
-    <div class="block">
-      {#if st.lastError}
-        <p class="problem" role="status">{st.lastError}</p>
-      {/if}
-      {#if st.server}
-        <p class="hint">
-          {st.server.name}
-          {st.server.version}{#if st.lastOk}, last reached {when(st.lastOk)}{/if}.
-        </p>
-      {:else if !st.lastError}
-        <p class="hint">Not reached yet.</p>
-      {/if}
-      <div class="row">
-        <button class="btn btn-outline" disabled={!!busy || dirty} onclick={() => void check()}>
-          {busy === 'checking' ? 'Checking…' : 'Check connection'}
-        </button>
-        {#if dirty}<span class="hint">Save your changes first.</span>{/if}
+    <div class="set-card">
+      <div class="set-pad block">
+        {#if st.lastError}
+          <p class="problem" role="status">{st.lastError}</p>
+        {/if}
+        {#if st.server}
+          <p>
+            {st.server.name}
+            {st.server.version}{#if st.lastOk}, last reached {when(st.lastOk)}{/if}.
+          </p>
+        {:else if !st.lastError}
+          <p>Not reached yet.</p>
+        {/if}
+        <div class="set-buttons">
+          <button
+            class="btn btn-sm btn-outline"
+            disabled={!!busy || dirty}
+            onclick={() => void check()}
+          >
+            {busy === 'checking' ? 'Checking…' : 'Check connection'}
+          </button>
+          {#if dirty}<span>Save your changes first.</span>{/if}
+        </div>
       </div>
     </div>
 
-    <!-- Sign-in, for a service that has a browser to sign in with -->
-    {#if oauth}
-      <section class="block" aria-labelledby="conn-signin">
-        <span class="eyebrow" id="conn-signin">Sign in</span>
-        {#if pending}
-          <p class="hint">Waiting for you to finish signing in, in your browser…</p>
-          {#if pending.showUrl}
-            <p class="hint">
-              The browser could not be opened from here. Open this address yourself:
-            </p>
-            <SignInLink url={pending.url} />
-          {/if}
-          {#if pending.canPaste}
-            <PasteSignInAddress />
-          {/if}
-          <div class="row">
-            <button class="btn" onclick={() => void connections.cancelSignIn()}>Cancel</button>
+    <div class="sections">
+      <!-- Sign-in, for a service that has a browser to sign in with -->
+      {#if oauth}
+        <SettingsSection title="Sign in">
+          <div class="set-pad block">
+            {#if pending}
+              <p>Waiting for you to finish signing in, in your browser…</p>
+              {#if pending.showUrl}
+                <p>The browser could not be opened from here. Open this address yourself:</p>
+                <SignInLink url={pending.url} />
+              {/if}
+              {#if pending.canPaste}
+                <PasteSignInAddress />
+              {/if}
+              <div class="set-buttons">
+                <button class="btn" onclick={() => void connections.cancelSignIn()}>Cancel</button>
+              </div>
+            {:else if view.secrets.signedIn}
+              <p>Signed in.</p>
+              <div class="set-buttons">
+                <button
+                  class="btn btn-outline"
+                  disabled={!!busy || dirty}
+                  onclick={() => void signIn()}
+                >
+                  Sign in again
+                </button>
+                <button
+                  class="btn btn-ghost-danger"
+                  disabled={!!busy}
+                  onclick={() => void signOut()}
+                >
+                  Sign out
+                </button>
+              </div>
+            {:else}
+              <p>
+                {st.needsSignIn
+                  ? 'Signing in again is needed before this can be used.'
+                  : 'Not signed in yet.'}
+              </p>
+              <div class="set-buttons">
+                <button
+                  class="btn btn-primary"
+                  disabled={!!busy || dirty}
+                  onclick={() => void signIn()}
+                >
+                  Sign in
+                </button>
+                {#if dirty}<span>Save your changes first.</span>{/if}
+              </div>
+            {/if}
           </div>
-        {:else if view.secrets.signedIn}
-          <p class="hint">Signed in.</p>
-          <div class="row">
-            <button
-              class="btn btn-outline"
-              disabled={!!busy || dirty}
-              onclick={() => void signIn()}
-            >
-              Sign in again
-            </button>
-            <button class="btn btn-ghost-danger" disabled={!!busy} onclick={() => void signOut()}>
-              Sign out
-            </button>
-          </div>
-        {:else}
-          <p class="hint">
-            {st.needsSignIn
-              ? 'Signing in again is needed before this can be used.'
-              : 'Not signed in yet.'}
-          </p>
-          <div class="row">
+        </SettingsSection>
+      {/if}
+
+      <!-- Who may use it -->
+      <SettingsSection title="Use">
+        <SwitchRow
+          label="Let the assistant use it"
+          hint="Off, it is not offered at all, and its tools are not searched."
+          checked={view.connection.enabled}
+          onchange={(enabled: boolean) => setSwitch({ enabled })}
+        />
+        {#if view.connection.enabled}
+          <SwitchRow
+            child
+            label="Routines and background jobs may use it too"
+            hint="It acts as you, on text strangers may have written. Tools set to Ask are refused."
+            info="With nobody there to ask, a tool set to Ask is refused. What a run reads from this service can be written by strangers, and it acts as you."
+            checked={view.connection.unattended}
+            onchange={(unattended: boolean) => setSwitch({ unattended })}
+          />
+        {/if}
+      </SettingsSection>
+
+      <!-- Where it points and how it signs in -->
+      <SettingsSection title="Settings">
+        <TextRow
+          label="Name"
+          hint="The assistant refers to the connection by this name."
+          value={draft.name}
+          oninput={(name: string) => {
+            if (draft) draft.name = name
+          }}
+        />
+        {#key epoch}
+          <ConnectionFields
+            bind:transport={draft.transport}
+            bind:auth={draft.auth}
+            bind:secrets
+            set={view.secrets}
+            onremovesecret={(patch: ConnectionSecretsPatch) => void removeSecret(patch)}
+          />
+        {/key}
+        <div class="set-pad block">
+          {#if nameProblem}<p class="problem">{nameProblem}</p>{/if}
+          <div class="set-buttons">
             <button
               class="btn btn-primary"
-              disabled={!!busy || dirty}
-              onclick={() => void signIn()}
+              disabled={!dirty || !!nameProblem || saving}
+              onclick={() => void save()}
             >
-              Sign in
+              {saving ? 'Saving…' : 'Save'}
             </button>
-            {#if dirty}<span class="hint">Save your changes first.</span>{/if}
+            {#if dirty}<button class="btn" disabled={saving} onclick={discard}>
+                Discard changes
+              </button>{/if}
+            {#if saved}<span role="status">Saved.</span>{/if}
           </div>
+        </div>
+      </SettingsSection>
+
+      <!-- What it may do -->
+      <SettingsSection
+        title="Tools"
+        note="Allow runs a tool without asking, Ask stops for you, Off keeps it away."
+        info="A tool left alone follows its own hints: read-only ones run, the rest ask."
+      >
+        <ConnectionTools {view} />
+        {#if st.server?.instructions}
+          <Advanced label="What the server says about itself">
+            <p class="instructions">{st.server.instructions}</p>
+          </Advanced>
         {/if}
-      </section>
-    {/if}
+      </SettingsSection>
+    </div>
 
-    <!-- Who may use it -->
-    <section class="block" aria-labelledby="conn-use">
-      <span class="eyebrow" id="conn-use">Use</span>
-      <label class="check-row">
-        <input
-          type="checkbox"
-          checked={view.connection.enabled}
-          onchange={(e) => setSwitch({ enabled: e.currentTarget.checked })}
-        />
-        <span>
-          <b>Let the assistant use it</b>
-          <small
-            >Off, it is not offered to the assistant at all, and its tools are not searched.</small
-          >
-        </span>
-      </label>
-      <label class="check-row" class:disabled={!view.connection.enabled}>
-        <input
-          type="checkbox"
-          checked={view.connection.unattended}
-          disabled={!view.connection.enabled}
-          onchange={(e) => setSwitch({ unattended: e.currentTarget.checked })}
-        />
-        <span>
-          <b>Routines and background jobs may use it too</b>
-          <small>
-            With nobody there to ask, a tool set to Ask is refused. What a run reads from this
-            service can be written by strangers, and it acts as you.
-          </small>
-        </span>
-      </label>
-    </section>
-
-    <!-- Where it points and how it signs in -->
-    <section class="block" aria-labelledby="conn-settings">
-      <span class="eyebrow" id="conn-settings">Settings</span>
-      <div class="setting">
-        <label class="caption" for="conn-name">Name</label>
-        <input id="conn-name" class="field" bind:value={draft.name} autocomplete="off" />
-        <span class="hint">The assistant refers to the connection by this name.</span>
-      </div>
-      {#key epoch}
-        <ConnectionFields
-          bind:transport={draft.transport}
-          bind:auth={draft.auth}
-          bind:secrets
-          set={view.secrets}
-          onremovesecret={(patch: ConnectionSecretsPatch) => void removeSecret(patch)}
-        />
-      {/key}
-      {#if nameProblem}<p class="problem">{nameProblem}</p>{/if}
-      <div class="row">
-        <button
-          class="btn btn-primary"
-          disabled={!dirty || !!nameProblem || saving}
-          onclick={() => void save()}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-        {#if dirty}<button class="btn" disabled={saving} onclick={discard}>Discard changes</button
-          >{/if}
-        {#if saved}<span class="hint" role="status">Saved.</span>{/if}
-      </div>
-    </section>
-
-    <!-- What it may do -->
-    <section class="block" aria-labelledby="conn-tools">
-      <span class="eyebrow" id="conn-tools">Tools</span>
-      <p class="hint">
-        Allow runs a tool without asking, Ask stops for your answer each time, and Off keeps it from
-        the assistant altogether. A tool left alone follows its own hints: read-only ones run, the
-        rest ask.
-      </p>
-      <ConnectionTools {view} />
-      {#if st.server?.instructions}
-        <details class="more">
-          <summary>What the server says about itself</summary>
-          <p class="instructions">{st.server.instructions}</p>
-        </details>
-      {/if}
-    </section>
-
-    <section class="block danger-zone">
-      <button class="link danger" onclick={() => (confirmingRemove = true)}>
-        <Icon name="trash" size={13} /> Remove this connection…
-      </button>
-    </section>
+    <div class="set-card">
+      <ActionRow
+        label="Remove this connection"
+        hint="Its sign-in and every credential stored for it are deleted from this vault."
+        button="Remove…"
+        danger
+        onclick={() => (confirmingRemove = true)}
+      />
+    </div>
   {/if}
-</section>
+</div>
 
 {#if confirmingRemove && view}
   <ConfirmDialog
@@ -356,14 +365,18 @@
     gap: var(--sp-5);
     min-width: 0;
   }
+  /* A column of their own, so that the sections' own spacing is the only one. */
+  .sections {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
   .block {
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-    min-width: 0;
   }
-  .block > .hint,
-  .block > .problem {
+  p {
     margin: 0;
   }
 
@@ -393,37 +406,14 @@
     min-width: 0;
   }
 
-  .row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-
   .instructions {
-    margin: var(--sp-3) 0 0;
-    padding: var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
+    padding: var(--sp-3) var(--set-inset, var(--sp-4));
     color: var(--fg-muted);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
-  }
-
-  .danger-zone {
-    padding-top: var(--sp-4);
-    border-top: 1px solid var(--border);
-    align-items: flex-start;
-  }
-  .link.danger {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    color: var(--danger);
   }
 
   /* A phone: the way back to the list is a finger tall. */

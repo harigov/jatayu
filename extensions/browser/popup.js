@@ -120,7 +120,7 @@
       $("live").textContent = liveText(status);
       if (!status.connected) {
         $("where").textContent =
-          "Open the options and paste the code from Settings → Screen time.";
+          "Open the options and paste the code from Settings → Connections → Browser.";
         return;
       }
       showActions(status);

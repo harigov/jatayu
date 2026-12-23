@@ -1,1 +1,158 @@
-<p class="hint">General</p>
+<script lang="ts">
+  // Settings → General: the app itself. Which apps are on, what it does on
+  // this computer, the time zone, setup, and what this copy and this vault
+  // are.
+
+  import { agent } from '../lib/agent.svelte'
+  import { APP_ORDER, APPS } from '../lib/apps'
+  import { humanBytes, plural } from '../lib/format'
+  import { onboarding } from '../lib/onboarding.svelte'
+  import { trayWord } from '../lib/platform'
+  import { app } from '../lib/state.svelte'
+  import { tray } from '../lib/tray.svelte'
+  import ActionRow from './settings/ActionRow.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import FactRow from './settings/FactRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
+  import UpdatesSection from './UpdatesSection.svelte'
+
+  if (agent.supported) void agent.load()
+  const settings = $derived(agent.supported ? agent.settings : null)
+  const status = $derived(app.status)
+
+  const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+  /**
+   * Every zone the platform knows, with this machine's first if it is not
+   * already in the list.
+   *
+   * `supportedValuesOf` is in every engine this application runs in; the
+   * fallback is a short list rather than an empty picker, because a select
+   * with one option in it reads as broken.
+   */
+  const ZONES: string[] = (() => {
+    const of = (Intl as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf
+    const all = of ? of('timeZone') : ['UTC', localZone]
+    return [...new Set([localZone, ...all])].sort()
+  })()
+
+  // A zone stored by another machine may be one this list does not name, and
+  // the menu must still say what is chosen.
+  const zoneOptions = $derived.by(() => {
+    const stored = settings?.timezone
+    const zones = stored && !ZONES.includes(stored) ? [stored, ...ZONES] : ZONES
+    return [
+      { value: '', label: `This computer's (${localZone})` },
+      ...zones.map((zone) => ({ value: zone, label: zone })),
+    ]
+  })
+
+  /** The media folder's size, counted once this page is shown -- see
+   *  `app.mediaBytes` -- and then kept while it is. */
+  let mediaSize: Promise<number | null> | null = null
+  function media(): Promise<number | null> {
+    return (mediaSize ??= app.mediaBytes())
+  }
+</script>
+
+<UpdatesSection part="offer" />
+
+<SettingsSection
+  title="Apps"
+  note="An app that is off is hidden everywhere. Nothing in it is deleted."
+  info="It steps out of the sidebar, search, Home, notifications and Jatayu's own tools. Jatayu still keeps your library and its own memory. You can turn one back on whenever you like."
+>
+  {#each APP_ORDER.filter((s) => APPS[s].supported(app)) as s (s)}
+    <SwitchRow
+      label={APPS[s].label}
+      hint={s === 'journal' ? 'Always on.' : null}
+      checked={!onboarding.isAppOff(s)}
+      disabled={s === 'journal' || onboarding.busy}
+      onchange={(on: boolean) => onboarding.setAppOff(s, !on).catch(() => {})}
+    />
+  {/each}
+</SettingsSection>
+
+{#if tray.supported}
+  <SettingsSection title="This computer">
+    <!-- What closing the window does follows from the icon being up --
+         `showing`, the shell's own answer, which is what its close handler
+         asks too: with it, closing hides the window and Quit is in the menu.
+         Without it, closing quits unless there is work to do and a hotkey to
+         come back by, which is more than a line here should try to say. -->
+    <SwitchRow
+      label="Show Jatayu in the {trayWord}"
+      hint={tray.unavailable
+        ? `This desktop session has no ${trayWord} for Jatayu to appear in.`
+        : tray.showing
+          ? 'Closing the window keeps Jatayu running. Quit it from this menu.'
+          : 'Start an entry, a task or an hour without coming back to the window.'}
+      info={tray.showing && !tray.unavailable
+        ? 'From there you can start an entry, a task or an hour without coming back to the window.'
+        : null}
+      checked={tray.enabled}
+      onchange={(on: boolean) => tray.setEnabled(on)}
+    />
+    {#if tray.enabled && app.canShow('calendar')}
+      <SwitchRow
+        child
+        label="Show the next meeting in the {trayWord}"
+        hint="The meeting you are in or the next one today. Nothing while locked."
+        checked={tray.meetingEnabled}
+        onchange={(on: boolean) => tray.setMeetingEnabled(on)}
+      />
+    {/if}
+  </SettingsSection>
+{/if}
+
+{#if settings}
+  <SettingsSection title="Time zone">
+    <ChoiceRow
+      label="Your time zone"
+      hint="Where you are, so that seven in the morning means seven there."
+      info="Where you are is not always where the vault is. A vault served from a machine under a desk has that machine's clock."
+      value={settings.timezone ?? ''}
+      options={zoneOptions}
+      onchange={(zone: string) => agent.change({ timezone: zone || null })}
+    />
+  </SettingsSection>
+{/if}
+
+<!-- Offered on a vault made before the wizard too: running it writes a
+     finished record, so the wizard does not come back by itself. -->
+<SettingsSection title="Setup">
+  <ActionRow
+    label="Run setup again"
+    hint="AI, about you, accounts and apps. Nothing you have set is undone."
+    button="Run setup"
+    onclick={() => onboarding.rerun('ai')}
+  />
+</SettingsSection>
+
+<SettingsSection title="About">
+  <UpdatesSection part="rows" />
+  <FactRow label="Name" value={status?.name} />
+  <FactRow label="Storage" value={status?.backend} />
+  <FactRow label="Encryption" value={status?.encrypted ? 'On' : 'Off'} warn={!status?.encrypted} />
+  {#if status?.stats}
+    <FactRow label="Entries" value={plural(status.stats.entries, 'entry', 'entries')} />
+    <FactRow label="Media">
+      {#await media()}
+        …
+      {:then bytes}
+        {bytes === null ? '—' : humanBytes(bytes)}
+      {/await}
+    </FactRow>
+  {/if}
+  <FactRow label="Location">
+    <span class="path">{status?.path}</span>
+  </FactRow>
+</SettingsSection>
+
+<style>
+  .path {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+</style>

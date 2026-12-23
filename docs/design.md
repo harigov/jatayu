@@ -124,8 +124,8 @@ box says what is going along, and a click leaves it out of one message. See
 [What it can see](#what-it-can-see).
 
 Its standing work — routines, what they did, what it remembers, what it left
-for you to decide — is in Settings, under Assistant. Those are things set up
-once and looked over now and then, which is what Settings is for; they were
+for you to decide — is in Settings, under Assistant and Activity. Those are
+things set up once and looked over now and then, which is what Settings is for; they were
 the Assistant app's four panes, and the one thing nobody could do in an app
 called Assistant was talk to it. See [An assistant that keeps its own
 appointments](#an-assistant-that-keeps-its-own-appointments).
@@ -1049,7 +1049,7 @@ somebody you have never written to has to clear a higher bar. Answer the
 thread and it leaves the top; tick **Not needed** and it stays off until
 something new arrives. A nudge can be written for you from the thread, in
 your voice. How far back it looks, and how long a message waits before it is
-offered as a nudge, are under Settings → Mail sorting.
+offered as a nudge, are under Settings → Mail.
 
 ### Writing in your own voice
 
@@ -1384,7 +1384,7 @@ The browser extension does more than count (see
 [`extensions/browser/README.md`](../extensions/browser/README.md) and
 `docs/plans/browser-extension.md`):
 
-- **Website limits**, set under Settings → Screen time → Website limits —
+- **Website limits**, set under Settings → Screen time → Limits —
   minutes a day, sessions of so long so many times a day, blocked at certain
   hours — and kept to by the extension, which sends a site that is out of
   time to a page saying why and when it opens again.
@@ -2122,7 +2122,7 @@ and nothing built here has to be undone for it.
 
 A number on the app bar, and nothing else. Work done at seven in the morning
 is a queue rather than an interruption. *Reading* clears it: opening Settings →
-What it did marks what is on screen as seen, because a button you had to press
+Activity marks what is on screen as seen, because a button you had to press
 would leave a number nobody could get rid of by doing the thing the number was
 asking for. Pressing Assistant because of the number finds a row at the top of
 its sidebar that leads there, for as long as there is something to read.
@@ -2205,8 +2205,8 @@ and the model endpoint you configured. With the switch off it says so when
 asked for something current, and where to turn it on, rather than answering
 from a memory of the world that ended when it was trained.
 
-**Which engine a web search asks is yours to choose**, in Settings → Assistant
-→ Web and computer. It starts with DuckDuckGo, because that works with nothing
+**Which engine a web search asks is yours to choose**, in Settings → Web
+search. It starts with DuckDuckGo, because that works with nothing
 set up. DuckDuckGo has no search service for programs, though, so Jatayu reads
 the page it shows people, and sometimes it takes Jatayu for a robot and shows a
 puzzle instead, for hours at a time. Jatayu does not try to get past that. It
@@ -2247,8 +2247,8 @@ returned, or a link on a page it has already read — each exactly as written
 address carries no query string, since a query is where data rides. Anything
 else stops on a card that shows the whole address and asks; a scheduled run,
 with nobody to ask, is refused. Once mail has been read in a turn, every
-address asks. **Ask before a search or a page open** (Settings → Assistant,
-under the web switch) lets those go ahead while you are in the conversation;
+address asks. **Ask before a search or a page open** (Settings → Web
+search → Access) lets those go ahead while you are in the conversation;
 a scheduled run still refuses. A cover named by address is held to the same
 rule, since downloading it is reading it. It cannot reach this
 machine or your network at all, whoever gave it the address: names are
@@ -2558,7 +2558,7 @@ contact carries its *why now*.
 
 Where to find it:
 
-- **Settings → Assistant → Your day → Reaching you** holds whether it may
+- **Settings → Assistant → Proactive** holds whether it may
   reach out, whether it may call, how hard it pushes (gentle, steady or
   firm), and how many contacts, thinking-it-through runs and quick looks a
   day it may spend. *Quiet hours*, just below, is your night.
@@ -2621,7 +2621,7 @@ all.
   └──────────────────────────┘          └──────────────────────────┘
 ```
 
-Turn it on in **Settings → Vault → Share on the network**, press *Add a
+Turn it on in **Settings → Devices → Share on your network**, press *Add a
 computer*, and carry the link it shows to the other machine — pasted, or
 scanned off the QR code beside it. There is a headless shape too, for a
 machine under a desk or in a container:
@@ -2759,7 +2759,7 @@ service defers it instead, for every caller except the assistant's own.
 ### In a browser, on your tailnet
 
 The same interface, in a web browser on your phone or a borrowed laptop, with
-nothing installed there. Turn it on in **Settings → Vault → Open in a
+nothing installed there. Turn it on in **Settings → Devices → Open in a
 browser**, or start a headless server with `--web`:
 
 ```sh
@@ -2806,18 +2806,18 @@ a request names, so an MCP client can be read-only on a work account and
 fully open on a personal one, and the switch it tripped is named in the
 refusal.
 
-Off by default. There is a switch and a port in Settings, under Vault, beside
-sharing, and the trade is stated on that screen rather than in this document:
+Off by default. There is a switch and a port in Settings, under Connections,
+and the trade is stated on that screen rather than in this document:
 the agent on the other end is somebody else's program, and what it reads goes
 into its context.
 
 ```
-Settings -> Vault -> "Let an AI agent use this vault"
+Settings -> Connections -> Other agents
 ```
 
 Turning it on issues a token and shows it once. It is a device like any
-other — it appears in the same list a paired phone appears in, and revoking it
-is the same act.
+other, listed there rather than among the paired phones, and revoking it is
+the same act.
 
 **In Claude Code:**
 
@@ -3045,8 +3045,8 @@ Encryption you hold the key to is half of a promise. The other half is that
 the door is not locked from the inside: an application that can only be read
 by itself is one you are trapped in, however good its cipher.
 
-**Settings → Data** writes your vault out as a folder of files other programs
-already read, and reads such a folder back. There is no Jatayu format
+**Settings → Import & export** writes your vault out as a folder of files other
+programs already read, and reads such a folder back. There is no Jatayu format
 anywhere in it.
 
 | App | What you get |
@@ -3782,7 +3782,7 @@ that appears to do nothing.
 
 ## A number on the icon
 
-Settings → General → Icon badge puts a count on Jatayu's icon in the Dock
+Settings → Notifications → Devices puts a count on Jatayu's icon in the Dock
 or taskbar. Choose what it adds up:
 
 - **Tasks**: none, those due today or overdue (the number beside Today), or

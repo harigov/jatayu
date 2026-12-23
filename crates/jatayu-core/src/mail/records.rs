@@ -808,7 +808,7 @@ pub struct Thread {
     /// never actually seen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_priority_asked_at_count: Option<u32>,
-    /// Which of the person's own categories (Settings → Mail sorting) a
+    /// Which of the person's own categories (Settings → Mail) a
     /// decision model sorted this thread into -- see [`super::SortedAs`],
     /// including why it names the message it was decided for. `None` for a
     /// thread no decision model has sorted, or one that has moved on since.

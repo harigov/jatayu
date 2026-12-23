@@ -1416,7 +1416,7 @@ export const api = {
 
   // ── Opening this vault in a browser ────────────────────────────────
   //
-  // The desktop half of web access: the switch in Settings -> Vault. The
+  // The desktop half of web access: the switch in Settings -> Devices. The
   // browser half is `web.ts`. See `docs/plans/web-access.md`.
 
   webStatus: () => invoke<WebStatus>('web_status'),
@@ -2732,7 +2732,7 @@ export const api = {
   /**
    * What one kind of agent has done with mail -- newest first, resolved
    * into an address and a subject rather than the bare ids `Op` itself
-   * carries. What Settings → Sharing draws for each connected MCP client,
+   * carries. What Settings → Activity draws for each connected MCP client,
    * and the assistant's own settings draw for itself. `cursor` is the
    * previous page's own last `opId`; omit it for the first page.
    */

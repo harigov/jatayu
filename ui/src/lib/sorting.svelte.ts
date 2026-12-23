@@ -1,7 +1,7 @@
 // Mail sorting: the categories a decision model sorts mail into, as somebody
 // wrote them -- `jatayu_core::mail::sorting`.
 //
-// Read by Settings → Mail sorting, which edits them, and by the mail list,
+// Read by Settings → Mail, which edits them, and by the mail list,
 // which draws the name of the category a thread was sorted into beside it.
 // A thread carries the category's id (`Thread.sortedAs`), not its name, so a
 // rename reaches every row already sorted, and a category deleted since is
@@ -75,7 +75,7 @@ function sameRuns(a: readonly TidyRunView[], b: readonly TidyRunView[]): boolean
 class SortingState {
   view = $state<MailSortingView | null>(null)
   error = $state<string | null>(null)
-  /** What the tidy pass did lately, newest first -- Settings → Mail sorting's
+  /** What the tidy pass did lately, newest first -- Settings → Mail's
    *  "Recently tidied", and its Undo. */
   tidyRuns = $state.raw<TidyRunView[]>([])
 

@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Settings → Mail sorting: the categories a decision model sorts mail into.
+  // Settings → Mail: the categories a decision model sorts mail into, what is
+  // followed up, held and tidied, and whose pictures load.
   //
   // Each category is a name, what belongs in it in the person's own words,
   // and the inbox tab it files under. The name and the description are what
@@ -17,13 +18,17 @@
   // Follow-ups are here too, rather than a pane of their own: the same model,
   // under the same per-account switch, reading the same mail, decides which
   // threads wait at the top of the Inbox -- `jatayu_core::mail::follow_up`.
-  // With no decision model it is the Small model that decides, and the card
+  // With no decision model it is the Small model that decides, and the page
   // says which, per account how far it has got, and what holds one back: the
   // pass runs in the background and used to say nothing when it could not.
 
   import { onDestroy } from 'svelte'
   import { accounts } from '../lib/accounts.svelte'
   import { longDate, plural } from '../lib/format'
+  import { settingsParts } from '../lib/settings-map'
+  import { takesPart } from '../lib/settings-part.svelte'
+  import { app } from '../lib/state.svelte'
+  import { shownTab } from '../lib/subtabs'
   import {
     CATEGORY_TABS,
     FOLLOW_UP_DEFAULTS,
@@ -42,13 +47,11 @@
   } from '../lib/mail'
   import * as mailApi from '../lib/mail-api'
   import { mail } from '../lib/mail.svelte'
-  import { panels } from '../lib/panels.svelte'
   import { cleanPublicDomain } from '../lib/screener'
   import { screener } from '../lib/screener.svelte'
   import { sorting } from '../lib/sorting.svelte'
   import type {
     CategorySettings,
-    FollowUpAccountStatus,
     FollowUpSettings,
     InviteSettings,
     MailCategory,
@@ -61,7 +64,16 @@
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import MailPictures from './MailPictures.svelte'
   import SubTabs from './SubTabs.svelte'
+  import ActionRow from './settings/ActionRow.svelte'
+  import Advanced from './settings/Advanced.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import SaveBar from './settings/SaveBar.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   /** `MailSorting` as this pane edits it: with its follow-up settings and
    *  invite setting always there to bind to, the defaults standing in for a
@@ -110,8 +122,15 @@
   } | null>(null)
   /** Categories and Follow-ups are the draft, saved by the one Save at the
    *  foot of either; Older mail is a button that does the work at once, and
-   *  the Screener's settings are saved as each one is changed. */
-  let sub = $state<'categories' | 'followups' | 'screener' | 'older'>('categories')
+   *  the Screener's and Pictures' settings are saved as each one is changed. */
+  const parts = settingsParts('sorting')
+  const tabs = $derived(parts.filter((p) => p.id !== 'pictures' || app.canShow('mail')))
+  let picked = $state('categories')
+  takesPart(
+    parts.map((p) => p.id),
+    (id) => (picked = id),
+  )
+  const sub = $derived(shownTab(tabs, picked))
   let olderNotice = $state<string | null>(null)
   let newPublicDomain = $state('')
   let newOrganisationDomain = $state('')
@@ -287,19 +306,13 @@
     return category.settings
   }
 
-  function setDays(
-    category: SortCategory,
-    key: 'archiveAfterDays' | 'trashAfterDays' | 'keepNewest',
-    value: number | null,
-  ) {
+  type RuleKey = 'archiveAfterDays' | 'trashAfterDays' | 'keepNewest'
+
+  function setDays(category: SortCategory, key: RuleKey, value: number | null) {
     settingsOf(category)[key] = value
   }
 
-  function toggleDays(
-    category: SortCategory,
-    key: 'archiveAfterDays' | 'trashAfterDays' | 'keepNewest',
-    on: boolean,
-  ) {
+  function toggleDays(category: SortCategory, key: RuleKey, on: boolean) {
     setDays(
       category,
       key,
@@ -307,13 +320,11 @@
     )
   }
 
-  function typeDays(
-    category: SortCategory,
-    key: 'archiveAfterDays' | 'trashAfterDays' | 'keepNewest',
-    raw: string,
-  ) {
+  /** An emptied box is somebody retyping it: the rule is switched off by its
+   *  switch, which would take the box away from under them. */
+  function typeDays(category: SortCategory, key: RuleKey, raw: string) {
     const n = Number(raw)
-    setDays(category, key, raw.trim() === '' || !Number.isFinite(n) ? null : Math.round(n))
+    if (raw.trim() !== '' && Number.isFinite(n)) setDays(category, key, Math.round(n))
   }
 
   function showsTab(category: SortCategory): boolean {
@@ -473,87 +484,83 @@
     return a ? a.displayName || a.address : 'An account'
   }
 
-  /** Why one account is held back, with the account named -- unless the
-   *  sentence already says which, as it does when it names the address. */
-  function heldBack(status: FollowUpAccountStatus): string {
-    const why = status.blocked ?? ''
-    const a = accounts.list.find((x) => x.id === status.accountId)
-    const named = [a?.address, a?.displayName].some(
-      (name) => !!name && why.toLowerCase().includes(name.toLowerCase()),
-    )
-    return named ? why : `${accountName(status.accountId)}: ${why}`
-  }
+  const dirty = $derived(!!draft && baseline !== null && JSON.stringify(draft) !== baseline)
+
+  const NOTIFY: { value: NonNullable<CategorySettings['notify']>; label: string }[] = [
+    { value: 'account', label: 'As the account is set' },
+    { value: 'always', label: 'Always' },
+    { value: 'never', label: 'Never' },
+  ]
+  const sortingOn = $derived(
+    sorting.view?.decisionModel ? `Sorting on ${sorting.view.decisionModel}.` : undefined,
+  )
 </script>
 
-{#if !draft && sorting.error}
-  <p class="hint">Mail sorting could not be read: {sorting.error}</p>
+<SubTabs {tabs} bind:value={() => sub, (v: string) => (picked = v)} label="Mail sorting" />
+
+{#if sub === 'pictures'}
+  <MailPictures />
+{:else if !draft && sorting.error}
+  <p class="set-problem" role="alert">Mail sorting could not be read: {sorting.error}</p>
 {:else if !draft}
   <Loading />
 {:else}
-  <SubTabs
-    tabs={[
-      { id: 'categories', label: 'Categories' },
-      { id: 'followups', label: 'Follow-ups' },
-      { id: 'screener', label: 'Screener' },
-      { id: 'older', label: 'Older mail' },
-    ]}
-    bind:value={sub}
-    label="Mail sorting"
-  />
-
   {#if changedElsewhere}
-    <div class="stored changed" role="status">
-      <span><Icon name="info" size={14} />Changed elsewhere</span>
-      <span>·</span>
-      <button class="link" onclick={reloadFromSaved}>Reload</button>
+    <div class="set-card set-notice" role="status">
+      <ActionRow label="Changed elsewhere" button="Reload" onclick={reloadFromSaved} />
+    </div>
+  {/if}
+  {#if !sorting.view?.decisionModel}
+    <div class="set-card set-notice">
+      <LinkRow
+        label="No decision model"
+        hint="Only Calendar, Sign-in codes and fallback categories fill until one is on."
+        tab="models"
+        part="decision"
+      />
     </div>
   {/if}
 
-  <div class="panes">
-    {#if sub === 'categories'}
-      <p class="hint lead">
-        Your own categories for mail. Each new message is read and filed under the category it fits,
-        going by the descriptions you write here, and it lands in that category's inbox tab. You
-        only see the category's name beside the message in the list.
-      </p>
-    {/if}
-
-    {#if !sorting.view?.decisionModel}
-      <div class="stored">
-        <span>
-          <Icon name="info" size={14} />
-          Only Calendar, Sign-in codes and the categories each kind of mail falls back to fill on their
-          own. Turn on a decision model in Settings → Models to sort into the rest.
-        </span>
-        <button class="link" onclick={() => panels.openSettings('models')}>Open Models</button>
-      </div>
-    {:else if sub !== 'followups'}
-      <p class="hint">Sorting on {sorting.view.decisionModel}.</p>
-    {/if}
-
-    {#if sub === 'categories'}
-      <section class="card" aria-labelledby="sorting-categories">
-        <span class="eyebrow" id="sorting-categories">Categories</span>
-        <p class="hint">
-          Each message is filed by the names and descriptions here, so say what belongs and what
-          does not. Keep a catch-all such as Other for mail that fits none of them. A message you
-          file yourself always stays where you put it.
-        </p>
-
-        <ol class="categories">
-          {#each draft.categories as category, i (category.id)}
-            {@const settings = settingsOf(category)}
-            {@const problem = deleteProblem(category)}
-            <li class="category">
-              <div class="row">
-                <label class="setting grow">
-                  <span>Name</span>
-                  <input bind:value={category.name} placeholder="Receipts" spellcheck="false" />
-                </label>
+  {#if sub === 'categories'}
+    <SettingsSection
+      title="Categories"
+      note={sortingOn}
+      info="New mail is filed by the names and descriptions here, into that category's inbox tab. Say what belongs and what does not, and keep a catch-all such as Other. Mail you file yourself stays put."
+    >
+      <ol class="categories set-rows">
+        {#each draft.categories as category, i (category.id)}
+          {@const settings = settingsOf(category)}
+          {@const problem = deleteProblem(category)}
+          {@const name = category.name || 'this category'}
+          <li>
+            <div class="set-pad category">
+              <input
+                class="field"
+                aria-label="Name"
+                bind:value={category.name}
+                placeholder="Receipts"
+                spellcheck="false"
+              />
+              <textarea
+                class="field"
+                aria-label="What belongs here"
+                bind:value={category.description}
+                rows="3"
+                placeholder="Orders, receipts and invoices. Not: marketing from the same shops."
+              ></textarea>
+              <div class="foot">
+                <button
+                  class="btn btn-sm btn-outline"
+                  aria-expanded={expanded.has(category.id)}
+                  onclick={() => toggleSettings(category.id)}
+                >
+                  <Icon name="settings" size={13} />
+                  Settings
+                </button>
                 <div class="actions">
                   <button
-                    class="icon-btn"
-                    aria-label="Move {category.name || 'this category'} up"
+                    class="icon-btn up"
+                    aria-label="Move {name} up"
                     disabled={i === 0}
                     onclick={() => move(i, -1)}
                   >
@@ -561,7 +568,7 @@
                   </button>
                   <button
                     class="icon-btn down"
-                    aria-label="Move {category.name || 'this category'} down"
+                    aria-label="Move {name} down"
                     disabled={i === draft.categories.length - 1}
                     onclick={() => move(i, 1)}
                   >
@@ -569,7 +576,7 @@
                   </button>
                   <button
                     class="icon-btn"
-                    aria-label="Remove {category.name || 'this category'}"
+                    aria-label="Remove {name}"
                     disabled={problem !== null}
                     title={problem ?? undefined}
                     onclick={() => remove(category)}
@@ -578,519 +585,385 @@
                   </button>
                 </div>
               </div>
-              <label class="setting">
-                <span>What belongs here</span>
-                <textarea
-                  bind:value={category.description}
-                  rows="2"
-                  placeholder="Orders, receipts and invoices. Not: marketing from the same shops."
-                ></textarea>
-              </label>
-              <div class="category-foot">
-                <button
-                  class="btn btn-sm settings-toggle"
-                  aria-expanded={expanded.has(category.id)}
-                  onclick={() => toggleSettings(category.id)}
-                >
-                  <Icon name="settings" size={13} />
-                  Settings
-                </button>
+            </div>
+            {#if expanded.has(category.id)}
+              <div class="set-rows category-settings">
+                <SwitchRow
+                  label="Show as a tab"
+                  hint="Over the mail list, with its count."
+                  checked={showsTab(category)}
+                  onchange={(on: boolean) => (settingsOf(category).tab = on)}
+                />
+                <ChoiceRow
+                  label="Works like"
+                  hint={category.treatAs === 'priority'
+                    ? 'Mail sorted here shows under Priority, ahead of everything else.'
+                    : null}
+                  value={category.treatAs}
+                  options={CATEGORY_TABS.map((t) => ({ value: t.key, label: t.label }))}
+                  onchange={(v: MailCategory) => (category.treatAs = v)}
+                />
+                <SwitchRow
+                  label="Skip the Inbox"
+                  hint="Mail filed here is archived as soon as it is filed."
+                  checked={settings.skipInbox ?? false}
+                  onchange={(on: boolean) => (settingsOf(category).skipInbox = on)}
+                />
+                <ChoiceRow
+                  label="Notifications"
+                  value={settings.notify ?? 'account'}
+                  options={NOTIFY}
+                  onchange={(v: NonNullable<CategorySettings['notify']>) =>
+                    (settingsOf(category).notify = v)}
+                />
+                <SwitchRow
+                  label="Hold new senders in the Screener"
+                  hint="On by default, except for categories that work like Notifications."
+                  checked={settings.screenNewSenders ?? category.treatAs !== 'notification'}
+                  onchange={(on: boolean) => (settingsOf(category).screenNewSenders = on)}
+                />
+                {#snippet days(key: RuleKey, label: string, unit: string, max: number)}
+                  <SettingRow child {label} for="{key}-{category.id}">
+                    <input
+                      id="{key}-{category.id}"
+                      class="field set-number"
+                      type="number"
+                      inputmode="numeric"
+                      min="1"
+                      {max}
+                      step="1"
+                      value={settings[key] ?? ''}
+                      oninput={(e) => typeDays(category, key, e.currentTarget.value)}
+                      onblur={(e) => (e.currentTarget.value = String(settings[key] ?? ''))}
+                    />
+                    <span class="set-unit">{unit}</span>
+                  </SettingRow>
+                {/snippet}
+                <SwitchRow
+                  label="Archive old mail"
+                  checked={settings.archiveAfterDays != null}
+                  onchange={(on: boolean) => toggleDays(category, 'archiveAfterDays', on)}
+                />
+                {#if settings.archiveAfterDays != null}
+                  {@render days('archiveAfterDays', 'Archive after', 'days', 3650)}
+                {/if}
+                <SwitchRow
+                  label="Move old mail to Trash"
+                  checked={settings.trashAfterDays != null}
+                  onchange={(on: boolean) => toggleDays(category, 'trashAfterDays', on)}
+                />
+                {#if settings.trashAfterDays != null}
+                  {@render days('trashAfterDays', 'Move to Trash after', 'days', 3650)}
+                {/if}
+                <SwitchRow
+                  label="Keep only the newest from each sender"
+                  hint="In the Inbox."
+                  checked={settings.keepNewest != null}
+                  onchange={(on: boolean) => toggleDays(category, 'keepNewest', on)}
+                />
+                {#if settings.keepNewest != null}
+                  {@render days('keepNewest', 'Keep the newest', 'from each sender', 50)}
+                {/if}
+                {#if previews[category.id]}
+                  <p class="set-pad" role="status">
+                    {categoryPreviewSentence(previews[category.id]!)}
+                  </p>
+                {/if}
               </div>
-              {#if expanded.has(category.id)}
-                <div class="category-settings">
-                  <label class="check-row">
-                    <input
-                      type="checkbox"
-                      checked={showsTab(category)}
-                      onchange={(e) => (settingsOf(category).tab = e.currentTarget.checked)}
-                    />
-                    <span>
-                      <b>Show as a tab</b>
-                      <small>Over the mail list, with its count.</small>
-                    </span>
-                  </label>
-                  <label class="setting">
-                    <span>Works like</span>
-                    <select
-                      value={category.treatAs}
-                      onchange={(e) => (category.treatAs = e.currentTarget.value as MailCategory)}
-                    >
-                      {#each CATEGORY_TABS as tab (tab.key)}
-                        <option value={tab.key}>{tab.label}</option>
-                      {/each}
-                    </select>
-                  </label>
-                  {#if category.treatAs === 'priority'}
-                    <p class="hint">
-                      Mail sorted here shows under Priority, ahead of everything else.
-                    </p>
-                  {/if}
-                  <label class="check-row">
-                    <input
-                      type="checkbox"
-                      checked={settings.skipInbox ?? false}
-                      onchange={(e) => (settingsOf(category).skipInbox = e.currentTarget.checked)}
-                    />
-                    <span>
-                      <b>Skip the Inbox</b>
-                      <small>Mail filed here is archived as soon as it is filed.</small>
-                    </span>
-                  </label>
-                  <label class="setting">
-                    <span>Notifications</span>
-                    <select
-                      value={settings.notify ?? 'account'}
-                      onchange={(e) =>
-                        (settingsOf(category).notify = e.currentTarget
-                          .value as CategorySettings['notify'])}
-                    >
-                      <option value="account">As the account is set</option>
-                      <option value="always">Always</option>
-                      <option value="never">Never</option>
-                    </select>
-                  </label>
-                  <label class="check-row">
-                    <input
-                      type="checkbox"
-                      checked={settings.screenNewSenders ?? category.treatAs !== 'notification'}
-                      onchange={(e) =>
-                        (settingsOf(category).screenNewSenders = e.currentTarget.checked)}
-                    />
-                    <span>
-                      <b>Hold mail from new senders in the Screener</b>
-                      <small>
-                        On by default, except for categories that work like Notifications.
-                      </small>
-                    </span>
-                  </label>
-                  <div class="rule-row">
-                    <label class="rule-check">
-                      <input
-                        type="checkbox"
-                        checked={settings.archiveAfterDays != null}
-                        onchange={(e) =>
-                          toggleDays(category, 'archiveAfterDays', e.currentTarget.checked)}
-                      />
-                      <span>Archive after</span>
-                    </label>
-                    <span class="days">
-                      <input
-                        type="number"
-                        min="1"
-                        max="3650"
-                        step="1"
-                        aria-label="Archive after days"
-                        disabled={settings.archiveAfterDays == null}
-                        value={settings.archiveAfterDays ?? ''}
-                        oninput={(e) =>
-                          typeDays(category, 'archiveAfterDays', e.currentTarget.value)}
-                      />
-                      days
-                    </span>
-                  </div>
-                  <div class="rule-row">
-                    <label class="rule-check">
-                      <input
-                        type="checkbox"
-                        checked={settings.trashAfterDays != null}
-                        onchange={(e) =>
-                          toggleDays(category, 'trashAfterDays', e.currentTarget.checked)}
-                      />
-                      <span>Move to Trash after</span>
-                    </label>
-                    <span class="days">
-                      <input
-                        type="number"
-                        min="1"
-                        max="3650"
-                        step="1"
-                        aria-label="Move to Trash after days"
-                        disabled={settings.trashAfterDays == null}
-                        value={settings.trashAfterDays ?? ''}
-                        oninput={(e) => typeDays(category, 'trashAfterDays', e.currentTarget.value)}
-                      />
-                      days
-                    </span>
-                  </div>
-                  <div class="rule-row">
-                    <label class="rule-check">
-                      <input
-                        type="checkbox"
-                        checked={settings.keepNewest != null}
-                        onchange={(e) =>
-                          toggleDays(category, 'keepNewest', e.currentTarget.checked)}
-                      />
-                      <span>In the Inbox, keep only the newest</span>
-                    </label>
-                    <span class="days">
-                      <input
-                        type="number"
-                        min="1"
-                        max="50"
-                        step="1"
-                        aria-label="Keep newest from each sender"
-                        disabled={settings.keepNewest == null}
-                        value={settings.keepNewest ?? ''}
-                        oninput={(e) => typeDays(category, 'keepNewest', e.currentTarget.value)}
-                      />
-                      from each sender
-                    </span>
-                  </div>
-                  {#if previews[category.id]}
-                    <p class="hint preview" role="status">
-                      {categoryPreviewSentence(previews[category.id]!)}
-                    </p>
-                  {/if}
-                </div>
+            {/if}
+          </li>
+        {/each}
+      </ol>
+      <div class="set-pad">
+        <button class="btn btn-outline" onclick={add}>
+          <Icon name="plus" size={14} /> Add a category
+        </button>
+      </div>
+    </SettingsSection>
+
+    {#if sorting.tidyRuns.length > 0}
+      <SettingsSection title="Recently tidied">
+        <ul class="set-list" aria-label="Recently tidied">
+          {#each sorting.tidyRuns.slice(0, 10) as run (run.id)}
+            <li>
+              <span class="set-item">{tidyRunLine(run)} · {agoLabel(run.at)}</span>
+              {#if run.undone}
+                <span class="set-unit">Undone</span>
+              {:else}
+                <button class="btn btn-sm btn-outline" onclick={() => void undoRun(run)}>
+                  Undo
+                </button>
               {/if}
             </li>
           {/each}
-        </ol>
-        <div class="row-end">
-          <button class="btn" onclick={add}><Icon name="plus" size={14} /> Add a category</button>
-        </div>
-      </section>
-
-      {#if sorting.tidyRuns.length > 0}
-        <section class="card" aria-labelledby="sorting-tidied">
-          <span class="eyebrow" id="sorting-tidied">Recently tidied</span>
-          <ul class="tidied">
-            {#each sorting.tidyRuns.slice(0, 10) as run (run.id)}
-              <li>
-                <span>{tidyRunLine(run)} · {agoLabel(run.at)}</span>
-                {#if run.undone}
-                  <span class="hint">Undone</span>
-                {:else}
-                  <button class="link" onclick={() => void undoRun(run)}>Undo</button>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/if}
-
-      <section class="card" aria-labelledby="sorting-window">
-        <span class="eyebrow" id="sorting-window">Which mail</span>
-        <label class="setting">
-          <span>Sort without asking</span>
-          <select
-            value={draft.windowDays}
-            onchange={(e) => draft && (draft.windowDays = Number(e.currentTarget.value))}
-          >
-            {#each WINDOWS as w (w.days)}
-              <option value={w.days}>{w.label}</option>
-            {/each}
-          </select>
-        </label>
-        <p class="hint">
-          New mail is sorted as it arrives, and anything in your inbox from this far back that has
-          not been sorted yet. Older mail is left alone unless you ask, under Older mail. Each
-          account sorts only while sorting is switched on for it under
-          <button class="link inline" onclick={() => panels.openSettings('ai')}>AI features</button
-          >.
-        </p>
-      </section>
-    {:else if sub === 'followups'}
-      <section class="card" aria-labelledby="sorting-follow-ups">
-        <span class="eyebrow" id="sorting-follow-ups">Follow-ups</span>
-        <label class="check-row">
-          <input type="checkbox" bind:checked={draft.followUp.on} />
-          <span>
-            <b>Show mail that needs your reply, and mail to nudge, at the top of the Inbox</b>
-            <small>
-              Somebody waiting on an answer from you, and mail you sent that nobody has answered.
-            </small>
-          </span>
-        </label>
-        <div class="row numbers">
-          <label class="setting">
-            <span>Look back</span>
-            <span class="days">
-              <input
-                type="number"
-                min={FOLLOW_UP_MIN_WINDOW_DAYS}
-                max={FOLLOW_UP_MAX_WINDOW_DAYS}
-                step="1"
-                aria-invalid={problems.windowDays !== null}
-                aria-describedby={problems.windowDays ? 'follow-up-window-problem' : undefined}
-                bind:value={draft.followUp.windowDays}
-              />
-              days
-            </span>
-            {#if problems.windowDays}
-              <span class="problem" id="follow-up-window-problem">{problems.windowDays}</span>
-            {/if}
-          </label>
-          <label class="setting">
-            <span>Offer a nudge after</span>
-            <span class="days">
-              <input
-                type="number"
-                min="1"
-                max={Math.max(1, draft.followUp.windowDays - 1)}
-                step="1"
-                aria-invalid={problems.nudgeAfterDays !== null}
-                aria-describedby={problems.nudgeAfterDays ? 'follow-up-nudge-problem' : undefined}
-                bind:value={draft.followUp.nudgeAfterDays}
-              />
-              days
-            </span>
-            {#if problems.nudgeAfterDays}
-              <span class="problem" id="follow-up-nudge-problem">{problems.nudgeAfterDays}</span>
-            {/if}
-          </label>
-        </div>
-        <label class="check-row" class:disabled={!draft.followUp.on}>
-          <input
-            type="checkbox"
-            checked={draft.followUp.deadlines ?? true}
-            disabled={!draft.followUp.on}
-            onchange={(e) => draft && (draft.followUp.deadlines = e.currentTarget.checked)}
-          />
-          <span>
-            <b>Make time-sensitive tasks from mail with a deadline</b>
-            <small>
-              Bills, renewals, forms: anything asking for something by a date that cannot move. Uses
-              the same model and window as follow-ups.
-            </small>
-          </span>
-        </label>
-        <label class="check-row">
-          <input type="checkbox" bind:checked={draft.invites.archiveAnswered} />
-          <span>
-            <b>Archive an invite once you've answered it</b>
-            <small>An invitation you accept, maybe or decline here leaves the Inbox.</small>
-          </span>
-        </label>
-        <p class="hint">
-          It runs for each account whose sorting is switched on under
-          <button class="link inline" onclick={() => panels.openSettings('ai')}>AI features</button
-          >, using your sorting model, or your smaller model when none is set up. It reads the same
-          parts of a message sorting does, and for a nudge your own last message as well. Cold
-          outreach, newsletters and automated mail are left out: a stranger's pitch ends in a
-          question too, but it is not waiting on you.
-        </p>
-
-        {#if followUps && followUpsOn}
-          {#if followUpBlocked}
-            <div class="stored">
-              <span><Icon name="info" size={14} />{followUpBlocked}</span>
-              <button class="link" onclick={() => panels.openSettings('models')}>Open Models</button
-              >
-            </div>
-          {:else}
-            <div class="follow-status">
-              {#if modelLine}<p class="hint">{modelLine}</p>{/if}
-              {#each followUps.accounts as account (account.accountId)}
-                {#if account.blocked}
-                  <div class="stored">
-                    <span><Icon name="info" size={14} />{heldBack(account)}</span>
-                    <button class="link" onclick={() => panels.openSettings('accounts')}>
-                      Open Accounts
-                    </button>
-                  </div>
-                {:else}
-                  <p class="hint">
-                    <span class="who">{accountName(account.accountId)}</span>:
-                    {followUpAccountLine(account)}
-                  </p>
-                  {#if account.error}<p class="hint error">{account.error}</p>{/if}
-                {/if}
-              {/each}
-            </div>
-          {/if}
-        {/if}
-      </section>
-    {:else if sub === 'screener'}
-      <section class="card" aria-labelledby="sorting-screener">
-        <span class="eyebrow" id="sorting-screener">Screener</span>
-        {#if !screener.view}
-          {#if screener.error}
-            <p class="hint error">The Screener settings could not be read: {screener.error}</p>
-          {:else}
-            <Loading />
-          {/if}
-        {:else}
-          <p class="hint">
-            Hold mail from senders you have not heard from before, and decide one by one whether to
-            allow or block them.
-          </p>
-          <label class="check-row">
-            <input
-              type="checkbox"
-              checked={screener.view.on}
-              onchange={(e) => updateScreener({ on: e.currentTarget.checked })}
-            />
-            <span>
-              <b>Hold mail from new senders in the Screener</b>
-              <small>Their mail waits until you allow or block them.</small>
-            </span>
-          </label>
-          <label class="check-row">
-            <input
-              type="checkbox"
-              checked={screener.view.letUrgentThrough}
-              onchange={(e) => updateScreener({ letUrgentThrough: e.currentTarget.checked })}
-            />
-            <span>
-              <b>Let urgent mail from new senders through</b>
-              <small>
-                Still ask about the sender, after letting a message that looks urgent reach the
-                Inbox.
-              </small>
-            </span>
-          </label>
-          <div class="domains">
-            <span class="domain-label">Public mail domains</span>
-            <p class="hint">
-              Addresses at these domains never count as an organisation. The built-in list can be
-              corrected below.
-            </p>
-            <details class="builtin-domains">
-              <summary>Built-in list ({screener.view.publicDomains.builtIn.length})</summary>
-              <p class="hint">{screener.view.publicDomains.builtIn.join(', ')}</p>
-            </details>
-            {#if screener.view.publicDomains.added.length > 0}
-              <div class="domain-list">
-                <span class="domain-label">Added as public</span>
-                <div class="domain-chips">
-                  {#each screener.view.publicDomains.added as domain (domain)}
-                    <span class="domain-chip">
-                      {domain}
-                      <button
-                        class="chip-x"
-                        aria-label="Stop treating {domain} as a public mail domain"
-                        title="Remove"
-                        onclick={() => removeAddedDomain(domain)}
-                      >
-                        <Icon name="close" size={11} />
-                      </button>
-                    </span>
-                  {/each}
-                </div>
-              </div>
-            {/if}
-            {#if screener.view.publicDomains.removed.length > 0}
-              <div class="domain-list">
-                <span class="domain-label">Treated as organisations</span>
-                <div class="domain-chips">
-                  {#each screener.view.publicDomains.removed as domain (domain)}
-                    <span class="domain-chip">
-                      {domain}
-                      <button
-                        class="chip-x"
-                        aria-label="Treat {domain} as a public mail domain again"
-                        title="Remove"
-                        onclick={() => removeOrganisationDomain(domain)}
-                      >
-                        <Icon name="close" size={11} />
-                      </button>
-                    </span>
-                  {/each}
-                </div>
-              </div>
-            {/if}
-            <div class="row domain-add">
-              <label class="setting grow">
-                <span>Add a public mail domain</span>
-                <input bind:value={newPublicDomain} placeholder="example.com" spellcheck="false" />
-              </label>
-              <button
-                class="btn btn-sm btn-outline"
-                disabled={!cleanPublicDomain(newPublicDomain)}
-                onclick={addPublicDomain}>Add</button
-              >
-            </div>
-            <div class="row domain-add">
-              <label class="setting grow">
-                <span>Treat a built-in domain as an organisation</span>
-                <input
-                  bind:value={newOrganisationDomain}
-                  placeholder="gmail.com"
-                  spellcheck="false"
-                />
-              </label>
-              <button
-                class="btn btn-sm btn-outline"
-                disabled={!cleanPublicDomain(newOrganisationDomain)}
-                onclick={addOrganisationDomain}>Add</button
-              >
-            </div>
-            {#if screenerNotice}<p class="hint error">{screenerNotice}</p>{/if}
-          </div>
-        {/if}
-      </section>
-    {:else}
-      <section class="card" aria-labelledby="sorting-older">
-        <span class="eyebrow" id="sorting-older">Older mail</span>
-        <p class="hint">
-          Sort inbox mail from further back, a few hundred messages a minute, in the background. It
-          uses the saved categories, so save first.
-        </p>
-        <div class="row">
-          <label class="setting grow">
-            <span>How far back</span>
-            <select
-              value={olderDays == null ? '' : String(olderDays)}
-              onchange={(e) =>
-                (olderDays = e.currentTarget.value === '' ? null : Number(e.currentTarget.value))}
-            >
-              {#each OLDER as o (o.label)}
-                <option value={o.days == null ? '' : String(o.days)}>{o.label}</option>
-              {/each}
-            </select>
-          </label>
-        </div>
-        <label class="check-row">
-          <input type="checkbox" bind:checked={olderAgain} />
-          <span>
-            <b>Sort again what was already sorted</b>
-            <small
-              >For after you change the categories. Mail you filed yourself is still left alone.</small
-            >
-          </span>
-        </label>
-        <div class="row-end">
-          <button
-            class="btn"
-            onclick={() => void sortOlder()}
-            disabled={!sorting.view?.decisionModel}
-          >
-            Sort older mail
-          </button>
-        </div>
-        {#if olderNotice}<p class="hint error">{olderNotice}</p>{/if}
-        {#each sorting.view?.older ?? [] as older (older.accountId)}
-          <div class="stored">
-            <span>
-              <Icon name="refresh" size={14} />
-              {accountName(older.accountId)}: {plural(older.asked, 'message')} sorted so far, back to
-              {older.since ? longDate(older.since) : 'the beginning'}.
-            </span>
-            <button class="link" onclick={() => void stopOlder(older.accountId)}>Stop</button>
-          </div>
-        {/each}
-      </section>
+        </ul>
+      </SettingsSection>
     {/if}
-  </div>
 
-  <!-- Under the two tabs that are the draft, and not under Older mail or the
-       Screener's own instant settings. The draft is this component's, so it is
-       one Save for both: switching tabs keeps what was typed on the other.
-       With the follow-up numbers wrong the button says where, since the reason
-       may be on the other tab. -->
-  {#if sub !== 'older' && sub !== 'screener'}
-    <div class="save save-row">
-      {#if notice}<span class="notice" role="status">{notice}</span>{/if}
-      <button
-        class="btn btn-primary"
-        onclick={() => void save()}
-        disabled={saving || followUpsWrong}
-        title={followUpsWrong ? 'Put the numbers under Follow-ups right first' : undefined}
-      >
-        {saving ? 'Saving…' : 'Save'}
-      </button>
-    </div>
+    <SettingsSection title="Which mail">
+      <ChoiceRow
+        label="Sort without asking"
+        hint="New mail, and unsorted Inbox mail from this far back."
+        info="Older mail is left alone unless you ask, under Older mail."
+        value={draft.windowDays}
+        options={WINDOWS.map((w) => ({ value: w.days, label: w.label }))}
+        onchange={(days: number) => draft && (draft.windowDays = days)}
+      />
+      <LinkRow
+        label="Which accounts are sorted"
+        hint="Those with sorting switched on in AI features."
+        tab="ai"
+        part="mail"
+      />
+    </SettingsSection>
+  {:else if sub === 'followups'}
+    <SettingsSection title="Follow-ups">
+      <SwitchRow
+        label="Show mail that needs your reply, and mail to nudge, at the top of the Inbox"
+        hint="Read by your sorting model, or your smaller model when none is set up."
+        info="It reads what sorting reads, and for a nudge your own last message too. Cold outreach, newsletters and automated mail are left out: a stranger's pitch ends in a question, but is not waiting on you."
+        checked={draft.followUp.on}
+        onchange={(on: boolean) => draft && (draft.followUp.on = on)}
+      />
+      <SettingRow label="Look back" for="follow-up-window">
+        <input
+          id="follow-up-window"
+          class="field set-number"
+          type="number"
+          inputmode="numeric"
+          min={FOLLOW_UP_MIN_WINDOW_DAYS}
+          max={FOLLOW_UP_MAX_WINDOW_DAYS}
+          step="1"
+          aria-invalid={problems.windowDays !== null}
+          aria-describedby={problems.windowDays ? 'follow-up-window-problem' : undefined}
+          bind:value={draft.followUp.windowDays}
+        />
+        <span class="set-unit">days</span>
+      </SettingRow>
+      {#if problems.windowDays}
+        <p class="set-pad set-problem" id="follow-up-window-problem">{problems.windowDays}</p>
+      {/if}
+      <SettingRow label="Offer a nudge after" for="follow-up-nudge">
+        <input
+          id="follow-up-nudge"
+          class="field set-number"
+          type="number"
+          inputmode="numeric"
+          min="1"
+          max={Math.max(1, draft.followUp.windowDays - 1)}
+          step="1"
+          aria-invalid={problems.nudgeAfterDays !== null}
+          aria-describedby={problems.nudgeAfterDays ? 'follow-up-nudge-problem' : undefined}
+          bind:value={draft.followUp.nudgeAfterDays}
+        />
+        <span class="set-unit">days</span>
+      </SettingRow>
+      {#if problems.nudgeAfterDays}
+        <p class="set-pad set-problem" id="follow-up-nudge-problem">{problems.nudgeAfterDays}</p>
+      {/if}
+      <LinkRow
+        label="Which accounts are followed up"
+        hint="Those with sorting switched on in AI features."
+        tab="ai"
+        part="mail"
+      />
+    </SettingsSection>
+
+    {#if followUps && followUpsOn}
+      <SettingsSection title="Progress">
+        {#if followUpBlocked}
+          <LinkRow label="Follow-ups are not running" hint={followUpBlocked} tab="models" />
+        {:else}
+          {#if modelLine}<p class="set-pad">{modelLine}</p>{/if}
+          {#each followUps.accounts as account (account.accountId)}
+            {#if account.blocked}
+              <LinkRow
+                label={accountName(account.accountId)}
+                hint={account.blocked}
+                tab="accounts"
+              />
+            {:else}
+              <div class="set-pad">
+                <b>{accountName(account.accountId)}</b>: {followUpAccountLine(account)}
+                {#if account.error}<p class="set-problem" role="alert">{account.error}</p>{/if}
+              </div>
+            {/if}
+          {/each}
+        {/if}
+      </SettingsSection>
+    {/if}
+
+    <SettingsSection title="Automatic">
+      <SwitchRow
+        label="Make time-sensitive tasks from mail with a deadline"
+        hint={draft.followUp.on
+          ? 'Bills, renewals, forms: anything due by a date that cannot move.'
+          : 'Needs follow-ups on.'}
+        info="Uses the same model and window as follow-ups."
+        checked={draft.followUp.deadlines ?? true}
+        disabled={!draft.followUp.on}
+        onchange={(on: boolean) => draft && (draft.followUp.deadlines = on)}
+      />
+      <SwitchRow
+        label="Archive an invite once you've answered it"
+        hint="One you accept, maybe or decline here leaves the Inbox."
+        checked={draft.invites.archiveAnswered}
+        onchange={(on: boolean) => draft && (draft.invites.archiveAnswered = on)}
+      />
+    </SettingsSection>
+  {:else if sub === 'screener'}
+    <SettingsSection title="Screener" note={sortingOn}>
+      {#if !screener.view}
+        {#if screener.error}
+          <p class="set-pad set-problem" role="alert">
+            The Screener settings could not be read: {screener.error}
+          </p>
+        {:else}
+          <div class="set-pad"><Loading /></div>
+        {/if}
+      {:else}
+        {@const domains = screener.view.publicDomains}
+        <SwitchRow
+          label="Hold mail from new senders in the Screener"
+          hint="Their mail waits until you allow or block them."
+          checked={screener.view.on}
+          onchange={(on: boolean) => updateScreener({ on })}
+        />
+        <SwitchRow
+          label="Let urgent mail from new senders through"
+          hint="An urgent-looking message reaches the Inbox. You are still asked about the sender."
+          checked={screener.view.letUrgentThrough}
+          onchange={(letUrgentThrough: boolean) => updateScreener({ letUrgentThrough })}
+        />
+        <Advanced label="Public mail domains">
+          <p class="set-pad">
+            Addresses at these domains never count as an organisation. The built-in list can be
+            corrected here.
+          </p>
+          <Advanced label="Built-in list ({domains.builtIn.length})">
+            <p class="set-pad builtin">{domains.builtIn.join(', ')}</p>
+          </Advanced>
+          <div>
+            <div class="set-group">Added as public</div>
+            {#if domains.added.length > 0}
+              <ul class="set-list" aria-label="Added as public">
+                {#each domains.added as domain (domain)}
+                  <li>
+                    <span class="set-item">{domain}</span>
+                    <button
+                      class="btn btn-sm btn-ghost-danger"
+                      aria-label="Stop treating {domain} as a public mail domain"
+                      onclick={() => removeAddedDomain(domain)}>Remove</button
+                    >
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            <form
+              class="set-pad set-inline"
+              onsubmit={(e) => {
+                e.preventDefault()
+                addPublicDomain()
+              }}
+            >
+              <input
+                class="field"
+                aria-label="Add a public mail domain"
+                bind:value={newPublicDomain}
+                placeholder="example.com"
+                spellcheck="false"
+                autocapitalize="off"
+              />
+              <button class="btn btn-outline" disabled={!cleanPublicDomain(newPublicDomain)}>
+                Add
+              </button>
+            </form>
+          </div>
+          <div>
+            <div class="set-group">Built-in domains treated as organisations</div>
+            {#if domains.removed.length > 0}
+              <ul class="set-list" aria-label="Treated as organisations">
+                {#each domains.removed as domain (domain)}
+                  <li>
+                    <span class="set-item">{domain}</span>
+                    <button
+                      class="btn btn-sm btn-ghost-danger"
+                      aria-label="Treat {domain} as a public mail domain again"
+                      onclick={() => removeOrganisationDomain(domain)}>Remove</button
+                    >
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            <form
+              class="set-pad set-inline"
+              onsubmit={(e) => {
+                e.preventDefault()
+                addOrganisationDomain()
+              }}
+            >
+              <input
+                class="field"
+                aria-label="Treat a built-in domain as an organisation"
+                bind:value={newOrganisationDomain}
+                placeholder="gmail.com"
+                spellcheck="false"
+                autocapitalize="off"
+              />
+              <button class="btn btn-outline" disabled={!cleanPublicDomain(newOrganisationDomain)}>
+                Add
+              </button>
+            </form>
+          </div>
+          {#if screenerNotice}<p class="set-pad set-problem" role="alert">{screenerNotice}</p>{/if}
+        </Advanced>
+      {/if}
+    </SettingsSection>
+  {:else}
+    <SettingsSection title="Older mail" note={sortingOn}>
+      <ChoiceRow
+        label="How far back"
+        value={olderDays}
+        options={OLDER.map((o) => ({ value: o.days, label: o.label }))}
+        onchange={(days: number | null) => (olderDays = days)}
+      />
+      <SwitchRow
+        label="Sort again what was already sorted"
+        hint="For after you change the categories. Mail you filed yourself is left alone."
+        checked={olderAgain}
+        onchange={(on: boolean) => (olderAgain = on)}
+      />
+      <ActionRow
+        label="Sort in the background"
+        hint="A few hundred messages a minute, using the saved categories."
+        button="Sort older mail"
+        disabled={!sorting.view?.decisionModel}
+        onclick={sortOlder}
+      />
+      {#if olderNotice}<p class="set-pad set-problem" role="alert">{olderNotice}</p>{/if}
+      {#each sorting.view?.older ?? [] as older (older.accountId)}
+        <ActionRow
+          label={accountName(older.accountId)}
+          hint="{plural(older.asked, 'message')} sorted so far, back to {older.since
+            ? longDate(older.since)
+            : 'the beginning'}."
+          button="Stop"
+          onclick={() => stopOlder(older.accountId)}
+        />
+      {/each}
+    </SettingsSection>
+  {/if}
+
+  <!-- Under the two tabs that are the draft. It is one Save for both, so
+       switching tabs keeps what was typed on the other. With the follow-up
+       numbers wrong it says where, since the reason may be on the other tab. -->
+  {#if sub === 'categories' || sub === 'followups'}
+    <SaveBar
+      dirty={dirty && !followUpsWrong}
+      {saving}
+      notice={followUpsWrong ? 'Put the numbers under Follow-ups right first' : notice}
+      onsave={save}
+    />
   {/if}
 {/if}
 
@@ -1106,56 +979,7 @@
 {/if}
 
 <style>
-  .panes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-6);
-    min-width: 0;
-  }
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .card {
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-    overflow-wrap: anywhere;
-  }
-  .hint.lead {
-    color: var(--fg-muted);
-  }
-  .hint.error {
-    color: var(--danger, var(--fg));
-  }
-
-  /* Follow-ups' status under the card's own prose: what runs, then one line
-     for each account that does, in the quiet hint voice -- the ones held back
-     are the notice boxes the pane already has. */
-  .follow-status {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .who {
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-
   .categories {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -1164,29 +988,23 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+  }
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+  }
+  textarea {
+    resize: vertical;
+  }
+  .category-settings {
+    border-top: 1px solid var(--border);
     background: var(--bg-sunken);
-    min-width: 0;
-  }
-  .row {
-    display: flex;
-    align-items: flex-end;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .row-end {
-    display: flex;
-    justify-content: flex-end;
-  }
-  .grow {
-    flex: 1;
   }
   .actions {
     display: flex;
     gap: var(--sp-1);
-    padding-bottom: 4px;
   }
   .icon-btn {
     display: grid;
@@ -1203,266 +1021,24 @@
   .icon-btn:disabled {
     opacity: 0.35;
   }
-  /* The chevron points up; the second one is turned over. */
-  .icon-btn :global(svg) {
+  /* The chevron points right; the pair is turned to up and down. */
+  .icon-btn.up :global(svg) {
     transform: rotate(-90deg);
   }
   .icon-btn.down :global(svg) {
     transform: rotate(90deg);
   }
-  .actions .icon-btn:last-child :global(svg) {
-    transform: none;
-  }
-
-  .category-foot {
-    display: flex;
-    justify-content: flex-start;
-  }
-  .category-settings {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    padding-top: var(--sp-2);
-    border-top: 1px solid var(--border);
-    min-width: 0;
-  }
-  .rule-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2) var(--sp-3);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-  .rule-check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .rule-row .days {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-  .rule-row .days input {
-    width: 5.5em;
-    font-variant-numeric: tabular-nums;
-  }
-  .rule-row .days input:disabled {
-    opacity: 0.5;
-  }
-  .preview {
-    margin: 0;
-    color: var(--fg-muted);
-  }
-  .tidied {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .tidied li {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-  .changed {
-    align-items: center;
-  }
-
-  .setting {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .setting > span {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  input,
-  select,
-  textarea {
-    width: 100%;
-    min-width: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
-    user-select: text;
-  }
-  textarea {
-    resize: vertical;
-    line-height: var(--leading-normal);
-  }
-  input:focus,
-  select:focus,
-  textarea:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
-  }
-  input[type='checkbox'] {
-    width: auto;
-    padding: 0;
-  }
-
-  /* The follow-up numbers: two short fields side by side, each with its unit
-     after it and what is wrong with it under it -- so the row lines up by its
-     tops, not by whichever field has a line under it. */
-  .row.numbers {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: var(--sp-3) var(--sp-5);
-  }
-  .setting > .days {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    font-size: var(--text-sm);
-    font-weight: 400;
-    color: var(--fg-muted);
-  }
-  .days input {
-    width: 5.5em;
-    font-variant-numeric: tabular-nums;
-  }
-  .days input[aria-invalid='true'] {
-    border-color: var(--danger, var(--border));
-  }
-  .setting > .problem {
-    font-size: var(--text-xs);
-    font-weight: 400;
-    color: var(--danger, var(--fg));
-  }
-
-  .stored {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-3);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-    font-size: var(--text-sm);
-    min-width: 0;
-  }
-  .stored span {
-    display: flex;
-    flex: 1;
-    align-items: baseline;
-    gap: var(--sp-2);
-    min-width: 0;
-    line-height: var(--leading-normal);
-    color: var(--fg-muted);
-  }
-  .link {
-    flex: none;
-    color: var(--accent);
-    font-size: var(--text-sm);
-    font-weight: 550;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-
-  /* A link in the middle of a sentence stays on its line. */
-  .link.inline {
-    font-size: inherit;
-  }
-
-  .domains {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .domain-label {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  .builtin-domains {
-    min-width: 0;
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-  .builtin-domains summary {
-    cursor: pointer;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    font-weight: 550;
-  }
-  .builtin-domains p {
-    margin-top: var(--sp-2);
-  }
-  .domain-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    min-width: 0;
-  }
-  .domain-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
-    min-width: 0;
-  }
-  .domain-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 4px 2px 9px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
+  .builtin {
     overflow-wrap: anywhere;
   }
-  .chip-x {
-    display: grid;
-    place-items: center;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .chip-x:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .domain-add .btn {
-    flex: none;
+  /* A problem belongs to the number above it, not on a line of its own. */
+  p.set-problem[id] {
+    margin: 0;
+    padding-top: 0;
+    border-top: 0;
   }
 
-  /* A phone: a category's name on a line of its own, then where it files and
-     its buttons, each button a finger wide -- three fields in a row left the
-     name eighteen pixels. */
-  :global([data-phone]) .category > .row {
-    flex-wrap: wrap;
-  }
-  :global([data-phone]) .category > .row > .grow {
-    flex: 1 1 100%;
-  }
-  :global([data-phone]) .category > .row > .setting:not(.grow) {
-    flex: 1 1 10rem;
-  }
-  :global([data-phone]) .actions {
-    padding-bottom: 0;
-  }
+  /* A phone: each button a finger wide. */
   :global([data-phone]) .icon-btn {
     width: 44px;
     height: 44px;

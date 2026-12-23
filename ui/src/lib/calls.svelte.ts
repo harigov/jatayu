@@ -14,7 +14,7 @@
 //   -- Apple sees the push -- so once signed in the page asks the computer to
 //   hold the call itself (`hold_call`), then shows the card.
 //
-// A tapped notification can also be about a notice (Settings → Notices, at
+// A tapped notification can also be about a notice (Settings → Activity, at
 // that notice) or a conversation.
 //
 // Answering is always a tap on the card, never automatic: a browser only lets
@@ -206,7 +206,7 @@ class Calls {
     if (conversation) void openConversation(conversation)
     const notice = this.#notice
     this.#notice = null
-    if (notice) panels.openSettings('notices', noticePart(notice))
+    if (notice) panels.openSettings('activity', noticePart(notice))
     const section = this.#app
     this.#app = null
     if (section) void openApp(section)

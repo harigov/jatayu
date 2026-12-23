@@ -784,7 +784,7 @@ async fn nothing_is_asked_or_shown_with_follow_ups_off() {
 
 // ---- on the Small model -------------------------------------------------------------
 
-/// `status` as Settings → Mail sorting is given it.
+/// `status` as Settings → Mail is given it.
 fn status_of(env: &Env) -> FollowUpStatus {
     let vault = env.svc.get().unwrap();
     let sorting = vault.mail_sorting().unwrap();
@@ -893,7 +893,7 @@ async fn with_no_decision_model_the_small_model_finds_the_follow_ups() {
     assert_eq!(asked(&fake), before, "a second tick asks nothing: {:?}", fake.seen());
     assert_eq!(shown(&env.svc).await.len(), 2);
 
-    // And Settings → Mail sorting can say so.
+    // And Settings → Mail can say so.
     let status = status_of(&env);
     assert_eq!(status.model, Some(FollowUpModel::Small));
     assert_eq!(status.blocked, None);

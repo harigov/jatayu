@@ -682,7 +682,7 @@ export interface FollowUpProblems {
 }
 
 /**
- * What is wrong with each of Settings → Mail sorting's two follow-up numbers,
+ * What is wrong with each of Settings → Mail's two follow-up numbers,
  * in words for under the field, or `null` -- the checks
  * `FollowUpSettings::validate` makes, so Save is held back rather than
  * refused. The nudge is only judged against a look-back that is itself right.
@@ -713,7 +713,7 @@ export function followUpSettingsProblems(
 // was waiting or nothing was being asked. `FollowUpStatus` (read with the
 // sorting view) is how it says which -- on what model, for which accounts,
 // how far each got, and what stopped it. What is here turns that into the
-// words Settings → Mail sorting and the Inbox's one-line notice show.
+// words Settings → Mail and the Inbox's one-line notice show.
 
 /**
  * How long ago `iso` was, in the few words a status line has room for: "just
@@ -790,7 +790,7 @@ export function followUpHint(
 }
 
 /** What the Inbox says when every account is held back and they differ -- each
- *  one's own sentence is in Settings → Mail sorting. */
+ *  one's own sentence is in Settings → Mail. */
 const NO_ACCOUNT_READY =
   'No mail account is ready for follow-ups. Each needs sorting switched on and the assistant allowed to reach its mail: the switch is under Settings → AI features, the permission under Settings → Accounts.'
 
@@ -803,7 +803,7 @@ const NO_ACCOUNT_READY =
  * inboxes, which is only stalled when every account is: one account's Inbox is
  * no better for the next account being fine, but All inboxes with one account
  * working has follow-ups to show. Several held back for their own reasons
- * share one sentence; Settings → Mail sorting has each.
+ * share one sentence; Settings → Mail has each.
  */
 export function followUpStall(
   status: Pick<FollowUpStatus, 'blocked' | 'accounts'> | null | undefined,

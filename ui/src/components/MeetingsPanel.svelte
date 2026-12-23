@@ -22,18 +22,25 @@
   // detected call is recorded with.
 
   import { onDestroy } from 'svelte'
-  import { isMock } from '../lib/api'
+  import { api, isMock } from '../lib/api'
   import { calendar } from '../lib/calendar.svelte'
   import { plural, relativeTime } from '../lib/format'
   import { meetings } from '../lib/meetings.svelte'
   import { describeSpeech } from '../lib/meetings-format'
-  import { panels } from '../lib/panels.svelte'
   import { purpose } from '../lib/purpose.svelte'
+  import { settingsParts } from '../lib/settings-map'
+  import { takesPart } from '../lib/settings-part.svelte'
   import { templates } from '../lib/templates.svelte'
   import type { MeetingSettings, Offer, VoiceprintInfo } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Loading from './Loading.svelte'
   import SubTabs from './SubTabs.svelte'
+  import ActionRow from './settings/ActionRow.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
+  import SaveBar from './settings/SaveBar.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   // Read afresh each time the tab opens: the speech model may have been
   // changed in Settings → Models since this view was last read.
@@ -45,7 +52,12 @@
   let draft = $state<MeetingSettings | null>(null)
   let notice = $state<string | null>(null)
   let saving = $state(false)
-  let sub = $state<'general' | 'calls' | 'voices'>('general')
+  const tabs = settingsParts('meetings')
+  let sub = $state('general')
+  takesPart(
+    tabs.map((p) => p.id),
+    (id) => (sub = id),
+  )
 
   let noticeTimer: ReturnType<typeof setTimeout> | null = null
   function say(message: string) {
@@ -69,7 +81,10 @@
     notice = null
     saving = true
     try {
-      await meetings.save($state.snapshot(draft))
+      // The words to spell right are Settings → Models → Speech's now. This
+      // draft may hold an older list, so the stored one is what goes back.
+      const stored = (await api.meetingSettings()).settings.vocabulary
+      await meetings.save({ ...$state.snapshot(draft), vocabulary: stored })
       draft = structuredClone($state.snapshot(meetings.view!.settings))
       say('Saved.')
     } catch (e) {
@@ -82,12 +97,9 @@
   // Nothing to save until something differs from what the vault holds, the way
   // Briefs and Keeping in touch work. The voices are recorded and deleted by
   // their own buttons and never ride on this draft.
-  const dirty = $derived(
-    !!draft &&
-      !!meetings.view &&
-      JSON.stringify($state.snapshot(draft)) !==
-        JSON.stringify($state.snapshot(meetings.view.settings)),
-  )
+  /** A draft without the words to spell right, which are not this page's. */
+  const own = (s: MeetingSettings) => JSON.stringify({ ...s, vocabulary: [] })
+  const dirty = $derived(!!draft && !!meetings.view && own(draft) !== own(meetings.view.settings))
 
   // ── Speech ──────────────────────────────────────────────────────────
 
@@ -187,323 +199,260 @@
 {#if !draft}
   <Loading centred />
 {:else}
-  <SubTabs
-    tabs={[
-      { id: 'general', label: 'General' },
-      { id: 'calls', label: 'Calls' },
-      { id: 'voices', label: 'Voices' },
-    ]}
-    bind:value={sub}
-    label="Meetings"
-  />
+  <SubTabs {tabs} bind:value={sub} label="Meetings" />
 
-  <div class="panes">
-    {#if sub === 'general'}
-      <label class="check-row">
-        <input
-          type="checkbox"
-          checked={draft.enabled}
-          disabled={!meetings.view?.usable && !draft.enabled}
-          onchange={(e) => draft && (draft.enabled = e.currentTarget.checked)}
-        />
-        <span>
-          <b>Take meeting notes</b>
-          <small>
-            {#if meetings.view?.usable}
-              Offers to take notes when a meeting starts, and writes a note from the call.
-            {:else}
-              {meetings.view?.problem ?? 'Choose a speech model under Models first.'}
-            {/if}
-          </small>
-        </span>
-      </label>
-
-      <section>
-        <span class="eyebrow">How speech becomes text</span>
-        <div class="row">
-          <p class="hint grow">Speech: {speechLine}.</p>
-          <button class="btn" onclick={() => panels.openSettings('models')}>Open Models</button>
-        </div>
-        <p class="hint">
-          Chosen under Models, with its key and its downloads, and shared with anything else in the
-          app that turns speech into text.
-        </p>
-      </section>
-
-      <section>
-        <span class="eyebrow">Where the audio goes</span>
-        <p class="hint">
-          {#if !meetings.view?.speech}
-            Nothing is recorded until a speech model is chosen, so no audio goes anywhere yet.
-          {:else if meetings.view?.remote}
-            Audio is sent to the speech model's provider while a call is recording. It is deleted
-            the moment the note is written; the transcript — text, timings and speakers — is what
-            stays.
-          {:else}
-            Audio never leaves this computer. It is deleted the moment the note is written; the
-            transcript — text, timings and speakers — is what stays.
-          {/if}
-        </p>
-      </section>
-
-      <section>
-        <span class="eyebrow">Template</span>
-        <label class="setting">
-          <span>Write notes from</span>
-          <select bind:value={draft.defaultTemplate}>
-            {#if meetingTemplates.length === 0}
-              <option value={null}>The built-in meeting notes</option>
-            {/if}
-            {#each meetingTemplates as t (t.id)}
-              <option value={t.id}>{t.name}</option>
-            {/each}
-          </select>
-        </label>
-        <p class="hint">
-          Shared with the journal and notes: a heading is kept as written, and the text under it
-          tells the model what to write there.
-          <button class="linkish" onclick={() => panels.openSettings('templates')}>
-            Edit templates
-          </button>
-        </p>
-      </section>
-
-      <section>
-        <span class="eyebrow">Before a meeting</span>
-        <label class="check-row">
-          <input type="checkbox" bind:checked={draft.brief.enabled} />
-          <span>
-            <b>Prepare a brief before each meeting with other people</b>
-            <small>
-              The agenda, who is coming and who they are, what your mail and notes say about them,
-              and anything you meant to raise with them. It is on the card in the corner of the
-              screen when the meeting is about to start, and on the event in Calendar. Written by
-              the medium model; without one it is the facts alone.
-            </small>
-          </span>
-        </label>
-        <label class="setting">
-          <span>Prepare it</span>
-          <select bind:value={draft.brief.leadMinutes} disabled={!draft.brief.enabled}>
-            {#each briefLeads as minutes (minutes)}
-              <option value={minutes}>{minutes} minutes before</option>
-            {/each}
-          </select>
-        </label>
-        <label class="check-row">
-          <input type="checkbox" bind:checked={draft.brief.web} disabled={!draft.brief.enabled} />
-          <span>Look up organisations on the web</span>
-        </label>
-        <p class="hint">
-          For a guest from an organisation nothing in this vault mentions, one web search is made.
-          Only the organisation's name is sent: never anybody's name, and nothing from your mail,
-          notes or the invite.
-        </p>
-      </section>
-    {:else if sub === 'calls'}
-      <section>
-        <span class="eyebrow">When calls start</span>
-        <div class="seg-group" role="radiogroup" aria-label="When calls start">
-          {#each OFFER_CHOICES as c (c.value)}
-            <button
-              class="seg-opt"
-              class:on={draft.offer === c.value}
-              role="radio"
-              aria-checked={draft.offer === c.value}
-              onclick={() => draft && (draft.offer = c.value)}
-            >
-              {c.label}
-            </button>
-          {/each}
-        </div>
-        <p class="hint">
-          {#if draft.offer === 'off'}
-            Meeting notes are never offered, for a calendar meeting or a call on the microphone.
-          {:else if draft.offer === 'ask'}
-            An offer comes for any calendar meeting with other people in it, about a minute before
-            it starts — a banner here, and a notification if the app is behind other windows.
-            Nothing records until you say yes.
-          {:else}
-            Records every calendar meeting with other people in it, on these calendars, without
-            asking.
-          {/if}
-        </p>
-        {#if draft.offer === 'ask'}
-          <label class="check-row">
-            <input type="checkbox" bind:checked={draft.autoRecord} />
-            <span>Start recording automatically after you join</span>
-          </label>
-          <p class="hint">
-            A card in the corner of the screen offers to join and record. If you join the call
-            another way, recording starts in 15 seconds unless you cancel.
-          </p>
+  {#if sub === 'general'}
+    <SettingsSection title="Meeting notes">
+      <SwitchRow
+        label="Take meeting notes"
+        hint={meetings.view?.usable
+          ? 'Offers to take notes when a meeting starts, and writes a note from the call.'
+          : (meetings.view?.problem ?? 'Choose a speech model under Models first.')}
+        checked={draft.enabled}
+        disabled={!meetings.view?.usable && !draft.enabled}
+        onchange={(on: boolean) => draft && (draft.enabled = on)}
+      />
+      <LinkRow
+        label="Speech model"
+        hint="Shared with anything else that turns speech into text."
+        value={speechLine}
+        tab="models"
+        part="speech"
+      />
+      <p class="set-pad">
+        {#if !meetings.view?.speech}
+          Nothing is recorded until a speech model is chosen, so no audio goes anywhere yet.
+        {:else if meetings.view?.remote}
+          Audio is sent to the speech model's provider while a call records, and deleted once the
+          note is written. The transcript stays: text, timings and speakers.
+        {:else}
+          Audio never leaves this computer, and is deleted once the note is written. The transcript
+          stays: text, timings and speakers.
         {/if}
-        <label class="check-row">
-          <input type="checkbox" bind:checked={draft.micOffer} disabled={draft.offer === 'off'} />
-          <span>Also offer when another app starts using the microphone</span>
-        </label>
-        <p class="hint">
-          Catches calls that aren’t on your calendar — Zoom, Meet or Teams in a browser. Linux only
-          for now.
-        </p>
+      </p>
+    </SettingsSection>
 
+    <SettingsSection title="Template">
+      <ChoiceRow
+        label="Write notes from"
+        value={draft.defaultTemplate ?? null}
+        options={meetingTemplates.length === 0
+          ? [{ value: null, label: 'The built-in meeting notes' }]
+          : meetingTemplates.map((t) => ({ value: t.id, label: t.name }))}
+        onchange={(id: string | null) => draft && (draft.defaultTemplate = id)}
+      />
+      <LinkRow
+        label="Edit templates"
+        hint="Headings are kept. The text under each tells the model what to write there."
+        tab="templates"
+      />
+    </SettingsSection>
+
+    <SettingsSection title="Before a meeting">
+      <SwitchRow
+        label="Prepare a brief before each meeting with other people"
+        hint="Uses your mail and notes. Written by the medium model; without one, facts only."
+        info="The agenda, who is coming and who they are, what you have on them and meant to raise. It shows on the corner card as the meeting starts, and on the event in Calendar."
+        checked={draft.brief.enabled}
+        onchange={(on: boolean) => draft && (draft.brief.enabled = on)}
+      />
+      {#if draft.brief.enabled}
+        <ChoiceRow
+          child
+          label="Prepare it"
+          value={draft.brief.leadMinutes}
+          options={briefLeads.map((m) => ({ value: m, label: `${m} minutes before` }))}
+          onchange={(m: number) => draft && (draft.brief.leadMinutes = m)}
+        />
+        <SwitchRow
+          child
+          label="Look up organisations on the web"
+          hint="Sends only the organisation's name, when nothing here mentions it."
+          info="One web search for a guest from such an organisation. Never anybody's name, and nothing from your mail, notes or the invite."
+          checked={draft.brief.web}
+          onchange={(on: boolean) => draft && (draft.brief.web = on)}
+        />
+      {/if}
+    </SettingsSection>
+  {:else if sub === 'calls'}
+    <SettingsSection title="Recording">
+      <ChoiceRow
+        label="When calls start"
+        hint={draft.offer === 'off'
+          ? 'Meeting notes are never offered, for a calendar meeting or a call.'
+          : draft.offer === 'ask'
+            ? 'Offers about a minute before a meeting with others. Nothing records until you say.'
+            : 'Records every calendar meeting with other people, on these calendars, unasked.'}
+        info={draft.offer === 'ask'
+          ? 'The offer is a banner here, and a notification if the app is behind other windows.'
+          : null}
+        value={draft.offer}
+        options={OFFER_CHOICES}
+        onchange={(offer: Offer) => draft && (draft.offer = offer)}
+      />
+      {#if draft.offer === 'ask'}
+        <SwitchRow
+          child
+          label="Start recording automatically after you join"
+          hint="A corner card offers to join and record. Joined another way, it starts in 15 s."
+          info="Recording starts after 15 seconds unless you cancel."
+          checked={draft.autoRecord}
+          onchange={(on: boolean) => draft && (draft.autoRecord = on)}
+        />
+      {/if}
+      {#if draft.offer !== 'off'}
+        <SwitchRow
+          child
+          label="Also offer when another app starts using the microphone"
+          hint="Catches calls not on your calendar, like Zoom in a browser. Linux only for now."
+          checked={draft.micOffer}
+          onchange={(on: boolean) => draft && (draft.micOffer = on)}
+        />
+      {/if}
+      <SwitchRow
+        label="Stop automatically once the meeting is over"
+        hint="Even if it runs past its time."
+        checked={draft.autoStop}
+        onchange={(on: boolean) => draft && (draft.autoStop = on)}
+      />
+    </SettingsSection>
+
+    {#if calendar.calendars.length > 0 || purpose.areas.length > 0}
+      <SettingsSection
+        title="Which calendars"
+        note="Nothing ticked means every calendar."
+        info="Ticking any narrows it to those, and to any area whose calendars are not individually ticked."
+      >
         {#if calendar.calendars.length > 0}
-          <div class="pick-list">
-            <span class="eyebrow">Calendars</span>
-            {#each calendar.calendars as c (c.id)}
-              <label class="switch">
-                <input
-                  type="checkbox"
-                  checked={draft.calendars.calendarIds.includes(c.id)}
-                  onchange={() => toggleCalendar(c.id)}
-                />
-                <span class="switch-text">
-                  <span class="switch-label">{c.name}</span>
-                </span>
-              </label>
-            {/each}
+          <div>
+            <div class="set-group">Calendars</div>
+            <div class="set-ticks" role="group" aria-label="Calendars">
+              {#each calendar.calendars as c (c.id)}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.calendars.calendarIds.includes(c.id)}
+                    onchange={() => toggleCalendar(c.id)}
+                  />
+                  {c.name}
+                </label>
+              {/each}
+            </div>
           </div>
         {/if}
         {#if purpose.areas.length > 0}
-          <div class="pick-list">
-            <span class="eyebrow">Areas</span>
-            {#each purpose.areas as r (r.id)}
-              <label class="switch">
-                <input
-                  type="checkbox"
-                  checked={draft.calendars.areaIds.includes(r.id)}
-                  onchange={() => toggleArea(r.id)}
-                />
-                <span class="switch-text">
-                  <span class="switch-label">{r.icon} {r.name}</span>
-                </span>
-              </label>
-            {/each}
-          </div>
-        {/if}
-        <p class="hint">
-          Empty means every calendar. Ticking any narrows it to those — and to any area whose
-          calendars are not individually ticked.
-        </p>
-
-        <label class="check-row">
-          <input type="checkbox" bind:checked={draft.autoStop} />
-          <span>Stop automatically once the meeting is over, even if it runs past its time</span>
-        </label>
-
-        <label class="setting">
-          <span>Names and words to spell right</span>
-          <textarea
-            class="terms"
-            rows="4"
-            value={draft.vocabulary.join('\n')}
-            oninput={(e) => draft && (draft.vocabulary = e.currentTarget.value.split('\n'))}
-            placeholder="One per line: product names, acronyms, people"
-            spellcheck="false"
-          ></textarea>
-        </label>
-        <p class="hint">
-          Told to the speech model and the note writer in every meeting, along with the names on the
-          invite, and used to correct near misses in the transcript. The speech model is told them
-          when you talk to the assistant or type by voice too.
-        </p>
-
-        {#if draft.skippedSeries.length > 0}
-          <div class="pick-list">
-            <span class="eyebrow">Never for these meetings</span>
-            {#each draft.skippedSeries as uid (uid)}
-              <div class="skip-row">
-                <span>{uid}</span>
-                <button class="link" onclick={() => removeSkipped(uid)}>Remove</button>
-              </div>
-            {/each}
-          </div>
-        {/if}
-      </section>
-
-      {#if isMock}
-        <section>
-          <span class="eyebrow">Simulate (dev only)</span>
-          <p class="hint">
-            There is no native shell in a browser build; these stand in for what it would send, so
-            the pill and the offer banner can be exercised here.
-          </p>
-          <div class="row wrap">
-            <button class="btn" onclick={() => void meetings.mockTriggerOffer(false)}>
-              Trigger an offer
-            </button>
-            <button class="btn" onclick={() => void meetings.mockTriggerOffer(true)}>
-              Trigger an automatic recording
-            </button>
-            <button class="btn" onclick={() => void meetings.mockTriggerMicOffer(false)}>
-              Microphone offer
-            </button>
-            <button class="btn" onclick={() => void meetings.mockTriggerMicOffer(true)}>
-              Microphone offer during a meeting
-            </button>
-            <button class="btn" onclick={() => void meetings.mockTriggerStillOn()}>
-              Trigger "still on the call?"
-            </button>
-            <button class="btn" onclick={() => void meetings.mockTriggerSystemSilent()}>
-              Simulate a silent call
-            </button>
-          </div>
-        </section>
-      {/if}
-    {:else}
-      <section>
-        <span class="eyebrow">Voices</span>
-        <label class="check-row">
-          <input type="checkbox" bind:checked={draft.voiceprints} />
-          <span>
-            <b>Match voices to names</b>
-            <small>
-              Biometric data, kept only in this vault and never sent anywhere. Off by default; on, a
-              voice is matched against the event's attendees and asked about once when no match can
-              be made.
-            </small>
-          </span>
-        </label>
-
-        {#if draft.voiceprints}
-          <div class="row">
-            <button class="btn" disabled={enrolling} onclick={() => void enrol()}>
-              {enrolling ? 'Recording…' : 'Record my voice (20s)'}
-            </button>
-            {#if enrolNotice}<span class="hint" role="status">{enrolNotice}</span>{/if}
-          </div>
-
-          {#if meetings.voiceprints.length > 0}
-            <ul class="vp-list">
-              {#each meetings.voiceprints as v (v.id)}
-                <li>
-                  <span class="vp-text">
-                    <b>{v.name}{v.isOwner ? ' (you)' : ''}</b>
-                    <small
-                      >{plural(v.samples, 'sample')} · updated {relativeTime(v.updatedAt)}</small
-                    >
-                  </span>
-                  <button class="link" onclick={() => (pendingVoiceDelete = v)}>Delete</button>
-                </li>
+          <div>
+            <div class="set-group">Areas</div>
+            <div class="set-ticks" role="group" aria-label="Areas">
+              {#each purpose.areas as r (r.id)}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.calendars.areaIds.includes(r.id)}
+                    onchange={() => toggleArea(r.id)}
+                  />
+                  {r.icon}
+                  {r.name}
+                </label>
               {/each}
-            </ul>
-            <div>
-              <button class="link danger" onclick={() => (confirmingDeleteAll = true)}>
-                Delete all voices
-              </button>
             </div>
-          {/if}
+          </div>
         {/if}
-      </section>
+      </SettingsSection>
     {/if}
-  </div>
 
-  <div class="save save-row">
-    {#if notice}<span class="notice" role="status">{notice}</span>{/if}
-    <button class="btn btn-primary" onclick={() => void save()} disabled={saving || !dirty}>
-      {saving ? 'Saving…' : 'Save'}
-    </button>
-  </div>
+    {#if draft.skippedSeries.length > 0}
+      <SettingsSection title="Never for these meetings">
+        <ul class="set-list" aria-label="Never for these meetings">
+          {#each draft.skippedSeries as uid (uid)}
+            <li>
+              <span class="set-item">{uid}</span>
+              <button
+                class="btn btn-sm btn-ghost-danger"
+                aria-label="Remove {uid}"
+                onclick={() => removeSkipped(uid)}>Remove</button
+              >
+            </li>
+          {/each}
+        </ul>
+      </SettingsSection>
+    {/if}
+
+    {#if isMock}
+      <SettingsSection
+        title="Simulate (dev only)"
+        note="Stands in for what the native shell would send, to try the pill and offer banner."
+      >
+        <div class="set-pad set-buttons">
+          <button class="btn btn-outline" onclick={() => void meetings.mockTriggerOffer(false)}>
+            Trigger an offer
+          </button>
+          <button class="btn btn-outline" onclick={() => void meetings.mockTriggerOffer(true)}>
+            Trigger an automatic recording
+          </button>
+          <button class="btn btn-outline" onclick={() => void meetings.mockTriggerMicOffer(false)}>
+            Microphone offer
+          </button>
+          <button class="btn btn-outline" onclick={() => void meetings.mockTriggerMicOffer(true)}>
+            Microphone offer during a meeting
+          </button>
+          <button class="btn btn-outline" onclick={() => void meetings.mockTriggerStillOn()}>
+            Trigger "still on the call?"
+          </button>
+          <button class="btn btn-outline" onclick={() => void meetings.mockTriggerSystemSilent()}>
+            Simulate a silent call
+          </button>
+        </div>
+      </SettingsSection>
+    {/if}
+  {:else}
+    <SettingsSection title="Voices">
+      <SwitchRow
+        label="Match voices to names"
+        hint="Biometric data, kept only in this vault and never sent anywhere."
+        info="Off by default. On, a voice is matched against the event's attendees, and asked about once when no match can be made."
+        checked={draft.voiceprints}
+        onchange={(on: boolean) => draft && (draft.voiceprints = on)}
+      />
+      {#if draft.voiceprints}
+        <ActionRow
+          label="Your voice"
+          button={enrolling ? 'Recording…' : 'Record my voice (20s)'}
+          busy={enrolling}
+          onclick={enrol}
+        />
+        {#if enrolNotice}<p class="set-pad" role="status">{enrolNotice}</p>{/if}
+
+        {#if meetings.voiceprints.length > 0}
+          <ul class="set-list" aria-label="Voices">
+            {#each meetings.voiceprints as v (v.id)}
+              <li>
+                <span class="set-item">
+                  {v.name}{v.isOwner ? ' (you)' : ''}
+                  <small class="voice-when">
+                    {plural(v.samples, 'sample')} · updated {relativeTime(v.updatedAt)}
+                  </small>
+                </span>
+                <button
+                  class="btn btn-sm btn-ghost-danger"
+                  aria-label="Delete {v.name}"
+                  onclick={() => (pendingVoiceDelete = v)}>Delete</button
+                >
+              </li>
+            {/each}
+          </ul>
+          <ActionRow
+            label="Every voice learned"
+            button="Delete all voices"
+            danger
+            onclick={() => (confirmingDeleteAll = true)}
+          />
+        {/if}
+      {/if}
+    </SettingsSection>
+  {/if}
+
+  <SaveBar {dirty} {saving} {notice} onsave={save} />
 {/if}
 
 {#if pendingVoiceDelete}
@@ -527,158 +476,9 @@
 {/if}
 
 <style>
-  .panes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-6);
-    min-width: 0;
-  }
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-
-  .hint {
-    margin: 0;
+  .voice-when {
+    display: block;
     font-size: var(--text-sm);
-    line-height: var(--leading-normal);
     color: var(--fg-subtle);
-    overflow-wrap: anywhere;
-  }
-
-  .linkish {
-    color: var(--accent);
-    font: inherit;
-  }
-  .linkish:hover {
-    text-decoration: underline;
-  }
-
-  .setting {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .setting > span {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  input,
-  textarea,
-  select {
-    width: 100%;
-    min-width: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
-    user-select: text;
-  }
-  input[type='checkbox'] {
-    width: auto;
-    padding: 0;
-    accent-color: var(--accent);
-  }
-  input:focus,
-  textarea:focus,
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
-  }
-
-  textarea.terms {
-    resize: vertical;
-  }
-
-  .pick-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-  }
-  /* "Calendars" and "Areas" used to carry their own `.pick-label`, a copy of
-     the shared `.eyebrow` missing its `font-weight`, so a sub-heading inside
-     a section read lighter than every other section heading on the page
-     instead of just smaller. They use `.eyebrow` directly now. */
-  .switch {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    cursor: pointer;
-  }
-  .switch-text {
-    display: flex;
-    flex-direction: column;
-  }
-  .switch-label {
-    font-size: var(--text-sm);
-  }
-
-  .skip-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-2);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-
-  .row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-  }
-  .row.wrap {
-    flex-wrap: wrap;
-  }
-  .hint.grow {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .link {
-    color: var(--accent);
-    font-size: var(--text-sm);
-    font-weight: 550;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-  .link.danger {
-    color: var(--danger);
-  }
-
-  .vp-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .vp-list li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-  .vp-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .vp-text small {
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
   }
 </style>

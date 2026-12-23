@@ -44,7 +44,7 @@ pub const MAX_WINDOW_DAYS: u32 = 60;
 /// What [`FollowUpSettings::nudge_after_days`] starts as.
 pub const DEFAULT_NUDGE_AFTER_DAYS: u32 = 3;
 
-/// Settings → Mail sorting, "Follow-ups". Part of
+/// Settings → Mail, "Follow-ups". Part of
 /// [`crate::mail::MailSorting`], since it runs on the same model, under the
 /// same switch, over the same mail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

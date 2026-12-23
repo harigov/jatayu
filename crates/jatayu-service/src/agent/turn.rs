@@ -487,7 +487,7 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
                 }
             }
             // What `save_profile`'s own command row raises, and the mail
-            // category list -- one shared record Settings → Mail sorting
+            // category list -- one shared record Settings → Mail
             // draws from.
             "update_profile" | "save_mail_category" | "delete_mail_category" => Kind::Settings,
             // A page of cards the assistant arranged.

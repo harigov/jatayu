@@ -55,7 +55,7 @@
 //! only when something on it changes), [`on_stopped`] from `meeting::stop`,
 //! [`on_ended`] from the capture thread's own end, and [`on_locked`] from the
 //! offers hub when the vault locks. The card is shown only while Settings →
-//! Panel's recording card switch is on.
+//! Notifications' recording card switch is on.
 
 use std::sync::{Mutex, MutexGuard};
 

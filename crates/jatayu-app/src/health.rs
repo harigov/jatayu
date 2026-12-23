@@ -31,7 +31,7 @@ use crate::state::AppState;
 /// `health.json`, in the configuration directory.
 const CONFIG_FILE: &str = "health.json";
 
-/// What the token was called in Settings → Sharing's device list.
+/// What the token was called in Settings → Devices' device list.
 const TOKEN_NAME: &str = "Health Auto Export";
 
 /// `health.json`. Every field defaults, so a file from an older build, or

@@ -1,25 +1,31 @@
 <script lang="ts">
   // Letting another program use this vault's tools, over MCP.
   //
-  // The switch, the endpoint to paste into a client, and the token minted for
-  // one. It sits in the Vault tab beside SharePanel, for the same reason that
-  // one is there: this is a property of the vault rather than of this
-  // desktop, and the trade belongs on this screen rather than in a document
+  // The switch, the endpoint to paste into a client, the token minted for one,
+  // and the tokens already out. It sits under Connections → Other agents,
+  // which `ConnectionsPanel` only draws on a computer that can serve the
+  // vault; the trade belongs on this screen rather than in a document
   // somebody has to go looking for.
   //
-  // What this panel deliberately is not: a device manager. An issued token is
-  // a row in the same paired-device list a computer that shared this vault
-  // appears in -- see the panel above -- and revoking it is that panel's
-  // "Revoke" button, not a second one here. This draws only the switch, the
-  // endpoint, and the one-time token, and leaves "who is still in" to the
-  // panel that already answers it.
+  // An issued token is a row in the same paired-device list a computer that
+  // shared this vault appears in. `SharePanel` leaves those rows out and they
+  // are revoked here, with the same command.
+  //
+  // What connected agents did with mail is on Activity, with the assistant's.
   import { api } from '../lib/api'
+  import { friendlyDate } from '../lib/format'
+  import { isoDate } from '../lib/time'
   import { app } from '../lib/state.svelte'
   import { notify } from '../lib/notify.svelte'
-  import type { McpStatus } from '../lib/types'
+  import type { DeviceInfo, McpStatus } from '../lib/types'
   import Icon from './Icon.svelte'
-  import MailActionsList from './MailActionsList.svelte'
-  import RemoteNote from './RemoteNote.svelte'
+  import { MCP_DEVICE_NAME } from './SharePanel.svelte'
+  import Advanced from './settings/Advanced.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import FactRow from './settings/FactRow.svelte'
+  import NumberRow from './settings/NumberRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   // The domains a token can be narrowed to, in `jatayu_service::domains::
   // meta::scope_of`'s order, labelled for what each one *grants* rather than
@@ -91,6 +97,38 @@
   }
   void load()
 
+  /** The tokens already issued, out of the one paired list. */
+  let tokens = $state<DeviceInfo[]>([])
+
+  async function loadTokens() {
+    try {
+      const share = await api.shareStatus()
+      tokens = share.devices.filter((d) => d.name === MCP_DEVICE_NAME)
+    } catch {
+      // As above: nothing to list on this build or from a remote window.
+      tokens = []
+    }
+  }
+  void loadTokens()
+
+  /** `lastSeen` is an instant and `friendlyDate` wants a day. */
+  const used = (device: DeviceInfo) =>
+    device.expired
+      ? 'Not used for a month. Issue a new one.'
+      : `Last used ${friendlyDate(isoDate(new Date(device.lastSeen)))}`
+
+  async function revoke(id: string) {
+    busy = true
+    try {
+      const share = await api.revokeDevice(id)
+      tokens = share.devices.filter((d) => d.name === MCP_DEVICE_NAME)
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : String(e))
+    } finally {
+      busy = false
+    }
+  }
+
   async function run(work: () => Promise<McpStatus>) {
     busy = true
     try {
@@ -131,6 +169,7 @@
       const domains = allScopesTicked ? ['all'] : Array.from(scopes)
       token = await api.mcpIssueToken(money ? [...domains, 'money'] : domains)
       mcp = await api.mcpStatus()
+      await loadTokens()
     } catch (e) {
       notify.error(e instanceof Error ? e.message : String(e))
     } finally {
@@ -146,83 +185,46 @@
   }
 </script>
 
-{#if app.remote || !app.can('serveOthers')}
-  <section>
-    <span class="eyebrow">Let another agent in</span>
-    {#if app.remote}
-      <RemoteNote what="Letting another agent use this vault" />
-    {:else}
-      <p class="hint">A phone does not let other agents in.</p>
-    {/if}
-  </section>
-{:else if mcp}
-  <section>
-    <span class="eyebrow">Let another agent in</span>
-
-    <label class="check-row">
-      <input type="checkbox" checked={mcp.running} disabled={busy} onchange={toggle} />
-      <span>
-        <b>Let an AI agent use this vault</b>
-        <small>
-          Claude Code, Claude Desktop or anything else that speaks the Model Context Protocol can
-          read a day, add a task or write a note. The agent on the other end is somebody else's
-          program, and what it reads goes into that program's context.
-        </small>
-      </span>
-    </label>
-
-    {#if !mcp.running}
-      <label class="field-row">
-        <span>Answer on</span>
-        <select bind:value={address} disabled={busy}>
-          <option value="">This computer only</option>
-          {#each mcp.addresses as a (a)}
-            <option value={a}>{a}</option>
-          {/each}
-        </select>
-      </label>
-      <label class="field-row">
-        <span>Port</span>
-        <input
-          class="field port"
-          type="number"
-          min="1"
-          max="65535"
-          bind:value={port}
-          disabled={busy}
-        />
-      </label>
-    {/if}
+{#if mcp}
+  <SettingsSection title="Other agents">
+    <SwitchRow
+      label="Let an AI agent use this vault"
+      hint="What it reads goes into that program, which is somebody else's."
+      info="Claude Code, Claude Desktop or anything else that speaks the Model Context Protocol can read a day, add a task or write a note. A locked vault offers it nothing; a listening client gets the tools once you unlock, with no restart."
+      checked={mcp.running}
+      disabled={busy}
+      onchange={toggle}
+    />
 
     {#if mcp.running}
-      <p class="hint">
-        Answering on <code>{mcp.address}</code>. A locked vault offers it nothing --
-        <code>tools/list</code> comes back empty until this vault is unlocked, and a client that asked
-        to hear about changes picks the catalogue up the moment it is, with no restart.
-      </p>
+      <FactRow label="Answering on"><code>{mcp.address}</code></FactRow>
 
-      <div class="row">
+      <div class="set-pad row">
         <code class="link">{endpoint}</code>
-        <button class="btn" onclick={copyEndpoint}>{copiedUrl ? 'Copied' : 'Copy'}</button>
+        <button class="btn btn-sm btn-outline" onclick={copyEndpoint}>
+          {copiedUrl ? 'Copied' : 'Copy'}
+        </button>
       </div>
 
       {#if token}
-        <div class="token">
-          <p class="hint">
-            This is shown once. Paste it into the client's configuration now -- it will not be shown
+        <div class="set-pad stack">
+          <p>
+            This is shown once. Paste it into the client's configuration now. It will not be shown
             again, and there is no way to ask for it a second time except issuing a new one.
           </p>
           <code class="link">{token}</code>
-          <div class="row">
-            <button class="btn" onclick={copyToken}>{copiedToken ? 'Copied' : 'Copy token'}</button>
+          <div>
+            <button class="btn btn-sm btn-outline" onclick={copyToken}>
+              {copiedToken ? 'Copied' : 'Copy token'}
+            </button>
           </div>
         </div>
       {:else}
-        <div class="scopes">
-          <span class="eyebrow">What it can reach</span>
-          <div class="scope-grid">
+        <div role="group" aria-label="What it can reach">
+          <div class="set-group">What it can reach</div>
+          <div class="set-ticks">
             {#each DOMAIN_SCOPES as d (d.scope)}
-              <label class="scope">
+              <label>
                 <input
                   type="checkbox"
                   checked={scopes.has(d.scope)}
@@ -233,7 +235,7 @@
               </label>
             {/each}
             {#if app.supportsMoney}
-              <label class="scope">
+              <label>
                 <input
                   type="checkbox"
                   checked={money}
@@ -244,140 +246,134 @@
               </label>
             {/if}
           </div>
-          {#if app.supportsMoney}
-            <p class="hint">
-              Money is never included unless ticked here: a token for everything else still cannot
-              read your accounts or transactions.
-            </p>
-          {/if}
-          <div>
-            <button class="btn" disabled={busy || noScopesTicked} onclick={issueToken}>
-              <Icon name="sparkle" /> Issue a token…
-            </button>
+          <div class="set-pad stack issue">
+            {#if app.supportsMoney}
+              <p>
+                Money is never included unless ticked here: a token for everything else still cannot
+                read your accounts or transactions.
+              </p>
+            {/if}
+            <div>
+              <button
+                class="btn btn-outline"
+                disabled={busy || noScopesTicked}
+                onclick={issueToken}
+              >
+                <Icon name="sparkle" /> Issue a token…
+              </button>
+            </div>
             {#if noScopesTicked}
-              <p class="hint">
-                Tick at least one app -- a token has to reach something, and an empty list is
-                refused rather than quietly handed the whole vault.
+              <p>
+                Tick at least one app. A token has to reach something, and an empty list is refused
+                rather than quietly handed the whole vault.
               </p>
             {/if}
             {#if mcp.hasToken}
-              <p class="hint">
-                A token has already been issued for this vault. It is the row named "MCP client" in
-                the paired list above; issuing another adds a second one rather than replacing it.
+              <p>
+                A token has already been issued for this vault. Issuing another adds a second one
+                rather than replacing it.
               </p>
             {/if}
           </div>
         </div>
       {/if}
 
-      <label class="check-row">
-        <input
-          type="checkbox"
-          checked={mcp.allowDestructive}
+      <SwitchRow
+        label="Let it delete things"
+        hint="Deletes are then approved in the client's own app, not here."
+        info="Off by default, and then a tool that removes something is left out of the list rather than offered and refused. Claude Code and Claude Desktop both ask before running one."
+        checked={mcp.allowDestructive}
+        disabled={busy}
+        onchange={(on: boolean) => run(() => api.mcpSetDestructive(on))}
+      />
+    {:else}
+      <Advanced>
+        <ChoiceRow
+          label="Answer on"
+          hint="An address other than this computer lets other machines reach it."
+          value={address}
+          options={[
+            { value: '', label: 'This computer only' },
+            ...mcp.addresses.map((a) => ({ value: a, label: a })),
+          ]}
           disabled={busy}
-          onchange={(e) => run(() => api.mcpSetDestructive(e.currentTarget.checked))}
+          onchange={(a: string) => (address = a)}
         />
-        <span>
-          <b>Let it delete things</b>
-          <small>
-            Off by default. A tool that removes something is left out of the list entirely rather
-            than offered and refused. Turn this on and deletes are approved in the client's own
-            interface instead of this one -- Claude Code and Claude Desktop both ask before running
-            a tool that removes something.
-          </small>
-        </span>
-      </label>
-
-      <MailActionsList kind="mcp" />
+        <NumberRow
+          label="Port"
+          value={port ? Number(port) : null}
+          min={1}
+          max={65535}
+          clearable
+          disabled={busy}
+          onchange={(n: number | null) => (port = n === null ? '' : String(n))}
+        />
+      </Advanced>
     {/if}
-  </section>
+  </SettingsSection>
+{/if}
+
+{#if tokens.length > 0}
+  <SettingsSection title="Tokens">
+    <ul class="set-list" aria-label="Tokens">
+      {#each tokens as device (device.id)}
+        <li>
+          <span class="set-item">
+            {device.name}
+            <small>{used(device)}</small>
+          </span>
+          <button
+            class="btn btn-sm btn-ghost-danger"
+            disabled={busy}
+            aria-label="Revoke {device.name}"
+            onclick={() => void revoke(device.id)}
+          >
+            Revoke
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </SettingsSection>
 {/if}
 
 <style>
-  /* `SharePanel` sits above this in the Vault tab, and `SettingsView`'s own
-     `section + section` rule -- which gives every other pair of sections in
-     that tab their gap -- only reaches literal sibling `<section>` tags
-     written in that file, not a child component's. Without this, this
-     section's top edge touched whatever was drawn above it. */
-  section {
-    margin-top: var(--sp-6);
-    /* And SettingsView's own column, which its scoped `section` rule does
-       not reach into a child component to give. Without it the eyebrow ran
-       on into the switch beside it. */
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
+  p {
+    margin: 0;
   }
 
-  .field-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: var(--text-sm);
-  }
-
-  .field-row select,
-  .field-row .port {
-    flex: 1;
-    padding: 0.35rem 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-    color: inherit;
-    font: inherit;
+  code {
+    overflow-wrap: anywhere;
+    user-select: text;
   }
 
   .link {
     display: block;
     flex: 1;
-    overflow-wrap: anywhere;
+    min-width: 0;
     font-size: var(--text-xs);
-    color: var(--fg-muted);
     background: var(--bg-sunken);
     padding: 0.35rem 0.45rem;
     border-radius: 4px;
   }
 
-  .token {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    padding: 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-
-  .scopes {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .scope-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.3rem 0.75rem;
-  }
-
-  .scope {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: var(--text-sm);
-  }
-
   .row {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: var(--sp-2);
   }
 
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+  .issue {
+    padding-top: 0;
+  }
+
+  small {
+    display: block;
+    font-size: var(--text-xs);
     color: var(--fg-subtle);
-    overflow-wrap: anywhere;
   }
 </style>
