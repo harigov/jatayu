@@ -67,6 +67,8 @@
   // said yes to, and a driver lasts one turn. So they are kept against the
   // drawer's `granted` set, which lasts exactly as long.
   const linksByConversation = new WeakMap();
+  // The calls of the page agent that give or go by element numbers.
+  const NUMBERED = ["look", "facts", "act"];
 
   // ----- Small helpers -----------------------------------------------------
 
@@ -89,6 +91,13 @@
 
   function isWeb(url) {
     return /^https?:\/\//i.test(String(url || ""));
+  }
+
+  // Whether a new tab is at one of the browser's or an extension's pages, as
+  // one the person opens themselves is.
+  function isBrowsersOwn(tab) {
+    const url = tab.pendingUrl || tab.url || "";
+    return !!url && url !== "about:blank" && !/^(https?|blob):/i.test(url);
   }
 
   // An error that says why a page is not to be read.
@@ -132,7 +141,7 @@
 
   // ----- In the page -------------------------------------------------------
 
-  // Both are injected whole, so they use nothing from outside themselves.
+  // Each is injected whole, so it uses nothing from outside itself.
 
   function callAgent(method, argument) {
     const agent = globalThis.JatayuAgent;
@@ -148,10 +157,49 @@
     return globalThis.JatayuAgent ? location.href : null;
   }
 
+  // Whether the page is still where it was at `url`, and has the agent. A
+  // table of contents moves the #fragment as the page is scrolled, from the
+  // name of one thing in it to another's. An app that keeps its pages in the
+  // fragment names nothing there, and has gone to another page.
+  function probePlace(url) {
+    const [was, now] = [url, location.href].map((address) => {
+      // Words to find in the page (`:~:text=`) are kept from its scripts.
+      const [, page, fragment] = /^([^#]*)#?(.*?)(:~:.*)?$/s.exec(address);
+      return [page, fragment];
+    });
+    const inPage = (fragment) => {
+      if (!fragment) return true;
+      const names = [fragment];
+      try {
+        names.push(decodeURIComponent(fragment));
+      } catch (_) {
+        // As it is written, then.
+      }
+      const { getElementById, getElementsByName } = Document.prototype;
+      return names.some(
+        (name) =>
+          !!getElementById.call(document, name) ||
+          // Some sites put this before the names their writers gave.
+          !!getElementById.call(document, `user-content-${name}`) ||
+          getElementsByName.call(document, name).length > 0,
+      );
+    };
+    return {
+      agent: !!globalThis.JatayuAgent,
+      same:
+        was[0] === now[0] &&
+        (was[1] === now[1] || (inPage(was[1]) && inPage(now[1]))),
+    };
+  }
+
   // ----- The driver --------------------------------------------------------
 
   function create(options) {
     const { ext, endpoint, said, granted, ask, access, moved } = options;
+    // The highest element number given in this conversation, in whatever page:
+    // the model remembers numbers from earlier ones, which must not name
+    // anything on a later one. The drawer keeps it with the conversation.
+    const numbers = options.numbers || { last: 0 };
     const now = options.now || (() => Date.now());
     const sleep =
       options.sleep || ((ms) => new Promise((done) => setTimeout(done, ms)));
@@ -160,6 +208,8 @@
     let release;
     const whenStopped = new Promise((resolve) => (release = resolve));
     let chain = Promise.resolve();
+    // When the call being worked on is given up by the app.
+    let deadline = Infinity;
     let tools = [];
     let toolsFrom = "";
     // The address last read, and the private sites the person let this turn
@@ -173,6 +223,10 @@
       linksByConversation.set(granted, new Set());
     }
     const links = linksByConversation.get(granted);
+
+    function counted(value) {
+      if (value && value.last > numbers.last) numbers.last = value.last;
+    }
 
     function remember(found) {
       for (const link of Array.isArray(found) ? found : []) {
@@ -189,13 +243,22 @@
       if (stopped) throw fail(STOPPED);
     }
 
-    // A question to the person. Stopping answers it with no. `undefined` is
-    // nobody answering, which the model is told apart from a no.
+    // Nothing is started, or asked, once the app has stopped waiting: it has
+    // told the model that the act was not done.
+    function inTime() {
+      if (now() >= deadline) throw fail(UNANSWERED);
+    }
+
+    // A question to the person, who has what is left of the call's time.
+    // Stopping answers it with no. `undefined` is nobody answering, which the
+    // model is told apart from a no.
     async function yes(question) {
       if (stopped) return false;
+      const left = deadline - now();
+      if (left <= 0) return undefined;
       try {
         const answer = await Promise.race([
-          question(),
+          question(left === Infinity ? undefined : left),
           whenStopped.then(() => false),
         ]);
         if (stopped) return false;
@@ -267,18 +330,17 @@
         if (where === "own") throw held(OWN_APP);
         const site = root.JatayuAct.siteOf(url);
         goOn();
-        const agreed = await yes(() =>
-          ask({
-            kind: "open",
-            site,
-            title: "Read a page on your own network",
-            lines: [{ label: "Address", value: url }],
-            yes: "Read it",
-            grants: false,
-            element: null,
-            warning: "",
-          }),
-        );
+        const card = {
+          kind: "open",
+          site,
+          title: "Read a page on your own network",
+          lines: [{ label: "Address", value: url }],
+          yes: "Read it",
+          grants: false,
+          element: null,
+          warning: "",
+        };
+        const agreed = await yes((ms) => ask(card, ms));
         goOn();
         if (!agreed) throw held(agreed === undefined ? UNANSWERED : NOT_LET);
         allowed.add(site);
@@ -300,9 +362,13 @@
     }
 
     async function agent(method, argument) {
+      if (NUMBERED.includes(method)) {
+        argument = { ...argument, after: numbers.last };
+      }
       const result = await exec({ func: callAgent, args: [method, argument] });
       if (!result || result.missing) throw fail(PAGE_CHANGED);
       if (result.threw) throw new Error(result.threw);
+      counted(result.value);
       return result.value;
     }
 
@@ -330,7 +396,9 @@
         if (!isRefused(error)) throw error;
         if (!isWeb(tab.url)) throw fail(OWN_PAGE);
         if (await keptClosed(tab.url, error)) throw fail(KEPT_CLOSED);
-        if (!(await yes(() => access(tab.url)))) throw fail(BLOCKED);
+        inTime();
+        const agreed = await yes((ms) => access(tab.url, ms));
+        if (!agreed) throw fail(agreed === undefined ? UNANSWERED : BLOCKED);
         goOn();
       }
       try {
@@ -418,6 +486,9 @@
         toolsFrom = "";
         if (failure.message === BLOCKED) {
           warnings.push("This site cannot be read yet.");
+        } else if (failure.message === UNANSWERED && !looking) {
+          // "Not done" would be taken to mean the act.
+          warnings.push("Nobody answered, so this page was not read.");
         } else if (
           failure.held ||
           failure.message === OWN_PAGE ||
@@ -471,7 +542,11 @@
       const opener = tabId;
       let opened = null;
       const listener = (tab) => {
-        if (tab.openerTabId === opener && tab.active !== false) {
+        if (
+          tab.openerTabId === opener &&
+          tab.active !== false &&
+          !isBrowsersOwn(tab)
+        ) {
           opened = tab.id;
         }
       };
@@ -518,16 +593,22 @@
       const before = await getTab();
       const expect = facts.elements.map((f) => f.sig);
       if (facts.submit) expect.push(facts.submit.sig);
+      const argument = {
+        tool: call.tool,
+        arguments: call.arguments,
+        expect,
+        after: numbers.last,
+      };
+      goOn();
+      inTime();
       let result = null;
       try {
-        result = await exec({
-          func: callAgent,
-          args: ["act", { tool: call.tool, arguments: call.arguments, expect }],
-        });
+        result = await exec({ func: callAgent, args: ["act", argument] });
       } catch (_) {
         result = null;
       }
       if (result && result.value) {
+        counted(result.value);
         if (result.value.ok) return;
         throw fail(result.value.error || PAGE_CHANGED);
       }
@@ -553,15 +634,18 @@
       if (here) throw fail(NOT_KNOWN);
     }
 
-    // Is the document the facts were read from still the one in the tab?
-    async function sameDocument(facts) {
-      let here = null;
+    // Throws unless the tab is still on the page that was at `url`; with
+    // `agent`, in the document the agent was put in.
+    async function stillAt(url, agent) {
+      let place = null;
       try {
-        here = await exec({ func: probeAgent, args: [] });
+        place = await exec({ func: probePlace, args: [url] });
       } catch (_) {
-        here = null;
+        place = null;
       }
-      if (!here || here !== facts.url) throw fail(PAGE_CHANGED);
+      if (!place || !place.same || (agent && !place.agent)) {
+        throw fail(PAGE_CHANGED);
+      }
     }
 
     // A link that opens elsewhere is opened by the extension: the popup a
@@ -570,15 +654,13 @@
       if (call.tool !== "tab_click") return "";
       const element = facts.elements[0];
       if (!element || element.submits || element.download) return "";
-      const elsewhere =
-        element.newTab || (element.target && element.target !== "_self");
-      return elsewhere && isWeb(element.href) ? element.href : "";
+      return element.newTab && isWeb(element.href) ? element.href : "";
     }
 
     async function perform(call, facts, tool, asked) {
       const args = call.arguments;
       if (facts) {
-        await sameDocument(facts);
+        await stillAt(facts.url, true);
         const url = opensTab(call, facts);
         if (url) {
           const again = await agent("facts", call);
@@ -592,6 +674,7 @@
           }
           const tab = await getTab();
           goOn();
+          inTime();
           const made = await ext.tabs.create({
             url,
             active: true,
@@ -601,7 +684,6 @@
           moveInto(made.id);
           return { newTab: true };
         }
-        goOn();
         await actInPage(call, facts);
         return {};
       }
@@ -614,11 +696,13 @@
         }
         if (!isWeb(url)) throw fail("Only web addresses can be opened.");
         goOn();
+        inTime();
         await ext.tabs.update(tabId, { url });
         return {};
       }
       if (call.tool === "tab_back") {
         goOn();
+        inTime();
         try {
           await ext.tabs.goBack(tabId);
         } catch (_) {
@@ -629,9 +713,10 @@
       }
       // A page tool. The card was about this site's tool, so it must still
       // be this page's.
-      const tab = await getTab();
-      if (tab.url !== asked) throw fail(PAGE_CHANGED);
+      await getTab();
+      await stillAt(asked, false);
       goOn();
+      inTime();
       const ran = await root.JatayuPageTools.run(ext, tabId, tool, args.input);
       if (!ran.ok) throw fail(ran.error);
       return { output: ran.output };
@@ -685,8 +770,9 @@
       if (verdict.verdict === "ask") {
         const card = verdict.card;
         goOn();
+        inTime();
         if (card.element) await quietly("show", card.element);
-        const agreed = await yes(() => ask(card));
+        const agreed = await yes((ms) => ask(card, ms));
         if (card.element) await quietly("show", null);
         goOn();
         if (!agreed) {
@@ -745,10 +831,14 @@
       return next;
     }
 
-    function run(name, args) {
+    // `until`, by `now`, is when the app gives the call up.
+    function run(name, args, until) {
       const stoppedAnswer = { ok: false, error: STOPPED };
       if (stopped) return Promise.resolve(stoppedAnswer);
-      const done = queue(() => one(name, args)).then(
+      const done = queue(() => {
+        deadline = until === undefined ? Infinity : until;
+        return one(name, args);
+      }).then(
         (result) => (stopped ? stoppedAnswer : { ok: true, result }),
         (error) => ({
           ok: false,
@@ -763,6 +853,7 @@
       // Not checked against `mayRead`: the person chose to share the page
       // they are on.
       const reading = queue(async () => {
+        deadline = Infinity;
         goOn();
         let tab = await waitLoaded();
         try {

@@ -39,7 +39,8 @@
   // way when the card appeared under the pointer.
   const CARD_SETTLE_MS = 400;
   // The app waits ten minutes for an answer; the no goes a little before
-  // that, so that it is still listening.
+  // that, so that it is still listening. A call has this long in all, however
+  // many cards it puts up.
   const CARD_WAIT_MS = 9.5 * 60 * 1000;
   // What a card nobody answered resolves with. Falsy like a no, and told
   // apart from one.
@@ -47,6 +48,7 @@
   const HALTED =
     "The person turned Act off, so nothing more is done in the page.";
   const KEPT_TITLE = "Share the page to let Jatayu act in it";
+  const CLOSED_TITLE = "This page can’t be shared, so Jatayu can’t act in it";
   const ACT_TITLE = document.getElementById("act-label").title;
   const TOAST_MS = 6000;
 
@@ -60,6 +62,9 @@
   // Sites a yes covers, for this conversation. The drivers keep the links
   // seen against it too, so a new conversation takes a new one.
   let granted = new Set();
+  // The highest element number given in this conversation; the driver moves it
+  // on. Kept with the conversation, which a drawer opened again goes on with.
+  let numbers = { last: 0 };
   // Cards still up: a function that drops each, and whether it stands apart
   // from any turn (a save's does).
   const cards = new Map();
@@ -168,11 +173,20 @@
 
   const shareable = () => !!tab && !!P.safeHttpUrl(tab.url || "");
   const sharing = () => shareable() && $("include").checked;
+  // A page kept back is not one to act in, nor is a web page that cannot be
+  // shared, as one with too long an address cannot. An empty tab, or one of
+  // the browser's own pages, is: there is nothing to read, and from there the
+  // assistant can be told to go somewhere.
+  const actable = () =>
+    !!tab &&
+    $("include").checked &&
+    (shareable() || !/^https?:/i.test(String(tab.url || "")));
 
   async function refreshPage() {
     tab = await P.findActiveTab(ext, standalone ? undefined : windowId);
     $("include").disabled = !shareable();
     showChip();
+    showAct();
     void showElsewhere();
     void suggest();
   }
@@ -199,9 +213,14 @@
   // Acting in a page takes seeing it. The stored choice is left as it is.
   function showAct() {
     const kept = !$("include").checked;
-    $("act").disabled = kept;
-    $("act").checked = !kept && actOn;
-    $("act-label").title = kept ? KEPT_TITLE : ACT_TITLE;
+    // A turn goes on in its own tab whatever is in front, and the switch is
+    // what takes that back.
+    const acting =
+      !!running && !running.ended && !!running.driver && !running.halted;
+    const off = kept || (!acting && !!tab && !actable());
+    $("act").disabled = off;
+    $("act").checked = !off && actOn;
+    $("act-label").title = kept ? KEPT_TITLE : off ? CLOSED_TITLE : ACT_TITLE;
   }
 
   // Acting can be taken back while a reply runs: nothing more is done in the
@@ -531,7 +550,8 @@
   // A card in `parent`, resolving with what was chosen, or null when it was
   // taken down unanswered. Focus goes to the card and not to a button: a
   // person in the middle of typing must not press yes by pressing Enter.
-  function showCard(parent, label, fill, apart) {
+  // `ms` is what is left of a call's time; a card outside one has the whole.
+  function showCard(parent, label, fill, apart, ms = CARD_WAIT_MS) {
     const el = node("div", "card ask");
     el.setAttribute("role", "group");
     el.setAttribute("aria-label", label);
@@ -549,7 +569,7 @@
       };
       const drop = () => done(null);
       cards.set(drop, !!apart);
-      timer = setTimeout(() => done(UNANSWERED), CARD_WAIT_MS);
+      timer = setTimeout(() => done(UNANSWERED), ms);
       fill(el, done);
       $("empty").hidden = true;
       parent.appendChild(el);
@@ -576,8 +596,8 @@
     }
   }
 
-  function actionCard(parent, card) {
-    return showCard(parent, card.title, (el, done) => {
+  function actionCard(parent, card, ms) {
+    const fill = (el, done) => {
       const since = performance.now();
       el.append(node("h3", "", card.title), node("p", "card-site", card.site));
       const list = node("dl");
@@ -619,12 +639,13 @@
           ),
         );
       }
-    });
+    };
+    return showCard(parent, card.title, fill, false, ms);
   }
 
   // The browser has not let the extension into a site. `permissions.request`
   // has to be called in the click itself, or no prompt is shown.
-  function accessCard(parent, url, apart) {
+  function accessCard(parent, url, apart, ms) {
     let parsed = null;
     try {
       parsed = new URL(url);
@@ -676,16 +697,16 @@
       );
       el.append(node("h3", "", title), actions, problem);
     };
-    return showCard(parent, title, fill, apart);
+    return showCard(parent, title, fill, apart, ms);
   }
 
   // The driver's `ask`: the card stands in the step's place, and leaves one
   // quiet line there once answered.
-  async function askPerson(turn, card) {
+  async function askPerson(turn, card, ms) {
     const step = turn.step;
     if (turn.ended) return false;
     if (step) step.line.hidden = true;
-    const answer = await actionCard(step ? step.li : $("log"), card);
+    const answer = await actionCard(step ? step.li : $("log"), card, ms);
     if (step) step.line.hidden = false;
     if (answer === null) return false;
     const chose =
@@ -706,14 +727,15 @@
     return answer;
   }
 
-  async function askAccess(turn, url) {
+  async function askAccess(turn, url, ms) {
     const step = turn.step;
     if (turn.ended) return false;
     turn.askedAccess = true;
     if (step) step.line.hidden = true;
-    const answer = await accessCard(step ? step.li : $("log"), url);
+    const parent = step ? step.li : $("log");
+    const answer = await accessCard(parent, url, false, ms);
     if (step) step.line.hidden = false;
-    return !!answer;
+    return answer === null ? false : answer;
   }
 
   // ----- Asking ------------------------------------------------------------
@@ -721,12 +743,13 @@
   function setRunning(on) {
     $("send").hidden = on;
     $("stop").hidden = !on;
+    showAct();
     if (!on) $("elsewhere").hidden = true;
   }
 
   function remember() {
     sessionArea
-      .set({ [convKey()]: { id: conversationId, said } })
+      .set({ [convKey()]: { id: conversationId, said, last: numbers.last } })
       .catch(() => {});
   }
 
@@ -784,18 +807,16 @@
 
   // The page for the question, or null when none is shared.
   async function readForQuestion(turn) {
-    // A page kept back is not one to act in either. An empty tab, or one of
-    // the browser's own pages, is: there is nothing to read, and from there
-    // the assistant can be told to go somewhere.
-    if (can("act") && actOn && tab && $("include").checked) {
+    if (can("act") && actOn && actable()) {
       turn.driver = globalThis.JatayuTab.create({
         ext,
         tabId: tab.id,
         endpoint: config.endpoint,
         said: () => said.slice(),
         granted,
-        ask: (card) => askPerson(turn, card),
-        access: (url) => askAccess(turn, url),
+        numbers,
+        ask: (card, ms) => askPerson(turn, card, ms),
+        access: (url, ms) => askAccess(turn, url, ms),
         moved: () => void showElsewhere(),
       });
       return shareable() ? turn.driver.first() : null;
@@ -866,8 +887,8 @@
     // 2. The question and the reply's place on screen.
     if (typed) {
       said = [...said, prompt.slice(0, SAID_CHARS)].slice(-SAID_KEPT);
-      remember();
     }
+    remember();
     addToLog(node("div", "msg you", prompt));
     for (const text of prepared.notes) addToLog(node("p", "note", text));
     const reply = createReply();
@@ -926,34 +947,44 @@
   }
 
   // What came of a call, to the app. Once more if it does not arrive; after
-  // that the turn cannot go on, so it is stopped.
+  // that the turn cannot go on, so it is stopped. So it is when the app says
+  // it had already given the call up. Said of the second try, that may only
+  // mean the first arrived and its answer was lost.
   async function answerCall(turn, body) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const res = await post(turn, "/v1/extension/result", body);
-        if (res.ok) return;
+        if (res.ok) {
+          const reply = await res.json().catch(() => null);
+          if (attempt === 0 && reply && reply.taken === false) break;
+          return;
+        }
       } catch (_) {
         // Tried again, or given up below.
       }
       if (turn.controller.signal.aborted) return;
     }
+    // Stopped, or over, while the answer was read: nothing was cut off.
+    if (turn.ended || turn.controller.signal.aborted) return;
     turn.dropped = true;
     turn.controller.abort();
   }
 
-  async function runCall(turn, reply, step, event) {
+  async function runCall(turn, reply, step, event, until) {
     if (turn.ended) return;
     turn.step = step;
     let out;
     try {
       out = turn.driver
-        ? await turn.driver.run(event.tool, event.arguments || {})
+        ? await turn.driver.run(event.tool, event.arguments || {}, until)
         : { ok: false, error: "This panel is not acting in pages." };
     } catch (e) {
       out = { ok: false, error: (e && e.message) || String(e) };
     }
     turn.step = null;
     if (turn.ended) return;
+    // Before the app is told: the page it is sent has numbers in it.
+    remember();
     if (turn.halted && !(out && out.ok)) out = { ok: false, error: HALTED };
     if (out && out.ok) {
       const done = out.result && out.result.done;
@@ -1023,7 +1054,9 @@
           activity.hidden = true;
           reply.draw();
           const step = reply.addStep(P.describeTool(event.tool));
-          calls = calls.then(() => runCall(turn, reply, step, event));
+          // From now, not from its turn in the queue: the app's clock runs.
+          const until = Date.now() + CARD_WAIT_MS;
+          calls = calls.then(() => runCall(turn, reply, step, event, until));
           break;
         }
         case "finished":
@@ -1173,6 +1206,7 @@
     conversationId = null;
     said = [];
     granted = new Set();
+    numbers = { last: 0 };
     sessionArea.remove(convKey()).catch(() => {});
     for (const el of [...$("log").children]) {
       if (el.id !== "empty") el.remove();
@@ -1337,6 +1371,7 @@
       if (id) {
         conversationId = id;
         said = Array.isArray(kept.said) ? kept.said : [];
+        numbers.last = Number(kept.last) || 0;
         addToLog(
           node(
             "p",

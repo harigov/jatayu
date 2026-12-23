@@ -93,12 +93,27 @@ function browser({ refuse = () => false } = {}) {
     looks: [],
     // What a look says the page is.
     seen: {},
+    // The highest element number each call says was given, and what each was
+    // told had been.
+    last: {},
+    after: [],
   };
 
   function load(tab, url) {
     tab.url = url;
     tab.title = `Title of ${new URL(url).pathname}`;
-    const world = vm.createContext({ location: { href: url } });
+    // The names of things in the page, that a #fragment can go to.
+    const names = new Set(["part-1", "part-2", "über uns"]);
+    const world = vm.createContext({
+      location: { href: url },
+      document: {},
+      Document: {
+        prototype: {
+          getElementById: (name) => (names.has(name) ? {} : null),
+          getElementsByName: (name) => (name === "old-style" ? [{}] : []),
+        },
+      },
+    });
     vm.runInContext("globalThis.window = globalThis", world);
     tab.world = world;
   }
@@ -116,8 +131,14 @@ function browser({ refuse = () => false } = {}) {
     tab.ready = b.time + ms;
   };
 
+  const numbered = (method, after) => {
+    b.after.push([method, after]);
+    return { last: b.last[method] };
+  };
+
   const agentFor = (tab) => ({
-    look: ({ part, max }) => ({
+    look: ({ part, max, after }) => ({
+      ...numbered("look", after),
       url: tab.url,
       title: tab.title,
       selection: "picked",
@@ -130,16 +151,19 @@ function browser({ refuse = () => false } = {}) {
       ...b.seen,
       ...void b.looks.push([tab.url, max]),
     }),
-    facts: ({ tool }) => ({
+    facts: ({ tool, after }) => ({
+      ...numbered("facts", after),
       ok: true,
       url: tab.url,
       title: tab.title,
       elements: [{ ...b.element }],
       submit: tool === "tab_fill" ? { sig: "button" } : null,
     }),
-    act: (request) => {
+    act: async (request) => {
       b.log.push(["act", request.tool, [...request.expect]]);
-      return b.onAct(request, tab);
+      const given = numbered("act", request.after);
+      const done = await b.onAct(request, tab);
+      return done && { ...done, ...given };
     },
     settle: () => null,
     show: (element) => void b.log.push(["show", element]),
@@ -922,4 +946,236 @@ test("stopping does not wait for a first read that hangs", async () => {
   await new Promise((resolve) => setImmediate(resolve));
   d.stop();
   await assert.rejects(reading, /Stopped/);
+});
+
+test("element numbers go on through a conversation", async () => {
+  const b = browser();
+  b.last = { look: 4, facts: 6, act: 9 };
+  const numbers = { last: 0 };
+  const one = driver(b, { numbers });
+  await one.d.first();
+  b.last.look = 5; // the highest is kept
+  await one.d.run("tab_click", { element: "e1" });
+  assert.deepEqual(b.after, [
+    ["look", 0],
+    ["facts", 4],
+    ["act", 6],
+    ["look", 9],
+  ]);
+  b.after = [];
+  b.last = {};
+  assert.equal(numbers.last, 9);
+  await driver(b, { numbers }).d.first();
+  await driver(b).d.first();
+  assert.deepEqual(b.after, [
+    ["look", 9],
+    ["look", 0],
+  ]);
+});
+
+const LATE = { ok: false, error: "Nobody answered, so it was not done." };
+
+test("nothing is started, or asked, once the call is given up", async () => {
+  const b = browser();
+  b.tabs.get(1).back = `${HOME}back`;
+  listed = [{ name: "t", description: "T", inputSchema: {}, readOnly: true }];
+  const { d, asked } = driver(b);
+  await d.first();
+  b.time = 1000;
+  const calls = [
+    ["tab_click", { element: "e1" }],
+    ["tab_fill", { fields: [], submit: true }],
+    ["tab_open", { url: `${HOME}a` }],
+    ["tab_back", {}],
+    ["tab_use_page_tool", { name: "t", input: {} }],
+  ];
+  for (const [name, args] of calls) {
+    assert.deepEqual(await d.run(name, args, 1000), LATE, name);
+  }
+  // A link for a new tab.
+  b.element = { ...b.element, href: `${HOME}offer`, newTab: true };
+  assert.deepEqual(await d.run("tab_click", { element: "e1" }, 1000), LATE);
+  verdict = card();
+  assert.deepEqual(await d.run("tab_click", { element: "e1" }, 1000), LATE);
+  assert.equal(asked.length, 0);
+  assert.deepEqual(b.log, []);
+  assert.deepEqual(ran, []);
+  // Reading is not acting.
+  verdict = () => ({ verdict: "run" });
+  assert.equal((await d.run("tab_look", {}, 1000)).ok, true);
+});
+
+test("the cards of one call share its time, and a late yes does nothing", async () => {
+  const b = browser();
+  verdict = card({ element: null });
+  b.element.href = ROUTER;
+  b.onAct = goes(b, `${ROUTER}wan`);
+  const given = [];
+  let takes = 100;
+  const { d } = driver(b, {
+    said: () => [],
+    ask: async (c, ms) => {
+      given.push([c.kind, ms]);
+      b.time += takes;
+      return true;
+    },
+  });
+  // To do it, and then to read where it went.
+  verdict = (call) =>
+    call.tool === "tab_click"
+      ? { ...card({ element: null })(), verdict: "ask" }
+      : { verdict: "run" };
+  b.element.href = "";
+  await d.run("tab_click", { element: "e1" }, 1000);
+  assert.deepEqual(given[0], ["click", 1000]);
+  assert.equal(given[1][0], "open");
+  assert.ok(given[1][1] < 900, String(given[1][1]));
+  // With no deadline, a card has its own time.
+  b.add(1, HOME);
+  given.length = 0;
+  await d.run("tab_click", { element: "e1" });
+  assert.equal(given[0][1], undefined);
+
+  b.add(1, HOME);
+  b.log = [];
+  takes = 5000;
+  assert.deepEqual(
+    await d.run("tab_click", { element: "e1" }, b.time + 1000),
+    LATE,
+  );
+  assert.deepEqual(acts(b), []);
+});
+
+test("an act that was done stays done, though its time ran out", async () => {
+  const b = browser();
+  b.onAct = async () => {
+    b.navigate(1, ROUTER, 0);
+    b.time += 5000;
+    return { ok: true };
+  };
+  const { d, asked } = driver(b);
+  await d.first();
+  const done = await d.run("tab_click", { element: "e1" }, 1000);
+  assert.equal(done.ok, true, done.error);
+  assert.equal(asked.length, 0);
+  assert.deepEqual(done.result.warnings, [
+    "Nobody answered, so this page was not read.",
+  ]);
+});
+
+test("the access card has what is left, and none is raised late", async () => {
+  const b = browser({ refuse: () => true });
+  const given = [];
+  const { d } = driver(b, {
+    access: async (url, ms) => {
+      given.push(ms);
+      return false;
+    },
+  });
+  await d.run("tab_look", {}, 700);
+  assert.deepEqual(given, [700]);
+  b.time = 700;
+  assert.deepEqual(await d.run("tab_look", {}, 700), LATE);
+  assert.equal(given.length, 1);
+});
+
+test("an access card nobody answers is not called a block", async () => {
+  const b = browser({ refuse: () => true });
+  const { d } = driver(b, { access: async () => undefined });
+  assert.deepEqual(await d.run("tab_look", {}), LATE);
+});
+
+test("a link into _top or a frame is pressed where it is", async () => {
+  const b = browser();
+  Object.assign(b.element, { href: `${HOME}a`, target: "_top" });
+  const { d, movedTo } = driver(b);
+  await d.run("tab_click", { element: "e1" });
+  assert.equal(acts(b).length, 1);
+  assert.ok(!b.log.some((l) => l[0] === "create"));
+  assert.deepEqual(movedTo, []);
+});
+
+test("a #fragment that moves does not stop the act", async () => {
+  const b = browser();
+  const scroll = async () => {
+    b.tabs.get(1).world.location.href = `${HOME}#part-2`;
+    b.tabs.get(1).url = `${HOME}#part-2`;
+    return true;
+  };
+  verdict = card();
+  const { d } = driver(b, { ask: scroll });
+  const done = await d.run("tab_click", { element: "e1" });
+  assert.equal(done.ok, true, done.error);
+  assert.equal(acts(b).length, 1);
+
+  listed = [{ name: "t", description: "T", inputSchema: {}, readOnly: true }];
+  b.add(1, `${HOME}#part-1`);
+  verdict = () => ({ verdict: "run" });
+  await d.run("tab_look", {});
+  verdict = card({ element: null });
+  const used = await d.run("tab_use_page_tool", { name: "t", input: {} });
+  assert.equal(used.ok, true, used.error);
+  assert.equal(ran.length, 1);
+});
+
+test("only a #fragment that names something in the page is a scroll", async () => {
+  for (const [from, to, same] of [
+    ["", "#part-1", true],
+    ["#part-1", "", true],
+    ["#part-1", "#%C3%BCber%20uns", true],
+    ["#part-1", "#old-style", true],
+    ["#part-1", "#part-1:~:text=kettle", true],
+    ["#/item/1", "#/item/1", true],
+    // An app that keeps its pages there.
+    ["#/item/1", "#/item/2", false],
+    ["#inbox", "#sent", false],
+    ["", "#/item/2", false],
+    ["#/item/1", "", false],
+  ]) {
+    const b = browser();
+    b.add(1, HOME + from);
+    const move = async () => {
+      b.tabs.get(1).world.location.href = HOME + to;
+      b.tabs.get(1).url = HOME + to;
+      return true;
+    };
+    listed = [{ name: "t", description: "T", inputSchema: {}, readOnly: true }];
+    ran = [];
+    const { d } = driver(b, { ask: move });
+    verdict = card();
+    const clicked = await d.run("tab_click", { element: "e1" });
+    assert.equal(clicked.ok, same, `${from} to ${to}`);
+    assert.equal(acts(b).length, same ? 1 : 0);
+
+    b.add(1, HOME + from);
+    verdict = () => ({ verdict: "run" });
+    await d.run("tab_look", {});
+    verdict = card({ element: null });
+    const used = await d.run("tab_use_page_tool", { name: "t", input: {} });
+    assert.equal(used.ok, same, `${from} to ${to}, by a tool`);
+    assert.equal(ran.length, same ? 1 : 0);
+    if (!same) assert.match(used.error, /page changed/);
+  }
+});
+
+test("a tab the person opens themselves is not followed", async () => {
+  for (const [at, follows] of [
+    [{ pendingUrl: "chrome://newtab/", url: "" }, false],
+    [{ url: "about:newtab" }, false],
+    [{ url: "moz-extension://abc/start.html" }, false],
+    [{ pendingUrl: `${HOME}popup`, url: "" }, true],
+    [{ url: "about:blank" }, true],
+    [{ url: "blob:https://shop.example/1" }, true],
+    [{}, true],
+  ]) {
+    const b = browser();
+    b.onAct = async () => {
+      b.add(5, `${HOME}popup`);
+      for (const fn of b.listeners) fn({ id: 5, openerTabId: 1, ...at });
+      return { ok: true };
+    };
+    const { d, movedTo } = driver(b);
+    await d.run("tab_click", { element: "e1" });
+    assert.deepEqual(movedTo, follows ? [5] : [], JSON.stringify(at));
+  }
 });

@@ -154,7 +154,9 @@ closes itself, as a download's does, it goes back.
 
 It does not read Jatayu's own page, even if a link or redirect leads there.
 A page on this computer or your own network that you neither typed the address
-of nor were already on is read only if you say so.
+of nor were already on is read only if you say so. It knows one by its address
+(`192.168.…`, `router`, `nas.local`, `…ts.net`): a server at home under an
+ordinary name looks to it like any other site.
 
 It does these without asking: reading, scrolling, going back, following an
 ordinary link, opening a menu or a tab on the page, searching a search box

@@ -227,6 +227,26 @@ impl RunningTurn {
     pub(super) fn stop_signal(&self) -> watch::Receiver<bool> {
         self.stop.clone()
     }
+
+    /// Stop this turn once `gone` resolves, and this turn only: another on
+    /// the same conversation, asked from somewhere else, goes on. For a turn
+    /// working in something lent to it, whose lender may leave
+    /// ([`crate::tab::Tab::gone`]).
+    pub(super) fn stop_when(&self, gone: impl Future<Output = ()> + Send + 'static) {
+        let mine = |turns: &Vec<StopSwitch>| {
+            turns.iter().find(|(token, _)| *token == self.token).map(|(_, stop)| stop.clone())
+        };
+        let running = self.pending.running.lock().unwrap();
+        let Some(stop) = running.get(&self.conversation).and_then(mine) else { return };
+        drop(running);
+        tokio::spawn(async move {
+            tokio::select! {
+                () = gone => { stop.send_replace(true); }
+                // Nobody is listening once the turn is over.
+                () = stop.closed() => {}
+            }
+        });
+    }
 }
 
 impl Drop for RunningTurn {

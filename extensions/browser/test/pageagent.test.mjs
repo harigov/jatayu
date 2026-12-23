@@ -73,11 +73,14 @@ async function act(tool, args) {
   if (!seen.ok) return seen;
   const expect = seen.elements.map((f) => f.sig);
   if (seen.submit) expect.push(seen.submit.sig);
-  return page.evaluate((c) => globalThis.JatayuAgent.act(c), {
+  const done = await page.evaluate((c) => globalThis.JatayuAgent.act(c), {
     tool,
     arguments: args,
     expect,
   });
+  // The highest number given has a test of its own.
+  delete done.last;
+  return done;
 }
 
 // The number of the element whose line has these words.
@@ -205,7 +208,7 @@ test("fill sets text, choices and boxes", { skip }, async () => {
   );
   assert.match(
     await bad({ element: fields[1].element, choice: "Narnia" }),
-    /has no choice “Narnia”\. It has: Choose, France/,
+    /^\[e3\] has no choice "Narnia"\. Use tab_look with find "e3" to see all its choices\.$/,
   );
   assert.match(
     await bad({ element: ref(text, "“Voucher”"), text: "x" }),
@@ -352,6 +355,7 @@ test("an element that changed or left is not acted on", { skip }, async () => {
   assert.deepEqual(done, {
     ok: false,
     error: "The page changed since it was shown. Look again.",
+    last: seen.last,
   });
   assert.deepEqual(await log(), []);
   await page.evaluate(() => document.getElementById("buy").remove());
@@ -1025,4 +1029,298 @@ test("a field taken away while filling stops the form", { skip }, async () => {
   done = await shifting(() => when("b", () => a.remove()));
   assert.match(done.error, gone);
   assert.deepEqual(await log(), []);
+});
+
+test(
+  "numbers go on from the highest the conversation has",
+  { skip },
+  async () => {
+    await open("article.html");
+    const first = await look({ after: 40 });
+    assert.equal(ref(first.page, "“yeast”"), "e41");
+    assert.equal(first.last, 41);
+    // What is already numbered keeps its number, whatever is said after.
+    assert.equal(ref((await look({ after: 90 })).page, "“yeast”"), "e41");
+    for (const after of [undefined, "200", NaN]) {
+      assert.equal((await look({ after })).last, 90, String(after));
+    }
+
+    await open("shop.html");
+    const send = (method, call) =>
+      page.evaluate(([m, c]) => globalThis.JatayuAgent[m](c), [method, call]);
+    const gone = { tool: "tab_click", arguments: { element: "e41" } };
+    const refused = await send("facts", { ...gone, after: 41 });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /not on the page/);
+    assert.equal(refused.last, 41);
+    const to = { tool: "tab_scroll", arguments: { to: "down" } };
+    assert.deepEqual(await send("act", { ...to, after: 50 }), {
+      ok: true,
+      last: 50,
+    });
+    const failed = await send("act", { ...gone, after: 60 });
+    assert.equal(failed.ok, false);
+    assert.equal(failed.last, 60);
+    const text = (await look()).page;
+    assert.equal(/\[(e\d+)\]/.exec(text)[1], "e61");
+    const seen = await send("facts", {
+      tool: "tab_click",
+      arguments: { element: "e61" },
+      after: 70,
+    });
+    assert.equal(seen.ok, true);
+    assert.equal(seen.last, (await look()).last);
+  },
+);
+
+test("picking from a list of many leaves only the pick", { skip }, async () => {
+  await open("article.html");
+  await page.evaluate(() => {
+    document.body.innerHTML =
+      '<select multiple aria-label="Days"><option selected>Monday</option>' +
+      "<option>Tuesday</option><option selected>Friday</option></select>";
+    window.log = [];
+    for (const kind of ["input", "change"]) {
+      document.addEventListener(kind, () => log.push(kind));
+    }
+  });
+  const element = ref((await look()).page, "“Days”");
+  const fields = [{ element, choice: "Tuesday" }];
+  assert.deepEqual(await act("tab_fill", { fields }), { ok: true });
+  assert.deepEqual(
+    await page.evaluate(() =>
+      Array.from(
+        document.querySelector("select").selectedOptions,
+        (o) => o.text,
+      ),
+    ),
+    ["Tuesday"],
+  );
+  assert.deepEqual(await log(), ["input", "change"]);
+  // Two asked for together are both picked, and the one from before is not.
+  const two = ["Monday", "Friday"].map((choice) => ({ element, choice }));
+  assert.deepEqual(await act("tab_fill", { fields: two }), { ok: true });
+  assert.deepEqual(
+    await page.evaluate(() =>
+      Array.from(
+        document.querySelector("select").selectedOptions,
+        (o) => o.text,
+      ),
+    ),
+    ["Monday", "Friday"],
+  );
+});
+
+test("a link says whether it opens another tab", { skip }, async () => {
+  await open("article.html");
+  const targets = [
+    ["none", null, false],
+    ["empty", "", false],
+    ["self", "_SELF", false],
+    ["top", "_top", false],
+    ["parent", "_Parent", false],
+    ["blank", "_Blank", true],
+    ["frame", "inner", false],
+    ["deeper", "deep", false],
+    ["cased", "Inner", true],
+    ["window", "mine", false],
+    ["named", "elsewhere", true],
+  ];
+  await page.evaluate((targets) => {
+    window.name = "mine";
+    document.body.innerHTML = "";
+    const frame = document.createElement("iframe");
+    frame.name = "inner";
+    document.body.append(frame);
+    const deep = frame.contentDocument.createElement("iframe");
+    deep.name = "deep";
+    frame.contentDocument.body.append(deep);
+    for (const [words, target] of targets) {
+      const a = document.createElement("a");
+      a.href = `/${words}`;
+      a.textContent = `to ${words}`;
+      if (target !== null) a.target = target;
+      document.body.append(a);
+    }
+  }, targets);
+  const text = (await look()).page;
+  const about = async (words) =>
+    (await facts("tab_click", { element: ref(text, `“to ${words}”`) }))
+      .elements[0];
+  for (const [words, , want] of targets) {
+    assert.equal((await about(words)).newTab, want, words);
+  }
+  // The base's target stands where a link has none, and is part of the sig.
+  const before = await about("none");
+  await page.evaluate(() => {
+    const base = document.createElement("base");
+    base.target = "_blank";
+    document.head.append(base);
+  });
+  const after = await about("none");
+  assert.equal(after.newTab, true);
+  assert.notEqual(after.sig, before.sig);
+  assert.equal((await about("empty")).newTab, false);
+});
+
+test("a form that opens a tab is sent in this one", { skip }, async () => {
+  // How the form is aimed, then what it and its button say when it is sent.
+  const sent = async ({ form, button, base, frame }, how) => {
+    await open("article.html");
+    await page.evaluate(
+      ([form, button, base, frame]) => {
+        const attrs = (o) =>
+          Object.entries(o || {})
+            .map(([n, v]) => `${n}="${v}"`)
+            .join(" ");
+        document.body.innerHTML =
+          `<form action="/x" ${attrs(form)}>` +
+          '<input aria-label="Words" name="w">' +
+          `<button ${attrs(button)}>Go</button></form>` +
+          (frame ? `<iframe name="${frame}"></iframe>` : "");
+        if (base) {
+          const el = document.createElement("base");
+          el.target = base;
+          document.head.append(el);
+        }
+        window.log = [];
+        const both = () =>
+          ["form", "button"].map((s) =>
+            document
+              .querySelector(s)
+              .getAttribute(s === "form" ? "target" : "formtarget"),
+          );
+        window.both = both;
+        document.addEventListener("submit", (e) => {
+          e.preventDefault();
+          log.push(both());
+        });
+      },
+      [form, button, base, frame],
+    );
+    const text = (await look()).page;
+    const done =
+      how === "click"
+        ? await act("tab_click", { element: ref(text, "“Go”") })
+        : await act("tab_fill", {
+            fields: [{ element: ref(text, "“Words”"), text: "a" }],
+            submit: true,
+          });
+    assert.deepEqual(done, { ok: true });
+    return {
+      during: (await log())[0],
+      after: await page.evaluate(() => window.both()),
+    };
+  };
+  for (const how of ["click", "submit"]) {
+    assert.deepEqual(
+      await sent({ form: { target: "_blank" } }, how),
+      { during: ["_self", null], after: ["_blank", null] },
+      how,
+    );
+    assert.deepEqual(
+      await sent({ button: { formtarget: "other" } }, how),
+      { during: ["_self", "_self"], after: [null, "other"] },
+      how,
+    );
+    assert.deepEqual(
+      await sent({ base: "_blank" }, how),
+      { during: ["_self", null], after: [null, null] },
+      how,
+    );
+    assert.deepEqual(
+      await sent({ form: { target: "results" }, frame: "results" }, how),
+      { during: ["results", null], after: ["results", null] },
+      how,
+    );
+  }
+});
+
+test(
+  "a form with no button that opens a tab is sent here",
+  { skip },
+  async () => {
+    await open("article.html");
+    await page.evaluate(() => {
+      document.body.innerHTML =
+        '<form action="/x" target="_blank"><input aria-label="Words" type="search"></form>';
+      window.log = [];
+      document.addEventListener("submit", (e) => {
+        e.preventDefault();
+        log.push(e.target.getAttribute("target"));
+        // The page's own change is not undone.
+        if (log.length > 1) e.target.setAttribute("target", "mine");
+      });
+    });
+    const element = ref((await look()).page, "“Words”");
+    const args = { fields: [{ element, text: "a" }], submit: true };
+    const target = () =>
+      page.evaluate(() =>
+        document.querySelector("form").getAttribute("target"),
+      );
+    assert.deepEqual(await act("tab_fill", args), { ok: true });
+    assert.equal(await target(), "_blank");
+    assert.deepEqual(await act("tab_fill", args), { ok: true });
+    assert.deepEqual(await log(), ["_self", "_self"]);
+    assert.equal(await target(), "mine");
+  },
+);
+
+test("a list's choices are found by its number", { skip }, async () => {
+  await open("form.html");
+  const { page: text } = await look();
+  const element = ref(text, "“Country”");
+  const radio = ref(text, "“Inside”");
+  const number = element.slice(1);
+  for (const find of [element, `[${element}]`, ` E${number} `]) {
+    const found = (await look({ find })).page;
+    const line = found.split("\n").find((l) => l.startsWith(`[${element}] `));
+    assert.match(line, /options: Choose, France, .*Iran, Iraq\)$/, find);
+    assert.ok(found.startsWith("# Book a table"), found);
+    assert.match(found, /textbox “Email”/);
+    assert.doesNotMatch(found, /“Voucher”/);
+  }
+  // A choice of radios is all of its group.
+  const group = (await look({ find: radio })).page;
+  assert.match(group, /“Inside”[\s\S]*“Terrace”/);
+  assert.equal(
+    (await look({ find: "e999" })).page,
+    "Nothing on this page has “e999”.",
+  );
+  // e1 is not e11.
+  const one = (await look({ find: "e1" })).page;
+  assert.match(one, /“Name”/);
+  assert.doesNotMatch(one, /\[e1\d\]/);
+  // Longer than a line is kept to, all the same.
+  await page.evaluate(() => {
+    const select = document.getElementById("country");
+    for (let i = 0; i < 100; i++) select.add(new Option(`Island number ${i}`));
+  });
+  assert.match((await look({ find: element })).page, /Island number 99\)/);
+});
+
+test(
+  "words that look like a number are found as words too",
+  { skip },
+  async () => {
+    await open("article.html");
+    await page.evaluate(() => {
+      document.body.innerHTML =
+        "<p>Before</p><p>Charger with an E1 plug</p><p>After</p><p>Far off</p>" +
+        "<p>More</p><p>The E12 is another</p><button>Buy</button>";
+    });
+    await look();
+    const found = (await look({ find: "E1" })).page;
+    assert.match(found, /an E1 plug/);
+    assert.match(found, /\[e1\] button “Buy”/);
+    assert.doesNotMatch(found, /Far off/);
+  },
+);
+
+test("a page cannot close a quotation early", { skip }, async () => {
+  await open("article.html");
+  await page.evaluate(() => {
+    document.body.innerHTML = "<button>Go” (disabled) “now</button>";
+  });
+  assert.match((await look()).page, /button “Go" \(disabled\) "now”/);
 });

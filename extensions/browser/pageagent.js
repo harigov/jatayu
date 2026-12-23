@@ -122,13 +122,23 @@
 
   const whole = (text) => unref(clean(text));
   const label120 = (text) => cut(whole(text), MAX_LABEL);
-  const quoted = (text) => `“${text}”`;
+  // A page's own closing quote must not end the quotation early.
+  const quoted = (text) => `“${text.replace(/[“”]/g, '"')}”`;
 
   // ----- Numbers -----------------------------------------------------------
 
   const numbers = new WeakMap();
   const byNumber = new Map();
   let lastNumber = 0;
+
+  // Numbers are not given twice in a conversation, or one seen on the last
+  // page would name something on this one: `after` is the highest so far.
+  function numberAfter(given) {
+    const after = given && given.after;
+    if (Number.isFinite(after) && after > lastNumber) {
+      lastNumber = Math.trunc(after);
+    }
+  }
 
   function refOf(el) {
     let n = numbers.get(el);
@@ -1213,6 +1223,48 @@
     return base ? attr(base, "target") : "";
   }
 
+  // Where a link or a form sends the tab. A target that is written, even an
+  // empty one, stands in place of the page's base.
+  function targetOf(el, name = "target") {
+    return has(el, name) ? attr(el, name) : baseTarget(docOf(el));
+  }
+
+  // The target a form is sent to when `button` sends it.
+  function sendTarget(form, button) {
+    return button && has(button, "formtarget")
+      ? attr(button, "formtarget")
+      : targetOf(form);
+  }
+
+  // Whether this window or a frame in the page goes by `name`.
+  function namedHere(name) {
+    if (window.name === name) return true;
+    const inside = (root) =>
+      Array.from(root.querySelectorAll("*")).some((el) => {
+        const shadow = shadowOf(el);
+        if (shadow && inside(shadow)) return true;
+        if (!["iframe", "frame"].includes(tagOf(el))) return false;
+        if (attr(el, "name") === name) return true;
+        let inner = null;
+        try {
+          inner = el.contentDocument;
+        } catch (_) {
+          // Another site's: only its name can be read.
+        }
+        return (
+          !!inner && !!rootElementOf(inner) && inside(rootElementOf(inner))
+        );
+      });
+    return inside(rootElementOf(document));
+  }
+
+  // Whether a target opens another tab: a name nothing here has makes one.
+  function opensElsewhere(target) {
+    const word = (target || "").toLowerCase();
+    if (["", "_self", "_top", "_parent"].includes(word)) return false;
+    return word === "_blank" || !namedHere(target);
+  }
+
   // Everything about an element but whether something is over it, which needs
   // it scrolled into view first.
   function describe(el) {
@@ -1242,7 +1294,7 @@
     const form = formOf(el);
     const submits = !!form && isSubmitter(el);
     const formed = form ? formFacts(form, el) : null;
-    const target = link ? attr(link, "target") || baseTarget(docOf(link)) : "";
+    const target = link ? targetOf(link) : "";
     const href = hrefOf(el);
     const script = scripted(el, link);
     const samePage = !!href && staysHere(href, link);
@@ -1260,6 +1312,7 @@
         submits,
         script,
         samePage,
+        submits ? sendTarget(form, el) : target,
         report.short ? textContentOf(el) : "",
       ]),
     );
@@ -1284,7 +1337,7 @@
       checked: checkedOf(el),
       choices: choicesOf(el, secret),
       href,
-      newTab: lower(target) === "_blank",
+      newTab: !!link && opensElsewhere(target),
       download: !!link && has(link, "download"),
       submits,
       form: formed,
@@ -1392,8 +1445,8 @@
     };
   }
 
-  function emit(sheet, line) {
-    sheet.lines.push(cut(sheet.prefix + line, MAX_LINE));
+  function emit(sheet, line, max = MAX_LINE) {
+    sheet.lines.push(cut(sheet.prefix + line, max));
     sheet.prefix = "";
   }
 
@@ -1469,9 +1522,11 @@
         secret === "a file upload" ? "yours to choose" : "yours to type",
       );
     }
+    // Asked for by its number, a list is written out whole.
+    const inFull = el === sheet.wanted && tagOf(el) === "select";
     if (tagOf(el) === "select" && !secret) {
       const all = optionsOf(el).map((o) => cut(unref(optionLabel(o)), 60));
-      const shown = all.slice(0, MAX_SHOWN_OPTIONS);
+      const shown = all.slice(0, inFull ? all.length : MAX_SHOWN_OPTIONS);
       if (all.length > shown.length) {
         shown.push(`… ${all.length - shown.length} more`);
       }
@@ -1504,7 +1559,7 @@
     const about = attr(el, "toolparamdescription");
     if (clean(about)) line += ` — ${label120(about)}`;
     sheet.controls++;
-    emit(sheet, line);
+    emit(sheet, line, inFull ? Infinity : MAX_LINE);
     return secret;
   }
 
@@ -1722,9 +1777,10 @@
     if (heading || tag === "li") sheet.prefix = "";
   }
 
-  // The whole page as lines.
-  function outline() {
+  // The whole page as lines; `wanted` is an element asked for by its number.
+  function outline(wanted) {
     const sheet = newSheet();
+    sheet.wanted = wanted;
     sheet.lines = sheet.main;
     const ctx = rootContext(window);
     const judged = new Map();
@@ -1752,13 +1808,39 @@
     return { lines, links: Array.from(sheet.links), warnings };
   }
 
-  // Only the lines around some words, under the heading they are in.
-  function findIn(lines, find) {
+  // The number, when what is looked for is just an element's.
+  function numberIn(find) {
+    const found = /^(?:e(\d+)|\[e(\d+)\])$/i.exec(clean(find));
+    return found ? Number(found[1] || found[2]) : 0;
+  }
+
+  // The element of a number, and with a radio the others of its group, since
+  // they are its choices.
+  function askedFor(number) {
+    const held = byNumber.get(number);
+    const el = held && held.deref();
+    if (!el || !attached(el)) return { el: null, numbers: [number] };
+    const all = inputType(el) === "radio" ? radioGroup(el) : [el];
+    return { el, numbers: all.map((one) => numbers.get(one) || number) };
+  }
+
+  // Only the lines around some words, or around the elements `asked` for,
+  // under the heading they are in.
+  function findIn(lines, find, asked) {
     const words = clean(find).toLowerCase().split(" ");
+    const its =
+      asked && new RegExp(`^(#{1,6} |- )?\\[e(${asked.numbers.join("|")})\\] `);
+    // A page can have an "E5" of its own, a product's say.
+    const word = /^e\d+$/.test(words[0]) ? words[0] : "e0";
+    const same = new RegExp(`(^|[^\\[\\w])${word}(?!\\w)`, "i");
+    const matching = (line) => {
+      if (its) return its.test(line) || same.test(line);
+      const low = line.toLowerCase();
+      return words.every((w) => low.includes(w));
+    };
     const keep = new Set();
     lines.forEach((line, i) => {
-      const low = line.toLowerCase();
-      if (!words.every((w) => low.includes(w))) return;
+      if (!matching(line)) return;
       for (let h = i; h >= 0; h--) {
         if (/^#{1,6} /.test(lines[h])) {
           keep.add(h);
@@ -1798,9 +1880,14 @@
 
   function look(options) {
     const { part = 1, max = 30000, find = "" } = options || {};
+    numberAfter(options);
     forgetLabels();
-    const written = outline();
-    const lines = clean(find) ? findIn(written.lines, find) : written.lines;
+    const number = numberIn(find);
+    const asked = number ? askedFor(number) : null;
+    const written = outline(asked && asked.el);
+    const lines = clean(find)
+      ? findIn(written.lines, find, asked)
+      : written.lines;
     const parts = split(lines, Math.max(Number(max) || 30000, 200));
     const n = Math.min(
       Math.max(Math.trunc(Number(part)) || 1, 1),
@@ -1815,6 +1902,7 @@
       parts: parts.length,
       links: written.links,
       warnings: written.warnings,
+      last: lastNumber,
     };
   }
 
@@ -1873,6 +1961,7 @@
   }
 
   function facts(call) {
+    numberAfter(call);
     try {
       const found = gather(call);
       return {
@@ -1881,9 +1970,10 @@
         title: cut(clean(read(G.title, document, "title")), 300),
         elements: found.facts,
         submit: found.submit,
+        last: lastNumber,
       };
     } catch (error) {
-      return { ok: false, error: error.message };
+      return { ok: false, error: error.message, last: lastNumber };
     }
   }
 
@@ -1925,6 +2015,31 @@
     // An SVG link has no `click()`.
     if (el.click) HTMLElement.prototype.click.call(el);
     else fire(el, "click", MouseEvent, at);
+  }
+
+  // A scripted press asks for a popup when a form opens another tab, the
+  // browser blocks it, and nothing happens. So it is sent here instead, with
+  // the page's own attributes put back straight after.
+  function inThisTab(form, button, send) {
+    if (!form || !opensElsewhere(sendTarget(form, button))) return send();
+    const changed = [[form, "target"]];
+    if (button && has(button, "formtarget")) {
+      changed.push([button, "formtarget"]);
+    }
+    const were = changed.map(([el, name]) => attr(el, name));
+    const set = (el, name, value) =>
+      Element.prototype.setAttribute.call(el, name, value);
+    for (const [el, name] of changed) set(el, name, "_self");
+    try {
+      return send();
+    } finally {
+      changed.forEach(([el, name], i) => {
+        // The page's own change meanwhile is left as it is.
+        if (attr(el, name) !== "_self") return;
+        if (were[i] !== null) set(el, name, were[i]);
+        else Element.prototype.removeAttribute.call(el, name);
+      });
+    }
   }
 
   const inputEvents = (el, text) => {
@@ -1980,7 +2095,7 @@
       );
       inputEvents(el, text);
       if (FORMATS[inputType(el)] && text !== "" && !valueOf(el, "", "")) {
-        throw new Error(`[${ref}] would not take ${quoted(cut(text, 40))}`);
+        throw new Error(`[${ref}] would not take "${cut(text, 40)}"`);
       }
       return;
     }
@@ -2037,11 +2152,10 @@
         }));
     const hit = match(entries, wanted);
     if (!hit) {
-      const all = entries.map((e) => e.label);
-      const shown = all.slice(0, 20).join(", ");
+      // None of the page's own words: an error is not marked as the page's.
       throw new Error(
-        `[${ref}] has no choice ${quoted(cut(clean(wanted), 60))}. It has: ` +
-          `${shown}${all.length > 20 ? `, … ${all.length - 20} more` : ""}`,
+        `[${ref}] has no choice "${cut(clean(wanted), 60)}". Use tab_look ` +
+          `with find "${ref}" to see all its choices.`,
       );
     }
     if (matches(hit.node, ":disabled")) {
@@ -2051,7 +2165,8 @@
   }
 
   // What one field of a fill will do, checked before anything is done.
-  function planField(el, facts, field) {
+  // `picks` holds what the fill picks in each list of many.
+  function planField(el, facts, field, picks) {
     const ref = facts.element;
     if (facts.secret) {
       throw new Error(
@@ -2089,12 +2204,22 @@
     }
     if (select) {
       const pick = choiceFor(el, ref, wanted);
+      const kept = picks.get(el) || new Set();
+      picks.set(el, kept.add(pick));
       return () => {
         focus(el);
-        Object.getOwnPropertyDescriptor(
+        const { set } = Object.getOwnPropertyDescriptor(
           HTMLOptionElement.prototype,
           "selected",
-        ).set.call(pick, true);
+        );
+        // The card says the old value is replaced: only what this fill picks
+        // stays.
+        if (el.multiple) {
+          for (const other of optionsOf(el)) {
+            if (!kept.has(other) && other.selected) set.call(other, false);
+          }
+        }
+        set.call(pick, true);
         inputEvents(el, null);
       };
     }
@@ -2211,10 +2336,12 @@
         `The form was not sent: ${bad} is missing or not as it should be`,
       );
     }
-    if (button) press(button);
-    else if (HTMLFormElement.prototype.requestSubmit) {
-      HTMLFormElement.prototype.requestSubmit.call(form);
-    } else pressEnter(field);
+    inThisTab(form, button, () => {
+      if (button) press(button);
+      else if (HTMLFormElement.prototype.requestSubmit) {
+        HTMLFormElement.prototype.requestSubmit.call(form);
+      } else pressEnter(field);
+    });
   }
 
   const scrollingElement = () =>
@@ -2267,58 +2394,65 @@
     else throw new Error("`to` is down, up, top or bottom");
   }
 
+  async function perform(call) {
+    const found = gather(call);
+    const { tool, arguments: args = {}, expect } = call;
+    if (Array.isArray(expect)) {
+      const now = [...found.facts, ...(found.submit ? [found.submit] : [])];
+      if (
+        now.length !== expect.length ||
+        now.some((f, i) => f.sig !== expect[i])
+      ) {
+        throw new Error("The page changed since it was shown. Look again.");
+      }
+    }
+    if (tool === "tab_scroll") {
+      scroll(args, found.elements);
+      return;
+    }
+    if (tool === "tab_click") {
+      const [el] = found.elements;
+      const [about] = found.facts;
+      if (about.disabled) {
+        throw new Error(`[${about.element}] is disabled`);
+      }
+      if (about.covered) {
+        throw new Error(
+          `Something else is on top of [${about.element}], so it was not ` +
+            "clicked. Close what is in the way, or use tab_look.",
+        );
+      }
+      const form = about.submits ? formOf(el) : null;
+      inThisTab(form, el, () => press(el));
+      return;
+    }
+    if (found.submit && found.submit.covered) {
+      throw new Error("Something else is on top of the form's button");
+    }
+    const picks = new Map();
+    const steps = found.elements.map((el, i) =>
+      planField(el, found.facts[i], args.fields[i], picks),
+    );
+    const were = found.elements.map(natureOf);
+    const judged = found.submit && found.submit.sig;
+    const form = found.target && found.target.form;
+    const sent = form && !judged ? formFacts(form, null) : null;
+    for (const step of steps) {
+      stillThere(found.elements, were);
+      step();
+    }
+    if (args.submit) {
+      await submit(found.target, found.elements, were, judged, sent);
+    }
+  }
+
   async function act(call) {
+    numberAfter(call);
     try {
-      const found = gather(call);
-      const { tool, arguments: args = {}, expect } = call;
-      if (Array.isArray(expect)) {
-        const now = [...found.facts, ...(found.submit ? [found.submit] : [])];
-        if (
-          now.length !== expect.length ||
-          now.some((f, i) => f.sig !== expect[i])
-        ) {
-          throw new Error("The page changed since it was shown. Look again.");
-        }
-      }
-      if (tool === "tab_scroll") {
-        scroll(args, found.elements);
-        return { ok: true };
-      }
-      if (tool === "tab_click") {
-        const [el] = found.elements;
-        const [about] = found.facts;
-        if (about.disabled) {
-          throw new Error(`[${about.element}] is disabled`);
-        }
-        if (about.covered) {
-          throw new Error(
-            `Something else is on top of [${about.element}], so it was not ` +
-              "clicked. Close what is in the way, or use tab_look.",
-          );
-        }
-        press(el);
-        return { ok: true };
-      }
-      if (found.submit && found.submit.covered) {
-        throw new Error("Something else is on top of the form's button");
-      }
-      const steps = found.elements.map((el, i) =>
-        planField(el, found.facts[i], args.fields[i]),
-      );
-      const were = found.elements.map(natureOf);
-      const judged = found.submit && found.submit.sig;
-      const form = found.target && found.target.form;
-      const sent = form && !judged ? formFacts(form, null) : null;
-      for (const step of steps) {
-        stillThere(found.elements, were);
-        step();
-      }
-      if (args.submit) {
-        await submit(found.target, found.elements, were, judged, sent);
-      }
-      return { ok: true };
+      await perform(call);
+      return { ok: true, last: lastNumber };
     } catch (error) {
-      return { ok: false, error: error.message };
+      return { ok: false, error: error.message, last: lastNumber };
     }
   }
 

@@ -1901,8 +1901,7 @@ impl Service {
         // Recordings, films and pictures handed over are read at once, so
         // their words are ready when the model reaches for them.
         crate::extract::queue::prefetch_later(self, &vault, files.clone());
-        let lent = tab.clone();
-        let turn = crate::agent::run_turn_routed(crate::agent::Turn {
+        let turned = crate::agent::run_turn_routed(crate::agent::Turn {
             caller_withheld,
             spoken_confidence: None,
             service: self.clone(),
@@ -1942,11 +1941,8 @@ impl Service {
             tier: None,
             read_only,
             effort: None,
-        });
-        let turned = match lent {
-            None => turn.await?,
-            Some(tab) => self.until_gone(args.conversation_id, tab, turn).await?,
-        };
+        })
+        .await?;
         // Not `ctx.origin()`: a write the assistant makes on a window's
         // behalf is not the window's own write. Stamping it with the caller's
         // origin makes that window drop the change as one it already drew,
@@ -1955,30 +1951,6 @@ impl Service {
         // somebody else, so even the one that asked refreshes what is open.
         self.announce_turn(&turned, args.conversation_id, Some("assistant".to_string()));
         Ok(())
-    }
-
-    /// Run `turn`, stopping it once whoever lent `tab` has gone: nothing goes
-    /// on acting in a browser with nobody watching. Stopped as `cancel_turn`
-    /// stops one, so what it had said is kept -- and asked again until it
-    /// ends, since a turn that is still starting has no switch to flip yet.
-    async fn until_gone<T>(
-        &self,
-        conversation: jatayu_core::ConversationId,
-        tab: Arc<dyn crate::tab::Tab>,
-        turn: impl Future<Output = CommandResult<T>>,
-    ) -> CommandResult<T> {
-        tokio::pin!(turn);
-        tokio::select! {
-            ended = &mut turn => return ended,
-            () = tab.gone() => {}
-        }
-        loop {
-            self.pending().cancel(conversation);
-            tokio::select! {
-                ended = &mut turn => return ended,
-                () = tokio::time::sleep(std::time::Duration::from_millis(250)) => {}
-            }
-        }
     }
 
     /// Say what a finished assistant turn did, to everyone who did not do it.

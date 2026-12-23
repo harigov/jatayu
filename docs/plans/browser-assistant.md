@@ -73,13 +73,16 @@ POST /v1/extension/result      ask       <= 1 MB
 
 A `callId` cannot be guessed, is answered once, and only by the connection
 whose turn asked. A call waits ten minutes at most: the person may be reading
-the card.
+the card. The drawer gives itself half a minute less, for everything it asks
+about one call together, and does nothing for a call after that; told `false`,
+it ends the turn.
 
 `hello`'s `can` gains `"act"` wherever it has `"ask"`. An older extension
 ignores it; an older app does not send it and the drawer hides **Act**.
 
 **Closing the drawer or pressing Stop ends the turn.** When the reply's reader
-has gone, a turn that was lent a tab is stopped as `cancel_turn` stops one.
+has gone, a turn that was lent a tab is stopped as `cancel_turn` stops one --
+that turn only, and not another on the same conversation.
 
 ### What a call answers
 
@@ -94,7 +97,9 @@ has gone, a turn that was lent a tab is stopped as `cancel_turn` stops one.
 ```
 
 The app cuts each to a length, puts everything the page wrote inside one
-untrusted fence, and hands that to the model.
+untrusted fence, and hands that to the model. An error is the extension's own
+words and is not fenced; a name from the page in one stands in “ ”, and the
+model is told that those are the site's.
 
 ## The tools
 
@@ -108,7 +113,10 @@ untrusted fence, and hands that to the model.
 | `tab_back` | | |
 | `tab_use_page_tool` | `name`, `input` | A tool the page offers. One generic tool, so that a page's names and descriptions are never tool definitions to the model |
 
-`element` is a number from the outline: `"e12"`.
+`element` is a number from the outline: `"e12"`. A number is given once in a
+conversation, whatever page or tab it is given in, so one from an earlier page
+is never another thing on this one. `tab_look` with `find: "e12"` shows that
+element, and every choice of a long list.
 
 ### The outline
 
@@ -170,7 +178,10 @@ A textarea, and a box outside any form, are one only when they say so.
 
 **Where the tab ends up** is judged as well as where it was sent, since a page
 can send it on. The assistant does not read or act on Jatayu's own pages, and
-reads one on your own network that you did not type only with a yes.
+reads one on your own network that you did not type only with a yes. Your own
+network is told by the address: a private number, a name without a dot, or an
+ending kept for such names (`.local`, `.home`, `.internal`, `.ts.net` and the
+like). A server at home under an ordinary name looks like any other site.
 
 A card names the site, says what would happen in the extension's words, and
 lists every field with its value. Much empty space in a value is counted
@@ -183,12 +194,16 @@ form is being filled in, a field that leaves, becomes a secret one or turns
 into something to write in stops it. The button pressed is the one there then,
 if it says and does what the judged one did; one that was not there to be
 judged is pressed only on a search, and only when it has a name that would
-pass on a button that was judged.
+pass on a button that was judged. A page that has only been scrolled to another
+of its headings is the same page; an app that keeps its pages in the `#fragment`
+and has gone to another one is not.
 
 Turning **Act** off, or no longer sharing the page, stops the acting at once;
 the reply goes on without it. A tab the assistant's own click opened is
 followed, and one that closes again, as a download's does, leads back to the
-tab it came from.
+tab it came from. A link meant for another tab is opened by the extension, and
+a form meant for one is sent in this tab: the browser blocks a popup nobody
+pressed for. A new tab of the person's own is not followed.
 
 ## WebMCP
 
@@ -238,6 +253,8 @@ Every file is a classic script that puts one object on `globalThis`, as
 // pageagent.js -- injected with scripting.executeScript({files}), isolated
 // world, top frame. Injected twice, it keeps the first. Every answer is plain JSON.
 globalThis.JatayuAgent = {
+  // look, facts and act also take `after`, the highest element number this
+  // conversation has given, and answer with `last`, the highest given now.
   look({ part = 1, max = 30000, find = "" }),
     // -> { url, title, selection, page, part, parts, links: [absolute http(s) hrefs], warnings: [] }
   facts({ tool, arguments }),
@@ -263,7 +280,7 @@ globalThis.JatayuAgent = {
   value,                                  // "" when secret
   secret: "" | "a password" | …,          // why it is the person's to type: the agent's own list, or actlib's
   checked: true|false|null, choices: ["…"],
-  href, newTab, download,                 // a link: absolute address
+  href, newTab, download,                 // a link: absolute address; whether its target is another tab
   submits,                                // pressing it submits a form
   form: null | { method, action, search, submitLabel },
   opens,                                  // a disclosure, a menu button, a tab, a <summary>
@@ -297,15 +314,16 @@ globalThis.JatayuPageTools = {
 
 // tabs.js
 globalThis.JatayuTab = {
-  create({ ext, tabId, endpoint, said, granted, ask, access, moved }),
+  create({ ext, tabId, endpoint, said, granted, numbers, ask, access, moved }),
     // said:    () => [string]             everything the person typed in this conversation
     // granted: Set<site>                  kept by the drawer for the conversation; the driver adds to it
-    // ask:     (card) => Promise<true | false | undefined>  put a card up; undefined when it goes unanswered
-    // access:  (url) => Promise<boolean>  the browser will not let the extension into this site: offer the button
+    // numbers: { last }                   the highest element number given in it; the driver moves it on
+    // ask:     (card, ms) => Promise<true | false | undefined>  put a card up, for `ms`; undefined when it goes unanswered
+    // access:  (url, ms) => the same           the browser will not let the extension into this site: offer the button
     // moved:   (tabId) => void            the turn went on in another tab
-    // -> { first(), run(tool, args), stop(), tabId }
+    // -> { first(), run(tool, args, until), stop(), tabId }
     // first() -> { url, title, text, selection }              the page for the question
-    // run()   -> { ok: true, result } | { ok: false, error }  one at a time; never rejects
+    // run()   -> { ok: true, result } | { ok: false, error }  one at a time; never rejects; nothing is begun after `until`
 };
 ```
 

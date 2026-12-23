@@ -531,8 +531,10 @@
     return false;
   }
 
+  // What stands in “ ” is the site's, and the model is told so: a name cannot
+  // end the quotation itself and go on as ours.
   function quote(text) {
-    return `“${flat(text, MAX_QUOTED)}”`;
+    return `“${flat(text, MAX_QUOTED).replace(/[“”]/g, '"')}”`;
   }
 
   function normalise(text) {
@@ -1040,7 +1042,12 @@
       );
     }
     return (
-      !host.includes(".") || /\.(local|lan|internal|home\.arpa)$/.test(host)
+      !host.includes(".") ||
+      /\.(local|lan|internal|home\.arpa|home|corp|localdomain|intranet|private|ts\.net)$/.test(
+        host,
+      ) ||
+      // A router's own name for itself and what is on it.
+      /(^|\.)fritz\.box$/.test(host)
     );
   }
 
@@ -1783,20 +1790,21 @@
     switch (call && call.tool) {
       case "tab_click":
         return (
-          (label ? `Clicked “${label}”.` : "Clicked something with no name.") +
-          newTab
+          (label
+            ? `Clicked ${quote(label)}.`
+            : "Clicked something with no name.") + newTab
         );
       case "tab_fill": {
         const count = Array.isArray(args.fields) ? args.fields.length : 0;
         let line =
           count === 1 && label
-            ? `Filled in “${label}”`
+            ? `Filled in ${quote(label)}`
             : `Filled in ${count === 1 ? "1 field" : `${count} fields`}`;
         if (args.submit) {
           const button = facts && facts.submit;
           const name = flat(button && button.label, MAX_QUOTED);
           line += name
-            ? ` and pressed “${name}”`
+            ? ` and pressed ${quote(name)}`
             : button
               ? " and pressed its button"
               : " and pressed Enter";
@@ -1816,7 +1824,7 @@
         return "Read the page.";
       case "tab_scroll":
         if (args.element) {
-          return label ? `Scrolled to “${label}”.` : "Scrolled the page.";
+          return label ? `Scrolled to ${quote(label)}.` : "Scrolled the page.";
         }
         return (
           {

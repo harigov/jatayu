@@ -1018,6 +1018,38 @@ fn an_unflipped_switch_whose_turn_has_gone_never_reads_as_a_stop() {
     });
 }
 
+#[tokio::test]
+async fn a_lender_who_leaves_stops_their_own_turn_and_no_other() {
+    let pending = Arc::new(Pending::default());
+    let conversation = ConversationId::new();
+    let lent = pending.start_turn(conversation);
+    let other = pending.start_turn(conversation);
+    let (leave, left) = tokio::sync::oneshot::channel::<()>();
+    lent.stop_when(async move {
+        let _ = left.await;
+    });
+
+    drop(leave);
+    tokio::time::timeout(std::time::Duration::from_secs(10), stopped(lent.stop_signal()))
+        .await
+        .expect("the turn that was lent it stops");
+    assert!(!*other.stop_signal().borrow(), "the other on the same thread goes on");
+}
+
+#[tokio::test]
+async fn a_turn_that_ends_is_not_waited_on_for_its_lender() {
+    let pending = Arc::new(Pending::default());
+    let turn = pending.start_turn(ConversationId::new());
+    let (held, let_go) = tokio::sync::oneshot::channel::<()>();
+    turn.stop_when(async move {
+        let _held = held;
+        std::future::pending::<()>().await;
+    });
+    drop(turn);
+    let waited = tokio::time::timeout(std::time::Duration::from_secs(10), let_go).await;
+    assert!(waited.expect("the wait is over").is_err(), "and dropped");
+}
+
 // ---- the event wire -----------------------------------------------------
 
 #[test]

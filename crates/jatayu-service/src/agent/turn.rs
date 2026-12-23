@@ -910,6 +910,12 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // asked is not lost: the switch stays flipped, and `stream` sees it on
     // its first look.
     let running = pending.start_turn(conversation);
+    // Nothing goes on acting in a browser with nobody watching: a turn lent a
+    // tab stops once the drawer it was asked in has gone, as `cancel_turn`
+    // would stop it, so what it had said is kept.
+    if let Some(tab) = &reach.tab {
+        running.stop_when(tab.gone());
+    }
 
     // A research job is written up by the large model -- or the medium one,
     // when there is no large one -- and everything else by the medium one,
