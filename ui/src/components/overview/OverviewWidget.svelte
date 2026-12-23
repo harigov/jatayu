@@ -45,13 +45,6 @@
   import { tracking } from '../../lib/trackers/tracking.svelte'
   import { notes as noteStore } from '../../lib/notes/notes.svelte'
   import { mail as mailStore } from '../../lib/mail/mail.svelte'
-  import { accounts } from '../../lib/accounts/accounts.svelte'
-  import {
-    snoozedUntilLabel,
-    threadListDate,
-    threadPeople,
-    waitingSinceLabel,
-  } from '../../lib/mail/mail'
   import { feed } from '../../lib/feed/feed.svelte'
   import { library } from '../../lib/library/library.svelte'
   import { folderUnread, topStories } from '../../lib/feed/feed'
@@ -63,7 +56,8 @@
     machineTag,
     touchpoints,
   } from '../../lib/overview/insights'
-  import { byArea, type AreaTotals } from '../../lib/overview/balance'
+  import { byArea } from '../../lib/overview/balance'
+  import type { AreaTotals } from '../../lib/overview/balance'
   import { boundsFor, describeStreak, MAX_SHIELDS, streakTarget } from '../../lib/trackers/habits'
   import { isMeasured, isUnknownSource, UNKNOWN_SOURCE_WORDS } from '../../lib/trackers/measures'
   import { addDays, localeWeekStart, startOfDay, startOfWeek } from '../../lib/time'
@@ -81,8 +75,8 @@
     nowShelf,
     tasksForToday,
     weatherIcon,
-    type Widget,
   } from '../../lib/boards/dashboard'
+  import type { Widget } from '../../lib/boards/dashboard'
   import { panels } from '../../lib/ui/panels.svelte'
   import { briefs } from '../../lib/brief/brief.svelte'
   import { growth } from '../../lib/assistant/growth.svelte'
@@ -102,12 +96,11 @@
     RoutineRun,
     ScreenItem,
     Story,
-    Thread,
     Tracker,
     WeatherCurrent,
     WeatherDay,
   } from '../../lib/types'
-  import BalanceBars from './BalanceBars.svelte'
+  import BalanceBars from '../overview/BalanceBars.svelte'
   import BriefStats from '../brief/BriefStats.svelte'
   import BriefView from '../brief/BriefView.svelte'
   import BriefTimeline from '../brief/BriefTimeline.svelte'
@@ -124,12 +117,17 @@
   import TrackerIcon from '../trackers/TrackerIcon.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
+  import { rowsInList, rowsInRank } from '../../lib/cards/rows'
+  import { OVERVIEW_CARDS } from '../cards/registry'
 
   const { widget }: { widget: Widget } = $props()
+
+  const Card = $derived(OVERVIEW_CARDS[widget.type])
 
   // Followed across midnight: an Overview left open overnight counts the
   // week and the streak up to the day it is, not the day it was opened.
   const today = $derived(currentDay())
+
   const weekStart = localeWeekStart()
 
   /**
@@ -167,7 +165,9 @@
   // every time they reopen the window.
 
   const weekKey = $derived(`jatayu:week-words:${overview.weekStart}`)
+
   let composing = $state(false)
+
   // Writable-derived: it re-reads when the week changes, and `writeTheWeek`
   // assigns straight into it after a run. A `$state` plus an `$effect` would
   // be the same thing with a frame of the previous week's sentence in it.
@@ -415,6 +415,7 @@
 
   /** The priority being written, and the words so far. */
   let editingPriority = $state<PriorityHorizon | null>(null)
+
   let priorityDraft = $state('')
 
   function editPriority(horizon: PriorityHorizon) {
@@ -527,10 +528,6 @@
     ),
   )
 
-  $effect(() => {
-    if (tomorrowProposals.length > 0) void proposals.markSeen(tomorrowProposals)
-  })
-
   // ── Mail, meetings and people ────────────────────────────────────────
   //
   // Counted in Rust, one read per distinct window on the page; each card
@@ -538,9 +535,12 @@
   // vault has no mail or no calendar to count.
 
   const mailNow = $derived(widget.days !== null ? (overview.mail[widget.days] ?? null) : null)
+
   const meetNow = $derived(widget.days !== null ? (overview.meetings[widget.days] ?? null) : null)
+
   /** Rows a ranked card draws: a short list half-width, a longer one across. */
-  const rankRows = $derived(widget.size === 'large' ? 10 : 6)
+  const rankRows = $derived(rowsInRank(widget.size))
+
   const inWindow = $derived(`in these ${widget.days ?? 30} days`)
 
   /** What a mail card says while it has nothing to draw. */
@@ -551,6 +551,7 @@
         ? 'Counting the mail…'
         : 'No mail counted yet.',
   )
+
   const meetWaiting = $derived(
     !app.supportsCalendar
       ? 'The calendar isn’t available on this device.'
@@ -698,11 +699,14 @@
   // News by points, everything else newest first -- see `topStories`.
 
   const readingTotal = $derived(overview.newsSources.reduce((n, s) => n + s.unread, 0))
+
   const readingFolders = $derived(folderUnread(overview.newsSources))
+
   /** A folder table says nothing when everything is unfiled: it would be the total again. */
   const showFolders = $derived(
     readingFolders.length > 1 || (readingFolders.length === 1 && readingFolders[0]!.name !== ''),
   )
+
   const readingTop = $derived(topStories(overview.newsStories, overview.newsSources))
 
   const readingWaiting = $derived(
@@ -742,15 +746,8 @@
     await feed.open(id)
   }
 
-  // ── The home cards ───────────────────────────────────────────────────
-  //
-  // Today's tasks and events, the mail waiting on you, and what is on three
-  // of the shelves: lists rather than counts, each row a way into the app
-  // that owns it, because the point of opening the page is to go and do
-  // the thing. The ordering rules are `dashboard.ts`'s, tested there.
-
   /** Rows a list card draws: a few when narrow, a page's worth across. */
-  const listRows = $derived(widget.size === 'small' ? 5 : widget.size === 'large' ? 12 : 8)
+  const listRows = $derived(rowsInList(widget.size))
 
   /** "Tasks for today", what slipped first. Ticked rows stay until the next load. */
   const todayRows = $derived(tasksForToday(overview.todayTasks, today))
@@ -798,60 +795,14 @@
     calendar.selection = { kind: 'event', id }
   }
 
-  /** Who a mail row is from: the mail list's own rule, "Me" and all. */
-  function mailWho(thread: Thread): string {
-    return threadPeople(thread.participants, accounts.ownAddresses(thread.accountId)) || 'Nobody'
-  }
-
-  /** What a mail card says while it has no rows, for each card's own empty. */
-  function inboxWaiting(empty: string): string {
-    if (!app.supportsMail) return 'Mail isn’t available on this device.'
-    return overview.loading ? 'Reading the Inbox…' : empty
-  }
-
-  /**
-   * "Mail to follow up", split by who is waiting on whom, each thread once.
-   *
-   * The rows are shared between the two halves rather than given to each:
-   * half each when both have plenty, and whatever one cannot use goes to the
-   * other -- so a narrow card with nine replies owed and nothing to chase
-   * shows five replies, not three and an empty half.
-   */
-  const followGroups = $derived.by(() => {
-    const seen = new Set<string>()
-    const reply: Thread[] = []
-    const nudge: Thread[] = []
-    for (const thread of overview.followUps) {
-      const kind = thread.followUp?.kind
-      if (!kind || seen.has(thread.id)) continue
-      seen.add(thread.id)
-      ;(kind === 'reply' ? reply : nudge).push(thread)
-    }
-    const half = Math.ceil(listRows / 2)
-    const replies = Math.min(reply.length, Math.max(half, listRows - nudge.length))
-    const nudges = Math.min(nudge.length, listRows - replies)
-    return [
-      {
-        key: 'reply',
-        label: 'Waiting on you',
-        rows: reply.slice(0, replies),
-        more: reply.length - replies,
-      },
-      {
-        key: 'nudge',
-        label: 'Waiting on them',
-        rows: nudge.slice(0, nudges),
-        more: nudge.length - nudges,
-      },
-    ].filter((g) => g.rows.length > 0)
-  })
-
   // The three shelf cards share one branch: which shelf is the only thing
   // that differs, and `nowShelf` answers it by slug.
   const shelfSlug = $derived(nowShelf(widget.type))
+
   const shelf = $derived(
     shelfSlug ? (overview.goingShelves.find((k) => k.slug === shelfSlug) ?? null) : null,
   )
+
   const shelfItems = $derived(shelf ? overview.goingItems.filter((i) => i.kindId === shelf.id) : [])
 
   /**
@@ -915,11 +866,15 @@
   // One thing to try: today's note, else the look back that is due, else the
   // week's theme. The store holds the answer; a refused one is said under it.
   const tryView = $derived(growth.view)
+
   // Nothing to answer while feedback is off -- switched off, or the
   // assistant not on or not dreaming: the card says so instead.
   const tryNote = $derived(tryView?.on ? (tryView.current ?? null) : null)
+
   const tryDue = $derived(tryNote || !tryView?.on ? null : (tryView.due[0] ?? null))
+
   let tryError = $state<string | null>(null)
+
   async function tryAnswer(id: string, response: GrowthResponse) {
     tryError = null
     try {
@@ -928,6 +883,7 @@
       tryError = e instanceof Error ? e.message : String(e)
     }
   }
+
   async function tryAddCheck(n: GrowthNote) {
     tryError = null
     try {
@@ -936,11 +892,13 @@
       tryError = e instanceof Error ? e.message : String(e)
     }
   }
+
   function aboutOf(n: GrowthNote): string | null {
     const a = n.about
     if (!a) return null
     return a.type === 'person' ? `about ${a.name || a.email}` : `about ${a.title}`
   }
+
   const CADENCE_QUIET: Record<GrowthCadence, string> = {
     off: 'Feedback is off. Turn it on in About you.',
     weekly: 'Nothing today. Feedback comes about once a week.',
@@ -987,30 +945,15 @@
     if (day.precipitationChance != null) line += `, ${day.precipitationChance}% chance of rain`
     return line
   }
+
+  $effect(() => {
+    if (tomorrowProposals.length > 0) void proposals.markSeen(tomorrowProposals)
+  })
 </script>
 
-<!-- One mail row, the same on all three Inbox cards: who, and the card's own
-     word on it -- when it came, how long it has waited, when it comes back --
-     over the subject. Two lines rather than one, because a narrow card is a
-     third of the page, and a sender and a subject on one line at that width
-     is neither. -->
-{#snippet mailRow(thread: Thread, meta: string)}
-  <li>
-    <button
-      class="notelink mail-row"
-      class:unread={thread.unreadCount > 0}
-      onclick={() => void mailStore.openFromElsewhere(thread.id)}
-    >
-      <span class="mail-line">
-        <span class="nname">{mailWho(thread)}</span>
-        <span class="mail-meta">{meta}</span>
-      </span>
-      <span class="mail-subject">{thread.subject.trim() || '(no subject)'}</span>
-    </button>
-  </li>
-{/snippet}
-
-{#if widget.type === 'brief'}
+{#if Card}
+  <Card {widget} />
+{:else if widget.type === 'brief'}
   {#if !briefs.enabled}
     <p class="dim">Briefs aren’t available on this device.</p>
   {:else if latestBrief?.brief}
@@ -1087,7 +1030,6 @@
     </div>
     {#if briefs.error}<p class="footnote">{briefs.error}</p>{/if}
   {/if}
-
   <!-- ── Priorities ────────────────────────────────────────────────── -->
 {:else if widget.type === 'priorities'}
   <ul class="plain priorities">
@@ -1124,7 +1066,6 @@
       </li>
     {/each}
   </ul>
-
   <!-- ── One thing to try ──────────────────────────────────────────── -->
 {:else if widget.type === 'growth'}
   {#if !tryView}
@@ -1214,7 +1155,6 @@
     </p>
   {/if}
   {#if tryError}<p class="footnote" role="alert">{tryError}</p>{/if}
-
   <!-- ── Karma ─────────────────────────────────────────────────────── -->
 {:else if widget.type === 'karma'}
   {#if !overview.karma}
@@ -1335,7 +1275,6 @@
       </div>
     </div>
   {/if}
-
   <!-- ── What's going on ───────────────────────────────────────────── -->
 {:else if widget.type === 'whatsGoingOn'}
   {#if goingRows.length === 0}
@@ -1355,7 +1294,6 @@
       {/each}
     </dl>
   {/if}
-
   <!-- ── On now ────────────────────────────────────────────────────── -->
 {:else if widget.type === 'onNow'}
   {#if calendar.timer}
@@ -1376,7 +1314,6 @@
       </button>
     </StatTile>
   {/if}
-
   <!-- ── Due today ─────────────────────────────────────────────────── -->
 {:else if widget.type === 'dueToday'}
   <StatTile
@@ -1386,14 +1323,12 @@
       : 'Nothing has slipped.'}
     warn={(overview.taskStats?.overdue ?? 0) > 0}
   />
-
   <!-- ── Recorded today ────────────────────────────────────────────── -->
 {:else if widget.type === 'recordedToday'}
   <StatTile
     value={formatMinutes(overview.recordedToday.logged)}
     note="{formatMinutes(overview.recordedToday.planned)} planned"
   />
-
   <!-- ── Today's habits ────────────────────────────────────────────── -->
 {:else if widget.type === 'habitsToday'}
   {#if tracking.loggable.length === 0}
@@ -1442,7 +1377,6 @@
       {/each}
     </div>
   {/if}
-
   <!-- ── Plan for tomorrow ─────────────────────────────────────────── -->
 {:else if widget.type === 'planTomorrow'}
   {#if tomorrowProposals.length === 0}
@@ -1470,7 +1404,6 @@
       {/each}
     </ul>
   {/if}
-
   <!-- ── Weather ──────────────────────────────────────────────────── -->
 {:else if widget.type === 'weather'}
   {#if overview.weatherNoLocation}
@@ -1548,7 +1481,6 @@
   {:else}
     <Loading label="Loading the weather…" />
   {/if}
-
   <!-- ── Where the week went ───────────────────────────────────────── -->
 {:else if widget.type === 'areaBalance'}
   <BalanceBars rows={overview.areas} />
@@ -1557,7 +1489,6 @@
     subscribed calendars are the paler segment, counted beside your own record rather than added to
     it.
   </p>
-
   <!-- ── The week, in words ────────────────────────────────────────── -->
   <!-- Every other widget on this page is a number; none of them says "you
        logged eleven hours against Parent and two against Yourself, which is
@@ -1582,11 +1513,9 @@
   {:else}
     <p class="footnote">Switch on “Write the week” under the quick model in Settings.</p>
   {/if}
-
   <!-- ── Share of your week ────────────────────────────────────────── -->
 {:else if widget.type === 'areaShare'}
   <ShareBar slices={areaSlices} empty="No hours recorded in this week yet." />
-
   <!-- ── Gone quiet ────────────────────────────────────────────────── -->
 {:else if widget.type === 'neglected'}
   {#if overview.neglectedAreas.length === 0}
@@ -1604,7 +1533,6 @@
       {/each}
     </ul>
   {/if}
-
   <!-- ── Goals under way ───────────────────────────────────────────── -->
 {:else if widget.type === 'goalProgress'}
   {#if goalRows.length === 0}
@@ -1627,7 +1555,6 @@
       {/each}
     </div>
   {/if}
-
   <!-- ── Goals, counted ────────────────────────────────────────────── -->
 {:else if widget.type === 'goalTally'}
   {@const open = purpose.goals.filter((g) => g.status === 'active' || g.status === 'paused')}
@@ -1636,7 +1563,6 @@
     value={plural(open.length, 'goal')}
     note={done.length > 0 ? `${done.length} finished` : 'Nothing finished yet'}
   />
-
   <!-- ── Streaks ───────────────────────────────────────────────────── -->
 {:else if widget.type === 'habitStreaks'}
   {#if streaks.length === 0}
@@ -1694,7 +1620,6 @@
       {/each}
     </ul>
   {/if}
-
   <!-- ── A habit, day by day ───────────────────────────────────────── -->
 {:else if widget.type === 'habitHeatmap'}
   {#if !subject}
@@ -1710,7 +1635,6 @@
       {weekStart}
     />
   {/if}
-
   <!-- ── A number over time ────────────────────────────────────────── -->
 {:else if widget.type === 'trackerChart'}
   {#if !subject}
@@ -1724,11 +1648,9 @@
   {:else}
     <ColumnChart points={series} color={subject.color} unit={subject.unit} />
   {/if}
-
   <!-- ── Speaking ──────────────────────────────────────────────────── -->
 {:else if widget.type === 'speaking'}
   <SpeakingCard days={widget.days ?? 30} id={widget.id} />
-
   <!-- ── This week, in tasks ───────────────────────────────────────── -->
 {:else if widget.type === 'weekTasks'}
   <StatTile
@@ -1740,7 +1662,6 @@
   {#if weekTasks.scheduled > 0}
     <ColumnChart points={weekTasks.perDay} height={64} />
   {/if}
-
   <!-- ── Tasks, counted ────────────────────────────────────────────── -->
 {:else if widget.type === 'taskTally'}
   <StatTile
@@ -1749,14 +1670,12 @@
       overview.taskStats?.loggedMinutes ?? 0,
     )} logged"
   />
-
   <!-- ── On the shelves ────────────────────────────────────────────── -->
 {:else if widget.type === 'shelves'}
   <StatTile
     value={plural(overview.libraryStats?.active ?? 0, 'thing')}
     note="under way · {overview.libraryStats?.finishedThisYear ?? 0} finished this year"
   />
-
   <!-- ── What takes your calendar time ─────────────────────────────── -->
 {:else if widget.type === 'topEvents'}
   {#if !meetNow}
@@ -1770,7 +1689,6 @@
       empty="No meetings {inWindow}."
     />
   {/if}
-
   <!-- ── Time in meetings ──────────────────────────────────────────── -->
 {:else if widget.type === 'meetingLoad'}
   {#if !meetNow}
@@ -1785,7 +1703,6 @@
       </p>
     {/if}
   {/if}
-
   <!-- ── Who sends you the most ────────────────────────────────────── -->
 {:else if widget.type === 'topSenders'}
   {#if !mailNow}
@@ -1799,7 +1716,6 @@
       empty="Nothing arrived {inWindow}."
     />
   {/if}
-
   <!-- ── Mail coming in ────────────────────────────────────────────── -->
 {:else if widget.type === 'mailVolume'}
   {#if !mailNow}
@@ -1814,7 +1730,6 @@
       <p class="footnote">A column a {columnUnit(widget.days ?? 30)}. Spam is left out.</p>
     {/if}
   {/if}
-
   <!-- ── What kind of mail ─────────────────────────────────────────── -->
 {:else if widget.type === 'mailKinds'}
   {#if !mailNow}
@@ -1822,7 +1737,6 @@
   {:else}
     <ShareBar slices={kindSlices} empty="Nothing arrived {inWindow}." />
   {/if}
-
   <!-- ── Who you are most in touch with ────────────────────────────── -->
 {:else if widget.type === 'inTouch'}
   {#if !mailNow && !meetNow}
@@ -1843,7 +1757,6 @@
       </p>
     {/if}
   {/if}
-
   <!-- ── Who to get in touch with ──────────────────────────────────── -->
 {:else if widget.type === 'peopleDue'}
   {#if overdue.length === 0}
@@ -1867,7 +1780,6 @@
       {/each}
     </ul>
   {/if}
-
   <!-- ── Who you meet with most ────────────────────────────────────── -->
 {:else if widget.type === 'meetWith'}
   {#if !meetNow}
@@ -1887,7 +1799,6 @@
       </p>
     {/if}
   {/if}
-
   <!-- ── Who you write to most ─────────────────────────────────────── -->
 {:else if widget.type === 'writeTo'}
   {#if !mailNow}
@@ -1901,7 +1812,6 @@
       empty="You sent nothing {inWindow}."
     />
   {/if}
-
   <!-- ── Reading ───────────────────────────────────────────────────── -->
 {:else if widget.type === 'reading'}
   {#if overview.newsSources.length === 0}
@@ -1935,7 +1845,6 @@
       </ul>
     {/if}
   {/if}
-
   <!-- ── Today's events ────────────────────────────────────────────── -->
 {:else if widget.type === 'todayEvents'}
   {#if !app.supportsCalendar}
@@ -1967,7 +1876,6 @@
       <p class="footnote">And {plural(agenda.length - listRows, 'more event')}.</p>
     {/if}
   {/if}
-
   <!-- ── Tasks for today ───────────────────────────────────────────── -->
   <!-- The tick is the todo store's own (`overview.tickTask` hands it on),
        and a ticked row stays, struck through, until the next load -- so the
@@ -2013,69 +1921,6 @@
       <p class="footnote">And {plural(todayRows.length - listRows, 'more task')}.</p>
     {/if}
   {/if}
-
-  <!-- ── Important mail ────────────────────────────────────────────── -->
-{:else if widget.type === 'importantMail'}
-  {#if overview.importantMail.length === 0}
-    <p class="dim">{inboxWaiting('Nothing important is unread or waiting on your reply.')}</p>
-  {:else}
-    <ul class="plain">
-      {#each overview.importantMail.slice(0, listRows) as thread (thread.id)}
-        {@render mailRow(
-          thread,
-          thread.followUp?.kind === 'reply'
-            ? `Reply · ${threadListDate(thread.lastDate)}`
-            : threadListDate(thread.lastDate),
-        )}
-      {/each}
-    </ul>
-    {#if overview.importantMail.length > listRows}
-      <p class="footnote">
-        And {plural(overview.importantMail.length - listRows, 'more thread')}.
-      </p>
-    {/if}
-  {/if}
-
-  <!-- ── Mail to follow up ─────────────────────────────────────────── -->
-{:else if widget.type === 'mailFollowUps'}
-  {#if followGroups.length === 0}
-    <p class="dim">
-      {inboxWaiting('Nobody is waiting on you, and you are not waiting on anybody.')}
-    </p>
-  {:else}
-    {#each followGroups as group (group.key)}
-      <h4 class="group-head">{group.label}</h4>
-      <ul class="plain">
-        {#each group.rows as thread (thread.id)}
-          {@render mailRow(thread, thread.followUp ? waitingSinceLabel(thread.followUp.since) : '')}
-        {/each}
-      </ul>
-      {#if group.more > 0}
-        <p class="footnote">And {group.more.toLocaleString()} more.</p>
-      {/if}
-    {/each}
-  {/if}
-
-  <!-- ── Snoozed mail ──────────────────────────────────────────────── -->
-{:else if widget.type === 'snoozedMail'}
-  {#if overview.snoozedMail.length === 0}
-    <p class="dim">{inboxWaiting('Nothing is snoozed.')}</p>
-  {:else}
-    <ul class="plain">
-      {#each overview.snoozedMail.slice(0, listRows) as thread (thread.id)}
-        {@render mailRow(
-          thread,
-          thread.snoozedUntil
-            ? snoozedUntilLabel(thread.snoozedUntil)
-            : threadListDate(thread.lastDate),
-        )}
-      {/each}
-    </ul>
-    {#if overview.snoozedMail.length > listRows}
-      <p class="footnote">And {plural(overview.snoozedMail.length - listRows, 'more thread')}.</p>
-    {/if}
-  {/if}
-
   <!-- ── Reading, watching, playing now ────────────────────────────── -->
 {:else if shelfSlug !== null}
   {#if shelfItems.length === 0}
@@ -2117,7 +1962,6 @@
       </p>
     {/if}
   {/if}
-
   <!-- ── What you have written ─────────────────────────────────────── -->
 {:else if widget.type === 'writing'}
   <StatTile
@@ -2125,7 +1969,6 @@
     note="{writing.words.toLocaleString()} words in this window"
   />
   <ColumnChart points={writing.points} height={64} />
-
   <!-- ── Notes you touched last ────────────────────────────────────── -->
   <!-- ── Money this month ──────────────────────────────────────────── -->
 {:else if widget.type === 'moneyMonth'}
@@ -2150,7 +1993,6 @@
       <button class="card-link foot" onclick={() => void app.goTo('money')}>Open Money</button>
     </StatTile>
   {/if}
-
   <!-- ── Practice ──────────────────────────────────────────────────── -->
 {:else if widget.type === 'practice'}
   {#if !app.supportsPractice}
@@ -2188,7 +2030,6 @@
       >
     {/if}
   {/if}
-
   <!-- ── Health today ──────────────────────────────────────────────── -->
 {:else if widget.type === 'healthToday'}
   {#if !app.supportsHealth}
@@ -2221,7 +2062,6 @@
     </dl>
     <button class="card-link foot" onclick={() => void app.goTo('health')}>Open Health</button>
   {/if}
-
   <!-- ── Screen time today ─────────────────────────────────────────── -->
 {:else if widget.type === 'screenToday'}
   {#if !app.supportsScreenTime}
@@ -2247,7 +2087,6 @@
       </button>
     </StatTile>
   {/if}
-
   <!-- ── Notes you touched last ────────────────────────────────────── -->
 {:else if widget.type === 'recentNotes'}
   {#if overview.notes.length === 0}
@@ -2264,7 +2103,7 @@
       {/each}
     </ul>
   {/if}
-  <!-- Nothing after this: a type with no branch above draws nothing rather
+  <!-- Nothing after this: a type with no card draws nothing rather
        than somebody else's notes. -->
 {/if}
 
@@ -3004,48 +2843,6 @@
     flex: none;
     color: var(--danger);
     font-size: var(--text-sm);
-  }
-
-  /* Mail: who and when on the first line, the subject under it. */
-  .mail-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 1px;
-  }
-  .mail-line {
-    display: flex;
-    align-items: baseline;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .mail-row.unread .nname {
-    font-weight: 600;
-  }
-  .mail-meta {
-    flex: none;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-  }
-  .mail-subject {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-  /* "Waiting on you" over one half, "Waiting on them" over the other: the
-     same small capitals "What's going on" labels its rows with. */
-  .group-head {
-    margin: var(--sp-3) 0 var(--sp-1);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-  .group-head:first-child {
-    margin-top: 0;
   }
 
   /* The shelf cards: a small cover, the title and who made it, and how far
