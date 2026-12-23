@@ -16,6 +16,7 @@
   import { notices } from '../lib/notices.svelte'
   import { dockWord, userAgentAndroid } from '../lib/platform'
   import { settingsParts } from '../lib/settings-map'
+  import { settingsPartShown } from '../lib/settings-shown'
   import { takesPart } from '../lib/settings-part.svelte'
   import { app } from '../lib/state.svelte'
   import { shownTab } from '../lib/subtabs'
@@ -46,9 +47,7 @@
 
   // Without the assistant there is no router to set, only this computer's
   // panel and icon.
-  const tabs = $derived(
-    settingsParts('notices').filter((p) => agent.supported || p.id === 'devices'),
-  )
+  const tabs = $derived(settingsParts('notices').filter((p) => settingsPartShown('notices', p.id)))
   let picked = $state('reminders')
   takesPart(
     settingsParts('notices').map((p) => p.id),

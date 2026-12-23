@@ -15,10 +15,10 @@
   import { isLoopback } from '../lib/agent'
   import { agent } from '../lib/agent.svelte'
   import { assistant } from '../lib/assistant.svelte'
-  import { assistantDay } from '../lib/assistant-day.svelte'
   import { PROPOSAL_KIND_LABELS } from '../lib/dream'
   import { models } from '../lib/models.svelte'
   import { settingsParts } from '../lib/settings-map'
+  import { settingsPartShown } from '../lib/settings-shown'
   import { takesPart } from '../lib/settings-part.svelte'
   import { app } from '../lib/state.svelte'
   import { shownTab } from '../lib/subtabs'
@@ -44,11 +44,7 @@
   const settings = $derived(agent.settings)
 
   const tabs = $derived(
-    settingsParts('assistant').filter((p) => {
-      if (p.id === 'proactive') return app.supportsProposals || settings?.dreaming === true
-      if (p.id === 'computer') return app.can('runPrograms')
-      return true
-    }),
+    settingsParts('assistant').filter((p) => settingsPartShown('assistant', p.id)),
   )
   let picked = $state('who')
   takesPart(
@@ -63,9 +59,6 @@
     // The three dream routines are made the moment dreaming is switched on
     // (`Vault::set_dreaming`), so the routines pane has to be told to look.
     if (patch.dreaming && !wasDreaming) await assistant.refresh()
-    // Whether it is proactive at all follows these settings, and What it did
-    // and About you draw from its day.
-    if (assistantDay.loaded) void assistantDay.refresh()
     return true
   }
 

@@ -475,6 +475,8 @@ export interface ShowInMain {
   settings: string | null
   /** The part of that tab to open at -- see `panels.openSettings`. */
   part?: string | null
+  /** The section there to scroll to, by its title. */
+  heading?: string | null
   /**
    * One thing to open in its app -- a thread from a mail card on the panel,
    * the note its notes card is about. `kind` is the shell's word for it
@@ -2117,12 +2119,14 @@ export const api = {
     section?: Section
     settings?: string
     part?: string | null
+    heading?: string | null
     open?: OpenItem
   }) =>
     invoke<void>('show_in_main', {
       section: asked.section ?? null,
       settings: asked.settings ?? null,
       part: asked.part ?? null,
+      heading: asked.heading ?? null,
       open: asked.open ?? null,
     }),
   /**

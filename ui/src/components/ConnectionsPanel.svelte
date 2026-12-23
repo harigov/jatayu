@@ -24,7 +24,7 @@
   // the person. See `docs/plans/notices.md`, "Following helpers".
 
   import { onMount } from 'svelte'
-  import { api, isWeb, mobileShell } from '../lib/api'
+  import { api, isWeb } from '../lib/api'
   import { connections } from '../lib/connections.svelte'
   import { quietly } from '../lib/errors'
   import { isLive, jobs } from '../lib/jobs.svelte'
@@ -32,6 +32,7 @@
   import { panels } from '../lib/panels.svelte'
   import { closesOnBack } from '../lib/phone.svelte'
   import { settingsParts } from '../lib/settings-map'
+  import { settingsPartShown } from '../lib/settings-shown'
   import { takesPart } from '../lib/settings-part.svelte'
   import { app } from '../lib/state.svelte'
   import { shownTab } from '../lib/subtabs'
@@ -98,7 +99,7 @@
   const offered = $derived({
     services: true,
     agents: serves && listens,
-    browser: !isWeb && !mobileShell && app.supportsScreenTime,
+    browser: settingsPartShown('connections', 'browser'),
   } as Record<string, boolean>)
   const tabs = $derived(settingsParts('connections').filter((p) => offered[p.id]))
   let picked = $state('services')

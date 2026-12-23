@@ -4,6 +4,7 @@
   // direction, this window looking at a vault on another computer.
 
   import { isWeb, mobileShell } from '../lib/api'
+  import { servesNothing } from '../lib/settings-shown'
   import { app } from '../lib/state.svelte'
   import AdminTokenSetup from './AdminTokenSetup.svelte'
   import Connect from './Connect.svelte'
@@ -11,13 +12,9 @@
   import SharePanel from './SharePanel.svelte'
   import SettingsSection from './settings/SettingsSection.svelte'
   import WebAccessPanel from './WebAccessPanel.svelte'
-
-  /** A window onto somebody else's vault serves none itself: a phone, a
-   *  browser, or a desktop connected to another computer. */
-  const servesNothing = $derived(isWeb || app.remote || !app.can('serveOthers'))
 </script>
 
-{#if servesNothing}
+{#if servesNothing()}
   <!-- The page stays, and says why it is empty: sharing used to vanish, and
        somebody looking for web access on a phone found no trace of it. -->
   <SettingsSection title="Share on your network">

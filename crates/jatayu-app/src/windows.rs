@@ -198,8 +198,10 @@ async fn open(app: &AppHandle, section: &str, focus: bool) -> CommandResult<()> 
 struct ShowInMain {
     section: Option<&'static str>,
     settings: Option<String>,
-    /// A part of that tab to open at ("sharing" in Vault), passed through.
+    /// A part of that tab to open at ("access" in Web search), passed through.
     part: Option<String>,
+    /// The title of a section there to scroll to, passed through.
+    heading: Option<String>,
     /// The thing to open in the app, where there is one.
     #[serde(skip_serializing_if = "Option::is_none")]
     open: Option<OpenItem>,
@@ -243,13 +245,14 @@ pub async fn show_in_main(
     section: Option<String>,
     settings: Option<String>,
     part: Option<String>,
+    heading: Option<String>,
     open: Option<OpenItem>,
 ) -> CommandResult<()> {
     let section = match section {
         Some(asked) => Some(app_named(&asked)?.0),
         None => open.as_ref().and_then(|item| section_for(&item.kind)),
     };
-    raise_main(&app, ShowInMain { section, settings, part, open })
+    raise_main(&app, ShowInMain { section, settings, part, heading, open })
 }
 
 /// Bring the main window forward with the thing of `kind` (`thread`, `note`,
@@ -262,6 +265,7 @@ pub fn open_item(app: &AppHandle, kind: &str, id: &str) -> CommandResult<()> {
             section: section_for(kind),
             settings: None,
             part: None,
+            heading: None,
             open: Some(OpenItem { kind: kind.to_string(), id: id.to_string() }),
         },
     )
@@ -271,7 +275,7 @@ pub fn open_item(app: &AppHandle, kind: &str, id: &str) -> CommandResult<()> {
 /// a notification about the app itself does.
 pub fn show_settings(app: &AppHandle, tab: &str) -> CommandResult<()> {
     let settings = Some(tab.to_string());
-    raise_main(app, ShowInMain { section: None, settings, part: None, open: None })
+    raise_main(app, ShowInMain { section: None, settings, part: None, heading: None, open: None })
 }
 
 /// Bring the main window forward showing the app called `section`: what
@@ -282,7 +286,16 @@ pub fn show_settings(app: &AppHandle, tab: &str) -> CommandResult<()> {
 /// supplies is checked here and not trusted.
 pub fn show_section(app: &AppHandle, section: &str) -> CommandResult<()> {
     let (section, _) = app_named(section)?;
-    raise_main(app, ShowInMain { section: Some(section), settings: None, part: None, open: None })
+    raise_main(
+        app,
+        ShowInMain {
+            section: Some(section),
+            settings: None,
+            part: None,
+            heading: None,
+            open: None,
+        },
+    )
 }
 
 /// The two halves of showing something in the main window: lift it, and
@@ -409,12 +422,19 @@ mod tests {
             section: Some("mail"),
             settings: None,
             part: None,
+            heading: None,
             open: Some(OpenItem { kind: "thread".into(), id: "t-1".into() }),
         };
         let json = serde_json::to_value(&show).unwrap();
         assert_eq!(json["section"], "mail");
         assert_eq!(json["open"], serde_json::json!({ "kind": "thread", "id": "t-1" }));
-        let nothing = ShowInMain { section: Some("todo"), settings: None, part: None, open: None };
+        let nothing = ShowInMain {
+            section: Some("todo"),
+            settings: None,
+            part: None,
+            heading: None,
+            open: None,
+        };
         let json = serde_json::to_value(&nothing).unwrap();
         assert!(json.get("open").is_none(), "absent, not null");
         assert!(json.get("section").is_some(), "the others are as they always were");

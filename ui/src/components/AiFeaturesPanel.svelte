@@ -20,8 +20,8 @@
   import { models } from '../lib/models.svelte'
   import { quick } from '../lib/quick.svelte'
   import { settingsParts } from '../lib/settings-map'
+  import { settingsPartShown } from '../lib/settings-shown'
   import { takesPart } from '../lib/settings-part.svelte'
-  import { app } from '../lib/state.svelte'
   import { shownTab } from '../lib/subtabs'
   import type { AccountView, FilingSettings, MailAi, QuickAskRow } from '../lib/types'
   import { plural } from '../lib/format'
@@ -191,7 +191,7 @@
   // ── The tabs ─────────────────────────────────────────────────────────
 
   /** Mail is not offered where the vault carries none. */
-  const tabs = $derived(settingsParts('ai').filter((p) => p.id !== 'mail' || app.canShow('mail')))
+  const tabs = $derived(settingsParts('ai').filter((p) => settingsPartShown('ai', p.id)))
   let picked = $state('mail')
   takesPart(
     settingsParts('ai').map((p) => p.id),

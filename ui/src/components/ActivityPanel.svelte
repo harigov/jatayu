@@ -27,6 +27,7 @@
   import { panels } from '../lib/panels.svelte'
   import { proposals } from '../lib/proposals.svelte'
   import { settingsParts } from '../lib/settings-map'
+  import { settingsPartShown } from '../lib/settings-shown'
   import { takesPart } from '../lib/settings-part.svelte'
   import { app } from '../lib/state.svelte'
   import { shownTab } from '../lib/subtabs'
@@ -39,9 +40,6 @@
   import NoticesRow from './NoticesRow.svelte'
   import SubTabs from './SubTabs.svelte'
   import SettingsSection from './settings/SettingsSection.svelte'
-
-  /** Whether this vault keeps work done while nobody was watching. */
-  const works = $derived(app.supportsRoutines || app.supportsJobs)
 
   // The change log is read at once, so its tab can say how many changes can
   // still be put back.
@@ -58,11 +56,7 @@
 
   const tabs = $derived(
     settingsParts('activity')
-      .filter((p) => {
-        if (p.id === 'did' || p.id === 'changes') return works
-        if (p.id === 'mail') return app.canShow('mail')
-        return true
-      })
+      .filter((p) => settingsPartShown('activity', p.id))
       .map((p) => ({
         ...p,
         count: p.id === 'needs' ? waitingCount : p.id === 'did' ? didCount : undefined,

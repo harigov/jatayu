@@ -737,8 +737,8 @@
           if (draft) draft.everyHours = hours
         }}
       />
-      <!-- A bound box rather than a `NumberRow`, which tells only on leaving
-           it: Save would still be off while the number was being typed. -->
+      <!-- A bound box rather than a `NumberRow`: the unit beside it follows
+           what is typed, in bounds or not. -->
       <SettingRow
         label="Keep the last"
         for="backup-keep"

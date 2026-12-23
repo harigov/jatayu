@@ -431,7 +431,7 @@
             type="button"
             onclick={() => {
               changing = false
-              repeat = ''
+              current = next = repeat = ''
             }}
           >
             Cancel

@@ -12,6 +12,7 @@
   import { errorMessage } from '../lib/errors'
   import { panels } from '../lib/panels.svelte'
   import { settingsParts } from '../lib/settings-map'
+  import { settingsPartShown } from '../lib/settings-shown'
   import { takesPart } from '../lib/settings-part.svelte'
   import { shownTab } from '../lib/subtabs'
   import type {
@@ -308,7 +309,7 @@
     settingsParts('keys').filter(
       (p) =>
         p.id === 'shortcuts' ||
-        (agent.supported &&
+        (settingsPartShown('keys', p.id) &&
           ((p.id === 'typing' && voiceTyping) ||
             (p.id === 'talk' && (talk || wake)) ||
             (p.id === 'microphone' && micThere))),

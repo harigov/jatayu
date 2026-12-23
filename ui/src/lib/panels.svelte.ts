@@ -57,7 +57,7 @@ class Panels {
     // A window of one app has no Settings of its own: the main window comes
     // forward with them open. See `appwindow.ts`.
     if (pinned) {
-      void api.showInMain({ settings: at.tab, part: at.part }).catch(() => {})
+      void api.showInMain({ settings: at.tab, part: at.part, heading: section }).catch(() => {})
       return
     }
     this.shortcuts = false

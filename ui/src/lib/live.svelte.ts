@@ -865,10 +865,10 @@ class Live {
    *  its lock screen -- the latest only, which is the one still wanted. */
   #asked: ShowInMain | null = null
 
-  #show({ section, settings, part, open }: ShowInMain) {
+  #show({ section, settings, part, heading, open }: ShowInMain) {
     if (open && appForItem(open)) void this.#open(open, section)
     else if (section) app.setSection(section)
-    else if (isSettingsTab(settings)) panels.openSettings(settings, part ?? null)
+    else if (isSettingsTab(settings)) panels.openSettings(settings, part ?? null, heading ?? null)
   }
 
   /**

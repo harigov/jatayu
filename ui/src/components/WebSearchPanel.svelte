@@ -18,6 +18,7 @@
   } from '../lib/agent'
   import { agent } from '../lib/agent.svelte'
   import { settingsParts } from '../lib/settings-map'
+  import { settingsPartShown } from '../lib/settings-shown'
   import { takesPart } from '../lib/settings-part.svelte'
   import { app } from '../lib/state.svelte'
   import { shownTab } from '../lib/subtabs'
@@ -34,12 +35,7 @@
   if (agent.supported) void agent.load()
   const settings = $derived(agent.settings)
 
-  const tabs = $derived(
-    settingsParts('web').filter(
-      (p) =>
-        p.id === 'engine' || (agent.supported && (p.id === 'access' || app.can('runPrograms'))),
-    ),
-  )
+  const tabs = $derived(settingsParts('web').filter((p) => settingsPartShown('web', p.id)))
   let picked = $state('engine')
   takesPart(
     settingsParts('web').map((p) => p.id),
@@ -103,7 +99,9 @@
     problem = null
   }
   function remove(at: number) {
-    clearForm()
+    // The form is another site's unless it is this one's being changed.
+    if (editing === at) clearForm()
+    else if (editing !== null && editing > at) editing -= 1
     void agent.change({ searchSites: own.filter((_, i) => i !== at).map((s) => ({ ...s })) })
   }
 </script>

@@ -33,7 +33,8 @@
   //
   // Tokens issued to other agents are rows in the same paired list. They are
   // listed and revoked under Connections → Other agents (`McpPanel`), so they
-  // are left out here.
+  // are left out here -- unless this build has no such tab, when this is the
+  // only place left to revoke one.
   //
   // The trade is stated on screen, not in a document. A hosted Postgres vault
   // sees ciphertext; a server sees plaintext, because it is the thing holding
@@ -95,7 +96,12 @@
     setTimeout(() => (copied = false), 2000)
   }
 
-  const paired = $derived((share?.devices ?? []).filter((d) => d.name !== MCP_DEVICE_NAME))
+  /** Whether Connections has its Other agents tab; `ConnectionsPanel` asks the same. */
+  let agentsElsewhere = $state(true)
+  api.mcpStatus().catch(() => (agentsElsewhere = false))
+  const paired = $derived(
+    (share?.devices ?? []).filter((d) => !agentsElsewhere || d.name !== MCP_DEVICE_NAME),
+  )
 </script>
 
 {#if share && !app.remote}

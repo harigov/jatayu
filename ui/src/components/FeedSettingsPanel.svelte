@@ -342,8 +342,8 @@
 
 <SubTabs {tabs} bind:value={() => sub, (v: string) => (picked = v)} label="Feed sections" />
 
-<!-- A number of the draft's. It is taken as it is typed, not on leaving the
-     box as a `NumberRow`'s is: Save would still be off under the finger. -->
+<!-- A number of the draft's, taken as it is typed: the setters read the text
+     and keep it in bounds themselves. -->
 {#snippet num(
   key: string,
   label: string,

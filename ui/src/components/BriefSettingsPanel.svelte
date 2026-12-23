@@ -639,6 +639,7 @@
               min={PODCAST_MINUTES.least}
               max={PODCAST_MINUTES.most}
               value={podcast.minutes}
+              live
               onchange={(n: number | null) => n !== null && setMinutes(n)}
             />
             <LinkRow
@@ -720,6 +721,7 @@
               clearable
               placeholder={String(defaultSteps)}
               value={draft.maxSteps ?? null}
+              live
               onchange={setSteps}
             />
           </Advanced>

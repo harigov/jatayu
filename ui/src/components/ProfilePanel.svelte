@@ -18,6 +18,7 @@
 
   import { api } from '../lib/api'
   import { settingsParts } from '../lib/settings-map'
+  import { settingsPartShown } from '../lib/settings-shown'
   import { takesPart } from '../lib/settings-part.svelte'
   import { app } from '../lib/state.svelte'
   import { shownTab } from '../lib/subtabs'
@@ -46,9 +47,7 @@
   // where the assistant is.
   const tabs = $derived(
     settingsParts('profile')
-      .filter((p) =>
-        p.id === 'you' ? true : p.id === 'areas' ? app.supportsOverview : app.supportsAssistant,
-      )
+      .filter((p) => settingsPartShown('profile', p.id))
       .map((p) => (p.id === 'you' && unsaved ? { ...p, label: `${p.label} (unsaved)` } : p)),
   )
   let picked = $state('you')

@@ -39,7 +39,7 @@
     type SettingsTab,
   } from '../lib/settings-map'
   import { SETTINGS_COMPONENTS } from '../lib/settings-pages'
-  import { settingsEntryShown, settingsTabShown } from '../lib/settings-shown'
+  import { servesNothing, settingsEntryShown, settingsTabShown } from '../lib/settings-shown'
   import { app } from '../lib/state.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import Icon from './Icon.svelte'
@@ -157,25 +157,12 @@
   // ── Search ─────────────────────────────────────────────────────────────
 
   let query = $state('')
-  const found = $derived(searchSettings(query, offered).slice(0, 12).map(placed))
-
-  /** A window onto a vault another computer serves, or a phone: Devices says so
-   *  where its sections would be. */
-  const servesNothing = $derived(isWeb || !!app.remote || !app.can('serveOthers'))
-
-  /** Whether this window has what `entry` names: `settingsEntryShown` answers
-   *  for the page, and this for the sections and tabs a page leaves out. */
-  function offered(entry: SettingsEntry): boolean {
-    if (!settingsEntryShown(entry)) return false
-    if (entry.at === 'Use another vault') return !servesNothing
-    if (entry.part === 'browser') return app.supportsScreenTime
-    return true
-  }
+  const found = $derived(searchSettings(query, settingsEntryShown).slice(0, 12).map(placed))
 
   /** Where `entry` leads here. Letting an agent in has no tab in a window that
    *  cannot, so it leads to what says why. */
   function placed(entry: SettingsEntry): SettingsEntry {
-    if (entry.part !== 'agents' || !servesNothing) return entry
+    if (entry.part !== 'agents' || !servesNothing()) return entry
     return { label: entry.label, tab: 'devices', at: 'Share on your network' }
   }
 

@@ -106,7 +106,7 @@ async function writeSoul(draft: InterviewDraft, answers: InterviewAnswers): Prom
   if (answers.wake && answers.sleep) {
     settings.quietHours = { enabled: true, start: answers.sleep, end: answers.wake }
   }
-  agent.settings = await api.saveAgentSettings(settings)
+  await agent.saveSettings(settings)
   return ok(what, 'written')
 }
 
