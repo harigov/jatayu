@@ -126,7 +126,7 @@
   function talkingKeyInfo(): string | null {
     switch (platform) {
       case 'wayland':
-        return 'An F-key works on its own, which is easier to hold. Fn cannot be a shortcut here, but a remapper such as keyd can make it send F16 on keyboards that report it.'
+        return 'An F-key works on its own, which is easier to hold. Fn cannot be a shortcut here, but a remapper such as keyd can make it send F16 on keyboards that report it. GNOME calls that key Launch7.'
       case 'macos':
         return 'To use Fn, first set “Press 🌐 key to” to Do Nothing in System Settings, under Keyboard. macOS asks for Accessibility access to hear it.'
       default:

@@ -169,8 +169,9 @@ a tap, and listens on until the next press.
 The portal files each key under an id, and GNOME answers an id it knows with
 the key it already has, whatever key is suggested. It keeps the binding for its
 own settings to change, but shows an application's keys only on that
-application's page, and the entry Jatayu's are filed under is hidden from the
-list of them, so there was nowhere to change one. Version 1 of the portal, which
+application's page. Jatayu's are filed under `app.jatayu.Jatayu` where that
+desktop entry is installed (`scripts/desktop-entry.sh`), and it is hidden, so
+there was nowhere to change one. Version 1 of the portal, which
 is GNOME 50's, has no `ConfigureShortcuts` to open that dialog with either.
 
 So on GNOME a key is chosen in Settings here, for all four

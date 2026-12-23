@@ -87,7 +87,7 @@
     hint={asking
       ? 'Confirm it in the desktop’s dialog.'
       : keyStatus.asksDesktop
-        ? `${hint} The desktop asks you to confirm.`
+        ? `${hint} The desktop asks first.`
         : hint}
     {info}
     child

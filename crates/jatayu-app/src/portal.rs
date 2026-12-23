@@ -266,7 +266,7 @@ async fn run(
                     let _ = old.close().await;
                 }
                 if keys.is_empty() {
-                    let _ = bound.send(Some(Ok(Vec::new())));
+                    bound.send_replace(Some(Ok(Vec::new())));
                     continue;
                 }
                 let mut answer = bind(&portal, &keys, parent.as_ref()).await;
@@ -283,11 +283,11 @@ async fn run(
                 match answer {
                     Ok((s, b)) => {
                         session = Some(s);
-                        let _ = bound.send(Some(Ok(b)));
+                        bound.send_replace(Some(Ok(b)));
                     }
                     Err(e) => {
                         tracing::info!(error = %e, "the desktop did not bind the keys");
-                        let _ = bound.send(Some(Err(e)));
+                        bound.send_replace(Some(Err(e)));
                     }
                 }
                 if let Some(tell) = tell {
@@ -325,7 +325,7 @@ async fn run(
                     .iter()
                     .map(|s| (s.id().to_string(), s.trigger_description().to_string()))
                     .collect();
-                let _ = bound.send(Some(Ok(b)));
+                bound.send_replace(Some(Ok(b)));
             }
         }
     }
@@ -351,7 +351,14 @@ async fn bind(
         Ok(answered) => answered,
         Err(e) => {
             let _ = session.close().await;
-            return Err(e.to_string());
+            // Its dialog was closed without a yes: GNOME says no more than
+            // that the request did not succeed.
+            return Err(match e {
+                ashpd::Error::Response(_) => {
+                    "the shortcuts were not confirmed in the desktop's dialog".into()
+                }
+                e => e.to_string(),
+            });
         }
     };
     let bound = answered
