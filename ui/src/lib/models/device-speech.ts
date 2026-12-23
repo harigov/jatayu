@@ -37,7 +37,7 @@ export const OPENAI_SPEECH_MODEL = 'gpt-4o-transcribe-diarize'
 export const GOOGLE_SPEECH_MODEL = 'gemini-2.5-flash'
 
 /** The voices on this computer and the speaker each starts at -- the same
- *  as `LOCAL_VOICES` in `ModelsPanel.svelte` and `LocalVoice::default_speaker`. */
+ *  as `LOCAL_VOICES` in `local-voices.ts` and `LocalVoice::default_speaker`. */
 export const LOCAL_VOICE_STARTS: Record<LocalVoice, { name: string; speaker: number }> = {
   phonon: { name: 'Phonon 31M', speaker: 0 },
   kokoro: { name: 'Kokoro 82M', speaker: 3 },

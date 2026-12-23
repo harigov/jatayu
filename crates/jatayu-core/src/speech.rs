@@ -343,7 +343,7 @@ impl LocalVoice {
 /// default: twelve American voices, then thirteen British. The first ten are
 /// five women and then five men. Each is one file in the voice's download, named
 /// for it in lower case. The settings pane's list
-/// (`ui/src/components/ModelsPanel.svelte`) is in the same order, which a
+/// (`ui/src/lib/models/local-voices.ts`) is in the same order, which a
 /// test in `jatayu-service` holds it to.
 pub const PHONON_SPEAKERS: [&str; 25] = [
     "Harper",
@@ -380,7 +380,7 @@ pub const PHONON_SPEAKERS: [&str; 25] = [
 /// British. The British are read with British pronunciations. The voice table
 /// also holds speakers for other languages, after these; they are not offered,
 /// since only English text is turned into the sounds they would need. The
-/// settings pane's list (`ui/src/components/ModelsPanel.svelte`) is in the
+/// settings pane's list (`ui/src/lib/models/local-voices.ts`) is in the
 /// same order, which a test in `jatayu-service` holds it to.
 pub const KOKORO_SPEAKERS: [&str; 28] = [
     "af_alloy",

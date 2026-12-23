@@ -468,7 +468,7 @@ export function withLocal(
         speech: { transcriber: { type: 'local', model: 'parakeetV3' }, language: null },
       }
     case 'voice':
-      // Kokoro's default speaker is 3: `LOCAL_VOICES` in ModelsPanel.
+      // Kokoro's default speaker is 3: `LOCAL_VOICES` in `local-voices.ts`.
       return { ...base, voice: voiceOf({ type: 'local', voice: 'kokoro', speaker: 3 }) }
     case 'image':
       return { ...base, image: { generator: { type: 'local', model: 'flux2KleinQ4' } } }
