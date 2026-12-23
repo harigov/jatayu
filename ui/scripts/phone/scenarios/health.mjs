@@ -60,7 +60,9 @@ const tapText =
 /** The end of what scrolls: a pane's page, a sheet's contents. */
 const scrollEnd = async ({ page, settle }) => {
   await page.evaluate(() => {
-    for (const el of document.querySelectorAll('.scroll, .sheet-scroll, .cols, .list')) {
+    for (const el of document.querySelectorAll(
+      '.scroll, .sheet-scroll, .sheet-body, .cols, .list',
+    )) {
       el.scrollTop = el.scrollHeight
     }
   })
@@ -434,12 +436,10 @@ export default {
     {
       name: 'condition-blank',
       run: steps(conditions, async ({ page, settle }) => {
-        // On a phone it is a row of the ⋯ menu; on a desktop a button.
-        if (desktop()) await press(page.getByRole('button', { name: 'A blank one' }).first())
-        else {
-          await press(page.locator('header.strip [data-action="more"]'))
-          await menuRow(page, 'A blank one')
-        }
+        // A row of the ⋯ menu.
+        const strip = desktop() ? '.listbar' : 'header.strip'
+        await press(page.locator(`${strip} [data-action="more"]`))
+        await menuRow(page, 'A blank one')
         await settle()
       }),
     },

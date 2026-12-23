@@ -13,6 +13,7 @@
   // whole reason a `Check` stores a 0 rather than being absent, and a ramp
   // that started at the surface colour would erase it.
 
+  import { isMeasured } from '../lib/measures'
   import { addDays } from '../lib/time'
   import { formatValue } from '../lib/tracker'
   import type { Tracker, TrackerDay } from '../lib/types'
@@ -37,6 +38,11 @@
   }
 
   const ceiling = $derived(Math.max(1, ...days.map(worth)))
+  /** A measured value can be below nought (a loudness), so its steps run from
+   *  the lowest day shown to the highest rather than from nothing. */
+  const measured = $derived(isMeasured(tracker))
+  const low = $derived(Math.min(...days.map(worth)))
+  const high = $derived(Math.max(...days.map(worth)))
 
   /** Columns of seven, oldest first, aligned to the week's first day. */
   const columns = $derived.by(() => {
@@ -58,6 +64,9 @@
     if (!day || day.count === 0) return 0
     // Four steps. Fewer than that and a good day looks like a poor one;
     // more and the difference between them stops being visible at 11px.
+    if (measured) {
+      return high > low ? 1 + Math.min(3, Math.floor(((worth(day) - low) / (high - low)) * 4)) : 4
+    }
     return Math.min(4, Math.ceil((worth(day) / ceiling) * 4))
   }
 

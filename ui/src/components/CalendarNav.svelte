@@ -28,6 +28,7 @@
   import { phone } from '../lib/phone.svelte'
   import { sidebar } from '../lib/sidebar.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import AddCalendar from './AddCalendar.svelte'
   import MiniMonth from './MiniMonth.svelte'
@@ -339,19 +340,13 @@
         <button
           class="side-add"
           class:spin={calendar.syncing}
-          title="Refresh all calendars"
           aria-label="Refresh all calendars"
           onclick={() => calendar.syncAll()}
         >
           <Icon name="refresh" size={14} />
         </button>
       {/if}
-      <button
-        class="side-add"
-        title="Add a calendar"
-        aria-label="Add a calendar"
-        onclick={startAdding}
-      >
+      <button class="side-add" aria-label="Add a calendar" onclick={startAdding}>
         <Icon name="plus" size={15} />
       </button>
     </div>
@@ -369,7 +364,7 @@
       <button
         class="tick"
         style="--dot: {cal.color}"
-        title={cal.visible ? 'Hide from the grid' : 'Show on the grid'}
+        aria-label="Show {cal.name} on the grid"
         aria-pressed={cal.visible}
         onclick={() => calendar.toggleVisible(cal.id)}
       >
@@ -399,14 +394,13 @@
         {/if}
       </button>
       {#if cal.origin.type !== 'file'}
-        <button
+        <IconButton
           class="mini-action"
-          title="Refresh this calendar"
-          aria-label="Refresh {cal.name}"
+          icon="refresh"
+          label="Refresh {cal.name}"
+          size="small"
           onclick={() => calendar.syncOne(cal.id)}
-        >
-          <Icon name="refresh" size={13} />
-        </button>
+        />
       {/if}
     </div>
   {/snippet}
@@ -425,7 +419,7 @@
     <button
       class="tick"
       style="--dot: var(--accent)"
-      title={calendar.thisComputerVisible ? 'Hide from the grid' : 'Show on the grid'}
+      aria-label="Show this computer on the grid"
       aria-pressed={calendar.thisComputerVisible}
       onclick={() => calendar.setThisComputerVisible(!calendar.thisComputerVisible)}
     >
@@ -707,22 +701,13 @@
     text-decoration: underline;
   }
 
-  .mini-action {
-    width: 22px;
-    height: 22px;
-    flex: none;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    color: var(--fg-faint);
+  /* A row's refresh waits for the pointer, or for Tab to reach it. */
+  .side-row :global(.icon-button.mini-action) {
     opacity: 0;
   }
-  .side-row:hover .mini-action {
+  .side-row:hover :global(.icon-button.mini-action),
+  .side-row :global(.icon-button.mini-action:focus-visible) {
     opacity: 1;
-  }
-  .mini-action:hover {
-    background: var(--bg-active);
-    color: var(--fg);
   }
 
   /* Set in as far as the heading above, so the lines start where its word
@@ -750,12 +735,13 @@
     width: 40px;
     height: 40px;
   }
-  :global([data-phone]) .tick,
-  :global([data-phone]) .mini-action {
+  :global([data-phone]) .tick {
     width: 40px;
     height: 40px;
   }
-  :global([data-phone]) .mini-action {
+  :global([data-phone]) .side-row :global(.icon-button.mini-action) {
+    width: 40px;
+    height: 40px;
     opacity: 1;
   }
   :global([data-phone]) .side-row {

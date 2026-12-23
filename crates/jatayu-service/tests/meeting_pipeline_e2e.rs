@@ -474,6 +474,16 @@ async fn run_once(
     assert!(body.contains("## Decisions"), "[{label}] missing the template's own heading: {body}");
 
     let transcript = vault.transcript_for_note(note_id).unwrap().expect("a transcript was saved");
+    let [part] = transcript.parts.as_slice() else {
+        panic!("[{label}] expected one part, got {}", transcript.parts.len());
+    };
+    assert!(part.is_final, "[{label}] the finished part should be final");
+    for (track, speech) in [("microphone", &part.mic_speech), ("system", &part.system_speech)] {
+        assert!(
+            speech.as_ref().is_some_and(|o| !o.is_empty()),
+            "[{label}] no voice in the {track} track's outline"
+        );
+    }
     println!("===== [{label}] transcript ({} segments) =====", transcript.segments.len());
     for seg in &transcript.segments {
         println!("{}", transcript.line(seg));

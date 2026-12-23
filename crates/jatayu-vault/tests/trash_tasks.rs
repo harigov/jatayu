@@ -5,6 +5,7 @@
 mod support;
 use jatayu_core::Completable;
 use jatayu_core::Vault;
+use jatayu_core::measure::Access;
 use jatayu_core::purpose::{Area, Goal, Purpose};
 use jatayu_core::recurrence::{Frequency, Recurrence};
 use jatayu_core::store::purpose::PurposeWindow;
@@ -169,25 +170,25 @@ fn a_tracker_comes_back_with_its_readings_and_a_reading_on_its_own() {
     for d in 1..=3 {
         v.save_reading(&Reading::on(tracker.id, date(2026, 4, d), 2.0)).unwrap();
     }
-    let tracker_before = v.tracker(tracker.id).unwrap();
+    let tracker_before = v.tracker(&Access::everything(), tracker.id).unwrap();
     let query = ReadingQuery { tracker_ids: vec![tracker.id], ..Default::default() };
-    let readings_before = v.readings(&query).unwrap();
+    let readings_before = v.readings(&Access::everything(), &query).unwrap();
     assert_eq!(readings_before.len(), 3);
 
     // One reading, deleted and put back.
     v.delete_reading(readings_before[0].id).unwrap();
-    assert_eq!(v.readings(&query).unwrap().len(), 2);
+    assert_eq!(v.readings(&Access::everything(), &query).unwrap().len(), 2);
     v.restore_trashed(the_only_entry(&v, TrashKind::Reading)).unwrap();
-    assert_eq!(v.readings(&query).unwrap(), readings_before);
+    assert_eq!(v.readings(&Access::everything(), &query).unwrap(), readings_before);
 
     // The tracker with all of them.
     assert_eq!(v.delete_tracker(tracker.id).unwrap(), 3);
-    assert!(v.tracker(tracker.id).is_err());
+    assert!(v.tracker(&Access::everything(), tracker.id).is_err());
     let id = the_only_entry(&v, TrashKind::Tracker);
     assert_eq!(v.trash_entry(id).unwrap().summary.detail.as_deref(), Some("with 3 readings"));
     v.restore_trashed(id).unwrap();
-    assert_eq!(v.tracker(tracker.id).unwrap(), tracker_before);
-    assert_eq!(v.readings(&query).unwrap(), readings_before);
+    assert_eq!(v.tracker(&Access::everything(), tracker.id).unwrap(), tracker_before);
+    assert_eq!(v.readings(&Access::everything(), &query).unwrap(), readings_before);
     assert!(v.trashed().unwrap().is_empty());
 }
 

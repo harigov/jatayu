@@ -17,6 +17,8 @@ pub mod library;
 pub mod money;
 pub mod news;
 pub mod notes;
+pub mod observations;
+pub mod practice;
 pub mod purpose;
 pub mod screentime;
 pub mod tasks;

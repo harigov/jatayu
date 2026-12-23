@@ -9,6 +9,7 @@
 //! clock and reports over the days around it, rather than on fixed dates.
 
 mod support;
+use jatayu_core::measure::Access;
 use support::vault;
 
 use jatayu_core::screentime::{
@@ -532,14 +533,14 @@ fn tracker_minutes(vault: &Vault, tracker: &Tracker) -> f64 {
         tracker_ids: vec![tracker.id],
         ..ReadingQuery::between(today.yesterday().unwrap(), today)
     };
-    vault.tracker_days(&query).unwrap().iter().map(|d| d.sum).sum()
+    vault.tracker_days(&Access::everything(), &query).unwrap().iter().map(|d| d.sum).sum()
 }
 
 fn screen_tracker(vault: &Vault, name: &str, source: TrackerSource) -> Tracker {
     let mut tracker = Tracker::new(name, TrackerKind::Amount);
     tracker.source = source;
     vault.save_tracker(&tracker).unwrap();
-    vault.tracker(tracker.id).unwrap()
+    vault.tracker(&Access::everything(), tracker.id).unwrap()
 }
 
 #[test]

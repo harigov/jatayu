@@ -22,8 +22,8 @@
   import { plural } from '../lib/format'
   import { SEP, type MenuItem } from '../lib/menu'
   import { details, phone } from '../lib/phone.svelte'
-  import { inTopBar } from '../lib/topbar.svelte'
-  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
+  import { inTopBar, topbar } from '../lib/topbar.svelte'
+  import { toTopBar, withAdded, type ListBarSpec } from '../lib/list-bar'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import ListBar from './ListBar.svelte'
@@ -384,7 +384,7 @@
     <!-- A phone has this in its top bar: `inTopBar`, above. The transactions
          draw it themselves, over their own list. -->
     {#if view !== 'transactions' || blank}
-      <ListBar spec={listSpec} />
+      <ListBar spec={phone.on ? listSpec : withAdded(listSpec, topbar.added)} />
     {/if}
 
     {#if blank}

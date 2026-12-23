@@ -360,6 +360,20 @@ fn template_aad_label_is_pinned() {
     );
 }
 
+// ---- practice -------------------------------------------------------------
+
+#[test]
+fn practice_aad_labels_are_pinned() {
+    assert_eq!(
+        store::practice::practice_topic_aad(id::<PracticeTopicId>()),
+        b"jatayu.practice_topic.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+    assert_eq!(
+        store::practice::practice_item_aad(id::<PracticeItemId>()),
+        b"jatayu.practice_item.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+}
+
 // ---- proposals ----------------------------------------------------------
 
 #[test]
@@ -545,6 +559,8 @@ fn every_typed_id_kind_is_pinned() {
     assert_eq!(JobId::KIND, "job");
     assert_eq!(WritingId::KIND, "writing");
     assert_eq!(ProposalId::KIND, "proposal");
+    assert_eq!(PracticeTopicId::KIND, "practice_topic");
+    assert_eq!(PracticeItemId::KIND, "practice_item");
     assert_eq!(RecordingId::KIND, "recording");
     assert_eq!(TranscriptId::KIND, "transcript");
     assert_eq!(VoiceprintId::KIND, "voiceprint");
@@ -648,6 +664,23 @@ fn connection_aad_labels_are_pinned() {
     use jatayu_core::connection;
     assert_eq!(connection::settings_aad(), b"jatayu.connection-settings.v1".to_vec());
     assert_eq!(connection::states_aad(), b"jatayu.connection-states.v1".to_vec());
+}
+
+/// The key is in the clear beside the row and is what the row was sealed
+/// against, so neither may move.
+#[test]
+fn observation_key_and_aad_are_pinned() {
+    use jatayu_core::measure::{Origin, observation_aad};
+    let transcript = Origin::transcript(id::<TranscriptId>()).key();
+    assert_eq!(transcript, "transcript:01234567-89ab-cdef-0123-456789abcdef");
+    assert_eq!(
+        Origin::workout(id::<WorkoutId>()).key(),
+        "workout:01234567-89ab-cdef-0123-456789abcdef"
+    );
+    assert_eq!(
+        observation_aad(&transcript),
+        b"jatayu.observation.v1:transcript:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
 }
 
 #[test]

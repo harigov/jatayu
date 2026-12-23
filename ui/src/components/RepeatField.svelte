@@ -215,7 +215,6 @@
               class:on
               aria-pressed={on}
               aria-label={weekdayTitle(d)}
-              title={weekdayTitle(d)}
               {disabled}
               onclick={() => toggleDay(d)}>{weekdayTitle(d).charAt(0)}</button
             >
@@ -412,7 +411,7 @@
      into. The days share the row, so each is as wide as seven will go. */
   :global([data-phone]) .pick {
     height: 44px;
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .pick.num {
     flex-basis: 76px;

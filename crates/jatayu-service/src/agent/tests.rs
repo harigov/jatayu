@@ -1018,6 +1018,38 @@ fn an_unflipped_switch_whose_turn_has_gone_never_reads_as_a_stop() {
     });
 }
 
+#[tokio::test]
+async fn a_lender_who_leaves_stops_their_own_turn_and_no_other() {
+    let pending = Arc::new(Pending::default());
+    let conversation = ConversationId::new();
+    let lent = pending.start_turn(conversation);
+    let other = pending.start_turn(conversation);
+    let (leave, left) = tokio::sync::oneshot::channel::<()>();
+    lent.stop_when(async move {
+        let _ = left.await;
+    });
+
+    drop(leave);
+    tokio::time::timeout(std::time::Duration::from_secs(10), stopped(lent.stop_signal()))
+        .await
+        .expect("the turn that was lent it stops");
+    assert!(!*other.stop_signal().borrow(), "the other on the same thread goes on");
+}
+
+#[tokio::test]
+async fn a_turn_that_ends_is_not_waited_on_for_its_lender() {
+    let pending = Arc::new(Pending::default());
+    let turn = pending.start_turn(ConversationId::new());
+    let (held, let_go) = tokio::sync::oneshot::channel::<()>();
+    turn.stop_when(async move {
+        let _held = held;
+        std::future::pending::<()>().await;
+    });
+    drop(turn);
+    let waited = tokio::time::timeout(std::time::Duration::from_secs(10), let_go).await;
+    assert!(waited.expect("the wait is over").is_err(), "and dropped");
+}
+
 // ---- the event wire -----------------------------------------------------
 
 #[test]
@@ -1935,6 +1967,25 @@ fn a_kept_pronunciation_is_the_settings_written() {
     assert_eq!(written_in_turn(&[pronounced(true)], &trusted).len(), 1);
 }
 
+/// The Speaking card draws what was measured in meetings, and a note deleted
+/// takes that with it. A deletion that failed took nothing.
+#[test]
+fn deleting_a_note_reports_the_figures_that_went_with_it() {
+    let quiet = AtomicBool::new(false);
+    let done = |name: &str, saved: Option<&str>, ok: bool| {
+        let mut ran = ran(name);
+        ran.outcome = Some(if ok { Ok(String::new()) } else { Err(String::new()) });
+        ran.saved_kind = saved.map(Into::into);
+        let wrote = written_in_turn(&[ran], &quiet);
+        wrote.iter().any(|(kind, _)| *kind == Kind::Observation)
+    };
+    assert!(done("delete_note", None, true));
+    assert!(!done("delete_note", None, false));
+    assert!(done("accept_proposal", Some("note"), true));
+    assert!(!done("accept_proposal", Some("task"), true));
+    assert!(!done("update_note", None, true));
+}
+
 /// What `read_aloud` chose is read back from its own answer, the last
 /// that ran -- never one that failed.
 #[test]
@@ -2267,6 +2318,7 @@ fn turn_meta(spoken: bool, typist: Option<Arc<dyn Typist>>) -> TurnMeta {
         spoken,
         typist,
         desk: None,
+        tab: None,
         typing: TypingRule::default(),
         read_only: false,
         effort: None,
@@ -6775,5 +6827,19 @@ mod heard_right {
         assert_eq!(question_text("", "delete_task"), "delete task");
         assert_eq!(card_reaches(false), vec![Channel::Desktop]);
         assert_eq!(card_reaches(true), vec![Channel::Desktop, Channel::Voice]);
+    }
+}
+
+/// A call to the browser tab is a page read like any other: the turns after it
+/// are still ones that heard a stranger, although the line the person wrote
+/// carries no fence.
+#[test]
+fn a_tab_call_earlier_in_the_thread_taints_the_turns_after_it() {
+    for name in crate::tab::TOOLS {
+        assert!(names_strangers_words(name), "{name}");
+        let conversation = ConversationId::new();
+        let asked = VaultMessage::user(conversation, "Fill that in.");
+        let called = assistant_message(conversation, &[name]);
+        assert!(thread_heard_strangers(&[asked, called]), "{name}");
     }
 }

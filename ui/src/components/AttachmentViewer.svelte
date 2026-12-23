@@ -30,6 +30,8 @@
   import type { MailAttachment, MailMessageDetail } from '../lib/types'
   import { app } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
+  import Loading from './Loading.svelte'
   import PdfView from './PdfView.svelte'
 
   interface Props {
@@ -255,24 +257,21 @@
       </span>
     </div>
     {#if attachments.length > 1}
-      <button
-        class="tool back"
-        aria-label="Previous attachment"
-        title="Previous attachment"
+      <IconButton
+        icon="chevron"
+        label="Previous attachment"
+        size="large"
+        class="back"
         disabled={position <= 0}
         onclick={() => go(-1)}
-      >
-        <Icon name="chevron" size={17} />
-      </button>
-      <button
-        class="tool"
-        aria-label="Next attachment"
-        title="Next attachment"
+      />
+      <IconButton
+        icon="chevron"
+        label="Next attachment"
+        size="large"
         disabled={position >= attachments.length - 1}
         onclick={() => go(1)}
-      >
-        <Icon name="chevron" size={17} />
-      </button>
+      />
     {/if}
     <div class="actions">
       {#if onfiles}
@@ -294,16 +293,14 @@
         </button>
       {/if}
     </div>
-    <button class="tool" aria-label="Close" title="Close" onclick={onclose}>
-      <Icon name="close" size={17} />
-    </button>
+    <IconButton icon="close" label="Close" size="large" onclick={onclose} />
   </header>
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="stage" onclick={(e) => e.target === e.currentTarget && onclose()}>
     {#if shown.state === 'loading'}
       <!-- On the viewer's dark stage, where `Loading`'s own quiet colour would vanish. -->
-      <p class="quiet" role="status">Opening the file…</p>
+      <div class="quiet"><Loading label="Opening the file…" /></div>
     {:else if shown.state === 'failed'}
       <div class="failed">
         <p>{shown.reason}</p>
@@ -375,7 +372,7 @@
     z-index: 65;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
-    color: #f2f1ee;
+    color: rgb(255 255 255 / 0.95);
     outline: none;
   }
   .bar {
@@ -420,6 +417,14 @@
   .tool:disabled {
     opacity: 0.4;
   }
+  /* The shared round button, in the dark stage's ink rather than the theme's. */
+  .bar :global(.icon-button) {
+    color: inherit;
+  }
+  .bar :global(.icon-button:hover:not(:disabled)) {
+    background: rgb(255 255 255 / 0.12);
+    color: inherit;
+  }
   .tool.labelled {
     padding: 0 14px 0 10px;
   }
@@ -428,7 +433,7 @@
   .actions {
     display: contents;
   }
-  .back :global(.icon) {
+  .bar :global(.back .icon) {
     transform: scaleX(-1);
   }
   .stage {
@@ -438,7 +443,7 @@
     justify-content: center;
     padding: 0 24px 24px;
   }
-  .quiet {
+  .quiet :global(.loading) {
     color: rgb(255 255 255 / 0.7);
   }
   .failed {
@@ -508,12 +513,13 @@
     gap: 0 var(--sp-1);
     padding: var(--sp-1) var(--sp-2) var(--sp-2);
   }
-  :global([data-phone]) .bar .tool {
+  :global([data-phone]) .bar .tool,
+  :global([data-phone]) .bar :global(.icon-button) {
     min-width: 44px;
     height: 44px;
   }
   /* The way out first. */
-  :global([data-phone]) .bar .tool[aria-label='Close'] {
+  :global([data-phone]) .bar :global(.icon-button[aria-label='Close']) {
     order: -1;
   }
   :global([data-phone]) .what {

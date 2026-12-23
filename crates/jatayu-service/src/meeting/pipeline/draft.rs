@@ -33,7 +33,7 @@ use crate::events::{Change, EventSink, Kind, Op};
 use crate::service::blocking;
 
 use super::stages::{
-    Identified, facts_for, facts_from, invitees_of, owner_of, purpose_for, tags_for,
+    Identified, facts_for, facts_from, invitees_of, owner_of, part_of, purpose_for, tags_for,
 };
 
 /// What the note says until the summary is in it. One italic paragraph,
@@ -169,6 +169,10 @@ fn blank_transcript(vault: &Vault, note_id: NoteId, recording: RecordingId) -> T
         speakers: Vec::new(),
         segments: Vec::new(),
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     }
@@ -177,9 +181,9 @@ fn blank_transcript(vault: &Vault, note_id: NoteId, recording: RecordingId) -> T
 /// What was said so far, as a transcript can say it before voices are told
 /// apart: the microphone is the owner and everything the computer played is
 /// "Others". A meeting heard in one room is all the owner's.
-fn provisional(vault: &Vault, recording: &Recording) -> (Vec<Speaker>, Vec<Segment>, bool) {
-    let invited = !invitees_of(recording.event.as_ref(), &owner_of(vault)).is_empty();
-    let room = jatayu_core::meeting::heard_in_one_room(&recording.partial, invited);
+fn provisional(vault: &Vault, recording: &Recording) -> Provisional {
+    let invited = invitees_of(recording.event.as_ref(), &owner_of(vault)).len();
+    let room = jatayu_core::meeting::heard_in_one_room(&recording.partial, invited > 0);
     let mut lines: Vec<&TrackSegment> =
         recording.partial.iter().filter(|s| !s.text.trim().is_empty()).collect();
     lines.sort_by_key(|s| s.start_ms);
@@ -201,6 +205,7 @@ fn provisional(vault: &Vault, recording: &Recording) -> (Vec<Speaker>, Vec<Segme
                 speaker: if owner { owner_key } else { others_key },
                 text: s.text.trim().to_string(),
                 level_db: None,
+                pitch: None,
             }
         })
         .collect();
@@ -220,7 +225,26 @@ fn provisional(vault: &Vault, recording: &Recording) -> (Vec<Speaker>, Vec<Segme
     if others_spoke {
         speakers.push(speaker(others_key, people::OTHERS.to_string(), Attribution::Unknown));
     }
-    (speakers, segments, room)
+    Provisional { speakers, segments, room, invited }
+}
+
+/// What [`provisional`] makes of a recording's words.
+struct Provisional {
+    speakers: Vec<Speaker>,
+    segments: Vec<Segment>,
+    room: bool,
+    /// How many were invited besides the owner.
+    invited: usize,
+}
+
+/// `transcript` with `recording`'s words so far as all it holds.
+fn fill_provisional(vault: &Vault, recording: &Recording, transcript: &mut Transcript) {
+    let said = provisional(vault, recording);
+    transcript.parts =
+        vec![part_of(recording, &tz_of(vault), &transcript.backend, said.room, said.invited)];
+    transcript.speakers = said.speakers;
+    transcript.segments = said.segments;
+    transcript.room = said.room;
 }
 
 /// The facts a draft can state: what the calendar says, and who was invited.
@@ -407,11 +431,8 @@ fn keep(
         }
     }
     if vault.transcript_for_note(note.id)?.is_none() {
-        let (speakers, segments, room) = provisional(vault, recording);
         let mut transcript = blank_transcript(vault, note.id, recording.id);
-        transcript.speakers = speakers;
-        transcript.segments = segments;
-        transcript.room = room;
+        fill_provisional(vault, recording, &mut transcript);
         vault.save_transcript(&transcript)?;
         changes.push(change(Kind::Transcript, Op::Updated, transcript.id));
     }
@@ -446,11 +467,8 @@ fn create(vault: &Vault, recording: &Recording, changes: &mut Vec<Change>) -> Co
     }
     changes.push(change(Kind::Recording, Op::Updated, recording.id));
 
-    let (speakers, segments, room) = provisional(vault, recording);
     let mut transcript = blank_transcript(vault, note_id, recording.id);
-    transcript.speakers = speakers;
-    transcript.segments = segments;
-    transcript.room = room;
+    fill_provisional(vault, recording, &mut transcript);
     vault.save_transcript(&transcript)?;
     changes.push(change(Kind::Transcript, Op::Updated, transcript.id));
     Ok(())
@@ -484,12 +502,16 @@ fn adopt(
     changes: &mut Vec<Change>,
 ) -> CommandResult<()> {
     let base = vault.transcript_for_note(note.id)?;
-    let offset = ms_after(transcript_origin(vault, base.as_ref(), earlier), recording.started_at);
-    let (speakers, segments, _) = provisional(vault, recording);
+    let origin = transcript_origin(vault, base.as_ref(), earlier);
+    let offset = ms_after(origin, recording.started_at);
+    let mut said = blank_transcript(vault, note.id, recording.id);
+    fill_provisional(vault, recording, &mut said);
     let mut transcript = base.unwrap_or_else(|| blank_transcript(vault, note.id, earlier.id));
     // Whatever this recording put in before comes out first: the draft is
     // adopted again after every wake, and the final write adds the part once more.
-    transcript.replace_part(&speakers, &segments, offset);
+    transcript.truncate_from(offset);
+    transcript.keep_first_part(origin, &tz_of(vault));
+    transcript.replace_part(&said.speakers, &said.segments, &said.parts, offset);
     vault.save_transcript(&transcript)?;
     changes.push(change(Kind::Transcript, Op::Updated, transcript.id));
 
@@ -558,6 +580,13 @@ fn refresh_draft_now(
     transcript.speakers = identified.speakers.clone();
     transcript.segments = identified.segments.clone();
     transcript.room = identified.room;
+    transcript.parts = vec![part_of(
+        &recording,
+        &tz_of(vault),
+        &transcript.backend,
+        identified.in_room,
+        identified.invitees.len(),
+    )];
     transcript.updated_at = Timestamp::now();
     vault.save_transcript(&transcript)?;
     changes.push(change(Kind::Transcript, Op::Updated, transcript.id));
@@ -751,10 +780,11 @@ fn release_follower(
         // No origin, or this part at it, would take out every line.
         if let Some(origin) = origin {
             let offset = ms_after(origin, recording.started_at);
-            let before = transcript.segments.len();
+            // A part with no lines yet still has to go.
+            let before = (transcript.segments.len(), transcript.parts.len());
             if offset > 0 {
                 transcript.truncate_from(offset);
-                if transcript.segments.len() != before {
+                if (transcript.segments.len(), transcript.parts.len()) != before {
                     vault.save_transcript(&transcript)?;
                     changes.push(change(Kind::Transcript, Op::Updated, transcript.id));
                 }
@@ -920,6 +950,11 @@ pub(crate) fn commit(
         // One transcript to a note.
         transcript.id = existing.id;
         transcript.created_at = existing.created_at;
+        // What the person said of the meeting, and what was judged of it,
+        // stays: a score of lines that have changed is dropped as it is saved.
+        transcript.left_out = existing.left_out;
+        transcript.eloquence = existing.eloquence;
+        transcript.eloquence_check = existing.eloquence_check;
     }
     transcript.segments.sort_by_key(|s| s.start_ms);
     transcript.updated_at = Timestamp::now();

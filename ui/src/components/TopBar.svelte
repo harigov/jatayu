@@ -27,8 +27,7 @@
   import { appleKeyboard } from '../lib/platform'
   import { pinned } from '../lib/appwindow'
   import { meetings } from '../lib/meetings.svelte'
-  import { keysLabel } from '../lib/keys'
-  import { APPS } from '../lib/apps'
+  import { APPS, hasSidebar } from '../lib/apps'
   import { panels } from '../lib/panels.svelte'
   import { sidebar } from '../lib/sidebar.svelte'
   import { phone } from '../lib/phone.svelte'
@@ -50,10 +49,9 @@
 
   const mac = appleKeyboard
 
-  /** The Overview has no sidebar, and Settings draws its own list of tabs. */
-  const foldable = $derived(app.section !== 'overview' && panels.settings === null)
+  /** Some apps have no sidebar, and Settings draws its own list of tabs. */
+  const foldable = $derived(hasSidebar(app.section) && panels.settings === null)
   const folded = $derived(foldable && sidebar.folded(app.section))
-  const shortcut = keysLabel('mod+\\', mac)
 
   /** On a phone: the bar is its round button, at the strip's right end,
    *  rather than a field across it. See `CommandBar.svelte`. */
@@ -101,7 +99,7 @@
         }}
         aria-pressed={phone.on ? undefined : !folded}
         aria-label={folded || phone.on ? 'Show the sidebar' : 'Hide the sidebar'}
-        title="{folded ? 'Show the sidebar' : 'Hide the sidebar'} ({shortcut})"
+        data-shortcut="window:sidebar"
       >
         <Icon name="sidebar" size={17} weight={1.7} />
       </button>

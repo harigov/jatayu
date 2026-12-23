@@ -101,6 +101,8 @@
 //! | allergy `created_us`, `updated_us` | how many allergies are listed -- never what to, how it shows or how bad |
 //! | food `used_us`, `created_us`, `updated_us` | when a food was last eaten and how many are kept -- never a name, a brand, a barcode or a nutrient |
 //! | meal `at_us`, `created_us`, `updated_us` | that something was eaten at noon -- never what, how much, which meal it was or the photograph |
+//! | practice topic `created_us`, `updated_us` | how many things are being practised and when each was started -- never its name, its aim or its notes |
+//! | practice item `topic_id`, `kind`, `work`, `created_us`, `updated_us` | how many cards, cases, rounds of questions and chapters each topic holds, which a model still has to prepare, draw or mark, and when each was last changed (so roughly when somebody practised) -- never what is on one, what was answered, when it is due or how well it is known |
 //!
 //! Titles, bodies, tags, locations, attachments and file names are all
 //! sealed. Someone with the database learns *that* you journalled on 14 July
@@ -153,6 +155,7 @@
 //!   library.rs     impl LibraryStore  -- shelves, items and the log
 //!   trackers.rs    impl TrackerStore  -- the readings a journal recorded
 //!   agent.rs       impl AgentStore    -- the assistant's threads and memory
+//!   practice.rs    impl PracticeStore -- topics, cards and cases
 //! ```
 //!
 //! One [`SqlStore`] implements all six traits; the split is by domain, the
@@ -190,8 +193,10 @@ mod money;
 mod news;
 mod notes;
 mod notices;
+mod observations;
 pub mod packs;
 mod pool;
+mod practice;
 mod profile;
 mod proposals;
 mod purpose;

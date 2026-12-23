@@ -54,11 +54,11 @@ widgets". In exchange you get native *text*, a mature editor, and one
 codebase. For a journal — an app that is essentially a text canvas — that is
 the right side of the trade.
 
-## Thirteen apps, one vault
+## Fourteen apps, one vault
 
 A bar down the left edge switches between **Overview**, **Notes**, **Todo**,
 **Calendar**, **Library**, **Mail**, **Feed**, **Money**, **Screen time**, **Files**,
-**Health**, **Assistant** and **Journal**
+**Health**, **Practice**, **Assistant** and **Journal**
 (`Ctrl/Cmd J` cycles); right-clicking one of them offers what that app can
 start from a standing stop — the same actions the tray offers, from the same
 registration. They share a vault, a password and a lock; they share nothing
@@ -449,17 +449,25 @@ checksummed local model does the recognising, entirely offline. Pick
 `server`, Speaches, anything else that speaks OpenAI's transcription API)
 and speech — never silence, cut out locally first — is uploaded in chunks
 as the call happens. Either way, the audio is deleted the instant the note
-is written; what stays is the transcript, with its timings, its speakers and
-how loud each line was.
+is written; what stays is the transcript, with its timings, its speakers, how
+loud each line was, and the few other things [kept from the
+sound](#what-is-kept-from-the-sound).
 
-**Who spoke, and how loud.** The card that says the notes are ready shows, under
-the action items, each person's share of the words and their typical level while
-speaking, and the transcript shows the same on each name. The level is in dBFS,
-measured from the recording before it is deleted: 0 is the loudest a recording
-can hold, and it is not a sound level in a room. Yours is set against your own
-other meetings, never against the others on the call, who were recorded
-separately and at another gain. A room heard on one microphone, where the voices
-were not told apart, shows neither.
+**Who spoke, how fast and how loud.** The card that says the notes are ready
+shows, under the action items, each person's share of the words, their pace
+and their typical level while speaking, and the transcript shows the same on
+each name. Pace is in words a minute of *voiced* time, so that a silence
+inside a line does not slow anybody down: the middle of the lines of three
+seconds or more, by length, and nothing at all with under thirty seconds of
+them, or for text written without spaces between words. Where there is no
+record of when there was a voice, it goes by the length of the lines instead,
+for everybody in the meeting, so that the figures side by side were had one
+way. The level is in dBFS, measured from the recording before it is deleted: 0
+is the loudest a recording can hold, and it is not a sound level in a room.
+Yours is set against your own other meetings on the same microphone (the
+newest ten, and at least three), never against the others on the call, who
+were recorded separately and at another gain. A room heard on one microphone,
+where the voices were not told apart, shows none of this.
 
 **Voices are optional, biometric, and never leave the vault.** Off by
 default. Turned on, a voice heard on a call is matched against a
@@ -480,6 +488,122 @@ works without one, just not the other side of the call); **macOS** needs
 14.6 or later, for its Core Audio process tap; **Windows** captures through
 WASAPI loopback. Linux is the only one of the three tested against a real
 call so far.
+
+### What is kept from the sound
+
+The audio is deleted once the notes are written, so what is not worked out or
+written down by then can never be had. A transcript therefore keeps, for each
+recording that went into it (`TranscriptPart`): when it began and ended and in
+which time zone, whether its words are the finished ones, whether it was one
+room, what recognised the speech, the call application, the computer, how many
+people were invited, which recurring meeting it was, which microphone, and an
+outline of where there was a voice on each track (`meeting/outline.rs`). The
+outline is in frames of 20 ms against one noise floor for the whole recording,
+stored as run lengths, a few thousand small numbers for an hour. It holds
+times only, and no sound can be made from it. It is the raw material rather
+than the answer, so that a better sum can be done later.
+
+Lines of your own also keep how high your voice was, as a count by semitone
+that adds up over a meeting where a percentile of each line would not. Yours
+alone: the pitch of a voice is close to a biometric, and nobody else was
+asked. It is not taken where the line may be somebody else's: in a room, only
+from the voice your voiceprint matched, and not at all for a recording with
+nobody invited, no call heard and no call application. None of the outline or
+the pitch is sent to a window (`speaking::for_interface`), which draws
+neither.
+
+The microphone's name comes from whatever records. On macOS and Windows the
+audio library gives it; on Linux it says only "default", so the sound server
+is asked, through `wpctl`, or `pactl` where `wpctl` is missing or cannot say.
+Without PipeWire nothing reports that the default source moved, so there the
+name is asked for again every 20 seconds while recording. A recording where it
+changed is marked as mixed, and one where it cannot be told as unknown. A level means
+something only against the same microphone, since another one, or another
+gain, moves it as much as a voice does. So the usual level is kept per known
+microphone and starts again with each. The computer is named only for a
+recording made on the one holding the vault.
+
+### How you spoke
+
+Your own figures are kept one observation a meeting ([Tracking](#numbers-an-app-measures)),
+never one a day: two meetings are two readings, and a day is worked out from
+them when somebody asks. A meeting's note shows them.
+
+| Figure | What it is |
+|---|---|
+| Pace | words a minute of voiced time, as above |
+| Pauses | the share of your own turns that was quiet, in gaps of 200 ms to 2 s with nobody else heard or writing a line |
+| Loudness, and its range | the middle of your lines' levels, by length, and the 10th to the 90th percentile |
+| Pitch range | the middle half of your pitch, in semitones, from ten seconds of it or more |
+| Minutes speaking | voiced time |
+| Share of the talking | your share of the words |
+
+Pauses need the outline, and pitch the histograms. Pitch range is measured and
+kept, but offered nowhere, neither in the interface nor to the assistant,
+until it has been checked against real calls, Bluetooth ones among them.
+
+A meeting has figures only when you said at least 150 words and were heard for
+at least a minute, and when the words under your name are known to be yours. A
+room whose voices could not be told apart gives none. Nor does a recording
+with nobody invited, no call heard or call application seen, and no other
+voice: the microphone may have heard a table full of people
+(`whose_is_unsure`). The note says which of these it was.
+
+The observation is a projection of the transcript by one pure function
+(`meeting/speaking.rs`) and holds nothing that is not on the transcript. It is
+made only when every recording's words are final, so that a draft, which has
+everybody under your name, is never measured. The store writes it in the
+transcript's own transaction, so no path can forget it: it is worked out again
+when lines move between voices, and deleted when the transcript is, or when
+there is no longer enough of you. Giving your own voice your own name leaves it
+yours, and anybody else's takes the figures away. A
+meeting can be left out from its note, which takes it out of every chart,
+tracker and experiment.
+
+Meetings recorded before any of this is kept are worked out by a pass in the
+background, run each time the vault is opened, over those that have no figures
+or ones from an older version of the code (`Vault::project_past_meetings`,
+`meeting/past.rs` in the service). Their sound is gone, so their pace is
+judged by the length of the lines. That is a different method from voiced
+time, and no line on a chart joins the two. They have share and loudness,
+no pauses, no pitch and an unknown microphone.
+
+### Eloquence
+
+A model can also judge how well you put things: clarity, concision, structure
+and word choice, each from 1 to 10 in half marks, with the overall their mean.
+It is off until switched on in Settings › Meetings, it is about you alone, and
+it is never brought up unasked. Each area has a described 1, 4, 7 and 10, and
+must quote at least three words of yours before it scores. An answer with a
+quote you did not say is asked for once more and then dropped, so a score
+never rests on somebody else's words.
+
+What is sent is a sample of one meeting: between 400 and 800 of your words,
+whole lines, from your longer turns across the meeting, each turn with up to
+40 words of what others said just before it, marked as context that is not to
+be judged. Under 400 words there is no score, nor for a recording whose words
+may be somebody else's, by the same rule as the figures. It goes to a model chosen for
+this alone, or else to the assistant's Medium model, so that changing the
+model that writes notes need not break the line. Meetings are judged one at a
+time, in the background, and the notes never wait for it. Switching it off
+stops a check that is running after the meeting it is on. The scores are kept
+on the transcript and dropped when your lines change for good; a call rejoined
+and then thrown away leaves them as they were.
+
+A number from a model looks like a measurement whether or not it is one, so it
+has to earn that. **The check** takes the newest thirty meetings that can be
+scored, scores each twice, and asks you to rate them without seeing the
+scores. It needs at least 25 of the thirty scored twice (12 when the vault has
+fewer than thirty), and 12 rated by you. It passes when meetings differ from
+one another by at least half a mark, and by at least twice what two scorings
+of one meeting differ by; when the order of the scores agrees with the order
+of your ratings (a rank correlation of 0.4 or more); and when the four areas
+are one and the same number in no more than half of the meetings. Until the
+way of scoring in use has passed and you have switched its scores on, a score
+is an opinion on its own meeting's note, shown only once you have rated that
+meeting, so that no rating is given after seeing the score. Nor can one be
+changed after it. The score is not drawn, tracked or compared. Another model or another rubric is another way of
+scoring, with its own line on a chart, and needs its own check.
 
 ## Notes
 
@@ -1381,7 +1505,8 @@ as "Firefox (other)".
 
 The browser extension does more than count (see
 [`extensions/browser/README.md`](../extensions/browser/README.md) and
-`docs/plans/browser-extension.md`):
+`docs/plans/browser-extension.md` and
+[`docs/plans/browser-assistant.md`](plans/browser-assistant.md)):
 
 - **Website limits**, set under Settings → Screen time → Limits —
   minutes a day, sessions of so long so many times a day, blocked at certain
@@ -1390,14 +1515,28 @@ The browser extension does more than count (see
 - **Save to Library** puts the page's link on the Articles shelf to read
   later; **Save as note** keeps the article (or the selection) as a note
   marked as saved from the web.
-- **Ask the assistant** about the page, in the browser's side panel. Off
-  unless ticked when connecting; such a turn only reads, never goes on the
-  web, leaves out Money, Health, Files and Screen time, and treats the page
-  as somebody else's words.
+- **Ask the assistant**, in a drawer beside the page. Off unless ticked
+  when connecting. As far as the vault goes such a turn only reads, has no
+  web tools of its own, leaves out Money, Health, Files and Screen time, and
+  treats the page as somebody else's words.
 
 Each of the last two needs its box ticked under **Connect a browser**; the
 token behind the code can do what was ticked and nothing more. The Release
 workflow builds the extension for Chrome, Firefox and Safari beside the app.
+
+The drawer is the browser's own side panel (a small window in Safari), so it
+stays while you move from page to page and no page can draw over its
+buttons. With its **Act** switch on, the assistant can also work in that tab:
+follow a link, fill in a form, search a site, go somewhere else, or use a
+tool the page offers through WebMCP. The app runs the turn and the extension
+does each step, because only the extension sees the page at the moment of
+acting and the person is looking at it. So what may be done is decided
+there, from what the page says about the element then, where neither the
+model nor the page can argue with it. Anything that sends, buys, posts,
+deletes or signs in is asked about every time, as is text that is not your
+own words, since a hostile page's way out is to have your notes typed into
+it. Passwords, codes and card numbers are never read or typed. Closing the
+drawer ends the turn.
 
 **What you see**: today, a week or a month, by hour or by day and by
 category; the apps and sites that took the most of it; a timeline of any
@@ -1474,6 +1613,60 @@ notices after the fact, a CGM's own alarms stay the alarm, and the assistant
 never changes a dose. Everything is sealed, including which metrics you
 record: the database names a series only by a keyed hash. See
 `docs/plans/health.md`.
+
+## Practice
+
+Practice is where you go to answer something. A **card** is a short thing worth
+keeping for years, such as a word or a chord. A **case** is longer and is done
+once, or again on purpose: a decision, a hard conversation, a poker hand. Anything
+practised by talking or writing belongs here. Anything that needs a body or
+another person, such as the piano, is a goal with a plan that asks how it went.
+
+The assistant asks, you answer, and the answer is held against a guide written
+beforehand. Cards come in from *Keep this* in the reader, the feed, notes and
+chat, from a lesson, from *Find my gaps*, or from an import of a book's chapters.
+A kept card is due the same day. A session asks five cards, at most two of them
+new, and the ones most likely to be forgotten come first.
+
+Two decisions shape the rest. The first is that a strong model prepares and a
+cheaper one converses. The larger model writes the questions, cases and guides,
+and marks a case; the medium one follows up, plays the other side of a case and
+checks an answer. A card is prepared once, when it is kept, and its questions are
+reused for years, so the expensive call happens once per card.
+
+The second is that code keeps the clock. No model works out what is due. The
+schedule is FSRS-5, aimed at a 90% chance of knowing a card when it comes back,
+and code picks the question: recall first, then explaining, then applying. A card
+missed four times in a row leaves the queue, and you rewrite, split or drop it.
+
+The rest follows from those two:
+
+- **A case cannot make anything happen.** A case is written from somebody else's
+  words and played over days, so the model that plays it has no tools at all.
+  Nothing those words say can open a file or send a message.
+- **Code turns over the facts.** In a decide case the model answers with the
+  numbers of the facts asked for, and never sees the rest. What you read is the
+  fact as it was written, not a retelling of it.
+- **What is held back stays in the service.** The guide, the facts you have not
+  asked about and what a counterpart hides are masked before anything goes out to
+  you.
+- **You settle every grade.** Medium proposes Missed, Partly or Got it, and that
+  choice is already made; one tap changes it. A quote you never said is taken out
+  of the marks. There are no levels, streaks or trends.
+- **Work is a column on the item.** What is left to do, such as preparing or
+  marking, is stored on the item, so it survives a restart and goes when the item
+  goes. There is no job table to fall out of step with the items.
+- **Pictures are pages.** A diagram or a simulation is one self-contained HTML
+  file, shown in the sandboxed frame the assistant's infographics already use,
+  with nothing loosened. A page explains and does not mark. The words are used at
+  once and the page joins them later, so a slow drawing never holds up a card.
+- **It still works without a model.** Show answer needs no call: you think, look
+  and grade yourself, which is the quick way for vocabulary. When background work
+  fails it is tried three times, further apart, then left with a sentence and a
+  Try again.
+
+Practice does not make sound or video, and the assistant cannot mark a case or
+open one, because a case asks its questions of the person.
 
 ## Notifications
 
@@ -1611,6 +1804,14 @@ counts against one. The arithmetic lives in `ui/src/lib/habits.ts` with a
 test beside it, because every way it can be wrong is a discouraging number
 rather than an error.
 
+A tracker that follows a [measure](#numbers-an-app-measures) is judged over
+the period's points and not over its days: the median, the sum or the mean of
+its meetings, as the catalogue says. A week's median pace is not the sum of
+seven days', nor the median of them. A period with nothing measured is short
+and not kept, never a nought that happens to be under a limit. Such a tracker
+earns no Karma unless you give it points yourself, on a target. A loudness
+cannot have a target at all.
+
 ### Recording something there is no chip for
 
 A structured note is only worth making if making it is cheaper than writing
@@ -1707,6 +1908,67 @@ Tracking needs a backend that can hold readings, so the interface reads
 that define it — on a backend that cannot. Both shipped backends can; the
 check exists so that the next one need not.
 
+### Numbers an app measures
+
+Some numbers nobody types in: how fast you spoke, how long you slept, how many
+tasks you finished. What can be measured is one table in code
+(`measure/catalogue.rs`): a key, a name, a unit, how several values become one,
+the range a value can be in (one outside is dropped and logged, never moved to
+the edge), whose data it is, and whether the assistant may bring it up unasked.
+So a unit or a way of adding up is said once.
+
+Whatever reads a tracked number, readings ticked by hand included, can ask for
+**points**: a value, its day and, where known, its time, how it was measured,
+what was true then, and what it came from. There is one door,
+`Vault::measured`, and a day's, a week's or an experiment's number is worked
+out from the points when asked. Nothing summarised is stored, so nothing goes
+stale when a meeting is left out or a record corrected. Two values had by
+different methods never go into one number, and a chart starts a new line
+where the method changes.
+
+An app that already keeps its own records, such as Health or the todo app, has
+its points worked out from them, and nothing is copied. An app with nowhere
+else to keep its numbers writes an **observation**: one sealed row for one
+event, with all its values and what was true at the time (microphone, call
+application, group size, recurring meeting, computer, recogniser, language,
+and whether it was a room or a call). One row an event because those numbers
+share a time, an origin and conditions, and are written and deleted together.
+A condition that is absent is unknown, and two unknowns are never taken for
+the same. Meetings is the only app that writes them. Another one needs no table
+of its own, and no other code: it adds its rows to the catalogue and hands the
+store an `Observation` with the record it was made from. A row says all that
+the rest needs to know about its number: that it is observed, what one event
+is called, which conditions tell its events apart, the condition it means
+something only within (a loudness, one microphone), and whether it is offered
+at all. So a number judged on a sensor of its own is kept from being mixed
+with another's by its row, wherever it is summed, drawn, judged or compared.
+
+A tracker can **follow a measure**, narrowed by `only`: pace in one-to-ones,
+loudness on one microphone. Several can follow one measure and read the same
+observations. In the rows the charts are built from, such a day already holds
+what it comes to, so nothing adds up words a minute. The Meetings measures the
+interface offers are followed with one press, and the **Speaking** card on the
+Overview draws them with no tracker at all: a dot a meeting, which opens it,
+and a line through each day's median (each week's over a long stretch), narrowed to a
+microphone, to one-to-ones or to one recurring meeting. Loudness is drawn for
+one microphone at a time, as the difference from your usual on it.
+
+A tracker whose source this version cannot read, made by a later one, is kept
+word for word. It is listed with a note that the app is out of date, has no
+values, cannot be saved over, and earns and costs nothing.
+
+### Who may see a number
+
+A tracker's name says as much as its number, so a caller sees one only with
+both Trackers and the domain its measure reads: time spent and tasks finished
+read Tasks, things finished read Library, how you spoke reads Meetings,
+workouts and Health figures read Health, and screen time reads Screen time. To
+a caller without it, the tracker is not there. The same rule is applied by
+`tracker_days`, targets, goals, experiments, plans, briefs and the assistant's
+tools, from one value (`Access`) made from a connection's scopes, so that no
+command has a rule of its own. An assistant speaking first, in a brief, a
+digest or a dream, is also never told a score.
+
 ## Areas, goals, and where the week went
 
 Four apps record what happened. None of them can say what it amounted to.
@@ -1789,6 +2051,35 @@ A goal's detail rail has a **Targets** section that makes these from the goal
 outward, and draws each against its current period — with pace for a month or
 longer, since "5 of 12" means nothing without the date. The goal's row in the
 todo sidebar carries its first target as a small meter.
+
+### Experiments, by meeting
+
+An experiment on a goal compares the trackers that answer it before a change
+and during it. For most, workouts among them, that is one value a day. An
+observed measure, such as how you spoke in each meeting, is compared event by
+event: every meeting is drawn, and before and during are medians over
+meetings. **One measure decides**, named when the experiment starts (the first,
+if none is named), so that the answer is not whichever number happened to
+move. The others are shown as also looked at, and only the deciding one's
+shortfall makes the result inconclusive.
+
+Meetings on one day are alike, and three after one bad night are one night's
+evidence. So a side needs 10 meetings on 10 different days before anything is
+said, and the change is not tested as if each meeting were independent.
+Instead it is set against your own past: how far the median moved between
+neighbouring stretches of the same length, back over two years, giving "a
+change this big came up in 2 of your last 14 such stretches". That takes
+seven stretches in a row, each with at least 5 meetings on 3 days: about five
+months of meetings for a trial of three weeks. With less, the numbers are
+shown and called too few (`measure/compare.rs`). An experiment decided by such
+a measure cannot start with fewer than ten days before the change.
+
+Only like is compared: the one method both sides have most of, and for
+loudness one microphone heard on both. The same change is also given within a
+kind of meeting seen at least three times on each side (the same recurring one,
+or the same size). And what else differed is said beside it: the microphone,
+the method, how many people, room or call, and morning or afternoon, when the
+share of one moved by 20 points or is unknown for that many.
 
 ### The Overview
 
@@ -3009,6 +3300,10 @@ vault. What stays sealed is the part that identifies anything: the tracker's
 file says that tracker `7f3a…` was `500` at 08:12 on the 14th, and never that
 `7f3a…` is a drug.
 
+An observation keeps in the clear the record it came from, the app, the day
+and the instant, and seals every number and condition. The file says that a
+transcript was measured on a Tuesday, which the transcripts already show.
+
 Notes go further and leave almost nothing: a pin and two timestamps, which is
 what orders the list. The *title* is sealed with everything else, and that
 matters more here than it does for an entry — a note is named, and its name is
@@ -3055,7 +3350,7 @@ anywhere in it.
 | Todo | `- [ ]` checklists, one file per project, plus `time.csv` and `time.ics` for the hours |
 | Calendar | `.ics`, one per subscription, plus a table of where each came from |
 | Library | CSV, one file per shelf, with that shelf's own columns |
-| Tracking | CSV, one file per tracker: date, time, value, note |
+| Tracking | CSV, one file per tracker: date, time, value, note. Measured observations are a table of their own, one row a value |
 | Areas and goals | one Markdown page, a heading per area and a checklist item per goal |
 | Assistant | transcripts as Markdown. **Export only** — see below |
 | You | one short page of what the assistant has been told about you |
@@ -3064,6 +3359,13 @@ The whole is a zip, because that is what all three desktops open by
 double-clicking, with a `README.md` at the root explaining itself to whoever
 finds it in ten years and an `jatayu.json` saying what is in it. Attachments
 are a switch, and the dialog says what they weigh before you throw it.
+
+A transcript does not travel, so an observation is all that carries how a
+meeting went. Its table has a row for each value: day, time, zone, measure,
+value, unit, method, what was true at the time, and what it came from, enough
+to put the whole observation back. An imported one keeps its origin and opens
+no meeting. Importing twice changes nothing, and an import never replaces
+figures worked out by newer code, or ones whose transcript is in the vault.
 
 ### An app declares its own
 
@@ -3565,58 +3867,105 @@ period if you know there is no such draft.
 
 Press `?` for the list, in whatever app you are in. It draws only what
 applies there — the calendar's letters are not offered in the library, and an
-app the open vault's backend cannot carry is not listed at all.
+app the open vault's backend cannot carry is not listed at all. A button's
+tooltip and a menu's row show the key of what they do.
 
 The shape is Superhuman's, because it is the one that scales past a dozen: a
 modifier combination for the handful of things every desktop application has,
-and a two-key **sequence** for everything else. `G` then `J` reads as *go to
+and a two-key **sequence** for going somewhere. `G` then `J` reads as *go to
 journal*, there are as many of those as you like, and none of them collides
 with what the platform or the webview has already taken.
 
 | | |
 |---|---|
-| `G` then `J` / `N` / `T` / `C` / `L` / `M` / `F` / `O` / `A` | journal, notes, todo, calendar, library, mail, feed, overview, assistant |
-| `C` | start the next thing — an entry, a note, the task capture line, an hour set aside, the "add to shelf" field, a goal, a conversation |
-| `/` | the bar at the top: search this app |
-| `A` | the assistant's rail — or, in the Assistant app, its message box |
-| `Esc` | in the message box, stop a turn that is running |
-| `?` | this list |
+| `G` then `O` / `J` / `N` / `T` / `C` / `L` / `M` / `F` / `B` / `H` / `E` / `P` / `Q` / `A` | overview, journal, notes, todo, calendar, library, mail, feed, money, screen time, files, health, practice, assistant |
+| `Ctrl/Cmd 1`–`9` | the first nine apps, in the order of the bar |
+| `Ctrl/Cmd [` and `]` | back and forward through the apps you were in |
 | `Ctrl/Cmd J` | cycle through the apps |
-| `Ctrl/Cmd N` | the same as `C` |
-| `Ctrl/Cmd F` | the same as `/` |
-| `Ctrl/Cmd ,` | settings |
+| `C`, `Ctrl/Cmd N` | start the next thing — an entry, a note, the task capture line, an hour set aside, the "add to shelf" field, a goal, a conversation |
+| `/`, `Ctrl/Cmd F` | the bar at the top: search this app |
 | `Ctrl/Cmd K` | the bar at the top, for commands — everything, by name |
+| `A`, `Ctrl/Cmd .` | the assistant's rail — or, in the Assistant app, its message box |
+| `Z`, `Ctrl/Cmd Z` | undo what was just done, while its Undo is on screen |
+| `Esc` | one step back; in the message box, stop a turn that is running |
+| `?`, `Ctrl/Cmd /` | this list |
 | `Ctrl/Cmd \` | show or hide the open app's sidebar |
+| `Ctrl/Cmd ,` | settings |
 | `Ctrl/Cmd L` | lock this screen |
 | `Ctrl/Cmd S` | flush pending edits (it autosaves anyway) |
+| `Ctrl/Cmd Enter` | send, save or add what is being written |
 
-Bare letters belong to whatever is on screen, so the same key can mean
-different things in two apps without either being ambiguous. In the journal:
-`J`/`K` for the entry below and above, `S` to star it. In the
-todo app: `X` for finished work, `B` for the board. In the calendar: `D`,
-`W`, `M` for the three views, `T` for today, `←`/`→` to page, `Delete` to
-remove the selected block, and `Ctrl/Cmd Shift B` to fold its side panel. In the library: `V` for covers or a list, `S` to
-favourite. In mail: `J`/`K` for the thread below and above, `Enter` or `O` to
-open one, `Escape` back to the list, `E` to archive, `#` to trash, `S` to
-star, `U`/`I` to mark unread or read, `H` to snooze, `!` to mark priority,
-`L` to label, `V` to move, `R`/`W`/`F` to reply, reply all or forward, `1`,
-`2`, `3` to take a suggested reply, `Tab`/`Shift Tab` to change category, and `G` then `I`/`S`/`D`/`U` for Inbox, Starred, Drafts and Sent —
-`W` rather than the plan's `A` for reply all, because `A` already opens the
-assistant, and `G` `U` rather than `G` `T` for Sent, because `G` `T` is
-already Todo. In the Feed: `J`/`K` for the story below and above, `Enter` or
-`O` to open one, `Escape` back to the list, `V` for the original in the
-browser, `S` to save, `U`/`I` to mark unread or read, `M` to mark everything in
-view read (with an undo), `L` to put it in the library, `R` to refresh, and
-`C` to follow something new — `M` rather than `Shift A`, because a printable
-key's Shift is not part of its chord and `A` already opens the assistant.
+A browser keeps `Ctrl/Cmd 1`–`9` and the brackets for itself, so over web
+access neither is offered.
+
+Bare letters belong to whatever is on screen, and **the same letter means the
+same kind of thing in every app that has it**. It did not always: `X` hid
+finished work in one app and ticked a row in the next, and Notes and Files had
+no letters at all. The meanings are a table in
+`docs/plans/consistency.md`:
+
+- **In a list**: `J`/`K` or the arrows for the row below and above, `Enter` or
+  `O` to open it, `Esc` to go back, `E` when you are done with it, `S` to star,
+  pin or favourite it, `H` for later, `#` or `Delete` to delete it, `B` for the
+  other layout.
+- **In anything with dates**: `←`/`→` earlier and later, `T` for today.
+
+`E` archives a thread, completes a task, marks a story read and moves an item
+along its shelf. `H` snoozes a thread, puts a task off to another day and puts
+a story or an item in Up Next. In Notes and the journal, where the open page is
+already open, `Enter` puts the caret in it and `Esc` takes it out again, which
+is what makes the letters work on the way through.
+
+What is left is each app's own. Calendar: `D`, `W`, `M` for the three views and
+`Ctrl/Cmd Shift B` for its side panel. Todo: `F` for finished work. Money: `X`
+to tick, `L` to categorise, `R` to ask the banks. Mail: `X` to tick, `U`/`I` to
+mark unread or read, `!` for priority, `L` to label, `V` to move, `Y` to
+summarise, `P` to listen, `R`/`W`/`F` to reply, reply all or forward, `1`, `2`,
+`3` to take a suggested reply, `Tab`/`Shift Tab` to change category, and `G`
+then `I`/`S`/`D`/`U` for Inbox, Starred, Drafts and Sent — `W` rather than `A`
+for reply all, because `A` already opens the assistant, and `G` `U` rather than
+`G` `T` for Sent, because `G` `T` is already Todo. In the Feed: `V` for the
+original in the browser, `U`/`I` to mark unread or read, `M` to mark everything
+in view read (with an undo), `L` to put it in the library, `Y` to summarise,
+`P` to listen and `R` to refresh — `M` rather than `Shift A`, because a
+printable key's Shift is not part of its chord and `A` already opens the
+assistant.
+
+A key that does what a button does **presses the button**. A bar says what it
+has for as long as it is drawn (`ui/src/lib/offers.ts`), so `#` in Files asks
+nothing and offers Undo, `#` in the calendar asks first, and on somebody else's
+calendar it does nothing, each without the table knowing why.
 
 **A letter is a letter while you are typing in a field.** Only the chords
 with a modifier in them fire from inside an input, which is why they exist.
 
 Every one of these is a row in `ui/src/lib/shortcuts.svelte.ts` and nowhere
 else — the table is what the help sheet reads, so a shortcut that is not in
-it does not exist and one that is cannot be undocumented. The mechanics live
-next door in `keys.ts`, which has no stores in it and is tested on its own.
+it does not exist and one that is cannot be undocumented. The text editor's own
+keys are the exception: it answers them itself, and `ui/src/lib/editor-keys.ts`
+lists them for the sheet. The mechanics live next door in `keys.ts`, which has
+no stores in it and is tested on its own; `scripts/shortcuts.test.mjs` fails on
+two rows for one key in one app.
+
+## Buttons, dialogs and tooltips
+
+One of each, in every app: `Sheet` for a dialog, `IconButton` for a button that
+is only an icon, `Tooltips` for every tooltip in the window. The browser's own
+tooltip never appears. It came late, could not be read on a dark theme and had
+no room for a key; the one host takes an element's `title` or its name while the
+pointer is on it, adds the key from the table, and says nothing at all when the
+words are already on the button. A phone has none, so nothing is said only in a
+tooltip.
+
+What each looks like, what it says and which icon means what are in
+`docs/plans/consistency.md`, and `scripts/consistency.test.mjs` fails on a
+screen that draws its own.
+
+A page says once what goes in its bar, and a desktop's bar over the list and a
+phone's top bar are both drawn from that, so the same buttons are in the same
+order on both. The app bar down the left always shows Settings and Lock: in a
+window too short for every app the app buttons give up their padding first, and
+below that they scroll.
 
 ## The bar at the top
 

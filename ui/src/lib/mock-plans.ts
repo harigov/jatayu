@@ -8,10 +8,14 @@
 // experiments and their numbers, and `mockMeasureDays` from the same tasks
 // and from the mock's workouts.
 
+import { reduceValues } from './measures'
 import { mockHealth } from './mock-health'
+import { MOCK_LAPTOP_MIC, mockTrackerPoints } from './mock-measures'
 import { addDays } from './time'
 import type {
   Adherence,
+  EventComparison,
+  EventSample,
   Experiment,
   ExperimentDraft,
   ExperimentNumbers,
@@ -23,6 +27,7 @@ import type {
   MeasureComparison,
   MeasureLine,
   Plan,
+  Point,
   Sample,
   Task,
   TimeBlock,
@@ -237,10 +242,23 @@ function startExperiment(goal: Goal, draft: ExperimentDraft): Experiment {
   for (const id of draft.measures ?? []) {
     if (!store.tracker?.(id)) throw new VaultError('not_found', 'That measure is gone.')
   }
+  const deciding = draft.deciding ?? draft.measures?.[0] ?? null
+  if (deciding && store.tracker?.(deciding)?.source?.type === 'measure') {
+    const span =
+      baseline.kind === 'collect' ? baseline.days : daysBetween(baseline.from, baseline.to) + 1
+    if (span < MIN_EVENT_DAYS) {
+      throw new VaultError(
+        'invalid',
+        `the measure that decides needs events on ${MIN_EVENT_DAYS} different days before the ` +
+          'change: collect for about three weeks, or take a window that long already recorded',
+      )
+    }
+  }
   const experiment: Experiment = {
     id: experimentId(goal),
     question,
     measures: draft.measures ?? [],
+    deciding,
     exposure: draft.exposure ?? null,
     baseline,
     created: today,
@@ -324,6 +342,111 @@ function daysIn(tracker: Tracker, from: string, to: string): number[] {
     .map((d) => (tracker.kind === 'scale' ? d.sum / d.count : d.sum))
 }
 
+/** Too few meetings on a side, or days of them, to say anything either way. */
+const MIN_EVENTS = 10
+const MIN_EVENT_DAYS = 10
+/** Earlier pairs of stretches needed to say what is usual. */
+const MIN_PAIRS = 6
+
+function median(points: Point[]): number | null {
+  return reduceValues(
+    points.map((p) => p.value),
+    'median',
+  )
+}
+
+function eventSample(points: Point[]): EventSample {
+  return { days: new Set(points.map((p) => p.date)).size, median: median(points), points }
+}
+
+/** The difference of two medians, where both are there. */
+function moved(before: Point[], during: Point[]): number | null {
+  const a = median(before)
+  const b = median(during)
+  return a == null || b == null ? null : b - a
+}
+
+/** `jatayu_core::measure::compare`, much simplified. */
+function eventsOf(
+  tracker: Tracker,
+  before: { from: string; to: string },
+  during: { from: string; to: string },
+): EventComparison {
+  const read = (from: string, to: string) => (to < from ? [] : mockTrackerPoints(tracker, from, to))
+  const a = read(before.from, before.to)
+  const b = read(during.from, during.to)
+  const change = moved(a, b)
+
+  // Earlier pairs of neighbouring stretches, each as long as the one since.
+  const length = Math.max(1, daysBetween(during.from, during.to) + 1)
+  const moves: number[] = []
+  for (let k = 1; k <= 14; k++) {
+    const end = addDays(before.to, -(k - 1) * length)
+    const middle = addDays(end, -length)
+    const by = moved(read(addDays(middle, 1 - length), middle), read(addDays(middle, 1), end))
+    if (by != null) moves.push(Math.abs(by))
+  }
+  const usual =
+    change == null || moves.length < MIN_PAIRS
+      ? null
+      : {
+          stretches: moves.length,
+          asBig: moves.filter((m) => m >= Math.abs(change)).length,
+          typical: moves.reduce((n, m) => n + m, 0) / moves.length,
+        }
+
+  const oneToOne = (p: Point) =>
+    p.context?.group?.type === 'text' && p.context.group.value === 'one-to-one'
+  const ones = [a.filter(oneToOne), b.filter(oneToOne)] as const
+  const by = moved(ones[0], ones[1])
+  const share = (points: Point[], of: (p: Point) => boolean) =>
+    points.length ? Math.round((points.filter(of).length / points.length) * 100) : 0
+  const onLaptop = (p: Point) =>
+    p.context?.mic?.type === 'text' && p.context.mic.value === MOCK_LAPTOP_MIC
+  const elseChanged = (
+    [
+      [onLaptop, `on the microphone “${MOCK_LAPTOP_MIC}”`],
+      [oneToOne, 'one-to-ones'],
+    ] as const
+  ).flatMap(([of, what]) => {
+    const was = share(a, of)
+    const is = share(b, of)
+    if (!a.length || !b.length || Math.abs(is - was) < 20) return []
+    return [`${is > was ? 'More' : 'Fewer'} of them were ${what}: ${is}%, from ${was}%.`]
+  })
+  const short = (points: Point[], side: string) =>
+    points.length < MIN_EVENTS
+      ? `fewer than ${MIN_EVENTS} meetings ${side}`
+      : new Set(points.map((p) => p.date)).size < MIN_EVENT_DAYS
+        ? `meetings on fewer than ${MIN_EVENT_DAYS} days ${side}`
+        : null
+
+  return {
+    before: eventSample(a),
+    during: eventSample(b),
+    change,
+    usual,
+    alike:
+      by == null
+        ? []
+        : [
+            {
+              kind: 'one-to-one meetings',
+              beforeEvents: ones[0].length,
+              duringEvents: ones[1].length,
+              before: median(ones[0])!,
+              during: median(ones[1])!,
+              change: by,
+            },
+          ],
+    elseChanged,
+    tooFew:
+      short(a, 'before') ??
+      short(b, 'during') ??
+      (usual ? null : 'not enough earlier meetings to say what is usual'),
+  }
+}
+
 function numbersOf(goal: Goal, experiment: Experiment): ExperimentNumbers {
   const today = localDay(new Date())
   const started = experiment.started ?? null
@@ -362,6 +485,15 @@ function numbersOf(goal: Goal, experiment: Experiment): ExperimentNumbers {
         during: d,
         change: b.mean != null && d.mean != null ? d.mean - b.mean : null,
         effect: effectOf(b, d),
+        decides: tracker.id === experiment.deciding,
+        events:
+          tracker.source?.type === 'measure'
+            ? eventsOf(
+                tracker,
+                before,
+                started ? during : { from: during.from, to: addDays(during.from, -1) },
+              )
+            : null,
       },
     ]
   })
@@ -407,11 +539,12 @@ function numbersOf(goal: Goal, experiment: Experiment): ExperimentNumbers {
 
   let inconclusiveBecause: string | null = null
   const beforeDays = Math.max(0, daysBetween(before.from, before.to) + 1)
-  if (beforeDays < MIN_DAYS) inconclusiveBecause = 'fewer than 7 days before'
-  else if (spanDays < MIN_DAYS) inconclusiveBecause = 'fewer than 7 days during'
-  else if (exposure && exposure.ratio < MIN_EXPOSURE) {
-    inconclusiveBecause = 'the change was kept on fewer than 70% of days'
-  }
+  const decider = measures.find((m) => m.decides)?.events
+  const poorlyKept = exposure != null && exposure.ratio < MIN_EXPOSURE
+  if (decider?.tooFew) inconclusiveBecause = decider.tooFew
+  else if (!decider && beforeDays < MIN_DAYS) inconclusiveBecause = 'fewer than 7 days before'
+  else if (!decider && spanDays < MIN_DAYS) inconclusiveBecause = 'fewer than 7 days during'
+  else if (poorlyKept) inconclusiveBecause = 'the change was kept on fewer than 70% of days'
   return {
     experimentId: experiment.id,
     before,

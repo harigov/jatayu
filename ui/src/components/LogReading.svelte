@@ -29,6 +29,7 @@
   import type { EntryId, JournalId, QuickReading, Tracker } from '../lib/types'
   import Suggestions from './Suggestions.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import TrackerIcon from './TrackerIcon.svelte'
 
   interface Props {
@@ -170,15 +171,7 @@
         }
       }}
     />
-    <button
-      class="go"
-      disabled={!ready}
-      onclick={submit}
-      title="Log it (Enter)"
-      aria-label="Log it"
-    >
-      <Icon name="check" size={14} />
-    </button>
+    <IconButton size="small" icon="check" label="Log it" disabled={!ready} onclick={submit} />
   </div>
 
   <!-- The preview replaces the hint the moment the line means something,
@@ -241,26 +234,6 @@
 
   .line input:focus {
     outline: none;
-  }
-
-  .go {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-muted);
-  }
-
-  .go:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
-
-  .go:not(:disabled):hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   .hint,
@@ -326,10 +299,6 @@
   }
   :global([data-phone]) .line input {
     align-self: stretch;
-  }
-  :global([data-phone]) .go {
-    width: 38px;
-    height: 38px;
   }
   :global([data-phone]) .chip {
     min-height: 40px;

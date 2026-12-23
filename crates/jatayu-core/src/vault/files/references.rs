@@ -6,6 +6,7 @@ use crate::files::{RefKind, RefOwner};
 use crate::id::FileId;
 use crate::store::agent::ConversationQuery;
 use crate::store::library::ItemQuery;
+use crate::store::practice::PracticeQuery;
 use jiff::Timestamp;
 use std::collections::{BTreeSet, HashSet};
 
@@ -56,8 +57,8 @@ impl Vault {
     }
 
     /// Recompute the whole references table from every entry, note,
-    /// assistant message, health document, meal and library item. Answers
-    /// how many references there are.
+    /// assistant message, health document, meal, library item, practice item
+    /// and story. Answers how many references there are.
     pub fn rebuild_file_refs(&self) -> Result<u64> {
         self.writable()?;
         // The exclusive lock, not the shared one: a save landing between
@@ -112,6 +113,13 @@ impl Vault {
                 for item in library.list_items(&ItemQuery::default())? {
                     for file in &item.files {
                         refs.push((RefOwner::new(RefKind::Item, item.id), *file));
+                    }
+                }
+            }
+            if let Some(practice) = u.store.practice() {
+                for item in practice.list_practice_items(&PracticeQuery::default())? {
+                    for file in item.files() {
+                        refs.push((RefOwner::new(RefKind::PracticeItem, item.id), file));
                     }
                 }
             }

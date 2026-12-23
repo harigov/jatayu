@@ -183,6 +183,7 @@ pub const SECTIONS: &[&str] = &[
     "screentime",
     "files",
     "health",
+    "practice",
     "assistant",
 ];
 

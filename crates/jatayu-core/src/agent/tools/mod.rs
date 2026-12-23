@@ -63,6 +63,7 @@ use std::sync::OnceLock;
 
 use crate::error::{Error, Result};
 use crate::id::{AreaId, ConversationId, GoalId};
+use crate::measure::Access;
 use crate::purpose::Purpose;
 use crate::record::RecordKind;
 use crate::vault::Vault;
@@ -156,6 +157,7 @@ mod news;
 mod notes;
 mod period_plans;
 mod plan;
+mod practice;
 mod proposals;
 mod purpose;
 mod routines;
@@ -262,6 +264,9 @@ pub enum Domain {
     /// labs, documents and meals -- see `agent::tools::health`. Never a
     /// dose change or a diagnosis.
     Health,
+    /// Practice: what somebody is getting better at, and the cards and cases
+    /// for it -- see `agent::tools::practice`.
+    Practice,
 }
 
 /// The domains private enough that an MCP client reaches them only through a
@@ -297,13 +302,14 @@ impl Domain {
             Domain::ScreenTime => "Screen time",
             Domain::Files => "Files",
             Domain::Health => "Health",
+            Domain::Practice => "Practice",
         }
     }
 
     /// Every domain there is, in no particular order. Exists so a test that
     /// means "every domain" can say so, rather than enumerating them by hand
     /// and silently going stale the day one is added.
-    pub const ALL: [Domain; 17] = [
+    pub const ALL: [Domain; 18] = [
         Domain::Journals,
         Domain::Notes,
         Domain::Tasks,
@@ -321,6 +327,7 @@ impl Domain {
         Domain::ScreenTime,
         Domain::Files,
         Domain::Health,
+        Domain::Practice,
     ];
 
     /// The app whose switch takes this domain's tools away from the assistant
@@ -348,6 +355,7 @@ impl Domain {
             Domain::ScreenTime => Some("screentime"),
             Domain::Files => Some("files"),
             Domain::Health => Some("health"),
+            Domain::Practice => Some("practice"),
             Domain::Journals
             | Domain::Library
             | Domain::Trackers
@@ -381,6 +389,7 @@ impl Domain {
                 Domain::ScreenTime => vault.supports_screen_time(),
                 Domain::Files => vault.supports_files(),
                 Domain::Health => vault.supports_health(),
+                Domain::Practice => vault.supports_practice(),
             }
     }
 
@@ -466,6 +475,11 @@ impl Domain {
             // model as untrusted text. No tool changes a dose or a plan
             // without the person. See `agent::tools::health`.
             | Domain::Health => Sensitivity::Ordinary,
+            // What somebody is learning and keeps getting wrong: private, but
+            // the person's own and the point of asking. A card may have been
+            // kept from a stranger's words, so what a tool reads back is
+            // marked with where it came from. See `agent::tools::practice`.
+            Domain::Practice => Sensitivity::Ordinary,
         }
     }
 }
@@ -508,9 +522,11 @@ impl TryFrom<RecordKind> for Domain {
             | RecordKind::Thread
             | RecordKind::Draft
             | RecordKind::Op => Ok(Domain::Mail),
-            RecordKind::Recording | RecordKind::Transcript | RecordKind::Voiceprint => {
-                Ok(Domain::Meetings)
-            }
+            // Only meetings write observations so far.
+            RecordKind::Recording
+            | RecordKind::Transcript
+            | RecordKind::Voiceprint
+            | RecordKind::Observation => Ok(Domain::Meetings),
             RecordKind::NewsSource | RecordKind::Story => Ok(Domain::News),
             RecordKind::BankLink
             | RecordKind::BankAccount
@@ -531,6 +547,7 @@ impl TryFrom<RecordKind> for Domain {
             | RecordKind::Meal
             | RecordKind::BodyCheckin
             | RecordKind::HealthEntry => Ok(Domain::Health),
+            RecordKind::PracticeTopic | RecordKind::PracticeItem => Ok(Domain::Practice),
             // Proposed work, not a domain a tool list is offered for.
             RecordKind::Proposal => Err(()),
             // No tools read writing help yet. The feedback pass that will is
@@ -1921,6 +1938,7 @@ fn all() -> &'static [Tool] {
             documents::TOOLS,
             making::TOOLS,
             health::TOOLS,
+            practice::TOOLS,
             proactive::TOOLS,
             growth::TOOLS,
             trash::TOOLS,
@@ -2127,6 +2145,23 @@ pub fn hears(name: &str) -> Option<Hears> {
     find(name).and_then(|t| t.hears)
 }
 
+/// What this call may read of what is measured: everything but the domains
+/// kept from its caller, and, in a turn nobody asked for, without what the
+/// assistant does not bring up by itself.
+///
+/// The one rule for trackers, their readings and every figure worked out from
+/// them, handed to the vault calls that keep it.
+pub(crate) fn access(ctx: &ToolContext<'_>) -> Access {
+    let access = Access::withholding(ctx.withheld.iter().copied());
+    // A routine or a job with nobody watching, a finished job's follow-up and
+    // a dream are all the assistant speaking first.
+    if ctx.unattended || ctx.follow_up || ctx.drafting.is_some() {
+        access.unprompted()
+    } else {
+        access
+    }
+}
+
 /// Whether what this call deletes goes to Recently deleted -- see
 /// [`Recoverable`]. `false` for a tool that is not in the catalogue.
 pub fn recoverable(ctx: &ToolContext<'_>, name: &str, arguments: &Value) -> bool {
@@ -2160,6 +2195,7 @@ pub fn draws_from(tool: &Tool) -> &'static [Domain] {
             Domain::ScreenTime => &Domain::ScreenTime,
             Domain::Files => &Domain::Files,
             Domain::Health => &Domain::Health,
+            Domain::Practice => &Domain::Practice,
         })
     } else {
         tool.draws_from
@@ -2545,6 +2581,8 @@ mod tests {
             (RecordKind::Meal, Domain::Health),
             (RecordKind::BodyCheckin, Domain::Health),
             (RecordKind::HealthEntry, Domain::Health),
+            (RecordKind::PracticeTopic, Domain::Practice),
+            (RecordKind::PracticeItem, Domain::Practice),
         ] {
             assert_eq!(Domain::try_from(kind), Ok(domain), "{kind:?}");
         }

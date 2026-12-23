@@ -176,6 +176,11 @@ export const NEEDS = [
    */
   'assistantDay',
   /**
+   * Practice's home for today: how many cards are due and the cases left
+   * open. One read, and only where the backend keeps Practice.
+   */
+  'practiceToday',
+  /**
    * Feedback: today's note, what is being tried and the week's theme. Not one
    * of the reads `refresh`'s `Promise.all` fetches, for the reason `brief` is
    * not: the growth store loads and reloads itself, since About you and the
@@ -237,6 +242,12 @@ export const NEEDS = [
    * asks `screentimeHome` for it when it mounts off the app's own page.
    */
   'screentimeHome',
+  /**
+   * How you spoke in each recorded meeting: points and their medians. One of
+   * `SELF_LOADING`: the Speaking card reads its own, since what it asks for
+   * depends on the choices made on it.
+   */
+  'speaking',
 ] as const
 export type Need = (typeof NEEDS)[number]
 
@@ -253,6 +264,7 @@ export const SELF_LOADING: ReadonlySet<Need> = new Set<Need>([
   'moneyHome',
   'stocks',
   'screentimeHome',
+  'speaking',
 ])
 
 /** Which picker, if the widget is about one particular thing. */
@@ -339,6 +351,16 @@ export const WIDGETS = {
     size: 'large',
     sizes: ['medium', 'large'],
     needs: ['karma'],
+  },
+  practice: {
+    label: 'Practice',
+    note: 'The cards to go over today, and the cases you have open.',
+    group: 'Today',
+    app: 'practice',
+    icon: 'flashcards',
+    size: 'small',
+    sizes: ['small', 'medium'],
+    needs: ['practiceToday'],
   },
   // The three things said to matter -- this month, this week, today --
   // beside the brief that reads the day: the assistant's own picture of what to
@@ -606,6 +628,18 @@ export const WIDGETS = {
     sizes: ['small', 'medium', 'large'],
     needs: ['meetings'],
     windows: [7, 30, 90],
+    window: 30,
+  },
+  speaking: {
+    label: 'Speaking',
+    note: 'How you spoke in each recorded meeting: pace, pauses, loudness and more, a dot a meeting.',
+    group: 'Meetings',
+    app: 'calendar',
+    icon: 'mic',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['speaking'],
+    windows: [30, 90, 365],
     window: 30,
   },
 
@@ -1784,7 +1818,10 @@ const STALE_AFTER: Readonly<Record<string, readonly Need[]>> = {
   conversation: [],
   memory: [],
   skill: [],
-  transcript: [],
+  // A meeting's figures are written with its transcript and announced as it,
+  // or on their own (past meetings, an import): trackers that follow them move.
+  transcript: TRACKED,
+  observation: TRACKED,
   queue: [],
   routine: [],
   routineRun: [],
@@ -1799,6 +1836,8 @@ const STALE_AFTER: Readonly<Record<string, readonly Need[]>> = {
   assistantBook: ['assistantDay'],
   // Notices settings: nothing on the Overview draws them.
   notice: [],
+  practiceTopic: ['practiceToday'],
+  practiceItem: ['practiceToday'],
 }
 
 /**

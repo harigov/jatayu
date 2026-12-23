@@ -50,6 +50,7 @@ pub(super) const EVERY_DOMAIN: &[Domain] = &[
     Domain::ScreenTime,
     Domain::Files,
     Domain::Health,
+    Domain::Practice,
 ];
 
 /// The six kinds of memory, in the spelling a call uses.

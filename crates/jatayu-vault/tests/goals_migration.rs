@@ -6,6 +6,7 @@ mod support;
 
 use jatayu_core::Vault;
 use jatayu_core::id::{AreaId, GoalId, TrackerId};
+use jatayu_core::measure::Access;
 use jatayu_core::note::Note;
 use jatayu_core::plan::Attention;
 use jatayu_core::purpose::{Area, Goal, GoalStatus, Purpose};
@@ -149,7 +150,7 @@ fn the_migration_folds_drives_plan_notes_and_tracker_targets_onto_goals_once() {
     assert_eq!(paused.attention, Attention::Quiet);
     assert!(paused.plan.is_none(), "a paused drive with no plan fields makes no plan");
 
-    let tracker = v.tracker(tracker_id).unwrap();
+    let tracker = v.tracker(&Access::everything(), tracker_id).unwrap();
     assert!(tracker.targets.is_empty());
     assert_eq!(tracker.karma, None);
 }
@@ -184,7 +185,10 @@ fn a_tracker_filed_to_an_area_gets_a_goal_under_that_area_and_stays_filed_to_it(
     assert_eq!(goal.status, GoalStatus::Active);
     assert_eq!(goal.attention, Attention::Quiet);
     assert_eq!(goal.targets.len(), 1);
-    assert_eq!(v.tracker(tracker_id).unwrap().purpose, Some(Purpose::Area { id: myself.id }));
+    assert_eq!(
+        v.tracker(&Access::everything(), tracker_id).unwrap().purpose,
+        Some(Purpose::Area { id: myself.id })
+    );
 }
 
 #[test]
@@ -217,7 +221,10 @@ fn an_unfiled_tracker_gets_a_goal_in_the_first_area_and_is_filed_under_it() {
     assert_eq!(goal.area_id, first.id, "first area by sort order");
     assert_eq!(goal.title, "Walk");
     assert_eq!(goal.targets.len(), 1);
-    assert_eq!(v.tracker(tracker_id).unwrap().purpose, Some(Purpose::Goal { id: goal_id }));
+    assert_eq!(
+        v.tracker(&Access::everything(), tracker_id).unwrap().purpose,
+        Some(Purpose::Goal { id: goal_id })
+    );
 }
 
 #[test]
@@ -272,7 +279,7 @@ fn an_archived_tracker_is_migrated_to_a_dropped_goal() {
     let goal = v.goal(GoalId::from(tracker_id.0)).unwrap();
     assert_eq!(goal.status, GoalStatus::Dropped);
     assert_eq!(goal.targets.len(), 1);
-    assert!(v.tracker(tracker_id).unwrap().targets.is_empty());
+    assert!(v.tracker(&Access::everything(), tracker_id).unwrap().targets.is_empty());
 }
 
 #[test]
@@ -300,7 +307,10 @@ fn a_tracker_filed_to_a_goal_that_is_gone_gets_a_goal_of_its_own() {
     let goal = v.goal(goal_id).unwrap();
     assert_eq!(goal.area_id, area.id);
     assert_eq!(goal.targets.len(), 1);
-    assert_eq!(v.tracker(tracker_id).unwrap().purpose, Some(Purpose::Goal { id: goal_id }));
+    assert_eq!(
+        v.tracker(&Access::everything(), tracker_id).unwrap().purpose,
+        Some(Purpose::Goal { id: goal_id })
+    );
 }
 
 #[test]
@@ -335,7 +345,7 @@ fn a_target_already_on_the_goal_is_not_added_twice_and_karma_moves_to_the_first_
     assert_eq!(goal.targets.len(), 2, "the repeated target was skipped");
     assert_eq!(goal.targets[1].target, fresh);
     assert_eq!(goal.targets[1].karma, Some(4), "karma goes on the one that was appended");
-    let tracker = v.tracker(tracker_id).unwrap();
+    let tracker = v.tracker(&Access::everything(), tracker_id).unwrap();
     assert!(tracker.targets.is_empty());
     assert_eq!(tracker.karma, None);
 }
@@ -372,8 +382,8 @@ fn karma_on_a_tracker_with_no_targets_stays_where_scoring_reads_it() {
     put_tracker(&v, old_tracker_json(tracker_id, "A drink", None, Vec::new(), Some(-20), false));
 
     assert_eq!(v.migrate_goals_and_plans().unwrap(), 0, "nothing to move");
-    assert_eq!(v.tracker(tracker_id).unwrap().karma, Some(-20));
-    let views = jatayu_core::karma::habit_views(&v.trackers().unwrap(), &[]);
+    assert_eq!(v.tracker(&Access::everything(), tracker_id).unwrap().karma, Some(-20));
+    let views = jatayu_core::karma::habit_views(&v.trackers(&Access::everything()).unwrap(), &[]);
     let view = views.iter().find(|h| h.tracker.id == tracker_id).unwrap();
     assert_eq!(view.points(), -20);
 }

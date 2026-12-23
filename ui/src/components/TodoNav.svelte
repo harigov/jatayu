@@ -308,13 +308,12 @@
       <span class="eyebrow">Goals</span>
       <button
         class="side-add"
-        title="Edit areas in Settings"
         aria-label="Edit areas in Settings"
         onclick={() => panels.openSettings('profile')}
       >
         <Icon name="settings" size={14} />
       </button>
-      <button class="side-add" title="New goal" aria-label="New goal" onclick={newGoal}>
+      <button class="side-add" aria-label="New goal" onclick={newGoal}>
         <Icon name="plus" size={15} />
       </button>
     </div>
@@ -379,12 +378,7 @@
 
   <div class="side-head">
     <span class="eyebrow">Projects</span>
-    <button
-      class="side-add"
-      title="New project"
-      aria-label="New project"
-      onclick={() => (creating = true)}
-    >
+    <button class="side-add" aria-label="New project" onclick={() => (creating = true)}>
       <Icon name="plus" size={15} />
     </button>
   </div>

@@ -23,6 +23,10 @@ Before this change the extension existed (screen time only, Chrome and
 Firefox, loaded unpacked) and the Release workflow neither built nor
 shipped it.
 
+The side panel has since become a drawer that can also act in the page;
+[browser-assistant.md](browser-assistant.md) extends what is said here about
+asking about a page and about the wire.
+
 ## Tokens and scopes
 
 The extension still connects with a code from **Settings → Screen time →
@@ -46,6 +50,9 @@ other reading route. An MCP-minted token reaches the extension routes only
 if it *names* the scope (the screen-time rule).
 
 ## The wire
+
+[browser-assistant.md](browser-assistant.md), "The wire", adds to the ask
+route (`act`) and adds `POST /v1/extension/result`.
 
 All on the loopback listener (`127.0.0.1:7399`, `jatayu_server::screentime`'s
 router, behind the same guard: loopback `Host`, extension-or-no `Origin`,
@@ -108,6 +115,9 @@ words (`trust::marks_saved_words` arms the taint on it), and the Notes list
 draws its own mark for it and offers it as a filter.
 
 ## Asking about a page
+
+Acting in the page is [browser-assistant.md](browser-assistant.md), which
+extends this.
 
 The side panel posts the question and, unless the person switched it off,
 the page (`url`, `title`, readable `text`, `selection`). The service

@@ -22,7 +22,7 @@
   import { friendlyDate, formatInstantTime, hourLabel } from '../lib/format'
   import { addDays, offsetInDay, todayIso } from '../lib/time'
   import type { Dose, Meal, SamplePoint } from '../lib/types'
-  import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
 
   const date = $derived(health.date || todayIso())
@@ -235,31 +235,28 @@
 <div class="day">
   <div class="bar">
     <div class="days" role="group" aria-label="Day">
-      <button
-        class="step"
-        aria-label="The day before"
-        title="The day before"
+      <IconButton
+        icon="chevron"
+        size="small"
+        class="back"
+        label="The day before"
         onclick={() => health.setDate(addDays(date, -1))}
-      >
-        <span class="back"><Icon name="chevron" size={13} /></span>
-      </button>
+      />
       <button
         class="when"
-        title={atPresent ? friendlyDate(date) : 'Back to today'}
+        title={atPresent ? undefined : 'Back to today'}
         disabled={atPresent}
         onclick={() => health.setDate(todayIso())}
       >
         {friendlyDate(date)}
       </button>
-      <button
-        class="step"
-        aria-label="The day after"
-        title="The day after"
+      <IconButton
+        icon="chevron"
+        size="small"
+        label="The day after"
         disabled={atPresent}
         onclick={() => health.setDate(addDays(date, 1))}
-      >
-        <Icon name="chevron" size={13} />
-      </button>
+      />
     </div>
     <p class="readout">
       {#if hovered}
@@ -455,6 +452,9 @@
     gap: var(--sp-4);
     min-height: 30px;
   }
+  .days :global(.icon-button.back svg) {
+    rotate: 180deg;
+  }
   .days {
     display: flex;
     align-items: center;
@@ -462,26 +462,6 @@
     padding: 2px;
     border-radius: var(--radius-pill);
     background: var(--bg-sunken);
-  }
-  .step {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .step:hover:not(:disabled) {
-    background: var(--bg-raised);
-    color: var(--fg);
-  }
-  .step:disabled {
-    opacity: 0.35;
-  }
-  .back {
-    display: grid;
-    place-items: center;
-    rotate: 180deg;
   }
   .when {
     min-width: 7.5em;
@@ -533,16 +513,16 @@
     stroke-width: 1;
   }
   .tick {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     fill: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   .label {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     fill: var(--fg-muted);
   }
   .small {
-    font-size: 10px;
+    font-size: var(--text-2xs);
     fill: var(--fg-subtle);
   }
   .workout {
@@ -695,10 +675,6 @@
   :global([data-phone]) .days {
     flex: 1 1 100%;
     justify-content: space-between;
-  }
-  :global([data-phone]) .step {
-    width: 40px;
-    height: 40px;
   }
   :global([data-phone]) .when {
     flex: 1;

@@ -1804,5 +1804,35 @@
     "field": null,
     "kind": "missing-in-ts",
     "reason": "What was said about one subscription, kept in the vault. The interface is sent Subscription, whose state and markedOn come from it."
+  },
+  {
+    "type": "PracticeItem",
+    "field": "unseen",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "PracticeTopic",
+    "field": "aim",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "PracticeTopic",
+    "field": "notes",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "PracticeTopic",
+    "field": "paused",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "PracticeTopic",
+    "field": "skills",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   }
 ]

@@ -1,6 +1,6 @@
 <script lang="ts">
   // One piece of feedback where it matters: a quiet line, "For you · <the one
-  // thing to try>", with what the assistant noticed on hover and focus. The
+  // thing to try>", with what the assistant noticed behind an (i). The
   // x hides it for this visit only -- nothing is written, so it comes back
   // next time; answering is what the two buttons are for, and they show only
   // while the note is still waiting for an answer.
@@ -8,7 +8,8 @@
   import { growth } from '../lib/growth.svelte'
   import { aboutLabel } from '../lib/growth-format'
   import type { GrowthNote } from '../lib/types'
-  import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
+  import InfoTip from './settings/InfoTip.svelte'
 
   // `labelled` off when the line sits under a "For you" heading of its own,
   // as on a meeting's note, so the words are not said twice.
@@ -43,15 +44,11 @@
 
 {#if !hidden}
   <div class="hint-row">
-    <span
-      class="line"
-      title={detail}
-      tabindex="0"
-      role="note"
-      aria-label={`For you: ${note.suggestion}. ${detail}`}
-    >
+    <span class="line" role="note" aria-label={`For you: ${note.suggestion}. ${detail}`}>
       {#if labelled}<span class="eyebrow">For you</span>{/if}
       <span class="text">{note.suggestion}</span>
+      <!-- What was noticed, a press away: a phone has nothing to hover. -->
+      <InfoTip text={detail} label="Why this suggestion" />
     </span>
     {#if note.status === 'offered'}
       <button class="btn btn-sm" disabled={growth.answering !== null} onclick={() => answer('try')}>
@@ -80,14 +77,7 @@
         {/if}
       {/if}
     {/if}
-    <button
-      class="close"
-      title="Hide for now"
-      aria-label="Hide for now"
-      onclick={() => (hidden = true)}
-    >
-      <Icon name="close" size={12} />
-    </button>
+    <IconButton icon="close" label="Hide for now" size="small" onclick={() => (hidden = true)} />
   </div>
   {#if error}<p class="error">{error}</p>{/if}
 {/if}
@@ -109,11 +99,6 @@
     font-size: var(--text-sm);
     color: var(--fg-muted);
     line-height: var(--leading-normal);
-    border-radius: var(--radius-sm);
-  }
-  .line:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
   .text {
     min-width: 0;
@@ -121,18 +106,5 @@
   .added {
     color: var(--fg-muted);
     font-size: var(--text-xs);
-  }
-  .close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .close:hover {
-    color: var(--fg);
-    background: var(--bg-hover);
   }
 </style>

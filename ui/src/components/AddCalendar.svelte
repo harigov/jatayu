@@ -20,19 +20,13 @@
   import { api } from '../lib/api'
   import { accounts } from '../lib/accounts.svelte'
   import { DEFAULT_COLORS } from '../lib/colors'
-  import { focusOnMount, trapFocus } from '../lib/focus'
-  import { closesOnBack } from '../lib/phone.svelte'
+  import { focusOnMount } from '../lib/focus'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import Sheet from './Sheet.svelte'
   import type { AccountId, CalendarProvider, ProviderInfo, RemoteCalendarInfo } from '../lib/types'
 
   let { onclose }: { onclose: () => void } = $props()
-
-  // A phone's back button puts the sheet away rather than leaving the app.
-  closesOnBack(
-    () => true,
-    () => onclose(),
-  )
 
   /** By address, or from an account already signed in with calendar on. */
   let mode = $state<'address' | 'account'>('address')
@@ -128,17 +122,27 @@
   }
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key === 'Escape') onclose()
-  }}
-/>
+{#snippet addressButtons()}
+  <button class="btn ghost" onclick={() => file?.click()} disabled={busy}>
+    <Icon name="upload" size={14} />
+    Import a .ics file
+  </button>
+  <span class="spacer"></span>
+  <button class="btn" onclick={onclose}>Cancel</button>
+  <button class="btn btn-primary" disabled={!url.trim() || busy} onclick={subscribe}>
+    {busy ? 'Fetching…' : 'Subscribe'}
+  </button>
+{/snippet}
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="scrim" onclick={onclose}></div>
-<div class="sheet wide" role="dialog" aria-modal="true" aria-label="Add a calendar" use:trapFocus>
-  <h2>Add a calendar</h2>
-
+<!-- From an account each calendar has its own Add, so there is nothing to
+     pin under the list and the close button is the way out. -->
+<Sheet
+  title="Add a calendar"
+  size="medium"
+  {onclose}
+  onsubmit={mode === 'address' ? subscribe : undefined}
+  footer={mode === 'address' ? addressButtons : undefined}
+>
   {#if calendarAccounts.length > 0}
     <div class="seg-group providers" role="radiogroup" aria-label="How to add it">
       <button
@@ -213,7 +217,6 @@
               class:on={color === c}
               style="--c: {c}"
               aria-label="Use this colour"
-              title="Use this colour"
               onclick={() => (color = c)}
             ></button>
           {/each}
@@ -233,24 +236,13 @@
       </span>
     </p>
 
-    <div class="sheet-row">
-      <button class="btn ghost" onclick={() => file?.click()} disabled={busy}>
-        <Icon name="upload" size={14} />
-        Import a .ics file
-      </button>
-      <input
-        class="vh"
-        type="file"
-        accept=".ics,text/calendar"
-        bind:this={file}
-        onchange={pickFile}
-      />
-      <span class="spacer"></span>
-      <button class="btn" onclick={onclose}>Cancel</button>
-      <button class="btn btn-primary" disabled={!url.trim() || busy} onclick={subscribe}>
-        {busy ? 'Fetching…' : 'Subscribe'}
-      </button>
-    </div>
+    <input
+      class="vh"
+      type="file"
+      accept=".ics,text/calendar"
+      bind:this={file}
+      onchange={pickFile}
+    />
   {:else}
     <div class="seg-group providers" role="radiogroup" aria-label="Which account">
       {#each calendarAccounts as a (a.id)}
@@ -297,26 +289,10 @@
     {/if}
 
     {#if problem}<p class="error">{problem}</p>{/if}
-
-    <div class="sheet-row">
-      <span class="spacer"></span>
-      <button class="btn" onclick={onclose}>Close</button>
-    </div>
   {/if}
-</div>
+</Sheet>
 
 <style>
-  .wide {
-    width: min(520px, calc(100vw - var(--sp-8)));
-  }
-
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-3);
-  }
-
   .providers {
     margin-bottom: var(--sp-2);
   }
@@ -431,20 +407,8 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* As wide as the screen allows and as tall as what is clear of its edges
-     and of the bar of apps, which it stops short of,
-     scrolling inside when the instructions for finding the address are long.
-     Its choices are fingertip-sized, its two fields stack, and the buttons
-     wrap rather than run off the side. */
-  :global([data-phone]) .wide {
-    width: calc(100vw - var(--sp-6) - var(--safe-left) - var(--safe-right));
-    top: calc(var(--safe-top) + var(--sp-4));
-    max-height: calc(
-      100dvh - var(--safe-top) - var(--safe-bottom) - var(--bottombar-h) - var(--sp-8)
-    );
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
+  /* Its choices are fingertip-sized, its two fields stack, and the import
+     button takes a line of the foot to itself. */
   /* Four providers do not fit a row at a readable size: two and two. */
   :global([data-phone]) .providers {
     flex-wrap: wrap;
@@ -470,9 +434,6 @@
     width: 32px;
     height: 32px;
     border-radius: 8px;
-  }
-  :global([data-phone]) .sheet-row {
-    flex-wrap: wrap;
   }
   :global([data-phone]) .ghost {
     flex-basis: 100%;

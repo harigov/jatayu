@@ -3,6 +3,7 @@
 //! back reads exactly as it was before the delete.
 
 mod support;
+use jatayu_core::measure::Access;
 use support::{a_tracked, vault};
 
 use jatayu_core::meeting::{Recording, Segment, Transcript};
@@ -47,8 +48,13 @@ fn a_deleted_note_comes_back_with_its_transcript_and_recording() {
             speaker: 0,
             text: "hello there".into(),
             level_db: None,
+            pitch: None,
         }],
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     };
@@ -181,12 +187,16 @@ fn a_deleted_journal_comes_back_with_its_entries_and_readings() {
 
     let before_journal = vault.journal(journal.id).unwrap();
     let before_entry = vault.entry(entry.id).unwrap();
-    let before_reading = vault.reading(reading.id).unwrap();
+    let before_reading = vault.reading(&Access::everything(), reading.id).unwrap();
 
     vault.delete_journal(journal.id).unwrap();
     assert!(vault.journal(journal.id).is_err());
     assert!(vault.entry(entry.id).is_err());
-    assert_eq!(vault.reading(reading.id).unwrap().journal_id, None, "detached, not deleted");
+    assert_eq!(
+        vault.reading(&Access::everything(), reading.id).unwrap().journal_id,
+        None,
+        "detached, not deleted"
+    );
 
     let kept = only_trashed(&vault, TrashKind::Journal);
     assert_eq!(kept.title, "Diary");
@@ -195,7 +205,7 @@ fn a_deleted_journal_comes_back_with_its_entries_and_readings() {
 
     assert_eq!(vault.journal(journal.id).unwrap(), before_journal);
     assert_eq!(vault.entry(entry.id).unwrap(), before_entry);
-    assert_eq!(vault.reading(reading.id).unwrap(), before_reading);
+    assert_eq!(vault.reading(&Access::everything(), reading.id).unwrap(), before_reading);
 }
 
 #[test]

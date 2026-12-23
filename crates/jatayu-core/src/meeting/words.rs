@@ -45,7 +45,7 @@ pub fn tokens(text: &str) -> Vec<String> {
 }
 
 /// A character from a script written without spaces between words.
-pub(super) fn is_unspaced(c: char) -> bool {
+pub(crate) fn is_unspaced(c: char) -> bool {
     matches!(c as u32,
         0x3040..=0x309F // Hiragana
         | 0x30A0..=0x30FF // Katakana

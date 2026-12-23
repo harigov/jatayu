@@ -41,6 +41,7 @@ const APPS = [
   ['health', 'Health'],
   ['money', 'Money'],
   ['screentime', 'Screen time'],
+  ['practice', 'Practice'],
   ['assistant', 'Assistant'],
 ]
 const only = arg('apps')?.split(',')

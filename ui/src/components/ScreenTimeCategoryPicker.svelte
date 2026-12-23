@@ -382,7 +382,7 @@
   :global([data-phone]) .pop,
   :global([data-phone]) .right .pop {
     position: fixed;
-    z-index: 66;
+    z-index: 68;
     top: calc(var(--safe-top) + var(--sp-3));
     right: calc(var(--sp-3) + var(--safe-right));
     left: calc(var(--sp-3) + var(--safe-left));

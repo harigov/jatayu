@@ -35,7 +35,14 @@
   import ConfirmDialog from './ConfirmDialog.svelte'
   import TranscriptPanel from './TranscriptPanel.svelte'
   import NoteProposalPreview from './NoteProposalPreview.svelte'
-  import type { Attachment, Purpose, QuickTaskDraft, RichDoc, Template } from '../lib/types'
+  import type {
+    Attachment,
+    PracticeSource,
+    Purpose,
+    QuickTaskDraft,
+    RichDoc,
+    Template,
+  } from '../lib/types'
   import { api } from '../lib/api'
   import { purpose as purposeStore } from '../lib/purpose.svelte'
   import { ask, quick, slot } from '../lib/quick.svelte'
@@ -301,6 +308,14 @@
     return documentToMarkdown(target.title, (editor.getJSON().content ?? []) as PMNode[])
   }
 
+  /** Where words kept from this page are from, as a card says it. */
+  function noteSource(): PracticeSource {
+    return {
+      label: note!.title.trim() || 'an untitled note',
+      link: { type: 'note', id: note!.id },
+    }
+  }
+
   /**
    * "Rewrite summary" replaces the whole body with the model's markdown.
    *
@@ -399,6 +414,7 @@
       templateFor="notes"
       oninsert={(t: Template) => void insertTemplate(t)}
       markdown={noteAsMarkdown}
+      source={noteSource}
     />
 
     <div class="scroll canvas">
@@ -477,7 +493,7 @@
               <button
                 class="quick-btn"
                 disabled={scanning}
-                title="Your quick model reads this note and offers a title, tasks and tags. Nothing changes until you accept."
+                title="Your quick model offers a title, tasks and tags. Nothing changes until you accept."
                 onclick={() => void readTheNote()}
               >
                 <Icon name="sparkle" size={12} />
@@ -840,7 +856,7 @@
     display: block;
     resize: none;
     overflow: hidden;
-    font-size: max(16px, var(--text-page-title));
+    font-size: max(var(--text-md), var(--text-page-title));
   }
   :global([data-phone]) .status {
     height: auto;

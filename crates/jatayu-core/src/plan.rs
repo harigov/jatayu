@@ -215,6 +215,13 @@ pub struct Experiment {
     /// The trackers that answer it. Empty means the goal's own targets'.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub measures: Vec<TrackerId>,
+    /// The one of [`measures`](Experiment::measures) that decides, named when
+    /// the experiment starts so that the answer is not whichever number
+    /// happened to move. The rest are also looked at. `None`, as on every
+    /// experiment from before this was asked, names none: each of them then
+    /// has to have enough to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deciding: Option<TrackerId>,
     /// How to tell the change was actually made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exposure: Option<Exposure>,
@@ -340,6 +347,10 @@ pub struct ExperimentDraft {
     pub question: String,
     #[serde(default)]
     pub measures: Vec<TrackerId>,
+    /// See [`Experiment::deciding`]. One of the measures, after the goal's
+    /// have been filled in where none were given; `None` takes the first.
+    #[serde(default)]
+    pub deciding: Option<TrackerId>,
     #[serde(default)]
     pub exposure: Option<Exposure>,
     pub baseline: Baseline,
@@ -419,6 +430,83 @@ pub struct MeasureComparison {
     /// side has fewer than two days or no spread.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect: Option<f64>,
+    /// This is the measure that decides -- see [`Experiment::deciding`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub decides: bool,
+    /// For a measure with a point an event: the events themselves, and whether
+    /// the change is more than this person's usual. The fields above keep
+    /// their meaning beside it, over the days' own numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub events: Option<EventComparison>,
+}
+
+/// A measure compared event by event: every meeting a point.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventComparison {
+    pub before: EventSample,
+    pub during: EventSample,
+    /// During's median less before's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<f64>,
+    /// How much the same measure moved by itself, earlier on. `None` without
+    /// enough of a past to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usual: Option<UsualChange>,
+    /// The same change among events of one kind, for each kind seen on both
+    /// sides: like with like.
+    #[serde(default)]
+    pub alike: Vec<AlikeComparison>,
+    /// What else was different about the events, in sentences.
+    #[serde(default)]
+    pub else_changed: Vec<String>,
+    /// Too little to say either way, and why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub too_few: Option<String>,
+}
+
+/// One side of an [`EventComparison`].
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSample {
+    pub days: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub median: Option<f64>,
+    /// The events, in order.
+    #[serde(default)]
+    pub points: Vec<crate::measure::Point>,
+}
+
+/// The change set against the person's own past: how far the median moved
+/// between one stretch of days and the next, over earlier stretches as long
+/// as the ones compared.
+///
+/// Three meetings after one bad night are one night's evidence, and one week
+/// is not like the next, so nothing here assumes either.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsualChange {
+    /// Earlier pairs of neighbouring stretches there were to look at.
+    pub stretches: u32,
+    /// How many of them moved as far as this change did, or further, either
+    /// way.
+    pub as_big: u32,
+    /// How far they usually moved: the median, without its direction.
+    pub typical: f64,
+}
+
+/// The change among events of one kind.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlikeComparison {
+    /// What they have in common, as it reads: "one-to-one meetings", "Design
+    /// sync".
+    pub kind: String,
+    pub before_events: u32,
+    pub during_events: u32,
+    pub before: f64,
+    pub during: f64,
+    pub change: f64,
 }
 
 /// The days of a window that have a value, summarised.
@@ -452,6 +540,22 @@ pub struct TargetLine {
     pub target: Target,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub karma: Option<i32>,
+    pub progress: TargetProgress,
+}
+
+/// One goal target on a measured tracker, for the current period.
+///
+/// For the interface, which works the others out from their days: a median
+/// over a week needs every one of its points.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeasuredTarget {
+    pub goal_id: GoalId,
+    pub tracker_id: TrackerId,
+    pub target: Target,
+    /// How many points the period has so far. With none, `progress.value` is
+    /// nought and means nothing.
+    pub points: u32,
     pub progress: TargetProgress,
 }
 

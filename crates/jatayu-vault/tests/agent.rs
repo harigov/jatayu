@@ -469,6 +469,33 @@ fn a_key_nothing_points_at_is_forgotten() {
 /// a company's private gateway -- and so is every key. Nothing of either may
 /// be readable in the files of an encrypted vault.
 #[test]
+fn the_key_of_the_eloquence_models_endpoint_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let mut own = LLMConfig::medium();
+    own.connection.base_url = Some("https://elsewhere.example/v1/".into());
+    let with_large = ModelSettings { large: Some(own.clone()), ..ModelSettings::default() };
+    vault.save_model_settings(&with_large).unwrap();
+    vault.set_model_key(ModelTier::Large, "sk-elsewhere").unwrap();
+    let mut meetings = vault.meeting_settings().unwrap();
+    meetings.eloquence.model = Some(own);
+    vault.save_meeting_settings(&meetings).unwrap();
+
+    // No card points there any more, and the eloquence model still does.
+    vault.save_model_settings(&ModelSettings::default()).unwrap();
+    let key = vault.model_key_at("https://elsewhere.example/v1").unwrap();
+    assert_eq!(key.as_deref(), Some("sk-elsewhere"));
+    // And is among the keys there are, not one kept out of sight.
+    let keyed = vault.model_settings_and_keyed().unwrap().1;
+    assert_eq!(keyed, vec!["https://elsewhere.example/v1"]);
+
+    // It goes with the last thing that used it.
+    meetings.eloquence.model = None;
+    vault.save_meeting_settings(&meetings).unwrap();
+    assert_eq!(vault.model_key_at("https://elsewhere.example/v1").unwrap(), None);
+}
+
+#[test]
 fn no_endpoint_or_key_is_written_in_the_clear() {
     let dir = tempfile::tempdir().unwrap();
     let config = jatayu_core::VaultConfig {

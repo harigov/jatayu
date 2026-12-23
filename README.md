@@ -27,7 +27,7 @@ calling them on a walk.*
 ## Overview
 
 Jatayu keeps your journal, notes, tasks, mail, calendar, library, feeds,
-money, screen time, files and health in one encrypted vault on your own
+money, screen time, files, health and practice in one encrypted vault on your own
 computer. An assistant works across all of it: in every app it opens beside
 what you are looking at, and it writes morning, evening and weekly briefs. It
 is a desktop app for macOS, Windows and Linux, built from a Rust core, a
@@ -79,7 +79,7 @@ notifications and email, MCP, backups, privacy,
 
 ## What's in it
 
-Thirteen apps share one vault, one password and one lock. They are listed here
+Fourteen apps share one vault, one password and one lock. They are listed here
 in the order the app bar shows them. An app is hidden when the vault's storage
 backend cannot hold its data, and any app except Journal can be switched off
 for a vault.
@@ -97,6 +97,7 @@ for a vault.
 | Screen time | Which app or site had your attention, from this computer, a GNOME Shell extension, the browser extension and the phone |
 | Files | A folder of ordinary files (`~/Jatayu` by default) with a sealed catalogue, and a reader for PDF, EPUB, Markdown, text and office files |
 | Health | Activity, sleep, vitals, medications, meals, records and body composition (photo check-ins, body scan reports, healthy ranges and suggested targets), from the Jatayu phone app (with background uploads and Apple Health medications), an Apple export, or a FreeStyle Libre sensor through LibreLinkUp and LibreView. *Not yet tried against a real phone, export or sensor* |
+| Practice | Cards to keep and cases to talk or write through, each held against a guide written beforehand. A strong model prepares them, a cheaper one plays the other side, and you have the last word on every mark. Code decides when a card comes back. *Not yet tried with the real models* |
 | Journal | Rich-text entries with photos and video, in several journals, with tracker chips for habits, doses and mood |
 | Assistant | One long conversation. In every other app it opens as a rail beside the app and sees what is on screen |
 

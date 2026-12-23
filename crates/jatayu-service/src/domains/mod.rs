@@ -18,6 +18,7 @@ pub mod clip;
 pub mod connections;
 pub mod documents;
 pub mod downloads;
+pub mod eloquence;
 pub mod feedprogress;
 pub mod files;
 pub mod filing;
@@ -42,6 +43,7 @@ pub mod mailtidy;
 pub mod mailunsub;
 pub mod mailview;
 pub mod mailwrite;
+pub mod measures;
 pub mod meetings;
 pub mod meta;
 pub mod models;
@@ -55,6 +57,7 @@ pub mod notices;
 pub mod openrouter;
 pub mod phones;
 pub mod podcasts;
+pub mod practice;
 pub mod proactive;
 pub mod proposals;
 pub mod purpose;
@@ -66,6 +69,7 @@ pub mod screentime;
 pub mod setup;
 pub mod shellview;
 pub mod signin;
+pub mod speaking;
 pub mod speech;
 pub mod stocks;
 pub mod summaries;
@@ -154,6 +158,7 @@ pub fn catalog() -> &'static [&'static Command] {
             phones::COMMANDS,
             templates::COMMANDS,
             trackers::COMMANDS,
+            measures::COMMANDS,
             karma::COMMANDS,
             glance::COMMANDS,
             shellview::COMMANDS,
@@ -162,12 +167,15 @@ pub fn catalog() -> &'static [&'static Command] {
             routines::COMMANDS,
             briefs::COMMANDS,
             jobs::COMMANDS,
+            practice::COMMANDS,
             proposals::COMMANDS,
             signin::COMMANDS,
             speech::COMMANDS,
             voice::COMMANDS,
             images::COMMANDS,
             transcripts::COMMANDS,
+            speaking::COMMANDS,
+            eloquence::COMMANDS,
             transfer::COMMANDS,
             trash::COMMANDS,
             web::COMMANDS,

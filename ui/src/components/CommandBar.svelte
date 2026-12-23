@@ -32,13 +32,11 @@
   // grammars (`parseQuickAdd`, `parseQuickTrack`), not a third copy.
 
   import { untrack } from 'svelte'
-  import { appleKeyboard } from '../lib/platform'
   import { agent } from '../lib/agent.svelte'
   import { APPS } from '../lib/apps'
   import { calendar } from '../lib/calendar.svelte'
   import { headingOf, keyOf, mentionsWhen, rankActions, type Row } from '../lib/commandbar'
   import { feed } from '../lib/feed.svelte'
-  import { keysLabel } from '../lib/keys'
   import { library } from '../lib/library.svelte'
   import { notes } from '../lib/notes.svelte'
   import { notify } from '../lib/notify.svelte'
@@ -54,6 +52,7 @@
   import { todo } from '../lib/todo.svelte'
   import { tracking } from '../lib/tracking.svelte'
   import Icon from './Icon.svelte'
+  import Kbd from './Kbd.svelte'
 
   /**
    * On a phone the bar is a round button at the end of the top bar until it
@@ -75,8 +74,6 @@
      *  away as well, and is back with its list. */
     buttonless?: boolean
   } = $props()
-
-  const mac = appleKeyboard
 
   /** `null` while the bar is not in use. See the header for the two modes. */
   let mode = $state<'search' | 'command' | null>(null)
@@ -499,7 +496,6 @@
     <button
       class="unfold"
       aria-label={search ? search.placeholder : 'Find a command'}
-      title={search ? search.placeholder : 'Find a command'}
       onclick={() => field?.focus()}
     >
       <Icon name="search" size={19} />
@@ -538,16 +534,13 @@
       <button
         class="clear"
         aria-label="Clear the search"
-        title="Clear the search"
         onmousedown={(e) => e.preventDefault()}
         onclick={() => search?.set('')}
       >
         <Icon name="close" size={13} />
       </button>
     {:else if mode === null && !phone.on}
-      <kbd class="hint" aria-hidden="true" title="Commands and quick capture"
-        >{keysLabel('mod+k', mac)}</kbd
-      >
+      <span class="hint" aria-hidden="true"><Kbd keys="mod+k" /></span>
     {/if}
   </div>
   {#if phone.on && !shut}
@@ -590,7 +583,7 @@
                 <span class="tick"><Icon name="check" size={14} /></span>
               {/if}
               {#if row.action.keys}
-                <kbd>{keysLabel(row.action.keys, mac)}</kbd>
+                <Kbd keys={row.action.keys} />
               {/if}
             {:else if row.kind === 'capture'}
               <span class="glyph"><Icon name={row.icon} size={15} /></span>
@@ -603,7 +596,7 @@
             {:else}
               <span class="glyph"><Icon name="search" size={15} /></span>
               <span class="label">{row.label}</span>
-              <kbd>↵</kbd>
+              <Kbd keys="Enter" />
             {/if}
           </button>
         </li>
@@ -648,7 +641,7 @@
     color: var(--accent);
   }
   .prompt {
-    font-size: 17px;
+    font-size: var(--text-md);
     font-weight: 600;
     line-height: 1;
     translate: 0 -1px;
@@ -748,18 +741,11 @@
     display: inline-flex;
     color: var(--accent);
   }
-  .note,
-  kbd {
+  .note {
     flex: none;
     color: var(--fg-muted);
     font-size: var(--text-xs);
     white-space: nowrap;
-  }
-  kbd {
-    font-family: inherit;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 1px 5px;
   }
 
   /* A phone: the field is a finger tall, and the list is a sheet of the

@@ -20,6 +20,7 @@
   import { tidyMenu, type MenuItem } from '../lib/menu'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import AddWidgetDialog from './AddWidgetDialog.svelte'
+  import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import PanelBody from './PanelBody.svelte'
   import WidgetCard from './WidgetCard.svelte'
@@ -110,12 +111,8 @@
     placing = null
   }
 
-  // A phone's back button closes, in turn, what is over the page: the
-  // catalogue, and a card waiting for somewhere to go.
-  closesOnBack(
-    () => adding,
-    () => (adding = false),
-  )
+  // A phone's back button gives up on a card waiting for somewhere to go. The
+  // catalogue is a `Sheet`, which answers back by itself.
   closesOnBack(
     () => placing !== null,
     () => (placing = null),
@@ -233,15 +230,16 @@
     {#if board.shownWidgets.length === 0 && empty}
       {@render empty()}
     {:else if board.shownWidgets.length === 0}
-      <div class="bare">
-        <p>This page has no cards.</p>
-        <div class="bare-actions">
-          <button class="btn btn-primary" onclick={() => (adding = true)}>Add a card</button>
-          <button class="btn" onclick={() => board.restoreDefaults()}>
-            Put the page back as it was
-          </button>
-        </div>
-      </div>
+      <EmptyState lead="This page has no cards" centred={false}>
+        {#snippet action()}
+          <div class="bare-actions">
+            <button class="btn btn-primary" onclick={() => (adding = true)}>Add a card</button>
+            <button class="btn" onclick={() => board.restoreDefaults()}>
+              Put the page back as it was
+            </button>
+          </div>
+        {/snippet}
+      </EmptyState>
     {:else}
       <div
         class="grid"
@@ -358,21 +356,10 @@
     flex: 1;
   }
 
-  .bare {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--sp-3);
-    padding: var(--sp-4) 0;
-    color: var(--fg-subtle);
-    font-size: var(--text-sm);
-  }
-  .bare p {
-    margin: 0;
-  }
   .bare-actions {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: var(--sp-2);
   }
 

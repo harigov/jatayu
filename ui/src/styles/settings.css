@@ -145,14 +145,14 @@
 
 /* A switch, a number and a fact stay beside their name however narrow the
    page: the words wrap, not the row. */
-.set-row:not(.stack):has(> .set-control > :is(.switch, .set-number, .set-value)) {
+.set-row:not(.stack):has(> .set-control > :is(input.switch, .set-number, .set-value)) {
   flex-wrap: nowrap;
 }
 .set-row:not(.stack):has(> .set-control > .set-value) > .set-words {
   flex: 1 0 auto;
   max-width: 45%;
 }
-.set-row:not(.stack):has(> .set-control > :is(.switch, .set-number)) > .set-control {
+.set-row:not(.stack):has(> .set-control > :is(input.switch, .set-number)) > .set-control {
   flex: none;
 }
 
@@ -202,7 +202,7 @@
 
 /* On or off. A checkbox underneath, so the keyboard, a form and a screen
    reader have what they expect. */
-.switch {
+input.switch {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
@@ -215,7 +215,7 @@
   cursor: pointer;
   transition: background var(--fast) var(--ease);
 }
-.switch::after {
+input.switch::after {
   content: '';
   position: absolute;
   top: 2px;
@@ -227,21 +227,21 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   transition: transform var(--fast) var(--ease);
 }
-.switch:checked,
-.switch:indeterminate {
+input.switch:checked,
+input.switch:indeterminate {
   background: var(--accent);
 }
-.switch:checked::after {
+input.switch:checked::after {
   transform: translateX(16px);
 }
 /* On for some: half way, and a paler colour. */
-.switch:indeterminate {
+input.switch:indeterminate {
   background: color-mix(in oklab, var(--accent) 55%, var(--bg-sunken));
 }
-.switch:indeterminate::after {
+input.switch:indeterminate::after {
   transform: translateX(8px);
 }
-.switch:disabled {
+input.switch:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -424,18 +424,18 @@
 [data-phone] .set-row > .set-control:has(> .set-select) {
   flex: 0 1 auto;
 }
-[data-phone] .switch {
+[data-phone] input.switch {
   width: 46px;
   height: 28px;
 }
-[data-phone] .switch::after {
+[data-phone] input.switch::after {
   width: 24px;
   height: 24px;
 }
-[data-phone] .switch:checked::after {
+[data-phone] input.switch:checked::after {
   transform: translateX(18px);
 }
-[data-phone] .switch:indeterminate::after {
+[data-phone] input.switch:indeterminate::after {
   transform: translateX(9px);
 }
 [data-phone] .set-ticks > label {

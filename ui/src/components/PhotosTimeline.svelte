@@ -99,8 +99,8 @@
   const fetching = new Set<FileId>()
   /** The picture open in the viewer. */
   let viewerId = $state<FileId | null>(null)
-  /** The album popover, while it is open: where it was raised, and for what. */
-  let picking = $state<{ x: number; y: number; ids: FileId[] } | null>(null)
+  /** What the album dialog is open for. */
+  let picking = $state<FileId[] | null>(null)
 
   const shown = $derived(showWithStacks(items, members))
   const list = $derived(shown.map((s) => s.file))
@@ -243,6 +243,13 @@
     await focusTile(file.id)
   }
 
+  $effect(() =>
+    filesUi.bindStep((by) => {
+      const at = list.findIndex((f) => f.id === cursor)
+      return go(at < 0 ? 0 : at + by, 'replace')
+    }),
+  )
+
   /** The pictures a key or the menu acts on: the selection, or just this one. */
   function targets(file: FileEntry): FileId[] {
     return files.selection.includes(file.id) ? [...files.selection] : [file.id]
@@ -279,12 +286,10 @@
         e.preventDefault()
         clearAll()
         break
-      case 'a': {
+      case 'a':
         e.preventDefault()
-        const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
-        picking = { x: box.left, y: box.bottom, ids: targets(file) }
+        picking = targets(file)
         break
-      }
       case 'Delete':
       case 'Backspace':
         e.preventDefault()
@@ -334,10 +339,10 @@
     // A right-click on a picture that is not selected acts on that one.
     if (!selected.has(file.id)) choose(file.id, 'replace')
     await filesUi.ensureAlbums()
-    menu.showAt(x, y, tileMenu(file, x, y))
+    menu.showAt(x, y, tileMenu(file))
   }
 
-  function tileMenu(file: FileEntry, x: number, y: number): MenuItem[] {
+  function tileMenu(file: FileEntry): MenuItem[] {
     const ids = targets(file)
     const picked = ids.flatMap((id) => files.fileById(id) ?? [])
     const hidden = picked.length > 0 && picked.every((f) => f.hidden)
@@ -348,7 +353,7 @@
         ? files.albums.find((v) => v.album.id === files.album)?.album
         : undefined
     // The Files menu, but for its "Open", which would raise the store's
-    // viewer, and its album submenu: the popover finds an album by typing and
+    // viewer, and its album submenu: the dialog finds an album by typing and
     // starts one, which a long submenu does not.
     const common = fileMenu(file).filter(
       (item) =>
@@ -367,7 +372,7 @@
         label: 'Add to album…',
         icon: 'image',
         hint: phone.on ? undefined : 'A',
-        run: () => (picking = { x, y, ids }),
+        run: () => (picking = ids),
       },
       album && {
         label: 'Set as album cover',
@@ -529,11 +534,7 @@
 </div>
 
 {#if picking}
-  <AlbumPicker
-    ids={picking.ids}
-    at={{ x: picking.x, y: picking.y }}
-    onclose={() => (picking = null)}
-  />
+  <AlbumPicker ids={picking} onclose={() => (picking = null)} />
 {/if}
 
 <!-- Kept while a picture is open even once it has left the list (trashed, say):

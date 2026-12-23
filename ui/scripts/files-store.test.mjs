@@ -851,6 +851,7 @@ app.section = 'files'
     'meal',
     'message',
     'note',
+    'practiceItem',
     'story',
   ])
   assert.equal(USE_LABELS.healthDocument, 'Health document')

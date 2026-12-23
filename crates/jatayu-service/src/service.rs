@@ -1016,6 +1016,7 @@ impl Service {
             crate::documents::task::ensure_task(self, &vault);
             crate::extract::queue::ensure_task(self, &vault);
             crate::catalogue::task::ensure_task(self, &vault);
+            crate::practice::task::ensure_task(self, &vault);
             // Karma's book: started on the first of these, and the days old
             // enough to settle settled -- the only writes Karma makes, kept
             // out of the report, which is a read. Off the caller's thread,
@@ -1815,6 +1816,20 @@ impl Service {
         args: Value,
         sink: crate::agent::Sink,
     ) -> CommandResult<()> {
+        self.send_message_from(ctx, args, sink, None).await
+    }
+
+    /// [`Service::send_message`] from the browser extension's panel, which may
+    /// lend the turn the tab it was asked from: see [`crate::tab`]. A turn
+    /// with a tab changes nothing Jatayu keeps, like any other turn from the
+    /// browser, and stops when whoever lent the tab has gone.
+    pub async fn send_message_from(
+        self: &Arc<Self>,
+        ctx: Ctx,
+        args: Value,
+        sink: crate::agent::Sink,
+        tab: Option<Arc<dyn crate::tab::Tab>>,
+    ) -> CommandResult<()> {
         // The assistant's own scope, or the browser extension's narrower
         // one -- which buys a turn that only reads, whatever it asks for.
         let asks_only = !ctx.holds(crate::ctx::Scope::Agent);
@@ -1836,7 +1851,7 @@ impl Service {
         // A page, an asked-for read-only turn, or a caller that may only ask:
         // the turn reads and answers, and does nothing else. See
         // `agent::page` for why a page always means this.
-        let read_only = args.read_only || args.page.is_some() || asks_only;
+        let read_only = args.read_only || args.page.is_some() || asks_only || tab.is_some();
         // What such a turn may not read, besides what the caller may not:
         // the private domains, which a browser has no business asking about.
         let mut caller_withheld =
@@ -1916,6 +1931,7 @@ impl Service {
             // phone or the web over the tailnet. See `Service::desk_for`.
             reach: crate::agent::Reach {
                 desk: self.desk_for(&ctx.caller),
+                tab,
                 ..crate::agent::Reach::default()
             },
             job: None,
@@ -1960,6 +1976,10 @@ impl Service {
         origin: Option<String>,
     ) {
         for (kind, ids) in &turned.wrote {
+            // A card the assistant added has its questions still to be written.
+            if *kind == crate::events::Kind::PracticeItem {
+                crate::practice::task::wake(self);
+            }
             // One or the other, never both -- `Change`'s own contract, and
             // the same split every `command!` row with a `change:` makes
             // between its `id` and `ids` forms.

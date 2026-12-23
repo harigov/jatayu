@@ -54,7 +54,7 @@
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
-use super::tools::{Domain, ToolContext, mail as mail_tools};
+use super::tools::{Domain, ToolContext, access, mail as mail_tools};
 use crate::account::{Account, Permission};
 use crate::documents::DocFormat;
 use crate::files::{FileKind, FileStatus};
@@ -99,6 +99,7 @@ pub enum App {
     /// The Files app, its Photos view included.
     Files,
     Health,
+    Practice,
     Assistant,
     Journal,
     /// Settings is a page drawn where the app would be, not a dialog over
@@ -126,6 +127,9 @@ impl App {
             App::Health => {
                 "the Health app, where their activity, sleep, vitals, meals, medications, \
                  conditions and medical records are"
+            }
+            App::Practice => {
+                "Practice, where what they are getting better at is, with its cards and cases"
             }
             App::Assistant => {
                 "the Assistant app, where this conversation fills the window and nothing \
@@ -872,7 +876,7 @@ fn line(ctx: &ToolContext<'_>, tz: &TimeZone, shown: Shown) -> Option<Said> {
             Said::with_id(format!("the library item {}{by} (id {id}){on}.", q(&item.title)))
         }
         Shown::Tracker(id) => {
-            let tracker = vault.tracker(id).ok()?;
+            let tracker = vault.tracker(&access(ctx), id).ok()?;
             Said::with_id(format!("the tracker {} (id {id}).", q(&tracker.name)))
         }
         Shown::Account(id) => {

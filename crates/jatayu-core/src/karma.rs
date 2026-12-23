@@ -610,7 +610,13 @@ pub fn default_points(tracker: &Tracker, targets: &[Target]) -> i32 {
 
 /// What a tracker is worth on a day it counts: the target's own setting, or
 /// [`default_points`], held to [`HABIT_LIMIT`] either way.
+///
+/// A measured tracker is worth nothing until a goal sets a target on it, and
+/// one a later version made earns and costs nothing at all.
 pub fn points_for(tracker: &Tracker, targets: &[Target], karma: Option<i32>) -> i32 {
+    if tracker.source.is_unknown() || (tracker.source.is_measured() && targets.is_empty()) {
+        return 0;
+    }
     karma.unwrap_or_else(|| default_points(tracker, targets)).clamp(-HABIT_LIMIT, HABIT_LIMIT)
 }
 
@@ -662,11 +668,12 @@ pub fn habit_points(
     if points == 0 {
         return 0;
     }
-    let value = day.value_for(tracker.kind.aggregate());
+    let value = day.value_for(tracker.aggregate());
     // A check stores 1 for done and 0 for deliberately not done, and every
     // other kind reads the same way: nought drinks, nought minutes, a
     // severity of nought is a day it did not happen, recorded on purpose.
-    if day.sum <= 0.0 {
+    // A measured day that is there was measured, whatever its sign.
+    if !tracker.source.is_measured() && day.sum <= 0.0 {
         return 0;
     }
     let target = daily_target(targets);
@@ -827,6 +834,27 @@ mod tests {
         let t = tracker(TrackerKind::Check);
         assert_eq!(points_for(&t, &[], Some(1000)), HABIT_LIMIT);
         assert_eq!(points_for(&t, &[], Some(-1000)), -HABIT_LIMIT);
+    }
+
+    #[test]
+    fn a_measured_tracker_is_worth_nothing_until_a_goal_aims_at_it() {
+        let mut pace = tracker(TrackerKind::Amount);
+        pace.source = TrackerSource::Measure { measure: "meetings.pace".into(), only: Vec::new() };
+        assert_eq!(points_for(&pace, &[], Some(20)), 0);
+        let aim = [Target::at_most(150.0, Period::Day)];
+        assert_eq!(points_for(&pace, &aim, None), 0);
+        let row = |value: f64| TrackerDay { sum: value, max: value, ..day(3, value) };
+        // Judged by the day's median, not that divided by its meetings.
+        assert_eq!(habit_points(&pace, &aim, Some(-10), Some(&row(160.0))), -10);
+        assert_eq!(habit_points(&pace, &aim, Some(10), Some(&row(140.0))), 10);
+    }
+
+    #[test]
+    fn a_tracker_a_later_version_made_earns_and_costs_nothing() {
+        let mut tides = tracker(TrackerKind::Amount);
+        tides.source = TrackerSource::Unknown(serde_json::json!({ "type": "tides" }));
+        let aim = [Target::at_least(1.0, Period::Day)];
+        assert_eq!(habit_points(&tides, &aim, Some(30), Some(&day(1, 5.0))), 0);
     }
 
     #[test]

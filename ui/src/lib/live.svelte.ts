@@ -41,6 +41,7 @@ import { health } from './health.svelte'
 import { inProgress } from './inprogress.svelte'
 import { jobs } from './jobs.svelte'
 import { library } from './library.svelte'
+import { measures } from './measures.svelte'
 import { mail } from './mail.svelte'
 import { assistant } from './assistant.svelte'
 import { briefs } from './brief.svelte'
@@ -54,6 +55,7 @@ import { notes } from './notes.svelte'
 import { boards } from './boards.svelte'
 import { notices } from './notices.svelte'
 import { overview } from './overview.svelte'
+import { practice } from './practice.svelte'
 import { proposals } from './proposals.svelte'
 import { purpose } from './purpose.svelte'
 import { screentime } from './screentime.svelte'
@@ -152,6 +154,13 @@ const HELD: readonly Held[] = [
     stale: () => health.stale,
     markStale: () => health.markStale(),
     start: () => health.start(),
+  },
+  {
+    section: 'practice',
+    targets: ['practice'],
+    stale: () => practice.stale,
+    markStale: () => practice.markStale(),
+    start: () => practice.start(),
   },
 ]
 
@@ -330,6 +339,12 @@ export const RELOAD = {
   // an import. A target of its own so it can be held to far less than a
   // record is: at most once a minute. See `health.samplesArrived`.
   healthSamples: () => health.samplesArrived(),
+  // A topic, card or case changed: on another device, by the assistant, or by
+  // the work that writes and marks cases in the background. Read again only
+  // while Practice is on screen and once it has been opened; otherwise it
+  // reads in full when it next is.
+  practice: () =>
+    practice.loaded && onScreen('practice') ? practice.reload() : practice.markStale(),
   // Something went into Recently deleted, or came back out of it, on another
   // machine. Read again only once something has drawn the list. A delete in
   // any app is a `*Deleted` change that adds to it too: see `#note`.
@@ -348,6 +363,10 @@ export const RELOAD = {
   // with a save of this window's own on its way keeps what it has -- see
   // `boards.reload`.
   boards: () => boards.reload(),
+  // Numbers worked out from meetings: the cards that draw them read their own
+  // points again. Cheap where none is on screen, which is why a note or a
+  // transcript moving is enough to ask -- see `targetsFor`.
+  measures: () => measures.changed(),
 } satisfies Record<string, () => Promise<unknown> | void>
 
 /**
@@ -402,7 +421,7 @@ registerApply(
  * Overview is the app on screen: a chart nobody is looking at does not need to
  * be right yet, and it re-reads when it is opened.
  */
-const PURPOSE_BEARING: ReadonlySet<ChangeKind> = new Set([
+const PURPOSE_BEARING: ReadonlySet<Routed> = new Set<Routed>([
   'project',
   'task',
   'block',
@@ -412,6 +431,12 @@ const PURPOSE_BEARING: ReadonlySet<ChangeKind> = new Set([
   'tracker',
   'reading',
   'calendar',
+  'transcript',
+  'observation',
+  // A topic can carry one, and the Overview's Practice card counts what is
+  // due, which a card answered or added elsewhere changes.
+  'practiceTopic',
+  'practiceItem',
 ])
 
 /**
@@ -426,7 +451,7 @@ const PURPOSE_BEARING: ReadonlySet<ChangeKind> = new Set([
  * the Overview, and solved the same way: only while the todo app, which is
  * where the meters are drawn, is on screen. It re-reads them when opened.
  */
-const TARGET_FEEDING: ReadonlySet<ChangeKind> = new Set([
+const TARGET_FEEDING: ReadonlySet<Routed> = new Set<Routed>([
   'block',
   'log',
   'item',
@@ -437,6 +462,8 @@ const TARGET_FEEDING: ReadonlySet<ChangeKind> = new Set([
   'goal',
   'area',
   'healthSample',
+  'transcript',
+  'observation',
 ])
 
 /**
@@ -463,8 +490,16 @@ export function appForItem(open: OpenItem | null | undefined): Section | null {
   return OPENS_IN[open.kind] ?? null
 }
 
+/**
+ * A kind of change this window routes. `observation` is one the service raises
+ * and no command declares, so the generated `ChangeKind` does not name it.
+ */
+type Routed = ChangeKind | 'observation'
+
 /** Which of those a change of each kind asks for. */
-export const RELOADS: Record<ChangeKind, ReloadTarget | null> = {
+export const RELOADS: Record<Routed, ReloadTarget | null> = {
+  // A measured number written from outside a transcript.
+  observation: 'measures',
   journal: 'journals',
   entry: 'entries',
   note: 'notes',
@@ -581,6 +616,8 @@ export const RELOADS: Record<ChangeKind, ReloadTarget | null> = {
   bodyCheckin: 'health',
   healthEntry: 'health',
   healthSample: 'healthSamples',
+  practiceTopic: 'practice',
+  practiceItem: 'practice',
   trash: 'trash',
   // A standing request made or ended, a choice changed, being away. The
   // notices store keeps the list current by polling for the router's own log.
@@ -623,6 +660,8 @@ export function targetsFor(
   // again, and the pass may never be seen mid-flight for `MailNav`'s falling
   // edge to catch it.
   if (kinds.some(isMailbox)) targets.add('mailboxes')
+  // A meeting's numbers are its transcript's.
+  if (kinds.includes('transcript')) targets.add('measures')
   // See `PURPOSE_BEARING`: these do not name the Overview and still change what
   // it says, but only matter while somebody is looking at it.
   if (overviewShowing && kinds.some((kind) => PURPOSE_BEARING.has(kind))) {

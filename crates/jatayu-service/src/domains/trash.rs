@@ -51,6 +51,10 @@ async fn restore_trash(
         change.id = Some(restored.record_id.clone());
         svc.events().changed(change);
     }
+    // A meeting's note comes back with what was measured in it.
+    if restored.kind == TrashKind::Note {
+        svc.events().changed(Change::new(Kind::Observation, Op::Updated));
+    }
     svc.events().changed(trash_change(id));
     Ok(restored)
 }
@@ -108,6 +112,8 @@ pub(crate) fn changed_kind(kind: TrashKind) -> Option<Kind> {
         TrashKind::Food => Kind::Food,
         TrashKind::Workout => Kind::Workout,
         TrashKind::HealthEntry => Kind::HealthEntry,
+        TrashKind::PracticeTopic => Kind::PracticeTopic,
+        TrashKind::PracticeItem => Kind::PracticeItem,
         TrashKind::MoneyCategory => Kind::MoneyCategory,
         TrashKind::MoneyRule => Kind::MoneyRule,
         TrashKind::Event => Kind::Event,

@@ -10,6 +10,7 @@ use super::Nothing;
 use crate::command;
 use crate::ctx::Ctx;
 use crate::error::CommandResult;
+use crate::events::{Change, Kind, Op};
 use crate::service::Service;
 use jatayu_core::note::{Note, NoteSummary};
 use jatayu_core::store::notes::NoteQuery;
@@ -93,8 +94,23 @@ async fn save_note_force(svc: Arc<Service>, _ctx: Ctx, args: ForceNote) -> Comma
     svc.on_vault(move |vault| vault.overwrite_note(&args.note)).await
 }
 
-async fn delete_note(svc: Arc<Service>, _ctx: Ctx, args: NoteRef) -> CommandResult<()> {
-    svc.on_vault(move |vault| vault.delete_note(args.id)).await
+async fn delete_note(svc: Arc<Service>, ctx: Ctx, args: NoteRef) -> CommandResult<()> {
+    let had_figures = svc
+        .on_vault(move |vault| {
+            let transcript =
+                vault.supports_meetings() && vault.transcript_for_note(args.id)?.is_some();
+            vault.delete_note(args.id)?;
+            Ok(transcript)
+        })
+        .await?;
+    // A meeting's figures go with its note, and the change this command
+    // announces is the note's.
+    if had_figures {
+        let mut change = Change::new(Kind::Observation, Op::Deleted);
+        change.origin = ctx.origin();
+        svc.events().changed(change);
+    }
+    Ok(())
 }
 
 /// A tag in use, and how many notes carry it.

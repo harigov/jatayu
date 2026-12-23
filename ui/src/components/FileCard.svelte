@@ -12,7 +12,7 @@
   import { formatSize } from '../lib/files'
   import type { FileEntry, FileKind } from '../lib/types'
   import FileThumb from './FileThumb.svelte'
-  import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   interface Props {
     file: FileEntry
@@ -63,14 +63,13 @@
     </span>
   </svelte:element>
   {#if onremove}
-    <button
-      class="remove"
-      aria-label="Remove {file.name}"
-      title="Remove"
+    <IconButton
+      icon="close"
+      label="Remove {file.name}"
+      size="small"
+      class="drop"
       onclick={() => onremove?.(file)}
-    >
-      <Icon name="close" size={13} />
-    </button>
+    />
   {/if}
 </div>
 
@@ -133,24 +132,7 @@
     font-size: var(--text-xs);
     color: var(--fg-subtle);
   }
-  .remove {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
+  .card :global(.drop) {
     margin-right: var(--sp-1);
-    border-radius: 50%;
-    color: var(--fg-faint);
-  }
-  .remove:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-
-  :global([data-phone]) .remove {
-    width: 36px;
-    height: 36px;
-    margin-right: 0;
   }
 </style>

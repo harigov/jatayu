@@ -17,9 +17,11 @@
 use std::sync::Arc;
 
 use jatayu_core::meeting::identify::{self, Params};
+use jatayu_core::meeting::speaking;
 use jatayu_core::meeting::template::Facts;
 use jatayu_core::meeting::{Attribution, MeetingSettings, Speaker, Transcript, Voiceprint};
 use jatayu_core::model::system_tz;
+use jatayu_core::profile::Profile;
 use jatayu_core::{Error, NoteId, TemplateId, Vault, VoiceprintId};
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -134,6 +136,7 @@ fn sample_transcript(now: Timestamp) -> Transcript {
             speaker: *speaker,
             text: (*text).to_string(),
             level_db: None,
+            pitch: None,
         });
         at += 4_500;
     }
@@ -146,6 +149,10 @@ fn sample_transcript(now: Timestamp) -> Transcript {
         speakers,
         segments,
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     }
@@ -453,9 +460,18 @@ async fn name_speaker(svc: Arc<Service>, ctx: Ctx, args: NameSpeaker) -> Command
         transcript.speakers[idx].label = args.name.clone();
         transcript.speakers[idx].email =
             args.email.clone().or(transcript.speakers[idx].email.clone());
-        transcript.speakers[idx].how = Attribution::Named;
+        // Saying the owner's own name does not make that voice somebody
+        // else's, and what is measured of them rests on it staying theirs.
+        // Saying anybody else's does, and takes those figures away.
+        let still_theirs = matches!(transcript.speakers[idx].how, Attribution::Owner)
+            && (args.name == old_label || is_the_owners_name(&vault.profile()?, &args.name));
+        if !still_theirs {
+            transcript.speakers[idx].how = Attribution::Named;
+        }
         transcript.updated_at = now;
         vault.save_transcript(&transcript)?;
+        // As saved, which may have dropped a score that no longer stands.
+        let transcript = vault.transcript(transcript.id)?;
 
         if old_label != args.name
             && !old_label.trim().is_empty()
@@ -474,6 +490,16 @@ async fn name_speaker(svc: Arc<Service>, ctx: Ctx, args: NameSpeaker) -> Command
     })
     .await?;
 
+    // A command announces one kind of record; the figures are a second.
+    svc.events().changed(crate::events::Change {
+        kind: crate::events::Kind::Observation,
+        op: crate::events::Op::Updated,
+        id: Some(transcript.id.to_string()),
+        ids: Vec::new(),
+        origin: ctx.origin(),
+    });
+    crate::meeting::eloquence::score_later(&svc, note_id);
+
     if let Some(id) = voiceprint_id {
         svc.events().changed(crate::events::Change {
             kind: crate::events::Kind::Voiceprint,
@@ -484,7 +510,27 @@ async fn name_speaker(svc: Arc<Service>, ctx: Ctx, args: NameSpeaker) -> Command
         });
     }
 
-    Ok(transcript)
+    let trusted = svc.on_vault(|vault| vault.eloquence_trusted()).await?;
+    Ok(speaking::for_interface(transcript, trusted.as_deref()))
+}
+
+/// Is `name` what the owner of this vault goes by? Their first name will do,
+/// with their last or its initial or without, as people write each other; and
+/// "You", which is what a voice is called when the profile has no name.
+fn is_the_owners_name(profile: &Profile, name: &str) -> bool {
+    let words = |text: &str| -> Vec<String> {
+        text.split_whitespace().map(|w| w.trim_end_matches('.').to_lowercase()).collect()
+    };
+    let (name, first, last) = (words(name), words(&profile.first_name), words(&profile.last_name));
+    let [given, rest @ ..] = name.as_slice() else { return false };
+    if rest.is_empty() && matches!(given.as_str(), "you" | "me") {
+        return true;
+    }
+    first.first() == Some(given)
+        && match (rest.last(), last.last()) {
+            (Some(said), Some(own)) => own.starts_with(said.as_str()),
+            _ => true,
+        }
 }
 
 /// Find the voiceprint this name/email already names, fold `centroid` into
@@ -811,7 +857,6 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "name_speaker", scope: Meetings, effect: Write,
         change: Transcript / Updated,
-        id: |a: &NameSpeaker| Some(a.note_id.to_string()),
         args: NameSpeaker, returns: "Transcript",
         signature: &[
             ("noteId", "NoteId", true),
@@ -976,8 +1021,13 @@ mod tests {
                 speaker: 0,
                 text: "hello".into(),
                 level_db: None,
+                pitch: None,
             }],
             room: false,
+            parts: Vec::new(),
+            eloquence: None,
+            eloquence_check: None,
+            left_out: false,
             created_at: now,
             updated_at: now,
         }
@@ -1053,6 +1103,26 @@ mod tests {
             created_at: now,
             updated_at: now,
         }
+    }
+
+    #[test]
+    fn the_owner_is_known_by_their_own_name_however_it_is_written() {
+        let who = |first: &str, last: &str| Profile {
+            first_name: first.into(),
+            last_name: last.into(),
+            ..Profile::default()
+        };
+        let sam = who("Sam", "Whitfield");
+        for own in ["Sam", "sam whitfield", "Sam W.", "Sam J. Whitfield", "You"] {
+            assert!(is_the_owners_name(&sam, own), "{own}");
+        }
+        for other in ["Dana", "Sam Ortiz", "Samantha", "Whitfield", "", "You there"] {
+            assert!(!is_the_owners_name(&sam, other), "{other}");
+        }
+        // With no name to go by, only what says so is them.
+        assert!(is_the_owners_name(&who("", ""), "you"));
+        assert!(!is_the_owners_name(&who("", ""), "Dana"));
+        assert!(is_the_owners_name(&who("Sam", ""), "Sam Whitfield"));
     }
 
     /// Two people can share a name. Giving `name_speaker` an email must

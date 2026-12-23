@@ -44,7 +44,6 @@
           class="slot"
           class:on={picked === c.id}
           aria-label={say(c)}
-          title={say(c)}
           onpointerenter={() => (picked = c.id)}
           onpointerleave={(e) => {
             if (e.pointerType !== 'touch') picked = null
@@ -144,7 +143,7 @@
   }
   .none {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 </style>

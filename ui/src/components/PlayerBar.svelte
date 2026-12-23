@@ -126,24 +126,18 @@
       </button>
     {/if}
 
-    <button class="ctl" title={backLabel} aria-label={backLabel} onclick={() => player.skip(-back)}>
+    <button class="ctl" aria-label={backLabel} onclick={() => player.skip(-back)}>
       <Icon name="skip-back" size={15} weight={1.6} />
     </button>
     <button
       class="ctl main"
       class:busy={player.buffering}
-      title={player.playing ? 'Pause' : 'Play'}
       aria-label={player.playing ? 'Pause' : 'Play'}
       onclick={() => player.toggle()}
     >
       <Icon name={player.playing ? 'pause' : 'play'} size={14} weight={1.6} filled />
     </button>
-    <button
-      class="ctl"
-      title={forwardLabel}
-      aria-label={forwardLabel}
-      onclick={() => player.skip(forward)}
-    >
+    <button class="ctl" aria-label={forwardLabel} onclick={() => player.skip(forward)}>
       <Icon name="skip-forward" size={15} weight={1.6} />
     </button>
 
@@ -166,7 +160,6 @@
     {#if topics.ad}
       <button
         class="skip-ad"
-        title="Skip the ad"
         aria-label="Skip the ad, {adLeft} left"
         onclick={() => topics.skipAd()}
       >
@@ -207,14 +200,13 @@
     <button
       class="ctl"
       class:on={player.expanded}
-      title="Up Next and the picture"
       aria-label="Up Next and the picture"
       aria-pressed={player.expanded}
       onclick={toggleExpanded}
     >
       <Icon name="list" size={15} weight={1.6} />
     </button>
-    <button class="ctl" title="Stop" aria-label="Stop" onclick={() => player.stop()}>
+    <button class="ctl" aria-label="Stop" onclick={() => player.stop()}>
       <Icon name="close" size={14} weight={1.6} />
     </button>
     <!-- How far, along a phone's pill, which has no room for the words. -->
@@ -225,12 +217,7 @@
 {:else if player.error}
   <div class="player trouble" role="alert">
     <span class="title" title={player.error}>{player.error}</span>
-    <button
-      class="ctl"
-      title="Dismiss"
-      aria-label="Dismiss the message"
-      onclick={() => (player.error = null)}
-    >
+    <button class="ctl" aria-label="Dismiss the message" onclick={() => (player.error = null)}>
       <Icon name="close" size={14} weight={1.6} />
     </button>
   </div>

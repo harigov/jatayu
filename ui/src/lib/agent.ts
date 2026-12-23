@@ -791,6 +791,65 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
         text: running ? 'Looking at the page' : done ? 'Looked at the page' : 'Look at the page',
         detail: null,
       }
+    // The person's own tab, lent by the drawer in their browser. What was
+    // clicked or filled in is the card's summary, in the extension's words; an
+    // element's number would mean nothing here.
+    case 'tab_look': {
+      const find = arg(args, 'find')
+      if (find) {
+        return {
+          text: running
+            ? 'Looking on the page for'
+            : done
+              ? 'Looked on the page for'
+              : 'Look on the page for',
+          detail: find,
+        }
+      }
+      return {
+        text: running ? 'Reading the page' : 'Read the page',
+        detail: null,
+      }
+    }
+    case 'tab_open': {
+      const url = arg(args, 'url')
+      return {
+        text: running ? 'Opening' : done ? 'Opened' : 'Open',
+        detail: url ? hostOf(url) : 'a page in your tab',
+      }
+    }
+    case 'tab_click':
+      return {
+        text: running ? 'Clicking on the page' : done ? 'Clicked on the page' : 'Click on the page',
+        detail: null,
+      }
+    case 'tab_fill': {
+      const fields = (args as { fields?: unknown } | null | undefined)?.fields
+      const n = Array.isArray(fields) ? fields.length : 0
+      const [doing, did, todo]: Tenses = flag(args, 'submit')
+        ? ['Filling in and submitting', 'Filled in and submitted', 'Fill in and submit']
+        : ['Filling in', 'Filled in', 'Fill in']
+      const verb = running ? doing : done ? did : todo
+      // Pressing Enter in a form may come with no fields at all.
+      return n
+        ? { text: verb, detail: amount(n, 'field') }
+        : { text: `${verb} the form`, detail: null }
+    }
+    case 'tab_scroll':
+      return {
+        text: running ? 'Scrolling the page' : done ? 'Scrolled the page' : 'Scroll the page',
+        detail: null,
+      }
+    case 'tab_back':
+      return { text: running ? 'Going back' : done ? 'Went back' : 'Go back', detail: null }
+    case 'tab_use_page_tool': {
+      const verb = running ? 'Using' : done ? 'Used' : 'Use'
+      const tool = arg(args, 'name')
+      // The page chose the name, so only so much of it is shown.
+      return tool
+        ? { text: `${verb} the page’s tool`, detail: tool.slice(0, 60) }
+        : { text: `${verb} a tool the page offers`, detail: null }
+    }
     case 'browser_close':
       return {
         text: running ? 'Closing the browser' : done ? 'Closed the browser' : 'Close the browser',
@@ -957,6 +1016,42 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
       return {
         text: running ? 'Following' : done ? 'Followed' : 'Follow',
         detail: arg(args, 'name'),
+      }
+    case 'list_practice_topics':
+      return {
+        text: running
+          ? 'Looking at what you are practising'
+          : done
+            ? 'Looked at what you are practising'
+            : 'Look at what you are practising',
+        detail: null,
+      }
+    case 'list_practice_cards':
+      return {
+        text: running
+          ? 'Looking through your cards'
+          : done
+            ? 'Looked through your cards'
+            : 'Look through your cards',
+        detail: null,
+      }
+    case 'add_practice_cards': {
+      const cards = (args as { cards?: unknown } | null)?.cards
+      const what = Array.isArray(cards) && cards.length > 0 ? amount(cards.length, 'card') : 'cards'
+      return {
+        text: running ? `Adding ${what}` : done ? `Added ${what}` : `Add ${what}`,
+        detail: null,
+      }
+    }
+    case 'add_practice_case':
+      return {
+        text: running ? 'Writing a case' : done ? 'Wrote a case' : 'Write a case',
+        detail: arg(args, 'title'),
+      }
+    case 'record_practice_answer':
+      return {
+        text: running ? 'Noting your answer' : done ? 'Noted your answer' : 'Note your answer',
+        detail: null,
       }
   }
   const [verb = name, ...rest] = name.split('_')

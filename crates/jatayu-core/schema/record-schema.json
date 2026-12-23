@@ -4476,6 +4476,14 @@
             "format": "date",
             "type": "string"
           },
+          "deciding": {
+            "description": "The one of [`measures`](Experiment::measures) that decides, named when\nthe experiment starts so that the answer is not whichever number\nhappened to move. The rest are also looked at. `None`, as on every\nexperiment from before this was asked, names none: each of them then\nhas to have enough to say.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "decision": {
             "anyOf": [
               {
@@ -11167,6 +11175,1292 @@
     "title": "Op",
     "type": "object"
   },
+  "PracticeItem": {
+    "$defs": {
+      "CardMemory": {
+        "description": "How well a card is remembered.",
+        "properties": {
+          "difficulty": {
+            "description": "From 1, easy to make stick, to 10.",
+            "format": "double",
+            "type": "number"
+          },
+          "due": {
+            "format": "date",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "type": "string"
+          },
+          "stability": {
+            "description": "Days until the chance of remembering it falls to nine in ten.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "stability",
+          "difficulty",
+          "due",
+          "last"
+        ],
+        "type": "object"
+      },
+      "CardOffer": {
+        "description": "A card suggested and not yet kept.",
+        "properties": {
+          "question": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PracticeQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The question it would be asked with, when there already is one."
+          },
+          "statement": {
+            "type": "string"
+          },
+          "taken": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "statement"
+        ],
+        "type": "object"
+      },
+      "CardReview": {
+        "description": "One answer to a card.",
+        "properties": {
+          "grade": {
+            "$ref": "#/$defs/PracticeGrade"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "rung": {
+            "$ref": "#/$defs/Rung"
+          },
+          "said": {
+            "description": "The first line of what was said. Empty when nothing was typed.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "rung",
+          "grade"
+        ],
+        "type": "object"
+      },
+      "CardState": {
+        "oneOf": [
+          {
+            "enum": [
+              "learning"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "waiting",
+            "description": "Brought in, and not asked until somebody begins it.",
+            "type": "string"
+          },
+          {
+            "const": "stuck",
+            "description": "Missed too many times in a row. Out of the queue until it is\nrewritten, split or dropped.",
+            "type": "string"
+          },
+          {
+            "const": "retired",
+            "description": "Known well enough, or no longer wanted, and kept.",
+            "type": "string"
+          }
+        ]
+      },
+      "CaseFact": {
+        "description": "Something true in a case that nobody has said yet.",
+        "properties": {
+          "body": {
+            "$ref": "#/$defs/PracticeContent"
+          },
+          "label": {
+            "description": "What it is about, for the model that matches a question to it: \"how\nmuch money is left\". Never the fact itself.",
+            "type": "string"
+          },
+          "revealed": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label",
+          "body"
+        ],
+        "type": "object"
+      },
+      "CaseMark": {
+        "properties": {
+          "on": {
+            "description": "The skill or the point.",
+            "type": "string"
+          },
+          "quote": {
+            "description": "The person's own words that show it, exactly as they said them.",
+            "type": "string"
+          },
+          "shown": {
+            "$ref": "#/$defs/MarkShown"
+          },
+          "stronger": {
+            "description": "What stronger would have looked like.",
+            "type": "string"
+          },
+          "struck": {
+            "default": false,
+            "description": "The person disagrees, and nothing is to be built on this mark.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on",
+          "shown"
+        ],
+        "type": "object"
+      },
+      "CaseMode": {
+        "oneOf": [
+          {
+            "const": "decide",
+            "description": "Ask what you need to know, then decide.",
+            "type": "string"
+          },
+          {
+            "const": "talk",
+            "description": "Have a hard conversation with somebody.",
+            "type": "string"
+          },
+          {
+            "const": "teach",
+            "description": "Explain something to a beginner.",
+            "type": "string"
+          }
+        ]
+      },
+      "CaseResult": {
+        "description": "What came of a case.",
+        "properties": {
+          "after": {
+            "description": "What was asked about it afterwards.",
+            "items": {
+              "$ref": "#/$defs/PracticeTurn"
+            },
+            "type": "array"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "bySelf": {
+            "default": false,
+            "description": "Marked by the person, because no model could.",
+            "type": "boolean"
+          },
+          "counter": {
+            "description": "Decide: the best argument against what was decided.",
+            "type": "string"
+          },
+          "lines": {
+            "description": "Talk: lines that could have been said.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "marks": {
+            "default": [],
+            "description": "One for each thing it is judged on.",
+            "items": {
+              "$ref": "#/$defs/CaseMark"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "default": "",
+            "description": "How it went, in a few sentences.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "Counterpart": {
+        "description": "Whoever the model plays.",
+        "properties": {
+          "hides": {
+            "default": "",
+            "description": "What they will not say unless it is drawn out of them.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "wants": {
+            "default": "",
+            "description": "What they are after. The person is not.",
+            "type": "string"
+          },
+          "who": {
+            "description": "Who they are, and how they come across. The person is told this.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "who"
+        ],
+        "type": "object"
+      },
+      "GapPart": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "questions": {
+            "description": "Easier ones first.",
+            "items": {
+              "$ref": "#/$defs/GapQuestion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "questions"
+        ],
+        "type": "object"
+      },
+      "GapQuestion": {
+        "properties": {
+          "grade": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PracticeGrade"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None until it is answered, and for good when its part was stopped."
+          },
+          "question": {
+            "$ref": "#/$defs/PracticeQuestion"
+          },
+          "said": {
+            "type": "string"
+          },
+          "statement": {
+            "description": "The one thing somebody who missed it should learn: the card it would\nmake.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "statement"
+        ],
+        "type": "object"
+      },
+      "ImportMakes": {
+        "enum": [
+          "cards",
+          "cases"
+        ],
+        "type": "string"
+      },
+      "MarkShown": {
+        "oneOf": [
+          {
+            "enum": [
+              "shown",
+              "notShown"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "notTested",
+            "description": "The case never called for it, which is not a fault.",
+            "type": "string"
+          }
+        ]
+      },
+      "PagePlace": {
+        "oneOf": [
+          {
+            "const": "answer",
+            "description": "A card's answers: the same picture explains all of them.",
+            "type": "string"
+          },
+          {
+            "const": "brief",
+            "description": "A case's brief.",
+            "type": "string"
+          }
+        ]
+      },
+      "PracticeBody": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/PracticeCard",
+            "properties": {
+              "type": {
+                "const": "card",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/$defs/PracticeCase",
+            "properties": {
+              "type": {
+                "const": "case",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/$defs/PracticeGaps",
+            "properties": {
+              "type": {
+                "const": "gaps",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/$defs/PracticeImport",
+            "properties": {
+              "type": {
+                "const": "import",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "PracticeCard": {
+        "description": "Something to know.",
+        "properties": {
+          "log": {
+            "default": [],
+            "description": "The last [`session::MAX_LOG`] answers, oldest first.",
+            "items": {
+              "$ref": "#/$defs/CardReview"
+            },
+            "type": "array"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CardMemory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How well it is remembered. None until it has been asked once."
+          },
+          "misses": {
+            "default": 0,
+            "description": "Misses in a row.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "passage": {
+            "description": "The words it was kept from.",
+            "type": "string"
+          },
+          "questions": {
+            "default": [],
+            "description": "Up to one for each [`Rung`]. None yet is a card nobody has prepared,\nwhich can be asked all the same: see [`PracticeCard::question`].",
+            "items": {
+              "$ref": "#/$defs/PracticeQuestion"
+            },
+            "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PracticeSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/$defs/CardState",
+            "default": "learning"
+          },
+          "statement": {
+            "description": "One idea, in a sentence or two. Markdown.",
+            "type": "string"
+          },
+          "wanted": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WantedPage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A page still to be drawn for it."
+          }
+        },
+        "required": [
+          "statement"
+        ],
+        "type": "object"
+      },
+      "PracticeCase": {
+        "properties": {
+          "about": {
+            "default": "",
+            "description": "What was asked for: \"something about pricing\". May be empty.",
+            "type": "string"
+          },
+          "answer": {
+            "description": "Decide: what was decided, and why. In the others the conversation is\nthe answer.",
+            "type": "string"
+          },
+          "brief": {
+            "$ref": "#/$defs/PracticeContent",
+            "default": {
+              "text": ""
+            }
+          },
+          "counterpart": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Counterpart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Talk and Teach: who is across the table."
+          },
+          "facts": {
+            "description": "Decide: what there is to find out.",
+            "items": {
+              "$ref": "#/$defs/CaseFact"
+            },
+            "type": "array"
+          },
+          "guide": {
+            "$ref": "#/$defs/PracticeContent",
+            "default": {
+              "text": ""
+            },
+            "description": "Strong reasoning, the traps, the best case for each side."
+          },
+          "judgedOn": {
+            "default": [],
+            "description": "What it is judged on: skills, or in Teach the points a good\nexplanation makes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "$ref": "#/$defs/CaseMode"
+          },
+          "phase": {
+            "$ref": "#/$defs/PracticePhase"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CaseResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role": {
+            "default": "",
+            "description": "Who the person is in it: \"the CTO of a company of forty\".",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "type": "string"
+          },
+          "turns": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/PracticeTurn"
+            },
+            "type": "array"
+          },
+          "wanted": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WantedPage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A page still to be drawn for it."
+          }
+        },
+        "required": [
+          "mode",
+          "phase"
+        ],
+        "type": "object"
+      },
+      "PracticeContent": {
+        "description": "Something to read, look at or listen to: a question, an answer, a brief, a\nguide.",
+        "properties": {
+          "media": {
+            "items": {
+              "$ref": "#/$defs/PracticeMedia"
+            },
+            "type": "array"
+          },
+          "text": {
+            "default": "",
+            "description": "Markdown.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeGaps": {
+        "properties": {
+          "about": {
+            "description": "What it is about: the topic's name, or the corner of it asked for.",
+            "type": "string"
+          },
+          "parts": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/GapPart"
+            },
+            "type": "array"
+          },
+          "phase": {
+            "$ref": "#/$defs/PracticePhase"
+          }
+        },
+        "required": [
+          "phase",
+          "about"
+        ],
+        "type": "object"
+      },
+      "PracticeGrade": {
+        "description": "How an answer went. The person's to settle, whoever proposed it.",
+        "enum": [
+          "missed",
+          "partly",
+          "gotIt"
+        ],
+        "type": "string"
+      },
+      "PracticeImport": {
+        "description": "A chapter waiting to be read into cards or cases.",
+        "properties": {
+          "fileId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "description": "\"Rust for Rustaceans, chapter 4\": what it is called while it is read,\nand where its cards say they came from.",
+            "type": "string"
+          },
+          "make": {
+            "$ref": "#/$defs/ImportMakes"
+          },
+          "section": {
+            "description": "Which part of the document, by its place in the outline. None is all\nof it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "fileId",
+          "label",
+          "make"
+        ],
+        "type": "object"
+      },
+      "PracticeLink": {
+        "oneOf": [
+          {
+            "properties": {
+              "block": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "page": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "seconds": {
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "file",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "entry",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "note",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "story",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "conversation",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "web",
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "url"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A case or a round of questions that showed it was missing.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "item",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "PracticeMedia": {
+        "description": "A picture, a recording, a video or a page, pointed at in Files and never\ncopied into the record.",
+        "properties": {
+          "alt": {
+            "description": "What it shows, in words, without giving the answer away. Required: it\nis what a model that reads only text gets, what a screen reader reads,\nand what is shown when the file cannot be.",
+            "type": "string"
+          },
+          "fileId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "from": {
+            "description": "Where in a recording or a video to start, in seconds.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/$defs/PracticeMediaKind"
+          },
+          "to": {
+            "description": "Where to stop.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "fileId",
+          "kind",
+          "alt"
+        ],
+        "type": "object"
+      },
+      "PracticeMediaKind": {
+        "oneOf": [
+          {
+            "enum": [
+              "picture",
+              "audio",
+              "video"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "page",
+            "description": "One self-contained HTML file: a diagram, an animation, a simulation.\nShown in a sandboxed frame, and it reports nothing but its height.",
+            "type": "string"
+          }
+        ]
+      },
+      "PracticeOrigin": {
+        "description": "Where an item came from.",
+        "oneOf": [
+          {
+            "description": "Kept by the person from something they were reading or writing.",
+            "properties": {
+              "type": {
+                "const": "kept",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Written by the person.",
+            "properties": {
+              "type": {
+                "const": "written",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Written by the assistant.",
+            "properties": {
+              "type": {
+                "const": "prepared",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Brought in from a book, a file or another model. `from` says which.",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "type": {
+                "const": "imported",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "from"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A second go at a case. One that was imported stays so, since its words\nare no less somebody else's the second time.",
+            "properties": {
+              "item": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "again",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "item"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "PracticePhase": {
+        "description": "How far along a thing with a beginning and an end is.",
+        "oneOf": [
+          {
+            "enum": [
+              "open",
+              "done"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "preparing",
+            "description": "Being written.",
+            "type": "string"
+          },
+          {
+            "const": "ready",
+            "description": "Written, and not begun.",
+            "type": "string"
+          },
+          {
+            "const": "marking",
+            "description": "Finished by the person, and being marked.",
+            "type": "string"
+          }
+        ]
+      },
+      "PracticeQuestion": {
+        "properties": {
+          "answer": {
+            "$ref": "#/$defs/PracticeContent",
+            "description": "A strong answer to this question, which is not always the statement."
+          },
+          "ask": {
+            "$ref": "#/$defs/PracticeContent"
+          },
+          "mistakes": {
+            "default": [],
+            "description": "What people commonly get wrong here.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rung": {
+            "$ref": "#/$defs/Rung"
+          }
+        },
+        "required": [
+          "rung",
+          "ask",
+          "answer"
+        ],
+        "type": "object"
+      },
+      "PracticeSource": {
+        "description": "Where a card came from: words for it, and the way back when there is one.",
+        "properties": {
+          "label": {
+            "default": "",
+            "description": "\"Rust for Rustaceans, chapter 4\".",
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PracticeLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "PracticeTurn": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "facts": {
+            "description": "The facts this answer turned over, by their place in\n[`PracticeCase::facts`]. What they say is read from there, so it is\nalways what was written.",
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "text": {
+            "default": "",
+            "type": "string"
+          },
+          "who": {
+            "$ref": "#/$defs/Speaker"
+          }
+        },
+        "required": [
+          "who",
+          "at"
+        ],
+        "type": "object"
+      },
+      "PracticeWork": {
+        "description": "What a model still has to do to an item.",
+        "oneOf": [
+          {
+            "const": "prepare",
+            "description": "Write a card's questions, a case, a round of questions, or read a\nchapter.",
+            "type": "string"
+          },
+          {
+            "const": "draw",
+            "description": "Draw the page that was asked for. The words are already there, so an\nitem waiting for this can be used.",
+            "type": "string"
+          },
+          {
+            "const": "mark",
+            "description": "Mark a finished case.",
+            "type": "string"
+          }
+        ]
+      },
+      "Rung": {
+        "description": "How much a question asks for.",
+        "oneOf": [
+          {
+            "const": "recall",
+            "description": "Say what it is.",
+            "type": "string"
+          },
+          {
+            "const": "explain",
+            "description": "Say why, in your own words.",
+            "type": "string"
+          },
+          {
+            "const": "apply",
+            "description": "Use it on something new.",
+            "type": "string"
+          }
+        ]
+      },
+      "Speaker": {
+        "oneOf": [
+          {
+            "const": "me",
+            "description": "The person practising.",
+            "type": "string"
+          },
+          {
+            "const": "them",
+            "description": "Whoever answers them: the case, its counterpart, or the assistant\nafterwards.",
+            "type": "string"
+          }
+        ]
+      },
+      "WantedPage": {
+        "description": "A page a model asked for while it wrote, to be drawn after the words are\nalready in use.",
+        "properties": {
+          "place": {
+            "$ref": "#/$defs/PagePlace",
+            "description": "Which piece of the item it belongs to."
+          },
+          "what": {
+            "description": "What it should show.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "place",
+          "what"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "One thing to practise.",
+    "properties": {
+      "body": {
+        "$ref": "#/$defs/PracticeBody"
+      },
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "failure": {
+        "description": "Why the last work was given up on, in a sentence for the person.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "offers": {
+        "description": "Cards it suggests keeping: what a round of questions or a case showed\nto be missing.",
+        "items": {
+          "$ref": "#/$defs/CardOffer"
+        },
+        "type": "array"
+      },
+      "origin": {
+        "$ref": "#/$defs/PracticeOrigin"
+      },
+      "topicId": {
+        "description": "None is Unsorted, so keeping something never needs a choice first.",
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "unseen": {
+        "default": false,
+        "description": "Something was finished while nobody was looking: a case written or\nmarked, a round of questions ready. Cleared when it is opened.",
+        "type": "boolean"
+      },
+      "updatedAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "work": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/PracticeWork"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "What a model still has to do to it. None when nothing does."
+      }
+    },
+    "required": [
+      "id",
+      "origin",
+      "body",
+      "createdAt",
+      "updatedAt"
+    ],
+    "title": "PracticeItem",
+    "type": "object"
+  },
+  "PracticeTopic": {
+    "$defs": {
+      "Purpose": {
+        "description": "What a record is *for*.\n\nPointing at an area directly is not a degraded case of pointing at a goal.\nReading to a child at bedtime serves family and no particular outcome, and\nan hour of it should count against that area rather than against nothing\nat all.",
+        "oneOf": [
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "goal",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Tagged `\"role\"` in every sealed payload written before areas were\nrenamed from roles, which the alias reads.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "area",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Something somebody wants to be better at.",
+    "properties": {
+      "aim": {
+        "default": "",
+        "description": "What good looks like, in the person's words.",
+        "type": "string"
+      },
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "name": {
+        "description": "What to call it -- \"Decisions\", \"Rust async\", \"Vocabulary\".",
+        "type": "string"
+      },
+      "notes": {
+        "default": "",
+        "description": "What the assistant has noticed: gaps that keep coming back. The\nperson's to edit.",
+        "type": "string"
+      },
+      "paused": {
+        "default": false,
+        "description": "Set aside: nothing in it is asked until it is taken up again.",
+        "type": "boolean"
+      },
+      "purpose": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Purpose"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The goal or area it is for. One that has since been deleted reads as\nnone."
+      },
+      "skills": {
+        "default": [],
+        "description": "What its cases are judged on. A topic with none has cards and Teach it\nback only.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "updatedAt": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "createdAt",
+      "updatedAt"
+    ],
+    "title": "PracticeTopic",
+    "type": "object"
+  },
   "Profile": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "description": "The owner of a vault. Every field may be empty; most vaults will fill in\ntwo or three.",
@@ -15061,6 +16355,40 @@
         ],
         "type": "object"
       },
+      "MicHeard": {
+        "description": "The microphone a recording was made with, as the shell that made it says.",
+        "oneOf": [
+          {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "const": "named",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "It changed part way.",
+            "properties": {
+              "type": {
+                "const": "mixed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "RecordingNote": {
         "description": "A line the person wrote down during a recording.",
         "properties": {
@@ -15299,6 +16627,24 @@
         "description": "Whether the pipeline has already looked for the calendar meeting a\nrecording begun without one belongs to -- so a retry does not ask\nthe model twice. Never set on a recording begun with its meeting.",
         "type": "boolean"
       },
+      "machine": {
+        "description": "The computer it was made on, as a person would call it.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "mic": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MicHeard"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The microphone, which the shell knows once it has finished with it."
+      },
       "noteId": {
         "description": "The note this recording's words are written into. Set as soon as the\ncall ends, when the pipeline writes the draft (title, details and the\ntranscript, with the summary still to come), and kept at `Done`.\nCleared if the note is deleted.",
         "format": "uuid",
@@ -15342,6 +16688,10 @@
         "type": "string"
       },
       "title": {
+        "type": "string"
+      },
+      "tz": {
+        "description": "IANA name of the zone it was made in. Empty on one made before this was\nkept.",
         "type": "string"
       },
       "updatedAt": {
@@ -20241,6 +21591,56 @@
         ],
         "type": "string"
       },
+      "Circumstance": {
+        "description": "Something that was true at the time and changes how a number is read.",
+        "oneOf": [
+          {
+            "properties": {
+              "type": {
+                "const": "text",
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "flag",
+                "type": "string"
+              },
+              "value": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "It changed part way.",
+            "properties": {
+              "type": {
+                "const": "mixed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Metric": {
         "oneOf": [
           {
@@ -20325,6 +21725,22 @@
             "type": "string"
           }
         ]
+      },
+      "Only": {
+        "description": "Follow only what this was true of.",
+        "properties": {
+          "is": {
+            "$ref": "#/$defs/Circumstance"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "is"
+        ],
+        "type": "object"
       },
       "Period": {
         "description": "The calendar span a [`Target`] is counted over.\n\nCalendar-aligned rather than rolling: \"this week\" starts on the week's\nfirst day and \"this year\" on the first of January, because that is how\npeople plan, and a rolling seven days never says when it starts over.\nWhich day a week starts on is a setting of the interface, so anything\nhere that needs it takes it as a parameter.",
@@ -20567,7 +21983,7 @@
         ]
       },
       "TrackerSource": {
-        "description": "Where a tracker's numbers come from.\n\nMost trackers are [`Manual`](TrackerSource::Manual): somebody records a\nreading. The others are *derived*: their readings are computed, at query\ntime, from records the vault already keeps, which is what lets \"twelve\nbooks this year\" or \"an hour or two of piano a week\" be a tracker with a\ntarget like any other — charted, streaked and asked about by the\nassistant through the same calls — without anybody writing the same\nfact down twice.\n\nDerived readings are never stored, so they cannot go stale when a block\nis moved or a finish date corrected, and they cannot be written: the\nvault refuses a reading against a derived tracker.",
+        "description": "Where a tracker's numbers come from.\n\nMost trackers are [`Manual`](TrackerSource::Manual): somebody records a\nreading. The others are *derived*: their readings are computed, at query\ntime, from records the vault already keeps, which is what lets \"twelve\nbooks this year\" or \"an hour or two of piano a week\" be a tracker with a\ntarget like any other — charted, streaked and asked about by the\nassistant through the same calls — without anybody writing the same\nfact down twice.\n\nDerived readings are never stored, so they cannot go stale when a block\nis moved or a finish date corrected, and they cannot be written: the\nvault refuses a reading against a derived tracker.\n\nRead and written by hand ([`TrackerSource::Unknown`] is why): the derived\ncode, which `remote = \"Self\"` turns into plain functions, does every other\nvariant.",
         "oneOf": [
           {
             "description": "Readings are recorded by hand. Everything before this existed.",
@@ -20701,6 +22117,29 @@
             },
             "required": [
               "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A measure an app writes observations of (see [`crate::measure`]), by\nits key: `meetings.pace`. A point for every event, and the day's\nnumber is what the measure says several come to -- a median, for how\nfast somebody spoke -- worked out when asked.\n\n`only` narrows it to events something was true of: pace in one-to-one\nmeetings, loudness on one microphone. All of them must hold.",
+            "properties": {
+              "measure": {
+                "type": "string"
+              },
+              "only": {
+                "items": {
+                  "$ref": "#/$defs/Only"
+                },
+                "type": "array"
+              },
+              "type": {
+                "const": "measure",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "measure"
             ],
             "type": "object"
           }
@@ -20841,6 +22280,29 @@
   },
   "Transcript": {
     "$defs": {
+      "AreaScore": {
+        "description": "One area, with the words it was judged on.",
+        "properties": {
+          "quote": {
+            "description": "A line of the owner's, word for word, that the score rests on.",
+            "type": "string"
+          },
+          "score": {
+            "description": "1 to 10, to half a mark.",
+            "format": "double",
+            "type": "number"
+          },
+          "why": {
+            "description": "Why, in a sentence.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "score",
+          "quote"
+        ],
+        "type": "object"
+      },
       "Attribution": {
         "description": "How a speaker's name was arrived at. Shown, because a guess and a match\nshould not look the same.",
         "oneOf": [
@@ -20915,6 +22377,146 @@
           }
         ]
       },
+      "Eloquence": {
+        "description": "A meeting's scores. Kept on the transcript, which is what they are of.",
+        "properties": {
+          "clarity": {
+            "$ref": "#/$defs/AreaScore"
+          },
+          "concision": {
+            "$ref": "#/$defs/AreaScore"
+          },
+          "judgedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "judgedFrom": {
+            "description": "A digest of the owner's lines it was judged from: when they change, it\nno longer stands.",
+            "type": "string"
+          },
+          "model": {
+            "description": "The model that judged, as its settings name it.",
+            "type": "string"
+          },
+          "rubric": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "structure": {
+            "$ref": "#/$defs/AreaScore"
+          },
+          "suggestion": {
+            "description": "One thing to try next time.",
+            "type": "string"
+          },
+          "wording": {
+            "$ref": "#/$defs/AreaScore"
+          }
+        },
+        "required": [
+          "clarity",
+          "concision",
+          "structure",
+          "wording",
+          "model",
+          "rubric",
+          "judgedFrom",
+          "judgedAt"
+        ],
+        "type": "object"
+      },
+      "EloquenceCheck": {
+        "description": "What checking the scores keeps beside them, on the transcript.",
+        "properties": {
+          "again": {
+            "description": "The same meeting judged a second time: clarity, concision, structure,\nword choice.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "own": {
+            "description": "What the owner gave it, 1 to 10, without having seen the score.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seen": {
+            "description": "They have seen a score of this meeting since they gave it, though that\nscore has gone with the lines it was of.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "MicHeard": {
+        "description": "The microphone a recording was made with, as the shell that made it says.",
+        "oneOf": [
+          {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "const": "named",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "It changed part way.",
+            "properties": {
+              "type": {
+                "const": "mixed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "PitchHistogram": {
+        "description": "Frames with a pitch, counted by semitone. `counts[0]` is `lowest`, numbered\nas MIDI numbers notes (69 is the A of 440 Hz), and each next one a semitone\nhigher.",
+        "properties": {
+          "counts": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "lowest": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lowest",
+          "counts"
+        ],
+        "type": "object"
+      },
       "Segment": {
         "properties": {
           "endMs": {
@@ -20929,6 +22531,17 @@
               "number",
               "null"
             ]
+          },
+          "pitch": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PitchHistogram"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How high the voice was -- see [`pitch`]. Lines heard on the microphone\nonly: nobody else's voice is measured this way."
           },
           "speaker": {
             "format": "uint16",
@@ -21001,6 +22614,128 @@
           "how"
         ],
         "type": "object"
+      },
+      "SpeechOutline": {
+        "description": "When there was a voice on one track, in frames of [`FRAME_MS`]: quiet for\nthe first number, a voice for the second, quiet for the third, and so on.\nAn hour's call is a few thousand small numbers.",
+        "items": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "TranscriptPart": {
+        "description": "One recording's share of a transcript. A meeting somebody left and came\nback to has two, on one clock.",
+        "properties": {
+          "callApp": {
+            "description": "`Recording::app`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "final": {
+            "description": "The words are the finished ones. Until every part's are, nothing is\nworked out from the transcript: a draft's are the owner's alone, or\neverybody's under the owner's name.",
+            "type": "boolean"
+          },
+          "inRoom": {
+            "description": "Everybody was in one room, on the one microphone.",
+            "type": "boolean"
+          },
+          "invited": {
+            "description": "How many people were invited besides the owner; `None` when nobody\nknows, as for a call that was on no calendar.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "machine": {
+            "description": "The computer it was recorded on.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mic": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MicHeard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "micSpeech": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpeechOutline"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When there was a voice on the microphone and on the computer's own\nsound, on this part's own clock (`offset_ms` is not in it). `None` for\na meeting recorded before these were kept."
+          },
+          "offsetMs": {
+            "description": "Where it begins on the transcript's clock.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "recogniser": {
+            "description": "What turned the speech into text: `Transcript::backend`, for this part.",
+            "type": "string"
+          },
+          "recordingId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "series": {
+            "description": "`EventRef::series_key` of a meeting that repeats.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "systemSpeech": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpeechOutline"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tz": {
+            "description": "IANA name of the zone it was recorded in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "offsetMs",
+          "startedAt",
+          "tz",
+          "final"
+        ],
+        "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -21014,6 +22749,27 @@
         "format": "date-time",
         "type": "string"
       },
+      "eloquence": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Eloquence"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How well the owner put it, when they asked for that to be judged."
+      },
+      "eloquenceCheck": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/EloquenceCheck"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "id": {
         "format": "uuid",
         "type": "string"
@@ -21024,9 +22780,20 @@
           "null"
         ]
       },
+      "leftOut": {
+        "description": "The owner asked for this meeting to be left out of what is measured.",
+        "type": "boolean"
+      },
       "noteId": {
         "format": "uuid",
         "type": "string"
+      },
+      "parts": {
+        "description": "What was kept of each recording's sound and of what was true of it, in\norder. Empty for a meeting recorded before any of it was.",
+        "items": {
+          "$ref": "#/$defs/TranscriptPart"
+        },
+        "type": "array"
       },
       "recordingId": {
         "format": "uuid",

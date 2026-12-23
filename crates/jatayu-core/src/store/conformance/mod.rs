@@ -39,6 +39,8 @@ mod meetings;
 mod money;
 mod news;
 mod notes;
+mod observations;
+mod practice;
 mod proposals;
 mod purpose;
 mod routines;
@@ -62,6 +64,8 @@ pub use meetings::run_meeting_suite;
 pub use money::run_money_suite;
 pub use news::run_news_suite;
 pub use notes::run_note_suite;
+pub use observations::run_observation_suite;
+pub use practice::run_practice_suite;
 pub use proposals::run_proposal_suite;
 pub use purpose::run_purpose_suite;
 pub use routines::run_routine_suite;
@@ -209,6 +213,12 @@ pub fn run_all(store: &dyn JournalStore) {
         None => eprintln!("backend {name:?} stores no proposals; skipping the proposal suite"),
     }
 
+    // And Practice, on the same terms again.
+    match store.practice() {
+        Some(practice) => run_practice_suite(practice),
+        None => eprintln!("backend {name:?} stores no practice; skipping the practice suite"),
+    }
+
     // And the assistant, on the same terms again.
     match store.agent() {
         Some(agent) => {
@@ -238,6 +248,13 @@ pub fn run_all(store: &dyn JournalStore) {
     match store.meetings() {
         Some(_) => run_meeting_suite(store),
         None => eprintln!("backend {name:?} stores no meetings; skipping the meeting suite"),
+    }
+
+    // And observations, which reads nothing of any other domain's. What a
+    // transcript does to its own is the meeting suite's.
+    match store.observations() {
+        Some(_) => run_observation_suite(store),
+        None => eprintln!("backend {name:?} stores no observations; skipping their suite"),
     }
 
     // And accounts, on the same terms again. Handed the whole journal store

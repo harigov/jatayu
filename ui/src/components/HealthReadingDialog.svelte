@@ -104,15 +104,14 @@
 </script>
 
 <!-- Back, on a phone, closes the sheet as Cancel does. -->
-<Sheet label="Add a reading" onclose={close} backWhen={() => phone.on}>
+<Sheet title="Add a reading" onclose={close} onsubmit={() => void save()} backWhen={() => phone.on}>
   <form
+    id="health-reading"
     onsubmit={(e) => {
       e.preventDefault()
       void save()
     }}
   >
-    <h2>Add a reading</h2>
-
     <div class="row">
       <label class="field-label" for="hr-what">What was measured</label>
       <select id="hr-what" class="field" bind:value={choiceId} disabled={busy}>
@@ -195,24 +194,18 @@
     {:else if problem}
       <p class="error">{problem}</p>
     {/if}
-
-    <div class="sheet-row">
-      <span class="spacer"></span>
-      <button type="button" class="btn" disabled={busy} onclick={close}>Cancel</button>
-      <button type="submit" class="btn btn-primary" disabled={!ready}>
-        {busy ? 'Saving…' : 'Add'}
-      </button>
-    </div>
   </form>
+
+  {#snippet footer()}
+    <span class="spacer"></span>
+    <button type="button" class="btn" disabled={busy} onclick={close}>Cancel</button>
+    <button type="submit" class="btn btn-primary" form="health-reading" disabled={!ready}>
+      {busy ? 'Saving…' : 'Add'}
+    </button>
+  {/snippet}
 </Sheet>
 
 <style>
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-3);
-  }
   .row {
     margin-bottom: var(--sp-3);
     min-width: 0;
@@ -233,17 +226,13 @@
     font-size: var(--text-sm);
   }
   .error {
-    margin: 0 0 var(--sp-3);
+    margin: 0;
   }
 
   /* A phone: the two blood-pressure numbers one above the other, each with
-     room for its label, and the buttons wrapping rather than running off. */
+     room for its label. */
   :global([data-phone]) .pair {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-  }
-  :global([data-phone]) .sheet-row {
-    flex-wrap: wrap;
-    justify-content: flex-end;
   }
 </style>

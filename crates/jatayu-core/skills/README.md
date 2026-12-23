@@ -40,7 +40,10 @@ process of a published skill. Nothing is copied verbatim.
 - **socratic-tutor.md** -- adapted from Jane Street's `socratic-tutor`
   (https://github.com/janestreet/agent_skills, MIT, © 2026 Jane Street
   Group, LLC), with ideas from Matt Pocock's `teach`
-  (https://github.com/mattpocock/skills, MIT, © 2026 Matt Pocock).
+  (https://github.com/mattpocock/skills, MIT, © 2026 Matt Pocock). Changed
+  from the originals: rewritten around Jatayu's notes, which keep a course's
+  map and where it stopped, and Practice, which keeps its cards and cases and
+  decides when each card is asked again.
 - **decision-making.md** -- combines Matt Pocock's `grilling`
   (https://github.com/mattpocock/skills, MIT, © 2026 Matt Pocock), Andy
   Bird's `premortem` (https://github.com/b1rdmania/premortem, MIT, © 2026

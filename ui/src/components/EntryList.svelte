@@ -13,11 +13,9 @@
   import { askAssistant } from '../lib/plan-actions'
   import { PLAN_MESSAGES, PLAN_STATUS_LABELS, planStatus } from '../lib/plans'
   import { fileUrl, mediaUrl } from '../lib/api'
-  import { keysLabel } from '../lib/keys'
   import { menu } from '../lib/menu.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import { toTopBar, type ListBarSpec } from '../lib/list-bar'
-  import { userAgentMac } from '../lib/platform'
   import { onOffPref } from '../lib/prefs'
   import { rovingFocus, type RovingParams, type RovingVirtual } from '../lib/roving'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
@@ -33,7 +31,6 @@
   import type { EntryId, EntrySummary, JournalId } from '../lib/types'
 
   /** How "new" is pressed here, for the hints: never a hard-coded Ctrl. */
-  const newKeys = keysLabel('mod+n', userAgentMac)
 
   /** The width a row's picture is asked for at: the server's smallest tier
    *  that still fills the 42px square, cropped, on this screen. */
@@ -112,7 +109,7 @@
     title: heading,
     main: {
       id: 'new',
-      label: `Today's entry (${newKeys})`,
+      label: "Today's entry",
       icon: 'plus',
       run: () => startToday(),
     },
@@ -292,7 +289,7 @@
   /** The list itself, where there is no row under the pointer. */
   function listMenu(): MenuItem[] {
     return tidyMenu([
-      { label: "Today's entry", icon: 'plus', hint: newKeys, run: () => startToday() },
+      { label: "Today's entry", icon: 'plus', shortcut: 'app:new', run: () => startToday() },
       !!app.query.trim() && { label: 'Clear search', icon: 'close', run: () => app.clearSearch() },
       SEP,
       {
@@ -375,6 +372,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="scroll rows"
+    data-key-list
     bind:this={scroller}
     use:pullToRefresh={{ refresh: () => app.refreshEntries() }}
     oncontextmenu={(e) => menu.show(e, listMenu())}
@@ -537,9 +535,9 @@
     padding-top: 1px;
   }
   .dow {
-    font-size: 10px;
+    font-size: var(--text-xs);
     font-weight: 650;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.03em;
     text-transform: uppercase;
     color: var(--fg-faint);
   }

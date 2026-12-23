@@ -7,16 +7,16 @@
 //! person's part in one meeting (`talk_stats`) and everybody's
 //! (`meeting_voices`) are scoped `Meetings`, as its transcript is.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use jatayu_core::AgentSettings;
 use jatayu_core::NoteId;
 use jatayu_core::agent::growth::{GrowthFocus, GrowthResponse, GrowthSettings, GrowthView};
+use jatayu_core::measure::{Access, Circumstance, ObservationQuery, Origin, context, meetings};
+use jatayu_core::meeting::speaking;
 use jatayu_core::meeting::talk::{
     TalkStats, Voice, owner_level_db, talk_stats as count_talk, usual_level_db, voices,
 };
-use jatayu_core::store::meetings::RecordingQuery;
 use serde::Deserialize;
 
 use super::Nothing;
@@ -146,27 +146,26 @@ async fn talk_stats(
 /// The most earlier meetings the person's usual level is taken over.
 const USUAL_MEETINGS: usize = 10;
 
-/// The most transcripts opened looking for them: somebody whose meetings are
-/// mostly in rooms, or older than levels, must not have them all read.
-const USUAL_LOOKED_AT: usize = 30;
-
-/// How loud the person usually is, from their newest recorded meetings other
-/// than the one in note `except`; `None` with too few to say, and when the
-/// vault cannot be read, as nothing that shows it should fail for it.
-/// Blocking.
+/// How loud the person usually is on the microphone the meeting in note
+/// `except` was recorded with, from their newest other meetings on it. `None`
+/// when that microphone is not known or changed part way, with too few to
+/// say, and when the vault cannot be read, as nothing that shows it should
+/// fail for it. Blocking.
 pub(crate) fn usual_level(vault: &jatayu_core::Vault, except: NoteId) -> Option<f32> {
-    let query = RecordingQuery { stages: vec!["done".into()], ..RecordingQuery::recent(100) };
-    let mut recordings = vault.recordings(&query).ok()?;
-    recordings.sort_by_key(|r| std::cmp::Reverse(r.started_at));
-    // A meeting recorded in two parts has two rows and one note.
-    let mut seen = HashSet::from([except]);
-    let levels: Vec<f32> = recordings
+    let transcript = vault.transcript_for_note(except).ok()??;
+    let mic @ Circumstance::Text(_) = speaking::microphone(&transcript)? else { return None };
+    let this = Origin::transcript(transcript.id);
+    let query = ObservationQuery { app: Some("meetings".into()), ..Default::default() };
+    // The owner's own loudness, for what already shows them this meeting.
+    let observations = vault.observations(&Access::everything(), &query).ok()?;
+    let levels: Vec<f32> = observations
         .iter()
-        .filter_map(|r| r.note_id)
-        .filter(|id| seen.insert(*id))
-        .take(USUAL_LOOKED_AT)
-        .filter_map(|id| owner_level_db(&vault.transcript_for_note(id).ok()??))
+        .rev()
+        .filter(|o| o.origin != this && o.context.get(context::MIC) == Some(&mic))
+        .filter_map(|o| o.values.get(meetings::LOUDNESS))
+        .filter(|v| v.method == speaking::LOUDNESS_METHOD)
         .take(USUAL_MEETINGS)
+        .map(|v| v.value as f32)
         .collect();
     usual_level_db(&levels)
 }

@@ -101,6 +101,9 @@ pub struct Server {
     /// somewhere else.
     pub fingerprint: String,
     in_flight: Arc<tokio::sync::Semaphore>,
+    /// What running turns are waiting for a browser tab to answer. See
+    /// `crate::extension`.
+    pub(crate) tab_calls: Arc<crate::extension::TabCalls>,
     /// The browsers signed in, for a server answering `Transport::Web`.
     /// `None` everywhere else, where nothing could be signed in.
     sessions: Option<Arc<crate::web::session::Sessions>>,
@@ -157,6 +160,7 @@ impl Server {
             host,
             fingerprint,
             in_flight: Arc::new(tokio::sync::Semaphore::new(GLOBAL_IN_FLIGHT)),
+            tab_calls: Arc::default(),
             sessions,
             closing: tokio::sync::watch::channel(false).0,
         })
@@ -230,11 +234,12 @@ pub fn router(server: Arc<Server>, transport: Transport) -> Router {
             // with the shell's loopback listener -- see `crate::screentime`.
             .route(path::SCREENTIME_HELLO, get(crate::screentime::shared_hello))
             .route(path::SCREENTIME_HEARTBEATS, post(crate::screentime::shared_heartbeats))
-            // The browser extension's three, on the same terms with a
+            // The browser extension's own, on the same terms with a
             // scope of their own each -- see `crate::extension`.
             .route(path::EXTENSION_LINK, post(crate::extension::shared_link))
             .route(path::EXTENSION_NOTE, post(crate::extension::shared_note))
-            .route(path::EXTENSION_ASK, post(crate::extension::shared_ask));
+            .route(path::EXTENSION_ASK, post(crate::extension::shared_ask))
+            .route(path::EXTENSION_RESULT, post(crate::extension::shared_result));
         // Only a server holding several people has a way in by name, a way
         // to join, and (below, for every transport) a callback for the providers
         // that send somebody back:

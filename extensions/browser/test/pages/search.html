@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Which of these are searches</title>
+<div role="search">
+  <form><input aria-label="role search" /></form>
+</div>
+<form method="post" action="/x"><input type="search" aria-label="type" /></form>
+<form method="post" action="/x">
+  <input role="searchbox" aria-label="role box" />
+</form>
+<form method="post" action="/x" aria-label="Site search">
+  <input aria-label="named form" />
+</form>
+<form method="post" action="/x"><input name="q" aria-label="named q" /></form>
+<form method="post" action="/x">
+  <input placeholder="Find a recipe" aria-label="placeholder find" />
+</form>
+<form method="post" action="/x">
+  <input aria-label="by button" /><button>Look up</button>
+</form>
+<form method="post" action="/search/all"><input aria-label="by path" /></form>
+<form action="/x"><input aria-label="bare action" /></form>
+<form method="get"><input aria-label="bare method" /></form>
+
+<!-- One box and GET, but nothing says so. -->
+<form><input aria-label="nothing written" /><button>Go</button></form>
+<form action="/x">
+  <input aria-label="with a choice" /><select aria-label="which">
+    <option>a</option>
+  </select>
+</form>
+<form action="/x">
+  <input aria-label="with a tick" /><input type="checkbox" aria-label="tick" />
+</form>
+<form action="/x"><input type="tel" aria-label="a telephone" /></form>
+<form action="/x">
+  <input aria-label="research topic" name="research" />
+  <input aria-label="other" />
+</form>
+
+<!-- It says it writes to somebody, whatever else it says. -->
+<form action="/x"><input type="search" aria-label="Write a comment" /></form>
+<form action="/x"><input type="search" placeholder="Your message" /></form>
+<form action="/x">
+  <input type="search" aria-label="chatty" /><button>Post</button>
+</form>
+<form action="/x"><input name="q" aria-label="noted" id="noteText" /></form>
+<form action="/search"><input aria-label="Search your email" /></form>
+<form role="search">
+  <input aria-label="with rich text" />
+  <div contenteditable="true">words</div>
+</form>
+<form role="search">
+  <input aria-label="with a long box" /><textarea></textarea>
+</form>
+<!-- A textarea, as the big engines have, where it says it is a search. -->
+<div role="search">
+  <form><textarea aria-label="long box in a search"></textarea></form>
+</div>
+<form action="/x">
+  <textarea name="q" role="combobox" aria-label="long box named q"></textarea>
+  <input type="submit" value="Look it over" />
+</form>
+<form method="post" action="/x">
+  <textarea aria-label="long box says search"></textarea>
+</form>
+<form action="/search"><textarea aria-label="a long box"></textarea></form>
+<form action="/x">
+  <textarea aria-label="long box by button"></textarea><button>Search</button>
+</form>
+<form role="search"><textarea aria-label="long message"></textarea></form>
+
+<input type="search" aria-label="loose" />
+<input type="search" aria-label="loose tweet" />

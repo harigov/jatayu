@@ -105,11 +105,13 @@ pub enum Kit {
     /// Plans for a week, a month, a quarter or a year, and the numbers they
     /// have to fit.
     Planning,
+    /// Practice: topics, cards and cases, what is due, and being quizzed.
+    Practice,
 }
 
 impl Kit {
     /// Every kit, in the order a turn offers them.
-    pub const ALL: [Kit; 20] = [
+    pub const ALL: [Kit; 21] = [
         Kit::Mail,
         Kit::Health,
         Kit::Money,
@@ -130,6 +132,7 @@ impl Kit {
         Kit::Notices,
         Kit::Pages,
         Kit::Planning,
+        Kit::Practice,
     ];
 
     /// The name the model uses for it in `load_tools`, and the index.
@@ -155,6 +158,7 @@ impl Kit {
             Kit::Notices => "notices",
             Kit::Pages => "pages",
             Kit::Planning => "planning",
+            Kit::Practice => "practice",
         }
     }
 
@@ -210,6 +214,10 @@ impl Kit {
             Kit::Planning => {
                 "planning a week, a month, a quarter or a year with them, looking back on one, \
                  and what fits in the time"
+            }
+            Kit::Practice => {
+                "what they are practising: topics, cards and cases, what is due, and teaching \
+                 or quizzing them"
             }
         }
     }
@@ -701,6 +709,23 @@ impl Kit {
                 "next quarter",
                 "last quarter",
             ],
+            Kit::Practice => &[
+                "practice",
+                "practise",
+                "practising",
+                "practicing",
+                "my card",
+                "cards due",
+                "make a card",
+                "give me a case",
+                "quiz me",
+                "test me",
+                "flashcard",
+                "flash card",
+                "spaced repetition",
+                "what's due",
+                "teach me",
+            ],
         }
     }
 
@@ -715,6 +740,7 @@ impl Kit {
             App::ScreenTime => Some(Kit::Goals),
             App::Files => Some(Kit::Files),
             App::Health => Some(Kit::Health),
+            App::Practice => Some(Kit::Practice),
             App::Library => Some(Kit::Library),
             // Where areas, goals and the time by area are drawn.
             App::Overview => Some(Kit::Goals),
@@ -968,6 +994,7 @@ fn catalogue_kit(name: &str, domain: Domain) -> Option<Kit> {
         Domain::ScreenTime => Some(Kit::Goals),
         Domain::Files => Some(Kit::Files),
         Domain::Health => Some(Kit::Health),
+        Domain::Practice => Some(Kit::Practice),
     }
 }
 

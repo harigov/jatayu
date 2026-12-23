@@ -27,6 +27,7 @@
   import { stocks } from '../lib/stocks.svelte'
   import { tracking } from '../lib/tracking.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   interface Props {
     widget: Widget
@@ -266,31 +267,28 @@
     {/if}
     {#if board.editing}
       <div class="handles">
-        <button
-          class="handle"
-          title="Move earlier"
-          aria-label="Move earlier"
+        <IconButton
+          class="back"
+          size="small"
+          icon="chevron"
+          label="Move earlier"
           disabled={index === 0}
           onclick={() => move(widget.id, -1)}
-        >
-          <span class="back"><Icon name="chevron" size={13} /></span>
-        </button>
-        <button
-          class="handle"
-          title="Move later"
-          aria-label="Move later"
+        />
+        <IconButton
+          class="fwd"
+          size="small"
+          icon="chevron"
+          label="Move later"
           disabled={index === count - 1}
           onclick={() => move(widget.id, 1)}
-        >
-          <span class="fwd"><Icon name="chevron" size={13} /></span>
-        </button>
+        />
         {#if spec.sizes.length > 1}
           <div class="sizes desktop-only" role="group" aria-label="Width">
             {#each WIDGET_SIZES.filter((s) => spec.sizes.includes(s)) as size (size)}
               <button
-                class="handle wide"
+                class="handle"
                 class:on={widget.size === size}
-                title={SIZE_LABELS[size]}
                 aria-pressed={widget.size === size}
                 onclick={() => board.resize(widget.id, size)}
               >
@@ -299,14 +297,13 @@
             {/each}
           </div>
         {/if}
-        <button
-          class="handle danger"
-          title="Take it off the page"
-          aria-label="Take {spec.label} off the page"
+        <IconButton
+          size="small"
+          icon="close"
+          label="Take {spec.label} off the page"
+          danger
           onclick={() => board.remove(widget.id)}
-        >
-          <Icon name="close" size={13} />
-        </button>
+        />
       </div>
     {/if}
   </header>
@@ -458,34 +455,22 @@
     gap: 2px;
   }
 
+  /* A width, said in a word; the arrows and the cross are `IconButton`s. */
   .handle {
-    display: grid;
-    place-items: center;
-    width: 26px;
     height: 26px;
+    padding: 0 var(--sp-2);
     border-radius: var(--radius-sm);
     color: var(--fg-subtle);
-  }
-  .handle.wide {
-    width: auto;
-    padding: 0 var(--sp-2);
     font-size: var(--text-xs);
     font-weight: 550;
   }
-  .handle:hover:not(:disabled) {
+  .handle:hover {
     background: var(--bg-hover);
     color: var(--fg);
-  }
-  .handle:disabled {
-    opacity: 0.35;
   }
   .handle.on {
     background: var(--bg-active);
     color: var(--fg);
-  }
-  .handle.danger:hover {
-    background: color-mix(in oklab, var(--danger) 14%, transparent);
-    color: var(--danger);
   }
 
   .sizes {
@@ -499,9 +484,7 @@
 
   /* A chevron pointing back. The icon set has one direction and this is the
      same trick the entry list's week arrows use. */
-  .back {
-    display: grid;
-    place-items: center;
+  .handles :global(.back > svg) {
     rotate: 180deg;
   }
 
@@ -537,17 +520,11 @@
   :global([data-phone]) .handles {
     gap: var(--sp-1);
   }
-  :global([data-phone]) .handle {
-    width: 38px;
-    height: 38px;
-  }
   /* One column: earlier is up and later is down. */
-  :global([data-phone]) .back {
+  :global([data-phone]) .handles :global(.back > svg) {
     rotate: -90deg;
   }
-  :global([data-phone]) .fwd {
-    display: grid;
-    place-items: center;
+  :global([data-phone]) .handles :global(.fwd > svg) {
     rotate: 90deg;
   }
 </style>

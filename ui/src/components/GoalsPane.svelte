@@ -394,7 +394,7 @@
   <!-- A phone has these in its top bar: `inTopBar`, above. -->
   <header class="top desktop-only">
     <div class="pane-titles">
-      <h1 class="pane-title"><Icon name="target" size={15} /> Goals</h1>
+      <h1 class="pane-title">Goals</h1>
       <span class="pane-sub">{plural(purpose.openGoals.length, 'open goal')}</span>
     </div>
   </header>
@@ -725,7 +725,7 @@
         <GoalWeek {goal} />
 
         {#if activity}
-          <h3>Against it</h3>
+          <h3 class="eyebrow">Against it</h3>
           <ul class="tally">
             {#if activity.actualMinutes > 0}<li>
                 {formatMinutes(activity.actualMinutes)} recorded
@@ -801,6 +801,9 @@
     padding: var(--sp-4);
   }
 
+  .topadd {
+    max-width: var(--page-w);
+  }
   .shelf {
     max-width: var(--page-w);
     margin-bottom: var(--sp-8);
@@ -1012,11 +1015,6 @@
 
   .detail h3 {
     margin: var(--sp-5) 0 var(--sp-2);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
   }
 
   /* The title is the rename affordance, and reads as a heading. */
@@ -1141,7 +1139,7 @@
   :global([data-phone]) .detail input,
   :global([data-phone]) .detail textarea {
     min-height: 44px;
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
   :global([data-phone]) .detail textarea {
     min-height: 96px;

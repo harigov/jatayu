@@ -18,6 +18,7 @@ use jatayu_core::store::agent::AgentStore;
 use jatayu_core::store::calendars::CalendarStore;
 use jatayu_core::store::library::LibraryStore;
 use jatayu_core::store::notes::NoteStore;
+use jatayu_core::store::practice::PracticeStore;
 use jatayu_core::store::proposals::ProposalStore;
 use jatayu_core::store::purpose::PurposeStore;
 use jatayu_core::store::routines::RoutineStore;
@@ -123,6 +124,10 @@ impl JournalStore for SqlStore {
         Some(self)
     }
 
+    fn practice(&self) -> Option<&dyn PracticeStore> {
+        Some(self)
+    }
+
     fn agent(&self) -> Option<&dyn AgentStore> {
         Some(self)
     }
@@ -144,6 +149,10 @@ impl JournalStore for SqlStore {
     }
 
     fn meetings(&self) -> Option<&dyn jatayu_core::store::meetings::MeetingStore> {
+        Some(self)
+    }
+
+    fn observations(&self) -> Option<&dyn jatayu_core::store::observations::ObservationStore> {
         Some(self)
     }
 

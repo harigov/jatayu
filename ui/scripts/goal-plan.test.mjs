@@ -388,5 +388,101 @@ check(
   'Every month',
 )
 
+// ── an experiment on a measured tracker ──
+{
+  const day = (n) => {
+    const at = new Date()
+    at.setDate(at.getDate() - n)
+    const p = (x) => String(x).padStart(2, '0')
+    return `${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())}`
+  }
+  const pace = {
+    id: 't-pace',
+    name: 'Speaking pace',
+    kind: 'amount',
+    unit: 'wpm',
+    source: { type: 'measure', measure: 'meetings.pace' },
+  }
+  let goal = {
+    id: 'g-slow',
+    title: 'Slow down',
+    experiments: [
+      {
+        id: 'x00000001',
+        question: 'Does a pause help?',
+        measures: ['t-pace'],
+        deciding: 't-pace',
+        baseline: { kind: 'window', from: day(35), to: day(15) },
+        created: day(14),
+        started: day(14),
+        checkBy: day(-7),
+        status: 'running',
+      },
+    ],
+  }
+  connectMockGoals({ all: () => [goal], put: (g) => (goal = g), tracker: () => pace })
+  const n = mockPlanCommands('experiment_numbers', { goal: 'g-slow', experiment: 'x00000001' })
+  const [measure] = n.measures
+  ok('the deciding measure is marked', measure.decides)
+  ok('every meeting is there, one by one', measure.events.before.points.length > 0)
+  ok(
+    'and each is on the side of the change it happened on',
+    measure.events.before.points.every((p) => p.date <= day(15)) &&
+      measure.events.during.points.every((p) => p.date >= day(14)),
+  )
+  ok('the usual movement is counted', measure.events.usual.asBig <= measure.events.usual.stretches)
+
+  const begin = (baseline) =>
+    mockPlanCommands('start_experiment', {
+      goal: 'g-slow',
+      draft: { question: 'Again?', measures: ['t-pace'], baseline, checkBy: day(-40), changes: [] },
+    })
+  for (const short of [
+    { kind: 'collect', days: 7 },
+    { kind: 'window', from: day(9), to: day(1) },
+  ]) {
+    let refused = ''
+    try {
+      begin(short)
+    } catch (e) {
+      refused = e.message
+    }
+    ok('a measure compared by the meeting needs 10 days before', /10 different days/.test(refused))
+  }
+  check(
+    '10 days are enough',
+    begin({ kind: 'window', from: day(10), to: day(1) }).deciding,
+    't-pace',
+  )
+}
+
+// ── workouts are compared by the day ──
+{
+  let goal = { id: 'g-run', title: 'Run', experiments: [] }
+  const runs = {
+    id: 't-run',
+    name: 'Runs',
+    kind: 'amount',
+    unit: 'min',
+    source: { type: 'workouts' },
+  }
+  connectMockGoals({ all: () => [goal], put: (g) => (goal = g), tracker: () => runs })
+  const made = mockPlanCommands('start_experiment', {
+    goal: 'g-run',
+    draft: {
+      question: 'Do mornings help?',
+      measures: ['t-run'],
+      baseline: { kind: 'collect', days: 7 },
+      checkBy: local(30),
+      changes: [],
+    },
+  })
+  const n = mockPlanCommands('experiment_numbers', { goal: 'g-run', experiment: made.id })
+  check('a week before will do, and no point an event', n.measures[0].events, null)
+}
+
+check('a week before, unless decided by the meeting', g.baselineDays(false), { usual: 7, least: 3 })
+check('three weeks before, and never under 10 days', g.baselineDays(true), { usual: 21, least: 10 })
+
 await close()
 finish('goal-plan')

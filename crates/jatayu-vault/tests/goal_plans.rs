@@ -7,6 +7,7 @@ mod support;
 use jatayu_core::completable::Completable;
 use jatayu_core::filing::FilingOutcome;
 use jatayu_core::health::Activity;
+use jatayu_core::measure::Access;
 use jatayu_core::plan::{
     Attention, Baseline, Experiment, ExperimentStatus, FactEdit, MAX_FACT_KEY_CHARS, MAX_FACT_LOG,
     MAX_FACT_VALUE_CHARS, MAX_FACTS, MAX_GUARDRAILS_CHARS, MAX_PLAN_CHARS, MAX_PLAN_VERSIONS,
@@ -47,6 +48,7 @@ fn session_task(title: &str, goal: Goal, due: Date) -> Task {
 
 fn experiment(question: &str) -> Experiment {
     Experiment {
+        deciding: None,
         id: "x1234abcd".into(),
         question: question.into(),
         measures: vec![],
@@ -652,7 +654,7 @@ fn progress_reads_plan_goal_targets_check_ins_sessions_and_tasks() {
     )
     .unwrap();
 
-    let p = v.goal_progress(goal.id, TODAY).unwrap();
+    let p = v.goal_progress(&Access::everything(), goal.id, TODAY).unwrap();
     assert_eq!(p.plan.as_deref().map(str::trim), Some("Run."));
     assert_eq!(p.measures.len(), 2, "{:?}", p.measures);
     let walk_line = p.measures.iter().find(|m| m.name == "Walk").unwrap();

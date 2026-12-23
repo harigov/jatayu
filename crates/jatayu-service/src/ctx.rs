@@ -174,6 +174,13 @@ pub enum Scope {
     /// app on a phone, and one that leaks can add made-up readings and read
     /// nothing. [`Scope::Health`] does not imply it, nor it `Health`.
     HealthIngest,
+    /// Practice: the topics, the cards and cases in them, and what was
+    /// answered.
+    ///
+    /// Its own scope rather than a corner of another: what somebody is trying
+    /// to get better at, and where they fall short of it, is nothing a client
+    /// that reads a library or a task list has asked for.
+    Practice,
     /// Saving a link to the Library and a web page as a note, and nothing
     /// else: what the browser extension is issued when its owner lets it
     /// clip (`clip_link`, `clip_page`).
@@ -281,6 +288,7 @@ impl Scope {
             Scope::Heartbeats => "heartbeats",
             Scope::Health => "health",
             Scope::HealthIngest => "healthIngest",
+            Scope::Practice => "practice",
             Scope::Clip => "clip",
             Scope::Ask => "ask",
             Scope::Web => "web",
@@ -316,6 +324,7 @@ impl Scope {
         Scope::Heartbeats,
         Scope::Health,
         Scope::HealthIngest,
+        Scope::Practice,
         Scope::Clip,
         Scope::Ask,
         Scope::Web,
@@ -461,6 +470,19 @@ impl Ctx {
 
     pub fn holds(&self, scope: Scope) -> bool {
         scope.granted_by(&self.scopes)
+    }
+
+    /// What this caller may read of what is measured: everything but the
+    /// domains whose scope they do not hold. A tracker counting somebody's
+    /// sleep is a Trackers record and Health's number, and needs both.
+    pub fn access(&self) -> jatayu_core::measure::Access {
+        use jatayu_core::agent::tools::Domain;
+        jatayu_core::measure::Access::withholding(
+            Domain::ALL
+                .iter()
+                .copied()
+                .filter(|domain| !self.holds(crate::domains::meta::scope_of(*domain))),
+        )
     }
 
     /// Whether this call comes from the desktop app's own window on the

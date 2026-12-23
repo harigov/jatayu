@@ -185,6 +185,9 @@ pub(super) enum Domain {
     /// Meeting notes: recordings, transcripts and voiceprints -- see
     /// [`crate::meeting`] and [`crate::store::meetings`].
     Meetings,
+    /// What apps wrote down about their events -- see [`crate::measure`] and
+    /// [`crate::store::observations`].
+    Observations,
     /// The Feed: sources, stories and their bodies -- see [`crate::news`]
     /// and [`crate::store::news`].
     News,
@@ -200,6 +203,9 @@ pub(super) enum Domain {
     /// documents, allergies, foods and meals -- see [`crate::health`] and
     /// [`crate::store::health`].
     Health,
+    /// Practice: topics and what there is to practise in them -- see
+    /// [`crate::practice`] and [`crate::store::practice`].
+    Practice,
 }
 
 impl Domain {
@@ -222,11 +228,13 @@ impl Domain {
             Domain::Accounts => "accounts (this vault's backend stores journals only)",
             Domain::Mail => "mail (this vault's backend stores journals only)",
             Domain::Meetings => "meeting notes (this vault's backend stores journals only)",
+            Domain::Observations => "measurements (this vault's backend stores journals only)",
             Domain::News => "a feed (this vault's backend stores journals only)",
             Domain::Money => "money (this vault's backend stores journals only)",
             Domain::ScreenTime => "screen time (this vault's backend stores journals only)",
             Domain::Files => "files (this vault's backend stores journals only)",
             Domain::Health => "health (this vault's backend stores journals only)",
+            Domain::Practice => "practice (this vault's backend stores journals only)",
         }
     }
 }

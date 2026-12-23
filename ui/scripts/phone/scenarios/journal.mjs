@@ -276,8 +276,11 @@ const scenarios = [
     name: 'month-pick',
     run: async ({ page, settle }) => {
       if (desktop()) return
+      // The month opens on the newest entry's, a draft in December.
       await showMonth({ page, settle })
-      await press(page.getByRole('button', { name: /^Tuesday, November 24/ }))
+      await press(page.getByRole('button', { name: 'The month before' }))
+      await settle()
+      await press(page.locator('.minimonth').getByRole('button', { name: /\b24\b/ }))
       await settle(600)
     },
   },

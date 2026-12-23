@@ -249,6 +249,9 @@ export interface Experiment {
   question: string
   /** Outcome metrics; empty means the goal's target metrics. */
   measures?: TrackerId[]
+  /** The one that decides, named when it starts; the rest are "also looked
+   *  at". Absent on an experiment from before there was a choice. */
+  deciding?: TrackerId | null
   exposure?: Exposure | null
   baseline: Baseline
   /** `YYYY-MM-DD`. */
@@ -292,6 +295,7 @@ export type Decision = 'keep' | 'drop'
 export interface ExperimentDraft {
   question: string
   measures?: TrackerId[]
+  deciding?: TrackerId | null
   exposure?: Exposure | null
   baseline: Baseline
   checkBy: string
@@ -339,6 +343,53 @@ export interface MeasureComparison {
   change?: number | null
   /** The change over the pooled standard deviation. */
   effect?: number | null
+  /** This is the measure the experiment is decided by. */
+  decides?: boolean
+  /** For a measure with a point per event: every meeting, one by one. */
+  events?: EventComparison | null
+}
+
+/** A measure compared event by event: every meeting a point. */
+export interface EventComparison {
+  before: EventSample
+  during: EventSample
+  /** During's median less before's. */
+  change?: number | null
+  /** How much the same measure moved by itself, earlier on. */
+  usual?: UsualChange | null
+  /** The same change among events of one kind, seen on both sides. */
+  alike: AlikeComparison[]
+  /** What else was different about the events, in sentences. */
+  elseChanged: string[]
+  /** Too little to say either way, and why. */
+  tooFew?: string | null
+}
+
+export interface EventSample {
+  days: number
+  median?: number | null
+  /** The events, in order. */
+  points: Point[]
+}
+
+/** The change set against the person's own past stretches of the same length. */
+export interface UsualChange {
+  /** Earlier pairs of neighbouring stretches there were to look at. */
+  stretches: number
+  /** How many of them moved as far as this change did, or further. */
+  asBig: number
+  /** How far they usually moved, without its direction. */
+  typical: number
+}
+
+export interface AlikeComparison {
+  /** "one-to-one meetings", "Design sync". */
+  kind: string
+  beforeEvents: number
+  duringEvents: number
+  before: number
+  during: number
+  change: number
 }
 
 export interface Sample {
@@ -596,8 +647,8 @@ export const TRACKER_KINDS = [
 ] as const
 export type TrackerKind = (typeof TRACKER_KINDS)[number]
 
-/** How readings combine over a day or a week. Fixed per kind. */
-export type Aggregate = 'count' | 'sum' | 'mean'
+/** How several values become one. Fixed per kind, or by the measure. */
+export type Aggregate = 'count' | 'sum' | 'mean' | 'median' | 'last' | 'min' | 'max'
 
 export function aggregateOf(kind: TrackerKind): Aggregate {
   if (kind === 'check') return 'count'
@@ -663,6 +714,141 @@ export type TrackerSource =
   | { type: 'workouts'; activity?: Activity | null; measure?: WorkoutMeasure }
   /** Tasks finished under the tracker's purpose, or every task when it has none. */
   | { type: 'tasksDone' }
+  /** One of the catalogue's observed measures (`listMeasures`), a point an
+   *  event: how fast you spoke in each meeting. `only` keeps the events all of
+   *  it was true of. */
+  | { type: 'measure'; measure: string; only?: Only[] }
+
+/** Something that was true at the time and changes how a number is read. */
+export type Circumstance =
+  | { type: 'text'; value: string }
+  | { type: 'flag'; value: boolean }
+  /** It changed part way. */
+  | { type: 'mixed' }
+
+/** Follow only what this was true of. */
+export interface Only {
+  /** `mic`, `machine`, `group`, `series`, `place`, `call_app`, `language`,
+   *  `recogniser`, `activity`. */
+  key: string
+  is: Circumstance
+}
+
+/** One thing that can be measured: a row of the catalogue. */
+export interface MeasureEntry {
+  /** `meetings.pace`. */
+  key: string
+  name: string
+  unit: string
+  stat: Aggregate
+  low: number
+  high: number
+  /** The app it comes from: "Meetings". */
+  app: string
+  grain: MeasureGrain
+  /** What one point is of, in a sentence: "meeting", "workout", "day". */
+  event: string
+  /** What an event is known by: what a tracker of it may be narrowed by. */
+  knownBy: string[]
+  /** The one of `knownBy` its values only mean something within: a loudness's
+   *  microphone. Values from two of them are never one number or one line. */
+  within?: string | null
+  /** Kept as observations, so a tracker can follow it (`source: measure`). */
+  observed: boolean
+}
+
+export type MeasureGrain = 'event' | 'day'
+
+/** The record a number came from. `kind` is a word: `transcript`, `workout`. */
+export interface Origin {
+  kind: string
+  id: string
+}
+
+/** One number, when it was, and what it came from. Never stored. */
+export interface Point {
+  /** Empty for a tracker filled in by hand, which is its own measure. */
+  measure: string
+  trackerId?: TrackerId | null
+  value: number
+  date: string
+  at?: string | null
+  until?: string | null
+  /** Points with different methods are never put into one number. */
+  method?: string | null
+  context?: Record<string, Circumstance>
+  origin?: Origin | null
+}
+
+/** A measure to read without a tracker for it, and what must have been true. */
+export interface Follow {
+  measure: string
+  only?: Only[]
+}
+
+/** What to read: some trackers, some measures, or both. Days are inclusive. */
+export interface PointQuery {
+  from: string
+  to: string
+  trackers?: TrackerId[]
+  measures?: Follow[]
+}
+
+/** The span one number of a summary covers. Weeks start on Monday. */
+export type MeasureBucket = 'day' | 'week' | 'month' | 'quarter' | 'year'
+
+/** What a day's, a week's or a month's points come to. */
+export interface MeasureSummary {
+  measure: string
+  trackerId?: TrackerId | null
+  /** The span's first day. */
+  from: string
+  method?: string | null
+  /** The one circumstance its points share, for a measure kept within one:
+   *  the microphone of a loudness. Points it is not known for are in none. */
+  within?: string | null
+  value: number
+  count: number
+}
+
+/** One goal target on a measured tracker, for the current period. The others
+ *  the interface works out from their days (`habits.ts`). */
+export interface MeasuredTarget {
+  goalId: GoalId
+  trackerId: TrackerId
+  target: Target
+  /** How many points the period has so far; with none, the value means nothing. */
+  points: number
+  progress: MeasuredProgress
+}
+
+export interface MeasuredProgress {
+  from: string
+  to: string
+  value: number
+  standing: 'short' | 'within' | 'over'
+  kept: boolean
+  onPace?: number | null
+}
+
+/** One event's numbers, and what was true while they were taken. */
+export interface Observation {
+  origin: Origin
+  at: string
+  until?: string | null
+  tz: string
+  localDate: string
+  /** By measure key. */
+  values: Record<string, ObservedValue>
+  context?: Record<string, Circumstance>
+  projector: number
+  originUpdatedAt: string
+}
+
+export interface ObservedValue {
+  value: number
+  method: string
+}
 
 export type WorkoutMeasure = 'sessions' | 'minutes' | 'kilometres'
 
@@ -1934,6 +2120,8 @@ export interface Capabilities {
   files?: boolean
   /** The Health app: samples, medications, conditions, labs, meals. */
   health?: boolean
+  /** Practice: topics, and the cards and cases in them. */
+  practice?: boolean
 }
 
 export interface VaultStatus {
@@ -5565,6 +5753,7 @@ export const ON_SCREEN_APPS = [
   'screentime',
   'files',
   'health',
+  'practice',
   'assistant',
   'journal',
   'settings',
@@ -6486,8 +6675,16 @@ export interface Recording {
   /** The note's `updatedAt` as the pipeline last wrote it; a note still at
    *  that time has not been edited by the person. */
   noteWrittenAt?: string | null
+  /** The microphone, as the shell that recorded it says; known once it ends. */
+  mic?: MicHeard | null
+  /** The computer or phone it was recorded on. */
+  machine?: string | null
+  /** The time zone it was recorded in. */
+  tz?: string | null
   updatedAt: string
 }
+
+export type MicHeard = { type: 'named'; name: string } | { type: 'mixed' }
 
 /** A line the person wrote down during a recording. */
 export interface RecordingNote {
@@ -6539,6 +6736,122 @@ export interface Segment {
   text: string
   /** How loud the line was, in dBFS; absent when it was not measured. */
   levelDb?: number | null
+  /** How high the voice was; only on the owner's own microphone. */
+  pitch?: PitchHistogram | null
+}
+
+/** Frames with a pitch, counted by semitone from `lowest` (as MIDI numbers). */
+export interface PitchHistogram {
+  lowest: number
+  counts: number[]
+}
+
+/** One recording's share of a transcript. */
+export interface TranscriptPart {
+  recordingId?: RecordingId | null
+  offsetMs: number
+  startedAt: string
+  endedAt?: string | null
+  tz: string
+  final: boolean
+  inRoom?: boolean
+  recogniser?: string
+  callApp?: string | null
+  machine?: string | null
+  invited?: number | null
+  series?: string | null
+  mic?: MicHeard | null
+  /** When there was a voice, in frames of 20 ms: quiet, voice, quiet, ... */
+  micSpeech?: number[] | null
+  systemSpeech?: number[] | null
+}
+
+/** One area of an eloquence score, with the words it was judged on. */
+export interface AreaScore {
+  /** 1 to 10. */
+  score: number
+  quote: string
+  why?: string
+}
+
+/** How well the owner put it in a meeting. */
+export interface Eloquence {
+  clarity: AreaScore
+  concision: AreaScore
+  structure: AreaScore
+  wording: AreaScore
+  suggestion?: string
+  model: string
+  rubric: number
+  judgedFrom: string
+  judgedAt: string
+}
+
+/** What checking the scores keeps beside them. */
+export interface EloquenceCheck {
+  again?: [number, number, number, number] | null
+  own?: number | null
+  /** They have seen a score since, though it has gone with the lines it was
+   *  of. Absent is no. */
+  seen?: boolean
+}
+
+/** Settings > Meetings > Eloquence. */
+export interface EloquenceSettings {
+  enabled: boolean
+  /** Its own model; absent is the assistant's. */
+  model?: LLMConfig | null
+  /** The model and rubric whose scores are drawn and tracked. The vault's to
+   *  set (`trustEloquence`); a save cannot change it. */
+  trusted?: string | null
+}
+
+/** Whether the scores mean anything. */
+export interface EloquenceReport {
+  meetings: number
+  rated: number
+  /** How far apart meetings are. */
+  spread: number
+  /** How far apart two scorings of one meeting are. */
+  repeat: number
+  /** Agreement with the owner's own order, -1 to 1. */
+  agreement?: number | null
+  /** The share of meetings whose four areas are all one number. */
+  allOneNumber: number
+  passed: boolean
+  /** What it fell short on, in sentences; empty when it passed. */
+  shortOn: string[]
+}
+
+export interface EloquenceCheckMeeting {
+  noteId: NoteId
+  title: string
+  startedAt: string
+  scored: boolean
+  own?: number | null
+  /** Its score has been seen since it was rated, so the rating stands. */
+  locked: boolean
+}
+
+/** How checking the scores is going. */
+export interface EloquenceCheckView {
+  method?: string | null
+  meetings: EloquenceCheckMeeting[]
+  running: boolean
+  problem?: string | null
+  report?: EloquenceReport | null
+  trusted: boolean
+}
+
+/** How the owner spoke in one meeting, as its note shows it. */
+export interface MeetingSpeaking {
+  observation?: Observation | null
+  whyNone?: string | null
+  leftOut: boolean
+  eloquence?: Eloquence | null
+  /** Its score is held back until the owner has rated it blind. */
+  rateFirst: boolean
+  scoring: boolean
 }
 
 export interface Transcript {
@@ -6552,6 +6865,12 @@ export interface Transcript {
   /** Everybody was heard on one microphone: a meeting in a room, not a call.
    *  Absent when false. */
   room?: boolean
+  /** One per recording, in order; what how somebody spoke is worked out from. */
+  parts?: TranscriptPart[]
+  eloquence?: Eloquence | null
+  eloquenceCheck?: EloquenceCheck | null
+  /** Kept out of the owner's figures. */
+  leftOut?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -6836,6 +7155,8 @@ export interface MeetingSettings {
   vocabulary: string[]
   /** The brief prepared before each meeting. */
   brief: MeetingBriefSettings
+  /** Scoring how well you put it. */
+  eloquence: EloquenceSettings
 }
 
 /** How meeting briefs are made. */
@@ -8622,7 +8943,15 @@ export interface FileUpdate {
 }
 
 export type RefKind =
-  'entry' | 'note' | 'message' | 'healthDocument' | 'meal' | 'bodyCheckin' | 'item' | 'story'
+  | 'entry'
+  | 'note'
+  | 'message'
+  | 'healthDocument'
+  | 'meal'
+  | 'bodyCheckin'
+  | 'item'
+  | 'story'
+  | 'practiceItem'
 
 export interface RefOwner {
   kind: RefKind
@@ -10957,6 +11286,8 @@ export interface Voice {
   /** Of the words spoken, 0 to 1. */
   share: number
   level?: VoiceLevel | null
+  /** Words a minute; absent with too little of them to say. */
+  pace?: number | null
 }
 
 /**
@@ -11188,6 +11519,8 @@ export type TrashKind =
   | 'moneyCategory'
   | 'moneyRule'
   | 'event'
+  | 'practiceTopic'
+  | 'practiceItem'
 
 /** One thing in Recently deleted, as the list shows it. */
 export interface TrashSummary {
@@ -11850,4 +12183,346 @@ export interface MailHomeThread {
   subject: string
   from: MailAddress
   date: string
+}
+
+// ---- Practice -------------------------------------------------------------
+//
+// Topics, and the things to practise in them. Mirrors
+// `jatayu_core::practice`; every rule about them -- what is due, what a
+// session asks, when a card is stuck -- is there and never here.
+
+export type PracticeTopicId = string
+export type PracticeItemId = string
+
+/** Something somebody wants to be better at. */
+export interface PracticeTopic {
+  id: PracticeTopicId
+  name: string
+  /** What good looks like, in the person's words. */
+  aim: string
+  /** The goal or area it is for. */
+  purpose?: Purpose | null
+  /** What its cases are judged on. */
+  skills: string[]
+  /** Gaps the assistant noticed. The person's to edit. */
+  notes: string
+  /** Set aside: nothing in it is asked. */
+  paused: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type PracticeMediaKind = 'picture' | 'audio' | 'video' | 'page'
+
+/** A picture, a recording, a video or a page in Files. */
+export interface PracticeMedia {
+  fileId: FileId
+  kind: PracticeMediaKind
+  /** What it shows, in words: what is read out, and what stands in for it. */
+  alt: string
+  /** The part of a recording or a video to play, in seconds. */
+  from?: number | null
+  to?: number | null
+}
+
+export interface PracticeContent {
+  /** Markdown. */
+  text: string
+  media?: PracticeMedia[]
+}
+
+/** One thing to practise. */
+export interface PracticeItem {
+  id: PracticeItemId
+  /** Absent: Unsorted. */
+  topicId?: PracticeTopicId | null
+  origin: PracticeOrigin
+  body: PracticeBody
+  /** What a model still has to do to it. */
+  work?: PracticeWork | null
+  /** Why the last work was given up on, in a sentence. */
+  failure?: string | null
+  /** Cards it suggests keeping. */
+  offers?: PracticeCardOffer[]
+  /** Something was finished while nobody was looking. */
+  unseen: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type PracticeOrigin =
+  | { type: 'kept' }
+  | { type: 'written' }
+  | { type: 'prepared' }
+  | { type: 'imported'; from: string }
+  | { type: 'again'; item: PracticeItemId }
+
+/** `draw`: only a picture is still to come, and the item can be used. */
+export type PracticeWork = 'prepare' | 'draw' | 'mark'
+
+export type PracticeBody =
+  | ({ type: 'card' } & PracticeCard)
+  | ({ type: 'case' } & PracticeCase)
+  | ({ type: 'gaps' } & PracticeGaps)
+  | ({ type: 'import' } & PracticeImport)
+
+export type PracticeKind = 'card' | 'case' | 'gaps' | 'import'
+
+export type PracticePhase = 'preparing' | 'ready' | 'open' | 'marking' | 'done'
+
+export interface PracticeCardOffer {
+  statement: string
+  question?: PracticeQuestion | null
+  taken: boolean
+}
+
+export interface PracticeCard {
+  /** One idea. Markdown. */
+  statement: string
+  /** The words it was kept from. */
+  passage?: string
+  source?: PracticeSource | null
+  /** Up to one for each rung. None yet: still being written. */
+  questions: PracticeQuestion[]
+  state: PracticeCardState
+  /** Absent until it has been asked once. */
+  memory?: PracticeCardMemory | null
+  /** Misses in a row. */
+  misses: number
+  /** Its latest answers, oldest first. */
+  log: PracticeCardReview[]
+  wanted?: PracticeWantedPage | null
+}
+
+export type PracticeCardState = 'waiting' | 'learning' | 'stuck' | 'retired'
+
+export type PracticeRung = 'recall' | 'explain' | 'apply'
+
+export type PracticeGrade = 'missed' | 'partly' | 'gotIt'
+
+export interface PracticeQuestion {
+  rung: PracticeRung
+  ask: PracticeContent
+  answer: PracticeContent
+  mistakes: string[]
+}
+
+export interface PracticeCardMemory {
+  stability: number
+  difficulty: number
+  due: string
+  last: string
+}
+
+export interface PracticeCardReview {
+  on: string
+  rung: PracticeRung
+  grade: PracticeGrade
+  said?: string
+}
+
+export interface PracticeWantedPage {
+  place: 'answer' | 'brief'
+  what: string
+}
+
+export interface PracticeSource {
+  /** "Rust for Rustaceans, chapter 4". */
+  label: string
+  link?: PracticeLink | null
+}
+
+export type PracticeLink =
+  | {
+      type: 'file'
+      id: FileId
+      page?: number | null
+      block?: number | null
+      seconds?: number | null
+    }
+  | { type: 'entry'; id: EntryId }
+  | { type: 'note'; id: NoteId }
+  | { type: 'story'; id: StoryId }
+  | { type: 'conversation'; id: ConversationId }
+  | { type: 'web'; url: string }
+  | { type: 'item'; id: PracticeItemId }
+
+/** `decide`: ask, then choose. `talk`: a hard conversation. `teach`: explain
+ *  something to a beginner. */
+export type PracticeCaseMode = 'decide' | 'talk' | 'teach'
+
+/** A case. Until it is done, what the person has to find for themselves comes
+ *  empty: `guide`, the facts not yet asked about, and what the counterpart
+ *  wants and hides. */
+export interface PracticeCase {
+  mode: PracticeCaseMode
+  phase: PracticePhase
+  /** What was asked for. */
+  about: string
+  title: string
+  role: string
+  brief: PracticeContent
+  facts?: PracticeFact[]
+  counterpart?: PracticeCounterpart | null
+  guide: PracticeContent
+  judgedOn: string[]
+  turns: PracticeTurn[]
+  /** `decide`: what was decided, and why. */
+  answer?: string
+  result?: PracticeResult | null
+  wanted?: PracticeWantedPage | null
+}
+
+export interface PracticeFact {
+  label: string
+  body: PracticeContent
+  revealed: boolean
+}
+
+export interface PracticeCounterpart {
+  name: string
+  who: string
+  wants: string
+  hides: string
+}
+
+export interface PracticeTurn {
+  who: 'me' | 'them'
+  text: string
+  /** The facts this answer turned over, by their places in the case's own
+   *  list. An answer with facts has no text. */
+  facts?: number[]
+  at: string
+}
+
+export interface PracticeResult {
+  summary: string
+  marks: PracticeMark[]
+  /** `decide`: the best argument against what was decided. */
+  counter?: string
+  /** `talk`: lines that could have been said. */
+  lines?: string[]
+  /** Marked by the person, because no model could. */
+  bySelf: boolean
+  /** What was asked about it afterwards. */
+  after?: PracticeTurn[]
+  at: string
+}
+
+export type PracticeMarkShown = 'shown' | 'notShown' | 'notTested'
+
+export interface PracticeMark {
+  on: string
+  shown: PracticeMarkShown
+  /** The person's own words. */
+  quote?: string
+  stronger?: string
+  /** The person disagrees. */
+  struck: boolean
+}
+
+/** One round of questions across a topic. */
+export interface PracticeGaps {
+  phase: PracticePhase
+  about: string
+  parts: PracticeGapPart[]
+}
+
+export interface PracticeGapPart {
+  name: string
+  questions: PracticeGapQuestion[]
+}
+
+export interface PracticeGapQuestion {
+  question: PracticeQuestion
+  statement: string
+  said?: string
+  /** Absent until answered, and for good when its part was stopped. */
+  grade?: PracticeGrade | null
+}
+
+/** A chapter being read into cards or cases. */
+export interface PracticeImport {
+  fileId: FileId
+  section?: number | null
+  label: string
+  make: PracticeImportMakes
+}
+
+export type PracticeImportMakes = 'cards' | 'cases'
+
+/** One item, as a list shows it. */
+export interface PracticeRow {
+  id: PracticeItemId
+  topicId: PracticeTopicId | null
+  kind: PracticeKind
+  title: string
+  /** A card's. */
+  state: PracticeCardState | null
+  /** When a card is next asked. Null when it never has been. */
+  due: string | null
+  phase: PracticePhase | null
+  mode: PracticeCaseMode | null
+  /** How many things the person has said in a case, or answered in a round. */
+  said: number
+  work: PracticeWork | null
+  failure: string | null
+  unseen: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PracticeSessionPlan {
+  cards: number
+  minutes: number
+  /** Everything due today, whether or not it fits in one session. */
+  due: number
+  /** So much is due that no new card is begun. */
+  full: boolean
+}
+
+export interface PracticeCardCounts {
+  /** All but the retired. */
+  cards: number
+  waiting: number
+  stuck: number
+}
+
+export interface PracticeTopicSummary {
+  topic: PracticeTopic
+  counts: PracticeCardCounts
+  /** How many cases and rounds are ready to begin or under way. */
+  open: number
+  /** There is anything in it at all, what is put away or done included. */
+  any: boolean
+}
+
+export interface PracticeHome {
+  session: PracticeSessionPlan
+  /** Cases, rounds and chapters with something left to do or to look at. */
+  open: PracticeRow[]
+  topics: PracticeTopicSummary[]
+  /** The cards in no topic. */
+  unsorted: PracticeCardCounts
+  /** There is anything at all in no topic, what is put away included. */
+  unsortedAny: boolean
+}
+
+/** One card of a session, with the question it is to be asked now. */
+export interface PracticeSessionCard {
+  item: PracticeItem
+  question: PracticeQuestion
+  topic: string | null
+}
+
+/** What a model makes of an answer. The grade is the person's to settle. */
+export interface PracticeCheck {
+  grade: PracticeGrade
+  /** The one thing that would most improve it. May be empty. */
+  missing: string
+}
+
+export interface PracticeImported {
+  cards: number
+  cases: number
 }

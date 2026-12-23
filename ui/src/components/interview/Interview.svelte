@@ -419,7 +419,7 @@
     font-size: var(--text-base);
   }
   :global([data-phone]) .field {
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .times {
     grid-template-columns: 1fr 1fr;

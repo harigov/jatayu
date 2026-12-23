@@ -949,6 +949,33 @@ assert.deepEqual(toolLabel('search_site', { site: 'Google', selection: true }, '
   detail: 'what you selected',
 })
 assert.equal(toolLabel('search_site', { site: 'eBay', query: 'x' }, 'waiting').text, 'Search eBay')
+
+// The tab somebody lent from their browser.
+assert.equal(toolLabel('tab_look', {}, 'running').text, 'Reading the page')
+assert.deepEqual(toolLabel('tab_look', { find: 'returns' }, 'done'), {
+  text: 'Looked on the page for',
+  detail: 'returns',
+})
+assert.deepEqual(toolLabel('tab_open', { url: 'https://www.example.com/a?b=c' }, 'running'), {
+  text: 'Opening',
+  detail: 'example.com',
+})
+assert.equal(toolLabel('tab_click', { element: 'e12' }, 'done').text, 'Clicked on the page')
+assert.deepEqual(toolLabel('tab_fill', { fields: [{ element: 'e1', text: 'a' }] }, 'done'), {
+  text: 'Filled in',
+  detail: '1 field',
+})
+assert.deepEqual(toolLabel('tab_fill', { fields: [{}, {}], submit: true }, 'waiting'), {
+  text: 'Fill in and submit',
+  detail: '2 fields',
+})
+assert.equal(toolLabel('tab_fill', {}, 'running').text, 'Filling in the form')
+assert.equal(toolLabel('tab_scroll', { to: 'down' }, 'running').text, 'Scrolling the page')
+assert.equal(toolLabel('tab_back', {}, 'done').text, 'Went back')
+assert.deepEqual(toolLabel('tab_use_page_tool', { name: 'search_flights' }, 'running'), {
+  text: 'Using the page’s tool',
+  detail: 'search_flights',
+})
 // Music and volume.
 check('lock_screen', 'running', 'Locking the screen')
 check('lock_screen', 'done', 'Locked the screen')
@@ -1012,6 +1039,20 @@ assert.deepEqual(toolLabel('set_timer', { at: '07:00', label: 'wake up' }, 'done
 assert.equal(toolLabel('set_timer', {}, 'waiting').detail, null)
 assert.equal(toolLabel('cancel_timer', { id: 2 }, 'running').text, 'Cancelling timer 2')
 assert.equal(toolLabel('cancel_timer', { all: true }, 'done').text, 'Cancelled all timers')
+// Practice's tools say what they touch, not their names.
+assert.equal(
+  toolLabel('list_practice_topics', {}, 'done').text,
+  'Looked at what you are practising',
+)
+assert.equal(toolLabel('list_practice_cards', {}, 'running').text, 'Looking through your cards')
+assert.equal(toolLabel('add_practice_cards', { cards: [{}, {}] }, 'done').text, 'Added 2 cards')
+assert.equal(toolLabel('add_practice_cards', { cards: [{}] }, 'running').text, 'Adding 1 card')
+assert.equal(toolLabel('add_practice_cards', null, 'waiting').text, 'Add cards')
+assert.deepEqual(toolLabel('add_practice_case', { title: 'The offer' }, 'done'), {
+  text: 'Wrote a case',
+  detail: 'The offer',
+})
+assert.equal(toolLabel('record_practice_answer', {}, 'done').text, 'Noted your answer')
 // Arguments are whatever the model wrote. Nothing in them may throw.
 for (const junk of [null, 'a string', 7, { query: 3 }, { url: 'not a url' }]) {
   toolLabel('web_search', junk, 'running')

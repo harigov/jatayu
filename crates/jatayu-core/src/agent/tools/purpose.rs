@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 use super::{
-    Args, Hears, Keeps, Recoverable, Tool, ToolContext, Window, day, describe_by_id, done,
+    Args, Hears, Keeps, Recoverable, Tool, ToolContext, Window, access, day, describe_by_id, done,
     empty_schema, flag, limit_arg, load_by_id, one_of, run_delete, schema, text,
 };
 use crate::completable::Completable;
@@ -273,18 +273,14 @@ fn run_list_goals(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     // Every target on these goals, measured once for the whole list rather
     // than once per goal. A vault without trackers has goals and no targets,
     // which is not an error.
-    let measured: Vec<crate::plan::TargetLine> = if with_activity && ctx.vault.supports_trackers() {
-        ctx.vault
-            .goal_targets_progress(&goals, ctx.today)?
-            .into_iter()
-            // A goal measured by Health steps or by a site's screen time
-            // says how the person is doing in Health or Screen time; a caller
-            // kept from those is not told.
-            .filter(|line| !super::trackers::is_out_of_reach(ctx, &line.tracker))
-            .collect()
+    let measured = if with_activity && ctx.vault.supports_trackers() {
+        // A target on a tracker this call may not see is left out: it says
+        // how the person is doing in Health, say, or in their meetings.
+        ctx.vault.target_lines(&access(ctx), &goals, ctx.today)?
     } else {
         Vec::new()
     };
+    let measured = super::trackers::target_lines_json(&measured);
     let rows: Vec<Value> = goals
         .into_iter()
         .map(|goal| {
@@ -292,8 +288,8 @@ fn run_list_goals(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             let activity = if with_activity { ctx.vault.goal_activity(goal.id).ok() } else { None };
             let targets = measured
                 .iter()
-                .filter(|line| line.goal_id == goal.id)
-                .map(super::trackers::target_line_json)
+                .filter(|(goal_id, _, _)| *goal_id == goal.id)
+                .map(|(_, _, row)| row.clone())
                 .collect();
             goal_json(&goal, area, activity.as_ref(), targets)
         })
@@ -429,7 +425,7 @@ fn run_set_purpose(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             name
         }
         "tracker" => {
-            let mut t = ctx.vault.tracker(parse_id(args, "id", "tracker", id)?)?;
+            let mut t = ctx.vault.tracker(&access(ctx), parse_id(args, "id", "tracker", id)?)?;
             t.purpose = purpose;
             let name = t.name.clone();
             ctx.vault.save_tracker(&t)?;

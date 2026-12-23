@@ -20,6 +20,7 @@
   import { notify } from '../lib/notify.svelte'
   import type { NotifyLevel, Toast } from '../lib/notify-policy'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import type { IconName } from '../lib/icons'
 
   const ICON: Record<NotifyLevel, IconName> = {
@@ -74,18 +75,21 @@
       {#if toast.body}<span>{toast.body}</span>{/if}
     </div>
     {#if toast.action}
-      <button class="btn btn-primary" onclick={() => notify.act(toast)}>
+      <button
+        class="btn btn-primary"
+        data-shortcut={toast.action.label === 'Undo' ? 'app:undo' : undefined}
+        onclick={() => notify.act(toast)}
+      >
         {toast.action.label}
       </button>
     {/if}
-    <button
-      class="dismiss"
+    <IconButton
+      icon="close"
+      label="Dismiss"
+      size="small"
+      class="put-away"
       onclick={() => notify.dismiss(toast.id)}
-      aria-label="Dismiss"
-      title="Dismiss"
-    >
-      <Icon name="close" size={14} />
-    </button>
+    />
   </div>
 {/snippet}
 
@@ -179,19 +183,9 @@
     border-color: color-mix(in oklab, var(--danger) 28%, var(--border));
   }
 
-  .dismiss {
-    display: flex;
-    padding: var(--sp-1);
-    margin: -2px -2px 0 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--fg-faint);
-    cursor: pointer;
-  }
-  .dismiss:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
+  /* Level with the first line of the words. */
+  .toast :global(.put-away) {
+    margin: -5px -4px -5px 0;
   }
 
   @keyframes enter {

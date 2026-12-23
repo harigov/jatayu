@@ -125,9 +125,12 @@ const KINDS = [
   'bodyCheckin',
   'healthEntry',
   'healthSample',
+  'practiceTopic',
+  'practiceItem',
   'recording',
   'voiceprint',
   'transcript',
+  'observation',
   'assistantBook',
   'trash',
   'notice',
@@ -171,8 +174,16 @@ assert.deepEqual(targetsFor(['conversation', 'skill']), [])
 assert.deepEqual(targetsFor(['memory', 'memoryTopic', 'change']), ['assistant'])
 assert.deepEqual(targetsFor(['conversation', 'task']), ['todo'])
 // A transcript is read again by the open panel, through the one target.
-assert.deepEqual(targetsFor(['transcript']), ['meetings'])
-assert.deepEqual(targetsFor(['transcript', 'recording']), ['meetings'])
+assert.deepEqual(targetsFor(['transcript']), ['meetings', 'measures'])
+assert.deepEqual(targetsFor(['transcript', 'recording']), ['meetings', 'measures'])
+// A measured number written from outside a transcript reads the measures, and
+// the meters and charts that count them.
+assert.deepEqual(targetsFor(['observation']), ['measures'])
+assert.deepEqual(new Set(targetsFor(['observation'], true)), new Set(['measures', 'overview']))
+assert.deepEqual(
+  new Set(targetsFor(['observation'], false, true)),
+  new Set(['measures', 'goalTargets']),
+)
 // A kind the service raises that no command declares, so the generated
 // `ChangeKind` and `RELOADS` do not name it: a supervised task's status when
 // the vault unlocks, a sync pass's mailbox. It does not stop the rest of the
@@ -227,6 +238,12 @@ assert.equal(RELOAD.screentimeSpans(), undefined, 'nor for heartbeats')
 assert.deepEqual(targetsFor(['file', 'album']), ['files'])
 assert.deepEqual(targetsFor(['file', 'file', 'file'], true), ['files'], 'a scan is one reload')
 assert.equal(RELOAD.files(), undefined, 'no reload before Files is opened')
+// Practice: a topic and its cards are one store's. The Overview's card counts
+// what is due, so it reads again while somebody is looking at it; and the app
+// has not been opened here, so it reads nothing.
+assert.deepEqual(targetsFor(['practiceTopic', 'practiceItem']), ['practice'])
+assert.deepEqual(new Set(targetsFor(['practiceItem'], true)), new Set(['practice', 'overview']))
+assert.equal(RELOAD.practice(), undefined, 'no reload before Practice is opened')
 // Health: every record it keeps is one reload of what is on screen, so a
 // meal and a dose written together are one call. Samples -- a phone's hourly
 // push, an import's batches, never with an id -- are a target of their own,

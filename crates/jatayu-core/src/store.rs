@@ -41,6 +41,8 @@ use crate::store::meetings::MeetingStore;
 use crate::store::money::MoneyStore;
 use crate::store::news::NewsStore;
 use crate::store::notes::NoteStore;
+use crate::store::observations::ObservationStore;
+use crate::store::practice::PracticeStore;
 use crate::store::proposals::ProposalStore;
 use crate::store::purpose::PurposeStore;
 use crate::store::routines::RoutineStore;
@@ -234,6 +236,12 @@ pub struct Capabilities {
     /// the assistant's health tools.
     #[serde(default)]
     pub health: bool,
+    /// Backend implements [`practice::PracticeStore`], so topics and the
+    /// cards, cases and rounds of questions in them have somewhere to live.
+    ///
+    /// False hides the Practice app and the assistant's practice tools.
+    #[serde(default)]
+    pub practice: bool,
 }
 
 /// The facts about a backend that [`Capabilities`]' domain flags cannot
@@ -638,6 +646,7 @@ pub trait JournalStore: Send + Sync {
             screentime: self.screentime().is_some(),
             files: self.files().is_some(),
             health: self.health().is_some(),
+            practice: self.practice().is_some(),
         }
     }
 
@@ -733,6 +742,13 @@ pub trait JournalStore: Send + Sync {
         None
     }
 
+    /// Storage for Practice, if this backend has any. Same shape and same
+    /// reasoning as [`JournalStore::tasks`]. See
+    /// [`practice`](crate::store::practice) for what is left in the clear.
+    fn practice(&self) -> Option<&dyn PracticeStore> {
+        None
+    }
+
     /// Storage for the assistant's own domain, if this backend has any.
     ///
     /// Same shape and same reasoning as [`JournalStore::tasks`]. See
@@ -794,6 +810,12 @@ pub trait JournalStore: Send + Sync {
     /// [`meetings`](crate::store::meetings) for what stays in the clear on a
     /// recording and why the settings are a singleton like the assistant's.
     fn meetings(&self) -> Option<&dyn MeetingStore> {
+        None
+    }
+
+    /// Storage for observations, if this backend has any. See
+    /// [`observations`](crate::store::observations).
+    fn observations(&self) -> Option<&dyn ObservationStore> {
         None
     }
 
@@ -1520,6 +1542,8 @@ pub mod meetings;
 pub mod money;
 pub mod news;
 pub mod notes;
+pub mod observations;
+pub mod practice;
 pub mod proposals;
 pub mod purpose;
 pub mod routines;

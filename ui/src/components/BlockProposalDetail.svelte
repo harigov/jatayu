@@ -316,9 +316,9 @@
   }
   :global([data-phone]) .timefield input {
     height: 44px;
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .notes {
-    font-size: 16px;
+    font-size: var(--text-md);
   }
 </style>

@@ -24,6 +24,7 @@ mod over_mcp;
 mod partial_patch;
 mod period_plans;
 mod plan;
+mod practice;
 mod proactive;
 mod purpose;
 mod routines;

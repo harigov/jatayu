@@ -909,7 +909,9 @@ fn read_tool(tool: &str) -> (String, ToolIcon) {
     if has(&["image", "illustration", "picture"]) {
         return said("Drawing a picture…", ToolIcon::Image);
     }
-    let (what, icon) = if has(&["mail", "thread", "draft", "inbox", "message"]) {
+    let (what, icon) = if has(&["practice"]) {
+        ("your practice", ToolIcon::Generic)
+    } else if has(&["mail", "thread", "draft", "inbox", "message"]) {
         ("your mail", ToolIcon::Mail)
     } else if has(&["event", "calendar", "invite", "attendee"]) {
         ("your calendar", ToolIcon::Calendar)
@@ -953,7 +955,7 @@ fn read_tool(tool: &str) -> (String, ToolIcon) {
             format!("Looking through {what}…")
         }
         "create" | "add" | "save" | "draft" | "update" | "set" | "mark" | "move" | "archive"
-        | "delete" | "remove" | "remember" | "send" => format!("Updating {what}…"),
+        | "delete" | "remove" | "remember" | "send" | "record" => format!("Updating {what}…"),
         _ => format!("Checking {what}…"),
     };
     (line, icon)
@@ -1891,6 +1893,16 @@ mod tests {
         assert_eq!(tool_line("rewrite_selection"), "Rewriting what you selected…");
         assert_eq!(tool_line("write_message"), "Writing it…");
         assert_eq!(tool_line("frobnicate"), "Working on it…");
+    }
+
+    #[test]
+    fn a_practice_tool_says_it_is_at_your_practice() {
+        assert_eq!(tool_line("list_practice_topics"), "Looking through your practice…");
+        assert_eq!(tool_line("list_practice_cards"), "Looking through your practice…");
+        assert_eq!(tool_line("add_practice_cards"), "Updating your practice…");
+        assert_eq!(tool_line("add_practice_case"), "Updating your practice…");
+        assert_eq!(tool_line("record_practice_answer"), "Updating your practice…");
+        assert_eq!(tool_icon("add_practice_case"), ToolIcon::Generic);
     }
 
     #[test]

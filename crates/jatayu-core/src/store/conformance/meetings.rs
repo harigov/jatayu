@@ -12,6 +12,7 @@
 
 use super::*;
 use crate::id::{CalendarId, NoteId, RecordingId, TemplateId, TranscriptId, VoiceprintId};
+use crate::measure::{Observation, ObservedValue, Origin, Projection};
 use crate::meeting::{
     Attribution, CalendarFilter, EventRef, MeetingSettings, Offer, Recording, Segment, Speaker,
     Stage, Transcript, Voiceprint,
@@ -42,6 +43,8 @@ pub fn run_meeting_suite(store: &dyn JournalStore) {
     a_note_with_no_transcript_answers_none(store);
     transcript_put_is_idempotent(store);
     deleting_a_transcript_removes_it(store);
+    transcripts_are_listed_with_their_notes(store);
+    saving_a_transcript_does_as_asked_with_its_observation(store);
     voiceprint_round_trips_every_field(store);
     voiceprints_are_listed(store);
     deleting_a_voiceprint_leaves_the_others(store);
@@ -70,6 +73,7 @@ fn meeting_cleanup(store: &dyn JournalStore) {
 /// ever checked against the defaults.
 fn blank_settings() -> MeetingSettings {
     MeetingSettings {
+        eloquence: Default::default(),
         enabled: false,
         offer: Offer::Ask,
         mic_offer: false,
@@ -135,8 +139,13 @@ fn transcript(note_id: NoteId) -> Transcript {
             speaker: 0,
             text: "hello".into(),
             level_db: None,
+            pitch: None,
         }],
         room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
         created_at: now,
         updated_at: now,
     }
@@ -304,7 +313,7 @@ fn transcript_round_trips_and_is_found_by_its_note(store: &dyn JournalStore) {
     let m = meetings(store);
     let note_id = NoteId::new();
     let t = transcript(note_id);
-    m.put_transcript(&t).expect("put_transcript");
+    m.put_transcript(&t, &Projection::Leave).expect("put_transcript");
 
     assert_eq!(m.get_transcript(t.id).unwrap(), t, "every field must survive");
     assert_eq!(
@@ -324,8 +333,8 @@ fn a_note_with_no_transcript_answers_none(store: &dyn JournalStore) {
 fn transcript_put_is_idempotent(store: &dyn JournalStore) {
     let m = meetings(store);
     let t = transcript(NoteId::new());
-    m.put_transcript(&t).expect("first put");
-    m.put_transcript(&t).expect("second put");
+    m.put_transcript(&t, &Projection::Leave).expect("first put");
+    m.put_transcript(&t, &Projection::Leave).expect("second put");
     assert_eq!(m.get_transcript(t.id).unwrap(), t);
     m.delete_transcript(t.id).expect("delete_transcript");
     m.delete_transcript(t.id).expect("deleting a missing transcript is a no-op");
@@ -335,11 +344,89 @@ fn deleting_a_transcript_removes_it(store: &dyn JournalStore) {
     let m = meetings(store);
     let note_id = NoteId::new();
     let t = transcript(note_id);
-    m.put_transcript(&t).expect("put_transcript");
+    m.put_transcript(&t, &Projection::Leave).expect("put_transcript");
     m.delete_transcript(t.id).expect("delete_transcript");
 
     super::assert_not_found(m.get_transcript(t.id));
     assert!(m.transcript_for_note(note_id).unwrap().is_none());
+}
+
+fn transcripts_are_listed_with_their_notes(store: &dyn JournalStore) {
+    let m = meetings(store);
+    assert!(m.transcript_ids().expect("transcript_ids").is_empty());
+
+    let a = transcript(NoteId::new());
+    let b = transcript(NoteId::new());
+    m.put_transcript(&a, &Projection::Leave).expect("put_transcript");
+    m.put_transcript(&b, &Projection::Leave).expect("put_transcript");
+    m.put_transcript(&a, &Projection::Leave).expect("put_transcript again");
+    let listed = m.transcript_ids().expect("transcript_ids");
+    assert_eq!(listed.len(), 2, "once each, however often saved");
+    assert!(listed.contains(&(a.id, a.note_id)) && listed.contains(&(b.id, b.note_id)));
+
+    m.delete_transcript(a.id).expect("cleanup");
+    assert_eq!(m.transcript_ids().unwrap(), vec![(b.id, b.note_id)]);
+    m.delete_transcript(b.id).expect("cleanup");
+}
+
+fn saving_a_transcript_does_as_asked_with_its_observation(store: &dyn JournalStore) {
+    let m = meetings(store);
+    let Some(observations) = store.observations() else {
+        eprintln!("no observations kept; skipping what a transcript does to them");
+        return;
+    };
+    let t = transcript(NoteId::new());
+    let other = transcript(NoteId::new());
+    let origin = Origin::transcript(t.id);
+    let first = observation_of(&t, 100.0);
+    let second = observation_of(&t, 120.0);
+    let kept = observation_of(&other, 90.0);
+    let now = || observations.get_observation(&origin).expect("get_observation");
+    m.put_transcript(&other, &Projection::Write(Box::new(kept.clone()))).expect("put_transcript");
+
+    m.put_transcript(&t, &Projection::Leave).expect("put_transcript");
+    assert_eq!(now(), None, "leaving makes nothing");
+    m.put_transcript(&t, &Projection::Clear).expect("clearing what is not there");
+
+    m.put_transcript(&t, &Projection::Write(Box::new(first.clone()))).expect("put_transcript");
+    assert_eq!(now(), Some(first.clone()));
+    m.put_transcript(&t, &Projection::Leave).expect("put_transcript");
+    assert_eq!(now(), Some(first), "leaving keeps what is there");
+    m.put_transcript(&t, &Projection::Write(Box::new(second.clone()))).expect("put_transcript");
+    assert_eq!(now(), Some(second.clone()));
+
+    m.put_transcript(&t, &Projection::Clear).expect("put_transcript");
+    assert_eq!(now(), None);
+    assert_eq!(m.get_transcript(t.id).unwrap(), t, "clearing keeps the transcript");
+
+    m.put_transcript(&t, &Projection::Write(Box::new(second))).expect("put_transcript");
+    m.delete_transcript(t.id).expect("delete_transcript");
+    assert_eq!(now(), None, "deleting a transcript takes its observation");
+    assert_eq!(
+        observations.get_observation(&kept.origin).unwrap().as_ref(),
+        Some(&kept),
+        "and nobody else's"
+    );
+
+    m.delete_transcript(other.id).expect("cleanup");
+}
+
+fn observation_of(t: &Transcript, pace: f64) -> Observation {
+    Observation {
+        origin: Origin::transcript(t.id),
+        at: t.created_at,
+        until: None,
+        tz: "UTC".into(),
+        local_date: date(2026, 3, 2),
+        values: [(
+            "meetings.pace".to_string(),
+            ObservedValue { value: pace, method: "voiced.1".into() },
+        )]
+        .into(),
+        context: Default::default(),
+        projector: 1,
+        origin_updated_at: t.updated_at,
+    }
 }
 
 fn voiceprint_round_trips_every_field(store: &dyn JournalStore) {
@@ -407,7 +494,7 @@ fn unicode_survives_a_round_trip(store: &dyn JournalStore) {
     let note_id = NoteId::new();
     let mut t = transcript(note_id);
     t.segments[0].text = "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}".into();
-    m.put_transcript(&t).expect("put_transcript");
+    m.put_transcript(&t, &Projection::Leave).expect("put_transcript");
     assert_eq!(
         m.get_transcript(t.id).unwrap().segments[0].text,
         "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}"

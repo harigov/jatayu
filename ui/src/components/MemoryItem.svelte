@@ -13,7 +13,7 @@
   import { hasReasons, MEMORY_KIND_LABELS, trackRecord, type TopicRow } from '../lib/memory-topics'
   import { app } from '../lib/state.svelte'
   import type { Memory } from '../lib/types'
-  import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   let {
     memory,
@@ -80,16 +80,13 @@
     {/if}
 
     {#if !editing && !struck}
-      <button
-        class="pinbtn"
-        class:on={memory.pinned}
-        aria-pressed={memory.pinned}
-        aria-label={memory.pinned ? 'Pinned: it will not forget this' : 'Pin: keep this'}
-        title={memory.pinned ? 'It may forget this to make room' : 'Keep this'}
+      <IconButton
+        icon="pin"
+        label={memory.pinned ? 'Pinned: it will not forget this' : 'Pin: keep this'}
+        size="small"
+        on={memory.pinned}
         onclick={() => void assistant.togglePinned(memory)}
-      >
-        <Icon name="pin" size={13} />
-      </button>
+      />
     {/if}
   </div>
 
@@ -207,21 +204,6 @@
     text-decoration-color: var(--fg-faint);
   }
 
-  .pinbtn {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-
-  .pinbtn.on {
-    background: var(--bg-active);
-    color: var(--fg);
-  }
-
   .meta,
   .actions {
     display: flex;
@@ -290,7 +272,7 @@
     min-height: 44px;
     padding: var(--sp-2) 0;
   }
-  :global([data-phone]) .pinbtn {
+  :global([data-phone]) .line :global(.icon-button) {
     width: 44px;
     height: 44px;
   }

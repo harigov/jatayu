@@ -86,6 +86,7 @@
   } from '../lib/types'
   import Avatar from './Avatar.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import GrowthHint from './GrowthHint.svelte'
   import SendCheckWarning from './SendCheckWarning.svelte'
 
@@ -1675,9 +1676,7 @@
         >
       {/if}
       {#if !phone.on}
-        <button class="close" aria-label="Close" title="Close and keep the draft" onclick={discard}
-          ><Icon name="close" size={15} /></button
-        >
+        <IconButton icon="close" label="Close and keep draft" size="small" onclick={discard} />
       {/if}
     </div>
   {/if}
@@ -1711,7 +1710,6 @@
             oncontextmenu={(e) => chipMenu(e, field, a.email)}
             >{a.name || a.email}<button
               aria-label={`Remove ${a.name || a.email}`}
-              title={`Remove ${a.name || a.email}`}
               onclick={() => removeAddress(field, a.email)}><Icon name="close" size={10} /></button
             ></span
           >
@@ -1862,23 +1860,20 @@
         <!-- A live state, said in words as well as by the pulse. -->
         <span class="ai-state" role="status" aria-live="polite">{dictationLabel}</span>
       {/if}
-      <button
-        class="ai-icon-btn"
-        aria-label="Write"
+      <IconButton
+        icon="check"
+        label="Write"
+        size="small"
         disabled={aiBusy || dictating || !aiInstruction.trim()}
         onclick={() => void submitAiPrompt()}
-      >
-        <Icon name="check" size={13} />
-      </button>
-      <button
-        class="ai-icon-btn"
-        aria-label="Close the prompt"
-        title="Close the prompt"
+      />
+      <IconButton
+        icon="close"
+        label="Close the prompt"
+        size="small"
         disabled={aiBusy || dictating}
         onclick={closeAiPrompt}
-      >
-        <Icon name="close" size={12} />
-      </button>
+      />
     </div>
   {/if}
 
@@ -1899,7 +1894,6 @@
       <button
         class="quote-toggle"
         class:open={showQuote}
-        title={showQuote ? 'Hide the quoted message' : 'Show the quoted message'}
         aria-label={showQuote ? 'Hide the quoted message' : 'Show the quoted message'}
         aria-expanded={showQuote}
         onclick={() => (showQuote = !showQuote)}>•••</button
@@ -1922,7 +1916,6 @@
         <span class="chip"
           >{a.filename}<button
             aria-label="Remove {a.filename}"
-            title="Remove {a.filename}"
             onclick={() => removeAttachment(index)}><Icon name="close" size={10} /></button
           ></span
         >
@@ -1949,7 +1942,7 @@
            answered through `proposals.accept`/`decline` and not `mail.send`. -->
       <button
         class="btn btn-primary btn-sm"
-        title={`Send (${keyName('mod+Enter')})`}
+        data-shortcut="write:send"
         disabled={proposalBusy}
         onclick={() => void acceptProposal()}
       >
@@ -1969,7 +1962,7 @@
       {#if !phone.on}
         <button
           class="btn btn-primary btn-sm"
-          title={`Send (${keyName('mod+Enter')})`}
+          data-shortcut="write:send"
           disabled={checking !== null}
           aria-busy={checking !== null}
           onclick={() => void send()}
@@ -2024,10 +2017,11 @@
     {/if}
     <span class="spacer"></span>
     <button
-      class="tool"
+      class="icon-button small tool"
       class:active={aiPromptOpen}
       aria-label="Write with AI"
-      title={writingEnabled ? `Write with AI (${keyName('mod+g')})` : writingDisabledReason}
+      title={writingEnabled ? undefined : writingDisabledReason}
+      data-shortcut="mail:write-ai"
       disabled={!writingEnabled}
       onclick={() => (aiPromptOpen = !aiPromptOpen)}
     >
@@ -2035,7 +2029,7 @@
     </button>
     {#if dictation.available && writingEnabled}
       <button
-        class="tool"
+        class="icon-button small tool"
         class:active={dictating}
         class:listening={dictating}
         aria-label={dictating ? 'Stop and write it' : 'Write with your voice'}
@@ -2050,7 +2044,7 @@
       </button>
     {/if}
     <button
-      class="tool"
+      class="icon-button small tool"
       aria-label="Improve what you wrote"
       aria-haspopup="menu"
       aria-busy={improving}
@@ -2067,8 +2061,7 @@
     <!-- A button, not a label around a hidden input: a label is not in the
          tab order, so the keyboard could not attach anything. -->
     <button
-      class="tool"
-      title="Attach files"
+      class="icon-button small tool"
       aria-label="Attach files"
       onclick={() => fileInput?.click()}
     >
@@ -2087,9 +2080,8 @@
     />
     {#if !proposal}
       <button
-        class="tool"
+        class="icon-button small tool"
         aria-label="Discard the draft"
-        title="Discard the draft"
         disabled={throwingAway}
         onclick={() => void throwAway()}
       >
@@ -2218,23 +2210,12 @@
     color: var(--accent);
     font-size: var(--text-xs);
   }
+  .head :global(.icon-button) {
+    margin-left: auto;
+  }
   .proposal-mark {
     border: 1px dashed color-mix(in oklab, var(--accent) 55%, var(--border));
     background: color-mix(in oklab, var(--accent) 8%, transparent);
-  }
-  .close {
-    flex: none;
-    display: grid;
-    place-items: center;
-    margin-left: auto;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .close:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   /* Not `.field`: `app.css` draws that as a whole bordered input box, which
@@ -2502,7 +2483,7 @@
     line-height: 16px;
     border-radius: var(--radius-sm);
     color: var(--fg-faint);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     letter-spacing: 1px;
   }
   .quote-toggle:hover,
@@ -2536,31 +2517,14 @@
   .foot .spacer {
     flex: 1;
   }
+  /* Each is the shared round button; these sit closer together than the
+     row's gap. */
   .tool {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
     margin-left: calc(-1 * var(--sp-2));
-    border-radius: var(--radius-sm);
-    color: var(--fg-muted);
-    cursor: pointer;
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .tool:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
   .tool.active {
     background: color-mix(in oklab, var(--accent) 14%, transparent);
     color: var(--journal-accent, var(--accent));
-  }
-  .tool:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
   .foot input[type='datetime-local'] {
     border: 1px solid var(--border);
@@ -2609,22 +2573,6 @@
   }
   .ai-prompt input:focus {
     outline: none;
-  }
-  .ai-icon-btn {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .ai-icon-btn:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .ai-icon-btn:disabled {
-    opacity: 0.5;
   }
   .ai-state {
     flex: none;
@@ -2749,7 +2697,7 @@
   :global([data-phone]) .from,
   :global([data-phone]) .ai-prompt input {
     min-height: 40px;
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
   :global([data-phone]) .chips input {
     min-width: 64px;
@@ -2793,7 +2741,7 @@
     min-height: max(72px, 100%);
   }
   :global([data-phone]) .prose :global(.ed-content) {
-    font-size: max(16px, var(--text-base));
+    font-size: var(--text-md);
   }
   :global([data-phone]) .quote-toggle {
     height: 32px;
@@ -2803,7 +2751,7 @@
   :global([data-phone]) .ai-prompt {
     padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
   }
-  :global([data-phone]) .ai-icon-btn {
+  :global([data-phone]) .ai-prompt :global(.icon-button) {
     width: 40px;
     height: 40px;
   }
@@ -2822,7 +2770,6 @@
     width: 40px;
     height: 44px;
     margin-left: 0;
-    border-radius: var(--radius);
   }
   :global([data-phone]) .foot .later-wrap {
     flex: none;
@@ -2835,7 +2782,7 @@
   }
   :global([data-phone]) .later-pop input[type='datetime-local'] {
     min-height: 44px;
-    font-size: 16px;
+    font-size: var(--text-md);
   }
 
   /* The assistant's floating button would sit on the editor and the tools of

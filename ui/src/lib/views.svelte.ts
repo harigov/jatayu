@@ -20,7 +20,7 @@
  * there to be had.
  */
 import { untrack, type Component } from 'svelte'
-import { APP_ORDER, type Section } from './apps'
+import { APP_ORDER, type Section, type SidebarSection } from './apps'
 import { pinned } from './appwindow'
 
 /** What is drawn in the stage, or over it, and loaded on first use. */
@@ -40,6 +40,7 @@ const VIEWS: Record<ViewKey, Loader> = {
   screentime: () => import('../components/ScreenTimeView.svelte'),
   files: () => import('../components/FilesView.svelte'),
   health: () => import('../components/HealthView.svelte'),
+  practice: () => import('../components/PracticeView.svelte'),
   assistant: () => import('../components/AssistantView.svelte'),
   journal: () => import('../components/JournalView.svelte'),
   reader: () => import('../components/ReaderView.svelte'),
@@ -48,8 +49,8 @@ const VIEWS: Record<ViewKey, Loader> = {
 }
 
 /** The sidebars that are a component of their own. The journal's is drawn by
- *  `Sidebar.svelte` itself, and the Overview has none. */
-type NavKey = Exclude<Section, 'journal' | 'overview'>
+ *  `Sidebar.svelte` itself, and some apps have none (`hasSidebar`). */
+type NavKey = Exclude<SidebarSection, 'journal'>
 
 const NAVS: Record<NavKey, Loader> = {
   notes: () => import('../components/NotesNav.svelte'),

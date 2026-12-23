@@ -9,6 +9,7 @@
 // way it answers every other command. Keep the two in step;
 // `scripts/karma.test.mjs` pins the same cases the Rust tests do.
 
+import { isMeasured, isUnknownSource } from './measures'
 import { keptBy } from './habits'
 import { addDays, startOfWeek } from './time'
 import { RANKS } from './types'
@@ -94,6 +95,9 @@ export function defaultKarma(tracker: Tracker, targets: readonly GoalTarget[] = 
 
 /** The first karma a target sets, or the default, held to the limit. */
 export function karmaOf(tracker: Tracker, targets: readonly GoalTarget[] = []): number {
+  // A measured tracker is worth nothing until a goal asks something of it, and
+  // one a later version made earns and costs nothing at all.
+  if (isUnknownSource(tracker) || (isMeasured(tracker) && targets.length === 0)) return 0
   // A tracker no goal sets a target on keeps its own karma -- "a drink" at
   // -20 -- as the core's `habit_views` does.
   const own = targets.length ? targets.find((t) => t.karma != null)?.karma : tracker.karma
@@ -119,7 +123,8 @@ export function habitPoints(
     tracker.kind === 'check' ? day.count : tracker.kind === 'scale' ? day.sum / day.count : day.sum
   // A deliberate nought -- not done, no drinks, no minutes -- is a day it
   // did not happen, for every kind.
-  if (day.sum <= 0) return 0
+  // A measured day that is there was measured, whatever its sign.
+  if (!isMeasured(tracker) && day.sum <= 0) return 0
   const target = dailyTarget(targets)
   // Gains: kept, which includes the tiny version -- a hard day done small is
   // still a day done. Losses: only a value over the maximum is a slip.

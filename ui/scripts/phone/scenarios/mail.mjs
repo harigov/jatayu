@@ -9,7 +9,17 @@
 // phone-only control -- the thread's "back" -- is reached through `back()`.
 // What a phone's top bar holds is reached through `barAction`.
 
-import { back, barAction, drag, menuRow, middle, press, tap, openSearch } from '../helpers.mjs'
+import {
+  back,
+  barAction,
+  barView,
+  drag,
+  menuRow,
+  middle,
+  press,
+  tap,
+  openSearch,
+} from '../helpers.mjs'
 
 /** Playwright's own clock (`context.clock`, which `check.mjs` uses to stop
  *  the mock's time) injects a script into every frame the page makes --
@@ -51,6 +61,11 @@ const only = async ({ page, settle }, name) => {
   await menuRow(page, name)
   await settle()
 }
+
+/** One category of the list: a chip beside a pointer, a row of the title's
+ *  menu on a phone. */
+const category = (page, name) =>
+  barView(page, name, () => press(page.getByRole('tab', { name: new RegExp(`^${name}`) })))
 
 const openThread = async ({ page, settle }) => {
   await press(page.locator('button[data-thread]').first())
@@ -645,15 +660,15 @@ const scenarios = [
   {
     name: 'filter-tab',
     run: async ({ page, settle }) => {
-      await press(page.getByRole('tab', { name: 'Newsletters' }))
+      await category(page, 'Newsletters')
       await settle()
     },
   },
   {
     name: 'filter-empty',
-    // Starred newsletters: nothing, and a way out.
+    // Starred promotions: nothing, and a way out.
     run: async ({ page, settle }) => {
-      await press(page.getByRole('tab', { name: 'Priority' }))
+      await category(page, 'Promotions')
       await settle()
       await only({ page, settle }, 'Starred')
     },

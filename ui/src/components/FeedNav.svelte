@@ -427,7 +427,6 @@
     {/if}
     <button
       class="side-add"
-      title="Browse podcasts and feeds"
       aria-label="Browse podcasts and feeds"
       onclick={() => {
         // A phone's drawer goes with the choice it was opened for.
@@ -439,7 +438,6 @@
     </button>
     <button
       class="side-add"
-      title="Follow something"
       aria-label="Follow something"
       onclick={() => {
         if (phone.on) sidebar.hide()
@@ -470,7 +468,6 @@
           <span class="pick-count">{picked.length} selected</span>
           <button
             class="pick-clear"
-            title="Clear selection"
             aria-label="Clear selection"
             onclick={() => feed.clearChecked()}
           >
@@ -562,7 +559,6 @@
           <span
             class="side-dot"
             style:--dot="var(--danger)"
-            title="Could not refresh: {summary.lastError}"
             role="img"
             aria-label="Could not refresh: {summary.lastError}"
           ></span>

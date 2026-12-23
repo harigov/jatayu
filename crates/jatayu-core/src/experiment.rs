@@ -133,6 +133,7 @@ mod tests {
 
     fn experiment(baseline: Baseline, started: Option<Date>) -> Experiment {
         Experiment {
+            deciding: None,
             id: "x01234567".into(),
             question: "Does it help?".into(),
             measures: Vec::new(),
