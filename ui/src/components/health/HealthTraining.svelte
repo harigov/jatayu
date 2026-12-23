@@ -137,7 +137,7 @@
 </script>
 
 <div class="training scroll">
-  <div class="page">
+  <div class="page page-column">
     <div class="start">
       <button class="btn btn-primary start-btn" onclick={() => void health.startSession()}>
         <Icon name="play" size={14} />
@@ -326,14 +326,6 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-  }
-  .page {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-5);
   }
   .start {
     display: flex;

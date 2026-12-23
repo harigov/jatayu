@@ -114,6 +114,9 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
 - In a menu, what deletes is last, also when a bar had no room for it.
 - Nothing to show is `EmptyState`: one sentence for what is not here, one for what
   to do about it, at most one button. Loading is `Loading`, never a blank pane.
+- A page of cards in one column takes `page-column` (`app.css`); a screen that
+  wants them closer sets `gap` itself. Words only a screen reader hears are
+  `.sr-only`.
 - A section label is `.eyebrow`. A page's column is `--page-w` or `--page-w-wide`,
   a rail beside a list `--detail-w`, a list beside a page `--list-w`.
 - Sizes and colours come from the tokens in `theme.css`. No pixel font sizes, no

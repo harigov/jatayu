@@ -1150,6 +1150,21 @@ kbd {
 .card-page {
   background: var(--bg);
 }
+
+/* A page's one column: its cards one under another, centred at the reading
+   width and scrolled clear of the floating button. Put `page-column` beside
+   the screen's own class, inside its `.scroll`. A screen that wants the cards
+   closer says `gap` in its own rule. Not for a page that is wider, a grid, or
+   one that fills the pane's height: those write their own. */
+.page-column {
+  max-width: var(--page-w);
+  margin: 0 auto;
+  padding: var(--sp-2) var(--sp-6) var(--fab-clear);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
 .page-card {
   padding: var(--sp-4) var(--sp-5) var(--sp-5);
   border: 1px solid var(--border);

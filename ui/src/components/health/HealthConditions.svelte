@@ -168,7 +168,7 @@
   <HealthConditionDashboard />
 {:else}
   <div class="conditions scroll">
-    <div class="page">
+    <div class="page page-column">
       {#if adding === 'template'}
         <HealthTemplatePicker onclose={() => (adding = null)} ondone={() => (adding = null)} />
       {:else if adding === 'blank'}
@@ -275,11 +275,6 @@
     overflow-y: auto;
   }
   .page {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
     gap: var(--sp-4);
   }
   .grow {

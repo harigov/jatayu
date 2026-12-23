@@ -362,7 +362,7 @@
 
 <DetailShell spec={condition && !editing && spec} label="Actions for this condition">
   <div class="conditions scroll">
-    <div class="page">
+    <div class="page page-column">
       {#if !condition}
         <Loading centred />
       {:else}
@@ -744,11 +744,6 @@
     overflow-y: auto;
   }
   .page {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
     gap: var(--sp-4);
   }
   .dash {

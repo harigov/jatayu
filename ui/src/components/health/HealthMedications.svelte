@@ -233,7 +233,7 @@
 {/snippet}
 
 <div class="meds scroll">
-  <div class="page">
+  <div class="page page-column">
     <!-- Due today -->
     {#if due.length > 0}
       <section class="card page-card" aria-labelledby="med-due">
@@ -418,11 +418,6 @@
     overflow-y: auto;
   }
   .page {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
     gap: var(--sp-4);
   }
   .grow {

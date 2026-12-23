@@ -353,14 +353,6 @@
   :global([data-phone]) .phone-more {
     display: grid;
   }
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
   :global([data-phone]) .ctl {
     width: 40px;
     height: 40px;

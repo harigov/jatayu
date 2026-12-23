@@ -376,7 +376,7 @@
   bind:this={scroller}
   use:pullToRefresh={{ refresh: () => health.refreshNow() }}
 >
-  <div class="page">
+  <div class="page page-column">
     <!-- Totals against targets -->
     <section class="card page-card" aria-labelledby="nut-totals">
       <h2 class="eyebrow" id="nut-totals">The day so far</h2>
@@ -739,11 +739,6 @@
     overflow-y: auto;
   }
   .page {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
     gap: var(--sp-4);
   }
 

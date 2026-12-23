@@ -162,7 +162,7 @@
 </script>
 
 <div class="reports scroll">
-  <div class="page">
+  <div class="page page-column">
     <!-- Cash flow -->
     <section class="card page-card" aria-labelledby="rep-flow">
       <div class="card-head">
@@ -353,14 +353,6 @@
     /* Money in and money out, as `MoneyAmount` colours them. */
     --money-in: color-mix(in oklab, var(--aqi-1) 82%, var(--fg));
     --money-out: var(--fg-muted);
-  }
-  .page {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-5);
   }
 
   .card {

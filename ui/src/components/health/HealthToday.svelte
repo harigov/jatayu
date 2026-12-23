@@ -68,7 +68,7 @@
 </script>
 
 <div class="today scroll" use:pullToRefresh={{ refresh: () => health.refreshNow() }}>
-  <div class="page">
+  <div class="page page-column">
     {#if !day}
       <Loading centred />
     {:else}
@@ -96,14 +96,6 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-  }
-  .page {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-5);
   }
 
   .quiet {

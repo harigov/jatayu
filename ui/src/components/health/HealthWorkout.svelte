@@ -426,7 +426,7 @@
 
 <DetailShell spec={w && spec} label="Actions for this workout">
   <div class="workout scroll">
-    <div class="page">
+    <div class="page page-column">
       {#if !w}
         <Loading />
       {:else}
@@ -692,14 +692,6 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-  }
-  .page {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-5);
   }
 
   .head {
