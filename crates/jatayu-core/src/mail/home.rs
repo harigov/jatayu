@@ -31,8 +31,13 @@ pub struct HomeState {
 impl HomeState {
     /// Has `id` been put away, and is that dismissal still in force at `now`?
     pub fn is_dismissed(&self, id: &str, now: Timestamp) -> bool {
+        self.dismissed_at(id, now).is_some()
+    }
+
+    /// When `id` was put away, while that is still in force at `now`.
+    pub fn dismissed_at(&self, id: &str, now: Timestamp) -> Option<Timestamp> {
         let cutoff = now - SignedDuration::from_hours(24 * DISMISS_DAYS);
-        self.dismissed.iter().any(|d| d.id == id && d.at >= cutoff)
+        self.dismissed.iter().filter(|d| d.id == id && d.at >= cutoff).map(|d| d.at).max()
     }
 
     /// Put `id` away for thirty days from `now`, forgetting entries whose

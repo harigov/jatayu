@@ -445,6 +445,12 @@ impl Service {
         self.mail.sender_readings()
     }
 
+    /// Every sender's whole history, as Quick cleanup last counted it: pass
+    /// it to `crate::mail::senders::histories`.
+    pub(crate) fn sender_histories(&self) -> &crate::mail::senders::HistoryCache {
+        self.mail.sender_histories()
+    }
+
     /// When the tidy pass last looked at `account`.
     pub(crate) fn mail_tidy_looked(&self, account: AccountId) -> Option<Timestamp> {
         self.mail.tidy_looked(account)

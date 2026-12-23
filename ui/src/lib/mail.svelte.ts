@@ -76,10 +76,12 @@ import { seen, type Showing } from './onscreen'
 import { sorting } from './sorting.svelte'
 import { app, handle, quietly } from './state.svelte'
 import { applySingleChange } from './store/live-patch'
+import { UNDO_SECONDS, undo } from './undo.svelte'
 import { guardedRefresh } from './store/refresh'
 import { VaultError } from './types'
 import type {
   AccountId,
+  BlockSendersArgs,
   CategoryTabCount,
   UnreadBadge,
   UnreadTarget,
@@ -94,8 +96,10 @@ import type {
   MailMessageDetail,
   MailMessageId,
   MailSyncProgress,
+  Op,
   OutboxItem,
   ScheduledSend,
+  SenderRef,
   Thread,
   ThreadDetail,
   ThreadDraft,
@@ -199,6 +203,42 @@ const MARK_CAP = 2000
  *  thousand, and one command per few hundred keeps each round trip short
  *  enough that a failure partway loses only the chunk it was in. */
 const BATCH_CHUNK = 200
+
+/** How much longer than the Undo is offered the server waits before it moves
+ *  anything: the answer that starts the ten seconds here takes a moment to
+ *  arrive, and so does the press that ends them. */
+const UNDO_GRACE = 2
+
+/** The longest the server holds a move -- `UNDO_SEND_MAX_SECONDS`. */
+const UNDO_HOLD_MAX = 30
+
+/** Out of the Inbox, and where to. */
+export type MailMove = 'archive' | 'trash' | 'spam'
+
+/** "Archived 3 conversations", "Moved 12 conversations from Acme to Trash". */
+function moved(move: MailMove, count: number, from = ''): string {
+  const what = `${plural(count, 'conversation')}${from ? ` ${from}` : ''}`
+  if (move === 'archive') return `Archived ${what}`
+  return move === 'trash' ? `Moved ${what} to Trash` : `Marked ${what} as spam`
+}
+
+/** How many senders one `sender_mail` is asked about. */
+const SENDERS_AT_ONCE = 100
+
+/** How many addresses, and how many domains, one `block_senders` names. */
+const BLOCKED_AT_ONCE = 1000
+
+/** `who` in as many calls as it takes; one, but for "Select all". */
+function blockParts({ addresses, domains, ...rest }: BlockSendersArgs): BlockSendersArgs[] {
+  const parts: BlockSendersArgs[] = []
+  let at = 0
+  do {
+    const to = at + BLOCKED_AT_ONCE
+    parts.push({ ...rest, addresses: addresses.slice(at, to), domains: domains.slice(at, to) })
+    at = to
+  } while (at < Math.max(addresses.length, domains.length))
+  return parts
+}
 
 /** How long `syncAll` waits before reading status back. `sync_account` only
  *  wakes the account's task and answers at once, before the pass has begun,
@@ -472,6 +512,8 @@ class MailState {
     if (this.#undoTimer) clearInterval(this.#undoTimer)
     this.#undoTimer = null
     this.sendingUndo = null
+    undo.clear()
+    this.#leaving.clear()
     if (this.#unreadRefreshTimer) clearTimeout(this.#unreadRefreshTimer)
     this.#unreadRefreshTimer = null
     if (this.#openReloadTimer) clearTimeout(this.#openReloadTimer)
@@ -1155,10 +1197,30 @@ class MailState {
     limit: number,
   ): Promise<ThreadPage> {
     const [only] = mailboxIds
-    if (mailboxIds.length === 1 && only !== undefined) {
-      return mailApi.listThreads(only, filter, cursor, limit)
-    }
-    return mailApi.listThreadsAcross(mailboxIds, filter, cursor, limit)
+    const page =
+      mailboxIds.length === 1 && only !== undefined
+        ? mailApi.listThreads(only, filter, cursor, limit)
+        : mailApi.listThreadsAcross(mailboxIds, filter, cursor, limit)
+    const here = this.emptiableRole
+    return page.then((p) => ({ ...p, threads: this.#notLeaving(p.threads, here) }))
+  }
+
+  /** Threads on their way to Trash or Spam that the server has not been told
+   *  of yet, so a list of any folder but the Inbox still has them: where to,
+   *  and when to stop leaving them out, as `Date.now()` counts. */
+  #leaving = new Map<ThreadId, { to: MailMove; until: number }>()
+
+  /** Moved somewhere else since, which is where they are now. */
+  #arrived(ids: readonly ThreadId[]) {
+    for (const id of ids) this.#leaving.delete(id)
+  }
+
+  /** `rows` without the ones leaving, but where they are going: `here`. */
+  #notLeaving(rows: Thread[], here: MailMove | null): Thread[] {
+    if (this.#leaving.size === 0) return rows
+    const now = Date.now()
+    for (const [id, { until }] of this.#leaving) if (until <= now) this.#leaving.delete(id)
+    return rows.filter((t) => (this.#leaving.get(t.id)?.to ?? here) === here)
   }
 
   // ── follow-ups at the top of the Inbox ────────────────────────────
@@ -1769,6 +1831,7 @@ class MailState {
     }
     try {
       await call([...ids])
+      this.acted += 1
       this.#scheduleUnreadRefresh()
       return true
     } catch (e) {
@@ -1828,38 +1891,97 @@ class MailState {
     return origins
   }
 
-  /** Archive or trash with a way back: the toast's Undo moves each thread to
-   *  the mailbox it was in, then reads the list again so it reappears. */
-  async #removeWithUndo(
-    ids: readonly ThreadId[],
-    call: (ids: ThreadId[]) => Promise<unknown>,
-    verb: 'Archived' | 'Moved to Trash' | 'Snoozed',
-    key: string,
-    back: (origins: Map<MailboxId, ThreadId[]>) => Promise<unknown>,
-    /** Whether Undo needs to know where each thread was: a move does, an
-     *  unsnooze does not. */
-    needsOrigin = true,
-  ): Promise<void> {
+  /** Archive, trash or mark as spam with a way back, offered in the pill at
+   *  the foot of the window for ten seconds (`undo.svelte.ts`). */
+  async #removeWithUndo(ids: readonly ThreadId[], move: MailMove): Promise<void> {
     const origins = this.#originsOf(ids)
-    const count = new Set(ids).size
-    if (!(await this.#remove(ids, call))) return
-    const what = plural(count, 'conversation')
-    notify.info(verb === 'Moved to Trash' ? `${what} moved to Trash` : `${verb} ${what}`, {
-      key,
-      // Nothing to put back where it came from, nothing to offer.
-      ...(needsOrigin && origins.size === 0
-        ? {}
-        : {
-            action: {
-              label: 'Undo',
-              run: () => {
-                void back(origins)
-                  .then(() => this.refresh())
-                  .catch((e) => handle(e))
-              },
-            },
-          }),
+    const homes = new Map([...origins].flatMap(([box, group]) => group.map((id) => [id, box])))
+    let ops: Op[] = []
+    const gone = await this.#remove(ids, async (threads) => {
+      ops = await this.#sendMove(threads, move, UNDO_SECONDS + UNDO_GRACE)
     })
+    if (!gone) return
+    undo.offer(moved(move, new Set(ids).size), () => this.#takeBack(ops, (op, id) => homes.get(id)))
+  }
+
+  /** One move the server holds for `hold` seconds. */
+  async #sendMove(ids: ThreadId[], move: MailMove, hold: number): Promise<Op[]> {
+    if (move === 'archive') {
+      const ops = await mailApi.archiveMany(ids, hold)
+      this.#arrived(ids)
+      return ops
+    }
+    const send = move === 'trash' ? mailApi.trashMany : mailApi.markSpamMany
+    const ops = await send(ids, hold)
+    const until = Date.now() + hold * 1000
+    for (const id of ids) this.#leaving.set(id, { to: move, until })
+    return ops
+  }
+
+  /** How many times a move has been taken back: what a list this store does
+   *  not own, Quick cleanup's, watches to know it is out of date. */
+  undone = $state(0)
+
+  /** The same for anything done to mail or to who sends it, taken back or
+   *  not: what the panel's cards watch. */
+  acted = $state(0)
+
+  /**
+   * Take back what `ops` moved. The server still holding them cancels them
+   * and never moved anything. Any it had already begun -- the press came as
+   * the ten seconds ran out, or it was a server too old to hold them -- are
+   * moved back to where `homeOf` says they were, and the ones nobody knows
+   * that of are named, since they are in Trash and the person thinks not.
+   */
+  async #takeBack(
+    ops: readonly Op[],
+    homeOf: (op: Op, thread: ThreadId) => MailboxId | undefined,
+  ): Promise<void> {
+    try {
+      const late = await this.#cancelMoves(ops)
+      const homes = new Map<MailboxId, ThreadId[]>()
+      const lost = new Set<ThreadId>()
+      for (const op of ops) {
+        if (op.target.type !== 'thread') continue
+        const thread = op.target.id
+        this.#leaving.delete(thread)
+        // Once, though two moves of it are being taken back.
+        if (!late.delete(thread)) continue
+        const home = homeOf(op, thread)
+        if (home) homes.set(home, [...(homes.get(home) ?? []), thread])
+        else lost.add(thread)
+      }
+      await Promise.all([...homes].map(([box, ids]) => mailApi.moveManyToMailbox(ids, box)))
+      if (lost.size > 0) {
+        notify.warn(`${plural(lost.size, 'conversation')} had already moved`, {
+          body: 'Look for them in Trash or Spam.',
+        })
+      }
+    } catch (e) {
+      await handle(e)
+    }
+    this.undone += 1
+    this.acted += 1
+    this.#scheduleUnreadRefresh()
+    void this.refreshCategoryCounts()
+    await this.refresh()
+  }
+
+  /** Ask the server to cancel `ops`, a chunk at a time, and answer the
+   *  threads it was too late for. */
+  async #cancelMoves(ops: readonly Op[]): Promise<Set<ThreadId>> {
+    const late = new Set<ThreadId>()
+    for (let at = 0; at < ops.length; at += BATCH_CHUNK) {
+      const chunk = ops.slice(at, at + BATCH_CHUNK)
+      try {
+        const answer = await mailApi.undoMoves(chunk.map((op) => op.id))
+        for (const thread of answer.late) late.add(thread)
+      } catch (e) {
+        if (!(e instanceof VaultError) || e.code !== 'unknown_command') throw e
+        for (const op of chunk) if (op.target.type === 'thread') late.add(op.target.id)
+      }
+    }
+    return late
   }
 
   markRead(id: ThreadId) {
@@ -1959,21 +2081,27 @@ class MailState {
     return this.archiveMany([id])
   }
   archiveMany(ids: readonly ThreadId[]) {
-    return this.#removeWithUndo(ids, mailApi.archiveMany, 'Archived', 'mail-archive', (o) =>
-      this.#moveBack(o),
-    )
-  }
-  /** Undo of an archive or trash: each group back to its own mailbox. */
-  #moveBack(origins: Map<MailboxId, ThreadId[]>): Promise<unknown> {
-    return Promise.all([...origins].map(([box, group]) => mailApi.moveManyToMailbox(group, box)))
+    return this.#removeWithUndo(ids, 'archive')
   }
   trash(id: ThreadId) {
     return this.trashMany([id])
   }
   trashMany(ids: readonly ThreadId[]) {
-    return this.#removeWithUndo(ids, mailApi.trashMany, 'Moved to Trash', 'mail-trash', (o) =>
-      this.#moveBack(o),
-    )
+    return this.#removeWithUndo(ids, 'trash')
+  }
+  /** These conversations only: whoever sent them can write again. Marking a
+   *  sender is `blockSenders`, with `spam`. */
+  spamMany(ids: readonly ThreadId[]) {
+    return this.#removeWithUndo(ids, 'spam')
+  }
+  /** From Spam back to the Inbox, their senders blocked no longer. */
+  async notSpamMany(ids: readonly ThreadId[]): Promise<void> {
+    if (!(await this.#remove(ids, mailApi.notSpamMany))) return
+    this.#arrived(ids)
+    notify.success(`Moved ${plural(new Set(ids).size, 'conversation')} to the Inbox`, {
+      body: 'New mail from them goes there too.',
+      key: 'mail-not-spam',
+    })
   }
 
   /** Trash or Spam, when that is the list on screen -- see `emptiableRole`.
@@ -2043,15 +2171,118 @@ class MailState {
     }
   }
 
-  /** Quick cleanup's Archive: every thread in `ids` at once. Answers whether
-   *  all of it went -- see `#removeMany`. */
-  archiveThreads(ids: ThreadId[]): Promise<boolean> {
-    return this.#removeMany(ids, mailApi.archiveMany)
+  /** Quick cleanup's Archive: every thread in `ids` at once, with an Undo.
+   *  Answers whether all of it went -- see `#removeMany`. */
+  archiveThreads(ids: ThreadId[], from = ''): Promise<boolean> {
+    return this.#moveThreads(ids, 'archive', from)
   }
 
-  /** Quick cleanup's Delete -- to Trash, never gone for good. */
-  trashThreads(ids: ThreadId[]): Promise<boolean> {
-    return this.#removeMany(ids, mailApi.trashMany)
+  /** Quick cleanup's Delete, and "Remove all" -- to Trash, never gone for
+   *  good, with an Undo. */
+  trashThreads(ids: ThreadId[], from = ''): Promise<boolean> {
+    return this.#moveThreads(ids, 'trash', from)
+  }
+
+  /** Quick cleanup's Mark read: as many as it names, a chunk at a time.
+   *  Answers whether every one was. */
+  async markThreadsRead(ids: readonly ThreadId[]): Promise<boolean> {
+    const unique = [...new Set(ids)]
+    const read = new Set<ThreadId>()
+    this.#forgetDetails(unique)
+    let ok = true
+    try {
+      for (let at = 0; at < unique.length; at += BATCH_CHUNK) {
+        const chunk = unique.slice(at, at + BATCH_CHUNK)
+        await mailApi.markReadMany(chunk)
+        for (const id of chunk) read.add(id)
+      }
+    } catch (e) {
+      ok = false
+      await handle(e)
+    }
+    const seen = (rows: Thread[]) =>
+      rows.some((t) => read.has(t.id) && t.unreadCount > 0)
+        ? rows.map((t) => (read.has(t.id) ? { ...t, unreadCount: 0 } : t))
+        : rows
+    this.threads = seen(this.threads)
+    this.searchResults = seen(this.searchResults)
+    this.#followUps = seen(this.#followUps)
+    this.#invites = seen(this.#invites)
+    this.acted += 1
+    this.#scheduleUnreadRefresh()
+    return ok
+  }
+
+  async #moveThreads(ids: ThreadId[], move: MailMove, from: string): Promise<boolean> {
+    const { ok, ops } = await this.#removeMany(ids, move)
+    // Whatever went, went, though a later part of it failed.
+    if (ops.length > 0) {
+      undo.offer(moved(move, ops.length, from), () => this.#takeBack(ops, this.#inboxOf))
+    }
+    return ok
+  }
+
+  /** Where a thread goes back to when it is too late to cancel its move: its
+   *  account's Inbox, which is where Quick cleanup's all came from. "Remove
+   *  all" and a block find theirs in any folder, and say nothing of which;
+   *  those go to the Inbox too, in sight rather than left in Trash. */
+  #inboxOf = (op: Op): MailboxId | undefined =>
+    this.mailboxes.find((m) => m.accountId === op.accountId && !m.pseudo && m.role === 'inbox')?.id
+
+  /**
+   * Block `who`: their new mail goes to Trash from now on, and with it, now,
+   * every conversation of theirs in any folder -- but the ones the person
+   * wrote in or starred, as "Remove all" leaves them. `senders` is where to
+   * look for those. With `who.spam` it is Spam all of it goes to, which also
+   * tells the mail provider. No question asked: one Undo takes back both.
+   *
+   * Blocked first, so nothing they send in between is missed. Answers
+   * whether all of them are blocked. A long list that fails partway leaves
+   * the ones before that blocked, and their mail failing to move leaves its
+   * senders so: either says so, and the Undo still takes back what was done.
+   */
+  async blockSenders(who: BlockSendersArgs, senders: SenderRef[], name: string): Promise<boolean> {
+    const ops: Op[] = []
+    const blocked: BlockSendersArgs[] = []
+    let all = true
+    try {
+      for (const part of blockParts(who)) {
+        ops.push(...(await mailApi.blockSenders(part, UNDO_HOLD_MAX)))
+        blocked.push(part)
+      }
+    } catch (e) {
+      await handle(e)
+      if (blocked.length === 0) return false
+      all = false
+      const reached = new Set(blocked.flatMap((part) => part.addresses))
+      senders = senders.filter((s) => reached.has(s.email))
+      name = plural(reached.size, 'sender')
+    }
+    try {
+      const held = new Set(ops.flatMap((op) => (op.target.type === 'thread' ? op.target.id : [])))
+      const theirs: ThreadId[] = []
+      for (let at = 0; at < senders.length; at += SENDERS_AT_ONCE) {
+        const found = await mailApi.senderMail(senders.slice(at, at + SENDERS_AT_ONCE))
+        theirs.push(...found.flatMap((s) => s.threads).filter((id) => !held.has(id)))
+      }
+      ops.push(...(await this.#removeMany(theirs, who.spam ? 'spam' : 'trash')).ops)
+    } catch (e) {
+      await handle(e)
+    }
+    this.acted += 1
+    const did = who.spam ? `Marked ${name} as spam` : `Blocked ${name}`
+    const count = ops.length
+    const text =
+      count > 0 ? `${did}, ${plural(count, 'conversation')} to ${who.spam ? 'Spam' : 'Trash'}` : did
+    undo.offer(text, async () => {
+      try {
+        for (const part of blocked) await mailApi.unblockSenders(part, true)
+      } catch (e) {
+        await handle(e)
+      }
+      await this.#takeBack(ops, this.#inboxOf)
+    })
+    return all
   }
 
   /**
@@ -2061,16 +2292,16 @@ class MailState {
    * results at once, then the batch goes out `BATCH_CHUNK` at a time. A
    * chunk that fails puts back only its own rows and the ones after it --
    * every chunk before it already happened on the server, and drawing
-   * those rows again would show threads that are no longer there. Answers
-   * `true` only when every chunk went, which is what lets the dialog drop
-   * the senders it acted on.
+   * those rows again would show threads that are no longer there. `ok` only
+   * when every chunk went, which is what lets the dialog drop the senders it
+   * acted on; `ops` is what did, for an Undo. The first chunk is held for as
+   * long as the rest are likely to take on top of the Undo's own ten seconds,
+   * so all of it can still be taken back when the last has gone.
    */
-  async #removeMany(
-    ids: ThreadId[],
-    call: (chunk: ThreadId[]) => Promise<unknown>,
-  ): Promise<boolean> {
+  async #removeMany(ids: ThreadId[], move: MailMove): Promise<{ ok: boolean; ops: Op[] }> {
     const unique = [...new Set(ids)]
-    if (unique.length === 0) return true
+    const ops: Op[] = []
+    if (unique.length === 0) return { ok: true, ops }
     this.#forgetDetails(unique)
     const gone = new Set(unique)
     this.#advanceIfOpen(gone)
@@ -2090,7 +2321,9 @@ class MailState {
     let sent = 0
     try {
       while (sent < unique.length) {
-        await call(unique.slice(sent, sent + BATCH_CHUNK))
+        const after = Math.ceil((unique.length - sent) / BATCH_CHUNK) - 1
+        const hold = Math.min(UNDO_HOLD_MAX, UNDO_SECONDS + UNDO_GRACE + after)
+        ops.push(...(await this.#sendMove(unique.slice(sent, sent + BATCH_CHUNK), move, hold)))
         sent += BATCH_CHUNK
       }
       // A refresh already on its way when these rows were dropped asked the
@@ -2103,8 +2336,9 @@ class MailState {
       this.searchResults = this.searchResults.filter((t) => !gone.has(t.id))
       this.#followUps = this.#followUps.filter((t) => !gone.has(t.id))
       this.#invites = this.#invites.filter((t) => !gone.has(t.id))
+      this.acted += 1
       if (this.loading) void this.refresh()
-      return true
+      return { ok: true, ops }
     } catch (e) {
       const failed = new Set(unique.slice(sent))
       // In their original order, so each lands back where it was -- the
@@ -2119,7 +2353,7 @@ class MailState {
       this.#followUps = putBack(this.#followUps, followRemoved)
       this.#invites = putBack(this.#invites, inviteRemoved)
       await handle(e)
-      return false
+      return { ok: false, ops }
     } finally {
       this.#scheduleUnreadRefresh()
     }
@@ -2128,7 +2362,10 @@ class MailState {
     return this.moveManyTo([id], mailbox)
   }
   moveManyTo(ids: readonly ThreadId[], mailbox: MailboxId) {
-    return this.#remove(ids, (t) => mailApi.moveManyToMailbox(t, mailbox))
+    return this.#remove(ids, async (t) => {
+      await mailApi.moveManyToMailbox(t, mailbox)
+      this.#arrived(t)
+    })
   }
   label(id: ThreadId, labelName: string) {
     return this.labelMany([id], labelName)
@@ -2139,15 +2376,17 @@ class MailState {
   snooze(id: ThreadId, until: Date) {
     return this.snoozeMany([id], until)
   }
-  snoozeMany(ids: readonly ThreadId[], until: Date) {
-    return this.#removeWithUndo(
-      ids,
-      (t) => mailApi.snoozeMany(t, until.toISOString()),
-      'Snoozed',
-      'mail-snooze',
-      () => mailApi.unsnoozeMany([...ids]),
-      false,
-    )
+  async snoozeMany(ids: readonly ThreadId[], until: Date) {
+    const threads = [...new Set(ids)]
+    if (!(await this.#remove(ids, (t) => mailApi.snoozeMany(t, until.toISOString())))) return
+    undo.offer(`Snoozed ${plural(threads.length, 'conversation')}`, async () => {
+      try {
+        await mailApi.unsnoozeMany(threads)
+      } catch (e) {
+        await handle(e)
+      }
+      await this.refresh()
+    })
   }
   /**
    * Unsnooze. In the Snoozed view itself this must also drop the row --
@@ -2199,6 +2438,7 @@ class MailState {
     ids: readonly ThreadId[],
     categoryId: string,
     scope: 'thread' | 'sender' = 'thread',
+    senders: string[] = [],
   ): Promise<boolean> {
     const unique = [...new Set(ids)]
     if (unique.length === 0) return false
@@ -2210,7 +2450,7 @@ class MailState {
     const tab = mailboxHasTabs(this.mailbox) && !this.searchQuery.trim() ? this.category : null
     let ok = false
     const call = async (t: ThreadId[]) => {
-      await mailApi.fileThreads(t, categoryId, scope)
+      await mailApi.fileThreads(t, categoryId, scope, senders)
       ok = true
     }
     if (scope === 'thread' && tab !== null && tab !== categoryId) {
@@ -2538,6 +2778,8 @@ class MailState {
    */
   sendingUndo = $state<{
     draft: Draft
+    /** When it was sent for, for Z to take back whichever came last. */
+    since: number
     at: number
     secondsLeft: number
     scheduled: boolean
@@ -2574,7 +2816,8 @@ class MailState {
     // send was asked for, so the read it did then still had it as a draft.
     if (this.openThread) void this.#reloadOpenThread()
     if (this.#undoTimer) clearInterval(this.#undoTimer)
-    const at = sendAt ? new Date(sendAt).getTime() : Date.now() + (delaySeconds ?? 0) * 1000
+    const since = Date.now()
+    const at = sendAt ? new Date(sendAt).getTime() : since + (delaySeconds ?? 0) * 1000
     const scheduled = Boolean(sendAt)
     // A timer past about 24 days fires at once; a send that far off is
     // looked at again by the Outbox reads on the way to it instead.
@@ -2598,7 +2841,7 @@ class MailState {
     // regardless of how it was actually going to be spent).
     const tick = () => {
       const secondsLeft = Math.max(0, Math.round((at - Date.now()) / 1000))
-      this.sendingUndo = { draft, at, secondsLeft, scheduled }
+      this.sendingUndo = { draft, since, at, secondsLeft, scheduled }
       if (secondsLeft <= 0) {
         if (this.#undoTimer) clearInterval(this.#undoTimer)
         this.#undoTimer = null
@@ -2786,7 +3029,7 @@ class MailState {
     try {
       const result = await mailApi.searchMail(q)
       if (this.searchQuery === q) {
-        this.searchResults = result.threads
+        this.searchResults = this.#notLeaving(result.threads, null)
         this.searchPlaces = result.places ?? {}
         this.searchCursor = result.next ?? null
       }
@@ -2807,7 +3050,10 @@ class MailState {
     try {
       const result = await mailApi.searchMail(q, null, this.searchCursor)
       if (this.searchQuery === q) {
-        this.searchResults = mergeSearchPage(this.searchResults, result.threads)
+        this.searchResults = mergeSearchPage(
+          this.searchResults,
+          this.#notLeaving(result.threads, null),
+        )
         this.searchPlaces = { ...this.searchPlaces, ...(result.places ?? {}) }
         this.searchCursor = result.next ?? null
       }

@@ -877,6 +877,11 @@
           "name": "threads",
           "required": true,
           "type": "ThreadId[]"
+        },
+        {
+          "name": "undoSeconds",
+          "required": false,
+          "type": "number | null"
         }
       ],
       "changes": {
@@ -1316,6 +1321,41 @@
       "orScope": null,
       "returns": "ModelBenchmark",
       "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "addresses",
+          "required": false,
+          "type": "string[]"
+        },
+        {
+          "name": "domains",
+          "required": false,
+          "type": "string[]"
+        },
+        {
+          "name": "spam",
+          "required": false,
+          "type": "boolean | null"
+        },
+        {
+          "name": "undoSeconds",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "block_senders",
+      "orScope": null,
+      "returns": "Op[]",
+      "scope": "mail",
       "sensitive": false,
       "streams": false
     },
@@ -4577,6 +4617,11 @@
           "name": "scope",
           "required": true,
           "type": "string"
+        },
+        {
+          "name": "senders",
+          "required": false,
+          "type": "string[]"
         }
       ],
       "changes": {
@@ -6063,6 +6108,11 @@
           "name": "olderThanDays",
           "required": false,
           "type": "number | null"
+        },
+        {
+          "name": "history",
+          "required": false,
+          "type": "boolean | null"
         }
       ],
       "changes": null,
@@ -7954,6 +8004,31 @@
     {
       "args": [
         {
+          "name": "threads",
+          "required": true,
+          "type": "ThreadId[]"
+        },
+        {
+          "name": "undoSeconds",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": {
+        "kind": "thread",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "mark_spam",
+      "orScope": null,
+      "returns": "Op[]",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "ids",
           "required": true,
           "type": "StoryId[]"
@@ -9086,6 +9161,26 @@
       "name": "newsletter_senders",
       "orScope": null,
       "returns": "NewsletterSender[]",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "threads",
+          "required": true,
+          "type": "ThreadId[]"
+        }
+      ],
+      "changes": {
+        "kind": "thread",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "not_spam",
+      "orScope": null,
+      "returns": "Op[]",
       "scope": "mail",
       "sensitive": false,
       "streams": false
@@ -15139,6 +15234,11 @@
           "name": "threads",
           "required": true,
           "type": "ThreadId[]"
+        },
+        {
+          "name": "undoSeconds",
+          "required": false,
+          "type": "number | null"
         }
       ],
       "changes": {
@@ -15273,6 +15373,36 @@
     {
       "args": [
         {
+          "name": "addresses",
+          "required": false,
+          "type": "string[]"
+        },
+        {
+          "name": "domains",
+          "required": false,
+          "type": "string[]"
+        },
+        {
+          "name": "undo",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "unblock_senders",
+      "orScope": null,
+      "returns": "void",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "id",
           "required": true,
           "type": "ChangeId"
@@ -15287,6 +15417,26 @@
       "orScope": null,
       "returns": "AssistantChange",
       "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "ops",
+          "required": true,
+          "type": "OpId[]"
+        }
+      ],
+      "changes": {
+        "kind": "thread",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "undo_moves",
+      "orScope": null,
+      "returns": "UndoneMoves",
+      "scope": "mail",
       "sensitive": false,
       "streams": false
     },

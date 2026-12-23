@@ -341,7 +341,7 @@ export function snoozedUntilLabel(until: string): string {
  * The Scheduled list's own one line: "Sends Tue 8:00 (in 3 hours)" -- the
  * same weekday-and-time half `snoozedUntilLabel` draws from, plus
  * `relativeTime`'s own "in 3 hours", the way the undo toast already spells
- * a send-later instant (`MailSendUndo.svelte`'s countdown).
+ * a send-later instant (`MailUndo.svelte`'s countdown).
  */
 export function scheduledSendLabel(sendAt: string): string {
   return `Sends ${weekdayAndTime(sendAt)} (${relativeTime(sendAt)})`

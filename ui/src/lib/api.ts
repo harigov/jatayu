@@ -17,6 +17,9 @@ import type {
   SetupProgress,
   BriefKind,
   AccountId,
+  BlockSendersArgs,
+  Op,
+  OpId,
   AccountKind,
   BankAccount,
   BankAccountId,
@@ -278,6 +281,7 @@ import type {
   InboxSendersArgs,
   SenderRef,
   ThreadId,
+  UndoneMoves,
   TimeBlock,
   Tracker,
   TrackerId,
@@ -3073,8 +3077,12 @@ export const api = {
 
   mailSorting: () => call('mailSorting', {}),
   saveMailSorting: (sorting: MailSorting) => call('saveMailSorting', { sorting }),
-  fileThreads: (threads: ThreadId[], category: string, scope: 'thread' | 'sender'): Promise<void> =>
-    call('fileThreads', { threads, category, scope }),
+  fileThreads: (
+    threads: ThreadId[],
+    category: string,
+    scope: 'thread' | 'sender',
+    senders: string[] = [],
+  ): Promise<void> => call('fileThreads', { threads, category, scope, senders }),
   tidyRuns: (since?: string | null): Promise<TidyRunView[]> =>
     call('tidyRuns', { since: since ?? null }),
   undoTidy: (run: string): Promise<void> => call('undoTidy', { run }),
@@ -3227,6 +3235,11 @@ export const api = {
   screenerCount: (): Promise<number> => call('screenerCount', {}),
   setScreener: (args: SetScreenerArgs): Promise<void> => call('setScreener', args),
   screenSender: (args: ScreenSenderArgs): Promise<void> => call('screenSender', args),
+  /** Answers the moves of whatever the Screener was holding from them. */
+  blockSenders: (who: BlockSendersArgs, undoSeconds: number | null = null): Promise<Op[]> =>
+    call('blockSenders', { ...who, undoSeconds }),
+  unblockSenders: ({ addresses, domains }: BlockSendersArgs, undo = false): Promise<void> =>
+    call('unblockSenders', { addresses, domains, undo }),
   /** A part left `available: false` on a `MailMessageDetail` -- over the
    *  attachment cap, with no blob yet. */
   fetchAttachment: (messageId: MailMessageId, index: number) =>
@@ -3248,8 +3261,17 @@ export const api = {
   markUnread: (threads: ThreadId[]) => call('markUnread', { threads }),
   star: (threads: ThreadId[]) => call('star', { threads }),
   unstar: (threads: ThreadId[]) => call('unstar', { threads }),
-  archive: (threads: ThreadId[]) => call('archive', { threads }),
-  trash: (threads: ThreadId[]) => call('trash', { threads }),
+  /** `undoSeconds`: how long `undoMoves` can take it back exactly. */
+  archive: (threads: ThreadId[], undoSeconds: number | null = null) =>
+    call('archive', { threads, undoSeconds }),
+  trash: (threads: ThreadId[], undoSeconds: number | null = null) =>
+    call('trash', { threads, undoSeconds }),
+  /** To each account's Spam folder, or Trash where there is none. */
+  markSpam: (threads: ThreadId[], undoSeconds: number | null = null) =>
+    call('markSpam', { threads, undoSeconds }),
+  /** Back to the Inbox, their senders blocked no longer. */
+  notSpam: (threads: ThreadId[]) => call('notSpam', { threads }),
+  undoMoves: (ops: OpId[]): Promise<UndoneMoves> => call('undoMoves', { ops }),
   /** For good, and only what each thread has in `from` -- Trash or Spam
    *  mailboxes, which the backend checks -- nothing it has anywhere else. */
   deleteForever: (threads: ThreadId[], from: MailboxId[]) =>

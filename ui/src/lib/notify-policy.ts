@@ -69,6 +69,9 @@ export interface Toast {
   /** Monotonic, and fresh even when a keyed toast replaces another, so the
    *  dwell timer restarts and Svelte re-keys the element. */
   id: number
+  /** When it came up, as `Date.now()` counts: which of several things on
+   *  offer is the last one done. */
+  since: number
   level: NotifyLevel
   title: string
   body: string | null
@@ -166,6 +169,7 @@ export function toToast(spec: NotifySpec, id: number): Toast {
   const level = spec.level ?? 'info'
   return {
     id,
+    since: Date.now(),
     level,
     title: spec.title,
     body: spec.body ?? null,

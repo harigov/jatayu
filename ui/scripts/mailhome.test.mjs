@@ -10,6 +10,7 @@ const {
   bulkSentence,
   recommendationText,
   recommendationActions,
+  noisyId,
   noisyLine,
   tidiedLine,
   searchValue,
@@ -136,6 +137,15 @@ assert.deepEqual(
 )
 
 assert.equal(noisyLine({ count: 42, opened: 3 }), '42 this week · opened 3')
+assert.equal(
+  noisyLine({ count: 42, opened: 3, ignoredUnsubscribe: true }),
+  '42 this week · opened 3 · still writing after you unsubscribed',
+)
+assert.equal(
+  noisyId({ account: 'a1', email: 'news@morning.example' }),
+  'noisy:a1:news@morning.example',
+  'as the server names it, or a row put away would not stay away',
+)
 assert.equal(tidiedLine({ today: 0 }), '')
 assert.equal(tidiedLine({ today: 214 }), 'Tidied 214 today')
 

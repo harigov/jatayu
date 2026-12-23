@@ -765,6 +765,25 @@ impl MailStore for SqlStore {
         Ok(())
     }
 
+    fn messages_after(
+        &self,
+        account: AccountId,
+        after: Option<(Timestamp, MailMessageId)>,
+        limit: u32,
+    ) -> Result<Vec<Message>> {
+        // The date alone first, which is what `mail_messages_by_account_date`
+        // can start from; the pair after it is for messages of one instant.
+        let (date, id) =
+            after.map_or((i64::MIN, String::new()), |(date, id)| (to_us(date), id.to_string()));
+        let rows = self.read().records(
+            "SELECT id, data FROM mail_messages
+             WHERE account_id = ?1 AND date_us >= ?2 AND (date_us > ?2 OR id > ?3)
+             ORDER BY date_us, id LIMIT ?4",
+            &vals![account.to_string(), date, id, i64::from(limit)],
+        )?;
+        self.collect(rows, message_aad)
+    }
+
     fn merge_messages(
         &self,
         keep: MailMessageId,

@@ -3632,6 +3632,8 @@ export interface SenderMail {
   threads: ThreadId[]
   /** Conversations left alone: you wrote in them, or starred them. */
   kept: number
+  /** All of theirs still in the Inbox, newest first, those included. */
+  inbox: ThreadId[]
   /** How unsubscribing from them would go; absent when their mail names no
    *  way out. */
   unsubscribe?: UnsubscribeVia | null
@@ -4194,7 +4196,33 @@ export interface InboxSendersArgs {
    *  every message in them, however recent its first. With `days` too, the
    *  window runs from `days` ago to this, so `days` must be the larger. */
   olderThanDays?: number | null
+  /** Wait for every sender's whole history to be counted, which reads every
+   *  message there is. Without, rows have `history` only when it was counted
+   *  in the last few minutes. */
+  history?: boolean | null
 }
+
+/** One sender's mail in every folder, over all time and every account. */
+export interface SenderHistory {
+  received: number
+  read: number
+  /** You wrote in a conversation they did. */
+  answered: boolean
+  /** Their first message, as an ISO instant. */
+  first: string
+  inSpam: boolean
+  unsubscribedAt?: string | null
+}
+
+/** What gives a sender away as spam, heaviest first. */
+export type SpamSign =
+  | 'ignoredUnsubscribe'
+  | 'inSpam'
+  | 'notVerified'
+  | 'borrowedName'
+  | 'unusualDomain'
+  | 'neverRead'
+  | 'generatedAddress'
 
 /**
  * One sender `inbox_senders` ranks for Quick cleanup: who sent the most
@@ -4212,13 +4240,51 @@ export interface InboxSender {
   accounts: AccountId[]
   /** The newest of those messages, as an ISO instant. */
   latest: string
-  /** That newest message's id. */
+  /** The oldest of them. */
+  oldest: string
+  /** How much space they take. */
+  bytes: number
+  /** The newest message's id. */
   newest: MailMessageId
   /** How unsubscribing from them would go; absent when their mail names no
    *  way out. */
   unsubscribe?: UnsubscribeVia | null
   /** When you last asked them to take you off their list. */
   unsubscribedAt?: string | null
+  /** Their organisation's domain, when everybody at it can be blocked: not a
+   *  public mail provider, and not yours. */
+  domain?: string | null
+  /** You have written to somebody at `domain`, or keep them in Contacts. */
+  domainKnown: boolean
+  /** At a domain mail rarely comes from (`.top`, `.click`). */
+  unusualDomain: boolean
+  /** You have written to them, or keep them in Contacts. */
+  answered: boolean
+  /** They wrote again days after being asked to stop. */
+  ignoredUnsubscribe: boolean
+  /** Blocked, by address or by domain. */
+  blocked: boolean
+  /** Absent until it has been counted: see `InboxSendersArgs.history`. */
+  history?: SenderHistory | null
+  spamSigns?: SpamSign[]
+  /** Never before `history` is known. */
+  likelySpam: boolean
+}
+
+/** What `undo_moves` did with each conversation. */
+export interface UndoneMoves {
+  /** Back where it was: the server never heard of the move. */
+  undone: ThreadId[]
+  /** Already moved, so it has to be moved back. */
+  late: ThreadId[]
+}
+
+/** `block_senders` and `unblock_senders`: addresses, and whole domains. */
+export interface BlockSendersArgs {
+  addresses: string[]
+  domains: string[]
+  /** Marked as spam: their mail goes to Spam rather than Trash. */
+  spam?: boolean
 }
 
 // ── Drafts and the outbox (phase 3) ─────────────────────────────────────
@@ -12089,6 +12155,17 @@ export interface ScreenerView {
   letUrgentThrough: boolean
   publicDomains: ScreenerPublicDomains
   waiting: ScreenerWaiting[]
+  /** Who is blocked, the latest first. */
+  blocked: BlockedSender[]
+}
+
+/** One standing block, by address or by domain. */
+export interface BlockedSender {
+  kind: 'address' | 'domain'
+  value: string
+  at: string
+  /** Their mail goes to Spam rather than Trash. */
+  spam: boolean
 }
 
 /** `set_screener`: only the fields given change. */
@@ -12143,7 +12220,8 @@ export interface HomeDay {
   bulk: number
 }
 
-/** One noisy sender this week. */
+/** One noisy sender this week, by what of theirs is still in the Inbox.
+ *  Nobody blocked, just asked to stop, or put away since is among them. */
 export interface NoisySender {
   account: AccountId
   email: string
@@ -12151,6 +12229,10 @@ export interface NoisySender {
   count: number
   opened: number
   unsubscribe?: UnsubscribeVia | null
+  /** The conversations counted. */
+  threads: ThreadId[]
+  /** Asked to stop, and still writing after they had time to. */
+  ignoredUnsubscribe?: boolean
 }
 
 /** What the tidy pass did today, and the run Undo takes back. */

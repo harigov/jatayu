@@ -916,6 +916,13 @@ async fn every_write() {
     .await;
     run(&svc, &h, "archive", json!({ "threads": [thread_id.to_string()] })).await;
     run(&svc, &h, "trash", json!({ "threads": [thread_id.to_string()] })).await;
+    let trashed = vault.ops_for_thread(thread_id, 1).unwrap()[0].id;
+    run(&svc, &h, "undo_moves", json!({ "ops": [trashed] })).await;
+    run(&svc, &h, "mark_spam", json!({ "threads": [thread_id.to_string()] })).await;
+    run(&svc, &h, "not_spam", json!({ "threads": [thread_id.to_string()] })).await;
+    let bad = json!({ "addresses": ["bad@spam.example"] });
+    run(&svc, &h, "block_senders", bad.clone()).await;
+    run(&svc, &h, "unblock_senders", bad).await;
     let trash_id = {
         let mailbox = Mailbox::new(mail_account_id, "Trash", MailboxRole::Trash);
         let id = mailbox.id;

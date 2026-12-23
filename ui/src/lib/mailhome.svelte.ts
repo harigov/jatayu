@@ -5,6 +5,7 @@
 import * as mailApi from './mail-api'
 import { mail } from './mail.svelte'
 import { sortFilterFor, type MailOnly } from './mail'
+import { NOISY_SHOWN, noisyId } from './mailhome'
 import { notify } from './notify.svelte'
 import { screener } from './screener.svelte'
 import { sorting } from './sorting.svelte'
@@ -12,6 +13,7 @@ import { app, errorMessage, handle, isLocked, quietly } from './state.svelte'
 import type {
   AccountId,
   MailHome,
+  NoisySender,
   Thread,
   ThreadFilter,
   ThreadId,
@@ -33,6 +35,7 @@ class MailHomeState {
       this.error = null
       this.#askedFrom = []
       this.#readAt = 0
+      this.#dealtWith = new Map()
       this.#generation += 1
       if (this.#soon) clearTimeout(this.#soon)
       this.#soon = null
@@ -81,6 +84,9 @@ class MailHomeState {
   async #read(opts: { quiet?: boolean }) {
     if (!app.supportsMail) return
     const generation = ++this.#generation
+    // Whatever one was waiting to pick up, this one does.
+    if (this.#soon) clearTimeout(this.#soon)
+    this.#soon = null
     if (!opts.quiet && !this.data) this.loading = true
     try {
       const next = await mailApi.mailHome(null)
@@ -88,6 +94,9 @@ class MailHomeState {
       this.data = next
       this.#readAt = Date.now()
       this.error = null
+      // This reading knows of everything done before it was asked for.
+      const under = [...this.#dealtWith].filter(([, done]) => !done)
+      if (under.length < this.#dealtWith.size) this.#dealtWith = new Map(under)
     } catch (e) {
       if (generation !== this.#generation) return
       if (!isLocked(e)) {
@@ -99,6 +108,54 @@ class MailHomeState {
     } finally {
       if (generation === this.#generation) this.loading = false
     }
+  }
+
+  // ── The noisy senders ──────────────────────────────────────────────
+
+  /** The senders acted on that the last reading may still name, by
+   *  `noisyId`, and whether that is done: they are left out at once rather
+   *  than when a fortnight of mail has been read again. */
+  #dealtWith = $state.raw<ReadonlyMap<string, boolean>>(new Map())
+
+  /** The noisiest who still want something done about them. */
+  get noisy(): NoisySender[] {
+    const rows = this.data?.noisy ?? []
+    return rows.filter((s) => !this.#dealtWith.has(noisyId(s))).slice(0, NOISY_SHOWN)
+  }
+
+  /**
+   * Do something about a noisy sender, whose row makes way for the next at
+   * once, and comes back if `act` answers that it did not go. `act` is handed
+   * their conversations in the Inbox, of any age. With `putAway` they are off
+   * the list until they write again; without, what `act` did is what takes
+   * them off, so an Undo brings them back.
+   */
+  async dealWith(
+    sender: NoisySender,
+    act: (inbox: ThreadId[]) => Promise<boolean>,
+    { putAway = false }: { putAway?: boolean } = {},
+  ): Promise<void> {
+    const id = noisyId(sender)
+    const mark = (done: boolean | null) => {
+      const next = new Map(this.#dealtWith)
+      if (done === null) next.delete(id)
+      else next.set(id, done)
+      this.#dealtWith = next
+    }
+    mark(false)
+    try {
+      const ref = { account: sender.account, email: sender.email }
+      const [theirs] = await mailApi.senderMail([ref])
+      const inbox = [...new Set([...(theirs?.inbox ?? []), ...sender.threads])]
+      if (!(await act(inbox))) return mark(null)
+      if (putAway) await mailApi.dismissMailRecommendation(id)
+    } catch (e) {
+      mark(null)
+      await handle(e)
+      return
+    }
+    mark(true)
+    await this.refresh({ quiet: true })
   }
 
   async dismiss(id: string) {

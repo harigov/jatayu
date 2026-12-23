@@ -14,14 +14,18 @@
 //! can claim any address it likes. Public mail domains are never an
 //! organisation; the person may add one to or take one off that list.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::id::AccountId;
 
 pub use super::engagement::FadedStats;
+
+/// How long a block has to stand before whoever was waiting in the Screener
+/// under it is taken off that list: longer than its Undo is offered.
+const BLOCK_SETTLES: SignedDuration = SignedDuration::from_mins(1);
 
 /// The Screener's one sealed record, per vault.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,9 +41,12 @@ pub struct Screener {
     pub public_domains_added: Vec<String>,
     /// Built-in public domains the person has said are organisations.
     pub public_domains_removed: Vec<String>,
-    /// What the person said about an address or organisation.
+    /// What the person said about an address or organisation, in the order
+    /// they said it. A block is kept over what it was made over, one block
+    /// deep -- see [`Self::block`].
     pub decisions: Vec<ScreenDecision>,
-    /// Senders held for a decision, newest first by `since`.
+    /// Senders held for a decision, newest first by `since`. Read through
+    /// [`Self::undecided`]: some may just have been blocked.
     pub waiting: Vec<WaitingSender>,
     /// When the weekly faded-sender look last ran.
     pub faded_checked_at: Option<Timestamp>,
@@ -59,6 +66,144 @@ impl Default for Screener {
             faded_checked_at: None,
             since: None,
         }
+    }
+}
+
+impl Screener {
+    /// What the person decided about mail from `email`, for the address or
+    /// else for everybody at its organisation; `None` when they have not, or
+    /// a Keep has run out.
+    pub fn decided(&self, email: &str, now: Timestamp) -> Option<&ScreenDecision> {
+        if self.decisions.is_empty() {
+            return None;
+        }
+        decision_for(&self.decisions, &SenderKey::Address(mailbox_key(email)), now).or_else(|| {
+            let org = organisation(email, self)?;
+            decision_for(&self.decisions, &SenderKey::Organisation(org), now)
+        })
+    }
+
+    /// When the person blocked `email`, or everybody at its organisation;
+    /// `None` when they have not. A block stands whether or not the Screener
+    /// is on.
+    pub fn blocked_since(&self, email: &str, now: Timestamp) -> Option<Timestamp> {
+        self.decided(email, now).filter(|d| d.verdict == Verdict::Block).map(|d| d.at)
+    }
+
+    /// Whether mail from `email` is blocked -- see [`Self::blocked_since`].
+    pub fn blocks(&self, email: &str, now: Timestamp) -> bool {
+        self.blocked_since(email, now).is_some()
+    }
+
+    /// Everybody blocked: the block that stands for each address or domain.
+    pub fn blocked(&self) -> Vec<&ScreenDecision> {
+        let mut standing: HashMap<&SenderKey, &ScreenDecision> = HashMap::new();
+        for decision in &self.decisions {
+            standing
+                .entry(&decision.key)
+                .and_modify(|d| {
+                    if decision.at >= d.at {
+                        *d = decision;
+                    }
+                })
+                .or_insert(decision);
+        }
+        standing.into_values().filter(|d| d.verdict == Verdict::Block).collect()
+    }
+
+    /// Who waits for a decision. Somebody blocked while they waited stays on
+    /// [`Self::waiting`] a while, for [`Self::undo_block`], but not here.
+    pub fn undecided(&self, now: Timestamp) -> impl Iterator<Item = &WaitingSender> {
+        self.waiting.iter().filter(move |w| !self.blocks(&w.email, now))
+    }
+
+    /// Block each of `keys`, their mail to go to Spam when `spam` rather than
+    /// to Trash. What was decided about one before, an earlier block
+    /// included, is kept under this one, which being newer is what stands;
+    /// so is their place in the Screener. [`Self::undo_block`] leaves the
+    /// sender as they were.
+    pub fn block(&mut self, keys: &[SenderKey], spam: bool, at: Timestamp) {
+        self.forget_blocked_waiting(at);
+        // One block deep: only the one that stood until now is worth keeping.
+        let named: HashSet<&SenderKey> = keys.iter().collect();
+        let stood: HashMap<SenderKey, Timestamp> = self
+            .blocked()
+            .into_iter()
+            .filter(|d| named.contains(&d.key))
+            .map(|d| (d.key.clone(), d.at))
+            .collect();
+        self.decisions.retain(|d| {
+            d.verdict != Verdict::Block
+                || !named.contains(&d.key)
+                || stood.get(&d.key).is_some_and(|at| *at == d.at)
+        });
+        let mut seen = HashSet::new();
+        self.decisions.extend(
+            keys.iter().filter(|key| seen.insert(*key)).map(|key| ScreenDecision {
+                key: key.clone(),
+                verdict: Verdict::Block,
+                at,
+                spam,
+            }),
+        );
+    }
+
+    /// Take back the last block of each of `keys` as though it had never been
+    /// made: what it was made over stands again, and whoever was waiting in
+    /// the Screener waits there again.
+    pub fn undo_block(&mut self, keys: &[SenderKey]) {
+        let mut left: HashSet<&SenderKey> = keys.iter().collect();
+        // Appended as they are made, so the last of a key's is its newest.
+        for i in (0..self.decisions.len()).rev() {
+            let decision = &self.decisions[i];
+            if decision.verdict == Verdict::Block && left.remove(&decision.key) {
+                self.decisions.remove(i);
+            }
+        }
+    }
+
+    /// Stop blocking each of `keys`, however often they were blocked.
+    pub fn unblock(&mut self, keys: &[SenderKey], now: Timestamp) {
+        self.forget_blocked_waiting(now);
+        let keys: HashSet<&SenderKey> = keys.iter().collect();
+        self.decisions.retain(|d| d.verdict != Verdict::Block || !keys.contains(&d.key));
+    }
+
+    /// Take off the waiting list whoever has been blocked for longer than an
+    /// Undo is ever offered: a sender unblocked next month is not waiting
+    /// since last month.
+    pub fn forget_blocked_waiting(&mut self, now: Timestamp) {
+        let settled: Vec<bool> = self
+            .waiting
+            .iter()
+            .map(|w| {
+                self.blocked_since(&w.email, now)
+                    .is_some_and(|since| now.duration_since(since) > BLOCK_SETTLES)
+            })
+            .collect();
+        let mut settled = settled.into_iter();
+        self.waiting.retain(|_| !settled.next().unwrap_or(false));
+    }
+
+    /// The person said mail from `email` is not spam: take back any block of
+    /// the address, and let it through should everybody at its organisation
+    /// be blocked. Answers whether that changed anything.
+    pub fn not_spam(&mut self, email: &str, at: Timestamp) -> bool {
+        let before = self.decisions.len();
+        let key = SenderKey::Address(mailbox_key(email));
+        self.unblock(std::slice::from_ref(&key), at);
+        let unblocked = self.decisions.len() != before;
+        if !self.blocks(email, at) {
+            return unblocked;
+        }
+        self.decisions.retain(|d| d.key != key);
+        self.decisions.push(ScreenDecision {
+            key,
+            verdict: Verdict::Allow { category: None },
+            at,
+            spam: false,
+        });
+        true
     }
 }
 
@@ -91,6 +236,11 @@ pub struct ScreenDecision {
     pub key: SenderKey,
     pub verdict: Verdict,
     pub at: Timestamp,
+    /// Of a [`Verdict::Block`]: the person marked them as spam, so their mail
+    /// goes to Spam rather than Trash. Beside the verdict rather than in it,
+    /// so a copy of the app from before it still reads the block.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spam: bool,
 }
 
 /// Why a sender is waiting in the Screener.
@@ -223,7 +373,7 @@ fn decision_for<'a>(
     decisions: &'a [ScreenDecision],
     key: &SenderKey,
     now: Timestamp,
-) -> Option<&'a Verdict> {
+) -> Option<&'a ScreenDecision> {
     decisions
         .iter()
         .filter(|d| &d.key == key)
@@ -232,33 +382,34 @@ fn decision_for<'a>(
             _ => true,
         })
         .max_by_key(|d| d.at)
-        .map(|d| &d.verdict)
 }
 
 /// What to do with mail from `sender`: follow the Screener's rules in order.
 ///
-/// Own address or own organisation passes; then any decision for the address,
-/// else for the organisation; then a thread the person wrote in; then a
-/// sender waiting in the Screener as faded is held; then anyone the person
-/// wrote to or a Contact; then a colleague at an organisation the person has written to, only
-/// when the message authenticated; otherwise it is held.
+/// Own address passes; then any decision for the address; then own
+/// organisation passes; then any decision for the organisation; then a thread
+/// the person wrote in passes; then a sender waiting in the Screener as faded
+/// is held; then anyone the person wrote to or a Contact passes; then a
+/// colleague at an organisation the person has written to, only when the
+/// message authenticated; otherwise it is held.
 pub fn judge(sender: &str, facts: &JudgeFacts<'_>) -> Judgement {
     let key = mailbox_key(sender);
     let org = organisation_with(sender, facts.public_domains_added, facts.public_domains_removed);
-    if facts.own_addresses.contains(&key)
-        || org.as_ref().is_some_and(|o| facts.own_organisations.contains(o))
-    {
+    if facts.own_addresses.contains(&key) {
         return Judgement::Pass;
     }
     let by_address = SenderKey::Address(key.clone());
-    if let Some(verdict) = decision_for(facts.decisions, &by_address, facts.now) {
-        return judgement_of(verdict);
+    if let Some(decision) = decision_for(facts.decisions, &by_address, facts.now) {
+        return judgement_of(&decision.verdict);
+    }
+    if org.as_ref().is_some_and(|o| facts.own_organisations.contains(o)) {
+        return Judgement::Pass;
     }
     if let Some(org) = &org
-        && let Some(verdict) =
+        && let Some(decision) =
             decision_for(facts.decisions, &SenderKey::Organisation(org.clone()), facts.now)
     {
-        return judgement_of(verdict);
+        return judgement_of(&decision.verdict);
     }
     // A reply in a conversation the person is part of always reaches them.
     if facts.wrote_in_thread {
@@ -348,11 +499,13 @@ mod tests {
                 key: SenderKey::Address("bob@acme.com".into()),
                 verdict: Verdict::Block,
                 at: at(1),
+                spam: false,
             },
             ScreenDecision {
                 key: SenderKey::Organisation("acme.com".into()),
                 verdict: Verdict::Allow { category: None },
                 at: at(2),
+                spam: false,
             },
         ];
         let f = facts(&empty, &empty, &empty, &empty, &empty, &empty, &decisions);
@@ -363,11 +516,106 @@ mod tests {
             key: SenderKey::Address("bob@acme.com".into()),
             verdict: Verdict::Keep { until: at(10) },
             at: at(1),
+            spam: false,
         }];
         let mut f = facts(&empty, &empty, &empty, &empty, &empty, &empty, &keep);
         assert_eq!(judge("bob@acme.com", &f), Judgement::Pass);
         f.now = at(11);
         assert_eq!(judge("bob@acme.com", &f), Judgement::Hold);
+    }
+
+    #[test]
+    fn a_block_of_one_colleague_holds_and_the_address_beats_the_organisation() {
+        let own = keys(&["me@acme.com"]);
+        let own_orgs: HashSet<String> = ["acme.com".to_string()].into_iter().collect();
+        let empty = HashSet::new();
+        let decisions = [ScreenDecision {
+            key: SenderKey::Address("robot@acme.com".into()),
+            verdict: Verdict::Block,
+            at: at(0),
+            spam: false,
+        }];
+        let f = facts(&own, &own_orgs, &empty, &empty, &empty, &empty, &decisions);
+        assert_eq!(judge("robot@acme.com", &f), Judgement::Trash);
+        assert_eq!(judge("colleague@acme.com", &f), Judgement::Pass);
+
+        let mut screener = Screener::default();
+        let ana = [SenderKey::Address("ana@deals.top".into())];
+        screener.decisions.push(ScreenDecision {
+            key: ana[0].clone(),
+            verdict: Verdict::Allow { category: None },
+            at: at(0),
+            spam: false,
+        });
+        screener.block(&[SenderKey::Organisation("deals.top".into())], true, at(1));
+        assert_eq!(screener.blocked_since("win@mail.deals.top", at(2)), Some(at(1)));
+        assert!(!screener.blocks("Ana+x@deals.top", at(2)), "allowed by name");
+        assert!(!screener.blocks("ana@gmail.com", at(2)));
+        for minute in 2..6 {
+            screener.block(&ana, false, at(minute));
+        }
+        assert!(screener.blocks("ana@deals.top", at(6)));
+        assert_eq!(screener.decisions.len(), 4, "two blocks at most, over what was allowed");
+        assert_eq!(screener.blocked().len(), 2, "and one of them stands, beside the domain's");
+        screener.unblock(&ana, at(6));
+        assert!(!screener.blocks("ana@deals.top", at(6)), "as they were: allowed");
+    }
+
+    #[test]
+    fn undoing_a_block_leaves_the_one_before_it_and_the_wait() {
+        let waiting = |email: &str| WaitingSender {
+            account: AccountId::new(),
+            email: email.into(),
+            name: None,
+            reason: WaitReason::New,
+            since: at(0),
+            let_through: false,
+        };
+        let mut screener = Screener {
+            waiting: vec![waiting("win@deals.top"), waiting("ana@acme.com")],
+            ..Screener::default()
+        };
+        let win = [SenderKey::Address("win@deals.top".into())];
+        let names =
+            |s: &Screener, now| s.undecided(now).map(|w| w.email.clone()).collect::<Vec<_>>();
+        screener.block(&win, true, at(1));
+        assert_eq!(names(&screener, at(1)), ["ana@acme.com"]);
+        screener.undo_block(&win);
+        assert_eq!(names(&screener, at(1)), ["win@deals.top", "ana@acme.com"], "waiting again");
+
+        // Marked as spam long ago, and blocked now: undone, spam it stays.
+        screener.block(&win, true, at(1));
+        screener.block(&win, false, at(500));
+        assert!(!screener.decided("win@deals.top", at(501)).unwrap().spam);
+        screener.undo_block(&win);
+        assert!(screener.decided("win@deals.top", at(501)).unwrap().spam);
+        screener.unblock(&win, at(501));
+        assert_eq!(names(&screener, at(501)), ["ana@acme.com"], "not waiting since last month");
+        screener.undo_block(&win);
+        assert!(screener.decisions.is_empty(), "nothing left to undo");
+    }
+
+    #[test]
+    fn not_spam_takes_back_a_block_and_lets_one_address_through_a_blocked_domain() {
+        let mut screener = Screener::default();
+        screener.block(&[SenderKey::Address("news@paper.example".into())], true, at(1));
+        assert!(screener.decided("news@paper.example", at(2)).unwrap().spam);
+        assert!(screener.not_spam("News@paper.example", at(2)));
+        assert!(screener.decisions.is_empty(), "nothing is left to say about them");
+        assert!(!screener.not_spam("news@paper.example", at(2)), "and nothing changes twice");
+
+        screener.block(&[SenderKey::Organisation("deals.top".into())], true, at(3));
+        assert!(screener.not_spam("ana@deals.top", at(4)));
+        assert!(!screener.blocks("ana@deals.top", at(5)));
+        assert!(screener.blocks("bob@deals.top", at(5)), "the rest of them stay blocked");
+    }
+
+    #[test]
+    fn a_block_written_before_spam_was_told_apart_goes_to_trash() {
+        let old = r#"{"key":{"type":"address","value":"a@b.example"},"verdict":{"type":"block"},"at":"2026-12-01T00:00:00Z"}"#;
+        let read: ScreenDecision = serde_json::from_str(old).unwrap();
+        assert!(!read.spam);
+        assert!(!serde_json::to_string(&read).unwrap().contains("spam"), "written as it was");
     }
 
     #[test]
@@ -475,6 +723,7 @@ mod tests {
             key: SenderKey::Address("dana@acme.com".into()),
             verdict: Verdict::Allow { category: None },
             at: at(1),
+            spam: false,
         }];
         let f = facts(&empty, &empty, &written, &empty, &empty, &faded, &allow);
         assert_eq!(judge("dana@acme.com", &f), Judgement::Pass, "a decision still wins");
@@ -483,6 +732,7 @@ mod tests {
             key: SenderKey::Address("dana@acme.com".into()),
             verdict: Verdict::Block,
             at: at(1),
+            spam: false,
         }];
         let f = facts(&empty, &empty, &written, &empty, &empty, &faded, &block);
         assert_eq!(judge("dana@acme.com", &f), Judgement::Trash);

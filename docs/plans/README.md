@@ -91,6 +91,7 @@ line below. When a later note replaces one, say so on both lines.
 | [mail-sorting.md](mail-sorting.md) | Sorting on a decision model                                         |
 | [mail-control.md](mail-control.md) | Later: one category list with settings, the Screener, the mail home |
 | [unsubscribe.md](unsubscribe.md)   | Unsubscribing, and mail that is not a newsletter                    |
+| [mail-cleanup.md](mail-cleanup.md) | Quick cleanup's filters, spam and blocks, Undo, the noisy senders   |
 
 ## Meetings and people
 

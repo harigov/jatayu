@@ -307,7 +307,12 @@ import {
   mockGetThread,
   mockInboxSenders,
   mockSenderMail,
+  mockBlockSenders,
+  mockMarkSpam,
+  mockNotSpam,
   mockScreener,
+  mockUnblockSenders,
+  mockUndoMoves,
   mockScreenerCount,
   mockSetScreener,
   mockScreenSender,
@@ -9627,6 +9632,7 @@ export const mockInvoke = async <T>(
         sortedAs: typeof args.sortedAs === 'string' ? args.sortedAs : null,
         query: typeof args.query === 'string' ? args.query : null,
         olderThanDays: typeof args.olderThanDays === 'number' ? args.olderThanDays : null,
+        history: args.history === true,
       }) as T
 
     case 'get_thread':
@@ -9691,6 +9697,15 @@ export const mockInvoke = async <T>(
     case 'trash':
       requireUnlocked()
       return mockTrash(strArray(args.threads)) as T
+    case 'mark_spam':
+      requireUnlocked()
+      return mockMarkSpam(strArray(args.threads)) as T
+    case 'not_spam':
+      requireUnlocked()
+      return mockNotSpam(strArray(args.threads)) as T
+    case 'undo_moves':
+      requireUnlocked()
+      return mockUndoMoves(strArray(args.ops)) as T
     case 'delete_forever':
       requireUnlocked()
       return mockDeleteForever(strArray(args.threads), strArray(args.from)) as T
@@ -9726,6 +9741,7 @@ export const mockInvoke = async <T>(
         strArray(args.threads),
         str(args.category),
         str(args.scope) === 'sender' ? 'sender' : 'thread',
+        strArray(args.senders),
       )
       return undefined as T
     case 'set_sender_category':
@@ -9858,6 +9874,17 @@ export const mockInvoke = async <T>(
     case 'set_screener':
       requireUnlocked()
       mockSetScreener(args)
+      return undefined as T
+    case 'block_senders':
+      requireUnlocked()
+      return mockBlockSenders(
+        strArray(args.addresses),
+        strArray(args.domains),
+        args.spam === true,
+      ) as T
+    case 'unblock_senders':
+      requireUnlocked()
+      mockUnblockSenders(strArray(args.addresses), strArray(args.domains), args.undo === true)
       return undefined as T
     case 'screen_sender':
       requireUnlocked()

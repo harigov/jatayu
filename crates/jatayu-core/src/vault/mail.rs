@@ -472,6 +472,13 @@ impl Vault {
                 }
                 stored.transition_to(OpState::InFlight)?;
                 mail.update_op(&stored)?;
+                // The hold a move left in place while it could be undone --
+                // see [`Vault::apply_thread_ops_at`].
+                if let OpTarget::Thread(thread) = stored.target
+                    && matches!(stored.kind, OpKind::Archive | OpKind::Trash | OpKind::Move { .. })
+                {
+                    mail.release_screener_thread(thread)?;
+                }
                 claimed.push(stored);
             }
             Ok(claimed)
@@ -958,16 +965,26 @@ impl Vault {
         self.with_mail(|m| m.delete_tidy_runs_before(before))
     }
 
-    /// Call `each` with every message `account` has stored, one at a time,
-    /// Trash and Spam included -- a full, decrypting scan that never holds
-    /// more than one message. See
-    /// [`crate::store::mail::MailStore::each_message`].
+    /// Call `each` with every message `account` has stored, one at a time and
+    /// oldest first, Trash and Spam included -- a full, decrypting scan.
+    ///
+    /// It reads a page at a time and lets go of the vault between pages. Held
+    /// throughout, one write queued behind the scan -- a sync, an archive --
+    /// kept every other reader waiting until tens of thousands of messages
+    /// had been decrypted. A message arriving meanwhile may or may not be
+    /// among them.
     pub fn each_mail_message(
         &self,
         account: AccountId,
         each: &mut dyn FnMut(Message),
     ) -> Result<()> {
-        self.with_mail(|m| m.each_message(account, each))
+        let mut after = None;
+        loop {
+            let page = self.with_mail(|m| m.messages_after(account, after, MESSAGES_AT_ONCE))?;
+            let Some(last) = page.last() else { return Ok(()) };
+            after = Some((last.date, last.id));
+            page.into_iter().for_each(&mut *each);
+        }
     }
 
     /// `account`'s messages dated in `[from, to)`, spam left out -- see
@@ -1582,6 +1599,20 @@ impl Vault {
         kind: OpKind,
         origin: Origin,
     ) -> Result<Vec<Op>> {
+        self.apply_thread_ops_at(threads, kind, origin, None)
+    }
+
+    /// [`Vault::apply_thread_ops`], with the server told no earlier than
+    /// `not_before`: an archive or trash that can still be undone. The local
+    /// change is made now either way; [`Vault::cancel_thread_moves`] takes
+    /// both back while the ops wait.
+    pub fn apply_thread_ops_at(
+        &self,
+        threads: &[ThreadId],
+        kind: OpKind,
+        origin: Origin,
+        not_before: Option<Timestamp>,
+    ) -> Result<Vec<Op>> {
         if matches!(kind, OpKind::Send | OpKind::AppendDraft | OpKind::DiscardDraft) {
             return Err(Error::Invalid(format!("{kind:?} does not target a thread")));
         }
@@ -1596,7 +1627,11 @@ impl Vault {
             let mut changes = Vec::new();
             let mut ops = Vec::with_capacity(threads.len());
             let mut op_for = |account: AccountId, thread: ThreadId| {
-                ops.push(Op::new(account, kind.clone(), OpTarget::Thread(thread), origin.clone()));
+                let op = Op::new(account, kind.clone(), OpTarget::Thread(thread), origin.clone());
+                ops.push(match not_before {
+                    Some(not_before) => op.not_before(not_before),
+                    None => op,
+                });
             };
             if kind.is_flag_change() {
                 for &thread_id in threads {
@@ -1658,8 +1693,12 @@ impl Vault {
             }
             // A thread the Screener held and that now leaves for somewhere
             // else is no longer waiting: drop its hold, or a later move back
-            // to the Inbox would find it still hidden there.
-            if matches!(kind, OpKind::Archive | OpKind::Trash | OpKind::Move { .. }) {
+            // to the Inbox would find it still hidden there. One that can
+            // still be undone keeps it until the move is run
+            // ([`Vault::claim_ops`]), so an Undo leaves it held.
+            let undoable = not_before.is_some()
+                && !changes.iter().any(|c| matches!(c, LocalChange::Unhide(..)));
+            if !undoable && matches!(kind, OpKind::Archive | OpKind::Trash | OpKind::Move { .. }) {
                 for thread_id in mail.screener_held_threads(threads)? {
                     mail.release_screener_thread(thread_id)?;
                 }
@@ -1847,6 +1886,69 @@ impl Vault {
         })?;
         self.wrote(RecordKind::Thread, thread);
         Ok(())
+    }
+
+    /// Take back archives, trashes and moves the server has not been told of:
+    /// each of `ops` still [`OpState::Pending`] and never attempted is
+    /// cancelled, and its thread is shown in the Inbox again. Returns the
+    /// threads put back, and the ones whose op was already running, done or
+    /// failed, or is gone -- those have to be moved back by an op of their
+    /// own.
+    ///
+    /// One write, reading each op as stored, so an op the drain claims
+    /// meanwhile ([`Vault::claim_ops`]) is either cancelled here or run
+    /// there, never both. Whether the window has passed does not matter: an
+    /// op nobody has claimed has done nothing yet, offline for an hour
+    /// included.
+    ///
+    /// A thread another waiting op also takes out of the Inbox stays hidden:
+    /// undoing the trash of something archived a moment before must not
+    /// bring it back.
+    pub fn cancel_thread_moves(&self, ops: &[OpId]) -> Result<(Vec<ThreadId>, Vec<ThreadId>)> {
+        self.writable()?;
+        let (undone, late) = self.write(|u| {
+            let mail = u.mail()?;
+            let (mut undone, mut late) = (Vec::new(), Vec::new());
+            let mut inboxes: std::collections::HashMap<AccountId, Option<MailboxId>> =
+                std::collections::HashMap::new();
+            for &id in ops {
+                let mut op = match mail.get_op(id) {
+                    Ok(op) => op,
+                    Err(Error::NotFound { .. }) => continue,
+                    Err(e) => return Err(e),
+                };
+                let OpTarget::Thread(thread) = op.target else {
+                    return Err(Error::Invalid(format!("{:?} is not a move", op.kind)));
+                };
+                if !matches!(op.kind, OpKind::Archive | OpKind::Trash | OpKind::Move { .. }) {
+                    return Err(Error::Invalid(format!("{:?} is not a move", op.kind)));
+                }
+                if !matches!(op.state, OpState::Pending) || op.attempts > 0 {
+                    late.push(thread);
+                    continue;
+                }
+                op.transition_to(OpState::Cancelled)?;
+                mail.update_op(&op)?;
+                undone.push(thread);
+                let inbox = match inboxes.get(&op.account_id) {
+                    Some(inbox) => *inbox,
+                    None => {
+                        let inbox = inbox_mailbox(mail, op.account_id)?;
+                        inboxes.insert(op.account_id, inbox);
+                        inbox
+                    }
+                };
+                let Some(inbox) = inbox else { continue };
+                if !still_leaving(mail, thread, inbox)? {
+                    screener::unhide_unless_held(mail, thread, inbox)?;
+                }
+            }
+            Ok((undone, late))
+        })?;
+        for &thread in &undone {
+            self.wrote(RecordKind::Thread, thread);
+        }
+        Ok((undone, late))
     }
 
     // ---- sending and saving a draft -----------------------------------------
@@ -2211,6 +2313,30 @@ impl Vault {
             true
         })
     }
+}
+
+/// How many messages [`Vault::each_mail_message`] decrypts in one go: a few
+/// milliseconds of the vault.
+const MESSAGES_AT_ONCE: u32 = 500;
+
+/// How many of a thread's latest ops [`still_leaving`] looks through.
+const MOVES_WAITING: u32 = 20;
+
+/// Whether an op yet to finish takes `thread` out of `inbox`, so that nothing
+/// else should show it there meanwhile.
+pub(super) fn still_leaving(
+    mail: &dyn MailStore,
+    thread: ThreadId,
+    inbox: MailboxId,
+) -> Result<bool> {
+    Ok(mail.ops_for_thread(thread, MOVES_WAITING)?.iter().any(|op| {
+        matches!(op.state, OpState::Pending | OpState::InFlight)
+            && match &op.kind {
+                OpKind::Archive | OpKind::Trash => true,
+                OpKind::Move { to } => *to != inbox,
+                _ => false,
+            }
+    }))
 }
 
 /// What [`Vault::revert_thread_op`] undoes a given [`OpKind`] with.

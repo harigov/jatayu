@@ -58,8 +58,8 @@ impl Vault {
     }
 
     /// Release `thread` from the Screener: delete its `screener_held` row and
-    /// clear the Inbox hide marker so it shows there again. Answers whether
-    /// it was held.
+    /// clear the Inbox hide marker so it shows there again -- unless a move
+    /// of it elsewhere is still to run. Answers whether it was held.
     pub fn release_screener_thread(&self, thread: ThreadId) -> Result<bool> {
         self.writable()?;
         let released = self.write(|u| {
@@ -67,7 +67,9 @@ impl Vault {
             let Some(account) = mail.release_screener_thread(thread)? else {
                 return Ok(false);
             };
-            if let Some(inbox) = inbox_of(mail, account)? {
+            if let Some(inbox) = inbox_of(mail, account)?
+                && !super::still_leaving(mail, thread, inbox)?
+            {
                 mail.unhide_thread_from_mailbox(thread, inbox)?;
             }
             Ok(true)

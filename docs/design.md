@@ -1080,6 +1080,19 @@ seconds — and **send later** is the identical op with whatever delay you
 chose; cancelling either just cancels the op. Both survive a restart,
 because the outbox is a table, not a timer in a window.
 
+**Undo for moves** is the same again: an archive, a move to Trash, a mark as
+spam and a block each leave a pill at the foot of the window for ten
+seconds, the one a sent message has, with **Undo** on it (`Z` presses it).
+The server is not told until the ten seconds are up, so taking one back in
+time is cancelling an op that never ran. Pressed as they run out, it moves
+the mail back instead. One Undo takes back however much one press moved, a
+thousand conversations or a block together with the mail that went with it,
+and the ones before it wait behind it for the rest of their own ten seconds.
+It leaves things as they were: mail the Screener was holding is held again,
+and a sender who was blocked before stays blocked. A move takes the messages
+the conversation had when it was asked for; a reply that comes while it waits
+stays in the Inbox.
+
 **Send later** offers the moments people actually pick — later today, this
 evening, tomorrow morning or afternoon, Monday morning — or any date and
 time. Everything waiting to go out is listed under **Scheduled**, beside
@@ -1116,6 +1129,52 @@ cached in memory, capped and least-recently-used, so an immutable one is
 decrypted at most once a session. Results are ordered by date and then by
 message — not by tantivy's own relevance score, because a mail search wants
 the newest match first, the same way the plain list does.
+
+### Clearing out a mailbox
+
+**Quick cleanup** (the list's ⋯ menu) lists who has the most mail in the
+Inbox, over the last week, month, quarter or year or ever, or the most mail
+older than one of those. Tick senders, a run of them with Shift, all of them
+with `Ctrl/Cmd A`, and act on every conversation of theirs that is listed:
+archive, Trash, mark as spam, block, mark read, move to a category,
+unsubscribe. A right-click on a row, or its ⋯, offers the same for one
+sender, or for all the ticked ones when it is one of them, and the panel's
+**Noisy senders** and the mail list's own menu have the same words. It asks
+first only when some of the ticked rows are on pages nobody has looked at, or
+when a block would reach somebody you have written to, as one of a whole
+domain can without listing them; everything that moves mail is taken back with
+Undo.
+
+The filters combine: likely spam, never read, never answered, unusual
+domain, ignored an unsubscribe, mailing lists, wrote once, gone quiet. "Never
+read" and "never answered" are about all their mail in every folder rather
+than the Inbox, since what was read is usually what was archived. That means
+reading every message once, so the rows come first and those filters a moment
+later; the count is kept for ten minutes and never written down.
+
+**Likely spam** is a handful of named signs with a weight each, not a model:
+they went on writing after you unsubscribed, the same address is already in
+Spam, the server could not verify them, they are named after somebody else's
+address, their domain ends in something mail rarely comes from (`.top`,
+`.xyz`), nothing of theirs was ever read, the address looks generated. It
+takes more than one, except for the first. Nobody you have written to, keep in
+Contacts or allowed in the Screener is ever picked. **Select likely spam**
+shows only those senders as it ticks them, each row saying why.
+
+**Block** and **Mark as spam** are for a sender who will not stop. Both move
+all their mail in every folder now, except conversations you replied to or
+starred, and everything they send from then on as it arrives, with the
+Screener on or off. A block sends it to Trash. Mark as spam sends it to the
+account's Spam folder, which is also how a mail provider learns. A whole
+domain can be blocked, but not a public one (`gmail.com`) or your own. Who is
+blocked is listed under Settings → Mail → Screener, with Unblock. On a
+conversation in the mail list, **Mark as spam** is that conversation only,
+and **Not spam** in the Spam folder brings one back and unblocks its sender.
+
+**Noisy senders** counts only this week's mail still in the Inbox, so dealing
+with a sender takes them off and the next takes the place. One you
+unsubscribed from has three days to stop before they count again, and are then
+said to be still writing.
 
 ### Remote images
 

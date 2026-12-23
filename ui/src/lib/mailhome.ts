@@ -93,9 +93,22 @@ export function recommendationActions(kind: MailRecommendationKind): HomeAction[
   }
 }
 
-/** "42 this week · opened 3". */
-export function noisyLine(sender: Pick<NoisySender, 'count' | 'opened'>): string {
-  return `${sender.count.toLocaleString()} this week · opened ${sender.opened.toLocaleString()}`
+/** "42 this week · opened 3", and whether they were asked to stop. */
+export function noisyLine(
+  sender: Pick<NoisySender, 'count' | 'opened' | 'ignoredUnsubscribe'>,
+): string {
+  const said = `${sender.count.toLocaleString()} this week · opened ${sender.opened.toLocaleString()}`
+  return sender.ignoredUnsubscribe ? `${said} · still writing after you unsubscribed` : said
+}
+
+/** How many noisy senders the card shows. More are read, so the next is there
+ *  the moment one of these is dealt with. */
+export const NOISY_SHOWN = 5
+
+/** What putting a noisy sender's row away is kept under: they come back once
+ *  they write again. Named as `jatayu_service::mail::home::noisy_id` does. */
+export function noisyId(sender: Pick<NoisySender, 'account' | 'email'>): string {
+  return `noisy:${sender.account}:${sender.email}`
 }
 
 /** "Tidied 214 today", or empty when nothing was tidied today. */

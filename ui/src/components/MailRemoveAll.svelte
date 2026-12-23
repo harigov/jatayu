@@ -144,7 +144,9 @@
     busy = true
     let moved = false
     try {
-      moved = await mail.trashThreads(ids)
+      const from =
+        namedSenders.length === 1 ? namedSenders[0] : plural(namedSenders.length, 'sender')
+      moved = await mail.trashThreads(ids, `from ${from}`)
     } finally {
       busy = false
     }
@@ -154,10 +156,6 @@
     }
     ondone?.()
     void mail.refreshCategoryCounts()
-    const from = namedSenders.length === 1 ? namedSenders[0] : plural(namedSenders.length, 'sender')
-    notify.success(`Moved ${plural(ids.length, 'conversation')} to Trash`, {
-      body: `from ${from}`,
-    })
     if (!withUnsubscribe) {
       onclose()
       return

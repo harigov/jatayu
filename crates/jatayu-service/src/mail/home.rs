@@ -13,17 +13,19 @@ use std::collections::{HashMap, HashSet};
 
 use jatayu_core::Vault;
 use jatayu_core::account::Account;
-use jatayu_core::id::{AccountId, MailMessageId, MailboxId, ThreadId};
+use jatayu_core::id::{AccountId, MailMessageId, ThreadId};
 use jatayu_core::mail::engagement::SenderReading;
+use jatayu_core::mail::spam::UNSUBSCRIBE_GRACE;
 use jatayu_core::mail::{
-    Address, AttendeeResponse, Category, FollowUpKind, InviteMethod, MailSorting, MailboxRole,
-    Message, OpKind, OpTarget, SortCategory, Thread, UnsubscribeVia,
+    Address, AttendeeResponse, Category, FollowUpKind, InviteMethod, MailSorting, Message, OpKind,
+    OpTarget, SortCategory, Thread, UnsubscribeVia,
 };
 use jatayu_core::packstore::PackStore;
 use jatayu_core::store::mail::ThreadFilter;
 use jiff::{SignedDuration, Span, Timestamp, tz::TimeZone};
 use serde::Serialize;
 
+use crate::domains::mailcleanup;
 use crate::error::CommandResult;
 use crate::mail::address::{is_own, own_mailboxes};
 use crate::mail::unsubscribe;
@@ -39,8 +41,9 @@ const CHART_DAYS: i64 = 14;
 const NOISY_DAYS: i64 = 7;
 /// How many days "worth a look" looks back.
 const WORTH_LOOK_DAYS: i64 = 3;
-/// At most this many noisy senders are named.
-const NOISY_SHOWN: usize = 5;
+/// At most this many noisy senders are named: more than the card shows, so
+/// the next takes the place of one acted on without waiting for this again.
+const NOISY_SHOWN: usize = 12;
 /// At most this many threads are worth a look.
 const WORTH_LOOK_SHOWN: usize = 5;
 /// At most this many suggestions are offered at once.
@@ -94,6 +97,11 @@ pub struct NoisySender {
     pub count: u32,
     pub opened: u32,
     pub unsubscribe: Option<UnsubscribeVia>,
+    /// The conversations counted: this week's, still in the Inbox.
+    pub threads: Vec<ThreadId>,
+    /// They were asked to stop, and this came after they had time to.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ignored_unsubscribe: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -254,7 +262,15 @@ struct NoisyRow {
     name_at: Option<Timestamp>,
     count: u32,
     opened: u32,
+    ignored_unsubscribe: bool,
+    threads: Vec<ThreadId>,
     newest: Vec<Message>,
+}
+
+/// What putting a noisy sender's row away is kept under, among the dismissed
+/// suggestions.
+fn noisy_id(account: AccountId, email: &str) -> String {
+    format!("noisy:{account}:{email}")
 }
 
 /// When the chart's first day began, in the person's time zone.
@@ -338,6 +354,14 @@ fn build_days(
     Ok(days)
 }
 
+/// The week's noisiest senders the person has yet to do something about.
+///
+/// Only what is still in the Inbox counts, so archiving, binning or marking a
+/// sender's mail as spam takes them off, and so does blocking them. Asking
+/// one to stop does too: after the few days a list takes to act on it, mail
+/// that still comes counts again. A row put away -- [`noisy_id`], dismissed as
+/// a suggestion is -- counts only what came after. Whoever is next takes the
+/// place of one that goes.
 fn build_noisy(
     vault: &Vault,
     accounts: &[Account],
@@ -346,6 +370,8 @@ fn build_noisy(
     now: Timestamp,
 ) -> jatayu_core::Result<Vec<NoisySender>> {
     let from = now - SignedDuration::from_hours(24 * NOISY_DAYS);
+    let screener = vault.screener()?;
+    let put_away = vault.mail_home()?;
     // Somebody the person writes to is a correspondent, not noise, however
     // much they send.
     let written_to: HashSet<String> = vault
@@ -358,34 +384,31 @@ fn build_noisy(
         .collect();
     let mut grouped: HashMap<(AccountId, String), NoisyRow> = HashMap::new();
     for account in accounts {
-        let messages: Vec<&Message> = mail
-            .get(&account.id)
-            .map(|all| all.iter().filter(|m| m.date >= from).collect())
-            .unwrap_or_default();
-        if messages.is_empty() {
+        let Some(messages) = mail.get(&account.id).filter(|m| !m.is_empty()) else { continue };
+        let Some(inbox) = mailcleanup::inbox_of(&vault.mailboxes(account.id)?) else { continue };
+        // The Inbox as it lists: what is on its way out is still filed there
+        // until the server has moved it.
+        let listed: HashSet<ThreadId> =
+            mailcleanup::inbox_threads(vault, inbox, from, ThreadFilter::default(), None)?
+                .into_iter()
+                .collect();
+        if listed.is_empty() {
             continue;
         }
-        let trash: HashSet<MailboxId> = vault
-            .mailboxes(account.id)?
-            .into_iter()
-            .filter(|mailbox| mailbox.role == MailboxRole::Trash)
-            .map(|mailbox| mailbox.id)
-            .collect();
-        let trashed: HashSet<MailMessageId> = if trash.is_empty() {
-            HashSet::new()
-        } else {
-            let threads: Vec<ThreadId> =
-                messages.iter().map(|m| m.thread_id).collect::<HashSet<_>>().into_iter().collect();
-            vault
-                .mail_thread_filings(&threads)?
-                .into_iter()
-                .filter(|(_, _, mailbox, _)| trash.contains(mailbox))
-                .map(|(_, message, _, _)| message)
-                .collect()
-        };
+        // The whole fortnight, since a sender may have been asked to stop on
+        // mail older than the week.
+        let mut asked: HashMap<String, Timestamp> = HashMap::new();
+        for message in messages {
+            if let Some(at) = message.unsubscribe.as_ref().and_then(|header| header.asked_at) {
+                let key = crate::arrivals::mailbox_key(&message.from.email);
+                let latest = asked.entry(key).or_insert(at);
+                *latest = (*latest).max(at);
+            }
+        }
         let own = own_mailboxes(account);
         for message in messages {
-            if trashed.contains(&message.id)
+            if message.date < from
+                || !listed.contains(&message.thread_id)
                 || is_draft(message)
                 || is_own(&message.from.email, &own)
             {
@@ -399,6 +422,15 @@ fn build_noisy(
             if email.is_empty() || written_to.contains(&email) {
                 continue;
             }
+            let asked = asked.get(&email).copied();
+            if asked.is_some_and(|at| message.date <= at + UNSUBSCRIBE_GRACE)
+                || put_away
+                    .dismissed_at(&noisy_id(account.id, &email), now)
+                    .is_some_and(|at| message.date <= at)
+                || screener.blocks(&email, now)
+            {
+                continue;
+            }
             let row = grouped.entry((account.id, email.clone())).or_insert_with(|| NoisyRow {
                 account: account.id,
                 email,
@@ -406,11 +438,16 @@ fn build_noisy(
                 name_at: None,
                 count: 0,
                 opened: 0,
+                ignored_unsubscribe: asked.is_some(),
+                threads: Vec::new(),
                 newest: Vec::new(),
             });
             row.count = row.count.saturating_add(1);
             if message.flags.seen {
                 row.opened = row.opened.saturating_add(1);
+            }
+            if !row.threads.contains(&message.thread_id) {
+                row.threads.push(message.thread_id);
             }
             let name = message.from.name.trim();
             if !name.is_empty() && row.name_at.is_none_or(|at| message.date >= at) {
@@ -457,6 +494,8 @@ fn build_noisy(
             count: row.count,
             opened: row.opened,
             unsubscribe: sender_way_out(&row.newest, packs),
+            threads: row.threads,
+            ignored_unsubscribe: row.ignored_unsubscribe,
         })
         .collect())
 }
@@ -720,7 +759,7 @@ fn build(
         })
         .count();
     let invite_count = invites.iter().filter(|t| selected.contains(&t.account_id)).count();
-    let screener_count = screener.waiting.iter().filter(|w| selected.contains(&w.account)).count();
+    let screener_count = screener.undecided(now).filter(|w| selected.contains(&w.account)).count();
 
     let mut inbox_threads = 0u32;
     let mut inbox_unread = 0u32;

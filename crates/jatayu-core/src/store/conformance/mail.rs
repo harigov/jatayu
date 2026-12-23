@@ -3768,6 +3768,18 @@ fn the_reads_that_decrypt_nothing_agree_with_the_ones_that_do(store: &dyn Journa
     m.each_message(account, &mut |msg| each.push(msg.id)).unwrap();
     each.sort();
     assert_eq!(ids, each);
+    // In pages of two, each once, oldest first, those of one instant too.
+    let (mut paged, mut after) = (Vec::new(), None);
+    loop {
+        let page = m.messages_after(account, after, 2).unwrap();
+        let Some(last) = page.last() else { break };
+        after = Some((last.date, last.id));
+        paged.extend(page.iter().map(|msg| (msg.date, msg.id)));
+    }
+    assert!(paged.is_sorted(), "{paged:?}");
+    let mut paged: Vec<_> = paged.into_iter().map(|(_, id)| id).collect();
+    paged.sort();
+    assert_eq!(paged, each);
 
     let now = Timestamp::now();
     let states = [
@@ -3954,6 +3966,7 @@ fn screener_record_and_holds_round_trip(store: &dyn JournalStore) {
             key: SenderKey::Address("a@b.com".into()),
             verdict: Verdict::Allow { category: None },
             at: now,
+            spam: false,
         }],
         waiting: vec![WaitingSender {
             account,

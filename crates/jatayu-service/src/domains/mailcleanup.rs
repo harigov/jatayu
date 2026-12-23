@@ -79,12 +79,24 @@
 //! the unsubscribe itself keeps what it read. The button hands the row's
 //! threads and sender to the `unsubscribe` command, which looks again.
 //!
+//! # What each row says about its sender
+//!
+//! Whether the person ever read or answered them, whether their domain is one
+//! mail rarely comes from, whether they were blocked, and whether all of that
+//! adds up to spam: `jatayu_core::mail::cleanup::fill_in`, from who the person
+//! deals with and from every message the sender ever sent
+//! ([`crate::mail::senders`]). The second reads the whole of every account, so
+//! a call only waits for it with `history: true`. Without, a row has it when
+//! it was counted in the last few minutes and otherwise says nothing that
+//! needs it, so the list can be drawn at once and asked for again after.
+//!
 //! # Gating
 //!
 //! The `Mail` scope, and nothing finer -- the same as `mail_activity`, which
 //! decrypts the same messages to count the same senders for the Overview,
 //! and `list_threads`, whose rows these thread ids are.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -95,8 +107,10 @@ use crate::mail::unsubscribe;
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, ThreadId};
-use jatayu_core::mail::cleanup::{self, InboxSender};
-use jatayu_core::mail::{Category, Mailbox, MailboxRole, Message, UnsubscribeVia};
+use jatayu_core::mail::cleanup::{self, Decided, InboxSender};
+use jatayu_core::mail::{
+    Category, Mailbox, MailboxRole, Message, UnsubscribeVia, Verdict, mailbox_key, organisation,
+};
 use jatayu_core::packstore::PackStore;
 use jatayu_core::store::mail::ThreadFilter;
 use jatayu_core::{Clause, MailQuery, MailSearch, QueryGroup, QueryOp, TextMatch};
@@ -104,6 +118,8 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use super::mail::SenderRef;
+use crate::mail::screener::is_draft;
+use crate::mail::senders::{self, Histories};
 
 /// The longest window `inbox_senders` will count in days: a year. Past
 /// that, a caller asks for no window at all -- `days` left out -- which
@@ -192,6 +208,11 @@ pub struct InboxSendersArgs {
     /// ago, and so must start before it ends.
     #[serde(default)]
     pub older_than_days: Option<u32>,
+    /// Wait for every sender's whole history to be counted, when it has not
+    /// been lately -- see "What each row says about its sender" in the module
+    /// docs. Without, rows have it only if that costs nothing.
+    #[serde(default)]
+    pub history: Option<bool>,
 }
 
 async fn inbox_senders(
@@ -234,6 +255,11 @@ async fn inbox_senders(
     let vault = svc.require()?;
     let packs = svc.packs();
     let now = svc.now();
+    let histories = if args.history == Some(true) {
+        Some(senders::histories(&svc, svc.sender_histories()).await?)
+    } else {
+        svc.sender_histories().fresh(now)
+    };
     let days_ago = |days: u32| now - SignedDuration::from_hours(i64::from(days) * 24);
     let since = args.days.map_or(Timestamp::MIN, days_ago);
     // Which threads count -- see "Narrowing it down" and "Older than" in
@@ -274,9 +300,41 @@ async fn inbox_senders(
         senders.retain(|s| s.matches(&query));
         senders.truncate(limit);
         read_unsubscribe(&mut senders, &messages, packs.as_deref());
+        describe(&vault, &mut senders, histories.as_deref(), now)?;
         Ok(senders)
     })
     .await
+}
+
+/// Say of each sender what the person did with their mail -- see "What each
+/// row says about its sender" in the module docs.
+fn describe(
+    vault: &Vault,
+    senders: &mut [InboxSender],
+    histories: Option<&Histories>,
+    now: Timestamp,
+) -> jatayu_core::Result<()> {
+    let screener = vault.screener()?;
+    let familiar = senders::familiar(vault, &screener)?;
+    for sender in senders {
+        let history = histories.map(|all| {
+            all.get(&mailbox_key(&sender.email))
+                .cloned()
+                // Their first message came since the count: the row's own
+                // numbers are all there is.
+                .unwrap_or_else(|| cleanup::SenderHistory::from_row(sender))
+        });
+        let decided = match screener.decided(&sender.email, now).map(|d| &d.verdict) {
+            Some(Verdict::Block) => Decided { blocked: true, ..Decided::default() },
+            Some(Verdict::Allow { .. } | Verdict::Keep { .. }) => {
+                Decided { allowed: true, ..Decided::default() }
+            }
+            None => Decided::default(),
+        };
+        let domain = organisation(&sender.email, &screener);
+        cleanup::fill_in(sender, history, &familiar, domain, decided);
+    }
+    Ok(())
 }
 
 /// Fill in [`InboxSender::unsubscribe`] for the rows whose counted messages
@@ -341,6 +399,10 @@ pub struct SenderMail {
     pub threads: Vec<ThreadId>,
     /// Threads left alone: the person wrote in them, or starred them.
     pub kept: u32,
+    /// Those of theirs still in the Inbox and not snoozed, newest first --
+    /// the ones the person wrote in or starred included: what archiving, or
+    /// marking read, their mail means.
+    pub inbox: Vec<ThreadId>,
     /// How unsubscribing from them would go, as `InboxSender` says it, so the
     /// interface can offer it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -397,6 +459,9 @@ async fn sender_mail(
         }
         let mut results = Vec::with_capacity(wanted.len());
         let mut reads = 0usize;
+        // What the Inbox lists, by id: a thread already on its way out is
+        // still filed there.
+        let mut inboxes: HashMap<AccountId, HashSet<ThreadId>> = HashMap::new();
         for ((account, email), found) in wanted.into_iter().zip(candidates.iter_mut()) {
             let ids = match found.take() {
                 Some(ids) => ids,
@@ -404,12 +469,28 @@ async fn sender_mail(
                     .remove(&(account, crate::arrivals::mailbox_key(&email)))
                     .unwrap_or_default(),
             };
+            let inbox = match inboxes.entry(account) {
+                Entry::Occupied(listed) => listed.into_mut(),
+                Entry::Vacant(unread) => {
+                    let inbox = inbox_of(&vault.mailboxes(account)?);
+                    unread.insert(match inbox {
+                        Some(inbox) => {
+                            let all = ThreadFilter::default();
+                            inbox_threads(&vault, inbox, Timestamp::MIN, all, None)?
+                                .into_iter()
+                                .collect()
+                        }
+                        None => HashSet::new(),
+                    })
+                }
+            };
             results.push(sender_mail_for(
                 &vault,
                 packs.as_deref(),
                 account,
                 email,
                 ids,
+                inbox,
                 &mut reads,
             )?);
         }
@@ -425,6 +506,7 @@ fn sender_mail_for(
     account: AccountId,
     email: String,
     candidates: Vec<ThreadId>,
+    listed: &HashSet<ThreadId>,
     reads: &mut usize,
 ) -> CommandResult<SenderMail> {
     let empty = |email: String| SenderMail {
@@ -433,6 +515,7 @@ fn sender_mail_for(
         name: None,
         threads: Vec::new(),
         kept: 0,
+        inbox: Vec::new(),
         unsubscribe: None,
     };
     let account_record = match vault.account(account) {
@@ -456,6 +539,7 @@ fn sender_mail_for(
 
     let mut kept = 0u32;
     let mut remove: Vec<(Timestamp, ThreadId)> = Vec::new();
+    let mut in_inbox: Vec<(Timestamp, ThreadId)> = Vec::new();
     let mut sender_messages: Vec<Message> = Vec::new();
     for id in candidates {
         let (thread, messages) = match vault.thread(id) {
@@ -475,6 +559,9 @@ fn sender_mail_for(
             continue;
         }
         sender_messages.extend(theirs.into_iter().cloned());
+        if listed.contains(&thread.id) {
+            in_inbox.push((thread.last_date, thread.id));
+        }
         let wrote = messages
             .iter()
             .any(|m| !is_draft(m) && crate::mail::address::is_own(&m.from.email, &own));
@@ -487,9 +574,12 @@ fn sender_mail_for(
 
     // Newest first, so a capped answer keeps the most recent conversations
     // and the unsubscribe looks at the newest mail first.
-    remove.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
-    let threads: Vec<ThreadId> =
-        remove.into_iter().take(MAX_SENDER_THREADS).map(|(_, id)| id).collect();
+    let newest_first = |mut dated: Vec<(Timestamp, ThreadId)>| -> Vec<ThreadId> {
+        dated.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+        dated.into_iter().take(MAX_SENDER_THREADS).map(|(_, id)| id).collect()
+    };
+    let threads = newest_first(remove);
+    let inbox = newest_first(in_inbox);
 
     sender_messages.sort_by(|a, b| b.date.cmp(&a.date).then(b.id.cmp(&a.id)));
     let name = sender_messages
@@ -499,7 +589,7 @@ fn sender_mail_for(
         .map(str::to_string);
     let unsubscribe = unsubscribe_via(&sender_messages, packs, reads);
 
-    Ok(SenderMail { account, email, name, threads, kept, unsubscribe })
+    Ok(SenderMail { account, email, name, threads, kept, inbox, unsubscribe })
 }
 
 /// Ask the search index for messages from `email` in `account`. No `in:`
@@ -540,9 +630,9 @@ fn index_threads(index: &dyn MailSearch, account: AccountId, email: &str) -> Opt
 /// Walk the account's stored messages once for every sender in `keys`
 /// (mailbox keys), giving each one's threads newest first. Slower than the
 /// index, and what runs when the index has nothing to say -- a fresh or
-/// partly filled index cannot be told apart from a sender with no mail. One
-/// message at a time, never the whole account in memory; the confirmation
-/// step leaves out what is only in Trash or Spam.
+/// partly filled index cannot be told apart from a sender with no mail. A
+/// page at a time, never the whole account in memory; the confirmation step
+/// leaves out what is only in Trash or Spam.
 fn fallback_threads(
     vault: &Vault,
     account: AccountId,
@@ -575,11 +665,6 @@ fn fallback_threads(
             (key, ids.into_iter().take(MAX_SENDER_THREADS).map(|(_, _, id)| id).collect())
         })
         .collect())
-}
-
-/// Whether `message` is a draft -- by flag, or by Gmail's `\Draft` label.
-fn is_draft(message: &Message) -> bool {
-    message.flags.draft || message.labels.iter().any(|label| label == "\\Draft")
 }
 
 /// How unsubscribing from a sender would go: the newest kept header, or the
@@ -661,7 +746,7 @@ pub(crate) fn inbox_messages(
 /// has an Inbox message in the window, and an Inbox message is all that is
 /// counted.
 /// [`MAX_INBOX_THREADS`] stops the walk regardless.
-fn inbox_threads(
+pub(crate) fn inbox_threads(
     vault: &Vault,
     inbox: MailboxId,
     since: Timestamp,
@@ -722,6 +807,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
             ("sortedAs", "string | null", false),
             ("query", "string | null", false),
             ("olderThanDays", "number | null", false),
+            ("history", "boolean | null", false),
         ],
         run: inbox_senders,
     },

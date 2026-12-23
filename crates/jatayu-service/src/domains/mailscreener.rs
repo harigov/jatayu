@@ -8,7 +8,7 @@ use jatayu_core::id::{AccountId, ThreadId};
 use jatayu_core::mail::screener::{
     SenderKey, Verdict, WaitReason, mailbox_key, organisation, organisation_with,
 };
-use jatayu_core::mail::{MailSorting, OpKind, Origin, Thread};
+use jatayu_core::mail::{MailSorting, OpKind, Origin, Screener, Thread};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -36,6 +36,27 @@ pub struct ScreenerView {
     pub let_urgent_through: bool,
     pub public_domains: PublicDomainsView,
     pub waiting: Vec<WaitingView>,
+    /// Who the person blocked, the latest first.
+    pub blocked: Vec<BlockedView>,
+}
+
+/// One standing block.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockedView {
+    pub kind: BlockedKind,
+    /// The address or the domain, as `unblock_senders` takes it back.
+    pub value: String,
+    pub at: Timestamp,
+    /// Marked as spam: their mail goes to Spam rather than Trash.
+    pub spam: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BlockedKind {
+    Address,
+    Domain,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -92,8 +113,7 @@ fn view(vault: &jatayu_core::Vault) -> CommandResult<ScreenerView> {
         by_sender.entry(key).or_default().push(waiting_thread(&thread));
     }
     let mut waiting: Vec<WaitingView> = screener
-        .waiting
-        .iter()
+        .undecided(Timestamp::now())
         .map(|entry| {
             let key = (entry.account, mailbox_key(&entry.email));
             let mut threads = by_sender.remove(&key).unwrap_or_default();
@@ -116,6 +136,18 @@ fn view(vault: &jatayu_core::Vault) -> CommandResult<ScreenerView> {
     waiting.sort_by(|a, b| {
         b.since.cmp(&a.since).then_with(|| a.email.cmp(&b.email)).then(a.account.cmp(&b.account))
     });
+    let mut blocked: Vec<BlockedView> = screener
+        .blocked()
+        .into_iter()
+        .map(|d| {
+            let (kind, value) = match &d.key {
+                SenderKey::Address(address) => (BlockedKind::Address, address),
+                SenderKey::Organisation(domain) => (BlockedKind::Domain, domain),
+            };
+            BlockedView { kind, value: value.clone(), at: d.at, spam: d.spam }
+        })
+        .collect();
+    blocked.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.value.cmp(&b.value)));
     Ok(ScreenerView {
         on: screener.on,
         let_urgent_through: screener.let_urgent_through,
@@ -125,6 +157,7 @@ fn view(vault: &jatayu_core::Vault) -> CommandResult<ScreenerView> {
             removed: screener.public_domains_removed,
         },
         waiting,
+        blocked,
     })
 }
 
@@ -146,7 +179,7 @@ async fn screener_count(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> Command
     let vault = svc.require()?;
     blocking(move || {
         let screener = vault.screener()?;
-        Ok(u32::try_from(screener.waiting.len()).unwrap_or(u32::MAX))
+        Ok(u32::try_from(screener.undecided(Timestamp::now()).count()).unwrap_or(u32::MAX))
     })
     .await
 }
@@ -461,6 +494,179 @@ async fn apply_screen_sender(svc: Arc<Service>, args: ScreenSenderArgs) -> Comma
     Ok(())
 }
 
+/// The most addresses, and the most domains, one `block_senders` or
+/// `unblock_senders` names.
+const MAX_BLOCKED_AT_ONCE: usize = 1_000;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockSendersArgs {
+    #[serde(default)]
+    pub addresses: Vec<String>,
+    /// Everybody at these registrable domains (`deals.top`).
+    #[serde(default)]
+    pub domains: Vec<String>,
+    /// Mark them as spam: their mail goes to Spam rather than Trash.
+    #[serde(default)]
+    pub spam: Option<bool>,
+    /// As `trash`'s: how long `undo_moves` can take back the held mail this
+    /// moves.
+    #[serde(default)]
+    pub undo_seconds: Option<u32>,
+}
+
+/// What a call names, as the keys decisions are kept under. Refused whole
+/// when any of it is not an address or a domain, so nothing is half done.
+fn sender_keys(
+    addresses: &[String],
+    domains: &[String],
+    screener: &Screener,
+) -> CommandResult<Vec<SenderKey>> {
+    if addresses.len() > MAX_BLOCKED_AT_ONCE || domains.len() > MAX_BLOCKED_AT_ONCE {
+        return Err(CommandError::new(
+            codes::INVALID,
+            format!("name at most {MAX_BLOCKED_AT_ONCE} senders at once"),
+        ));
+    }
+    let mut keys = Vec::with_capacity(addresses.len() + domains.len());
+    for address in addresses {
+        let key = mailbox_key(address);
+        if !key.contains('@') {
+            return Err(CommandError::new(codes::INVALID, "name a sender's email address"));
+        }
+        keys.push(SenderKey::Address(key));
+    }
+    for domain in domains {
+        let domain = domain.trim().trim_start_matches('@').to_lowercase();
+        // Asked as an address is, so a subdomain is its organisation and a
+        // public provider is nobody's.
+        let Some(organisation) = organisation(&format!("anybody@{domain}"), screener) else {
+            return Err(CommandError::new(
+                codes::INVALID,
+                format!("{domain} is a public mail domain: block one address there instead"),
+            ));
+        };
+        keys.push(SenderKey::Organisation(organisation));
+    }
+    Ok(keys)
+}
+
+/// Block every sender named: their new mail goes to Trash as it arrives, or
+/// to Spam when `spam`, with the Screener on or off, until
+/// `unblock_senders`. Mail of theirs the Screener was holding goes there now,
+/// and its ops are the answer, for `undo_moves`. What is already in the
+/// person's folders is theirs to move.
+async fn block_senders(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: BlockSendersArgs,
+) -> CommandResult<Vec<jatayu_core::mail::Op>> {
+    let vault = svc.require()?;
+    let now = svc.now();
+    let (spam, undo_seconds) = (args.spam == Some(true), args.undo_seconds);
+    let again = vault.clone();
+    let (keys, held) = blocking(move || {
+        let keys = sender_keys(&args.addresses, &args.domains, &vault.screener()?)?;
+        let accounts = vault.accounts()?;
+        for key in &keys {
+            for own in accounts.iter().flat_map(crate::mail::address::own_addresses) {
+                let refused = match key {
+                    SenderKey::Address(address) => {
+                        (*address == mailbox_key(&own)).then_some("that is your own address")
+                    }
+                    SenderKey::Organisation(domain) => {
+                        let mine = jatayu_core::vouch::sender_domain(&own);
+                        (mine.as_ref() == Some(domain)).then_some("that is your own domain")
+                    }
+                };
+                if let Some(why) = refused {
+                    return Err(CommandError::new(codes::INVALID, why));
+                }
+            }
+        }
+        let screener = vault.update_screener(|screener| {
+            screener.block(&keys, spam, now);
+            screener.clone()
+        })?;
+        let owns: HashMap<AccountId, HashSet<String>> =
+            accounts.iter().map(|a| (a.id, own_mailboxes(a))).collect();
+        let mut held = Vec::new();
+        for row in vault.screener_held(None)? {
+            let Some(own) = owns.get(&row.account) else { continue };
+            let Ok((_, messages)) = vault.thread(row.thread) else { continue };
+            if newest_other_sender(&messages, own).is_some_and(|s| screener.blocks(&s, now)) {
+                held.push(row.thread);
+            }
+        }
+        Ok((keys, held))
+    })
+    .await?;
+    if held.is_empty() {
+        return Ok(Vec::new());
+    }
+    let moved = if spam {
+        super::mail::spam_at(svc.clone(), held.clone(), undo_seconds).await
+    } else {
+        super::mail::batch_op_at(svc.clone(), held.clone(), OpKind::Trash, undo_seconds).await
+    };
+    let ops = match moved {
+        Ok(ops) => ops,
+        // All or nothing: whoever is told this failed is offered no Undo.
+        Err(e) => {
+            blocking(move || Ok(again.update_screener(|s| s.undo_block(&keys))?)).await?;
+            return Err(e);
+        }
+    };
+    svc.events().changed(Change {
+        kind: Kind::Thread,
+        op: Op::Updated,
+        id: None,
+        ids: held.iter().map(|t| t.to_string()).collect(),
+        origin: None,
+    });
+    Ok(ops)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnblockSendersArgs {
+    #[serde(default)]
+    pub addresses: Vec<String>,
+    #[serde(default)]
+    pub domains: Vec<String>,
+    /// Take back only the last block of each, just made: an earlier one
+    /// stands again, and whoever was waiting in the Screener waits there
+    /// again. What the Undo of a block asks for.
+    #[serde(default)]
+    pub undo: bool,
+}
+
+/// Stop blocking each: what was decided about them before, other than a
+/// block, stands again. Mail already in Trash stays there.
+async fn unblock_senders(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: UnblockSendersArgs,
+) -> CommandResult<()> {
+    let vault = svc.require()?;
+    let now = svc.now();
+    blocking(move || {
+        // Against the built-in list alone, with nothing the person added to
+        // it: a domain blocked and later called public can still be let go.
+        let keys = sender_keys(
+            &args.addresses,
+            &args.domains,
+            &Screener { public_domains_removed: args.domains.clone(), ..Screener::default() },
+        )?;
+        vault.update_screener(|screener| match args.undo {
+            true => screener.undo_block(&keys),
+            false => screener.unblock(&keys, now),
+        })?;
+        Ok(())
+    })
+    .await
+}
+
 /// Put `threads` back where the Screener found them; the ones that were
 /// held.
 async fn release_held(
@@ -567,5 +773,28 @@ pub static COMMANDS: &[crate::command::Command] = &[
             ("unsubscribe", "boolean | null", false),
         ],
         run: screen_sender,
+    },
+    command! {
+        name: "block_senders", scope: Mail, effect: Write,
+        change: Settings/Updated,
+        args: BlockSendersArgs, returns: "Op[]",
+        signature: &[
+            ("addresses", "string[]", false),
+            ("domains", "string[]", false),
+            ("spam", "boolean | null", false),
+            ("undoSeconds", "number | null", false),
+        ],
+        run: block_senders,
+    },
+    command! {
+        name: "unblock_senders", scope: Mail, effect: Write,
+        change: Settings/Updated,
+        args: UnblockSendersArgs, returns: "void",
+        signature: &[
+            ("addresses", "string[]", false),
+            ("domains", "string[]", false),
+            ("undo", "boolean", false),
+        ],
+        run: unblock_senders,
     },
 ];

@@ -690,6 +690,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   ),
   e('sorting', 'followups', null, 'Follow-ups and nudges', 'reply remind unanswered invite'),
   e('sorting', 'screener', 'Screener', 'Screener', 'new senders block hold domain'),
+  e('sorting', 'screener', 'Blocked senders', 'Blocked senders', 'unblock spam block list domain'),
   e('sorting', 'older', null, 'Sort older mail', 'again backlog'),
   e('sorting', 'pictures', 'Remote pictures', 'Pictures in mail', 'remote images tracking privacy'),
   e('writing', 'how', null, 'How you write', 'tone style voice instructions'),

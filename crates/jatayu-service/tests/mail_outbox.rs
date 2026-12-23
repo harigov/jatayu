@@ -29,6 +29,7 @@ use jatayu_mail::session::{
     RemoteHeader, RemoteMailbox, Result as SessionResult, SyncCursor, Uid, UidSet,
 };
 use jatayu_service::ctx::Ctx;
+use jatayu_service::error::codes;
 use jatayu_service::events::{Change, EventSink, Notification};
 use jatayu_service::mail::outbox::{drain_outbox, release_due_snoozes};
 use jatayu_service::{Service, error::CommandError};
@@ -317,6 +318,133 @@ async fn archiving_hides_a_thread_and_a_permanent_failure_brings_it_back() {
     let vault = svc.get().unwrap();
     let op = vault.op(op_id.parse().unwrap()).unwrap();
     assert_eq!(op.state, OpState::Failed { permanent: true, message: fake_error().to_string() });
+}
+
+// ---- undoing an archive or a trash -----------------------------------------
+
+fn op_ids(ops: &Value) -> Vec<&str> {
+    ops.as_array().unwrap().iter().map(|op| op["id"].as_str().unwrap()).collect()
+}
+
+async fn inbox_threads(svc: &Arc<Service>, inbox: MailboxId) -> Vec<String> {
+    listed(&call(svc, "list_threads", json!({ "mailbox": inbox })).await)
+}
+
+#[tokio::test]
+async fn a_trash_that_can_be_undone_waits_and_undoing_it_tells_the_server_nothing() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
+    seed_mailbox(&svc, account, "Trash", MailboxRole::Trash);
+    let thread = seed_message(&svc, account, inbox, 1);
+
+    let ops = call(&svc, "trash", json!({ "threads": [thread], "undoSeconds": 12 })).await;
+    assert!(inbox_threads(&svc, inbox).await.is_empty(), "gone from the Inbox at once");
+    let mut session = FakeSession::default();
+    let sender = FakeSender::default();
+    let report = drain_outbox(&svc, account, &mut session, &sender).await.unwrap();
+    assert_eq!(report.attempted, 0, "the server is not told while it can be undone");
+
+    let undone = call(&svc, "undo_moves", json!({ "ops": op_ids(&ops) })).await;
+    assert_eq!(undone, json!({ "undone": [thread], "late": [] }));
+    assert_eq!(inbox_threads(&svc, inbox).await, [thread.to_string()], "back where it was");
+    let op = svc.get().unwrap().op(op_ids(&ops)[0].parse().unwrap()).unwrap();
+    assert_eq!(op.state, OpState::Cancelled);
+
+    // Undone twice, as two devices can: nothing more to put back.
+    let again = call(&svc, "undo_moves", json!({ "ops": op_ids(&ops) })).await;
+    assert_eq!(again, json!({ "undone": [], "late": [thread] }));
+}
+
+#[tokio::test]
+async fn undoing_too_late_says_so_and_touches_nothing() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
+    seed_mailbox(&svc, account, "Trash", MailboxRole::Trash);
+    let thread = seed_message(&svc, account, inbox, 1);
+
+    // Without a window it is due at once, as it always was.
+    let ops = call(&svc, "trash", json!({ "threads": [thread] })).await;
+    let mut session = FakeSession::default();
+    let report = drain_outbox(&svc, account, &mut session, &FakeSender::default()).await.unwrap();
+    assert_eq!(report.done, 1, "{:?}", session.calls);
+
+    let late = call(&svc, "undo_moves", json!({ "ops": op_ids(&ops) })).await;
+    assert_eq!(late, json!({ "undone": [], "late": [thread] }));
+
+    let read = call(&svc, "mark_read", json!({ "threads": [thread] })).await;
+    let refused = fails(&svc, "undo_moves", json!({ "ops": op_ids(&read) })).await;
+    assert_eq!(refused.code, codes::INVALID, "only a move is undone this way");
+}
+
+#[tokio::test]
+async fn spam_goes_to_the_accounts_own_spam_folder_and_comes_back_unblocked() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
+    let first = seed_message(&svc, account, inbox, 1);
+
+    // An account with no Spam folder: Trash is the nearest it has.
+    let ops = call(&svc, "mark_spam", json!({ "threads": [first] })).await;
+    assert_eq!(ops[0]["kind"]["type"], "trash", "{ops}");
+
+    let spam = seed_mailbox(&svc, account, "Junk", MailboxRole::Spam);
+    let thread = seed_message(&svc, account, inbox, 2);
+    let ops = call(&svc, "mark_spam", json!({ "threads": [thread], "undoSeconds": 12 })).await;
+    assert_eq!(ops[0]["kind"], json!({ "type": "move", "to": spam }), "{ops}");
+    assert!(inbox_threads(&svc, inbox).await.is_empty());
+    let undone = call(&svc, "undo_moves", json!({ "ops": op_ids(&ops) })).await;
+    assert_eq!(undone, json!({ "undone": [thread], "late": [] }));
+
+    // Said not to be spam: back to the Inbox, and its sender let in again.
+    let vault = svc.get().unwrap();
+    let sender = vault.thread(thread).unwrap().1[0].from.email.clone();
+    call(&svc, "block_senders", json!({ "addresses": [sender], "spam": true })).await;
+    call(&svc, "mark_spam", json!({ "threads": [thread] })).await;
+    let back = call(&svc, "not_spam", json!({ "threads": [thread] })).await;
+    assert_eq!(back[0]["kind"], json!({ "type": "move", "to": inbox }));
+    assert_eq!(inbox_threads(&svc, inbox).await, [thread.to_string()]);
+    assert_eq!(call(&svc, "screener", json!({})).await["blocked"], json!([]));
+}
+
+#[tokio::test]
+async fn undoing_a_trash_leaves_an_earlier_archive_of_the_same_thread_standing() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
+    let thread = seed_message(&svc, account, inbox, 1);
+    let archived = call(&svc, "archive", json!({ "threads": [thread], "undoSeconds": 30 })).await;
+    let trashed = call(&svc, "trash", json!({ "threads": [thread], "undoSeconds": 30 })).await;
+
+    call(&svc, "undo_moves", json!({ "ops": op_ids(&trashed) })).await;
+    assert!(inbox_threads(&svc, inbox).await.is_empty(), "still archived");
+    call(&svc, "undo_moves", json!({ "ops": op_ids(&archived) })).await;
+    assert_eq!(inbox_threads(&svc, inbox).await, [thread.to_string()]);
+}
+
+#[tokio::test]
+async fn a_reply_that_comes_while_a_trash_waits_is_not_trashed_with_it() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
+    let bin = seed_mailbox(&svc, account, "Trash", MailboxRole::Trash);
+    let thread = seed_message(&svc, account, inbox, 1);
+    call(&svc, "trash", json!({ "threads": [thread] })).await;
+    // Ids carry the time to the millisecond.
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    seed_in_thread(&svc, account, thread, inbox, 2);
+    assert_eq!(inbox_threads(&svc, inbox).await, [thread.to_string()], "it shows again");
+
+    let mut session = FakeSession::default();
+    drain_outbox(&svc, account, &mut session, &FakeSender::default()).await.unwrap();
+    assert_eq!(session.calls, ["select INBOX", "move_to 1 on Some(\"INBOX\") -> Trash"]);
+
+    // Moved again, by somebody who has seen the reply, it goes too.
+    session.calls.clear();
+    call(&svc, "move_to_mailbox", json!({ "threads": [thread], "to": bin })).await;
+    drain_outbox(&svc, account, &mut session, &FakeSender::default()).await.unwrap();
+    assert_eq!(session.calls[1], "move_to 1:2 on Some(\"INBOX\") -> Trash");
 }
 
 // ---- deleting forever, and emptying Trash ----------------------------------

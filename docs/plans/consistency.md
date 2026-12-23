@@ -86,7 +86,8 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
 - A short form whose picker opens past its edge takes `sheetClass="spills"`.
 - `ConfirmDialog` asks yes or no and `ChoiceDialog` asks which. Neither has a
   close button: Cancel is there. Ask only for what cannot be undone; for the
-  rest act, and offer Undo in the toast.
+  rest act, and offer Undo in the toast. Mail that moves offers it in the pill
+  a sent message has (`undo.offer`, `lib/undo.svelte.ts`), for ten seconds.
 
 ## Pages and lists
 

@@ -35,18 +35,48 @@
   // with them -- how the newsletters that are not newsletters get out of
   // that tab in bulk. Both hand over the row's own conversations and
   // accounts, never a bare address, for the reason the archive does.
+  //
+  // And a sender can be stopped, whether or not they honour an unsubscribe:
+  // blocked, or marked as spam (`mail.blockSenders`). Either reaches past the
+  // Inbox to everything of theirs, now and as it arrives, which is why it
+  // names the address where the rest name conversations.
+  //
+  // What to tick is the other half: `lib/senders.ts` has the filters, the
+  // order and the menu, shared with the panel's noisy senders. Some filters
+  // ask about every email a sender ever sent, which takes a moment to count,
+  // so the rows come first and the count behind them. "Select likely spam"
+  // narrows to those senders as it ticks them, so what is about to go is
+  // what is on screen. Everything that moves mail is undone from the pill at
+  // the foot of the window (`undo.svelte.ts`), or with Z, from in here too.
 
   import { untrack } from 'svelte'
   import { accounts } from '../lib/accounts.svelte'
   import { focusOnMount } from '../lib/focus'
-  import { plural } from '../lib/format'
-  import { senderMatches } from '../lib/mail'
+  import { humanBytes, plural } from '../lib/format'
+  import type { IconName } from '../lib/icons'
+  import { isTyping } from '../lib/keys'
+  import { senderMatches, threadListDate } from '../lib/mail'
   import * as mailApi from '../lib/mail-api'
   import { mail } from '../lib/mail.svelte'
+  import { noisyQuery } from '../lib/mailhome'
+  import { mailHome } from '../lib/mailhome.svelte'
   import type { MenuItem } from '../lib/menu'
   import { menu } from '../lib/menu.svelte'
   import { notify } from '../lib/notify.svelte'
   import { openExternal } from '../lib/open-external'
+  import { phone } from '../lib/phone.svelte'
+  import {
+    filterCounts,
+    nameSenders,
+    passes,
+    SENDER_FILTERS,
+    SENDER_SORTS,
+    senderFacts,
+    senderMenu,
+    sortSenders,
+    type SenderFilter,
+    type SenderSort,
+  } from '../lib/senders'
   import { sorting } from '../lib/sorting.svelte'
   import { handle } from '../lib/state.svelte'
   import type {
@@ -59,6 +89,7 @@
     UnsubscribeOutcome,
     UnsubscribeVia,
   } from '../lib/types'
+  import { undo } from '../lib/undo.svelte'
   import {
     askedLine,
     manyDetail,
@@ -123,6 +154,9 @@
    *  categories. */
   let sort = $state(untrack(() => kind))
   let query = $state('')
+  /** The filters in force, all of them at once. */
+  let on = $state.raw<ReadonlySet<SenderFilter>>(new Set())
+  let order = $state<SenderSort>('emails')
   let page = $state(0)
   /** Every sender for the period, account and kind. Only ever replaced
    *  whole, never edited in place -- `.raw`, as the store's own `threads`
@@ -134,15 +168,21 @@
   /** Has any answer landed yet -- what tells "nothing here" from "not yet". */
   let loaded = $state(false)
   let failed = $state(false)
+  /** Reading every sender's whole history, behind rows already shown. */
+  let counting = $state(false)
   /** An archive, a delete, an unsubscribe or a move is on its way. */
   let busy = $state(false)
   /** By sender address, the key `inbox_senders` groups on. */
   let selected = $state<Set<string>>(new Set())
+  /** The last tick made, where a Shift+click starts its run from. */
+  let anchor: string | null = null
+  /** What can be done with the ticked senders. */
+  type Deed = 'archive' | 'trash' | 'spam' | 'block' | 'read'
   /** A bulk action waiting on a yes, because it reaches rows on other
-   *  pages: an archive, a trash, or a move to another kind of mail. */
-  type Asking =
-    | { move: 'archive' | 'trash'; list: InboxSender[]; unseen: number }
-    | { move: 'file'; to: SortCategory; list: InboxSender[]; unseen: number }
+   *  pages, or would block somebody the person has written to. */
+  type Asking = { list: InboxSender[]; unseen: number; known: number } & (
+    { deed: Deed } | { deed: 'file'; to: SortCategory } | { deed: 'domain'; domain: string }
+  )
   let asking = $state<Asking | null>(null)
   /** An unsubscribe waiting on how: with the senders' conversations
    *  archived too, or left where they are. Always asked -- it writes to
@@ -186,8 +226,22 @@
   })
 
   const words = $derived(query.trim())
-  /** Every sender the filters let through, across every page. */
-  const rows = $derived(senders.filter((s) => senderMatches(s, words)))
+  const matching = $derived(senders.filter((s) => senderMatches(s, words)))
+  /** Every sender the filters let through, across every page, in order. */
+  const rows = $derived(
+    sortSenders(
+      matching.filter((s) => passes(s, on)),
+      order,
+    ),
+  )
+  const counts = $derived(filterCounts(matching, on))
+  /** Has every sender's history been read yet? */
+  const counted = $derived(senders.some((s) => !!s.history))
+  /** A filter in force is still waiting on it, so no row can be shown. */
+  const waiting = $derived(
+    senders.length > 0 && !counted && SENDER_FILTERS.some((f) => f.history && on.has(f.id)),
+  )
+  const spammers = $derived(senders.filter((s) => s.likelySpam && !s.blocked))
   const pages = $derived(Math.max(1, Math.ceil(rows.length / PAGE)))
   /** `page`, kept inside the list as an archive shortens it. */
   const at = $derived(Math.min(page, pages - 1))
@@ -197,6 +251,7 @@
   const chosenThreads = $derived(threadsOf(chosen))
   /** The ticked senders whose mail says how to leave their list. */
   const unsubscribable = $derived(chosen.filter((s) => !!s.unsubscribe))
+  const blockable = $derived(chosen.filter((s) => !s.blocked))
   /** The category the list is narrowed to, which "Move to…" leaves out. */
   const inCategory = $derived(sort.startsWith('own:') ? sort.slice(4) : null)
   const pageSelected = $derived(shown.length > 0 && shown.every((s) => selected.has(s.email)))
@@ -240,12 +295,12 @@
       selected = new Set()
     }
     try {
-      const found = await mailApi.inboxSenders(ask)
+      // Rows already saying what was counted go on saying it: asked again
+      // without, a filter in force would find nobody.
+      const again = quiet && counted
+      const found = await mailApi.inboxSenders(again ? { ...ask, history: true } : ask)
       if (token !== generation) return
-      senders = found
-      // A sender who has dropped out of the new answer cannot stay ticked:
-      // "Archive selected" would count conversations no longer on screen.
-      selected = new Set([...selected].filter((email) => found.some((s) => s.email === email)))
+      show(found)
       loaded = true
       failed = false
     } catch (e) {
@@ -255,7 +310,49 @@
     } finally {
       if (token === generation) loading = false
     }
+    if (token === generation && !failed && senders.length > 0 && !counted) await count(ask, token)
   }
+
+  /** The same rows with every sender's history. It reads every message there
+   *  is, so the list is on screen first; until this lands the filters that
+   *  need it wait, and only they are lost if it fails. */
+  async function count(ask: InboxSendersArgs, token: number) {
+    counting = true
+    try {
+      const found = await mailApi.inboxSenders({ ...ask, history: true })
+      if (token === generation) show(found)
+    } catch (e) {
+      if (token === generation) await handle(e)
+    } finally {
+      if (token === generation) counting = false
+    }
+  }
+
+  function show(found: InboxSender[]) {
+    senders = found
+    // A sender who has dropped out of the new answer cannot stay ticked:
+    // "Archive" would count conversations no longer on screen.
+    dropHidden()
+  }
+
+  /** Untick whoever is no longer listed: they would be acted on unseen, or
+   *  come back ticked once the filter that hid them is off. While a filter
+   *  waits for the count nobody is listed, and nobody is unticked for it. */
+  function dropHidden() {
+    if (waiting) return
+    const listed = new Set(rows.map((s) => s.email))
+    if ([...selected].every((email) => listed.has(email))) return
+    selected = new Set([...selected].filter((email) => listed.has(email)))
+  }
+
+  // An Undo puts mail back, wherever it was pressed, and with it the senders
+  // whose rows went.
+  let undone = untrack(() => mail.undone)
+  $effect(() => {
+    if (mail.undone === undone) return
+    undone = mail.undone
+    untrack(() => void load(filters(), true))
+  })
 
   function turn(toOlder: boolean) {
     older = toOlder
@@ -285,9 +382,20 @@
 
   function typed() {
     restart()
-    // A tick the words now hide cannot stay: it would be acted on unseen,
-    // or come back ticked once the words are cleared.
-    selected = new Set([...selected].filter((email) => rows.some((s) => s.email === email)))
+    dropHidden()
+  }
+
+  function filterBy(filter: SenderFilter) {
+    const next = new Set(on)
+    if (!next.delete(filter)) next.add(filter)
+    on = next
+    typed()
+  }
+
+  function clearFilters() {
+    on = new Set()
+    query = ''
+    typed()
   }
 
   /** Every conversation a set of senders' rows names, once each -- two
@@ -301,23 +409,33 @@
   }
 
   function removeAllFrom(sender: InboxSender) {
-    removingAll = sender.accounts.map((account) => ({ account, email: sender.email }))
+    removingAll = refsOf([sender])
   }
 
-  /** "from Petra Raman, The Economist and 3 others" -- the toast's own line. */
-  function fromLine(list: readonly InboxSender[]): string {
-    const names = list.map(nameOf)
-    if (names.length <= 3) {
-      const last = names.pop()
-      return names.length > 0 ? `from ${names.join(', ')} and ${last}` : `from ${last ?? ''}`
-    }
-    return `from ${names.slice(0, 2).join(', ')} and ${names.length - 2} others`
+  /** Every account each of `list` writes to, with their address. */
+  function refsOf(list: readonly InboxSender[]): SenderRef[] {
+    return list.flatMap((s) => s.accounts.map((account) => ({ account, email: s.email })))
   }
 
-  function toggle(email: string) {
+  /** "Petra Raman, The Economist and 3 others" -- the Undo's own words. */
+  function namesOf(list: readonly InboxSender[]): string {
+    return nameSenders(list.map(nameOf))
+  }
+
+  /** A press on a row's tick. With Shift held, every row from the last one
+   *  pressed to this goes the way this one went. */
+  function tick(e: MouseEvent & { currentTarget: HTMLInputElement }, email: string) {
+    const ticked = e.currentTarget.checked
+    const order = rows.map((s) => s.email)
+    const to = order.indexOf(email)
+    const from = e.shiftKey && anchor ? order.indexOf(anchor) : -1
+    const run = from < 0 ? [email] : order.slice(Math.min(from, to), Math.max(from, to) + 1)
     const next = new Set(selected)
-    if (next.has(email)) next.delete(email)
-    else next.add(email)
+    for (const one of run) {
+      if (ticked) next.add(one)
+      else next.delete(one)
+    }
+    anchor = email
     selected = next
   }
 
@@ -332,7 +450,34 @@
   }
 
   function selectEvery() {
-    selected = new Set([...selected, ...rows.map((s) => s.email)])
+    selected = new Set(rows.map((s) => s.email))
+  }
+
+  /** Narrow to the likely spam and tick all of it: one press, and what is
+   *  ticked is what is on screen to be looked over. */
+  function selectSpam() {
+    query = ''
+    on = new Set<SenderFilter>(['likelySpam'])
+    restart()
+    selectEvery()
+  }
+
+  /** The keys of a list, while this is the dialog on top. The shortcut table
+   *  stands down under a dialog, so they are read here. */
+  function onkeydown(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.altKey || e.shiftKey || menu.at) return
+    if (asking || unsubscribing || leftOver || removingAll) return
+    // A tick is an input, and nothing is typed into one.
+    const box = e.target instanceof HTMLInputElement && e.target.type === 'checkbox'
+    if (isTyping(e.target) && !box) return
+    const key = e.key.toLowerCase()
+    if (key === 'a' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault()
+      if (!busy) selectEvery()
+    } else if (key === 'z' && !e.repeat && undo.latest) {
+      e.preventDefault()
+      void undo.take()
+    }
   }
 
   /** How many of `list` are on other pages than the one showing. */
@@ -341,20 +486,29 @@
     return list.filter((s) => !onPage.has(s.email)).length
   }
 
-  /** The bulk buttons: straight on when every ticked row is on this page,
-   *  asked first when some are not. "Select all" reaches rows nobody has
-   *  looked at, and two clicks should not clear out an Inbox unseen. */
-  function bulk(move: 'archive' | 'trash') {
-    const unseen = offPage(chosen)
-    if (unseen > 0) asking = { move, list: chosen, unseen }
-    else void act(move, chosen)
+  /** Whether to ask first, and about what. Not for the move itself, which
+   *  can be undone: for rows on other pages, which "Select all" reaches with
+   *  nobody having looked at them, and for blocking somebody the person has
+   *  written to. */
+  function asks(list: InboxSender[], stops: boolean) {
+    const unseen = offPage(list)
+    const known = stops && list.length > 1 ? list.filter((s) => s.answered).length : 0
+    return unseen > 0 || known > 0 ? { list, unseen, known } : null
+  }
+
+  function bulk(deed: Deed, senders: InboxSender[] = chosen) {
+    const stops = deed === 'spam' || deed === 'block'
+    const list = stops ? senders.filter((s) => !s.blocked) : senders
+    const why = asks(list, stops)
+    if (why) asking = { deed, ...why }
+    else void act(deed, list)
   }
 
   /** "Move to…"'s choice, asked first on the same terms as `bulk`. */
-  function fileChosen(to: SortCategory) {
-    const unseen = offPage(chosen)
-    if (unseen > 0) asking = { move: 'file', to, list: chosen, unseen }
-    else void file(chosen, to)
+  function fileUnder(list: InboxSender[], to: SortCategory) {
+    const why = asks(list, false)
+    if (why) asking = { deed: 'file', to, ...why }
+    else void file(list, to)
   }
 
   /** Yes to `bulk`'s question. Taken out of `asking` before it is cleared,
@@ -363,41 +517,118 @@
     const question = asking
     asking = null
     if (!question) return
-    if (question.move === 'file') void file(question.list, question.to)
-    else void act(question.move, question.list)
+    if (question.deed === 'file') void file(question.list, question.to)
+    else if (question.deed === 'domain') void blockDomain(question.domain, question.list)
+    else void act(question.deed, question.list)
   }
 
-  async function act(move: 'archive' | 'trash', list: readonly InboxSender[]) {
+  /** Whether it went. What moves mail says so in the pill, with its Undo. */
+  function carryOut(deed: Deed, list: readonly InboxSender[], ids: ThreadId[]): Promise<boolean> {
+    switch (deed) {
+      case 'archive':
+        return mail.archiveThreads(ids, `from ${namesOf(list)}`)
+      case 'trash':
+        return mail.trashThreads(ids, `from ${namesOf(list)}`)
+      case 'spam':
+      case 'block': {
+        const who = {
+          addresses: list.map((s) => s.email),
+          domains: [],
+          spam: deed === 'spam',
+        }
+        return mail.blockSenders(who, refsOf(list), namesOf(list))
+      }
+      case 'read':
+        return mail.markThreadsRead(ids)
+    }
+  }
+
+  async function act(deed: Deed, list: readonly InboxSender[]) {
     if (busy) return
     const ids = threadsOf(list)
     if (ids.length === 0) return
     busy = true
     let ok = false
     try {
-      ok = move === 'archive' ? await mail.archiveThreads(ids) : await mail.trashThreads(ids)
+      ok = await carryOut(deed, list, ids)
     } finally {
       busy = false
     }
-    if (ok) {
-      // Gone from the list at once, without waiting on the re-ask below:
-      // the senders acted on, and anybody else whose every conversation was
-      // among those -- a thread two of them shared, say.
-      const gone = new Set(ids)
-      const acted = new Set(list.map((s) => s.email))
-      senders = senders.filter((s) => !acted.has(s.email) && !s.threads.every((t) => gone.has(t)))
-      selected = new Set([...selected].filter((email) => senders.some((s) => s.email === email)))
-      notify.success(
-        move === 'archive'
-          ? `Archived ${plural(ids.length, 'conversation')}`
-          : `Moved ${plural(ids.length, 'conversation')} to Trash`,
-        { body: fromLine(list) },
-      )
-      // The button just pressed may have gone with its row; focus would
-      // otherwise fall out of the dialog to the page behind it.
-      dialog?.focus()
+    if (ok && deed === 'read') {
+      const read = new Set(list.map((s) => s.email))
+      senders = senders.map((s) => (read.has(s.email) ? { ...s, unread: 0 } : s))
+      notify.success(`Marked ${plural(ids.length, 'conversation')} read`, {
+        body: `From ${namesOf(list)}.`,
+      })
+    } else if (ok) {
+      dropRows(list, ids)
     }
     // Asked again either way -- after a failure partway, some of it did go.
     void load(filters(), true)
+  }
+
+  /** Off the list at once, without waiting on the re-ask: the senders acted
+   *  on, and anybody else whose every conversation was among those -- a
+   *  thread two of them shared, say. */
+  function dropRows(list: readonly InboxSender[], ids: readonly ThreadId[]) {
+    const gone = new Set(ids)
+    const acted = new Set(list.map((s) => s.email))
+    senders = senders.filter((s) => !acted.has(s.email) && !s.threads.every((t) => gone.has(t)))
+    dropHidden()
+    // The button just pressed may have gone with its row; focus would
+    // otherwise fall out of the dialog to the page behind it.
+    dialog?.focus()
+  }
+
+  /** "Block everyone at…": asked first when that reaches somebody the
+   *  person has written to, listed here or not. */
+  function askBlockDomain(domain: string) {
+    const list = senders.filter((s) => s.domain === domain)
+    if (list.some((s) => s.domainKnown || s.answered)) {
+      asking = { deed: 'domain', domain, list, unseen: 0, known: 0 }
+    } else void blockDomain(domain, list)
+  }
+
+  /** Everybody at one domain, `list` among them: whoever writes from it
+   *  next, too. */
+  async function blockDomain(domain: string, list: readonly InboxSender[]) {
+    if (busy) return
+    busy = true
+    let ok = false
+    try {
+      const who = { addresses: [], domains: [domain], spam: false }
+      ok = await mail.blockSenders(who, refsOf(list), `everyone at ${domain}`)
+    } finally {
+      busy = false
+    }
+    if (ok) dropRows(list, threadsOf(list))
+    void load(filters(), true)
+  }
+
+  /** A row's menu, for every ticked sender when it is one of them. */
+  function menuFor(sender: InboxSender): MenuItem[] {
+    const list = selected.has(sender.email) && chosen.length > 1 ? chosen : [sender]
+    const [only] = list.length === 1 ? list : []
+    const open = list.some((s) => !s.blocked)
+    const { domain } = sender
+    return senderMenu({
+      who: only ? nameOf(only) : list.length,
+      show: only && (() => showMail(only)),
+      markRead: () => bulk('read', list),
+      categories: moveItems(list),
+      unsubscribe: list.some((s) => !!s.unsubscribe) ? () => askUnsubscribe(list) : null,
+      archive: () => bulk('archive', list),
+      spam: open ? () => bulk('spam', list) : undefined,
+      block: open ? () => bulk('block', list) : undefined,
+      blockDomain: only && open && domain ? { domain, run: () => askBlockDomain(domain) } : null,
+      removeAll: only && (() => removeAllFrom(only)),
+      trash: () => bulk('trash', list),
+    })
+  }
+
+  function showMail(sender: InboxSender) {
+    onclose()
+    void mailHome.showMail(noisyQuery(sender))
   }
 
   // ── Unsubscribing ───────────────────────────────────────────────────
@@ -534,7 +765,7 @@
           )),
         )
       }
-      if (archive) archived = await mail.archiveThreads(ids)
+      if (archive) archived = await mail.archiveThreads(ids, `from ${namesOf(list)}`)
     } catch (e) {
       failed = true
       await handle(e)
@@ -566,7 +797,7 @@
     // question named for a single sender: after a refused one-click request
     // it is listed instead, since the question said nothing would open.
     const promised = list.length === 1 && list[0]?.unsubscribe === 'web'
-    if (heard) await report(outcomes, archived ? ids.length : 0, promised)
+    if (heard) await report(outcomes, promised)
   }
 
   /**
@@ -577,18 +808,16 @@
    * over (several pages, a sender it could not reach, a page the browser
    * would not take) is listed, with a button for each page.
    */
-  async function report(outcomes: UnsubscribeOutcome[], archived: number, promised: boolean) {
-    const tail = archived > 0 ? `Archived ${plural(archived, 'conversation')}.` : ''
+  async function report(outcomes: UnsubscribeOutcome[], promised: boolean) {
     const [web] = sortOutcomes(outcomes).pages
     if (promised && outcomes.length === 1 && web?.url && (await openExternal(web.url))) {
       notify.success(`Finish unsubscribing from ${web.name || web.email} on their page`, {
-        body: ['It is open in your browser.', tail].filter(Boolean).join(' '),
+        body: 'It is open in your browser.',
       })
       return
     }
     const said = summarize(outcomes)
-    const body = [said.body, tail].filter(Boolean).join(' ')
-    const opts = body ? { body } : {}
+    const opts = said.body ? { body: said.body } : {}
     if (said.ok) notify.success(said.title, opts)
     else notify.warn(said.title, opts)
     if (needsAttention(outcomes)) leftOver = outcomes
@@ -598,13 +827,10 @@
 
   /** "Move to…"'s menu: every category but the one the list is narrowed
    *  to, which is where these senders already are. */
-  function moveItems(): MenuItem[] {
-    return [
-      { kind: 'heading', label: 'Move their mail to' },
-      ...ownCategories
-        .filter((c) => c.id !== inCategory)
-        .map((c): MenuItem => ({ label: c.name || 'Unnamed category', run: () => fileChosen(c) })),
-    ]
+  function moveItems(list: InboxSender[]): MenuItem[] {
+    return ownCategories
+      .filter((c) => c.id !== inCategory)
+      .map((c) => ({ label: c.name || 'Unnamed category', run: () => fileUnder(list, c) }))
   }
 
   /**
@@ -620,7 +846,10 @@
     let moved = false
     try {
       for (let at = 0; at < ids.length; at += MOVE_AT_ONCE) {
-        await mailApi.fileThreads(ids.slice(at, at + MOVE_AT_ONCE), to.id, 'sender')
+        const part = new Set(ids.slice(at, at + MOVE_AT_ONCE))
+        const whose = list.filter((s) => s.threads.some((id) => part.has(id)))
+        const emails = whose.map((s) => s.email)
+        await mailApi.fileThreads([...part], to.id, 'sender', emails)
       }
       moved = true
     } catch (e) {
@@ -645,14 +874,157 @@
   }
 
   /** The question `bulk` and "Move to…" ask, in words. */
-  const askingTitle = $derived.by(() => {
-    if (!asking) return ''
-    const from = plural(asking.list.length, 'sender')
-    if (asking.move === 'file') return `Move ${from} to ${asking.to.name || 'that category'}?`
-    const what = plural(threadsOf(asking.list).length, 'conversation')
-    return asking.move === 'archive'
-      ? `Archive ${what} from ${from}?`
-      : `Move ${what} from ${from} to Trash?`
+  const question = $derived.by(() => {
+    if (!asking) return null
+    const { deed, list, unseen, known } = asking
+    const from = plural(list.length, 'sender')
+    const what = plural(threadsOf(list).length, 'conversation')
+    const parts: string[] = []
+    if (deed === 'block' || deed === 'spam' || deed === 'domain') {
+      const where = deed === 'spam' ? 'Spam' : 'Trash'
+      parts.push(
+        `All their mail goes to ${where}, and so does what they send next. Conversations you replied to or starred stay.`,
+      )
+    }
+    if (known > 0) parts.push(`You have written to ${known.toLocaleString()} of them.`)
+    if (deed === 'domain') {
+      parts.push('That includes somebody you have written to, or keep in Contacts.')
+    }
+    if (unseen > 0) {
+      parts.push(
+        `${plural(unseen, 'of those senders is', 'of those senders are')} on other pages, not on the one showing.`,
+      )
+    }
+    const [title, yes] = (() => {
+      switch (asking.deed) {
+        case 'archive':
+          return [`Archive ${what} from ${from}?`, 'Archive']
+        case 'trash':
+          return [`Move ${what} from ${from} to Trash?`, 'Move to Trash']
+        case 'spam':
+          return [`Mark ${from} as spam?`, 'Mark as spam']
+        case 'block':
+          return [`Block ${from}?`, 'Block']
+        case 'domain':
+          return [`Block everyone at ${asking.domain}?`, 'Block']
+        case 'read':
+          return [`Mark ${what} from ${from} read?`, 'Mark read']
+        case 'file':
+          return [`Move ${from} to ${asking.to.name || 'that category'}?`, 'Move']
+      }
+    })()
+    const danger = deed !== 'archive' && deed !== 'read' && deed !== 'file'
+    return { title, yes, danger, detail: parts.join(' ') }
+  })
+
+  /** Beside the header's tick. */
+  const chosenLine = $derived.by(() => {
+    if (chosen.length === 0) return pages > 1 ? 'Select page' : 'Select all'
+    const senders = `${chosen.length.toLocaleString()} selected`
+    return phone.on ? senders : `${senders}, ${plural(chosenThreads.length, 'conversation')}`
+  })
+
+  /** What the ticked senders' buttons do, the most wanted first. A phone has
+   *  room for the first four, and the rest under ⋯. */
+  const deeds = $derived.by(() => {
+    const mails = plural(chosenThreads.length, 'conversation')
+    const none = 'Tick a sender first'
+    const any = chosen.length > 0
+    const stop = blockable.length > 0
+    const blocked = any && !stop ? 'Already blocked' : none
+    type Button = {
+      label: string
+      icon: IconName
+      title: string
+      ready: boolean
+      danger?: boolean
+      menu?: boolean
+      run: (e: MouseEvent) => void
+    }
+    const list: Button[] = [
+      {
+        label: 'Archive',
+        icon: 'archive',
+        title: any ? `Archive ${mails}` : none,
+        ready: any,
+        run: () => bulk('archive'),
+      },
+      {
+        label: 'Trash',
+        icon: 'trash',
+        title: any ? `Move ${mails} to Trash` : none,
+        ready: any,
+        danger: true,
+        run: () => bulk('trash'),
+      },
+      {
+        label: 'Mark as spam',
+        icon: 'alert',
+        title: stop ? 'All their mail to Spam, now and from now on' : blocked,
+        ready: stop,
+        danger: true,
+        run: () => bulk('spam'),
+      },
+      {
+        label: 'Block',
+        icon: 'ban',
+        title: stop ? 'All their mail to Trash, now and from now on' : blocked,
+        ready: stop,
+        danger: true,
+        run: () => bulk('block'),
+      },
+    ]
+    if (phone.on) {
+      list.push({
+        label: 'More',
+        icon: 'more',
+        title: any ? 'More' : none,
+        ready: any,
+        menu: true,
+        run: (e) =>
+          menu.show(
+            e,
+            senderMenu({
+              who: chosen.length,
+              markRead: () => bulk('read'),
+              categories: moveItems(chosen),
+              unsubscribe: unsubscribable.length > 0 ? () => askUnsubscribe(chosen) : null,
+            }),
+          ),
+      })
+      return list
+    }
+    list.push(
+      {
+        label: 'Mark read',
+        icon: 'check',
+        title: any ? `Mark ${mails} read` : none,
+        ready: any,
+        run: () => bulk('read'),
+      },
+      {
+        label: 'Move to…',
+        icon: 'tag',
+        title: any ? 'File their mail, and what they send next, under a category' : none,
+        ready: any && ownCategories.length > 0,
+        menu: true,
+        run: (e) =>
+          menu.show(e, [{ kind: 'heading', label: 'Move their mail to' }, ...moveItems(chosen)]),
+      },
+      {
+        label: 'Unsubscribe',
+        icon: 'mail-x',
+        title:
+          unsubscribable.length > 0
+            ? `Ask ${plural(unsubscribable.length, 'sender')} to take you off their list`
+            : any
+              ? 'None of these senders says how to unsubscribe'
+              : none,
+        ready: unsubscribable.length > 0,
+        run: () => askUnsubscribe(chosen),
+      },
+    )
+    return list
   })
 
   /** What an empty list says, given what it was narrowed to. */
@@ -663,6 +1035,7 @@
         ? ` from ${period.within}`
         : ''
     const under = sortLabel ? ` under ${sortLabel}` : ''
+    if (on.size > 0 && matching.length > 0) return 'Nobody here passes those filters.'
     if (words) return `Nobody matching “${words}” in your inbox${under}${within}.`
     if (sortLabel) return `Nothing in your inbox${under}${within}.`
     return `Nothing in your inbox${within}.`
@@ -705,6 +1078,8 @@
   />
 {/snippet}
 
+<svelte:window {onkeydown} />
+
 <Sheet
   title="Quick cleanup"
   size="large"
@@ -715,11 +1090,11 @@
   <div class="cleanup" tabindex="-1" bind:this={dialog}>
     <p class="lead" id="mail-cleanup-lead" use:describesDialog>
       {#if older}
-        Who has the most mail older than {period.label} still in your inbox. A conversation with anything
-        newer is left alone.
+        Who has the most mail older than {period.label} in your inbox, leaving out conversations with
+        anything newer.
       {:else}
-        Who filled your inbox most{period.within ? ` in ${period.within}` : ''}, counting only what
-        is still there. Archived mail is not counted, but the buttons move whole conversations.
+        Who filled your inbox most{period.within ? ` in ${period.within}` : ''}, counting what is
+        still there.
       {/if}
     </p>
 
@@ -821,94 +1196,110 @@
           <option value="own:{c.id}">{c.name || 'Unnamed category'}</option>
         {/each}
       </select>
+      <select class="kind" bind:value={order} aria-label="Order" onchange={restart}>
+        {#each SENDER_SORTS as o (o.id)}
+          <option value={o.id}>{o.label}</option>
+        {/each}
+      </select>
+    </div>
+
+    <div class="controls chips" role="group" aria-label="Only senders who are">
+      {#each SENDER_FILTERS as f (f.id)}
+        {@const known = counted || !f.history}
+        <button
+          class="chip"
+          class:on={on.has(f.id)}
+          aria-pressed={on.has(f.id)}
+          title={known ? f.title : counting ? 'Counting their mail…' : 'Could not count their mail'}
+          disabled={busy || (!on.has(f.id) && (!known || counts[f.id] === 0))}
+          onclick={() => filterBy(f.id)}
+        >
+          {f.label}
+          {#if known && senders.length > 0}<span class="n">{counts[f.id].toLocaleString()}</span
+            >{/if}
+        </button>
+      {/each}
+      {#if on.size > 0}
+        <button class="every" disabled={busy} onclick={clearFilters}>Clear filters</button>
+      {/if}
     </div>
     {#if sortNote}
       <p class="note">{sortNote}</p>
     {/if}
 
     <div class="bulk">
-      <label class="all">
-        <input
-          type="checkbox"
-          bind:this={selectAll}
-          checked={pageSelected}
-          disabled={busy || shown.length === 0}
-          onchange={togglePage}
-        />
-        <span>
-          {chosen.length > 0
-            ? `${chosen.length} selected`
-            : pages > 1
-              ? 'Select page'
-              : 'Select all'}
-        </span>
-      </label>
-      {#if pageSelected && chosen.length < rows.length}
-        <button class="every" disabled={busy} onclick={selectEvery}>
-          Select all {rows.length.toLocaleString()}
+      <div class="picking">
+        <label class="all">
+          <input
+            type="checkbox"
+            bind:this={selectAll}
+            checked={pageSelected}
+            disabled={busy || shown.length === 0}
+            onchange={togglePage}
+          />
+          <span>
+            {chosenLine}
+          </span>
+        </label>
+        {#if pages > 1 && chosen.length < rows.length}
+          <button class="every" disabled={busy} onclick={selectEvery}>
+            Select all {rows.length.toLocaleString()}
+          </button>
+        {/if}
+        {#if chosen.length > 0}
+          <button class="every" disabled={busy} onclick={() => (selected = new Set())}>
+            Clear
+          </button>
+        {/if}
+        <span class="spacer"></span>
+        <!-- One line on a phone, where this gives way to what is ticked. -->
+        <button
+          class="btn btn-sm btn-outline"
+          class:ticked={chosen.length > 0}
+          title="Senders with several signs of spam, whom you have never written to"
+          disabled={busy || loading || spammers.length === 0}
+          onclick={selectSpam}
+        >
+          <Icon name="alert" size={13} />
+          {spammers.length > 0
+            ? `Select ${spammers.length.toLocaleString()} likely spam`
+            : counting || loading
+              ? 'Looking for spam…'
+              : 'No likely spam'}
         </button>
-      {/if}
-      <span class="spacer"></span>
-      <button
-        class="btn"
-        disabled={busy || loading || unsubscribable.length === 0}
-        title={unsubscribable.length > 0
-          ? `Ask ${plural(unsubscribable.length, 'sender')} to take you off their list`
-          : chosen.length > 0
-            ? 'None of these senders says how to unsubscribe'
-            : 'Tick a sender first'}
-        onclick={() => askUnsubscribe(chosen)}
-      >
-        <Icon name="mail-x" size={13} />
-        Unsubscribe
-      </button>
-      <button
-        class="btn"
-        aria-haspopup="menu"
-        disabled={busy || loading || chosen.length === 0}
-        title={chosen.length > 0
-          ? `File ${plural(chosen.length, 'sender')} under another kind of mail`
-          : 'Tick a sender first'}
-        onclick={(e) => menu.show(e, moveItems())}
-      >
-        <Icon name="tag" size={13} />
-        Move to…
-      </button>
-      <button
-        class="btn"
-        disabled={busy || loading || chosenThreads.length === 0}
-        title={chosenThreads.length > 0
-          ? `Archive ${plural(chosenThreads.length, 'conversation')}`
-          : 'Tick a sender first'}
-        onclick={() => bulk('archive')}
-      >
-        <Icon name="archive" size={13} />
-        {chosenThreads.length > 0
-          ? `Archive ${plural(chosenThreads.length, 'conversation')}`
-          : 'Archive selected'}
-      </button>
-      <button
-        class="btn btn-ghost-danger"
-        disabled={busy || loading || chosenThreads.length === 0}
-        title={chosenThreads.length > 0
-          ? `Move ${plural(chosenThreads.length, 'conversation')} to Trash`
-          : 'Tick a sender first'}
-        onclick={() => bulk('trash')}
-      >
-        <Icon name="trash" size={13} />
-        {chosenThreads.length > 0
-          ? `Trash ${plural(chosenThreads.length, 'conversation')}`
-          : 'Trash selected'}
-      </button>
+      </div>
+      <div class="deeds" role="group" aria-label="With the selected senders">
+        {#each deeds as d (d.label)}
+          <button
+            class="btn btn-sm"
+            class:btn-ghost-danger={d.danger}
+            title={d.title}
+            aria-haspopup={d.menu ? 'menu' : undefined}
+            disabled={busy || loading || !d.ready}
+            onclick={d.run}
+          >
+            <Icon name={d.icon} size={14} />
+            {d.label}
+          </button>
+        {/each}
+      </div>
     </div>
 
     <div class="scroll body" aria-busy={loading} bind:this={scroller}>
       {#if rows.length === 0}
         {#if loading}
           <Loading label="Reading your mail…" centred />
+        {:else if waiting && counting}
+          <Loading label="Counting each sender’s mail…" centred />
         {:else if failed}
           <EmptyState lead="Could not ask just now.">
             {#snippet note()}Try another period, or again in a moment.{/snippet}
+          </EmptyState>
+        {:else if loaded && (on.size > 0 || words)}
+          <EmptyState lead={waiting ? 'Could not count their mail just now.' : emptyHint}>
+            {#snippet action()}
+              <button class="btn btn-outline" onclick={clearFilters}>Clear filters</button>
+            {/snippet}
           </EmptyState>
         {:else if loaded}
           <EmptyState lead={emptyHint} />
@@ -916,81 +1307,110 @@
       {:else}
         <ul class="senders" class:stale={loading}>
           {#each shown as s (s.email)}
-            {@const on = selected.has(s.email)}
-            <li class="sender" class:on class:plain={!s.unsubscribe && !s.unsubscribedAt}>
+            {@const ticked = selected.has(s.email)}
+            <li
+              class="sender"
+              class:on={ticked}
+              oncontextmenu={(e) => !busy && !loading && menu.show(e, menuFor(s))}
+            >
               <label class="pick">
                 <input
                   type="checkbox"
-                  checked={on}
+                  checked={ticked}
                   disabled={busy}
-                  onchange={() => toggle(s.email)}
+                  onclick={(e) => tick(e, s.email)}
                 />
                 <span class="who">
-                  <span class="name">{nameOf(s)}</span>
-                  {#if s.name}<span class="email">{s.email}</span>{/if}
+                  <span class="line">
+                    <span class="name">{nameOf(s)}</span>
+                    {#if s.likelySpam && !s.blocked}<span class="suspect">Likely spam</span>{/if}
+                    {#if s.name}<span class="email">{s.email}</span>{/if}
+                  </span>
+                  <span class="facts">
+                    {[
+                      plural(s.messages, 'email'),
+                      `${s.unread.toLocaleString()} unread`,
+                      ...(order === 'space' ? [humanBytes(s.bytes)] : []),
+                      threadListDate(s.latest),
+                      // Its button's word, where a phone has no button.
+                      ...(phone.on && s.unsubscribedAt && !s.ignoredUnsubscribe
+                        ? ['Unsubscribed']
+                        : []),
+                      ...senderFacts(s),
+                    ].join(' · ')}
+                  </span>
                 </span>
               </label>
-              <span class="tally">
-                {plural(s.messages, 'email')} · {s.unread.toLocaleString()} unread
-              </span>
-              <!-- Asked already: said quietly, and pressed again to ask again
-                   (a list that kept writing, or a page never finished). -->
-              {#if s.unsubscribedAt}
-                {@const asked = askedLine(s.unsubscribedAt) ?? 'You asked to unsubscribe'}
-                {#if s.unsubscribe}
+              <!-- On a phone a row is who and what they sent, with ⋯ for the
+                   rest: ticking one brings its buttons to the top. -->
+              {#if !phone.on}
+                <!-- Asked already: said quietly, and pressed again to ask again
+                     (a list that kept writing, or a page never finished). -->
+                {#if s.unsubscribedAt}
+                  {@const asked = askedLine(s.unsubscribedAt) ?? 'You asked to unsubscribe'}
+                  {#if s.unsubscribe}
+                    <button
+                      class="act out asked"
+                      title="{asked}. Press to ask again."
+                      disabled={busy || loading}
+                      onclick={() => askUnsubscribe([s])}
+                    >
+                      <Icon name="check" size={13} />
+                      Unsubscribed
+                    </button>
+                  {:else}
+                    <span class="mark out" title={asked}>
+                      <Icon name="check" size={13} />
+                      Unsubscribed
+                    </span>
+                  {/if}
+                {:else if s.unsubscribe}
                   <button
-                    class="act out asked"
-                    title="{asked}. Press to ask again."
+                    class="act out"
+                    title={wayTitle(s.unsubscribe)}
                     disabled={busy || loading}
                     onclick={() => askUnsubscribe([s])}
                   >
-                    <Icon name="check" size={13} />
-                    Unsubscribed
+                    <Icon name="mail-x" size={13} />
+                    Unsubscribe
                   </button>
-                {:else}
-                  <span class="mark out" title={asked}>
-                    <Icon name="check" size={13} />
-                    Unsubscribed
-                  </span>
                 {/if}
-              {:else if s.unsubscribe}
-                <button
-                  class="act out"
-                  title={wayTitle(s.unsubscribe)}
-                  disabled={busy || loading}
-                  onclick={() => askUnsubscribe([s])}
-                >
-                  <Icon name="mail-x" size={13} />
-                  Unsubscribe
-                </button>
               {/if}
-              <button
-                class="act"
-                title="Archive {plural(s.threads.length, 'conversation')}"
-                disabled={busy || loading}
-                onclick={() => void act('archive', [s])}
-              >
-                <Icon name="archive" size={13} />
-                Archive
-              </button>
-              <button
-                class="act danger"
-                title="Move to Trash"
-                disabled={busy || loading}
-                onclick={() => void act('trash', [s])}
-              >
-                <Icon name="trash" size={13} />
-                Trash
-              </button>
-              <button
-                class="act remove"
-                title="Remove all from {nameOf(s)} in every folder…"
-                disabled={busy || loading}
-                onclick={() => removeAllFrom(s)}
-              >
-                <Icon name="trash" size={13} />
-                Remove all…
-              </button>
+              <span class="icons">
+                {#if !phone.on}
+                  <IconButton
+                    icon="archive"
+                    label="Archive"
+                    size="small"
+                    disabled={busy || loading}
+                    onclick={() => void act('archive', [s])}
+                  />
+                  <IconButton
+                    icon="ban"
+                    label={s.blocked ? 'Blocked' : `Block ${nameOf(s)}`}
+                    size="small"
+                    danger
+                    disabled={busy || loading || s.blocked}
+                    onclick={() => void act('block', [s])}
+                  />
+                  <IconButton
+                    icon="trash"
+                    label="Trash"
+                    size="small"
+                    danger
+                    disabled={busy || loading}
+                    onclick={() => void act('trash', [s])}
+                  />
+                {/if}
+                <IconButton
+                  icon="more"
+                  label="More"
+                  size={phone.on ? 'large' : 'small'}
+                  menu
+                  disabled={busy || loading}
+                  onclick={(e: MouseEvent) => menu.show(e, menuFor(s))}
+                />
+              </span>
             </li>
           {/each}
         </ul>
@@ -999,20 +1419,12 @@
   </div>
 </Sheet>
 
-{#if asking}
+{#if question}
   <ConfirmDialog
-    title={askingTitle}
-    detail="{plural(
-      asking.unseen,
-      'of those senders is',
-      'of those senders are',
-    )} on other pages, not on the one showing."
-    confirmLabel={asking.move === 'archive'
-      ? 'Archive'
-      : asking.move === 'trash'
-        ? 'Move to Trash'
-        : 'Move'}
-    danger={asking.move === 'trash'}
+    title={question.title}
+    detail={question.detail}
+    confirmLabel={question.yes}
+    danger={question.danger}
     onconfirm={answered}
     oncancel={() => (asking = null)}
   />
@@ -1060,7 +1472,7 @@
   /* A fixed height, so the dialog does not move as the list arrives or is
      narrowed. The controls stay put and the senders scroll under them. */
   :global(.sheet.cleanup-sheet) {
-    height: min(760px, calc(100dvh - var(--sp-10)));
+    height: min(860px, calc(100dvh - var(--sp-10)));
   }
   :global(.sheet.cleanup-sheet > .sheet-body) {
     display: flex;
@@ -1189,24 +1601,70 @@
     border-color: var(--accent);
   }
 
-  /* Four buttons and the count beside them fill the line; with "Select
-     all" as well, the buttons go on to a second rather than off the edge. */
-  .bulk {
-    display: flex;
-    flex-wrap: wrap;
+  /* The filters: any number of them at once, each saying how many it would
+     leave. */
+  .chips {
+    gap: var(--sp-1);
+  }
+  .chip {
+    display: inline-flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
+    height: 26px;
+    padding: 0 var(--sp-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--bg-raised);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  .chip:hover {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
+  .chip:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  .chip.on {
+    border-color: var(--accent);
+    background: color-mix(in oklab, var(--accent) 14%, var(--bg-raised));
+    color: var(--fg);
+  }
+  .chip .n {
+    color: var(--fg-subtle);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .chips .every {
+    margin-left: var(--sp-1);
+  }
+
+  /* What is ticked, and under it what to do with that: always both, so the
+     rows do not move as the first of them is ticked. */
+  .bulk {
     padding: var(--sp-2) var(--sp-5);
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
   }
-  .bulk .spacer {
+  .picking,
+  .deeds {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .picking {
+    gap: var(--sp-2) var(--sp-3);
+    min-height: 28px;
+  }
+  .picking .spacer {
     flex: 1;
   }
-  .bulk .btn {
-    height: 30px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
+  /* Its first icon under the tick above it. */
+  .deeds {
+    margin: var(--sp-1) 0 0 calc(-1 * var(--sp-3));
   }
   .note {
     margin: 0;
@@ -1234,7 +1692,11 @@
 
   input[type='checkbox'] {
     flex: none;
+    width: 17px;
+    height: 17px;
+    margin: 0;
     accent-color: var(--accent);
+    cursor: pointer;
   }
 
   .body {
@@ -1270,13 +1732,35 @@
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-3);
     cursor: pointer;
+    /* A Shift+click ticks a run of rows, and would select their words. */
+    user-select: none;
   }
   .who {
     min-width: 0;
     display: flex;
     flex-direction: column;
+  }
+  .line {
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+  }
+  .suspect {
+    flex: none;
+    padding: 0 var(--sp-2);
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--danger) 12%, transparent);
+    color: var(--danger);
+    font-size: var(--text-xs);
+    font-weight: 550;
+  }
+  .icons {
+    flex: none;
+    display: flex;
+    align-items: center;
   }
   .name,
   .email {
@@ -1284,17 +1768,19 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* The address gives way before the name does. */
   .name {
+    flex: 0 1 auto;
     font-size: var(--text-sm);
     font-weight: 550;
     color: var(--fg);
   }
   .email {
+    flex: 0 100 auto;
     font-size: var(--text-xs);
     color: var(--fg-faint);
   }
-  .tally {
-    flex: none;
+  .facts {
     font-size: var(--text-xs);
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
@@ -1313,11 +1799,6 @@
   .act:hover {
     background: var(--bg-active);
     color: var(--fg);
-  }
-  .act.danger:hover,
-  .act.remove:hover {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
   }
   .act:disabled {
     opacity: 0.45;
@@ -1377,6 +1858,10 @@
   :global([data-phone]) .controls > .seg-group:nth-child(2) {
     flex: 1 1 100%;
   }
+  :global([data-phone]) .controls > .seg-group:first-child .seg-opt {
+    flex: none;
+    padding: 0 var(--sp-3);
+  }
   :global([data-phone]) .scope {
     flex: 1 1 100%;
     margin-left: 0;
@@ -1400,28 +1885,43 @@
     font-size: var(--text-md);
   }
   :global([data-phone]) .narrow .kind {
-    flex: 1 1 100%;
+    flex: 1 1 0;
     max-width: none;
     height: 44px;
   }
+  :global([data-phone]) .chip {
+    height: 36px;
+    font-size: var(--text-sm);
+  }
+  /* Stays at the top as the rows go by, or ticking one half way down would
+     mean scrolling back up to do anything about it. */
   :global([data-phone]) .bulk {
-    flex-wrap: wrap;
-    gap: var(--sp-1) var(--sp-2);
-    padding: var(--sp-1) var(--sp-4) var(--sp-2);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: var(--sp-1) var(--sp-4);
+    background: var(--bg-raised);
   }
-  :global([data-phone]) .bulk .all {
+  :global([data-phone]) .picking .all {
     min-height: 44px;
-    flex: 1 1 100%;
   }
-  :global([data-phone]) .bulk .spacer {
-    display: none;
+  :global([data-phone]) .picking .btn {
+    min-height: 40px;
   }
-  :global([data-phone]) .bulk .btn {
-    flex: 1 1 calc(50% - var(--sp-1));
-    height: auto;
-    min-height: 44px;
-    padding: var(--sp-1) var(--sp-2);
-    line-height: 1.25;
+  /* A button for each, its word under its icon. */
+  :global([data-phone]) .deeds {
+    flex-wrap: nowrap;
+    margin: 0 calc(-1 * var(--sp-2));
+  }
+  :global([data-phone]) .deeds .btn {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    height: 50px;
+    padding: 0;
+    font-size: var(--text-xs);
+    border-radius: var(--radius);
   }
   :global([data-phone]) .every {
     min-height: 44px;
@@ -1430,65 +1930,25 @@
     width: 22px;
     height: 22px;
   }
-  /* The way out of a sender's list sits beside their name: the line under
-     it already holds the numbers and two buttons. A sender with none has
-     the whole line for their name. */
+  :global([data-phone]) .picking .btn.ticked {
+    display: none;
+  }
   :global([data-phone]) .sender {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      'pick pick unsub'
-      'tally tally tally'
-      'archive remove trash';
-    align-items: center;
-    gap: 0 var(--sp-2);
-    padding: var(--sp-1) var(--sp-4) var(--sp-2);
+    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-4);
     border-bottom: 1px solid var(--border);
   }
   :global([data-phone]) .pick {
-    grid-area: pick;
-    min-height: 48px;
+    min-height: 52px;
   }
-  :global([data-phone]) .sender.plain .pick {
-    grid-column: 1 / -1;
+  :global([data-phone]) .line {
+    flex-wrap: wrap;
+    gap: 0 var(--sp-2);
   }
-  :global([data-phone]) .name,
-  :global([data-phone]) .email {
+  :global([data-phone]) .name {
     font-size: var(--text-base);
   }
-  :global([data-phone]) .email {
-    font-size: var(--text-sm);
-  }
-  :global([data-phone]) .tally {
-    grid-area: tally;
-    font-size: var(--text-sm);
-  }
-  :global([data-phone]) .sender .act {
-    grid-area: archive;
-    justify-self: start;
-    height: 40px;
-    padding: 0 var(--sp-3);
-    border: 1px solid var(--border);
-    font-size: var(--text-sm);
-  }
-  /* Each row is a grid of its own, so the last column is as wide as the
-     wider of Trash and the way out above it; both keep to their own width
-     at its right-hand edge rather than stretching to fill it. */
-  :global([data-phone]) .sender .act.remove {
-    grid-area: remove;
-    justify-self: center;
-  }
-  :global([data-phone]) .sender .act.danger {
-    grid-area: trash;
-    justify-self: end;
-  }
-  :global([data-phone]) .sender .out {
-    grid-area: unsub;
-    justify-self: end;
-    padding: 0 var(--sp-2);
-  }
-  :global([data-phone]) .sender .mark {
-    height: 40px;
+  :global([data-phone]) .email,
+  :global([data-phone]) .facts {
     font-size: var(--text-sm);
   }
 </style>

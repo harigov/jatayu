@@ -249,6 +249,134 @@ async fn block_trashes_held_threads_and_allow_organisation_refuses_a_public_doma
 }
 
 #[tokio::test]
+async fn undoing_a_block_puts_held_mail_back_in_the_screener_and_leaves_an_older_block() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc, "me@example.com");
+    let inbox = seed_mailbox(&svc, account);
+    let now = Timestamp::now();
+    let vault = svc.get().unwrap();
+    let (held, _, _) = seed_message(&svc, account, inbox, 1, "new@deals.top", "New", now);
+    hold_thread(&vault, account, inbox, held, "new@deals.top", Some("New"), now).unwrap();
+    let before = call(&svc, "screener", json!({})).await;
+    assert_eq!(before["waiting"][0]["count"], 1, "{before}");
+
+    // By the domain, and undone within the window: as though never pressed.
+    let block = json!({ "domains": ["deals.top"], "undoSeconds": 30 });
+    let ops = call(&svc, "block_senders", block).await;
+    assert_eq!(ops.as_array().unwrap().len(), 1, "{ops}");
+    assert_eq!(call(&svc, "screener", json!({})).await["waiting"], json!([]));
+    assert_eq!(call(&svc, "screener_count", json!({})).await, 0);
+    let ids = json!({ "ops": [ops[0]["id"]] });
+    call(&svc, "unblock_senders", json!({ "domains": ["deals.top"], "undo": true })).await;
+    assert_eq!(call(&svc, "undo_moves", ids).await["undone"], json!([held]));
+    assert_eq!(call(&svc, "screener", json!({})).await, before);
+    assert!(vault.is_screener_held(held).unwrap());
+    let listed = call(&svc, "list_threads", json!({ "mailbox": inbox })).await;
+    assert_eq!(listed["threads"], json!([]), "held, not let into the Inbox");
+
+    // Let go by the Screener while its move waits, it does not come back.
+    call(&svc, "trash", json!({ "threads": [held], "undoSeconds": 30 })).await;
+    assert!(vault.release_screener_thread(held).unwrap());
+    let listed = call(&svc, "list_threads", json!({ "mailbox": inbox })).await;
+    assert_eq!(listed["threads"], json!([]));
+
+    // Marked as spam before, blocked now: undone, spam they stay.
+    let who = json!({ "addresses": ["bad@spam.example"], "spam": true });
+    call(&svc, "block_senders", who).await;
+    call(&svc, "block_senders", json!({ "addresses": ["bad@spam.example"] })).await;
+    let blocked = call(&svc, "screener", json!({})).await["blocked"].clone();
+    assert_eq!((blocked.as_array().unwrap().len(), &blocked[0]["spam"]), (1, &json!(false)));
+    let undo = json!({ "addresses": ["bad@spam.example"], "undo": true });
+    call(&svc, "unblock_senders", undo).await;
+    let blocked = call(&svc, "screener", json!({})).await["blocked"].clone();
+    assert_eq!((blocked.as_array().unwrap().len(), &blocked[0]["spam"]), (1, &json!(true)));
+}
+
+#[tokio::test]
+async fn blocking_several_moves_their_held_mail_and_unblocking_leaves_them_as_they_were() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc, "me@example.com");
+    let inbox = seed_mailbox(&svc, account);
+    let now = Timestamp::now();
+    let vault = svc.get().unwrap();
+    let (held, _, _) = seed_message(&svc, account, inbox, 1, "win@mail.deals.top", "Win", now);
+    hold_thread(&vault, account, inbox, held, "win@mail.deals.top", None, now).unwrap();
+    let (other, _, _) = seed_message(&svc, account, inbox, 2, "ana@new.example", "Ana", now);
+    hold_thread(&vault, account, inbox, other, "ana@new.example", None, now).unwrap();
+    call(
+        &svc,
+        "screen_sender",
+        json!({ "account": account, "email": "bob@acme.com", "verdict": "allow" }),
+    )
+    .await;
+
+    for refused in [
+        json!({ "addresses": ["me@example.com"] }),
+        json!({ "domains": ["example.com"] }),
+        json!({ "domains": ["gmail.com"] }),
+        json!({ "addresses": ["bob@acme.com", "nobody"] }),
+    ] {
+        let err = svc.call(Ctx::local(), "block_senders", refused.clone()).await;
+        assert_eq!(err.expect_err("refused").code, codes::INVALID, "{refused}");
+    }
+    let view = call(&svc, "screener", json!({})).await;
+    assert_eq!(view["blocked"], json!([]), "refused whole");
+
+    let ops = call(
+        &svc,
+        "block_senders",
+        json!({
+            "addresses": ["Bob+x@acme.com"], "domains": ["deals.top"], "undoSeconds": 10,
+        }),
+    )
+    .await;
+    assert_eq!(ops.as_array().unwrap().len(), 1, "only the blocked sender's held thread: {ops}");
+    assert_eq!(ops[0]["target"]["id"], json!(held), "{ops}");
+    let view = call(&svc, "screener", json!({})).await;
+    let mut blocked: Vec<(&str, &str)> = view["blocked"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| (b["kind"].as_str().unwrap(), b["value"].as_str().unwrap()))
+        .collect();
+    blocked.sort_unstable();
+    assert_eq!(blocked, [("address", "bob@acme.com"), ("domain", "deals.top")]);
+    let waiting: Vec<&str> =
+        view["waiting"].as_array().unwrap().iter().map(|w| w["email"].as_str().unwrap()).collect();
+    assert_eq!(waiting, ["ana@new.example"], "nobody else's wait is touched");
+    assert!(vault.is_screener_held(other).unwrap());
+
+    // Marked as spam instead: the same block, going somewhere else.
+    let spam = Mailbox::new(account, "Spam", MailboxRole::Spam);
+    vault.save_mailbox(&spam).unwrap();
+    let ops =
+        call(&svc, "block_senders", json!({ "addresses": ["ana@new.example"], "spam": true }))
+            .await;
+    assert_eq!(ops[0]["kind"], json!({ "type": "move", "to": spam.id }), "{ops}");
+    let view = call(&svc, "screener", json!({})).await;
+    assert_eq!(view["blocked"][0]["value"], "ana@new.example", "the latest first");
+    assert_eq!(view["blocked"][0]["spam"], true);
+    assert_eq!(view["blocked"][1]["spam"], false);
+    call(&svc, "unblock_senders", json!({ "addresses": ["ana@new.example"] })).await;
+
+    call(
+        &svc,
+        "unblock_senders",
+        json!({ "addresses": ["bob@acme.com"], "domains": ["deals.top"] }),
+    )
+    .await;
+    assert_eq!(call(&svc, "screener", json!({})).await["blocked"], json!([]));
+    let screener = vault.screener().unwrap();
+    assert!(
+        matches!(
+            screener.decided("bob@acme.com", now).map(|d| &d.verdict),
+            Some(Verdict::Allow { .. })
+        ),
+        "allowed before the block, and again after it"
+    );
+}
+
+#[tokio::test]
 async fn keep_records_a_running_keep_and_releases_held_mail() {
     let (svc, _dir) = service();
     let account = seed_account(&svc, "me@example.com");
@@ -285,6 +413,7 @@ async fn keep_records_a_running_keep_and_releases_held_mail() {
         key: jatayu_core::mail::SenderKey::Address("bad@list.example".into()),
         verdict: Verdict::Block,
         at: now,
+        spam: false,
     };
     let mut with_block = screener.clone();
     with_block.decisions.push(blocked);

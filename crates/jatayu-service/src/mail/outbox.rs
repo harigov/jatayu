@@ -1309,11 +1309,18 @@ fn is_gmail_selectable(role: MailboxRole) -> bool {
 }
 
 impl Lookups for VaultLookups {
-    fn thread_locations(&self, thread: ThreadId) -> jatayu_mail::session::Result<Vec<Located>> {
+    fn thread_locations(
+        &self,
+        thread: ThreadId,
+        stored_by: Option<jiff::Timestamp>,
+    ) -> jatayu_mail::session::Result<Vec<Located>> {
         let vault = self.vault().map_err(lookup_err)?;
         let (_, messages) = vault.thread(thread).map_err(vault_err)?;
         let mut out = Vec::new();
         for message in messages {
+            if stored_by.is_some_and(|by| message.stored_at().is_some_and(|at| at > by)) {
+                continue;
+            }
             out.extend(self.locations_of(message.id)?);
         }
         Ok(out)

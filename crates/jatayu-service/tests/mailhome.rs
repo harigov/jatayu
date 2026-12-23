@@ -321,3 +321,77 @@ async fn mail_home_counts_suggestions_and_dismissals() {
     let empty = call(&svc, "mail_home", json!({})).await;
     assert_eq!(empty["recommendations"].as_array().unwrap().len(), 0);
 }
+
+/// The noisy senders' addresses, noisiest first.
+async fn noisy(svc: &Arc<Service>) -> Vec<String> {
+    let home = call(svc, "mail_home", json!({})).await;
+    home["noisy"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["email"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_noisy_sender_acted_on_makes_way_for_the_next() {
+    let (svc, _dir) = service();
+    let now = Timestamp::now();
+    let clock = Arc::new(support::clock::FakeClock::at(now));
+    svc.set_clock(clock);
+    let account = seed_account(&svc, "me@example.com");
+    let inbox = seed_mailbox(&svc, account);
+    let vault = svc.get().unwrap();
+    let mut uid = 0;
+    let mut sends = |from: &str, many: i32, asked_at: Option<Timestamp>| -> Vec<ThreadId> {
+        (1..=many)
+            .map(|i| {
+                uid += 1;
+                let header = ListUnsubscribe {
+                    links: vec!["https://list.example/u".into()],
+                    one_click: false,
+                    asked_at,
+                };
+                let at = now - SignedDuration::from_hours(i64::from(i));
+                let bulk = Some(Category::Promotion);
+                seed_message(&svc, account, inbox, uid, from, "", "Sale", at, bulk, Some(header)).0
+            })
+            .collect()
+    };
+    let archived = sends("a@shop.example", 9, None);
+    sends("b@shop.example", 8, None);
+    sends("c@shop.example", 7, None);
+    sends("d@shop.example", 6, Some(now));
+    // Asked to stop last week, and writing all the same.
+    sends("e@shop.example", 5, Some(now - DAY * 8));
+    let kept = sends("f@shop.example", 4, None);
+
+    let home = call(&svc, "mail_home", json!({})).await;
+    assert_eq!(
+        noisy(&svc).await,
+        ["a@shop.example", "b@shop.example", "c@shop.example", "e@shop.example", "f@shop.example"],
+        "d was just asked to stop, so it is given the time to"
+    );
+    assert_eq!(home["noisy"][3]["ignoredUnsubscribe"], true);
+    assert_eq!(home["noisy"][0].get("ignoredUnsubscribe"), None);
+    assert_eq!(home["noisy"][4]["threads"].as_array().unwrap().len(), kept.len());
+
+    // Archived, though the server has yet to move any of it.
+    vault.apply_thread_ops(&archived, OpKind::Archive, Origin::Person).unwrap();
+    call(&svc, "block_senders", json!({ "addresses": ["b@shop.example"] })).await;
+    let id = format!("noisy:{account}:c@shop.example");
+    call(&svc, "dismiss_mail_recommendation", json!({ "id": id })).await;
+    assert_eq!(noisy(&svc).await, ["e@shop.example", "f@shop.example"]);
+
+    // Put away is not for good: what comes after counts again.
+    vault
+        .update_mail_home(|state| {
+            state.dismissed.clear();
+            state.dismiss(&id, now - SignedDuration::from_mins(150));
+        })
+        .unwrap();
+    let home = call(&svc, "mail_home", json!({})).await;
+    let again = home["noisy"].as_array().unwrap();
+    assert_eq!(again.last().unwrap()["email"], "c@shop.example");
+    assert_eq!(again.last().unwrap()["count"], 2, "only the two since");
+}
