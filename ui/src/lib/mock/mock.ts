@@ -27,17 +27,8 @@ import type {
   UpdateStatus,
 } from '../types'
 import { TASK_STATUSES, VaultError } from '../types'
-import type {
-  AgentEvent,
-  AgentMessage,
-  Attachment,
-  Memory,
-  MemoryOrigin,
-  Skill,
-  LibrarySkillEntry,
-} from '../types'
+import type { AgentEvent, AgentMessage, Attachment } from '../types'
 import { addDays } from '../time'
-import { DIGEST_MARKER } from '../assistant/dream'
 import { sitesCover } from '../assistant/agent'
 import type { DeviceSpeech, DeviceSpeechView } from '../types'
 import { speechEndpointOf } from '../accounts/accounts'
@@ -47,7 +38,7 @@ import { bindAssistantOn } from './mock-assistant-day'
 import { bindGrowthSettings } from './mock-growth'
 import { isMockDocumentsCommand, mockDocumentsInvoke } from './mock-documents'
 import { mockDomainFor } from './mock-registry'
-import { attachMockMemories, mockMemoryTopics } from './mock-memory-topics'
+import { attachMockMemories } from './mock-memory-topics'
 import { connectMockGoals } from './mock-plans'
 import { mockMeasuresInit } from './mock-measures'
 import { mockFreshVault } from './mock-setup'
@@ -86,7 +77,6 @@ import {
 import {
   str,
   strArray,
-  iso,
   day,
   kinds,
   items,
@@ -94,7 +84,6 @@ import {
   journals,
   entries,
   notes,
-  runs,
   projects,
   tasks,
   blocks,
@@ -108,15 +97,13 @@ import {
   modelKeys,
   conversations,
   memories,
-  skillLibrary,
-  skills,
-  DREAM_CONVERSATION,
-  mockTrustSite,
   sleep,
   takeId,
 } from './mock-db'
 import { COVERS } from './mock-library'
 import { trackerDaysOf, mockKarma } from './mock-tracking'
+import { agentMessages, mockPending, mockPendingSite, mockRunning } from './mock-assistant'
+import type { MockAnswer } from './mock-assistant'
 
 const PASSWORD = 'jatayu'
 
@@ -310,75 +297,7 @@ function mockSpeech(): MockSpeech {
   return { speech, hasKey: endpoint != null && modelKeys.has(endpoint) }
 }
 mockMeetingsReadSpeechFrom(mockSpeech)
-const agentMessages: AgentMessage[] = []
 attachMockMemories(memories)
-
-// Matched by name the way the service does: case and surrounding spaces aside.
-const sameSkillName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
-
-function libraryEntries(): LibrarySkillEntry[] {
-  return skillLibrary.map((l) => {
-    const mine = skills.find((s) => s.fromLibrary === l.slug)
-    return {
-      ...l,
-      added: mine ? mine.id : null,
-      unchanged:
-        !!mine &&
-        mine.name === l.name &&
-        mine.description === l.description &&
-        mine.instructions === l.instructions,
-      nameTaken:
-        !mine && skills.some((s) => s.fromLibrary !== l.slug && sameSkillName(s.name, l.name)),
-    }
-  })
-}
-agentMessages.push(
-  {
-    id: 'am-dream-1',
-    conversationId: DREAM_CONVERSATION,
-    role: 'user',
-    content: [
-      'Here is what yesterday looked like.',
-      DIGEST_MARKER,
-      '## Tasks',
-      '- 2 completed, 1 rescheduled',
-      '- Overdue: **Book the dentist** (mentioned in two journal entries this week)',
-      '',
-      '## Time',
-      '5.5 hours logged: 3h work, 1.5h home, 1h health. Work ran forty minutes over plan.',
-      '',
-      '## Readings',
-      'Runs: a three-day streak kept.',
-      '',
-      '## Calendar',
-      'One meeting: the one-to-one with Petra, two o’clock. No meeting note.',
-      '',
-      '## Notes',
-      '“Weekly review” touched.',
-      '',
-      '## Mail',
-      '14 threads, 3 awaiting a reply.',
-      '',
-      '## Proposals pending',
-      '2, against a cap of 40.',
-    ].join('\n'),
-    toolCalls: [],
-    toolCallId: null,
-    failed: false,
-    createdAt: iso(0),
-  },
-  {
-    id: 'am-dream-2',
-    conversationId: DREAM_CONVERSATION,
-    role: 'assistant',
-    content:
-      'The dentist has come up twice and is not on your list, and tomorrow morning is clear for the insurance claim. Left three proposals and revised one memory about when you run.',
-    toolCalls: [],
-    toolCallId: null,
-    failed: false,
-    createdAt: iso(0),
-  },
-)
 
 // Five background jobs -- research that finished and research that failed, a
 // project still running, a watch asleep between looks, and a watch that has
@@ -946,194 +865,6 @@ export const mockInvoke = async <T>(
         (args.stats as GlanceStat[] | undefined) ?? [],
         (args.weekStart as string | null | undefined) ?? null,
       ) as T
-
-    case 'list_conversations': {
-      requireUnlocked()
-      // A run's transcript is a conversation too, and is left out unless
-      // asked for -- as the service's `chats_only` does -- so the history
-      // list is the person's own conversations, not every routine's.
-      // So is a background job's, which carries its job's id.
-      const ofRuns = new Set(runs.map((r) => r.conversationId).filter(Boolean))
-      const rows = [...conversations]
-        .filter((c) => args.includeRuns === true || (!ofRuns.has(c.id) && !c.jobId))
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .map((c) => ({
-          ...c,
-          messages: agentMessages.filter((m) => m.conversationId === c.id).length,
-        }))
-      const limit = args.limit as number | undefined
-      return (limit == null ? rows : rows.slice(0, limit)) as T
-    }
-
-    case 'new_conversation': {
-      requireUnlocked()
-      const now = new Date().toISOString()
-      return { id: `conv-${takeId()}`, title: '', createdAt: now, updatedAt: now } as T
-    }
-
-    case 'conversation_messages':
-      requireUnlocked()
-      return agentMessages.filter((m) => m.conversationId === args.id) as T
-
-    case 'delete_conversation': {
-      requireUnlocked()
-      const i = conversations.findIndex((c) => c.id === args.id)
-      if (i >= 0) conversations.splice(i, 1)
-      for (let n = agentMessages.length - 1; n >= 0; n--) {
-        if (agentMessages[n]?.conversationId === args.id) agentMessages.splice(n, 1)
-      }
-      return undefined as T
-    }
-
-    case 'confirm_tool_call':
-      requireUnlocked()
-      return mockConfirm(
-        str(args.callId),
-        args.approved === true,
-        args.later === true,
-        args.always === true,
-      ) as T
-
-    case 'cancel_turn':
-      requireUnlocked()
-      return mockCancel(str(args.conversationId)) as T
-
-    case 'list_memories':
-      requireUnlocked()
-      return memories as T
-
-    case 'new_memory':
-      requireUnlocked()
-      return {
-        id: `m-${takeId()}`,
-        text: '',
-        sourceId: null,
-        pinned: true,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      } satisfies Memory as T
-
-    case 'save_memory': {
-      requireUnlocked()
-      // The pin is whatever was sent, as the real one now is: the Memory pane
-      // sets it when it adds a fact, and can clear it again.
-      const memory = args.memory as Memory
-      const i = memories.findIndex((m) => m.id === memory.id)
-      const previous = i >= 0 ? memories[i] : null
-      // Who stands behind a memory is not this command's to change -- the
-      // real `save_memory` command's rule. A new one is told; a stored one
-      // keeps its origin and date, except that rewriting an inferred one
-      // confirms it. Origins otherwise move only through `set_memory_origin`.
-      const origin: MemoryOrigin = !previous
-        ? 'told'
-        : previous.origin === 'inferred' && previous.text !== memory.text
-          ? 'confirmed'
-          : (previous.origin ?? 'told')
-      const lastSupported = previous ? (previous.lastSupported ?? null) : null
-      // What the assistant worked out about it -- its kind, its topic, what
-      // it rests on -- is kept as stored too.
-      const worked = previous
-        ? {
-            kind: previous.kind,
-            topicId: previous.topicId,
-            evidence: previous.evidence,
-            prediction: previous.prediction,
-            tests: previous.tests,
-            fromJournal: previous.fromJournal,
-            raisedOn: previous.raisedOn,
-          }
-        : {}
-      const saved = { ...memory, ...worked, origin, lastSupported }
-      if (i >= 0) memories[i] = saved
-      else memories.push(saved)
-      // Answers with the whole list, so a caller can redraw without a second
-      // call. Nothing is evicted here; the cap is the real one's business.
-      return [...memories] as T
-    }
-
-    case 'set_memory_origin': {
-      requireUnlocked()
-      const found = memories.find((m) => m.id === args.id)
-      if (!found) throw new VaultError('not_found', 'no such memory')
-      found.origin = args.origin as MemoryOrigin
-      found.updatedAt = new Date().toISOString()
-      return found as T
-    }
-
-    case 'file_memory': {
-      requireUnlocked()
-      const found = memories.find((m) => m.id === args.id)
-      if (!found) throw new VaultError('not_found', 'no such memory')
-      const topicId = (args.topicId ?? null) as string | null
-      if (topicId && !mockMemoryTopics().some((t) => t.id === topicId)) {
-        throw new VaultError('not_found', 'no such topic')
-      }
-      found.topicId = topicId
-      found.updatedAt = new Date().toISOString()
-      return found as T
-    }
-
-    case 'delete_memory': {
-      requireUnlocked()
-      const i = memories.findIndex((m) => m.id === args.id)
-      if (i >= 0) memories.splice(i, 1)
-      return undefined as T
-    }
-
-    case 'list_skills':
-      requireUnlocked()
-      return skills as T
-
-    case 'new_skill':
-      requireUnlocked()
-      return {
-        id: `skill-${takeId()}`,
-        name: '',
-        description: '',
-        instructions: '',
-        enabled: true,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      } satisfies Skill as T
-
-    case 'save_skill': {
-      requireUnlocked()
-      const next = { ...(args.skill as Skill), updatedAt: new Date().toISOString() }
-      const i = skills.findIndex((s) => s.id === next.id)
-      if (i >= 0) skills[i] = next
-      else skills.push(next)
-      return next as T
-    }
-
-    case 'skill_library':
-      requireUnlocked()
-      return libraryEntries() as T
-
-    case 'add_library_skill': {
-      requireUnlocked()
-      const shipped = skillLibrary.find((l) => l.slug === args.slug)
-      if (!shipped) throw new Error('No such skill')
-      const i = skills.findIndex((s) => s.fromLibrary === shipped.slug)
-      if (i < 0) throw new Error(`You already have a skill called "${shipped.name}"`)
-      const next: Skill = {
-        ...skills[i]!,
-        name: shipped.name,
-        description: shipped.description,
-        instructions: shipped.instructions,
-        updatedAt: new Date().toISOString(),
-      }
-      skills[i] = next
-      return next as T
-    }
-
-    case 'delete_skill': {
-      requireUnlocked()
-      const i = skills.findIndex((s) => s.id === args.id)
-      if (skills[i]?.fromLibrary)
-        throw new Error('This skill comes with Jatayu; switch it off instead')
-      if (i >= 0) skills.splice(i, 1)
-      return undefined as T
-    }
 
     // ── Taking your data out, and putting it back ────────────────────
     //
@@ -1708,45 +1439,6 @@ function toBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   }
   return btoa(binary)
-}
-
-/** How a confirmation the scripted turn below is waiting on was answered. */
-type MockAnswer = 'confirm' | 'decline' | 'later'
-
-/** Confirmations the scripted turn below is waiting on. */
-const mockPending = new Map<string, (answer: MockAnswer) => void>()
-
-/**
- * The website each of those questions offered "Always allow" for, by call --
- * what the service's gate holds on to for `ConfirmAnswer::TrustSite`.
- */
-const mockPendingSite = new Map<string, string>()
-
-function mockConfirm(callId: string, approved: boolean, later: boolean, always = false): boolean {
-  const resolve = mockPending.get(callId)
-  if (!resolve) return false
-  mockPending.delete(callId)
-  const site = mockPendingSite.get(callId)
-  mockPendingSite.delete(callId)
-  // Only a yes carries it, and only a question that named a site: anywhere
-  // else the service reads "always" as a plain yes, and so does this.
-  if (always && approved && !later && site) mockTrustSite(site)
-  resolve(later ? 'later' : approved ? 'confirm' : 'decline')
-  return true
-}
-
-/**
- * Turns the scripted assistant is in the middle of, by conversation, and how
- * to stop each -- what `cancel_turn` reaches for.
- */
-const mockRunning = new Map<string, { stopped: boolean; wake: () => void }>()
-
-function mockCancel(conversationId: string): boolean {
-  const run = mockRunning.get(conversationId)
-  if (!run || run.stopped) return false
-  run.stopped = true
-  run.wake()
-  return true
 }
 
 /**
