@@ -9,13 +9,13 @@
 //! gate still reads its own rules. A test drives the gate with every spec
 //! and fails where the two disagree.
 
-// Only the tests read this until something looks a spec up.
-#![cfg_attr(not(test), allow(dead_code))]
-
 use jatayu_core::agent::tools::Effect;
+use serde_json::Value;
 
 /// One tool the service declares.
 #[derive(Debug, Clone, Copy)]
+// The effect and the gate rule are statements the tests hold to the code.
+#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) struct ServiceTool {
     pub name: &'static str,
     /// What running it does. For the core's tools this is about the vault;
@@ -24,6 +24,9 @@ pub(crate) struct ServiceTool {
     /// somebody other than the owner sees.
     pub effect: Effect,
     pub gate: Gate,
+    /// The one line its card shows for a finished call, given the tool's
+    /// name and its result.
+    pub summary: fn(&str, &Value) -> String,
 }
 
 /// How the gate judges a call of the tool.
@@ -62,8 +65,13 @@ pub(crate) enum Gate {
 }
 
 impl ServiceTool {
-    pub(crate) const fn new(name: &'static str, effect: Effect, gate: Gate) -> Self {
-        Self { name, effect, gate }
+    pub(crate) const fn new(
+        name: &'static str,
+        effect: Effect,
+        gate: Gate,
+        summary: fn(&str, &Value) -> String,
+    ) -> Self {
+        Self { name, effect, gate, summary }
     }
 }
 
@@ -94,6 +102,34 @@ pub(crate) fn all() -> impl Iterator<Item = &'static ServiceTool> {
 /// The spec of the tool called `name`, if the service declares it.
 pub(crate) fn spec(name: &str) -> Option<&'static ServiceTool> {
     all().find(|tool| tool.name == name)
+}
+
+/// The word a result has under `key`, or nothing.
+pub(crate) fn text_of<'a>(result: &'a Value, key: &str) -> &'a str {
+    result.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// The title of what was read, cut for a card.
+pub(crate) fn title_line(_: &str, result: &Value) -> String {
+    text_of(result, "title").trim().chars().take(120).collect()
+}
+
+/// The line for the shape every mutating tool returns -- see `done` in the
+/// core -- and for a read, which has only its count. The line of a tool with
+/// nothing of its own to say.
+pub(crate) fn plain(_: &str, result: &Value) -> String {
+    let action = text_of(result, "action");
+    let kind = text_of(result, "kind");
+    let name = text_of(result, "name");
+    if action.is_empty() {
+        // A read. The count is the only interesting thing about it.
+        return match result.get("count").and_then(|v| v.as_u64()) {
+            Some(1) => "1 result".into(),
+            Some(n) => format!("{n} results"),
+            None => String::new(),
+        };
+    }
+    format!("{action} {kind} {name}").trim().to_string()
 }
 
 #[cfg(test)]

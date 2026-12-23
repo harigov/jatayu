@@ -1,5 +1,5 @@
 use super::*;
-use crate::agent::service_tools::{Gate, ServiceTool};
+use crate::agent::service_tools::{Gate, ServiceTool, text_of};
 
 /// The text a [`TYPE_TEXT`] call would type: its `text` as written, less one
 /// line break at the very end -- no Enter is pressed -- or `None` when there
@@ -112,11 +112,31 @@ pub(in crate::agent) const TYPING_NOTE: &str = "They are talking to you from whe
     what Jatayu's own window shows, \"this article\" or \"that mail\" can mean what is \
     there, but it need not be the window they are typing in.";
 
+/// What was typed, shown.
+fn typed_line(_: &str, result: &Value) -> String {
+    text_of(result, "typed").trim().to_string()
+}
+
+// What was done to what is selected is in their window; what was
+// written is shown, as what is typed is. A text held back to be shown
+// first is not yet either.
+fn rewritten_line(_: &str, result: &Value) -> String {
+    if result.get("replaced") == Some(&Value::Bool(true)) {
+        return "Rewrote the selection".to_string();
+    }
+    "Not typed yet".to_string()
+}
+
+fn written_line(tool: &str, result: &Value) -> String {
+    let typed = typed_line(tool, result);
+    if typed.is_empty() { "Not typed yet".to_string() } else { typed }
+}
+
 /// What is so about each tool here: see [`ServiceTool`].
 pub(in crate::agent) const DESK_SPECS: &[ServiceTool] = &[
-    ServiceTool::new(TYPE_TEXT, Effect::Write, Gate::Typed),
-    ServiceTool::new(REWRITE_SELECTION, Effect::Write, Gate::AsksItself),
-    ServiceTool::new(WRITE_MESSAGE, Effect::Write, Gate::AsksItself),
+    ServiceTool::new(TYPE_TEXT, Effect::Write, Gate::Typed, typed_line),
+    ServiceTool::new(REWRITE_SELECTION, Effect::Write, Gate::AsksItself, rewritten_line),
+    ServiceTool::new(WRITE_MESSAGE, Effect::Write, Gate::AsksItself, written_line),
 ];
 
 /// Type text into the field the person is working in, in whatever

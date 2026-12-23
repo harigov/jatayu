@@ -70,8 +70,8 @@ const MAX_TEXT: usize = 2000;
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(crate) const SPECS: &[ServiceTool] = &[
-    ServiceTool::new(LOOK, Effect::Read, Gate::Runs),
-    ServiceTool::new(USE, Effect::Outward, Gate::Screen),
+    ServiceTool::new(LOOK, Effect::Read, Gate::Runs, |_, result| summarise(result)),
+    ServiceTool::new(USE, Effect::Outward, Gate::Screen, |_, result| summarise(result)),
 ];
 
 /// Whether `name` is one of these tools, whose answers are strangers' words.

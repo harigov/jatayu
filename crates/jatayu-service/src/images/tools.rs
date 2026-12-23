@@ -56,9 +56,9 @@ pub const INFOGRAPHICS_PER_TURN: u32 = 4;
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(crate) const SPECS: &[ServiceTool] = &[
-    ServiceTool::new(GENERATE_IMAGE, Effect::Write, Gate::Runs),
-    ServiceTool::new(DRAW_ILLUSTRATION, Effect::Write, Gate::Runs),
-    ServiceTool::new(DRAW_INFOGRAPHIC, Effect::Write, Gate::Runs),
+    ServiceTool::new(GENERATE_IMAGE, Effect::Write, Gate::Runs, |_, result| summarise(result)),
+    ServiceTool::new(DRAW_ILLUSTRATION, Effect::Write, Gate::Runs, |_, result| summarise(result)),
+    ServiceTool::new(DRAW_INFOGRAPHIC, Effect::Write, Gate::Runs, |_, result| summarise(result)),
 ];
 
 /// Whether `name` is one of these tools.

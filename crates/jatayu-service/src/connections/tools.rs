@@ -59,8 +59,8 @@ const NAMES_LISTED: usize = 15;
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(crate) const SPECS: &[ServiceTool] = &[
-    ServiceTool::new(FIND, Effect::Read, Gate::Runs),
-    ServiceTool::new(USE, Effect::Outward, Gate::Connection),
+    ServiceTool::new(FIND, Effect::Read, Gate::Runs, summarise),
+    ServiceTool::new(USE, Effect::Outward, Gate::Connection, summarise),
 ];
 
 /// Whether `name` is one of the two.

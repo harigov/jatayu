@@ -1,13 +1,62 @@
 use super::*;
-use crate::agent::service_tools::{Gate, ServiceTool};
+use crate::agent::service_tools::{Gate, ServiceTool, plain, text_of};
+
+/// Which page was read: its title, else where it is.
+fn page_line(_: &str, result: &Value) -> String {
+    let title = text_of(result, "title").trim();
+    if !title.is_empty() {
+        return title.chars().take(120).collect();
+    }
+    webpage::parse(text_of(result, "url"))
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// Where the weather is for, and what it is.
+fn weather_line(_: &str, result: &Value) -> String {
+    // The place alone, as before, when there is no `current` to add
+    // to it -- a result the core itself never sends, but a model's
+    // malformed tool output is not this function's business to
+    // refuse. Otherwise a glance at the card is enough to read the
+    // temperature and the sky without opening it: "Lisbon,
+    // Washington, United States — 61°F, partly cloudy".
+    let place = text_of(result, "place");
+    let Some(current) = result.get("current").filter(|c| !c.is_null()) else {
+        return place.to_string();
+    };
+    let condition = current.get("condition").and_then(Value::as_str).unwrap_or_default();
+    let unit = result
+        .get("units")
+        .and_then(|u| u.get("temperature"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    match current.get("temperature").and_then(Value::as_f64) {
+        Some(t) if !condition.is_empty() => {
+            format!("{place} — {}{unit}, {condition}", t.round() as i64)
+        }
+        Some(t) => format!("{place} — {}{unit}", t.round() as i64),
+        None if !condition.is_empty() => format!("{place} — {condition}"),
+        None => place.to_string(),
+    }
+}
+
+/// How many pictures were found.
+fn pictures_line(_: &str, result: &Value) -> String {
+    match result.get("count").and_then(Value::as_u64) {
+        Some(1) => "1 picture".into(),
+        Some(n) => format!("{n} pictures"),
+        None => String::new(),
+    }
+}
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(in crate::agent) const WEB_SPECS: &[ServiceTool] = &[
-    ServiceTool::new(WEB_SEARCH, Effect::Read, Gate::Runs),
-    ServiceTool::new(READ_WEB_PAGE, Effect::Read, Gate::Fetch),
-    ServiceTool::new(GET_WEATHER, Effect::Read, Gate::Runs),
-    ServiceTool::new(LOOK_UP_ITEM, Effect::Read, Gate::Fetch),
-    ServiceTool::new(SEARCH_IMAGES, Effect::Read, Gate::Runs),
+    ServiceTool::new(WEB_SEARCH, Effect::Read, Gate::Runs, plain),
+    ServiceTool::new(READ_WEB_PAGE, Effect::Read, Gate::Fetch, page_line),
+    ServiceTool::new(GET_WEATHER, Effect::Read, Gate::Runs, weather_line),
+    ServiceTool::new(LOOK_UP_ITEM, Effect::Read, Gate::Fetch, plain),
+    ServiceTool::new(SEARCH_IMAGES, Effect::Read, Gate::Runs, pictures_line),
 ];
 
 /// The first tool that was not in the core's catalogue.

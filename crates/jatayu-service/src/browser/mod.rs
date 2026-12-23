@@ -394,15 +394,15 @@ const RETURNS: &str = "Returns the page afterwards: its url and site, its title,
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(crate) const SPECS: &[ServiceTool] = &[
-    ServiceTool::new(action::OPEN, Effect::Read, Gate::Browser),
-    ServiceTool::new(action::CLICK, Effect::Outward, Gate::Browser),
-    ServiceTool::new(action::TYPE, Effect::Outward, Gate::Browser),
-    ServiceTool::new(action::SELECT, Effect::Outward, Gate::Browser),
-    ServiceTool::new(action::PRESS, Effect::Outward, Gate::Browser),
-    ServiceTool::new(action::SCROLL, Effect::Read, Gate::Browser),
-    ServiceTool::new(action::BACK, Effect::Read, Gate::Browser),
-    ServiceTool::new(action::LOOK, Effect::Read, Gate::Browser),
-    ServiceTool::new(action::CLOSE, Effect::Read, Gate::Browser),
+    ServiceTool::new(action::OPEN, Effect::Read, Gate::Browser, |_, result| summarise(result)),
+    ServiceTool::new(action::CLICK, Effect::Outward, Gate::Browser, |_, result| summarise(result)),
+    ServiceTool::new(action::TYPE, Effect::Outward, Gate::Browser, |_, result| summarise(result)),
+    ServiceTool::new(action::SELECT, Effect::Outward, Gate::Browser, |_, result| summarise(result)),
+    ServiceTool::new(action::PRESS, Effect::Outward, Gate::Browser, |_, result| summarise(result)),
+    ServiceTool::new(action::SCROLL, Effect::Read, Gate::Browser, |_, result| summarise(result)),
+    ServiceTool::new(action::BACK, Effect::Read, Gate::Browser, |_, result| summarise(result)),
+    ServiceTool::new(action::LOOK, Effect::Read, Gate::Browser, |_, result| summarise(result)),
+    ServiceTool::new(action::CLOSE, Effect::Read, Gate::Browser, |_, result| summarise(result)),
 ];
 
 /// The browser's tools, each driving `conversation`'s browser among

@@ -363,7 +363,8 @@ pub(super) fn kit_from_choice(
 // ---- load_tools -----------------------------------------------------------------
 
 /// What is so about each tool here: see [`ServiceTool`].
-pub(super) const SPECS: &[ServiceTool] = &[ServiceTool::new(LOAD_TOOLS, Effect::Read, Gate::Runs)];
+pub(super) const SPECS: &[ServiceTool] =
+    &[ServiceTool::new(LOAD_TOOLS, Effect::Read, Gate::Runs, |_, result| summarise(result))];
 
 /// The tool the model loads a kit with. `available` is the kits that exist
 /// for this turn at all -- loaded or not, so the schema does not change as

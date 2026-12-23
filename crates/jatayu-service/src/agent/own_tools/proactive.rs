@@ -4,7 +4,7 @@
 //! `crate::agent::proactive` and `docs/plans/behaviour-change.md`.
 
 use super::*;
-use crate::agent::service_tools::{Gate, ServiceTool};
+use crate::agent::service_tools::{Gate, ServiceTool, plain};
 
 /// The tool name the assistant reads the situation by.
 pub(in crate::agent) const READ_SITUATION: &str = "read_situation";
@@ -13,8 +13,8 @@ pub(in crate::agent) const REACH_OWNER: &str = "reach_owner";
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(in crate::agent) const PROACTIVE_SPECS: &[ServiceTool] = &[
-    ServiceTool::new(READ_SITUATION, Effect::Read, Gate::Runs),
-    ServiceTool::new(REACH_OWNER, Effect::Write, Gate::Runs),
+    ServiceTool::new(READ_SITUATION, Effect::Read, Gate::Runs, plain),
+    ServiceTool::new(REACH_OWNER, Effect::Write, Gate::Runs, plain),
 ];
 
 /// The assistant's own tools for one pass: [`READ_SITUATION`] and

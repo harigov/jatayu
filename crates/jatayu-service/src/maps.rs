@@ -29,7 +29,7 @@
 //! The route planner and Transitous are asked once a call and need no such
 //! pacing.
 
-use crate::agent::service_tools::{Gate, ServiceTool};
+use crate::agent::service_tools::{Gate, ServiceTool, text_of};
 use jatayu_core::agent::tools::Effect;
 use std::time::{Duration, Instant};
 
@@ -266,10 +266,39 @@ fn to_output(value: &impl Serialize) -> Result<ToolOutput, ToolExecutionError> {
     Ok(ToolOutput::json(json))
 }
 
+/// How many places, and near where.
+fn places_line(_: &str, result: &Value) -> String {
+    let count = result.get("count").and_then(Value::as_u64).unwrap_or_default();
+    let places = if count == 1 { "1 place".to_string() } else { format!("{count} places") };
+    let near = text_of(result, "near").trim();
+    if near.is_empty() { places } else { format!("{places} near {near}") }
+}
+
+/// How long and how far, or how many ways there are.
+fn route_line(_: &str, result: &Value) -> String {
+    // A route: how long and how far, which is the answer. Transit:
+    // how many ways there are, since each has its own times.
+    if let Some(options) = result.get("options").and_then(Value::as_array) {
+        return match options.len() {
+            0 => "no connections found".into(),
+            1 => "1 connection".into(),
+            n => format!("{n} connections"),
+        };
+    }
+    let duration = text_of(result, "duration").trim();
+    let distance = text_of(result, "distance").trim();
+    match (duration.is_empty(), distance.is_empty()) {
+        (false, false) => format!("{duration}, {distance}"),
+        (false, true) => duration.to_string(),
+        (true, false) => distance.to_string(),
+        (true, true) => String::new(),
+    }
+}
+
 /// What is so about each tool here: see [`ServiceTool`].
 pub(crate) const SPECS: &[ServiceTool] = &[
-    ServiceTool::new(SEARCH_PLACES, Effect::Read, Gate::Runs),
-    ServiceTool::new(GET_DIRECTIONS, Effect::Read, Gate::Runs),
+    ServiceTool::new(SEARCH_PLACES, Effect::Read, Gate::Runs, places_line),
+    ServiceTool::new(GET_DIRECTIONS, Effect::Read, Gate::Runs, route_line),
 ];
 
 /// `search_places`, as a tool.

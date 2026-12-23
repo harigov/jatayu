@@ -71,13 +71,13 @@ pub const PAGE_TOOL: &str = "tab_use_page_tool";
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(crate) const SPECS: &[ServiceTool] = &[
-    ServiceTool::new(LOOK, Effect::Read, Gate::Tab),
-    ServiceTool::new(OPEN, Effect::Read, Gate::Tab),
-    ServiceTool::new(CLICK, Effect::Outward, Gate::Tab),
-    ServiceTool::new(FILL, Effect::Outward, Gate::Tab),
-    ServiceTool::new(SCROLL, Effect::Read, Gate::Tab),
-    ServiceTool::new(BACK, Effect::Read, Gate::Tab),
-    ServiceTool::new(PAGE_TOOL, Effect::Outward, Gate::Tab),
+    ServiceTool::new(LOOK, Effect::Read, Gate::Tab, |_, result| summarise(result)),
+    ServiceTool::new(OPEN, Effect::Read, Gate::Tab, |_, result| summarise(result)),
+    ServiceTool::new(CLICK, Effect::Outward, Gate::Tab, |_, result| summarise(result)),
+    ServiceTool::new(FILL, Effect::Outward, Gate::Tab, |_, result| summarise(result)),
+    ServiceTool::new(SCROLL, Effect::Read, Gate::Tab, |_, result| summarise(result)),
+    ServiceTool::new(BACK, Effect::Read, Gate::Tab, |_, result| summarise(result)),
+    ServiceTool::new(PAGE_TOOL, Effect::Outward, Gate::Tab, |_, result| summarise(result)),
 ];
 
 /// Every tool here, in the order they are offered.

@@ -12,7 +12,7 @@
 //! these are said aloud: "Paused." is the whole of a good reply to "pause
 //! the music", and a model left to itself describes the tool it called.
 
-use crate::agent::service_tools::{Gate, ServiceTool};
+use crate::agent::service_tools::{Gate, ServiceTool, plain};
 use jatayu_core::agent::tools::Effect;
 use std::sync::Arc;
 
@@ -75,16 +75,16 @@ pub struct Here {
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(crate) const SPECS: &[ServiceTool] = &[
-    ServiceTool::new(OPEN, Effect::Write, Gate::Open),
-    ServiceTool::new(SEARCH_SITE, Effect::Write, Gate::SearchSite),
-    ServiceTool::new(CONTROL_MEDIA, Effect::Write, Gate::Runs),
-    ServiceTool::new(SET_VOLUME, Effect::Write, Gate::Runs),
-    ServiceTool::new(DESKTOP_SETTING, Effect::Write, Gate::Runs),
-    ServiceTool::new(LOCK_SCREEN, Effect::Write, Gate::Runs),
-    ServiceTool::new(COPY_TO_CLIPBOARD, Effect::Write, Gate::Copy),
-    ServiceTool::new(SET_TIMER, Effect::Write, Gate::Runs),
-    ServiceTool::new(LIST_TIMERS, Effect::Read, Gate::Runs),
-    ServiceTool::new(CANCEL_TIMER, Effect::Write, Gate::Runs),
+    ServiceTool::new(OPEN, Effect::Write, Gate::Open, plain),
+    ServiceTool::new(SEARCH_SITE, Effect::Write, Gate::SearchSite, plain),
+    ServiceTool::new(CONTROL_MEDIA, Effect::Write, Gate::Runs, plain),
+    ServiceTool::new(SET_VOLUME, Effect::Write, Gate::Runs, plain),
+    ServiceTool::new(DESKTOP_SETTING, Effect::Write, Gate::Runs, plain),
+    ServiceTool::new(LOCK_SCREEN, Effect::Write, Gate::Runs, plain),
+    ServiceTool::new(COPY_TO_CLIPBOARD, Effect::Write, Gate::Copy, plain),
+    ServiceTool::new(SET_TIMER, Effect::Write, Gate::Runs, plain),
+    ServiceTool::new(LIST_TIMERS, Effect::Read, Gate::Runs, plain),
+    ServiceTool::new(CANCEL_TIMER, Effect::Write, Gate::Runs, plain),
 ];
 
 /// The tools this desk can serve.
