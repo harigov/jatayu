@@ -632,7 +632,11 @@ jobs:
     name: Safari extension
     needs: plan
     if: ${{ inputs.platforms == 'all' || inputs.platforms == 'macos' }}
-    runs-on: macos-15
+    # An Intel Mac, for a queue of its own: GitHub runs short of Apple silicon
+    # ones, and gives up on a job that has waited 15 minutes for one. On
+    # Dec 23 2026 this job lost out three times running, beside a Mac app and
+    # an iPhone app that want them too. Also a standard runner.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -673,6 +677,8 @@ jobs:
       # an arm64 binary with no signature at all, and Safari's "Allow
       # Unsigned Extensions" takes an ad hoc one. There is no certificate or
       # team here, so nothing more than that is possible.
+      #
+      # For Apple silicon, as the app is, whatever this runner itself is.
       - name: Build the app, signed ad hoc
         run: |
           set -euo pipefail
@@ -684,6 +690,7 @@ jobs:
           echo "scheme: $scheme"
           xcodebuild -project "$project" -scheme "$scheme" \
             -configuration Release -derivedDataPath "$RUNNER_TEMP/derived" \
+            -destination 'generic/platform=macOS' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             CODE_SIGNING_REQUIRED=NO \
             build
@@ -696,6 +703,10 @@ jobs:
           mkdir -p dist
           # Named as the Chrome and Firefox zips are.
           version=$(node -p 'require("./extensions/browser/manifest.json").version')
+          codesign --verify --deep --strict "$app"
+          for bin in "$app"/Contents/MacOS/* "$app"/Contents/PlugIns/*.appex/Contents/MacOS/*; do
+            [ "$(lipo -archs "$bin")" = arm64 ] || { echo "::error::$bin is not for Apple silicon: $(lipo -archs "$bin")" >&2; exit 1; }
+          done
           ditto -c -k --keepParent "$app" "dist/jatayu-extension-safari-$version.zip"
           ls -lh dist
 
