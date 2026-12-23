@@ -446,7 +446,12 @@ pub async fn set_writing_settings(
 ) -> CommandResult<WritingSettings> {
     let mut config = load_config();
     if let Some(shortcut) = shortcut {
-        hotkey::parse(&shortcut).map_err(|e| CommandError::new("invalid", e))?;
+        let parsed = hotkey::parse(&shortcut).map_err(|e| CommandError::new("invalid", e))?;
+        // Fn is still down when the copy and the paste are pressed, and would
+        // make other keys of them.
+        if hotkey::is_fn(&parsed) {
+            return Err(CommandError::new("invalid", "Fn is for talking; choose another key"));
+        }
         config.shortcut = shortcut.trim().to_string();
     }
     config.enabled = enabled;

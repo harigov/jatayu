@@ -1,9 +1,16 @@
-//! macOS: every key is the plugin's, and written with the Mac's glyphs. No portal.
+//! macOS: every key is the plugin's but Fn, which is [`fn_key`]'s, and written
+//! with the Mac's glyphs. No portal.
 
 use tauri::AppHandle;
 use tauri_plugin_global_shortcut::Shortcut;
 
 use super::{Binding, Inner, KeyStatus};
+
+mod fn_key;
+pub use fn_key::{claim as claim_fn, problem as fn_problem, release as release_fn};
+
+/// Whether Fn on its own can be a shortcut.
+pub const HEARS_FN: bool = true;
 
 pub const CONTROL: &str = "\u{2303}";
 pub const ALT: &str = "\u{2325}";

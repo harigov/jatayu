@@ -22,7 +22,7 @@
 //! own, because it has nothing to share with the main one: a selection in,
 //! a rewrite out.)
 //!
-//! # Two ways of claiming a key
+//! # Two ways of claiming a key, and Fn
 //!
 //! Everywhere but Wayland, `tauri-plugin-global-shortcut` claims the
 //! combination directly: a hotkey on Windows and macOS, a passive grab on
@@ -37,6 +37,10 @@
 //! process whenever they are pressed. The desktop keeps the binding from
 //! then on: a different combination is chosen in its settings, not here,
 //! and what this module reports as the key is what the desktop says it is.
+//!
+//! Fn on its own is neither's. On a Mac the keyboard's events are watched for
+//! it (`macos/fn_key.rs`); elsewhere it cannot be heard, and an F-key on its
+//! own is the nearest thing.
 //!
 //! A desktop without the portal leaves the keys unclaimed. That is reported
 //! to the settings pane as a fact about this desktop, and the tray remains
@@ -63,6 +67,8 @@ use macos as platform;
 mod other;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 use other as platform;
+#[cfg(any(test, target_os = "macos"))]
+mod fn_watch;
 
 /// The event the interface listens for. Its other half is `onPalette` in
 /// `ui/src/lib/api.ts`.
@@ -114,19 +120,69 @@ fn palette_shortcut() -> Shortcut {
 /// the applications somebody would select text in.
 pub const DEFAULT_WRITING: &str = "Ctrl+Alt+Space";
 
-/// Parse a writing-help accelerator -- `Ctrl+Alt+Space` -- or say why not.
+/// Why Fn is refused where it is.
+const NO_FN: &str = "Fn is not heard on this system; an F-key works on its own, like F9";
+
+/// Whether this is Fn on its own, which [`platform`] claims rather than the
+/// plugin.
+pub fn is_fn(shortcut: &Shortcut) -> bool {
+    shortcut.key == Code::Fn
+}
+
+/// Whether a key types nothing, and so can be claimed with no modifier.
+fn is_function_key(key: Code) -> bool {
+    use Code::*;
+    matches!(
+        key,
+        F1 | F2
+            | F3
+            | F4
+            | F5
+            | F6
+            | F7
+            | F8
+            | F9
+            | F10
+            | F11
+            | F12
+            | F13
+            | F14
+            | F15
+            | F16
+            | F17
+            | F18
+            | F19
+            | F20
+            | F21
+            | F22
+            | F23
+            | F24
+    )
+}
+
+/// Parse an accelerator -- `Ctrl+Alt+Space`, `F9`, or `Fn` on a Mac -- or say
+/// why not.
 ///
-/// At least one of Ctrl, Alt or Super, because a letter claimed for the
-/// whole desktop -- bare or shifted -- is a letter that can no longer be
-/// typed.
+/// At least one of Ctrl, Alt or Super unless it is a function key, because a
+/// letter claimed for the whole desktop -- bare or shifted -- is a letter
+/// that can no longer be typed.
 pub fn parse(accelerator: &str) -> Result<Shortcut, String> {
+    if ["fn", "globe"].contains(&accelerator.trim().to_ascii_lowercase().as_str()) {
+        return if platform::HEARS_FN {
+            Ok(Shortcut::new(None, Code::Fn))
+        } else {
+            Err(NO_FN.into())
+        };
+    }
     let shortcut: Shortcut = accelerator
         .trim()
         .parse()
         .map_err(|e| format!("{accelerator:?} is not a key combination: {e}"))?;
     // Shift alone does not count: Shift+A is how a capital A is typed.
-    if !shortcut.mods.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER) {
-        return Err("a shortcut for the whole desktop needs Ctrl, Alt or Super".into());
+    if !shortcut.mods.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER)
+        && !is_function_key(shortcut.key)
+    {
+        return Err("a shortcut for the whole desktop needs Ctrl, Alt or Super, or an F-key".into());
     }
     if shortcut == palette_shortcut() {
         return Err("that is already the palette's shortcut".into());
@@ -248,6 +304,16 @@ impl Hotkeys {
             }
             (inner.wanted(binding), inner.shortcut(binding), inner.described(binding))
         };
+        if shortcut.as_ref().is_some_and(is_fn) {
+            let problem = on.then(platform::fn_problem).flatten();
+            return KeyStatus {
+                on,
+                registered: on && problem.is_none(),
+                shortcut: shortcut_text,
+                desktop_managed: false,
+                problem,
+            };
+        }
         // Asked of the plugin with the lock released, as everything the
         // plugin is asked is -- see `PluginStep`.
         let registered = on && shortcut.is_some_and(|s| app.global_shortcut().is_registered(s));
@@ -367,6 +433,15 @@ impl Hotkeys {
         let plugin = app.global_shortcut();
         match step {
             PluginStep::Nothing => Ok(()),
+            // Not the plugin's, which has no such key.
+            PluginStep::Release(shortcut) if is_fn(&shortcut) => {
+                platform::release_fn(app);
+                Ok(())
+            }
+            PluginStep::Claim(shortcut, binding) if is_fn(&shortcut) => {
+                platform::claim_fn(app, binding);
+                Ok(())
+            }
             PluginStep::Release(shortcut) => {
                 if plugin.is_registered(shortcut) {
                     plugin
@@ -490,6 +565,28 @@ mod tests {
         assert!(parse("Ctrl+Shift+W").is_ok());
         assert!(parse("Ctrl+Shift+Space").is_err());
         assert!(parse("Ctrl+Nonsense").is_err());
+    }
+
+    #[test]
+    fn a_function_key_needs_no_modifier() {
+        for key in ["F1", "f9", "Shift+F5", "F24", "Ctrl+F9"] {
+            assert!(parse(key).is_ok(), "{key}");
+        }
+        for key in ["Space", "Home", "Delete", "Shift+Tab", "5"] {
+            assert!(parse(key).is_err(), "{key}");
+        }
+    }
+
+    #[test]
+    fn fn_is_a_shortcut_only_where_it_can_be_heard_and_never_part_of_one() {
+        for name in ["Fn", " fn ", "Globe"] {
+            assert_eq!(parse(name).is_ok(), platform::HEARS_FN, "{name}");
+        }
+        assert!(parse("Fn+F9").is_err());
+        assert!(parse("Ctrl+Fn").is_err());
+        let key = Shortcut::new(None, Code::Fn);
+        assert!(is_fn(&key));
+        assert_eq!(describe(&key), "Fn");
     }
 
     #[test]

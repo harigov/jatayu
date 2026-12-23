@@ -85,6 +85,25 @@ Ctrl+Alt+M, not the obvious Ctrl+Alt+D: GNOME as Ubuntu ships it binds
 Ctrl+Alt+D to "show desktop", and pressing it hid every window in the
 headless test.
 
+One key on its own is easier to hold, so since December 2026 a function key
+needs no modifier, and on a Mac neither does Fn. GNOME reports the release of
+a single key every time, with no modifier to be let go first.
+
+Fn on a Mac is a modifier, which the system registers no hotkey for. The
+keyboard's events are watched for it while it is the shortcut
+(`hotkey/macos/fn_key.rs`), which needs the Accessibility access pasting
+already does. Fn with another key is that combination and not a press, so a
+press counts once Fn has been down alone for 150 ms (`hotkey/fn_watch.rs`).
+
+Fn on Linux and Windows is not offered. Most keyboards never report it.
+Where one does, GNOME 50's shell would take `XF86Fn` as a shortcut, but GTK
+has no name for that key: in a private headless GNOME, binding it through the
+portal saved a shortcut with no key, while F9 and F16 worked. Reading the
+keyboard directly needs a group nobody should be put in for this. A remapper
+does work where the keyboard reports Fn: `fn = f16` in keyd, then F16 as the
+shortcut, which GNOME calls Launch7 and Settings here shows as F16. Not F13,
+which opens GNOME's settings.
+
 Repeats: GNOME sends a held key's activation again and again, the first
 time after its repeat delay (500 ms unless changed) and then every 30 ms, so a
 press that comes when a repeat would -- one delay after the press, or one
