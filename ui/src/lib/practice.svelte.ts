@@ -701,10 +701,12 @@ class PracticeState {
   #replaceInSession(item: PracticeItem): void {
     const card = this.session?.cards.find((c) => c.item.id === item.id)
     if (!card) return
+    const { rung, ask } = card.question
+    const own = cardOf(card.item)?.questions.some((q) => q.ask.text === ask.text)
     card.item = item
-    // The question on the screen is the one that was edited, when it was.
-    const { rung } = card.question
-    const question = cardOf(item)?.questions.find((q) => q.rung === rung)
+    // The question on the screen is the one that was edited, when it was one
+    // of the card's. What stood in for them stays: it is being answered.
+    const question = own && cardOf(item)?.questions.find((q) => q.rung === rung)
     if (question) card.question = question
   }
 

@@ -250,19 +250,24 @@ function questionOf(card: PracticeCard): PracticeQuestion {
     (a, b) => RUNG_ORDER.indexOf(a.rung) - RUNG_ORDER.indexOf(b.rung),
   )
   const below = sorted.filter((q) => RUNG_ORDER.indexOf(q.rung) <= rung).at(-1)
-  return below ?? sorted[0] ?? unprepared(card)
+  return below ?? sorted[0] ?? standIn(card, card.statement)
 }
 
 /** The question whose words were on the screen, which may not be the one it
  *  would be asked now: its own can have been written since. */
 function questionShown(card: PracticeCard, ask: string): PracticeQuestion {
-  return [unprepared(card), ...card.questions].find((q) => q.ask.text === ask) ?? questionOf(card)
+  const own = card.questions.find((q) => q.ask.text === ask)
+  if (own) return own
+  return ask.startsWith(STAND_IN) ? standIn(card, ask.slice(STAND_IN.length)) : questionOf(card)
 }
 
-function unprepared(card: PracticeCard): PracticeQuestion {
+const STAND_IN = 'In your own words, what does this mean, and why does it matter?\n\n'
+
+/** What is asked of a statement until there is a question for it. */
+function standIn(card: PracticeCard, statement: string): PracticeQuestion {
   const passage = card.passage?.trim()
   const quoted =
-    passage && passage !== card.statement
+    passage && passage !== statement
       ? `\n\n${passage
           .split('\n')
           .map((line) => `> ${line}`)
@@ -270,10 +275,8 @@ function unprepared(card: PracticeCard): PracticeQuestion {
       : ''
   return {
     rung: 'explain',
-    ask: {
-      text: `In your own words, what does this mean, and why does it matter?\n\n${card.statement}`,
-    },
-    answer: { text: `${card.statement}${quoted}` },
+    ask: { text: `${STAND_IN}${statement}` },
+    answer: { text: `${statement}${quoted}` },
     mistakes: [],
   }
 }
@@ -351,25 +354,27 @@ function queue(only: PracticeTopicId | null, today: string) {
       .topics.filter((t) => t.paused)
       .map((t) => t.id),
   )
-  const asked = db().items.filter((item) => {
-    if (item.body.type !== 'card' || item.body.state !== 'learning') return false
-    if (only) return item.topicId === only
-    return !item.topicId || !paused.has(item.topicId)
-  })
+  const learning = db().items.filter((i) => i.body.type === 'card' && i.body.state === 'learning')
+  const going = learning.filter(
+    (i) => i.topicId === (only ?? undefined) || !i.topicId || !paused.has(i.topicId),
+  )
+  const asked = only ? going.filter((i) => i.topicId === only) : going
+  const isDue = (item: PracticeItem): boolean => {
+    const { memory } = cardBody(item)
+    return !!memory && memory.due <= today
+  }
   const overdue = (item: PracticeItem): number => {
     const memory = cardBody(item).memory!
     return daysApart(memory.last, today) / memory.stability
   }
   const due = asked
-    .filter((i) => {
-      const memory = cardBody(i).memory
-      return memory && memory.due <= today
-    })
+    .filter(isDue)
     .sort((a, b) => overdue(b) - overdue(a) || a.id.localeCompare(b.id))
   const fresh = asked
     .filter((i) => !cardBody(i).memory)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-  const full = due.length > FULL
+  // Over everything that is going, and not only the topic asked for.
+  const full = going.filter(isDue).length >= FULL
   const next = due.slice(0, CARDS)
   if (!full) next.push(...fresh.slice(0, Math.min(NEW_CARDS, CARDS - next.length)))
   return { next, due: due.length, full }

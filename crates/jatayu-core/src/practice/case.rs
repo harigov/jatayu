@@ -18,6 +18,7 @@ use super::{
     WantedPage, fits,
 };
 use crate::error::{Error, Result};
+use crate::meeting::words::is_unspaced;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -462,13 +463,20 @@ impl PracticeCase {
 /// Whether `quote` is in `said` as whole words: "able to ship it" is not in
 /// "unable to ship it". Both are [`plain`].
 fn has_words(said: &str, quote: &str) -> bool {
-    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let split = |before: Option<char>, after: Option<char>| {
+        before.is_some_and(in_a_word) && after.is_some_and(in_a_word)
+    };
     !quote.is_empty()
         && said.match_indices(quote).any(|(at, found)| {
-            !(word(said[..at].chars().next_back()) && word(found.chars().next()))
-                && !(word(said[at + found.len()..].chars().next())
-                    && word(found.chars().next_back()))
+            !split(said[..at].chars().next_back(), found.chars().next())
+                && !split(found.chars().next_back(), said[at + found.len()..].chars().next())
         })
+}
+
+/// A letter or a digit of a script that puts spaces between its words. In the
+/// others a quote can begin anywhere.
+fn in_a_word(c: char) -> bool {
+    c.is_alphanumeric() && !is_unspaced(c)
 }
 
 /// `text` for comparing: lower case, one space between words, and the curly
@@ -638,6 +646,9 @@ mod tests {
         let kept: Vec<bool> =
             case.result.unwrap().marks.iter().map(|m| !m.quote.is_empty()).collect();
         assert_eq!(kept, [false, true, false, true]);
+
+        let said = "\u{6211}\u{4eec}\u{5e94}\u{8be5}\u{5148}\u{95ee}\u{6e05}\u{695a}";
+        assert!(has_words(said, "\u{5e94}\u{8be5}\u{5148}"), "written without spaces");
     }
 
     #[test]

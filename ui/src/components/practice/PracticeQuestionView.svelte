@@ -4,7 +4,7 @@
   // has had their go -- compared by a model, or simply shown -- and the grade
   // is theirs to settle either way.
 
-  import type { Snippet } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
   import { focusOnMount } from '../../lib/focus'
   import { GRADES, gradeLabel } from '../../lib/practice'
   import { practice, type Answering } from '../../lib/practice.svelte'
@@ -62,15 +62,14 @@
     return `The answer is shown. Proposed grade: ${gradeLabel(check.grade)}. ${check.missing}`
   })
 
-  /** "Ask about this" was pressed. What is typed there is the store's. */
+  /** "Ask about this" was pressed, now or before going to another page. What is
+   *  typed there is the store's. */
   let opened = $state(false)
   $effect.pre(() => {
     void answering
-    opened = false
+    opened = untrack(() => !!answering.asked)
   })
-  const asking = $derived(
-    opened || answering.asking || !!answering.asked || answering.turns.length > 0,
-  )
+  const asking = $derived(opened || answering.asking || answering.turns.length > 0)
 
   function check() {
     if (answering.said.trim()) void oncheck()
@@ -231,7 +230,7 @@
           placeholder="Ask about this…"
           rows={1}
           disabled={answering.asking}
-          autofocus={opened}
+          autofocus={opened && !answering.asked}
           sendOnEnter
           onsubmit={ask}
         />

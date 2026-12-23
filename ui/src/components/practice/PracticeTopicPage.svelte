@@ -55,9 +55,14 @@
   })
   const shown = $derived(found.slice(0, limit))
 
-  /** Cards in no topic are asked with all the others, from the first page. */
+  /** Cards in no topic are asked with all the others, from the first page. One
+   *  never asked waits while a full week is due. */
   const toGoOver = $derived(
-    id !== null && cards.some((c) => c.state === 'learning' && (!c.due || c.due <= todayIso())),
+    id !== null &&
+      cards.some(
+        (c) =>
+          c.state === 'learning' && (c.due ? c.due <= todayIso() : !practice.home?.session.full),
+      ),
   )
   const underWay = $derived(
     id !== null && practice.session?.topicId === id && !!practice.sessionCard,

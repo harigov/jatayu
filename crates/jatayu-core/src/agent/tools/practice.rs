@@ -466,18 +466,24 @@ fn run_cards(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         })
         .transpose()?;
     let mut items = ctx.vault.practice_items(&PracticeQuery {
-        topic_id: only,
         kinds: vec![PracticeKind::Card],
         ..PracticeQuery::default()
     })?;
+    // Whatever is asked about here, nothing new begins on top of a full week.
+    let full = session::queue(&items, &topics, only, ctx.today).full;
+    items.retain(|item| only.is_none() || item.topic_id == only);
     if let Some(words) = args.opt_str("search") {
         let words = words.trim().to_lowercase();
         // Matching a withheld card would tell what it says.
         items.retain(|item| !hidden(ctx, item) && says(item, &words));
     }
     let queue = session::queue(&items, &topics, only, ctx.today);
-    let asked: Vec<&PracticeItem> =
-        if args.bool_or("due_only", false) { queue.next.clone() } else { items.iter().collect() };
+    let begun = |item: &PracticeItem| item.card().is_some_and(|card| card.memory.is_some());
+    let asked: Vec<&PracticeItem> = if args.bool_or("due_only", false) {
+        queue.next.iter().copied().filter(|item| !full || begun(item)).collect()
+    } else {
+        items.iter().collect()
+    };
     let cards: Vec<Value> = asked
         .iter()
         .take(args.limit() as usize)

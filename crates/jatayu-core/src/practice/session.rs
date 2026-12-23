@@ -24,6 +24,8 @@ pub const NEW_CARDS: usize = 2;
 pub const FULL: usize = CARDS * 7;
 /// Misses in a row that take a card out of the queue.
 pub const STUCK_AFTER: u32 = 4;
+/// What a card with no questions yet asks, before its own statement.
+const STAND_IN: &str = "In your own words, what does this mean, and why does it matter?\n\n";
 /// How many answers a card remembers.
 pub const MAX_LOG: usize = 20;
 /// A card remembered for longer than this many days is asked to be explained
@@ -132,16 +134,22 @@ impl PracticeCard {
 
     /// The question whose words were on the screen when it was answered. It may
     /// not be the one the card would be asked now: its own can have been
-    /// written while somebody was answering the one that stood in for them.
+    /// written, and its statement shortened, while somebody was answering the
+    /// one that stood in for them.
     pub fn question_shown(&self, ask: &str) -> PracticeQuestion {
-        std::iter::once(self.unprepared())
-            .chain(self.questions.iter().cloned())
-            .find(|question| question.ask.text == ask)
+        let own = self.questions.iter().find(|question| question.ask.text == ask).cloned();
+        own.or_else(|| ask.strip_prefix(STAND_IN).map(|statement| self.stand_in(statement)))
             .unwrap_or_else(|| self.question())
     }
 
     fn unprepared(&self) -> PracticeQuestion {
-        let mut answer = self.statement.trim().to_string();
+        self.stand_in(&self.statement)
+    }
+
+    /// What is asked of `statement` until there is a question for it.
+    fn stand_in(&self, statement: &str) -> PracticeQuestion {
+        let statement = statement.trim();
+        let mut answer = statement.to_string();
         let passage = self.passage.trim();
         if !passage.is_empty() && passage != answer {
             answer.push_str("\n\n");
@@ -153,10 +161,7 @@ impl PracticeCard {
         }
         PracticeQuestion {
             rung: Rung::Explain,
-            ask: PracticeContent::text(format!(
-                "In your own words, what does this mean, and why does it matter?\n\n{}",
-                self.statement.trim()
-            )),
+            ask: PracticeContent::text(format!("{STAND_IN}{statement}")),
             answer: PracticeContent::text(answer.trim_end()),
             mistakes: Vec::new(),
         }
@@ -294,10 +299,13 @@ mod tests {
 
     #[test]
     fn an_answer_is_to_the_question_that_was_shown() {
-        let mut card = PracticeCard::new("x");
+        let mut card = PracticeCard::new("Futures are lazy, and so on.");
         let stood_in = card.question();
         card.questions = vec![asked(Rung::Recall), asked(Rung::Explain)];
         assert_eq!(card.question_shown(&stood_in.ask.text), stood_in);
+        card.passage = std::mem::replace(&mut card.statement, "Futures are lazy.".into());
+        let shown = card.question_shown(&stood_in.ask.text);
+        assert_eq!((shown.ask, shown.answer), (stood_in.ask, stood_in.answer), "since shortened");
         assert_eq!(card.question_shown("Explain?"), card.questions[1]);
         assert_eq!(card.question_shown(""), card.question());
         assert_eq!(card.question_shown("Since rewritten?"), card.question());

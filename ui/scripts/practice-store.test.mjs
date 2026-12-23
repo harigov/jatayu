@@ -486,6 +486,33 @@ practice.endSession()
   const body = cardOf(await api.practiceItem(id))
   assert.equal(body.statement, 'So it was.')
   assert.equal(body.questions[0].ask.text, 'Why?')
+
+  // In a session, what stood in for a card's questions stays on the screen
+  // when they are written meanwhile, and one of its own is redrawn as edited.
+  const explain = { ...question, rung: 'explain' }
+  const plain = await api.keepPracticeCard({
+    statement: 'It is so.',
+    topicId: null,
+    question: null,
+  })
+  const standIn = { ...explain, ask: { text: 'In your own words?' } }
+  await practice.startSession(null)
+  practice.session.cards = [
+    { item: plain, question: standIn },
+    { item: await api.practiceItem(id), question: body.questions[0] },
+  ]
+  const change = (card, ask) =>
+    practice.saveCard({
+      id: card,
+      statement: 'It is so, or was.',
+      topicId: null,
+      questions: [{ ...(card === id ? question : explain), ask: { text: ask } }],
+    })
+  await change(plain.id, 'Why is it so?')
+  await change(id, 'Why, though?')
+  const shown = practice.session.cards.map((c) => c.question.ask.text)
+  assert.deepEqual(shown, ['In your own words?', 'Why, though?'])
+  practice.endSession()
 }
 
 // ── kept from somewhere else ────────────────────────────────────────

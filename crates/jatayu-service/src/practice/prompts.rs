@@ -474,7 +474,7 @@ pub fn about_card(
     }
     let said = if said.trim().is_empty() { "(nothing; they looked)" } else { said.trim() };
     user.push_str(&format!("\n\nWhat they answered:\n{said}\n"));
-    user.push_str(&conversation(turns, "You", None));
+    user.push_str(&conversation(turns, "You"));
     user.push_str(&format!("\nThey ask:\n{}", ask.trim()));
     Prompt { system: ABOUT_CARD, user, schema: reply_schema() }
 }
@@ -512,7 +512,7 @@ pub fn play(item: &PracticeItem, case: &PracticeCase, said: &str) -> Prompt {
         user.push_str(&material(item, "the person you are playing", &you));
         user.push('\n');
     }
-    user.push_str(&conversation(&case.turns, "You", Some(case)));
+    user.push_str(&conversation(&case.turns, "You"));
     user.push_str(&format!("\nThey say:\n{}", said.trim()));
     match case.mode {
         CaseMode::Decide => Prompt {
@@ -556,7 +556,7 @@ pub fn after(item: &PracticeItem, case: &PracticeCase, ask: &str) -> Prompt {
             }
         }
         line(&mut user, "The best argument against them", &result.counter);
-        user.push_str(&conversation(&result.after, "You", None));
+        user.push_str(&conversation(&result.after, "You"));
     }
     user.push_str(&format!("\nThey ask:\n{}", ask.trim()));
     Prompt { system: AFTER, user, schema: reply_schema() }
@@ -662,10 +662,10 @@ fn whole_case(item: &PracticeItem, case: &PracticeCase) -> String {
     let mut user = brief(item, case);
     if !case.facts.is_empty() {
         let mut facts = String::new();
-        for fact in &case.facts {
+        for (at, fact) in case.facts.iter().enumerate() {
             let asked = if fact.revealed { "they asked" } else { "they never asked" };
             let body = one_line(&fact.body.in_words());
-            facts.push_str(&format!("- {} ({asked}): {body}\n", one_line(&fact.label)));
+            facts.push_str(&format!("{at}. {} ({asked}): {body}\n", one_line(&fact.label)));
         }
         user.push('\n');
         user.push_str(&material(item, "what there was to find out", &facts));
@@ -684,31 +684,28 @@ fn whole_case(item: &PracticeItem, case: &PracticeCase) -> String {
     user.push('\n');
     user.push_str(&material(item, "the guide", &case.guide.in_words()));
     user.push('\n');
-    let them = case.counterpart.as_ref().map_or("The case", |them| them.name.as_str());
-    user.push_str(&conversation(&case.turns, them, Some(case)));
+    let them = if case.counterpart.is_some() { "The other person" } else { "The case" };
+    user.push_str(&conversation(&case.turns, them));
     if !case.answer.trim().is_empty() {
         user.push_str(&format!("\nWhat they decided, and why:\n{}\n", case.answer.trim()));
     }
     user
 }
 
-/// What has been said so far. `case` is where the facts an answer turned over
-/// are read from.
-fn conversation(turns: &[PracticeTurn], them: &str, case: Option<&PracticeCase>) -> String {
+/// What has been said so far. A fact that was told is named by its number: its
+/// words are in the list above, inside the fence when they are a stranger's.
+fn conversation(turns: &[PracticeTurn], them: &str) -> String {
     if turns.is_empty() {
         return String::new();
     }
-    let mut out = String::from("\nSaid so far:\n");
+    let told = turns.iter().any(|turn| !turn.facts.is_empty());
+    let numbers = if told { ", with a fact that was told as its number in the list" } else { "" };
+    let mut out = format!("\nSaid so far{numbers}:\n");
     for turn in turns {
         let who = if turn.who == Speaker::Me { "They" } else { them };
-        let mut text = turn.text.trim().to_string();
-        for fact in turn.facts.iter().filter_map(|at| case?.facts.get(*at as usize)) {
-            if !text.is_empty() {
-                text.push(' ');
-            }
-            text.push_str(&fact.body.in_words());
-        }
-        out.push_str(&format!("{who}: {}\n", one_line(&text)));
+        let told = turn.facts.iter().map(|at| format!("(fact {at})"));
+        let said: Vec<String> = std::iter::once(one_line(&turn.text)).chain(told).collect();
+        out.push_str(&format!("{who}: {}\n", said.join(" ").trim()));
     }
     out
 }
@@ -831,9 +828,16 @@ mod tests {
             wants: say("wants"),
             hides: say("hides"),
         });
+        case.turns =
+            vec![turn(Speaker::Me, "How long is left?", &[]), turn(Speaker::Them, "", &[0])];
         let body = PracticeBody::Case(case);
         let origin = PracticeOrigin::Imported { from: "A book".into() };
         PracticeItem::new(None, origin, body, Timestamp::UNIX_EPOCH)
+    }
+
+    fn turn(who: Speaker, text: &str, facts: &[u32]) -> PracticeTurn {
+        let at = Timestamp::UNIX_EPOCH;
+        PracticeTurn { who, text: text.into(), facts: facts.to_vec(), at }
     }
 
     /// What is left of `text` when everything between fences is taken out.
@@ -850,7 +854,9 @@ mod tests {
             let item = planted(mode);
             let case = item.case().unwrap();
             for prompt in [play(&item, case, "Hello"), mark(&item, case)] {
-                assert!(prompt.user.contains("planted role"), "{}", prompt.user);
+                for part in ["planted role", "They: How long is left?", ": (fact 0)\n"] {
+                    assert!(prompt.user.contains(part), "{part}: {}", prompt.user);
+                }
                 assert!(!outside(&prompt.user).contains("planted"), "{mode:?}: {}", prompt.user);
             }
         }

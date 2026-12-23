@@ -254,5 +254,6 @@ export function parts(statement: string): string[] {
   const clean = (list: string[]) => list.map((p) => p.trim()).filter(Boolean)
   const paragraphs = clean(statement.split(/\n\s*\n|\n(?=\s*[-*•\d])/))
   if (paragraphs.length > 1) return paragraphs.slice(0, 6)
-  return clean(statement.split(/(?<=[.!?])\s+/)).slice(0, 6)
+  // Not a lookbehind, which iOS has only since 16.4.
+  return clean(statement.replace(/([.!?])\s+/g, '$1\0').split('\0')).slice(0, 6)
 }
