@@ -27,9 +27,10 @@
 //              what is under it on purpose.
 //
 // The scenarios -- what to open, press and type to reach each screen -- are
-// in `scenarios.mjs`, one list per app. Screenshots and `report.json` go to
-// `--out` (default: a fresh folder under the system's temporary directory,
-// printed at the end). Exits non-zero when anything fails.
+// in `scenarios.mjs`, one list per app. Screenshots, each screen's markup
+// (`*.html`) and `report.json` go to `--out` (default: a fresh folder under
+// the system's temporary directory, printed at the end). Exits non-zero when
+// anything fails.
 //
 // Uses `playwright-core` and the browsers Playwright keeps in
 // ~/.cache/ms-playwright; it downloads nothing. See docs/mobile.md.
@@ -144,6 +145,21 @@ export async function openApp(page, url, section, query = '') {
 export async function settle(page, ms = 400) {
   await page.waitForLoadState('networkidle').catch(() => {})
   await page.waitForTimeout(ms)
+}
+
+/** Runs in the page: its markup, one element to a line, without what changes
+ *  when a component is only moved: the class Svelte scopes its styles by, and
+ *  the comments it marks blocks with. Two runs are compared by it
+ *  (`compare.py`), so a refactor of a component can show it draws the same. */
+export function markup() {
+  const body = document.body.cloneNode(true)
+  for (const el of body.querySelectorAll('[class]')) {
+    const kept = [...el.classList].filter((c) => !c.startsWith('svelte-'))
+    if (kept.length) el.setAttribute('class', kept.join(' '))
+    else el.removeAttribute('class')
+  }
+  for (const el of body.querySelectorAll('script, style')) el.remove()
+  return body.innerHTML.replace(/<!--.*?-->/gs, '').replace(/>\s*</g, '>\n<')
 }
 
 /** Runs in the page: what a script can see wrong with the screen. */
@@ -401,6 +417,10 @@ async function main() {
                 const dir = join(out, engineName, size.label)
                 mkdirSync(dir, { recursive: true })
                 await page.screenshot({ path: join(dir, `${app}--${scenario.name}.png`) })
+                writeFileSync(
+                  join(dir, `${app}--${scenario.name}.html`),
+                  await page.evaluate(markup),
+                )
                 found = await page.evaluate(inspect)
                 // Caught half way through a drag, where being cut off by the
                 // edge of the screen is the point: only looked at.
