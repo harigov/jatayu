@@ -162,7 +162,9 @@ mod news;
 
 use blob::*;
 use files::*;
-pub(crate) use files::{FilePart, FileRoute, Refusal, read_file};
+#[cfg(desktop)]
+pub(crate) use files::{FilePart, Refusal};
+pub(crate) use files::{FileRoute, read_file};
 #[cfg(desktop)]
 pub(crate) use mail::mail_part_bytes;
 use mail::*;
