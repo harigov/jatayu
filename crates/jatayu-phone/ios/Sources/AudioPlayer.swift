@@ -290,8 +290,11 @@ final class AudioPlayer: NSObject {
   private var ended = false
   /// This load's item has been ready at least once.
   private var everReady = false
-  /// One new item has been tried since the last play was asked for.
+  /// One new item has been tried since the last play was asked for, or since
+  /// it last played well.
   private var retried = false
+  /// Where the item that was tried took over.
+  private var retriedMs: Int64 = 0
   private var reported = false
   private var readError = false
   private var interrupted = false
@@ -411,12 +414,21 @@ final class AudioPlayer: NSObject {
     }
   }
 
+  func setSkipLengths(backMs: Int64, forwardMs: Int64) {
+    guard current != nil else { return }
+    current?.skipBackMs = backMs
+    current?.skipForwardMs = forwardMs
+    addCommands()
+  }
+
   func hold(_ held: Bool) {
     self.held = held
     if held { pause() }
   }
 
-  func unload() {
+  /// `keepSession` while something else in the app plays through the session,
+  /// which giving it back would stop.
+  func unload(keepSession: Bool) {
     dropItem()
     PlayerLoader.shared.reset()
     player.replaceCurrentItem(with: nil)
@@ -428,9 +440,9 @@ final class AudioPlayer: NSObject {
     let center = MPNowPlayingInfoCenter.default()
     center.nowPlayingInfo = nil
     center.playbackState = .stopped
-    // A conversation or a dictation has the session while it holds the
-    // player, and it is not this one's to give back.
-    if sessionTaken && !held {
+    // A conversation, a dictation or a reading aloud has the session, and it
+    // is not this one's to give back.
+    if sessionTaken && !held && !keepSession {
       try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
     sessionTaken = false
@@ -561,6 +573,7 @@ final class AudioPlayer: NSObject {
     let format = !readError && Self.isFormatError(error)
     if !format && !retried {
       retried = true
+      retriedMs = lastMs
       wanting = whilePlaying && !held
       if wanting { beginBackground() }
       buildItem()
@@ -663,6 +676,8 @@ final class AudioPlayer: NSObject {
     ) { [weak self] _ in
       guard let self, self.wanting, self.player.timeControlStatus == .playing else { return }
       self.sendState()
+      // Over whatever it was: the next one, hours later, may try again too.
+      if self.retried && self.lastMs - self.retriedMs > 30_000 { self.retried = false }
     }
   }
 

@@ -23,10 +23,7 @@ const unsupported = new Set<FileId>()
 function phonePlayer(): AudioPlayer | null {
   if (!mobileShell || isMock) return null
   return new NativeAudioPlayer(shellBridge(), {
-    skips: () => ({
-      backMs: (upnext.settings?.skipBackS ?? 15) * 1000,
-      forwardMs: (upnext.settings?.skipForwardS ?? 30) * 1000,
-    }),
+    skips: () => upnext.skipLengths,
     progress: (record) => upnext.took(record),
   })
 }

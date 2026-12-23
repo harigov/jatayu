@@ -17,6 +17,7 @@ import type {
   AudioPlayer,
   AudioTrack,
   LoadOptions,
+  SkipLengths,
 } from './player'
 
 /** An end older than this was slept through, and must not start anything. */
@@ -59,6 +60,7 @@ export type PageOrder =
   | { do: 'next'; tracks: ShellTrack[] }
   | { do: 'skips'; key: string; spans: Span[] }
   | { do: 'sleep'; atMs: number | null; atEnd: boolean }
+  | { do: 'skipLengths'; backMs: number; forwardMs: number }
   | { do: 'finish' }
   | { do: 'flush' }
   | { do: 'unload' }
@@ -71,7 +73,7 @@ export interface Snapshot {
   buffering: boolean
   endedAt: number | null
   slept: boolean
-  failure: { reason: 'read' | 'unsupported'; message: string } | null
+  failure: { reason: 'read' | 'unsupported' | 'other'; message: string } | null
   sleepAtMs: number | null
   sleepAtEnd: boolean
   skipped: Span | null
@@ -105,7 +107,7 @@ export function shellBridge(): NativeBridge {
 
 export interface NativeOptions {
   /** How far the system's skip buttons go. */
-  skips?: () => { backMs: number; forwardMs: number }
+  skips?: () => SkipLengths
   /** A report the shell sent was answered with this record. */
   progress?: (record: Consumption) => void
 }
@@ -295,6 +297,9 @@ export class NativeAudioPlayer implements AudioPlayer {
     if (plan.skips && this.#track) {
       void this.#send({ do: 'skips', key: this.#track.key, spans: plan.skips })
     }
+    if (plan.skipLengths && this.#track) {
+      void this.#send({ do: 'skipLengths', ...plan.skipLengths })
+    }
     if (plan.sleep) {
       this.#sleepAt = plan.sleep.at
       this.#sleepSeen = false
@@ -324,6 +329,8 @@ export class NativeAudioPlayer implements AudioPlayer {
     this.#sleepAt = state.sleepAtMs
     this.#sleepSeen = state.sleepAtMs !== null
     this.#skipped = state.skipped
+    // The page that turned it down is gone, and this one shows its own volume.
+    this.#sendVolume()
     return { track, sleep: { at: state.sleepAtMs, atEnd: state.sleepAtEnd } }
   }
 

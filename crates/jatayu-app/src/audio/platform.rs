@@ -29,4 +29,4 @@ pub use platform::{Hold, RESTS};
 // The phone's shell calls these, one as it starts and one as its player does;
 // a desktop has neither.
 #[cfg(mobile)]
-pub use platform::{install, player_holds_session};
+pub use platform::{install, player_holds_session, session_in_use};

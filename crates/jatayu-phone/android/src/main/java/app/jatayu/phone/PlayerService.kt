@@ -125,6 +125,12 @@ class PlayerService : MediaSessionService() {
       session: MediaSession,
       controller: MediaSession.ControllerInfo,
     ): MediaSession.ConnectionResult {
+      // The service has to be exported for the system to reach it, and a
+      // controller reads the title and picture of what is loaded: only this
+      // app, and what the system trusts with media.
+      if (controller.packageName != packageName && !controller.isTrusted) {
+        return MediaSession.ConnectionResult.reject()
+      }
       val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
       for (action in listOf(SKIP_BACK, SKIP_FORWARD, NEXT)) {
         commands.add(SessionCommand(action, Bundle.EMPTY))

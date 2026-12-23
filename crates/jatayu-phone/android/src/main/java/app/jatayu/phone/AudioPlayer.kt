@@ -45,8 +45,8 @@ import java.util.concurrent.atomic.AtomicLong
 /** What is loaded, as `playerLoad` described it (`PlayerLoad` in `player.rs`). */
 class PlayerItem(
   val key: String,
-  val skipBackMs: Long,
-  val skipForwardMs: Long,
+  var skipBackMs: Long,
+  var skipForwardMs: Long,
   var hasNext: Boolean,
 ) {
   /** `ended` is said once each time the end is reached. */
@@ -227,6 +227,14 @@ class AudioPlayer private constructor(private val app: Context) {
 
   fun hasNext(args: JSONObject) {
     item?.hasNext = args.optBoolean("hasNext", false)
+    system?.refresh()
+    service?.showButtons()
+  }
+
+  fun skipLengths(args: JSONObject) {
+    val loaded = item ?: return
+    loaded.skipBackMs = args.optLong("backMs", loaded.skipBackMs)
+    loaded.skipForwardMs = args.optLong("forwardMs", loaded.skipForwardMs)
     system?.refresh()
     service?.showButtons()
   }

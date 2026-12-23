@@ -182,9 +182,18 @@ impl<R: Runtime> Phone<R> {
         Ok(())
     }
 
+    /// How far the system's skip buttons go from now on.
+    pub async fn player_skip_lengths(&self, back_ms: u64, forward_ms: u64) -> Result<()> {
+        let args = json!({ "backMs": back_ms, "forwardMs": forward_ms });
+        let _: Value = self.run("playerSkipLengths", args).await?;
+        Ok(())
+    }
+
     /// Let go of the item and take the controls off the lock screen.
-    pub async fn player_unload(&self) -> Result<()> {
-        let _: Value = self.run("playerUnload", NO_ARGS).await?;
+    /// `keep_session` when something else in the app is using the audio
+    /// session, which an iPhone would otherwise stop with it.
+    pub async fn player_unload(&self, keep_session: bool) -> Result<()> {
+        let _: Value = self.run("playerUnload", json!({ "keepSession": keep_session })).await?;
         Ok(())
     }
 

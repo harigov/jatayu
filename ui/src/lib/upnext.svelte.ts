@@ -250,6 +250,14 @@ class UpNext {
     this.#consumedAt = 0
   }
 
+  /** How far the lock screen's and a headset's skip buttons go. */
+  get skipLengths(): { backMs: number; forwardMs: number } {
+    return {
+      backMs: (this.settings?.skipBackS ?? 15) * 1000,
+      forwardMs: (this.settings?.skipForwardS ?? 30) * 1000,
+    }
+  }
+
   /** Up Next has been read since the vault opened. */
   get loaded(): boolean {
     return this.#itemsLoaded

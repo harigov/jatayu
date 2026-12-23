@@ -89,6 +89,12 @@ pub fn install(app: &AppHandle) {
 /// is its own, apart from the engines'.
 pub fn player_holds_session(_on: bool) {}
 
+/// Whether an engine is using a session the player would take down with it:
+/// there is no session to share here.
+pub fn session_in_use() -> bool {
+    false
+}
+
 /// What an engine holds while it runs: its part of the counts.
 pub struct Hold {
     microphone: bool,

@@ -181,6 +181,7 @@ class Topics {
         void player.current
         void player.runsItself
         void this.ads
+        void this.#episode
         void upnext.settings
         untrack(() => this.#handSkips())
       })
@@ -428,6 +429,11 @@ class Topics {
   /** Tell the player that runs itself which ads to step over: none when the setting is off. */
   #handSkips(): void {
     if (!player.runsItself) return
+    // Not read yet: one it moved on to by itself was given its ads beforehand,
+    // and they stand until the story says otherwise.
+    const what = player.current?.what
+    const story = what?.type === 'story' ? what.id : null
+    if (story !== this.#story || (story !== null && this.#episode === null)) return
     const settings = upnext.settings
     const on = settings?.skipAds === true && settings.topics !== false
     const ads = on ? this.ads.filter((ad) => !this.#done.has(adKey(ad))) : []

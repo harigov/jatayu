@@ -95,7 +95,7 @@ import java.lang.reflect.InvocationTargetException
  * | `backgroundBusy` | work to keep going behind the app, or ended | `{}` |
  * | `appForeground` | whether the app is in front | `{foreground}` |
  * | `scheduleNotifications` | the notifications to show at their times ([Alarms]) | `{}` |
- * | `watchPlayer`, `playerLoad`, `playerArtwork`, `playerPlay`, `playerPause`, `playerSeek`, `playerSpeed`, `playerVolume`, `playerHasNext`, `playerHold`, `playerUnload`, `playerBytes` | the phone's own audio player ([AudioPlayer], `jatayu-phone/src/player.rs`) | `{}` |
+ * | `watchPlayer`, `playerLoad`, `playerArtwork`, `playerPlay`, `playerPause`, `playerSeek`, `playerSpeed`, `playerVolume`, `playerHasNext`, `playerSkipLengths`, `playerHold`, `playerUnload`, `playerBytes` | the phone's own audio player ([AudioPlayer], `jatayu-phone/src/player.rs`) | `{}` |
  *
  * No JavaScript calls it; the app shell does, from Rust. Commands arrive on
  * the main thread; anything slow (reading events, every Health Connect
@@ -1202,6 +1202,9 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun playerHasNext(invoke: Invoke) = playerDo(invoke) { it.hasNext(args(invoke)) }
+
+  @Command
+  fun playerSkipLengths(invoke: Invoke) = playerDo(invoke) { it.skipLengths(args(invoke)) }
 
   @Command
   fun playerHold(invoke: Invoke) = playerDo(invoke) { it.hold(args(invoke)) }

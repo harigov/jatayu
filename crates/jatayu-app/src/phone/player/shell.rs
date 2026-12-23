@@ -306,14 +306,22 @@ impl Player {
                         skip_forward_ms,
                         has_next,
                     };
-                    self.native(move |app| async move { app.phone().player_load(&load).await })
+                    let loaded = self
+                        .native(move |app| async move { app.phone().player_load(&load).await })
                         .await;
+                    if !loaded {
+                        refused(key.clone());
+                    }
                     if let Some(address) = artwork {
                         tauri::async_runtime::spawn(show_picture(self.app.clone(), key, address));
                     }
                 }
                 Act::Play => {
-                    self.native(|app| async move { app.phone().player_play().await }).await;
+                    let played =
+                        self.native(|app| async move { app.phone().player_play().await }).await;
+                    if let Some(track) = self.deck.snapshot().track.filter(|_| !played) {
+                        refused(track.key);
+                    }
                 }
                 Act::Pause => {
                     self.native(|app| async move { app.phone().player_pause().await }).await;
@@ -335,12 +343,20 @@ impl Player {
                     )
                     .await;
                 }
+                Act::SkipLengths { back_ms, forward_ms } => {
+                    self.native(move |app| async move {
+                        app.phone().player_skip_lengths(back_ms, forward_ms).await
+                    })
+                    .await;
+                }
                 Act::Hold(held) => {
                     self.native(move |app| async move { app.phone().player_hold(held).await })
                         .await;
                 }
                 Act::Unload => {
-                    self.native(|app| async move { app.phone().player_unload().await }).await;
+                    let keep = audio::platform::session_in_use();
+                    self.native(move |app| async move { app.phone().player_unload(keep).await })
+                        .await;
                 }
                 Act::Report(report) => {
                     if let Some(owner) = &self.owner {
@@ -353,14 +369,17 @@ impl Player {
         }
     }
 
-    async fn native<F, Fut>(&self, call: F)
+    /// Ask the phone's player for something. Answers whether it did it.
+    async fn native<F, Fut>(&self, call: F) -> bool
     where
         F: FnOnce(AppHandle) -> Fut,
         Fut: Future<Output = jatayu_phone::Result<()>> + Send + 'static,
     {
-        if let Err(e) = ask(&self.app, Some(NATIVE_LIMIT), call).await {
+        let done = ask(&self.app, Some(NATIVE_LIMIT), call).await;
+        if let Err(e) = &done {
             tracing::warn!(error = %e, "player: the phone did not do as it was told");
         }
+        done.is_ok()
     }
 
     /// Only while the app is in front: events for a sleeping page pile up.
@@ -371,6 +390,13 @@ impl Player {
             tracing::debug!(error = %e, "player: the page was not told");
         }
     }
+}
+
+/// The phone would not load or play `key`, and so will say nothing of it.
+fn refused(key: String) {
+    let message = "The phone\u{2019}s player did not start.".to_string();
+    let failure = Failure { reason: FailureReason::Other, message };
+    tell_task(Message::Heard(Heard::Failed { key, failure }));
 }
 
 /// Something the native player said.

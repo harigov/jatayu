@@ -420,6 +420,15 @@ class Player {
         untrack(() => this.#planSoon.call())
       })
     })
+    // The lock screen's skip buttons go as far as the settings say.
+    $effect.root(() => {
+      $effect(() => {
+        const skipLengths = upnext.skipLengths
+        untrack(() => {
+          if (this.#audio?.runsItself) this.#audio.plan({ skipLengths })
+        })
+      })
+    })
     // In a browser, reading aloud is this player's: Listen asks it to, and
     // is told what it is doing.
     if (listening.streamed) {
@@ -494,7 +503,15 @@ class Player {
     }
   }
 
+  /**
+   * The page's player is going: a lock, or the vault left behind. The sound of
+   * a player that runs itself would not go with it, so it is let go of here.
+   */
   detach(): void {
+    if (this.current && this.#audio?.runsItself) {
+      this.#token += 1
+      this.#unload()
+    }
     this.#detach?.()
     this.#detach = null
     this.#players = null
@@ -1078,13 +1095,7 @@ class Player {
     this.#keep(request, position, mine ? kept.at : told)
     // This device's place was the newer, and the server never heard it. Not
     // a place it was only loaded at, where nothing was played to tell of.
-    if (
-      !audio.runsItself &&
-      mine &&
-      kept.at > 0 &&
-      position > 0 &&
-      position !== stored?.positionMs
-    ) {
+    if (mine && kept.at > 0 && position > 0 && position !== stored?.positionMs) {
       void this.#queue(request, position, null, false)
     }
     await loading

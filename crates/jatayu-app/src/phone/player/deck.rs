@@ -104,6 +104,11 @@ pub enum PageOrder {
         at_ms: Option<i64>,
         at_end: bool,
     },
+    /// How far the system's skip buttons go: the setting changed.
+    SkipLengths {
+        back_ms: u64,
+        forward_ms: u64,
+    },
     /// Report what is loaded as finished where it is (a button), and stay.
     Finish,
     /// Report what has not been yet, and go on as before: the page is about
@@ -145,7 +150,7 @@ pub enum Heard {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Failure {
-    /// `read` or `unsupported`.
+    /// `read`, `unsupported` or `other`.
     pub reason: FailureReason,
     pub message: String,
 }
@@ -155,6 +160,8 @@ pub struct Failure {
 pub enum FailureReason {
     Read,
     Unsupported,
+    /// The phone did not do as it was told.
+    Other,
 }
 
 /// `record_progress`'s `progress`: `jatayu_service`'s `ProgressReport`, which
@@ -214,6 +221,10 @@ pub enum Act {
     Speed(f64),
     Volume(f64),
     HasNext(bool),
+    SkipLengths {
+        back_ms: u64,
+        forward_ms: u64,
+    },
     Hold(bool),
     Unload,
     /// Send this to the service, after every one before it.
@@ -335,6 +346,13 @@ impl Deck {
                 self.next = tracks;
                 if had == self.next.is_empty() {
                     acts.push(Act::HasNext(!had));
+                }
+            }
+            PageOrder::SkipLengths { back_ms, forward_ms } => {
+                self.skip_back_ms = back_ms;
+                self.skip_forward_ms = forward_ms;
+                if self.state.track.is_some() {
+                    acts.push(Act::SkipLengths { back_ms, forward_ms });
                 }
             }
             PageOrder::Skips { key, spans } => {
@@ -919,6 +937,22 @@ mod tests {
         assert!(deck.holds_session() && !deck.snapshot().playing);
         deck.order(PageOrder::Unload, 40);
         assert!(!deck.holds_session());
+    }
+
+    #[test]
+    fn new_skip_lengths_hold_for_this_track_and_the_next() {
+        let mut deck = playing();
+        next(&mut deck, &["b"]);
+        let lengths = PageOrder::SkipLengths { back_ms: 10_000, forward_ms: 60_000 };
+        assert_eq!(
+            deck.order(lengths, 10),
+            [Act::SkipLengths { back_ms: 10_000, forward_ms: 60_000 }]
+        );
+        let acts = ended(&mut deck, "a", 20);
+        assert!(acts.iter().any(|act| matches!(
+            act,
+            Act::Load { skip_back_ms: 10_000, skip_forward_ms: 60_000, .. }
+        )));
     }
 
     #[test]

@@ -107,6 +107,11 @@ export interface AudioSleep {
   atEnd: boolean
 }
 
+export interface SkipLengths {
+  backMs: number
+  forwardMs: number
+}
+
 /** What a player had loaded already. */
 export interface Adopted {
   track: AudioTrack
@@ -120,6 +125,8 @@ export interface AudioPlan {
   /** The ads of what is loaded to step over by themselves. */
   skips?: Span[]
   sleep?: AudioSleep
+  /** How far the system's skip buttons go. */
+  skipLengths?: SkipLengths
 }
 
 export interface AudioPlayer {

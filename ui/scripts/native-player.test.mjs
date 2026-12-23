@@ -345,12 +345,27 @@ now = state(
   { ...first, key: 'before', fileId: 'file-kept' },
   { positionMs: 9_000, sleepAtMs: until },
 )
-player.attach(el, choose.choosePlayers(el, new native.NativeAudioPlayer(bridge)))
+const phone = new native.NativeAudioPlayer(bridge)
+player.attach(el, choose.choosePlayers(el, phone))
 const before = sentOf('load').length
 await player.restore()
 ok('it is taken up as it plays', player.runsItself && player.playing)
 check('without being loaded again', sentOf('load').length, before)
 check('with the timer it had', sleep.endsAt, until)
+await drain()
+check('and the volume this page shows', sentOf('volume').at(-1).volume, player.volume)
+
+upnext.settings = { ...on, skipForwardS: 60 }
+phone.plan({ skipLengths: upnext.skipLengths })
+await drain()
+check('the skip buttons follow the setting', sentOf('skipLengths').at(-1).forwardMs, 60_000)
+upnext.settings = on
+
+// ── the vault left behind ────────────────────────────────────────────────
+
+player.detach()
+await drain()
+ok('the sound stops with it', orders.at(-1).do === 'unload' && player.current === null)
 
 app.lock()
 finish('native-player')

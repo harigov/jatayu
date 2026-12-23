@@ -47,8 +47,8 @@
 // The phone's own audio player (AudioPlayer.swift; the shapes are
 // `jatayu-phone/src/player.rs`'s): `watchPlayer`, `playerLoad`,
 // `playerArtwork`, `playerPlay`, `playerPause`, `playerSeek`, `playerSpeed`,
-// `playerVolume`, `playerHasNext`, `playerHold`, `playerUnload` and
-// `playerBytes`.
+// `playerVolume`, `playerHasNext`, `playerSkipLengths`, `playerHold`,
+// `playerUnload` and `playerBytes`.
 //
 // Nothing here talks to the computer: the shell does, over its own
 // connection, and asks this plugin only to read and to apply.
@@ -197,8 +197,9 @@ struct PlayerLoadArgs: Decodable {
   let play: Bool
   let speed: Double
   let volume: Double
-  let skipBackMs: Int64
-  let skipForwardMs: Int64
+  /// These two change with the setting (`playerSkipLengths`).
+  var skipBackMs: Int64
+  var skipForwardMs: Int64
   let hasNext: Bool
 }
 
@@ -221,6 +222,15 @@ struct PlayerVolumeArgs: Decodable {
 
 struct PlayerHasNextArgs: Decodable {
   let hasNext: Bool
+}
+
+struct PlayerSkipLengthsArgs: Decodable {
+  let backMs: Int64
+  let forwardMs: Int64
+}
+
+struct PlayerUnloadArgs: Decodable {
+  let keepSession: Bool
 }
 
 struct PlayerHoldArgs: Decodable {
@@ -941,6 +951,14 @@ class PhonePlugin: Plugin {
     }
   }
 
+  @objc public func playerSkipLengths(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PlayerSkipLengthsArgs.self)
+    DispatchQueue.main.async {
+      AudioPlayer.shared.setSkipLengths(backMs: args.backMs, forwardMs: args.forwardMs)
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
   @objc public func playerHold(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(PlayerHoldArgs.self)
     DispatchQueue.main.async {
@@ -950,8 +968,9 @@ class PhonePlugin: Plugin {
   }
 
   @objc public func playerUnload(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PlayerUnloadArgs.self)
     DispatchQueue.main.async {
-      AudioPlayer.shared.unload()
+      AudioPlayer.shared.unload(keepSession: args.keepSession)
       invoke.resolve(Self.emptyAnswer)
     }
   }

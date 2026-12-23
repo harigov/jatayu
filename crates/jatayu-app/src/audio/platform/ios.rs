@@ -69,8 +69,19 @@ static HELD: Mutex<usize> = Mutex::new(0);
 /// Whether the phone's own player holds the session.
 static PLAYER: AtomicBool = AtomicBool::new(false);
 
+/// Whether another app was playing when the first engine took the session.
+/// The player's hold is then an old one, from a podcast left paused, and it
+/// is that app the session goes back to.
+static OTHERS: AtomicBool = AtomicBool::new(false);
+
 pub fn player_holds_session(on: bool) {
     PLAYER.store(on, Ordering::SeqCst);
+}
+
+/// Whether an engine is using the session, which the player must then leave
+/// active as it lets go of its item.
+pub fn session_in_use() -> bool {
+    *HELD.lock().unwrap_or_else(|e| e.into_inner()) > 0
 }
 
 /// The session, held: taken by an engine as it starts, given back as it is
@@ -106,6 +117,11 @@ fn begin(microphone: bool) {
             tracing::warn!("audio: no audio session");
             return;
         }
+        // Before it is taken, which stops them.
+        if *held == 1 {
+            let others: Bool = msg_send![session, isOtherAudioPlaying];
+            OTHERS.store(others.as_bool(), Ordering::SeqCst);
+        }
         let (category, options) = if microphone {
             (
                 AVAudioSessionCategoryPlayAndRecord,
@@ -135,7 +151,7 @@ fn begin(microphone: bool) {
 }
 
 /// Give the session back when an engine stops; the last one deactivates it,
-/// unless the player is using it.
+/// unless the player is using it and no other app was playing before.
 fn end() {
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
     *held = held.saturating_sub(1);
@@ -149,7 +165,7 @@ fn end() {
             return;
         }
         let mut error: *mut AnyObject = null_mut();
-        if PLAYER.load(Ordering::SeqCst) {
+        if PLAYER.load(Ordering::SeqCst) && !OTHERS.load(Ordering::SeqCst) {
             let set: Bool = msg_send![
                 session,
                 setCategory: AVAudioSessionCategoryPlayback,
