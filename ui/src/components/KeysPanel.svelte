@@ -54,6 +54,7 @@
     hotkeyNotice = null
     try {
       hotkey = await api.setHotkey(on)
+      hotkeyKey = boxed(hotkey, 'Ctrl+Shift+Space')
       if (on && !hotkey.registered) {
         hotkeyAvailable = false
         hotkeyNotice =
@@ -114,6 +115,11 @@
   /** What the box starts with: the key in force, where the desktop says which that is. */
   function boxed(key: KeyStatus, chosen: string): string {
     return key.desktopManaged && key.registered ? key.shortcut : chosen
+  }
+
+  /** Why a key the desktop keeps is not working, while it is wanted. */
+  function keptProblem(key: KeyStatus): string | null {
+    return key.desktopManaged && key.on && !key.registered ? (key.problem ?? null) : null
   }
 
   /** What the (i) adds about a key to hold, by desktop. */
@@ -306,6 +312,8 @@
         .then((s) => {
           hotkey = s
           hotkeyKey = boxed(s, 'Ctrl+Shift+Space')
+          hotkeyNotice = keptProblem(s)
+          if (s.registered) hotkeyAvailable = true
         })
         .catch(() => (hotkey = null)),
       api
@@ -313,6 +321,7 @@
         .then((s) => {
           writing = s
           writingKey = boxed(s.key, s.shortcut)
+          writingNotice = keptProblem(s.key)
         })
         .catch(() => (writing = null)),
       api
@@ -320,6 +329,7 @@
         .then((s) => {
           voiceTyping = s
           voiceTypingKey = boxed(s.key, s.shortcut)
+          voiceTypingNotice = keptProblem(s.key)
         })
         .catch(() => (voiceTyping = null)),
       api

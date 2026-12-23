@@ -97,7 +97,14 @@ struct Request {
     /// The keys it has now, to be had again if these are refused.
     before: Option<Vec<Wanted>>,
     /// Who is waiting to hear whether these were refused.
-    tell: Option<oneshot::Sender<Result<(), String>>>,
+    tell: Option<oneshot::Sender<Result<(), Refused>>>,
+}
+
+/// A change of keys the desktop did not agree to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Refused {
+    /// Whether it has the keys it had before.
+    pub restored: bool,
 }
 
 /// What the desktop said it bound, by id: the trigger as it describes it --
@@ -108,7 +115,9 @@ pub type Bound = Vec<(String, String)>;
 /// the process: the keys only work while it is open.
 pub struct Shortcuts {
     wanted: mpsc::UnboundedSender<Request>,
-    bound: watch::Receiver<Option<Result<Bound, String>>>,
+    /// The answer to the last request, or `None` while it is waited for: from
+    /// the moment it is made, so that no second one is made meanwhile.
+    bound: watch::Sender<Option<Result<Bound, String>>>,
     /// Whether the desktop says when a key is let go, as well as pressed.
     releases: bool,
 }
@@ -155,12 +164,12 @@ impl Shortcuts {
         let releases = deactivated.is_some();
         let changed = portal.receive_shortcuts_changed().await.ok();
         let (wanted_tx, wanted_rx) = mpsc::unbounded_channel();
-        let (bound_tx, bound_rx) = watch::channel(None);
+        let bound = watch::Sender::new(None);
         tauri::async_runtime::spawn(run(
             portal,
             parent,
             wanted_rx,
-            bound_tx,
+            bound.clone(),
             Signals {
                 activated: Box::pin(activated),
                 deactivated: deactivated.map(|d| Box::pin(d) as _),
@@ -168,7 +177,7 @@ impl Shortcuts {
             },
             Arc::new(on_activate),
         ));
-        Some(Self { wanted: wanted_tx, bound: bound_rx, releases })
+        Some(Self { wanted: wanted_tx, bound, releases })
     }
 
     /// Whether a key being let go is reported -- what holding a key to talk
@@ -179,7 +188,7 @@ impl Shortcuts {
 
     /// Claim exactly these keys, giving back any others.
     pub fn want(&self, keys: Vec<Wanted>) {
-        let _ = self.wanted.send(Request { keys, before: None, tell: None });
+        self.ask(Request { keys, before: None, tell: None });
     }
 
     /// Claim `keys` in place of `before`, which are claimed again if the
@@ -188,26 +197,30 @@ impl Shortcuts {
         &self,
         keys: Vec<Wanted>,
         before: Option<Vec<Wanted>>,
-    ) -> oneshot::Receiver<Result<(), String>> {
+    ) -> oneshot::Receiver<Result<(), Refused>> {
         let (tell, told) = oneshot::channel();
-        let _ = self.wanted.send(Request { keys, before, tell: Some(tell) });
+        self.ask(Request { keys, before, tell: Some(tell) });
         told
     }
 
-    /// What was last bound, or why it was not. `None` while the first
-    /// binding is still waiting on the person.
+    fn ask(&self, request: Request) {
+        self.bound.send_replace(None);
+        let _ = self.wanted.send(request);
+    }
+
+    /// What was last bound, or why it was not. `None` while a binding is
+    /// still waiting on the person.
     pub fn bound(&self) -> Option<Result<Bound, String>> {
         self.bound.borrow().clone()
     }
 
     /// Something to wait on for the next answer: taken *before* [`want`]
-    /// is called, so the answer to that call is the one waited for.
+    /// is called, so the answer to that call is the one waited for. What it
+    /// sees first is that call taking the last answer away.
     ///
     /// [`want`]: Shortcuts::want
     pub fn next_answer(&self) -> watch::Receiver<Option<Result<Bound, String>>> {
-        let mut rx = self.bound.clone();
-        rx.borrow_and_update();
-        rx
+        self.bound.subscribe()
     }
 }
 
@@ -257,12 +270,15 @@ async fn run(
                     continue;
                 }
                 let mut answer = bind(&portal, &keys, parent.as_ref()).await;
-                let refused = answer.as_ref().err().cloned();
-                // Agreed to before, so had again without a dialog: GNOME
-                // forgets nothing when its dialog is cancelled.
-                if let (Some(e), Some(before)) = (&refused, &before) {
-                    tracing::info!(error = %e, "the desktop kept the keys it had");
-                    answer = bind(&portal, before, parent.as_ref()).await;
+                let mut outcome = Ok(());
+                if let Err(e) = &answer {
+                    tracing::info!(error = %e, "the desktop refused the keys");
+                    // Agreed to before, so had again without a dialog: GNOME
+                    // forgets nothing when its dialog is cancelled.
+                    if let Some(before) = &before {
+                        answer = bind(&portal, before, parent.as_ref()).await;
+                    }
+                    outcome = Err(Refused { restored: before.is_some() && answer.is_ok() });
                 }
                 match answer {
                     Ok((s, b)) => {
@@ -275,7 +291,7 @@ async fn run(
                     }
                 }
                 if let Some(tell) = tell {
-                    let _ = tell.send(refused.map_or(Ok(()), Err));
+                    let _ = tell.send(outcome);
                 }
             }
             Some(a) = activated.next() => {
@@ -425,40 +441,42 @@ fn keysym(key: Code) -> Option<String> {
             _ => None,
         };
     }
-    let keysym = match name.as_str() {
-        "Space" => "space",
-        "Enter" => "Return",
-        "Tab" => "Tab",
-        "Escape" => "Escape",
-        "Backspace" => "BackSpace",
-        "Delete" => "Delete",
-        "Insert" => "Insert",
-        "Home" => "Home",
-        "End" => "End",
-        "PageUp" => "Page_Up",
-        "PageDown" => "Page_Down",
-        "ArrowUp" => "Up",
-        "ArrowDown" => "Down",
-        "ArrowLeft" => "Left",
-        "ArrowRight" => "Right",
-        "Pause" => "Pause",
-        "PrintScreen" => "Print",
-        "ScrollLock" => "Scroll_Lock",
-        "Backquote" => "grave",
-        "Backslash" => "backslash",
-        "BracketLeft" => "bracketleft",
-        "BracketRight" => "bracketright",
-        "Comma" => "comma",
-        "Equal" => "equal",
-        "Minus" => "minus",
-        "Period" => "period",
-        "Quote" => "apostrophe",
-        "Semicolon" => "semicolon",
-        "Slash" => "slash",
-        _ => return None,
-    };
-    Some(keysym.to_string())
+    KEYSYMS.iter().find(|(code, ..)| *code == name).map(|(_, keysym, _)| (*keysym).to_string())
 }
+
+/// The keys that are neither letters, digits nor F-keys: the key, what the
+/// keyboard layouts call it, and how it is written in an accelerator.
+const KEYSYMS: &[(&str, &str, &str)] = &[
+    ("Space", "space", "Space"),
+    ("Enter", "Return", "Enter"),
+    ("Tab", "Tab", "Tab"),
+    ("Escape", "Escape", "Escape"),
+    ("Backspace", "BackSpace", "Backspace"),
+    ("Delete", "Delete", "Delete"),
+    ("Insert", "Insert", "Insert"),
+    ("Home", "Home", "Home"),
+    ("End", "End", "End"),
+    ("PageUp", "Page_Up", "PageUp"),
+    ("PageDown", "Page_Down", "PageDown"),
+    ("ArrowUp", "Up", "Up"),
+    ("ArrowDown", "Down", "Down"),
+    ("ArrowLeft", "Left", "Left"),
+    ("ArrowRight", "Right", "Right"),
+    ("Pause", "Pause", "Pause"),
+    ("PrintScreen", "Print", "PrintScreen"),
+    ("ScrollLock", "Scroll_Lock", "ScrollLock"),
+    ("Backquote", "grave", "`"),
+    ("Backslash", "backslash", "\\"),
+    ("BracketLeft", "bracketleft", "["),
+    ("BracketRight", "bracketright", "]"),
+    ("Comma", "comma", ","),
+    ("Equal", "equal", "="),
+    ("Minus", "minus", "-"),
+    ("Period", "period", "."),
+    ("Quote", "apostrophe", "'"),
+    ("Semicolon", "semicolon", ";"),
+    ("Slash", "slash", "/"),
+];
 
 /// Whether the key a desktop describes -- "Press <Control><Alt>space" -- is
 /// the one an XDG trigger names, in whatever order either has the modifiers.
@@ -505,7 +523,10 @@ pub fn readable_trigger(description: &str) -> String {
         "Launch7" => "F16",
         "Launch8" => "F17",
         "Launch9" => "F18",
-        key => key,
+        key => KEYSYMS
+            .iter()
+            .find(|(_, keysym, _)| *keysym == key)
+            .map_or(key, |(.., written)| written),
     };
     if !key.is_empty() {
         let mut c = key.chars();
@@ -1361,6 +1382,19 @@ mod tests {
         ] {
             let shortcut: Shortcut = accelerator.parse().expect(accelerator);
             assert_eq!(xdg_trigger(&shortcut).as_deref(), trigger, "{accelerator}");
+        }
+    }
+
+    #[test]
+    fn a_key_is_read_back_the_way_it_can_be_typed() {
+        for (code, keysym, written) in KEYSYMS {
+            let typed: Shortcut = format!("Ctrl+{written}").parse().expect(written);
+            assert_eq!(typed.key.to_string(), *code);
+            assert_eq!(xdg_trigger(&typed), Some(format!("CTRL+{keysym}")));
+            assert_eq!(
+                readable_trigger(&format!("Press <Control>{keysym}")),
+                format!("Ctrl+{written}")
+            );
         }
     }
 

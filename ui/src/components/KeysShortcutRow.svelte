@@ -56,11 +56,16 @@
     }
     problem = null
     asking = true
+    const typed = draft
     try {
-      problem = (await api.chooseShortcut(binding, draft)).problem ?? null
+      await api.chooseShortcut(binding, typed)
       await onchosen()
     } catch (e) {
       problem = errorMessage(e)
+      // Read again all the same: a refusal can cost the keys there were. What
+      // was typed stays, to be put right.
+      await onchosen()
+      draft = typed
     } finally {
       asking = false
     }

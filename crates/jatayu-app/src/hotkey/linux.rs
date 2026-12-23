@@ -41,6 +41,8 @@ pub struct Portal {
     asked: bool,
     /// Whether the desktop is being asked for a different key -- see `choose`.
     choosing: bool,
+    /// The keys chosen here that the desktop agreed to.
+    choices: Choices,
 }
 
 impl Portal {
@@ -105,7 +107,10 @@ pub fn answer(portal: &Portal) -> impl std::future::Future<Output = ()> + Send +
     };
     async move {
         if let Some(mut waiter) = waiter {
-            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), waiter.changed()).await;
+            // Asked again after a refusal, the refusal is taken away first.
+            let answered =
+                async { while waiter.changed().await.is_ok() && waiter.borrow().is_none() {} };
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), answered).await;
         }
     }
 }
@@ -140,7 +145,7 @@ pub fn plan(inner: &mut Inner) -> bool {
     if inner.portal.needs_asking()
         && let Some(portal) = inner.portal.shortcuts.as_ref()
     {
-        portal.want(keys(&crate::machine_config::load(FILE)));
+        portal.want(keys(&inner.portal.choices));
         inner.portal.asked = true;
     }
     true
@@ -207,13 +212,24 @@ fn keys(choices: &Choices) -> Vec<crate::portal::Wanted> {
         .collect()
 }
 
-/// Which of the keys the desktop has bound is `trigger`. It would bind a
+/// Which of the keys is `trigger`: going by what the desktop has bound, or
+/// where it has bound none, by what it will be asked for. It would bind a
 /// second one to the same key without a word, and only ever press the first.
-fn holder(bound: &crate::portal::Bound, trigger: &str) -> Option<Binding> {
-    bound
-        .iter()
-        .filter(|(_, described)| crate::portal::is_trigger(described, trigger))
-        .find_map(|(id, _)| binding_of(id))
+fn holder(
+    bound: Option<&crate::portal::Bound>,
+    asked: &[crate::portal::Wanted],
+    trigger: &str,
+) -> Option<Binding> {
+    match bound {
+        Some(bound) => bound
+            .iter()
+            .filter(|(_, described)| crate::portal::is_trigger(described, trigger))
+            .find_map(|(id, _)| binding_of(id)),
+        None => asked
+            .iter()
+            .filter(|key| key.preferred.as_deref() == Some(trigger))
+            .find_map(|key| binding_of(&key.id)),
+    }
 }
 
 /// `binding`, in a sentence about whose key something is.
@@ -243,13 +259,8 @@ pub async fn choose(app: &AppHandle, binding: Binding, accelerator: &str) -> Com
         invalid("the desktop cannot use that key; try F1 to F12, or F14 to F18".into())
     })?;
     let hotkeys = app.state::<Hotkeys>();
-    let before: Choices = crate::machine_config::load(FILE);
-    let mut after = before.clone();
-    let choice = after.entry(binding.id().into()).or_default();
-    choice.times += 1;
-    choice.shortcut = accelerator.trim().into();
 
-    let told = {
+    let (after, told) = {
         let mut inner = hotkeys.inner.lock().expect("hotkeys lock");
         let Some(portal) = inner.portal.shortcuts.as_ref().filter(|_| asks_desktop()) else {
             return Err(CommandError::new(
@@ -258,7 +269,7 @@ pub async fn choose(app: &AppHandle, binding: Binding, accelerator: &str) -> Com
             ));
         };
         let bound = match portal.bound() {
-            Some(bound) if !inner.portal.choosing => bound,
+            Some(bound) if !inner.portal.choosing => bound.ok(),
             _ => {
                 return Err(CommandError::new(
                     "busy",
@@ -266,28 +277,46 @@ pub async fn choose(app: &AppHandle, binding: Binding, accelerator: &str) -> Com
                 ));
             }
         };
-        match bound.as_ref().ok().and_then(|bound| holder(bound, &trigger)) {
-            Some(held) if held == binding => return Ok(()),
-            Some(held) => {
+        let before = keys(&inner.portal.choices);
+        match holder(bound.as_ref(), &before, &trigger) {
+            Some(held) if held != binding => {
                 return Err(invalid(format!("that is already {} shortcut", whose(held))));
             }
-            None => {}
+            Some(_) if bound.is_some() => return Ok(()),
+            _ => {}
         }
+        let mut after = inner.portal.choices.clone();
+        let choice = after.entry(binding.id().into()).or_default();
+        choice.times += 1;
+        choice.shortcut = accelerator.trim().into();
         // Keys the desktop never agreed to would only bring its dialog back.
-        let again = bound.is_ok().then(|| keys(&before));
-        let told = portal.change(keys(&after), again);
+        let told = portal.change(keys(&after), bound.is_some().then_some(before));
         inner.portal.choosing = true;
-        told
+        (after, told)
     };
     let answer = told.await;
-    hotkeys.inner.lock().expect("hotkeys lock").portal.choosing = false;
+
+    let mut inner = hotkeys.inner.lock().expect("hotkeys lock");
+    inner.portal.choosing = false;
     match answer {
         Ok(Ok(())) => {
-            crate::machine_config::save(FILE, &after).map_err(|e| CommandError::new("hotkey", e))
+            // Known here whether or not it can be written down: the next
+            // choice has to be a new id again.
+            inner.portal.choices = after;
+            crate::machine_config::save(FILE, &inner.portal.choices).map_err(|e| {
+                CommandError::new(
+                    "hotkey",
+                    format!("the shortcut works, but could not be saved for next time: {e}"),
+                )
+            })
         }
-        Ok(Err(_)) | Err(_) => Err(CommandError::new(
+        Ok(Err(crate::portal::Refused { restored: true })) => Err(CommandError::new(
             "refused",
             "the new shortcut was not confirmed, so nothing has changed",
+        )),
+        Ok(Err(_)) | Err(_) => Err(CommandError::new(
+            "refused",
+            "the desktop has none of Jatayu's shortcuts now; confirm one, or switch one off and on",
         )),
     }
 }
@@ -348,7 +377,14 @@ pub fn install(
         };
         let portal = crate::portal::Shortcuts::connect(parent, on_activate).await;
         let hotkeys = handle.state::<Hotkeys>();
-        hotkeys.inner.lock().expect("hotkeys lock").portal.shortcuts = portal;
+        {
+            let mut inner = hotkeys.inner.lock().expect("hotkeys lock");
+            inner.portal.shortcuts = portal;
+            // The ids of a choice made on GNOME are not another desktop's.
+            if asks_desktop() {
+                inner.portal.choices = crate::machine_config::load(FILE);
+            }
+        }
         let _ = hotkeys.set_palette(&handle, true);
         // Through the portal the line above asked for all three, and
         // these only record whether writing help and voice typing are on.
@@ -389,9 +425,13 @@ mod tests {
             ("voice-typing.1".into(), "Press Launch7".into()),
             ("talk".into(), String::new()),
         ];
-        assert_eq!(holder(&bound, "CTRL+ALT+space"), Some(Binding::Palette));
-        assert_eq!(holder(&bound, "XF86Launch7"), Some(Binding::VoiceTyping));
-        assert_eq!(holder(&bound, "CTRL+SHIFT+space"), None);
+        let asked = keys(&Choices::default());
+        let holder = |bound, trigger| holder(bound, &asked, trigger);
+        assert_eq!(holder(Some(&bound), "CTRL+ALT+space"), Some(Binding::Palette));
+        assert_eq!(holder(Some(&bound), "XF86Launch7"), Some(Binding::VoiceTyping));
+        assert_eq!(holder(Some(&bound), "CTRL+SHIFT+space"), None);
+        // Refused them all: two of the same must not be asked for either.
+        assert_eq!(holder(None, "CTRL+SHIFT+space"), Some(Binding::Palette));
     }
 
     #[test]
