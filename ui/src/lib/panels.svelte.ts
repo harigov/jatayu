@@ -17,107 +17,26 @@
 
 import { api } from './api'
 import { pinned } from './appwindow'
+import { settingsPlace, type SettingsTab, type SettingsTarget } from './settings-map'
 
-/**
- * The settings page's tabs.
- *
- * A list as well as a type, for the one caller that cannot be typed: a
- * window of one app asking the main window to open Settings at a tab, which
- * arrives as a string over the shell. See `appwindow.ts`.
- */
-export const SETTINGS_TABS = [
-  'general',
-  'profile',
-  'accounts',
-  // Which model each size of work runs on -- application settings, not the
-  // assistant's, though the assistant is the main thing that asks one.
-  'models',
-  // What the models are used for, for the whole application: mail's
-  // categorising and drafting, the small model's quick asks, writing help
-  // and voice typing anywhere on this computer. See AiFeaturesPanel.
-  'ai',
-  // The categories a decision model sorts mail into -- under AI features,
-  // with the switch that turns categorising on.
-  'sorting',
-  // What the person says about how mail is written for them, beside it.
-  'writing',
-  'assistant',
-  // The assistant's standing work, drawn under its own tab -- see
-  // `assistant.svelte.ts`'s `Pane`, which is these four by name.
-  'runs',
-  'routines',
-  // The morning, evening and weekly briefs: routines the application owns,
-  // edited here rather than in Routines -- see BriefSettingsPanel and
-  // `docs/plans/briefs.md`.
-  'briefs',
-  'memory',
-  'proposals',
-  // Not one of `assistant.svelte.ts`'s four panes -- skills are managed only
-  // from Settings, never drawn in the Assistant app's own nav -- so it gets
-  // its own branch in `SettingsView.svelte` rather than joining `Pane`.
-  'skills',
-  // The Plaid keys a person brings for Money -- see `docs/plans/money.md`.
-  'money',
-  // This computer's screen time -- whether it records, what it is called,
-  // the GNOME and browser extensions -- and the vault's retention. See
-  // `docs/plans/screentime.md`.
-  'screentime',
-  // Where the files folder is, which apps keep their files sealed in the
-  // vault, how long the trash keeps what is in it, and bringing older
-  // pictures in. See `docs/plans/files.md`.
-  'files',
-  // What the Feed does with podcasts -- what downloads, how long it is kept,
-  // when it is transcribed -- how Recommended is ranked, Up Next and the
-  // player. See FeedSettingsPanel and `docs/plans/podcasts.md`.
-  'feed',
-  // Where health data comes from -- the phone's automations, an Apple
-  // export -- how it is shown, and the food database key. See
-  // `docs/plans/health.md`.
-  'health',
-  'meetings',
-  // The shapes an entry, a note or a meeting's notes start from -- one list
-  // for all three. See TemplatesPanel.
-  'templates',
-  // Settings for the Contacts shelf's catch-ups -- see KeepInTouchPanel.
-  'keepintouch',
-  // The other services the assistant may use through their MCP servers, and
-  // what it may do with each of their tools -- see ConnectionsPanel.
-  'connections',
-  // Everything the assistant tells the person, from every source, through
-  // one router: what needs an answer, what was said lately, the standing
-  // requests ("keep me posted by voice until I'm back") and how each source
-  // reaches them. See NoticesPanel and `docs/plans/notices.md`.
-  'notices',
-  // Sealed copies of the vault, to a folder or a bucket, on a schedule --
-  // beside Data, which is the vault's contents taken out unsealed. See
-  // BackupPanel.
-  'backup',
-  'data',
-  // What was deleted lately and can still be put back, from every app. See
-  // RecentlyDeleted.
-  'trash',
-  'vault',
-  // Administering a server that holds several people's vaults: who is on it,
-  // invitations, devices, the shared models, backups and usage. Drawn only on
-  // a connection to such a server from a computer that holds an
-  // administrator's token -- see `admin.svelte.ts`.
-  'server',
-] as const
-export type SettingsTab = (typeof SETTINGS_TABS)[number]
-
-export function isSettingsTab(raw: string | null | undefined): raw is SettingsTab {
-  return SETTINGS_TABS.includes(raw as SettingsTab)
-}
+/** The pages themselves are `settings-map.ts`'s; these are the two names the
+ *  callers here have always had for them. */
+export type { SettingsTab } from './settings-map'
+/** Whether a string that came over the shell names a page, by its name now or
+ *  an old one: a window of one app asking the main window for Settings. */
+export { isSettingsTarget as isSettingsTab } from './settings-map'
 
 class Panels {
   /** Which settings tab is showing, or `null` when the dialog is closed. */
   settings = $state<SettingsTab | null>(null)
   /**
-   * A part of that tab to show first -- "sharing" in Vault, say -- for
-   * whatever opened it to name; the tab takes it and clears it. `null` is
-   * the tab's own choice.
+   * A part of that tab to show first -- "engine" in Web search, say -- for
+   * whatever opened it to name; the page takes it and clears it (`takesPart`
+   * in `settings-part.svelte.ts`). `null` is the page's own choice.
    */
   settingsPart = $state<string | null>(null)
+  /** The title of a section to scroll to once the page is drawn, or `null`. */
+  settingsSection = $state<string | null>(null)
   /** The keyboard shortcut sheet. */
   shortcuts = $state(false)
   /**
@@ -129,17 +48,25 @@ class Panels {
    */
   palette = $state(false)
 
-  openSettings(tab: SettingsTab = 'general', part: string | null = null) {
+  /** Open Settings at `tab`, on the tab of it called `part` and scrolled to
+   *  the section titled `section`. An old name lands where it is now. */
+  openSettings(
+    tab: SettingsTarget = 'general',
+    part: string | null = null,
+    section: string | null = null,
+  ) {
+    const at = settingsPlace(tab, part)
     // A window of one app has no Settings of its own: the main window comes
     // forward with them open. See `appwindow.ts`.
     if (pinned) {
-      void api.showInMain({ settings: tab, part }).catch(() => {})
+      void api.showInMain({ settings: at.tab, part: at.part }).catch(() => {})
       return
     }
     this.shortcuts = false
     this.palette = false
-    this.settingsPart = part
-    this.settings = tab
+    this.settingsPart = at.part
+    this.settingsSection = section
+    this.settings = at.tab
   }
 
   openPalette() {

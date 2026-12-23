@@ -521,6 +521,47 @@ class AgentState {
     this.settings = await api.saveAgentSettings(settings)
   }
 
+  /** Changes on their way to the vault, oldest first. */
+  #changes: Partial<AgentSettings>[] = []
+  #saving: Promise<unknown> = Promise.resolve()
+
+  /**
+   * Change some of the assistant's settings and save them at once.
+   *
+   * What several pages of Settings save through: the time zone is General's,
+   * quiet hours Notifications', the web switches Web search's. The backend
+   * saves the settings whole, so each save reads what is stored and puts only
+   * `patch` on it -- a page's older copy never undoes what another page, or
+   * another window, has saved since. One at a time, in order.
+   *
+   * Drawn at once, and taken back if the save is refused. Answers whether it
+   * was saved; a refusal has been said by then.
+   */
+  async change(patch: Partial<AgentSettings>): Promise<boolean> {
+    const before = this.settings
+    if (!before) return false
+    this.#changes.push(patch)
+    this.settings = { ...before, ...patch }
+    const save = this.#saving.then(async () => {
+      let stored: AgentSettings | null = null
+      try {
+        stored = await api.agentSettings()
+        stored = await api.saveAgentSettings({ ...stored, ...patch })
+        return true
+      } catch (e) {
+        await handle(e)
+        return false
+      } finally {
+        this.#changes = this.#changes.filter((c) => c !== patch)
+        // What is still waiting stays drawn over what the vault now holds.
+        // Nothing read back means nothing to draw but what was there before.
+        this.settings = Object.assign({}, stored ?? before, ...this.#changes)
+      }
+    })
+    this.#saving = save
+    return save
+  }
+
   /**
    * How often feedback may come and where it may look. Not `saveSettings`:
    * like the safe websites, the backend keeps what is stored for feedback

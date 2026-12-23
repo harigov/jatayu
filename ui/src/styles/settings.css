@@ -1,0 +1,403 @@
+/* How a setting is drawn, once, for every page of Settings: a titled section,
+   a card of rows, a name and a line on the left, a control on the right. The
+   markup is `components/settings/`'s; the rules are docs/plans/settings.md's.
+
+   A page needs no styles of its own for any of it. What a page draws that is
+   not a row goes in a `.set-pad`, which gives it the card's own inset. */
+
+.set-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  scroll-margin-top: var(--sp-4);
+}
+/* Between sections, and between whatever else a page stacks with them. */
+.set-section + .set-section,
+.set-notice + .set-section,
+.set-section + .set-notice {
+  margin-top: var(--sp-8);
+}
+.set-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 28px;
+  margin-bottom: var(--sp-2);
+}
+.set-head h3 {
+  font-size: var(--text-md);
+  font-weight: 650;
+  line-height: var(--leading-tight);
+  color: var(--fg);
+}
+.set-aside {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+  color: var(--fg-subtle);
+}
+.set-note {
+  margin: calc(-1 * var(--sp-1)) 0 var(--sp-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  color: var(--fg-subtle);
+}
+
+/* The card. Its rows are told apart by a line, never by space alone. */
+.set-card {
+  --set-inset: var(--sp-4);
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+.set-card > * + *,
+.set-rows > * + *,
+.set-card > .set-advanced > .set-rows {
+  border-top: 1px solid var(--border);
+}
+.set-pad {
+  padding: var(--sp-3) var(--set-inset, var(--sp-4));
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  color: var(--fg-muted);
+}
+.set-empty {
+  color: var(--fg-subtle);
+}
+.set-problem {
+  margin-top: var(--sp-2);
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+/* A row. It wraps rather than squeezing: a control too wide to sit beside the
+   words goes under them. */
+.set-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-5);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--sp-3) var(--set-inset, var(--sp-4));
+  text-align: left;
+}
+.set-row.child {
+  padding-left: calc(var(--set-inset, var(--sp-4)) + var(--sp-5));
+}
+.set-row.disabled .set-words {
+  opacity: 0.55;
+}
+.set-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+.set-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-1) 6px;
+  font-size: var(--text-base);
+  font-weight: 550;
+  line-height: var(--leading-snug);
+  color: var(--fg);
+}
+.set-name > .end {
+  margin-left: auto;
+}
+.set-hint {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: var(--leading-snug);
+  color: var(--fg-subtle);
+}
+.set-control {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.set-row.stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+.set-row.stack > .set-words {
+  flex: none;
+}
+.set-row.stack > .set-control > * {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The controls, sized the same on every page. */
+.set-control .seg-group {
+  flex: none;
+  max-width: 100%;
+}
+.set-control .seg-opt {
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+.field.set-select {
+  width: auto;
+  min-width: 9rem;
+  max-width: 100%;
+}
+.field.set-number {
+  width: 5.5rem;
+  text-align: right;
+}
+.set-unit {
+  font-size: var(--text-sm);
+  color: var(--fg-subtle);
+}
+.set-control > .field:is([type='date'], [type='time']) {
+  width: auto;
+}
+.set-value {
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.set-value.warn {
+  color: var(--danger);
+}
+.set-textlink {
+  font-size: var(--text-sm);
+  font-weight: 550;
+  color: var(--accent);
+}
+.set-textlink:hover {
+  text-decoration: underline;
+}
+
+/* On or off. A checkbox underneath, so the keyboard, a form and a screen
+   reader have what they expect. */
+.switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--fg) 22%, transparent);
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  transition: transform var(--fast) var(--ease);
+}
+.switch:checked,
+.switch:indeterminate {
+  background: var(--accent);
+}
+.switch:checked::after {
+  transform: translateX(16px);
+}
+/* On for some: half way, and a paler colour. */
+.switch:indeterminate {
+  background: color-mix(in oklab, var(--accent) 55%, var(--bg-sunken));
+}
+.switch:indeterminate::after {
+  transform: translateX(8px);
+}
+.switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* A row that goes somewhere. */
+.set-link {
+  flex-wrap: nowrap;
+  cursor: pointer;
+  color: var(--fg);
+}
+.set-link:hover {
+  background: var(--bg-hover);
+}
+.set-card > .set-link:first-child {
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+.set-card > .set-link:last-child {
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+.set-go {
+  display: inline-flex;
+  flex: none;
+  color: var(--fg-faint);
+}
+.set-link > .set-value {
+  flex: 0 1 auto;
+  max-width: 45%;
+}
+
+/* A label for some of a card's rows: "Calendars", over a tick for each. */
+.set-group {
+  padding: var(--sp-3) var(--set-inset, var(--sp-4)) var(--sp-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--fg-muted);
+}
+.set-card > .set-group + * {
+  border-top: 0;
+}
+
+/* Several of a list, ticked: the one place a leading box is right. */
+.set-ticks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--sp-1) var(--sp-4);
+  padding: var(--sp-2) var(--set-inset, var(--sp-4)) var(--sp-3);
+}
+.set-ticks > label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 28px;
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+.set-ticks > label > input {
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.set-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.set-list > li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 44px;
+  padding: var(--sp-2) var(--set-inset, var(--sp-4));
+  font-size: var(--text-base);
+}
+.set-list > li + li {
+  border-top: 1px solid var(--border);
+}
+.set-item {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.set-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.set-inline > .field {
+  flex: 1;
+  min-width: 0;
+}
+/* The buttons a form inside a card ends on. */
+.set-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.set-buttons.end {
+  justify-content: flex-end;
+}
+.set-stored {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.set-stored > span {
+  flex: 1 1 8rem;
+}
+
+.set-advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: var(--sp-2) var(--set-inset, var(--sp-4));
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--fg-subtle);
+  cursor: pointer;
+  list-style: none;
+}
+.set-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+.set-advanced > summary:hover {
+  color: var(--fg);
+}
+.set-turn {
+  display: inline-flex;
+  transition: transform var(--fast) var(--ease);
+}
+.set-advanced[open] > summary > .set-turn {
+  transform: rotate(90deg);
+}
+
+/* Where the search box landed: a moment's ring round the section. */
+.set-section.found > .set-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
+}
+
+/* ── A phone ──────────────────────────────────────────────────────────── */
+[data-phone] .set-row {
+  min-height: 52px;
+}
+[data-phone] .set-row > .set-control:has(> .seg-group, > .set-select) {
+  flex: 1 1 100%;
+}
+[data-phone] .set-control > :is(.seg-group, .set-select) {
+  flex: 1;
+}
+/* A menu's few words sit beside a short name; only a strip needs the width. */
+[data-phone] .set-row > .set-control:has(> .set-select) {
+  flex: 0 1 auto;
+}
+[data-phone] .switch {
+  width: 46px;
+  height: 28px;
+}
+[data-phone] .switch::after {
+  width: 24px;
+  height: 24px;
+}
+[data-phone] .switch:checked::after {
+  transform: translateX(18px);
+}
+[data-phone] .switch:indeterminate::after {
+  transform: translateX(9px);
+}
+[data-phone] .set-ticks > label {
+  min-height: 44px;
+}
