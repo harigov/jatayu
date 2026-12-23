@@ -266,6 +266,47 @@ impl Scope {
         scopes.iter().any(|s| *s == Scope::All || *s == self)
     }
 
+    /// Does a token holding this scope read records back? Those that do not
+    /// -- the collectors' and the browser extension's -- are turned away from
+    /// the routes that only read. `Ask` is among them: it reaches the vault
+    /// only through a read-only assistant turn, never through a route that
+    /// hands records back.
+    ///
+    /// A match with no wildcard, so that a new scope does not compile until
+    /// somebody has answered this for it.
+    pub fn reads_records(self) -> bool {
+        match self {
+            Scope::Heartbeats
+            | Scope::HealthIngest
+            | Scope::Clip
+            | Scope::Ask
+            | Scope::Keyboard => false,
+            Scope::All
+            | Scope::Journals
+            | Scope::Notes
+            | Scope::Templates
+            | Scope::Tasks
+            | Scope::Calendars
+            | Scope::Library
+            | Scope::Trackers
+            | Scope::Purpose
+            | Scope::Accounts
+            | Scope::Mail
+            | Scope::Agent
+            | Scope::Quick
+            | Scope::Meetings
+            | Scope::News
+            | Scope::Money
+            | Scope::ScreenTime
+            | Scope::Files
+            | Scope::Health
+            | Scope::Practice
+            | Scope::Web
+            | Scope::Admin
+            | Scope::Any => true,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Scope::All => "all",

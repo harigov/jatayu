@@ -304,12 +304,14 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "unlock", scope: Journals, effect: Write,
+        secret: AnyFailureGuesses,
         args: Unlock, returns: "VaultStatus",
         signature: &[("password", "string", true)],
         run: unlock,
     },
     command! {
         name: "verify_password", scope: Journals, effect: Write,
+        secret: AnyFailureGuesses,
         args: Unlock, returns: "void",
         signature: &[("password", "string", true)],
         run: verify_password,
@@ -322,6 +324,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "change_password", scope: Journals, effect: Write,
         change: Settings / Updated,
+        secret: OnlyBadPassword,
         args: ChangePassword, returns: "void",
         signature: &[("current", "string", true), ("next", "string", true)],
         run: change_password,
@@ -329,6 +332,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "set_recovery_code", scope: Journals, effect: Write,
         change: Settings / Updated,
+        secret: OnlyBadPassword,
         args: Unlock, returns: "RecoveryIssued",
         signature: &[("password", "string", true)],
         run: set_recovery_code,
@@ -336,6 +340,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "clear_recovery_code", scope: Journals, effect: Write,
         change: Settings / Updated,
+        secret: OnlyBadPassword,
         args: Unlock, returns: "void",
         signature: &[("password", "string", true)],
         run: clear_recovery_code,
@@ -343,6 +348,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "reset_password_with_recovery", scope: Journals, effect: Write,
         change: Settings / Updated,
+        secret: AllButInvalid,
         args: ResetWithRecovery, returns: "RecoveryIssued",
         signature: &[("code", "string", true), ("next", "string", true)],
         run: reset_password_with_recovery,

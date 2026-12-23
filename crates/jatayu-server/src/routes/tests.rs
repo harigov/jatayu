@@ -1447,40 +1447,50 @@ mod personal_stays_personal_tests {
         }
     }
 
-    /// The commands that derive a key from something the caller sent go
-    /// through the unlock gate, whatever else they do.
+    /// A command that takes a password declares what is derived from it,
+    /// which is what puts it behind the unlock gate. Read off the argument
+    /// names, so that a new one cannot be added without saying.
     #[test]
-    fn every_command_that_derives_a_key_is_on_the_gates_list() {
-        for name in [
-            "unlock",
-            "verify_password",
-            "change_password",
-            "set_recovery_code",
-            "clear_recovery_code",
-            "reset_password_with_recovery",
-        ] {
-            assert!(derives_a_key(name), "{name}");
+    fn every_command_that_takes_a_password_is_behind_the_gate() {
+        // A mail account's own password, kept to sign in to its provider with:
+        // nothing of the vault's is derived from it or checked against it.
+        const NOT_THE_VAULTS: &[&str] = &["save_account_password"];
+        let mut declared = 0;
+        for command in jatayu_service::command::catalog() {
+            declared += usize::from(command.secret.is_some());
+            let takes = command.signature.args.iter().any(|(name, _, _)| {
+                name.to_lowercase().contains("password") || matches!(*name, "current" | "next")
+            });
+            if takes && !NOT_THE_VAULTS.contains(&command.name) {
+                assert!(
+                    command.secret.is_some(),
+                    "{} takes a password and does not declare `secret`",
+                    command.name
+                );
+            }
         }
-        for name in ["status", "lock", "enable_device_unlock", "unlock_device", "list_journals"] {
-            assert!(!derives_a_key(name), "{name}");
-        }
+        assert!(declared > 0, "nothing is behind the gate");
     }
 
     #[test]
     fn a_failure_counts_as_a_guess_only_when_it_judged_the_secret() {
         use jatayu_service::error::codes;
+        let judged = |name: &str, code: &str| {
+            let secret = jatayu_service::command::find(name).and_then(|c| c.secret);
+            is_a_guess(secret.expect(name), code)
+        };
         // A wrong password at unlock is a guess whatever way it is worded.
-        assert!(is_a_guess("unlock", codes::BAD_PASSWORD));
-        assert!(is_a_guess("verify_password", codes::INTERNAL));
+        assert!(judged("unlock", codes::BAD_PASSWORD));
+        assert!(judged("verify_password", codes::INTERNAL));
         // Changing it: only a verdict on `current`.
-        assert!(is_a_guess("change_password", codes::BAD_PASSWORD));
-        assert!(!is_a_guess("change_password", codes::INVALID));
-        assert!(!is_a_guess("set_recovery_code", codes::IO));
-        assert!(is_a_guess("clear_recovery_code", codes::BAD_PASSWORD));
+        assert!(judged("change_password", codes::BAD_PASSWORD));
+        assert!(!judged("change_password", codes::INVALID));
+        assert!(!judged("set_recovery_code", codes::IO));
+        assert!(judged("clear_recovery_code", codes::BAD_PASSWORD));
         // A recovery code that was the wrong shape judged nothing; any other
         // refusal of one is a wrong code.
-        assert!(!is_a_guess("reset_password_with_recovery", codes::INVALID));
-        assert!(is_a_guess("reset_password_with_recovery", codes::BAD_PASSWORD));
+        assert!(!judged("reset_password_with_recovery", codes::INVALID));
+        assert!(judged("reset_password_with_recovery", codes::BAD_PASSWORD));
     }
 }
 

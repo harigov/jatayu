@@ -86,6 +86,45 @@ pub struct Outcome {
     pub ids: Vec<String>,
 }
 
+/// What a command derives a key from, and which of its failures count as a
+/// wrong guess at it. A command that declares this goes through the server's
+/// unlock gate and its lockout, and is refused over the network while the
+/// vault is sealed and remote unlock is off.
+///
+/// Whatever else they do, each such command is a guess at the same secret for
+/// the same price, so a command that was cheaper to guess through than
+/// `unlock` would simply become the way in. `unlock` opens the vault.
+/// `verify_password` opens nothing -- it is what a client asks when its own
+/// screen locked and the vault behind it never closed -- but costs the same
+/// derivation. `change_password` derives a key from `current` to unwrap the
+/// vault's own, whether or not the vault is open, which made it an ungated way
+/// to ask "is this the password?" that also replaced the password on a right
+/// answer.
+///
+/// The recovery commands are the same thing under another name:
+/// `reset_password_with_recovery` derives from a code a caller sent and
+/// replaces the password on a right one -- while the vault is sealed, which
+/// is what makes it a way around the unlock policy if it were left off --
+/// and `set_recovery_code` and `clear_recovery_code` each check the password
+/// with a derivation of their own.
+///
+/// Which failures count: every one, except those that failed before guessing
+/// at anything -- a new password too short to accept, a vault opened
+/// read-only. Only a verdict on the secret itself counts for or against
+/// somebody.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Secret {
+    /// Takes the secret and nothing else: any failure is a guess.
+    AnyFailureGuesses,
+    /// Takes a second thing besides, or can fail on the vault: only
+    /// `bad_password` is a guess.
+    OnlyBadPassword,
+    /// A recovery code. One that is the wrong shape is `invalid` and is not a
+    /// guess; whatever else a wrong code answers with is, so that no spelling
+    /// of "wrong" escapes the count.
+    AllButInvalid,
+}
+
 /// One thing a client can ask for.
 pub struct Command {
     pub name: &'static str,
@@ -112,6 +151,9 @@ pub struct Command {
     /// is not reachable through [`Service::call`]; see
     /// [`Service::send_message`], which is the only one so far.
     pub streams: bool,
+    /// Set on a command that derives a key from something the caller sent.
+    /// Server policy, not wire: [`describe`] leaves it out.
+    pub secret: Option<Secret>,
     /// What this takes and gives back, for the generated client and for the
     /// snapshot that makes a wire change visible in review.
     pub signature: Signature,
@@ -603,6 +645,7 @@ macro_rules! command {
         $(ids: $idsfn:expr,)?
         $(sensitive: $sensitive:literal,)?
         $(streams: $streams:literal,)?
+        $(secret: $secret:ident,)?
         args: $args:ty,
         returns: $returns:literal,
         signature: $sig:expr,
@@ -640,6 +683,7 @@ macro_rules! command {
             change: $crate::command::change!($($kind / $op)?),
             sensitive: $crate::command::flag!($($sensitive)?),
             streams: $crate::command::flag!($($streams)?),
+            secret: $crate::command::secret!($($secret)?),
             signature: $crate::command::Signature { args: $sig, returns: $returns },
             check_args,
             run,
@@ -656,6 +700,17 @@ macro_rules! or_scope {
     };
     ($scope:ident) => {
         Some($crate::ctx::Scope::$scope)
+    };
+}
+
+#[macro_export]
+#[doc(hidden)]
+macro_rules! secret {
+    () => {
+        None
+    };
+    ($kind:ident) => {
+        Some($crate::command::Secret::$kind)
     };
 }
 
@@ -707,7 +762,7 @@ macro_rules! ids_fn {
     };
 }
 
-pub use crate::{change, flag, id_fn, ids_fn, or_scope};
+pub use crate::{change, flag, id_fn, ids_fn, or_scope, secret};
 
 /// Every command, in the order the domains are listed.
 ///

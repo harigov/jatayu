@@ -49,12 +49,10 @@ pub(super) async fn call(
     // attempt burns 64 MiB of Argon2 by design, so they run one at a time and
     // a device that keeps guessing is turned away. See `auth`.
     //
-    // Every command that does it is here -- see `derives_a_key` for the list
-    // and why each is on it. Whatever else they do, each is a guess at the
-    // same secret for the same price, so each goes through the same gate and
-    // counts against the same lockout. A command that was cheaper to guess
-    // through than `unlock` would simply become the way in.
-    if derives_a_key(&name) {
+    // Which commands do is declared beside each one -- see
+    // [`jatayu_service::command::Secret`] for why each does. They all go
+    // through the same gate and count against the same lockout.
+    if let Some(secret) = jatayu_service::command::find(&name).and_then(|c| c.secret) {
         // ...but they are not the same *policy*. `--no-remote-unlock` says a
         // sealed vault is opened at the machine holding it and nowhere else.
         // Applied to `verify_password` as well, it locked people out of a
@@ -89,7 +87,7 @@ pub(super) async fn call(
         // new password too short to accept, a vault opened read-only -- and
         // somebody who mistyped the *new* password has not guessed at the old
         // one. Only a verdict on `current` counts for or against them.
-        let not_a_guess = outcome.as_ref().is_err_and(|e| !is_a_guess(&name, &e.code));
+        let not_a_guess = outcome.as_ref().is_err_and(|e| !is_a_guess(secret, &e.code));
         if !not_a_guess {
             gate.record(outcome.is_ok());
         }
@@ -233,53 +231,14 @@ async fn device_unlock(
     }
 }
 
-/// The commands that derive a key from a password the caller sent, and so go
-/// through [`Registry::unlock_gate`].
-///
-/// One list, so the gate and the refusal in [`call`] cannot disagree about it.
-/// `unlock` opens the vault. `verify_password` opens nothing -- it is what a
-/// client asks when its own screen locked and the vault behind it never
-/// closed -- but costs the same derivation. `change_password` derives a key
-/// from `current` to unwrap the vault's own, whether or not the vault is open,
-/// which made it an ungated way to ask "is this the password?" that also
-/// replaced the password on a right answer.
-///
-/// The recovery commands are the same thing under another name:
-/// `reset_password_with_recovery` derives from a code a caller sent and
-/// replaces the password on a right one -- while the vault is sealed, which
-/// is what makes it a way around the unlock policy if it were left off --
-/// and `set_recovery_code` and `clear_recovery_code` each check the password
-/// with a derivation of their own.
-pub(super) fn derives_a_key(name: &str) -> bool {
-    matches!(
-        name,
-        "unlock"
-            | "verify_password"
-            | "change_password"
-            | "set_recovery_code"
-            | "clear_recovery_code"
-            | "reset_password_with_recovery"
-    )
-}
-
-/// Does a failure with `code` from `name` count as a wrong guess at what it
-/// derived a key from?
-///
-/// Every failure does -- except those that failed before guessing at anything:
-/// a new password too short to accept, a vault opened read-only. Only a
-/// verdict on the secret itself counts for or against somebody, which for
-/// the commands that take a second argument besides it is `bad_password`.
-/// A recovery code that is the wrong shape is `invalid` and is not a guess;
-/// whatever else a wrong code answers with is, so that no spelling of "wrong"
-/// escapes the count.
-pub(super) fn is_a_guess(name: &str, code: &str) -> bool {
+/// Does a failure with `code` count as a wrong guess at what `secret` says a
+/// key was derived from? See [`Secret`].
+pub(super) fn is_a_guess(secret: Secret, code: &str) -> bool {
     use jatayu_service::error::codes;
-    match name {
-        "change_password" | "set_recovery_code" | "clear_recovery_code" => {
-            code == codes::BAD_PASSWORD
-        }
-        "reset_password_with_recovery" => code != codes::INVALID,
-        _ => true,
+    match secret {
+        Secret::AnyFailureGuesses => true,
+        Secret::OnlyBadPassword => code == codes::BAD_PASSWORD,
+        Secret::AllButInvalid => code != codes::INVALID,
     }
 }
 

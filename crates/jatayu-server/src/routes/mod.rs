@@ -39,6 +39,7 @@ use axum::{Json, Router};
 use futures::stream::Stream;
 use jatayu_core::BlobId;
 use jatayu_core::id::{FileId, MailMessageId, StoryId};
+use jatayu_service::command::Secret;
 use jatayu_service::ctx::{Caller, Ctx, Scope};
 use jatayu_service::error::CommandError;
 use jatayu_service::{PROTOCOL, Service};
@@ -67,9 +68,9 @@ mod sockets;
 use blobs::{get_blob, put_blob};
 pub(crate) use caller::socket_ctx;
 use caller::{Api, Media, Source, authenticate, check_protocol, refuse_write_only};
-use command::{call, stream};
 #[cfg(test)]
-use command::{derives_a_key, is_a_guess};
+use command::is_a_guess;
+use command::{call, stream};
 #[cfg(test)]
 use files::MAX_UPLOAD_CHUNK_BYTES;
 pub use files::{

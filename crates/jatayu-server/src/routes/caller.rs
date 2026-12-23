@@ -271,22 +271,10 @@ fn web_session(server: &Arc<Server>, headers: &HeaderMap, media: bool) -> Result
     })
 }
 
-/// Does this caller hold only scopes that never read a record directly --
-/// the collectors' and the browser extension's? `Ask` is among them: it
-/// reaches the vault only through a read-only assistant turn, never through
-/// a route that hands records back.
+/// Does this caller hold only scopes that never read a record directly (see
+/// [`Scope::reads_records`])?
 fn write_only(ctx: &Ctx) -> bool {
-    !ctx.scopes.is_empty()
-        && ctx.scopes.iter().all(|s| {
-            matches!(
-                s,
-                Scope::Heartbeats
-                    | Scope::HealthIngest
-                    | Scope::Clip
-                    | Scope::Ask
-                    | Scope::Keyboard
-            )
-        })
+    !ctx.scopes.is_empty() && ctx.scopes.iter().all(|s| !s.reads_records())
 }
 
 /// Turn a write-only caller away from a route that only reads.
