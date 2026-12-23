@@ -427,4 +427,6 @@ pub enum AgentEvent {
 }
 
 #[cfg(test)]
+mod offered_tests;
+#[cfg(test)]
 mod tests;

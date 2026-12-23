@@ -98,9 +98,21 @@ pub(crate) fn background() -> &'static tokio::runtime::Handle {
     })
 }
 
+// What a test says of the machine it runs on, on its own thread, so that
+// what it records does not depend on whether Chrome is installed there.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static PRETENDED: std::cell::Cell<Option<bool>> =
+        const { std::cell::Cell::new(None) };
+}
+
 /// Whether this computer has a browser this can drive, and this host lets
 /// the assistant drive one (a phone does not).
 pub fn available() -> bool {
+    #[cfg(test)]
+    if let Some(said) = PRETENDED.get() {
+        return said;
+    }
     crate::host::capabilities().drive_browser
         && launch::supported()
         && launch::executable().is_some()

@@ -84,6 +84,10 @@ pub struct Rendered {
 
 /// Whether an HTML page can be drawn on this computer.
 pub fn can_draw_html() -> bool {
+    #[cfg(test)]
+    if let Some(said) = crate::browser::PRETENDED.get() {
+        return said;
+    }
     crate::host::pages::available()
 }
 
