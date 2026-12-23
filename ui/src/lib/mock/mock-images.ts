@@ -2,6 +2,8 @@
 // whatever the image card has saved. Nothing here is a real model.
 
 import type { GeneratedImage, LocalModelInfo } from '../types'
+import { VaultError } from '../types'
+import { str, modelSettings } from './mock-db'
 
 const imageModels: LocalModelInfo[] = [
   {
@@ -82,5 +84,53 @@ export function mockDeleteImageModel(id: string): void {
 export function mockGenerateImage(): GeneratedImage {
   return {
     png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  }
+}
+
+export const MOCK_IMAGE_COMMANDS: ReadonlySet<string> = new Set([
+  'image_models',
+  'download_image_model',
+  'cancel_image_model_download',
+  'delete_image_model',
+  'generate_image',
+])
+
+export const MOCK_IMAGE_SHELL_COMMANDS: ReadonlySet<string> = new Set(['render_illustration'])
+
+/** Answers the commands above, as the service would. */
+export function mockImageCommands(cmd: string, args: Record<string, unknown>): unknown {
+  switch (cmd) {
+    case 'image_models':
+      return mockImageModels()
+
+    case 'download_image_model':
+      mockDownloadImageModel(str(args.id))
+      return undefined
+
+    case 'cancel_image_model_download':
+      mockCancelImageModelDownload(str(args.id))
+      return undefined
+
+    case 'delete_image_model':
+      mockDeleteImageModel(str(args.id))
+      return undefined
+
+    case 'generate_image':
+      if (!str(args.prompt).trim()) {
+        throw new VaultError('invalid', 'say what the picture should be')
+      }
+      if (!modelSettings.image) {
+        throw new VaultError(
+          'invalid',
+          'no image model is configured; set one in Settings → Models',
+        )
+      }
+      return mockGenerateImage()
+
+    case 'render_illustration':
+      if (!str(args.source).trim()) throw new VaultError('invalid', 'there is nothing to draw')
+      return mockGenerateImage()
+    default:
+      throw new VaultError('unknown', `no mock for command ${cmd}`)
   }
 }

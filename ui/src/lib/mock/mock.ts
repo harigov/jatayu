@@ -54,13 +54,6 @@ import {
 } from './mock-meetings'
 import { mockVoiceSample } from './mock-voice'
 import {
-  mockCancelImageModelDownload,
-  mockDeleteImageModel,
-  mockDownloadImageModel,
-  mockGenerateImage,
-  mockImageModels,
-} from './mock-images'
-import {
   str,
   day,
   kinds,
@@ -728,37 +721,6 @@ export const mockInvoke = async <T>(
         (args.stats as GlanceStat[] | undefined) ?? [],
         (args.weekStart as string | null | undefined) ?? null,
       ) as T
-
-    case 'image_models':
-      requireUnlocked()
-      return mockImageModels() as T
-    case 'download_image_model':
-      requireUnlocked()
-      mockDownloadImageModel(str(args.id))
-      return undefined as T
-    case 'cancel_image_model_download':
-      requireUnlocked()
-      mockCancelImageModelDownload(str(args.id))
-      return undefined as T
-    case 'delete_image_model':
-      requireUnlocked()
-      mockDeleteImageModel(str(args.id))
-      return undefined as T
-    case 'generate_image':
-      requireUnlocked()
-      if (!str(args.prompt).trim()) {
-        throw new VaultError('invalid', 'say what the picture should be')
-      }
-      if (!modelSettings.image) {
-        throw new VaultError(
-          'invalid',
-          'no image model is configured; set one in Settings → Models',
-        )
-      }
-      return mockGenerateImage() as T
-    case 'render_illustration':
-      if (!str(args.source).trim()) throw new VaultError('invalid', 'there is nothing to draw')
-      return mockGenerateImage() as T
 
     // ── The shell's own tray, called by name -- see `api.ts`'s `setTrayMenu`,
     //    `hideTray` and `setTrayMeeting` ─────────────────────────────────
