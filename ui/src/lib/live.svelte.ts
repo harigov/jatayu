@@ -41,6 +41,7 @@ import { health } from './health.svelte'
 import { inProgress } from './inprogress.svelte'
 import { jobs } from './jobs.svelte'
 import { library } from './library.svelte'
+import { measures } from './measures.svelte'
 import { mail } from './mail.svelte'
 import { assistant } from './assistant.svelte'
 import { briefs } from './brief.svelte'
@@ -348,6 +349,10 @@ export const RELOAD = {
   // with a save of this window's own on its way keeps what it has -- see
   // `boards.reload`.
   boards: () => boards.reload(),
+  // Numbers worked out from meetings: the cards that draw them read their own
+  // points again. Cheap where none is on screen, which is why a note or a
+  // transcript moving is enough to ask -- see `targetsFor`.
+  measures: () => measures.changed(),
 } satisfies Record<string, () => Promise<unknown> | void>
 
 /**
@@ -402,7 +407,7 @@ registerApply(
  * Overview is the app on screen: a chart nobody is looking at does not need to
  * be right yet, and it re-reads when it is opened.
  */
-const PURPOSE_BEARING: ReadonlySet<ChangeKind> = new Set([
+const PURPOSE_BEARING: ReadonlySet<Routed> = new Set<Routed>([
   'project',
   'task',
   'block',
@@ -412,6 +417,8 @@ const PURPOSE_BEARING: ReadonlySet<ChangeKind> = new Set([
   'tracker',
   'reading',
   'calendar',
+  'transcript',
+  'observation',
 ])
 
 /**
@@ -426,7 +433,7 @@ const PURPOSE_BEARING: ReadonlySet<ChangeKind> = new Set([
  * the Overview, and solved the same way: only while the todo app, which is
  * where the meters are drawn, is on screen. It re-reads them when opened.
  */
-const TARGET_FEEDING: ReadonlySet<ChangeKind> = new Set([
+const TARGET_FEEDING: ReadonlySet<Routed> = new Set<Routed>([
   'block',
   'log',
   'item',
@@ -437,6 +444,8 @@ const TARGET_FEEDING: ReadonlySet<ChangeKind> = new Set([
   'goal',
   'area',
   'healthSample',
+  'transcript',
+  'observation',
 ])
 
 /**
@@ -463,8 +472,16 @@ export function appForItem(open: OpenItem | null | undefined): Section | null {
   return OPENS_IN[open.kind] ?? null
 }
 
+/**
+ * A kind of change this window routes. `observation` is one the service raises
+ * and no command declares, so the generated `ChangeKind` does not name it.
+ */
+type Routed = ChangeKind | 'observation'
+
 /** Which of those a change of each kind asks for. */
-export const RELOADS: Record<ChangeKind, ReloadTarget | null> = {
+export const RELOADS: Record<Routed, ReloadTarget | null> = {
+  // A measured number written from outside a transcript.
+  observation: 'measures',
   journal: 'journals',
   entry: 'entries',
   note: 'notes',
@@ -623,6 +640,8 @@ export function targetsFor(
   // again, and the pass may never be seen mid-flight for `MailNav`'s falling
   // edge to catch it.
   if (kinds.some(isMailbox)) targets.add('mailboxes')
+  // A meeting's numbers are its transcript's.
+  if (kinds.includes('transcript')) targets.add('measures')
   // See `PURPOSE_BEARING`: these do not name the Overview and still change what
   // it says, but only matter while somebody is looking at it.
   if (overviewShowing && kinds.some((kind) => PURPOSE_BEARING.has(kind))) {
@@ -947,6 +966,9 @@ class Live {
       // trip on a connection that may be a phone's. `applied` targets need
       // nothing further -- their store already patched itself.
       const { refreshed } = planBatch(changes, app.section === 'overview', app.section === 'todo')
+      // A note deleted takes its transcript, and its numbers, with it. Only a
+      // count moves here, so this is not one of the batch's reloads.
+      if (changes.some((c) => c.kind === 'note')) measures.changed()
       for (const target of refreshed) {
         void Promise.resolve(RELOAD[target]()).catch(() => {})
       }

@@ -280,6 +280,7 @@ import { isMockDocumentsCommand, mockDocumentFields, mockDocumentsInvoke } from 
 import { mockDomainFor } from './mock-registry'
 import { attachMockMemories, mockMemoryTopics } from './mock-memory-topics'
 import { connectMockGoals, mockMeasureDays } from './mock-plans'
+import { mockMeasuredDays, mockMeasuresInit, mockMeasureUnit } from './mock-measures'
 import { mockFreshVault } from './mock-setup'
 import { mockScreenMinutes } from './mock-screentime'
 import { isMockFilesCommand, mockFilesInvoke, mockMadePicture } from './mock-files'
@@ -1588,7 +1589,9 @@ function fakeWeather(place: string): WeatherReport {
 // checks looks finished when it is not: three runs a week is the shape that
 // actually needs the arithmetic.
 //
-// The last two are derived: nobody records them, the backend works them out
+// The last is measured: a point for every meeting, from `mock-measures.ts`.
+//
+// Some are derived: nobody records them, the backend works them out
 // -- minutes of time filed under a goal, and books finished -- and they are
 // what a goal's Targets section is made of.
 const trackers: Tracker[] = [
@@ -1649,6 +1652,11 @@ const trackers: Tracker[] = [
     sortOrder: 10,
     question: 'How was the evening with the kids, 0 to 5?',
     purpose: { type: 'goal', id: 'g-family' },
+  }),
+  tracker('t-pace', 'Speaking pace', 'amount', 'stopwatch', '#0284c7', {
+    unit: 'wpm',
+    sortOrder: 11,
+    source: { type: 'measure', measure: 'meetings.pace', only: [] },
   }),
 ]
 
@@ -4068,6 +4076,23 @@ const goals: Goal[] = [
     ...goal('g-ship', 'r-work', 'Ship the vault rewrite', 'active', ahead(60), 0),
     targets: [
       { metric: 't-ship-time', target: { min: 300, max: 600, per: 'week', tally: 'value' } },
+      { metric: 't-pace', target: { max: 160, per: 'week', tally: 'value' } },
+    ],
+    experiments: [
+      {
+        id: 'x5b20d4c1',
+        question: 'Does a minute of quiet before a meeting slow me down?',
+        measures: ['t-pace', 't-ship-time'],
+        deciding: 't-pace',
+        baseline: { kind: 'window', from: day(35), to: day(15) },
+        created: day(14),
+        started: day(14),
+        checkBy: ahead(7),
+        changes: [],
+        status: 'running',
+        verdict: null,
+        decision: null,
+      },
     ],
   },
   goal('g-hire', 'r-work', 'Hire a second engineer', 'paused', null, 1),
@@ -4196,6 +4221,11 @@ const goals: Goal[] = [
     targets: [{ metric: 't-drink', target: { max: 0, per: 'day', tally: 'days' }, karma: -20 }],
   },
 ]
+
+mockMeasuresInit({
+  tracker: (id) => trackers.find((t) => t.id === id),
+  goals: () => goals,
+})
 
 connectMockGoals({
   all: () => goals,
@@ -6061,6 +6091,10 @@ function derivedDays(q: ReadingQuery): TrackerDay[] {
     } else if (t.source.type === 'tasksDone' || t.source.type === 'workouts') {
       // Worked out from the mock's tasks and workouts: see `mock-plans.ts`.
       for (const [date, value] of mockMeasureDays(t)) if (within(date)) byDay.set(date, value)
+    } else if (t.source.type === 'measure') {
+      // A day's median of its meetings: see `mock-measures.ts`.
+      const days = mockMeasuredDays(t, q.from ?? '0000-01-01', q.to ?? '9999-12-31')
+      for (const [date, value] of days) byDay.set(date, value)
     } else if (t.source.type === 'finished') {
       const kindId = t.source.kindId ?? null
       for (const log of logs) {
@@ -6071,7 +6105,8 @@ function derivedDays(q: ReadingQuery): TrackerDay[] {
       }
     }
     for (const [date, value] of byDay) {
-      if (value <= 0) continue
+      // A loudness is below nought and is a value all the same.
+      if (value <= 0 && t.source.type !== 'measure') continue
       out.push({
         trackerId: t.id,
         date,
@@ -7967,6 +8002,7 @@ export const mockInvoke = async <T>(
         t.onCalendar = false
         // Screen time is counted in minutes too.
         t.unit = t.source.type === 'time' || t.source.type === 'screenTime' ? 'min' : ''
+        if (t.source.type === 'measure') t.unit = mockMeasureUnit(t.source.measure)
       }
       const at = trackers.findIndex((x) => x.id === t.id)
       if (at >= 0) trackers[at] = t

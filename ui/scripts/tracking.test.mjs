@@ -245,5 +245,127 @@ check(
   check('its compact form is against the minimum', words.short, '40m/1h')
 }
 
+// ── measured numbers ──
+{
+  const { modules, close: done } = await load([
+    '/src/lib/measures.ts',
+    '/src/lib/tracker-presets.ts',
+    '/src/lib/mock-measures.ts',
+    '/src/lib/tracker.ts',
+    '/src/lib/karma.ts',
+  ])
+  const [m, presets, mock, t, karma] = modules
+  const pace = tracker({
+    kind: 'amount',
+    unit: 'wpm',
+    source: { type: 'measure', measure: 'meetings.pace' },
+  })
+  const unknown = tracker({ source: { type: 'somethingNew' } })
+  check('a measured tracker no goal asks of earns nothing', karma.karmaOf({ ...pace, karma: 5 }), 0)
+  check('nor does one this build cannot read', karma.karmaOf({ ...unknown, karma: 5 }), 0)
+  check(
+    'two meetings in a day are never added',
+    t.dayValue(pace, [{ value: 150 }, { value: 170 }]),
+    160,
+  )
+  check('an unreadable source is known for one', m.isUnknownSource(unknown), true)
+  check('and cannot be aimed at', m.canAim(unknown), false)
+  check(
+    'nor can loudness',
+    m.canAim(tracker({ source: { type: 'measure', measure: 'meetings.loudness' } })),
+    false,
+  )
+  check('a loudness has a real minus sign', m.formatMeasure(-27.25, 'dB'), '−27.2 dB')
+  check(
+    'no points say so, and nothing about missing',
+    t
+      .describeProgress(pace, {
+        target: { max: 160, per: 'week', tally: 'value' },
+        value: 0,
+        points: 0,
+        state: 'open',
+      })
+      .line.startsWith('No meetings yet this week'),
+    true,
+  )
+
+  const s = (from, method, value = 1, count = 1) => ({ measure: 'm', from, method, value, count })
+  const runs = m.lineRuns(
+    [s('2026-03-03', 'b'), s('2026-03-02', 'a'), s('2026-03-03', 'a'), s('2026-04-20', 'b')],
+    'day',
+  )
+  check(
+    'a line breaks at a change of method and at a long silence, even out of order',
+    runs.map((r) => r.map((p) => `${p.from}${p.method}`)),
+    [['2026-03-02a', '2026-03-03a'], ['2026-03-03b'], ['2026-04-20b']],
+  )
+  check('nothing draws no line', m.lineRuns([], 'week'), [])
+  check(
+    'a week of two methods is judged on the one with more meetings',
+    [...m.mainSummaries([s('2026-03-02', 'a', 150, 2), s('2026-03-02', 'b', 120, 5)])],
+    [['2026-03-02', 120]],
+  )
+
+  const text = (value) => ({ type: 'text', value })
+  const points = [
+    { context: { mic: text('Desk'), group: text('small') } },
+    { context: { mic: text('Desk'), group: text('one-to-one') } },
+    { context: { mic: { type: 'mixed' } } },
+    {},
+  ]
+  check(
+    'only what really was there is offered to narrow by',
+    m.conditionsOf(points).map((c) => [c.label, c.count]),
+    [
+      ['Desk', 2],
+      ['One-to-one', 1],
+    ],
+  )
+  check(
+    'an unknown condition meets nothing',
+    m.meets({}, [{ key: 'mic', is: text('Desk') }]),
+    false,
+  )
+
+  const catalogue = mock.mockMeasures('list_measures', {})
+  check(
+    'pitch is not offered',
+    presets.MEASURE_PRESETS.some((p) => p.measure.includes('pitch')),
+    false,
+  )
+  check('nobody without Meetings is offered a preset', presets.offeredMeasurePresets([]), [])
+  const loudness = presets.offeredMeasurePresets(catalogue).find((p) => p.name === 'Loudness')
+  const made = presets.fromMeasurePreset(tracker(), loudness, catalogue, 'Desk')
+  check(
+    'loudness keeps to one microphone and says which',
+    [made.name, made.source.only],
+    ['Loudness on Desk', [{ key: 'mic', is: text('Desk') }]],
+  )
+
+  const range = { from: '2000-01-01', to: '2999-01-01' }
+  const read = (only) =>
+    mock.mockMeasures('measure_points', {
+      query: { ...range, measures: [{ measure: 'meetings.pace', only }] },
+    })
+  const all = read([])
+  check(
+    'the mock is the same twice over',
+    read([]).map((p) => p.value),
+    all.map((p) => p.value),
+  )
+  check('it holds two methods', new Set(all.map((p) => p.method)).size, 2)
+  check('and two microphones', m.microphonesOf(all).length, 2)
+  const weekly = mock.mockMeasures('measure_summary', {
+    query: { ...range, measures: [{ measure: 'meetings.pace' }] },
+    bucket: 'week',
+  })
+  check(
+    'every point is in one weekly number',
+    weekly.reduce((n, w) => n + w.count, 0),
+    all.length,
+  )
+  await done()
+}
+
 await close()
 finish('tracking')

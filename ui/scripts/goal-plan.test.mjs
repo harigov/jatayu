@@ -388,5 +388,50 @@ check(
   'Every month',
 )
 
+// ── an experiment on a measured tracker ──
+{
+  const day = (n) => {
+    const at = new Date()
+    at.setDate(at.getDate() - n)
+    const p = (x) => String(x).padStart(2, '0')
+    return `${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())}`
+  }
+  const pace = {
+    id: 't-pace',
+    name: 'Speaking pace',
+    kind: 'amount',
+    unit: 'wpm',
+    source: { type: 'measure', measure: 'meetings.pace' },
+  }
+  let goal = {
+    id: 'g-slow',
+    title: 'Slow down',
+    experiments: [
+      {
+        id: 'x00000001',
+        question: 'Does a pause help?',
+        measures: ['t-pace'],
+        deciding: 't-pace',
+        baseline: { kind: 'window', from: day(35), to: day(15) },
+        created: day(14),
+        started: day(14),
+        checkBy: day(-7),
+        status: 'running',
+      },
+    ],
+  }
+  connectMockGoals({ all: () => [goal], put: (g) => (goal = g), tracker: () => pace })
+  const n = mockPlanCommands('experiment_numbers', { goal: 'g-slow', experiment: 'x00000001' })
+  const [measure] = n.measures
+  ok('the deciding measure is marked', measure.decides)
+  ok('every meeting is there, one by one', measure.events.before.points.length > 0)
+  ok(
+    'and each is on the side of the change it happened on',
+    measure.events.before.points.every((p) => p.date <= day(15)) &&
+      measure.events.during.points.every((p) => p.date >= day(14)),
+  )
+  ok('the usual movement is counted', measure.events.usual.asBig <= measure.events.usual.stretches)
+}
+
 await close()
 finish('goal-plan')

@@ -128,6 +128,7 @@ const KINDS = [
   'recording',
   'voiceprint',
   'transcript',
+  'observation',
   'assistantBook',
   'trash',
   'notice',
@@ -171,8 +172,16 @@ assert.deepEqual(targetsFor(['conversation', 'skill']), [])
 assert.deepEqual(targetsFor(['memory', 'memoryTopic', 'change']), ['assistant'])
 assert.deepEqual(targetsFor(['conversation', 'task']), ['todo'])
 // A transcript is read again by the open panel, through the one target.
-assert.deepEqual(targetsFor(['transcript']), ['meetings'])
-assert.deepEqual(targetsFor(['transcript', 'recording']), ['meetings'])
+assert.deepEqual(targetsFor(['transcript']), ['meetings', 'measures'])
+assert.deepEqual(targetsFor(['transcript', 'recording']), ['meetings', 'measures'])
+// A measured number written from outside a transcript reads the measures, and
+// the meters and charts that count them.
+assert.deepEqual(targetsFor(['observation']), ['measures'])
+assert.deepEqual(new Set(targetsFor(['observation'], true)), new Set(['measures', 'overview']))
+assert.deepEqual(
+  new Set(targetsFor(['observation'], false, true)),
+  new Set(['measures', 'goalTargets']),
+)
 // A kind the service raises that no command declares, so the generated
 // `ChangeKind` and `RELOADS` do not name it: a supervised task's status when
 // the vault unlocks, a sync pass's mailbox. It does not stop the rest of the

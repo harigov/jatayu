@@ -6,16 +6,16 @@
 //! also where the one migration that cannot be a SQL step runs.
 
 use crate::command;
-use crate::ctx::{Ctx, Scope};
+use crate::ctx::Ctx;
+use crate::domains::meta::scope_of;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::{Service, blocking};
 use jatayu_core::measure::Access;
 use jatayu_core::model::local_date_in;
 use jatayu_core::store::trackers::{ReadingQuery, TrackerDay};
 use jatayu_core::tracker::{Reading, Tracker, TrackerKind, TrackerSource};
-use jatayu_core::{EntryId, JournalId, ReadingId, TrackerId};
+use jatayu_core::{EntryId, Error, JournalId, ReadingId, TrackerId, Vault};
 use serde::Deserialize;
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::Nothing;
@@ -83,51 +83,58 @@ pub struct ReadingRef {
 // ---- trackers that count what a scope guards ---------------------------
 //
 // A tracker is a Trackers record, so the Trackers scope opens every one of
-// them -- but one whose source is the Health app is a day's heart rate, and
-// one whose source is Screen time is which sites somebody spent their day on.
-// A token narrowed to Trackers (or one that holds everything except those)
-// must not read either through here what it cannot read through `health` or
-// `screen_time`, nor make a tracker that would. Held to the scope of the
-// domain the figures come from, not to a rule of its own.
+// them -- but one whose source is the Health app is a day's heart rate, one
+// that counts time blocks is the calendar, one that follows speaking pace is
+// somebody's meetings. A token must not read any of those through here what
+// it cannot read through that domain's own commands, nor make a tracker that
+// would, nor change one. `Ctx::access` says which domains a caller holds and
+// the vault leaves the rest out of every read; what is left here is writing.
 
-/// Is a tracker counting `source` one `ctx` may not see: it reads Health and
-/// the caller does not hold [`Scope::Health`], or it reads Screen time and
-/// the caller does not hold [`Scope::ScreenTime`]?
-fn out_of_reach(ctx: &Ctx, source: &TrackerSource) -> bool {
-    (source.reads_health() && !ctx.holds(Scope::Health))
-        || (source.reads_screen_time() && !ctx.holds(Scope::ScreenTime))
-}
-
-/// The refusal for naming such a source, in the words every other command
-/// refuses a scope in.
-fn refuse_out_of_reach(ctx: &Ctx, source: &TrackerSource) -> CommandResult<()> {
-    if !out_of_reach(ctx, source) {
-        return Ok(());
-    }
-    let scope = if source.reads_health() { Scope::Health } else { Scope::ScreenTime };
+/// The refusal for naming a source `access` may not read, in the words every
+/// other command refuses a scope in.
+fn refuse_source(access: &Access, source: &TrackerSource) -> CommandResult<()> {
+    let Some(domain) = access.refused_by(source) else { return Ok(()) };
     Err(CommandError::new(
         codes::FORBIDDEN,
-        format!("this connection is not allowed to reach {}", scope.as_str()),
+        format!("this connection is not allowed to reach {}", scope_of(domain).as_str()),
     ))
 }
 
-/// The ids of every stored tracker `ctx` may not see, for dropping the days
-/// and readings that name a tracker by its id alone. Empty -- and the
-/// trackers not listed at all -- for a caller that holds both scopes, which
-/// is every window and paired copy of this application.
-fn ids_out_of_reach(
-    ctx: &Ctx,
-    vault: &jatayu_core::Vault,
-) -> jatayu_core::Result<HashSet<TrackerId>> {
-    if ctx.holds(Scope::Health) && ctx.holds(Scope::ScreenTime) {
-        return Ok(HashSet::new());
+/// Refuses, as not found, a tracker that is there and that `access` may not
+/// see; an id naming nothing passes. For the writes where that is a thing to
+/// do: making a tracker or a reading, deleting what may already be gone.
+pub(super) fn refuse_hidden(
+    vault: &Vault,
+    access: &Access,
+    id: TrackerId,
+) -> jatayu_core::Result<()> {
+    match vault.tracker(access, id) {
+        Ok(_) => Ok(()),
+        // Every tracker is listed only to tell "not there" from "not
+        // theirs": nothing of it is answered.
+        Err(e @ Error::NotFound { .. }) => {
+            if vault.trackers(&Access::everything())?.iter().any(|t| t.id == id) {
+                Err(e)
+            } else {
+                Ok(())
+            }
+        }
+        Err(e) => Err(e),
     }
-    Ok(vault
-        .trackers(&Access::everything())?
-        .into_iter()
-        .filter(|t| out_of_reach(ctx, &t.source))
-        .map(|t| t.id)
-        .collect())
+}
+
+/// [`refuse_hidden`] for a reading: one on a tracker out of reach is a reading
+/// that is not there.
+fn refuse_hidden_reading(vault: &Vault, access: &Access, id: ReadingId) -> jatayu_core::Result<()> {
+    match vault.reading(access, id) {
+        Ok(_) => Ok(()),
+        Err(e @ Error::NotFound { .. }) => match vault.reading(&Access::everything(), id) {
+            Ok(_) => Err(e),
+            Err(Error::NotFound { .. }) => Ok(()),
+            Err(other) => Err(other),
+        },
+        Err(e) => Err(e),
+    }
 }
 
 /// Mint a tracker, without saving it.
@@ -147,14 +154,7 @@ async fn new_tracker(svc: Arc<Service>, _ctx: Ctx, args: NewTracker) -> CommandR
 /// Every tracker in the vault.
 async fn list_trackers(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandResult<Vec<Tracker>> {
     let vault = svc.require()?;
-    blocking(move || {
-        Ok(vault
-            .trackers(&Access::everything())?
-            .into_iter()
-            .filter(|t| !out_of_reach(&ctx, &t.source))
-            .collect())
-    })
-    .await
+    blocking(move || Ok(vault.trackers(&ctx.access())?)).await
 }
 
 /// Both sources are held to the scope: the one being saved, so a Health
@@ -163,48 +163,38 @@ async fn list_trackers(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandRe
 /// cannot rewrite it -- into a manual one, say, to read its name and readings
 /// back -- either.
 async fn save_tracker(svc: Arc<Service>, ctx: Ctx, args: SaveTracker) -> CommandResult<()> {
-    refuse_out_of_reach(&ctx, &args.tracker.source)?;
-    let id = args.tracker.id;
-    if let Some(stored) =
-        svc.on_vault(move |vault| Ok(vault.tracker(&Access::everything(), id).ok())).await?
-    {
-        refuse_out_of_reach(&ctx, &stored.source)?;
-    }
-    svc.on_vault(move |vault| vault.save_tracker(&args.tracker)).await
-}
-
-/// Fold one tracker into another, keeping both histories, and answer how many
-/// readings moved.
-async fn merge_trackers(svc: Arc<Service>, _ctx: Ctx, args: MergeTrackers) -> CommandResult<u64> {
-    svc.on_vault(move |vault| vault.merge_trackers(args.from, args.into)).await
-}
-
-async fn list_readings(svc: Arc<Service>, ctx: Ctx, args: Readings) -> CommandResult<Vec<Reading>> {
+    let access = ctx.access();
+    refuse_source(&access, &args.tracker.source)?;
     svc.on_vault(move |vault| {
-        let hidden = ids_out_of_reach(&ctx, vault)?;
-        let mut readings = vault.readings(&Access::everything(), &args.query)?;
-        readings.retain(|r| !hidden.contains(&r.tracker_id));
-        Ok(readings)
+        refuse_hidden(vault, &access, args.tracker.id)?;
+        vault.save_tracker(&args.tracker)
     })
     .await
 }
 
+/// Fold one tracker into another, keeping both histories, and answer how many
+/// readings moved.
+async fn merge_trackers(svc: Arc<Service>, ctx: Ctx, args: MergeTrackers) -> CommandResult<u64> {
+    let access = ctx.access();
+    svc.on_vault(move |vault| {
+        vault.tracker(&access, args.from)?;
+        vault.tracker(&access, args.into)?;
+        vault.merge_trackers(args.from, args.into)
+    })
+    .await
+}
+
+async fn list_readings(svc: Arc<Service>, ctx: Ctx, args: Readings) -> CommandResult<Vec<Reading>> {
+    svc.on_vault(move |vault| vault.readings(&ctx.access(), &args.query)).await
+}
+
 /// One row per tracker per day: the aggregate every chart is built from.
-///
-/// The days of a tracker `ctx` may not see are dropped from the answer rather
-/// than left out of the query, so a tracker since deleted keeps its days.
 async fn tracker_days(
     svc: Arc<Service>,
     ctx: Ctx,
     args: Readings,
 ) -> CommandResult<Vec<TrackerDay>> {
-    svc.on_vault(move |vault| {
-        let hidden = ids_out_of_reach(&ctx, vault)?;
-        let mut days = vault.tracker_days(&Access::everything(), &args.query)?;
-        days.retain(|d| !hidden.contains(&d.tracker_id));
-        Ok(days)
-    })
-    .await
+    svc.on_vault(move |vault| vault.tracker_days(&ctx.access(), &args.query)).await
 }
 
 /// Record one value, and decide what "when" means.
@@ -219,11 +209,13 @@ async fn tracker_days(
 ///   Writing up Tuesday on Thursday says something true about Tuesday and
 ///   nothing whatever about 23:04, and a defaulted timestamp there would put a
 ///   mark on the calendar at an hour nothing happened.
-async fn log_reading(svc: Arc<Service>, _ctx: Ctx, args: LogReading) -> CommandResult<Reading> {
+async fn log_reading(svc: Arc<Service>, ctx: Ctx, args: LogReading) -> CommandResult<Reading> {
     let vault = svc.require()?;
     let now = svc.now();
     let tz = svc.zone_name();
+    let access = ctx.access();
     blocking(move || {
+        vault.tracker(&access, args.tracker_id)?;
         let at = match args.at {
             Some(at) => Some(at),
             None if args.date == local_date_in(now, &tz) => Some(now),
@@ -241,31 +233,42 @@ async fn log_reading(svc: Arc<Service>, _ctx: Ctx, args: LogReading) -> CommandR
         // Read back rather than returned as written: the vault clamps the value
         // against the tracker's definition, and a caller should draw what was
         // stored rather than what it asked for.
-        Ok(vault.reading(&Access::everything(), reading.id)?)
+        Ok(vault.reading(&access, reading.id)?)
     })
     .await
 }
 
 /// Update a reading that already exists: a corrected dose, a note, a time.
-async fn save_reading(svc: Arc<Service>, _ctx: Ctx, args: SaveReading) -> CommandResult<()> {
-    svc.on_vault(move |vault| vault.save_reading(&args.reading)).await
+/// Held to the tracker the reading is going to, and to the one it is on now.
+async fn save_reading(svc: Arc<Service>, ctx: Ctx, args: SaveReading) -> CommandResult<()> {
+    let access = ctx.access();
+    svc.on_vault(move |vault| {
+        vault.tracker(&access, args.reading.tracker_id)?;
+        refuse_hidden_reading(vault, &access, args.reading.id)?;
+        vault.save_reading(&args.reading)
+    })
+    .await
 }
 
-async fn delete_reading(svc: Arc<Service>, _ctx: Ctx, args: ReadingRef) -> CommandResult<()> {
-    svc.on_vault(move |vault| vault.delete_reading(args.id)).await
+async fn delete_reading(svc: Arc<Service>, ctx: Ctx, args: ReadingRef) -> CommandResult<()> {
+    let access = ctx.access();
+    svc.on_vault(move |vault| {
+        refuse_hidden_reading(vault, &access, args.id)?;
+        vault.delete_reading(args.id)
+    })
+    .await
 }
 
 /// Delete a tracker along with every reading it ever made, returning how many
 /// went. Archiving is the non-destructive half and is a `save_tracker` with the
 /// flag set.
 async fn delete_tracker(svc: Arc<Service>, ctx: Ctx, args: TrackerRef) -> CommandResult<u64> {
-    let id = args.id;
-    if let Some(stored) =
-        svc.on_vault(move |vault| Ok(vault.tracker(&Access::everything(), id).ok())).await?
-    {
-        refuse_out_of_reach(&ctx, &stored.source)?;
-    }
-    svc.on_vault(move |vault| vault.delete_tracker(args.id)).await
+    let access = ctx.access();
+    svc.on_vault(move |vault| {
+        refuse_hidden(vault, &access, args.id)?;
+        vault.delete_tracker(args.id)
+    })
+    .await
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[
@@ -350,7 +353,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ctx::Caller;
+    use crate::ctx::{Caller, Scope};
     use jatayu_core::health::{Metric, Stat};
 
     fn holding(scopes: Vec<Scope>) -> Ctx {
@@ -374,37 +377,39 @@ mod tests {
 
     #[test]
     fn a_tracker_counting_health_or_screen_time_needs_the_scope_of_what_it_counts() {
-        let trackers_only = holding(vec![Scope::Trackers]);
-        assert!(out_of_reach(&trackers_only, &health()));
-        assert!(out_of_reach(&trackers_only, &screen()));
-        // Everything else a tracker can count is the Trackers scope's own.
-        for source in
-            [TrackerSource::Manual, TrackerSource::Time, TrackerSource::Finished { kind_id: None }]
-        {
-            assert!(!out_of_reach(&trackers_only, &source), "{source:?}");
+        let trackers_only = holding(vec![Scope::Trackers]).access();
+        assert!(!trackers_only.source(&health()));
+        assert!(!trackers_only.source(&screen()));
+        assert!(trackers_only.source(&TrackerSource::Manual));
+        // What a tracker counts from time blocks or the library is the
+        // calendar's and the library's data as much as steps are Health's, so
+        // a token for Trackers alone sees neither.
+        for source in [TrackerSource::Time, TrackerSource::Finished { kind_id: None }] {
+            assert!(!trackers_only.source(&source), "{source:?}");
         }
 
-        let with_health = holding(vec![Scope::Trackers, Scope::Health]);
-        assert!(!out_of_reach(&with_health, &health()));
-        assert!(out_of_reach(&with_health, &screen()), "Health is not Screen time");
+        let with_health = holding(vec![Scope::Trackers, Scope::Health]).access();
+        assert!(with_health.source(&health()));
+        assert!(!with_health.source(&screen()), "Health is not Screen time");
 
-        let with_screen = holding(vec![Scope::Trackers, Scope::ScreenTime]);
-        assert!(out_of_reach(&with_screen, &health()));
-        assert!(!out_of_reach(&with_screen, &screen()));
+        let with_screen = holding(vec![Scope::Trackers, Scope::ScreenTime]).access();
+        assert!(!with_screen.source(&health()));
+        assert!(with_screen.source(&screen()));
 
         // `All` is the owner's window and every paired copy of it.
-        assert!(!out_of_reach(&Ctx::local(), &health()) && !out_of_reach(&Ctx::local(), &screen()));
+        let own = Ctx::local().access();
+        assert!(own.source(&health()) && own.source(&screen()));
     }
 
     #[test]
     fn naming_a_source_out_of_reach_is_refused_as_every_other_scope_is() {
-        let trackers_only = holding(vec![Scope::Trackers]);
-        let err = refuse_out_of_reach(&trackers_only, &health()).unwrap_err();
+        let trackers_only = holding(vec![Scope::Trackers]).access();
+        let err = refuse_source(&trackers_only, &health()).unwrap_err();
         assert_eq!(err.code, codes::FORBIDDEN);
         assert!(err.message.contains("health"), "{}", err.message);
-        let err = refuse_out_of_reach(&trackers_only, &screen()).unwrap_err();
+        let err = refuse_source(&trackers_only, &screen()).unwrap_err();
         assert!(err.message.contains("screentime"), "{}", err.message);
-        assert!(refuse_out_of_reach(&trackers_only, &TrackerSource::Manual).is_ok());
-        assert!(refuse_out_of_reach(&Ctx::local(), &health()).is_ok());
+        assert!(refuse_source(&trackers_only, &TrackerSource::Manual).is_ok());
+        assert!(refuse_source(&Ctx::local().access(), &health()).is_ok());
     }
 }

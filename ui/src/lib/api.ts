@@ -2630,6 +2630,8 @@ export const api = {
   talkStats: (noteId: string): Promise<TalkStats | null> => call('talkStats', { noteId }),
   /** How you spoke in the meeting whose words are in `noteId`. */
   meetingSpeaking: (noteId: string) => call('meetingSpeaking', { noteId }),
+  /** The note a transcript is under; null once it is gone. */
+  transcriptNote: (id: string) => call('transcriptNote', { id }),
   /** Keep a meeting out of every chart, tracker and experiment, or let it back. */
   leaveMeetingOut: (noteId: string, out: boolean) => call('leaveMeetingOut', { noteId, out }),
   /** Score how well you put it in one meeting, now. */

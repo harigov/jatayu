@@ -528,3 +528,142 @@ mod targets {
         assert!(err.contains("no goal"), "got {err}");
     }
 }
+
+/// A tracker that follows something an app measures, through the tools.
+mod measured {
+    use super::super::support::{call, call_err, vault};
+    use jatayu_core::Vault;
+    use jatayu_core::agent::tools::{self, Domain, ToolContext};
+    use jatayu_core::id::TranscriptId;
+    use jatayu_core::measure::{Circumstance, Observation, ObservedValue, Origin, meetings};
+    use jatayu_core::purpose::{Area, Goal};
+    use jiff::civil::date;
+    use serde_json::json;
+
+    fn goal(v: &Vault) -> Goal {
+        let area = Area::new("Work");
+        v.save_area(&area).unwrap();
+        let goal = Goal::new(area.id, "Speak well");
+        v.save_goal(&goal).unwrap();
+        goal
+    }
+
+    /// One meeting at `pace`, at nine on a day of September 2026.
+    fn meeting(v: &Vault, day: i8, pace: f64) {
+        let at: jiff::Timestamp = format!("2026-09-{day:02}T09:00:00Z").parse().unwrap();
+        v.put_observation(&Observation {
+            origin: Origin::transcript(TranscriptId::new()),
+            at,
+            until: None,
+            tz: "UTC".into(),
+            local_date: date(2026, 9, day),
+            values: [(
+                meetings::PACE.to_string(),
+                ObservedValue { value: pace, method: "voiced.1".into() },
+            )]
+            .into(),
+            context: [("mic".to_string(), Circumstance::Text("Headset".into()))].into(),
+            projector: 1,
+            origin_updated_at: at,
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn a_measure_is_named_by_its_key_and_read_back_meeting_by_meeting() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = vault(dir.path());
+        let goal = goal(&v);
+        let set = call(
+            &v,
+            "set_target",
+            json!({ "goal": goal.id.to_string(), "measure": "meetings.pace",
+                    "per": "week", "max": 160 }),
+        );
+        assert_eq!(set["source"], "measure");
+        assert_eq!(set["made_tracker"], true);
+        let id = set["tracker_id"].as_str().unwrap().to_string();
+
+        let listed = call(&v, "list_trackers", json!({}));
+        let row = &listed["trackers"][0];
+        assert_eq!(row["unit"], "wpm");
+        assert!(row["measures"].as_str().unwrap().contains("median"), "{row}");
+        assert_eq!(row["targets"][0]["standing"], "nothing measured yet", "{row}");
+        assert!(row["targets"][0].get("so_far").is_none(), "{row}");
+
+        for (day, pace) in [(1, 130.0), (1, 142.0), (2, 190.0)] {
+            meeting(&v, day, pace);
+        }
+        // Said twice, one tracker.
+        let again = call(
+            &v,
+            "set_target",
+            json!({ "goal": goal.id.to_string(), "measure": "meetings.pace",
+                    "per": "week", "max": 150 }),
+        );
+        assert_eq!(again["made_tracker"], false);
+
+        let read = call(
+            &v,
+            "list_readings",
+            json!({ "tracker_id": id, "from": "2026-09-01", "to": "2026-09-02", "limit": 2 }),
+        );
+        let values: Vec<f64> = read["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["value"].as_f64().unwrap())
+            .collect();
+        assert_eq!(values, [142.0, 190.0], "the newest, oldest first: {read}");
+        assert_eq!(read["points"][0]["context"]["mic"], "Headset");
+        assert!(read["points_left_out"].as_str().unwrap().contains("2 of 3"), "{read}");
+        assert_eq!(read["measured"][0]["over_window"], json!(["median 142 wpm over 3 meetings"]));
+        assert_eq!(read["count"], 0, "no made-up reading a day beside them: {read}");
+
+        let summary = call(
+            &v,
+            "tracker_summary",
+            json!({ "tracker_id": id, "from": "2026-09-01", "to": "2026-09-02" }),
+        );
+        let days = summary["days"].as_array().unwrap();
+        assert_eq!(days[0]["value"], 136.0, "a median, not a sum: {summary}");
+        assert_eq!(days[0]["events"], 2);
+        assert_eq!(days[1]["value"], 190.0);
+    }
+
+    #[test]
+    fn no_target_is_set_on_a_loudness_and_nothing_is_made_for_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = vault(dir.path());
+        let goal = goal(&v);
+        let err = call_err(
+            &v,
+            "set_target",
+            json!({ "goal": goal.id.to_string(), "measure": "meetings.loudness",
+                    "per": "week", "max": -20 }),
+        );
+        assert!(err.contains("microphone"), "{err}");
+        assert_eq!(call(&v, "list_trackers", json!({}))["count"], 0);
+    }
+
+    #[test]
+    fn a_caller_kept_from_meetings_finds_no_measured_tracker() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = vault(dir.path());
+        let made =
+            call(&v, "create_tracker", json!({ "name": "My pace", "measure": "meetings.pace" }));
+        let id = made["id"].as_str().unwrap();
+        meeting(&v, 1, 142.0);
+
+        let withheld = [Domain::Meetings];
+        let ctx = ToolContext::new(&v, date(2026, 9, 2), "UTC").with_withheld(&withheld);
+        let listed = tools::dispatch(&ctx, "list_trackers", &json!({})).unwrap();
+        assert_eq!(listed["count"], 0, "{listed}");
+        let read = tools::dispatch(&ctx, "list_readings", &json!({})).unwrap();
+        assert!(!read.to_string().contains("142"), "{read}");
+        for name in ["list_readings", "tracker_summary", "habit_stats"] {
+            let err = tools::dispatch(&ctx, name, &json!({ "tracker_id": id })).unwrap_err();
+            assert_eq!(err.code(), "not_found", "{name}: {err}");
+        }
+    }
+}

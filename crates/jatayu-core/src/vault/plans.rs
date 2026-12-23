@@ -9,7 +9,7 @@ use super::Vault;
 use crate::error::{Error, Result};
 use crate::filing::{FilingMark, FilingOutcome};
 use crate::id::{GoalId, ProjectId, TaskId};
-use crate::measure::Access;
+use crate::measure::{Access, CountedTarget, measured_words};
 use crate::plan::{
     Attention, ExperimentStatus, FactChange, FactEdit, MAX_FACT_KEY_CHARS, MAX_FACT_LOG,
     MAX_FACT_VALUE_CHARS, MAX_FACTS, MAX_GUARDRAILS_CHARS, MAX_PLAN_CHARS, MAX_PLAN_VERSIONS, Plan,
@@ -417,7 +417,7 @@ impl Vault {
         Ok(GoalProgress {
             goal_id: id,
             plan,
-            measures: self.goal_measures(&goal, today)?,
+            measures: self.goal_measures(access, &goal, today)?,
             sessions_planned: planned,
             sessions_done: done,
             minutes_planned,
@@ -475,17 +475,18 @@ impl Vault {
     }
 
     /// A goal's targets and check-in trackers, in words, with how they stand.
-    fn goal_measures(&self, goal: &Goal, today: Date) -> Result<Vec<MeasureLine>> {
+    fn goal_measures(&self, access: &Access, goal: &Goal, today: Date) -> Result<Vec<MeasureLine>> {
         if !self.supports_trackers() {
             return Ok(Vec::new());
         }
-        let all = self.trackers(&Access::everything())?;
-        let lines =
-            self.goal_targets_progress(&Access::everything(), std::slice::from_ref(goal), today)?;
+        let all = self.trackers(access)?;
+        let lines = self.target_lines(access, std::slice::from_ref(goal), today)?;
         let mut out: Vec<MeasureLine> = Vec::new();
         let mut index: HashMap<crate::id::TrackerId, usize> = HashMap::new();
-        for line in lines.into_iter().filter(|line| !line.tracker.archived) {
-            let (words, standing) = measure_words(&line.tracker, &line.target, &line.progress);
+        for CountedTarget { line, points } in lines.into_iter().filter(|c| !c.line.tracker.archived)
+        {
+            let (words, standing) =
+                measure_words(&line.tracker, &line.target, &line.progress, points);
             if let Some(&at) = index.get(&line.tracker.id) {
                 out[at].line.push_str("; ");
                 out[at].line.push_str(&words);
@@ -495,7 +496,7 @@ impl Vault {
                     tracker_id: line.tracker.id,
                     name: line.tracker.name.clone(),
                     line: words,
-                    standing: Some(standing.to_string()),
+                    standing: standing.map(Into::into),
                     question: line.tracker.question.clone(),
                 });
             }
@@ -507,7 +508,7 @@ impl Vault {
             if index.contains_key(&tracker.id) {
                 continue;
             }
-            let line = self.last_answer(tracker, today)?;
+            let line = self.last_answer(access, tracker, today)?;
             out.push(MeasureLine {
                 tracker_id: tracker.id,
                 name: tracker.name.clone(),
@@ -520,11 +521,11 @@ impl Vault {
     }
 
     /// The latest value a tracker without a target has, in words.
-    fn last_answer(&self, tracker: &Tracker, today: Date) -> Result<String> {
+    fn last_answer(&self, access: &Access, tracker: &Tracker, today: Date) -> Result<String> {
         let from = today.checked_sub(jiff::Span::new().days(90)).unwrap_or(today);
         let query =
             ReadingQuery { tracker_ids: vec![tracker.id], ..ReadingQuery::between(from, today) };
-        let days = self.tracker_days(&Access::everything(), &query)?;
+        let days = self.tracker_days(access, &query)?;
         Ok(match days.iter().filter(|d| tracker.recorded(d)).max_by_key(|d| d.date) {
             Some(d) => format!(
                 "last: {} on {}",
@@ -537,18 +538,22 @@ impl Vault {
 
     /// Every goal whose attention is not Quiet, each as a few plain lines for
     /// a dream's digest. Replaces `driven_goals_digest`.
+    ///
+    /// The assistant reads this by itself, so what it may only be asked about
+    /// is left out.
     pub fn goals_digest(&self, today: Date) -> Result<Vec<String>> {
         if !self.supports_purpose() {
             return Ok(Vec::new());
         }
         let tasks =
             if self.supports_tasks() { self.tasks(&TaskQuery::default())? } else { Vec::new() };
+        let access = Access::everything().unprompted();
         let mut out = Vec::new();
         for goal in self.goals(&GoalQuery::open())? {
             if goal.attention.is_quiet() {
                 continue;
             }
-            let progress = self.goal_progress(&Access::everything(), goal.id, today)?;
+            let progress = self.goal_progress(&access, goal.id, today)?;
             let left = match progress.weeks_left {
                 Some(w) if w < 0 => format!("{} weeks past its date", -w),
                 Some(w) => format!("{w} weeks left"),
@@ -590,13 +595,12 @@ impl Vault {
             if goal.plan.as_ref().is_none_or(|p| p.is_empty()) {
                 lines.push("No plan yet".into());
             }
-            let targets = self.goal_targets_progress(
-                &Access::everything(),
-                std::slice::from_ref(&goal),
-                today,
-            )?;
-            for line in targets.iter().filter(|l| !l.tracker.archived).take(5) {
-                let (words, _) = measure_words(&line.tracker, &line.target, &line.progress);
+            let targets = self.target_lines(&access, std::slice::from_ref(&goal), today)?;
+            for CountedTarget { line, points } in
+                targets.iter().filter(|c| !c.line.tracker.archived).take(5)
+            {
+                let (words, _) =
+                    measure_words(&line.tracker, &line.target, &line.progress, *points);
                 lines.push(format!("Target {}: {}", line.tracker.name, short(&words, 200)));
             }
 
@@ -786,7 +790,12 @@ fn block_minutes(b: &TimeBlock) -> u32 {
 
 /// One target in words, with how it stands: `met`, `onPace`, `short`, `over`
 /// or `unrecorded`.
-fn measure_words(t: &Tracker, target: &Target, p: &TargetProgress) -> (String, &'static str) {
+fn measure_words(
+    t: &Tracker,
+    target: &Target,
+    p: &TargetProgress,
+    points: Option<u32>,
+) -> (String, Option<&'static str>) {
     let when = match target.per {
         Period::Day => "today",
         Period::Week => "this week",
@@ -794,11 +803,17 @@ fn measure_words(t: &Tracker, target: &Target, p: &TargetProgress) -> (String, &
         Period::Quarter => "this quarter",
         Period::Year => "this year",
     };
-    let standing = if p.standing == Standing::Over {
+    // Not a miss: this build cannot tell what there is to count.
+    if t.source.is_unknown() {
+        return ("cannot be read here: this copy of Jatayu is out of date".into(), None);
+    }
+    let standing = if points == Some(0) {
+        "unrecorded"
+    } else if p.standing == Standing::Over {
         "over"
     } else if target.min.is_none() || p.standing == Standing::Within || p.kept {
         "met"
-    } else if p.value <= 0.0 {
+    } else if points.is_none() && p.value <= 0.0 {
         "unrecorded"
     } else if p.on_pace.is_some_and(|pace| p.value >= pace) {
         "onPace"
@@ -812,12 +827,9 @@ fn measure_words(t: &Tracker, target: &Target, p: &TargetProgress) -> (String, &
         "unrecorded" => "nothing yet",
         _ => "behind",
     };
-    (
-        format!(
-            "{} {when}; target {} -- {word}",
-            t.format_value(p.value),
-            target.describe(&t.unit)
-        ),
-        standing,
-    )
+    let so_far = match points {
+        Some(points) => measured_words(t, p.value, points, target.tally),
+        None => t.format_value(p.value),
+    };
+    (format!("{so_far} {when}; target {} -- {word}", target.describe(&t.unit)), Some(standing))
 }

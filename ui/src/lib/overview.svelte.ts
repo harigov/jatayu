@@ -67,11 +67,12 @@ import {
   type HabitSummary,
 } from './habits'
 import { promoteGmailInbox } from './mail'
+import { isMeasured, mainSummaries } from './measures'
 import type { Showing } from './onscreen'
 import { inShell } from './platform'
 import { purpose } from './purpose.svelte'
 import { proposals } from './proposals.svelte'
-import { app, errorMessage, handle, isLocked } from './state.svelte'
+import { app, errorMessage, handle, isLocked, quietly } from './state.svelte'
 import { latest } from './store/latest'
 import { addDays, isoDate, localeWeekStart, minutesBetween, startOfWeek, todayIso } from './time'
 import { todo } from './todo.svelte'
@@ -282,6 +283,8 @@ class OverviewState {
   report = $state<BalanceReport | null>(null)
   /** Daily aggregates over the tracker window, every tracker at once. */
   habitDays = $state<TrackerDay[]>([])
+  /** Measured trackers' numbers by week or month, by tracker: see `#readMeasured`. */
+  measuredPeriods = $state.raw(new Map<string, ReadonlyMap<string, number>>())
   taskStats = $state<TaskStats | null>(null)
   /** Tasks dated into the week on screen, whatever their state. */
   weekTasks = $state<Task[]>([])
@@ -631,7 +634,8 @@ class OverviewState {
     let from = this.habitFrom
     for (const tracker of tracking.live) {
       const per = streakTarget(this.boundsOf(tracker.id)).per
-      const start = periodStart(today, per, this.#weekStart)
+      // A measured week is the core's, which starts on Monday.
+      const start = periodStart(today, per, isMeasured(tracker) ? 1 : this.#weekStart)
       if (start < from) from = start
     }
     return from
@@ -654,7 +658,32 @@ class OverviewState {
       tracker ? streakTarget(this.boundsOf(tracker.id)) : null,
       { from: this.habitFrom, to: todayIso(), today: todayIso() },
       this.#weekStart,
+      undefined,
+      this.measuredPeriods.get(trackerId),
     )
+  }
+
+  /**
+   * The weekly and monthly numbers of the measured trackers whose streak is
+   * counted by the week or month: theirs cannot be worked out from days, so
+   * the core is asked. A quarter or a year has no such answer and counts no
+   * streak.
+   */
+  async #readMeasured(today: string) {
+    const wanted = tracking.live.flatMap((tracker) => {
+      if (!isMeasured(tracker)) return []
+      const { per, tally } = streakTarget(this.boundsOf(tracker.id))
+      return tally === 'value' && (per === 'week' || per === 'month')
+        ? [{ id: tracker.id, per }]
+        : []
+    })
+    const read = await Promise.all(
+      wanted.map(async ({ id, per }) => {
+        const query = { from: this.dataFrom, to: today, trackers: [id] }
+        return [id, mainSummaries(await api.measureSummary(query, per))] as const
+      }),
+    )
+    this.measuredPeriods = new Map(read)
   }
 
   // ── the layout ───────────────────────────────────────────────────────
@@ -867,7 +896,12 @@ class OverviewState {
       this.habitDays.filter((d) => d.trackerId === trackerId),
       { kind: tracker.kind, source: tracker.source },
       streakTarget(this.boundsOf(tracker.id)),
-      { today: todayIso(), weekStart: this.#weekStart, paused: this.paused },
+      {
+        today: todayIso(),
+        weekStart: this.#weekStart,
+        paused: this.paused,
+        measured: this.measuredPeriods.get(trackerId),
+      },
     )
   }
 
@@ -880,6 +914,7 @@ class OverviewState {
     this.#stopWeatherPoll()
     this.report = null
     this.habitDays = []
+    this.measuredPeriods = new Map()
     this.taskStats = null
     this.weekTasks = []
     this.libraryStats = null
@@ -1286,7 +1321,10 @@ class OverviewState {
       // which the todo app and the pickers also read. Asked for here rather
       // than duplicated, and only when something on the page draws it.
       if (landed.has('purpose')) await purpose.load(true)
-      if (landed.has('trackerDays')) await tracking.load()
+      if (landed.has('trackerDays')) {
+        await tracking.load()
+        await this.#readMeasured(today).catch(quietly)
+      }
       if (landed.has('goalActivity')) await purpose.refreshActivity()
 
       // Last, and after everything above has landed. `handle` locks the

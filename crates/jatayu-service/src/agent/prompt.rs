@@ -1522,7 +1522,7 @@ pub(super) fn priorities_for(vault: &Vault, job: bool) -> jatayu_core::agent::Pr
 }
 
 /// [`priorities_for`] for a turn's whole withheld list: a standard that reads
-/// health or screen time is left out when either is withheld.
+/// a domain that is withheld is left out.
 pub(super) fn priorities_withholding(
     vault: &Vault,
     kept_from: &[tools::Domain],
@@ -1582,8 +1582,11 @@ fn priorities_of_goals(
             .then_with(|| a.title.cmp(&b.title))
     });
 
+    // Standing context in a turn's prompt is the assistant bringing something
+    // up by itself, whoever began the turn.
+    let access = Access::withholding(kept_from.iter().copied()).unprompted();
     let standards = if vault.supports_trackers() {
-        let trackers = vault.trackers(&Access::everything()).unwrap_or_default();
+        let trackers = vault.trackers(&access).unwrap_or_default();
         let mut standards = Vec::new();
         for (_, goal) in &active {
             let mut grouped: Vec<(&jatayu_core::TrackerId, Vec<_>)> = Vec::new();
@@ -1597,12 +1600,6 @@ fn priorities_of_goals(
                 let Some(tracker) = trackers.iter().find(|t| t.id == *metric && !t.archived) else {
                     continue;
                 };
-                if (tracker.source.reads_health() && kept_from.contains(&tools::Domain::Health))
-                    || (tracker.source.reads_screen_time()
-                        && kept_from.contains(&tools::Domain::ScreenTime))
-                {
-                    continue;
-                }
                 standards.push(Standard {
                     name: tracker.name.clone(),
                     targets: targets.iter().map(|g| g.target.describe(&tracker.unit)).collect(),

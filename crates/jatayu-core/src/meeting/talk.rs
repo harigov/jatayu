@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Attribution, Segment, Transcript, words};
+use super::speaking::{outline_at, pace, voiced_in, written_without_spaces};
+use super::{Attribution, Segment, Track, Transcript, words};
 
 /// The person's part in one meeting.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -186,18 +187,16 @@ pub fn voices(transcript: &Transcript, usual_db: Option<f32>) -> Vec<Voice> {
     if heard.len() < 2 || total < MIN_WORDS {
         return Vec::new();
     }
+    let mut paces = paces(transcript);
     let mut voices: Vec<Voice> = heard
         .into_iter()
-        .map(|(key, (words, mut levels))| {
+        .map(|(key, (words, levels))| {
             let speaker = transcript.speaker(key);
             let you = speaker.is_some_and(|s| matches!(s.how, Attribution::Owner));
-            levels.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let level = percentile(&levels, 50).map(|median_db| VoiceLevel {
-                median_db,
-                low_db: percentile(&levels, 10).unwrap_or(median_db),
-                high_db: percentile(&levels, 90).unwrap_or(median_db),
-                lines: levels.len() as u32,
-                usual_db: usual_db.filter(|_| you && length_ms(&levels) >= USUAL_MS),
+            let said_long_enough = length_ms(&levels) >= USUAL_MS;
+            let level = level_of(levels).map(|level| VoiceLevel {
+                usual_db: usual_db.filter(|_| you && said_long_enough),
+                ..level
             });
             Voice {
                 key,
@@ -206,7 +205,7 @@ pub fn voices(transcript: &Transcript, usual_db: Option<f32>) -> Vec<Voice> {
                 words,
                 share: words as f32 / total as f32,
                 level,
-                pace: None,
+                pace: paces.remove(&key),
             }
         })
         .collect();
@@ -218,10 +217,16 @@ pub fn voices(transcript: &Transcript, usual_db: Option<f32>) -> Vec<Voice> {
 /// `None` for a room, for a transcript without levels, and when they said
 /// too little to go by ([`USUAL_MS`]).
 pub fn owner_level_db(transcript: &Transcript) -> Option<f32> {
+    owner_levels(transcript).map(|level| level.median_db)
+}
+
+/// How loud the person was over their lines, on the terms of
+/// [`owner_level_db`].
+pub(super) fn owner_levels(transcript: &Transcript) -> Option<VoiceLevel> {
     if transcript.room {
         return None;
     }
-    let mut levels: Vec<(f32, u64)> = transcript
+    let levels: Vec<(f32, u64)> = transcript
         .segments
         .iter()
         .filter(|seg| !seg.text.trim().is_empty())
@@ -233,8 +238,62 @@ pub fn owner_level_db(transcript: &Transcript) -> Option<f32> {
     if length_ms(&levels) < USUAL_MS {
         return None;
     }
+    level_of(levels)
+}
+
+/// The middle and the two ends of `levels`; `None` when there are none.
+fn level_of(mut levels: Vec<(f32, u64)>) -> Option<VoiceLevel> {
     levels.sort_by(|a, b| a.0.total_cmp(&b.0));
-    percentile(&levels, 50)
+    let median_db = percentile(&levels, 50)?;
+    Some(VoiceLevel {
+        median_db,
+        low_db: percentile(&levels, 10).unwrap_or(median_db),
+        high_db: percentile(&levels, 90).unwrap_or(median_db),
+        lines: levels.len() as u32,
+        usual_db: None,
+    })
+}
+
+/// Each speaker's pace, all worked out one way so that they can be set side
+/// by side: by the outlines when every line has one to be measured against,
+/// else by the length of the lines. The person's voice is looked for on the
+/// microphone, everybody else's on the computer's sound, where it is theirs
+/// only while no other of them has a line.
+fn paces(transcript: &Transcript) -> BTreeMap<u16, f32> {
+    let owner = transcript.owner().map(|s| s.key);
+    let track = |key: u16| if Some(key) == owner { Track::Mic } else { Track::System };
+    let lines: Vec<&Segment> =
+        transcript.segments.iter().filter(|s| words::count(&s.text) > 0).collect();
+    let outlined =
+        lines.iter().all(|s| outline_at(transcript, s.start_ms, track(s.speaker)).is_some());
+
+    let mut said: BTreeMap<u16, Vec<(u32, u64)>> = BTreeMap::new();
+    for line in &lines {
+        let ms = match outline_at(transcript, line.start_ms, track(line.speaker)) {
+            Some((outline, offset)) if outlined => {
+                let spoken_over = Some(line.speaker) != owner
+                    && lines.iter().any(|o| {
+                        o.speaker != line.speaker
+                            && Some(o.speaker) != owner
+                            && o.start_ms < line.end_ms
+                            && o.end_ms > line.start_ms
+                    });
+                if spoken_over {
+                    continue;
+                }
+                voiced_in(outline, offset, line)
+            }
+            _ => line.end_ms.saturating_sub(line.start_ms),
+        };
+        said.entry(line.speaker).or_default().push((words::count(&line.text), ms));
+    }
+    said.into_iter()
+        .filter(|(key, _)| {
+            let theirs = lines.iter().filter(|s| s.speaker == *key).map(|s| s.text.as_str());
+            !written_without_spaces(theirs)
+        })
+        .filter_map(|(key, said)| Some((key, pace(said.into_iter())?)))
+        .collect()
 }
 
 /// The person's usual level, from their level in each of their other
@@ -255,14 +314,14 @@ fn measured(seg: &Segment) -> Option<(f32, u64)> {
 }
 
 /// How long the measured lines are, together.
-fn length_ms(levels: &[(f32, u64)]) -> u64 {
+pub(super) fn length_ms(levels: &[(f32, u64)]) -> u64 {
     levels.iter().map(|(_, ms)| ms).sum()
 }
 
 /// The value `percent` of the way through the weight of `sorted`, which is
 /// `(value, weight)` in order of value; `None` when it is empty. Always one
 /// of the values, never a blend of two.
-fn percentile(sorted: &[(f32, u64)], percent: u64) -> Option<f32> {
+pub(super) fn percentile(sorted: &[(f32, u64)], percent: u64) -> Option<f32> {
     let total: u64 = sorted.iter().map(|(_, w)| w).sum();
     let mut so_far = 0u64;
     sorted
@@ -297,6 +356,8 @@ fn questions_in(text: &str) -> u32 {
 mod tests {
     use super::*;
     use crate::meeting::Speaker;
+    use crate::meeting::outline::SpeechOutline;
+    use crate::meeting::parts::TranscriptPart;
     use jiff::Timestamp;
 
     fn speaker(key: u16, how: Attribution) -> Speaker {
@@ -482,5 +543,61 @@ mod tests {
     fn a_usual_level_takes_three_meetings() {
         assert_eq!(usual_level_db(&[-20.0, -30.0]), None);
         assert_eq!(usual_level_db(&[-20.0, -40.0, -30.0]), Some(-30.0));
+    }
+
+    #[test]
+    fn everybodys_pace_in_one_answer_is_worked_out_one_way() {
+        let mut t = transcript(call(), vec![seg(0, 40, 0, 80, ""), seg(40, 80, 1, 60, "")], false);
+        let paces = |t: &Transcript| {
+            let mut v = voices(t, None);
+            v.sort_by_key(|v| v.key);
+            v.iter().map(|v| v.pace).collect::<Vec<_>>()
+        };
+        assert_eq!(paces(&t), [Some(120.0), Some(90.0)], "by the lines");
+
+        // Both heard for 32 seconds of their 40.
+        let heard = |from: u32| SpeechOutline(vec![from * 50, 1_600]);
+        t.parts = vec![part(Some(heard(0)), Some(heard(40)))];
+        assert_eq!(paces(&t), [Some(150.0), Some(112.5)], "by the voice");
+
+        // Nothing to measure the other by, so neither is measured that way.
+        t.parts = vec![part(Some(heard(0)), None)];
+        assert_eq!(paces(&t), [Some(120.0), Some(90.0)]);
+    }
+
+    #[test]
+    fn a_line_two_others_spoke_over_is_nobodys_voice_to_measure() {
+        let mut speakers = call();
+        speakers.push(speaker(2, Attribution::Unknown));
+        let mut t = transcript(
+            speakers,
+            vec![seg(0, 40, 0, 80, ""), seg(40, 80, 1, 60, ""), seg(50, 90, 2, 60, "")],
+            false,
+        );
+        let voiced = |from: u32, to: u32| SpeechOutline(vec![from * 50, (to - from) * 50]);
+        t.parts = vec![part(Some(voiced(0, 40)), Some(voiced(40, 90)))];
+        let v = voices(&t, None);
+        let pace = |key| v.iter().find(|v| v.key == key).unwrap().pace;
+        assert_eq!((pace(0), pace(1), pace(2)), (Some(120.0), None, None));
+    }
+
+    fn part(mic: Option<SpeechOutline>, system: Option<SpeechOutline>) -> TranscriptPart {
+        TranscriptPart {
+            recording_id: None,
+            offset_ms: 0,
+            started_at: Timestamp::UNIX_EPOCH,
+            ended_at: None,
+            tz: "UTC".into(),
+            is_final: true,
+            in_room: false,
+            recogniser: String::new(),
+            call_app: None,
+            machine: None,
+            invited: None,
+            series: None,
+            mic: None,
+            mic_speech: mic,
+            system_speech: system,
+        }
     }
 }

@@ -4,10 +4,12 @@
 
 use crate::command;
 use crate::ctx::Ctx;
-use crate::error::{CommandError, CommandResult, codes};
+use crate::error::CommandResult;
+use crate::meeting::eloquence;
 use crate::service::Service;
 use jatayu_core::NoteId;
-use jatayu_core::meeting::eloquence::{Eloquence, EloquenceCheckView};
+use jatayu_core::meeting::eloquence::EloquenceCheckView;
+use jatayu_core::meeting::speaking::MeetingSpeaking;
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -34,63 +36,59 @@ pub struct TrustEloquence {
     pub trusted: bool,
 }
 
-fn not_built() -> CommandError {
-    CommandError::new(codes::UNSUPPORTED, "not built yet")
-}
-
-/// Score one meeting now, whatever the setting for new ones.
+/// Score one meeting now, whatever the setting for new ones. Answers what the
+/// meeting now shows, which leaves the score out while it is to be rated.
 async fn score_eloquence(
-    _svc: Arc<Service>,
-    _ctx: Ctx,
-    _args: OfMeeting,
-) -> CommandResult<Eloquence> {
-    Err(not_built())
+    svc: Arc<Service>,
+    ctx: Ctx,
+    args: OfMeeting,
+) -> CommandResult<MeetingSpeaking> {
+    let transcript = eloquence::score_now(&svc, args.note_id).await?;
+    let access = ctx.access();
+    svc.on_vault(move |vault| super::speaking::shown(vault, &access, &transcript)).await
 }
 
 /// How the check of the scores is going.
 async fn eloquence_check(
-    _svc: Arc<Service>,
+    svc: Arc<Service>,
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<EloquenceCheckView> {
-    Err(not_built())
+    eloquence::check_view(&svc).await
 }
 
 /// Score the check's meetings twice each, in the background.
 async fn start_eloquence_check(
-    _svc: Arc<Service>,
+    svc: Arc<Service>,
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<EloquenceCheckView> {
-    Err(not_built())
+    eloquence::start_check(&svc).await
 }
 
 /// The owner's own mark for a meeting, given without seeing the score.
 async fn rate_eloquence(
-    _svc: Arc<Service>,
+    svc: Arc<Service>,
     _ctx: Ctx,
     args: RateMeeting,
 ) -> CommandResult<EloquenceCheckView> {
-    let _ = (args.note_id, args.rating);
-    Err(not_built())
+    eloquence::rate(&svc, args.note_id, args.rating).await
 }
 
 /// Start, or stop, drawing the scores and offering trackers for them.
 async fn trust_eloquence(
-    _svc: Arc<Service>,
+    svc: Arc<Service>,
     _ctx: Ctx,
     args: TrustEloquence,
 ) -> CommandResult<EloquenceCheckView> {
-    let _ = args.trusted;
-    Err(not_built())
+    eloquence::trust(&svc, args.trusted).await
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "score_eloquence", scope: Meetings, effect: Write,
         change: Transcript / Updated,
-        id: |a: &OfMeeting| Some(a.note_id.to_string()),
-        args: OfMeeting, returns: "Eloquence",
+        args: OfMeeting, returns: "MeetingSpeaking",
         signature: &[("noteId", "NoteId", true)],
         run: score_eloquence,
     },
@@ -108,7 +106,6 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "rate_eloquence", scope: Meetings, effect: Write,
         change: Transcript / Updated,
-        id: |a: &RateMeeting| Some(a.note_id.to_string()),
         args: RateMeeting, returns: "EloquenceCheckView",
         signature: &[("noteId", "NoteId", true), ("rating", "number | null", false)],
         run: rate_eloquence,

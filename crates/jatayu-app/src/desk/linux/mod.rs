@@ -30,6 +30,7 @@
 pub(super) mod apps;
 pub(super) mod lock;
 pub(super) mod media;
+pub(super) mod mic_name;
 pub(super) mod settings;
 pub(super) mod volume;
 
@@ -181,7 +182,14 @@ const TOOL_TIME: Duration = Duration::from_secs(5);
 /// [`Ran`] with `success` false, and what it said is for the caller to read.
 pub(super) fn run(program: &str, args: &[&str]) -> Result<Ran, String> {
     let mut command = Command::new(program);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    command.args(args);
+    finish(command, program, TOOL_TIME)
+}
+
+/// [`run`] for a command the caller has set up itself, waited for up to
+/// `limit`.
+pub(super) fn finish(mut command: Command, program: &str, limit: Duration) -> Result<Ran, String> {
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     clean(&mut command);
     let mut child = command.spawn().map_err(|e| format!("{program} could not be started: {e}"))?;
 
@@ -189,10 +197,10 @@ pub(super) fn run(program: &str, args: &[&str]) -> Result<Ran, String> {
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if started.elapsed() > TOOL_TIME => {
+            Ok(None) if started.elapsed() > limit => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("{program} did not finish in {TOOL_TIME:?}"));
+                return Err(format!("{program} did not finish in {limit:?}"));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
             Err(e) => return Err(format!("{program} could not be waited for: {e}")),

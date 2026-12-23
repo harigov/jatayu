@@ -9,15 +9,17 @@
 
 use super::Vault;
 use super::session::Domain;
+use super::trackers::NO_LOUDNESS_TARGET;
 use crate::error::{Error, Result};
 use crate::id::{AreaId, GoalId};
-use crate::measure::Access;
+use crate::measure::{Access, meetings};
 use crate::plan::GoalTarget;
 use crate::purpose::{
     Area, AreaEventMinutes, Goal, GoalActivity, PurposeDayMinutes, PurposeMinutes, suggested_areas,
 };
 use crate::record::RecordKind;
 use crate::store::purpose::{GoalQuery, PurposeStore, PurposeWindow};
+use crate::tracker::TrackerSource;
 use crate::trash::Trashed;
 use crate::trash::tasks::{TrashedArea, TrashedGoal};
 
@@ -164,14 +166,39 @@ impl Vault {
     }
 
     /// Normalise a goal's targets against the trackers they name: a check
-    /// counts days, a derived tracker counts its value, an empty target is
-    /// dropped and karma is held to its limit. A target naming a tracker
-    /// that is not there is refused.
-    fn normalize_goal_targets(&self, targets: &[GoalTarget]) -> Result<Vec<GoalTarget>> {
+    /// counts days, a tracker worked out a day at a time counts its value, an
+    /// empty target is dropped and karma is held to its limit. A target naming
+    /// a tracker that is not there is refused, as is one on a loudness, and a
+    /// new or changed one on a tracker a later version made: what was `held`
+    /// there already is kept as it was, so the rest of the goal can be saved.
+    fn normalize_goal_targets(
+        &self,
+        targets: &[GoalTarget],
+        held_already: &[GoalTarget],
+    ) -> Result<Vec<GoalTarget>> {
         let mut out = Vec::with_capacity(targets.len());
         for held in targets {
             let tracker = self.tracker(&Access::everything(), held.metric)?;
+            match &tracker.source {
+                TrackerSource::Unknown(_) if held_already.contains(held) => {
+                    out.push(*held);
+                    continue;
+                }
+                TrackerSource::Unknown(_) => {
+                    return Err(Error::Invalid(format!(
+                        "\u{201c}{}\u{201d} counts something a newer version of Jatayu knows \
+                         about: update to set a target on it",
+                        tracker.name
+                    )));
+                }
+                TrackerSource::Measure { measure, .. } if measure == meetings::LOUDNESS => {
+                    return Err(Error::Invalid(NO_LOUDNESS_TARGET.into()));
+                }
+                _ => {}
+            }
             let forced = match (tracker.kind, tracker.is_manual()) {
+                // A measured tracker has days to count as well as a value.
+                _ if tracker.source.is_measured() => None,
                 (_, false) => Some(crate::tracker::Tally::Value),
                 (crate::tracker::TrackerKind::Check, true) => Some(crate::tracker::Tally::Days),
                 _ => None,
@@ -224,7 +251,8 @@ impl Vault {
         let changed_title = stored.as_ref().is_none_or(|s| s.title != goal.title);
         let mut goal = goal.clone();
         Self::keep_goal_server_fields(&mut goal, stored.as_ref());
-        goal.targets = self.normalize_goal_targets(&goal.targets)?;
+        let held = stored.as_ref().map_or(&[][..], |s| &s.targets);
+        goal.targets = self.normalize_goal_targets(&goal.targets, held)?;
         // As for an area's name: only a new or changed title is held to the cap.
         if changed_title {
             goal.check()?;
@@ -257,7 +285,8 @@ impl Vault {
             let changed_title = stored.as_ref().is_none_or(|s| s.title != goal.title);
             let mut g = goal.clone();
             Self::keep_goal_server_fields(&mut g, stored.as_ref());
-            g.targets = self.normalize_goal_targets(&g.targets)?;
+            let held = stored.as_ref().map_or(&[][..], |s| &s.targets);
+            g.targets = self.normalize_goal_targets(&g.targets, held)?;
             if changed_title {
                 g.check()?;
             }

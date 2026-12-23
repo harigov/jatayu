@@ -26,6 +26,7 @@ mod catalogue;
 pub mod compare;
 mod observation;
 mod point;
+mod said;
 
 pub use access::Access;
 pub(crate) use catalogue::of_stat;
@@ -38,3 +39,4 @@ pub use observation::{
     observation_aad,
 };
 pub use point::{Bucket, Follow, Point, PointQuery, Summary, median, quantile, reduce, summary};
+pub(crate) use said::{CountedTarget, measured_words, one_number};

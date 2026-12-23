@@ -341,7 +341,8 @@ fn habits(vault: &Vault, book: &AssistantBook, today: Date) -> String {
     if !vault.supports_trackers() {
         return String::new();
     }
-    let trackers = vault.trackers(&Access::everything()).unwrap_or_default();
+    let access = Access::everything().unprompted();
+    let trackers = vault.trackers(&access).unwrap_or_default();
     let goals = vault.goals(&GoalQuery::default()).unwrap_or_default();
     // A habit is a goal's targets on one tracker: the same tracker can be
     // counted differently by two goals, so each (goal, tracker) is its own.
@@ -367,7 +368,7 @@ fn habits(vault: &Vault, book: &AssistantBook, today: Date) -> String {
         let Some(target) = jatayu_core::habit::streak_target(targets) else { continue };
         let days = vault
             .tracker_days(
-                &Access::everything(),
+                &access,
                 &ReadingQuery {
                     tracker_ids: vec![tracker.id],
                     from: today

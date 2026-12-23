@@ -63,6 +63,7 @@ use std::sync::OnceLock;
 
 use crate::error::{Error, Result};
 use crate::id::{AreaId, ConversationId, GoalId};
+use crate::measure::Access;
 use crate::purpose::Purpose;
 use crate::record::RecordKind;
 use crate::vault::Vault;
@@ -2127,6 +2128,23 @@ pub fn always_keeps(name: &str) -> bool {
 /// that is not in the catalogue, and for a write.
 pub fn hears(name: &str) -> Option<Hears> {
     find(name).and_then(|t| t.hears)
+}
+
+/// What this call may read of what is measured: everything but the domains
+/// kept from its caller, and, in a turn nobody asked for, without what the
+/// assistant does not bring up by itself.
+///
+/// The one rule for trackers, their readings and every figure worked out from
+/// them, handed to the vault calls that keep it.
+pub(crate) fn access(ctx: &ToolContext<'_>) -> Access {
+    let access = Access::withholding(ctx.withheld.iter().copied());
+    // A routine or a job with nobody watching, a finished job's follow-up and
+    // a dream are all the assistant speaking first.
+    if ctx.unattended || ctx.follow_up || ctx.drafting.is_some() {
+        access.unprompted()
+    } else {
+        access
+    }
 }
 
 /// Whether what this call deletes goes to Recently deleted -- see

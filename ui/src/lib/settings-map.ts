@@ -721,6 +721,13 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   e('health', 'notices', null, 'Health reminders', 'dose glucose check-in'),
   e('health', 'display', null, 'Units', 'kg lb miles km mmol fahrenheit celsius food'),
   e('meetings', 'general', null, 'Take meeting notes', 'record transcribe template brief'),
+  e(
+    'meetings',
+    'general',
+    'Eloquence',
+    'Score how well you put things',
+    'speaking clarity concision wording score model rate check',
+  ),
   e('meetings', 'calls', null, 'When calls start', 'zoom meet teams record automatically'),
   e('meetings', 'voices', null, 'Match voices to names', 'speaker voiceprint'),
   e('keepintouch', null, null, 'Keep in touch', 'contacts friends birthdays circles'),

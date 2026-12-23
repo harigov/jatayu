@@ -206,10 +206,17 @@ impl TrackerDay {
             Aggregate::Count => f64::from(self.count),
             Aggregate::Sum => self.sum,
             Aggregate::Max => self.max,
-            // A row holds no middle, last or least of its readings. A tracker
-            // that asks for one has a row already holding it, on its own.
-            Aggregate::Mean | Aggregate::Median | Aggregate::Last | Aggregate::Min => {
-                if self.count == 0 { 0.0 } else { self.sum / f64::from(self.count) }
+            // Only a measured tracker asks for a middle, and its row already
+            // holds it, however many points it was made of.
+            Aggregate::Median => self.max,
+            // A row holds no last or least of its readings. A tracker that
+            // asks for one has a row already holding it, on its own.
+            Aggregate::Mean | Aggregate::Last | Aggregate::Min => {
+                if self.count == 0 {
+                    0.0
+                } else {
+                    self.sum / f64::from(self.count)
+                }
             }
         }
     }

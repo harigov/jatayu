@@ -51,6 +51,10 @@ assert.equal(shareLabel({ ...voice, share: 0.004 }), '<1%')
 // Without a level there is only the share to tell.
 assert.equal(voiceDetail(voice), '38% of the words')
 
+// Pace is said when there is one, and not otherwise.
+assert.equal(voiceDetail({ ...voice, pace: 141.6 }), '38% of the words · 142 words a minute')
+assert.equal(voiceDetail({ ...voice, pace: null }), '38% of the words')
+
 // A level is told with its range, and a word only when the range is remarkable.
 const heard = (lowDb, highDb, usualDb, lines = 9) => ({
   ...voice,

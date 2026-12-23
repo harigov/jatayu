@@ -11,7 +11,8 @@
 // Everything here is editable afterwards. A preset is a starting point, not
 // a category: the fields it fills are the same fields the empty form has.
 
-import type { Target, Tracker, TrackerKind } from './types'
+import { LOUDNESS } from './measures'
+import type { MeasureEntry, Only, Target, Tracker, TrackerKind } from './types'
 
 export interface TrackerPreset {
   name: string
@@ -150,6 +151,62 @@ export const TRACKER_PRESETS: TrackerPreset[] = [
     defaultValue: 30,
   },
 ]
+
+/**
+ * A tracker that follows one of the measures, a point an event, for one press.
+ * Its unit is the catalogue's.
+ */
+export interface MeasurePreset {
+  measure: string
+  name: string
+  icon: string
+  color: string
+}
+
+// Pitch range is kept from the first day but not offered yet: it is waiting to
+// be checked on real calls, Bluetooth ones among them.
+export const MEASURE_PRESETS: MeasurePreset[] = [
+  { measure: 'meetings.pace', name: 'Speaking pace', icon: 'stopwatch', color: '#0284c7' },
+  { measure: 'meetings.pauses', name: 'Pauses', icon: 'clock', color: '#0d9488' },
+  { measure: 'meetings.minutes', name: 'Minutes speaking', icon: 'stopwatch', color: '#4f46e5' },
+  { measure: 'meetings.share', name: 'Share of the talking', icon: 'pulse', color: '#9333ea' },
+  { measure: LOUDNESS, name: 'Loudness', icon: 'bolt', color: '#f97316' },
+  { measure: 'meetings.eloquence', name: 'Eloquence', icon: 'pen', color: '#db2777' },
+  { measure: 'meetings.clarity', name: 'Clarity', icon: 'pen', color: '#16a34a' },
+  { measure: 'meetings.concision', name: 'Concision', icon: 'pen', color: '#f59e0b' },
+  { measure: 'meetings.structure', name: 'Structure', icon: 'pen', color: '#78716c' },
+  { measure: 'meetings.wording', name: 'Word choice', icon: 'pen', color: '#e11d48' },
+]
+
+/** The presets whose measure the catalogue lists: none for somebody who may
+ *  not read Meetings, and no scores where there are none to be had. */
+export function offeredMeasurePresets(catalogue: readonly MeasureEntry[]): MeasurePreset[] {
+  const listed = new Set(catalogue.filter((e) => e.observed).map((e) => e.key))
+  return MEASURE_PRESETS.filter((p) => listed.has(p.measure))
+}
+
+/**
+ * Apply a measure preset to a freshly minted tracker. Loudness is followed on
+ * one microphone, `mic`, and says which in its name.
+ */
+export function fromMeasurePreset(
+  tracker: Tracker,
+  preset: MeasurePreset,
+  catalogue: readonly MeasureEntry[],
+  mic: string | null = null,
+): Tracker {
+  const only: Only[] = mic ? [{ key: 'mic', is: { type: 'text', value: mic } }] : []
+  return {
+    ...tracker,
+    name: (mic ? `${preset.name} on ${mic}` : preset.name).slice(0, 80),
+    kind: 'amount',
+    icon: preset.icon,
+    color: preset.color,
+    unit: catalogue.find((e) => e.key === preset.measure)?.unit ?? '',
+    onCalendar: false,
+    source: { type: 'measure', measure: preset.measure, only },
+  }
+}
 
 /**
  * What a preset asks of its tracker. The tracker no longer carries it: a goal

@@ -51,11 +51,10 @@
 //! and is quoted and labelled as a story on screen is; a newsletter issue
 //! is described only if the assistant may read the account it arrived in.
 
-use crate::measure::Access;
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
-use super::tools::{Domain, ToolContext, mail as mail_tools};
+use super::tools::{Domain, ToolContext, access, mail as mail_tools};
 use crate::account::{Account, Permission};
 use crate::documents::DocFormat;
 use crate::files::{FileKind, FileStatus};
@@ -873,7 +872,7 @@ fn line(ctx: &ToolContext<'_>, tz: &TimeZone, shown: Shown) -> Option<Said> {
             Said::with_id(format!("the library item {}{by} (id {id}){on}.", q(&item.title)))
         }
         Shown::Tracker(id) => {
-            let tracker = vault.tracker(&Access::everything(), id).ok()?;
+            let tracker = vault.tracker(&access(ctx), id).ok()?;
             Said::with_id(format!("the tracker {} (id {id}).", q(&tracker.name)))
         }
         Shown::Account(id) => {

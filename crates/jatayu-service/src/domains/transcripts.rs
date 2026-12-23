@@ -17,6 +17,7 @@
 use std::sync::Arc;
 
 use jatayu_core::meeting::identify::{self, Params};
+use jatayu_core::meeting::speaking;
 use jatayu_core::meeting::template::Facts;
 use jatayu_core::meeting::{Attribution, MeetingSettings, Speaker, Transcript, Voiceprint};
 use jatayu_core::model::system_tz;
@@ -458,9 +459,15 @@ async fn name_speaker(svc: Arc<Service>, ctx: Ctx, args: NameSpeaker) -> Command
         transcript.speakers[idx].label = args.name.clone();
         transcript.speakers[idx].email =
             args.email.clone().or(transcript.speakers[idx].email.clone());
-        transcript.speakers[idx].how = Attribution::Named;
+        // Saying the owner's own name does not make that voice somebody
+        // else's, and what is measured of them rests on it staying theirs.
+        if !matches!(transcript.speakers[idx].how, Attribution::Owner) {
+            transcript.speakers[idx].how = Attribution::Named;
+        }
         transcript.updated_at = now;
         vault.save_transcript(&transcript)?;
+        // As saved, which may have dropped a score that no longer stands.
+        let transcript = vault.transcript(transcript.id)?;
 
         if old_label != args.name
             && !old_label.trim().is_empty()
@@ -479,6 +486,16 @@ async fn name_speaker(svc: Arc<Service>, ctx: Ctx, args: NameSpeaker) -> Command
     })
     .await?;
 
+    // A command announces one kind of record; the figures are a second.
+    svc.events().changed(crate::events::Change {
+        kind: crate::events::Kind::Observation,
+        op: crate::events::Op::Updated,
+        id: Some(transcript.id.to_string()),
+        ids: Vec::new(),
+        origin: ctx.origin(),
+    });
+    crate::meeting::eloquence::score_later(&svc, note_id);
+
     if let Some(id) = voiceprint_id {
         svc.events().changed(crate::events::Change {
             kind: crate::events::Kind::Voiceprint,
@@ -489,7 +506,8 @@ async fn name_speaker(svc: Arc<Service>, ctx: Ctx, args: NameSpeaker) -> Command
         });
     }
 
-    Ok(transcript)
+    let trusted = svc.on_vault(|vault| vault.eloquence_trusted()).await?;
+    Ok(speaking::for_interface(transcript, trusted.as_deref()))
 }
 
 /// Find the voiceprint this name/email already names, fold `centroid` into
@@ -816,7 +834,6 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "name_speaker", scope: Meetings, effect: Write,
         change: Transcript / Updated,
-        id: |a: &NameSpeaker| Some(a.note_id.to_string()),
         args: NameSpeaker, returns: "Transcript",
         signature: &[
             ("noteId", "NoteId", true),

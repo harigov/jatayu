@@ -8,10 +8,14 @@
 // experiments and their numbers, and `mockMeasureDays` from the same tasks
 // and from the mock's workouts.
 
+import { reduceValues } from './measures'
 import { mockHealth } from './mock-health'
+import { mockTrackerPoints } from './mock-measures'
 import { addDays } from './time'
 import type {
   Adherence,
+  EventComparison,
+  EventSample,
   Experiment,
   ExperimentDraft,
   ExperimentNumbers,
@@ -23,6 +27,7 @@ import type {
   MeasureComparison,
   MeasureLine,
   Plan,
+  Point,
   Sample,
   Task,
   TimeBlock,
@@ -241,6 +246,7 @@ function startExperiment(goal: Goal, draft: ExperimentDraft): Experiment {
     id: experimentId(goal),
     question,
     measures: draft.measures ?? [],
+    deciding: draft.deciding ?? draft.measures?.[0] ?? null,
     exposure: draft.exposure ?? null,
     baseline,
     created: today,
@@ -324,6 +330,94 @@ function daysIn(tracker: Tracker, from: string, to: string): number[] {
     .map((d) => (tracker.kind === 'scale' ? d.sum / d.count : d.sum))
 }
 
+/** Too few meetings on a side to say anything either way. */
+const MIN_EVENTS = 10
+
+function median(points: Point[]): number | null {
+  return reduceValues(
+    points.map((p) => p.value),
+    'median',
+  )
+}
+
+function eventSample(points: Point[]): EventSample {
+  return { days: new Set(points.map((p) => p.date)).size, median: median(points), points }
+}
+
+/** The difference of two medians, where both are there. */
+function moved(before: Point[], during: Point[]): number | null {
+  const a = median(before)
+  const b = median(during)
+  return a == null || b == null ? null : b - a
+}
+
+/** `jatayu_core::measure::compare`, much simplified. */
+function eventsOf(
+  tracker: Tracker,
+  before: { from: string; to: string },
+  during: { from: string; to: string },
+): EventComparison {
+  const read = (from: string, to: string) => (to < from ? [] : mockTrackerPoints(tracker, from, to))
+  const a = read(before.from, before.to)
+  const b = read(during.from, during.to)
+  const change = moved(a, b)
+
+  // Earlier pairs of neighbouring stretches, each as long as the one since.
+  const length = Math.max(1, daysBetween(during.from, during.to) + 1)
+  const moves: number[] = []
+  for (let k = 1; k <= 14; k++) {
+    const end = addDays(before.to, -(k - 1) * length)
+    const middle = addDays(end, -length)
+    const by = moved(read(addDays(middle, 1 - length), middle), read(addDays(middle, 1), end))
+    if (by != null) moves.push(Math.abs(by))
+  }
+  const usual =
+    change == null || moves.length === 0
+      ? null
+      : {
+          stretches: moves.length,
+          asBig: moves.filter((m) => m >= Math.abs(change)).length,
+          typical: moves.reduce((n, m) => n + m, 0) / moves.length,
+        }
+
+  const oneToOne = (p: Point) =>
+    p.context?.group?.type === 'text' && p.context.group.value === 'one-to-one'
+  const ones = [a.filter(oneToOne), b.filter(oneToOne)] as const
+  const by = moved(ones[0], ones[1])
+  const share = (points: Point[]) =>
+    points.length ? Math.round((points.filter(oneToOne).length / points.length) * 100) : 0
+
+  return {
+    before: eventSample(a),
+    during: eventSample(b),
+    change,
+    usual,
+    alike:
+      by == null
+        ? []
+        : [
+            {
+              kind: 'one-to-one meetings',
+              beforeEvents: ones[0].length,
+              duringEvents: ones[1].length,
+              before: median(ones[0])!,
+              during: median(ones[1])!,
+              change: by,
+            },
+          ],
+    elseChanged:
+      Math.abs(share(b) - share(a)) >= 10
+        ? [`One-to-ones were ${share(b)}% of the meetings since, from ${share(a)}%.`]
+        : [],
+    tooFew:
+      a.length < MIN_EVENTS
+        ? 'fewer than 10 meetings before'
+        : b.length < MIN_EVENTS
+          ? 'fewer than 10 meetings during'
+          : null,
+  }
+}
+
 function numbersOf(goal: Goal, experiment: Experiment): ExperimentNumbers {
   const today = localDay(new Date())
   const started = experiment.started ?? null
@@ -362,6 +456,15 @@ function numbersOf(goal: Goal, experiment: Experiment): ExperimentNumbers {
         during: d,
         change: b.mean != null && d.mean != null ? d.mean - b.mean : null,
         effect: effectOf(b, d),
+        decides: tracker.id === experiment.deciding,
+        events:
+          tracker.source?.type === 'measure'
+            ? eventsOf(
+                tracker,
+                before,
+                started ? during : { from: during.from, to: addDays(during.from, -1) },
+              )
+            : null,
       },
     ]
   })

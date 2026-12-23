@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
+use jatayu_core::meeting::parts::TranscriptPart;
 use jatayu_core::meeting::talk::{owner_level_db, voices};
-use jatayu_core::meeting::{Recording, Stage, Transcript};
+use jatayu_core::meeting::{Attribution, Recording, Stage, Transcript};
 use jatayu_core::speech::SpeechConfig;
 use jatayu_core::{RecordingId, TranscriptId, Vault};
 use jiff::Timestamp;
@@ -497,9 +498,28 @@ fn build_transcript(
     recording: &Recording,
     identified: &Identified,
     speech: Option<&SpeechConfig>,
+    tz: &str,
 ) -> Transcript {
     let backend = speech.map(|s| s.transcriber.label()).unwrap_or_default();
     let now = Timestamp::now();
+    let part = TranscriptPart {
+        is_final: true,
+        mic_speech: identified.mic_speech.clone(),
+        system_speech: identified.system_speech.clone(),
+        ..part_of(recording, tz, &backend, identified.in_room, identified.invitees.len())
+    };
+    // Naming the voices may have moved a line to somebody else, and nobody
+    // but the owner has their voice measured.
+    let mut segments = identified.segments.clone();
+    for seg in &mut segments {
+        let owners = identified
+            .speakers
+            .iter()
+            .any(|s| s.key == seg.speaker && matches!(s.how, Attribution::Owner));
+        if !owners {
+            seg.pitch = None;
+        }
+    }
     Transcript {
         id: TranscriptId::new(),
         note_id: jatayu_core::NoteId::new(),
@@ -507,9 +527,9 @@ fn build_transcript(
         language: speech.and_then(|s| s.language.clone()),
         backend,
         speakers: identified.speakers.clone(),
-        segments: identified.segments.clone(),
+        segments,
         room: identified.room,
-        parts: Vec::new(),
+        parts: vec![part],
         eloquence: None,
         eloquence_check: None,
         left_out: false,
@@ -611,7 +631,7 @@ pub(crate) async fn summarise_and_write_from(
     // Names first, so the summary is written about people rather than
     // "Unknown 3".
     resolve_speakers(summariser, &mut identified, budget).await;
-    let part = build_transcript(&recording, &identified, speech.as_ref());
+    let part = build_transcript(&recording, &identified, speech.as_ref(), &tz);
 
     // A recording that carries on an earlier one is summarised over both: the
     // earlier transcript first, this one's words after it on the same clock,
@@ -626,16 +646,22 @@ pub(crate) async fn summarise_and_write_from(
             let mut whole = earlier.transcript.clone().unwrap_or_else(|| Transcript {
                 speakers: Vec::new(),
                 segments: Vec::new(),
+                parts: Vec::new(),
                 recording_id: Some(earlier.recording.id),
                 ..part.clone()
             });
             // Replaced, not added: the draft already put this recording's
             // words in the shared transcript, and a retry runs this again.
-            whole.replace_part(
-                &part.speakers,
-                &part.segments,
-                draft::ms_after(earlier.origin, recording.started_at),
-            );
+            let offset = draft::ms_after(earlier.origin, recording.started_at);
+            whole.truncate_from(offset);
+            whole.keep_first_part(earlier.origin, &tz);
+            whole.replace_part(&part.speakers, &part.segments, &part.parts, offset);
+            // The last write of the meeting: an earlier part that failed left
+            // its draft's words, which are all it will ever have.
+            for kept in &mut whole.parts {
+                kept.is_final = true;
+            }
+            whole.room |= part.room;
             (whole, combine::notes_after(earlier, &recording), earlier.origin)
         }
         None => (part, recording.notes.clone(), recording.started_at),

@@ -788,7 +788,7 @@ export interface PointQuery {
 }
 
 /** The span one number of a summary covers. Weeks start on Monday. */
-export type MeasureBucket = 'day' | 'week' | 'month'
+export type MeasureBucket = 'day' | 'week' | 'month' | 'quarter' | 'year'
 
 /** What a day's, a week's or a month's points come to. */
 export interface MeasureSummary {

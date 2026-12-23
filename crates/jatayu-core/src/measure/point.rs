@@ -75,6 +75,8 @@ pub enum Bucket {
     /// From Monday.
     Week,
     Month,
+    Quarter,
+    Year,
 }
 
 impl Bucket {
@@ -83,6 +85,8 @@ impl Bucket {
             Bucket::Day => day,
             Bucket::Week => Period::Week.start_of(day),
             Bucket::Month => Period::Month.start_of(day),
+            Bucket::Quarter => Period::Quarter.start_of(day),
+            Bucket::Year => Period::Year.start_of(day),
         }
     }
 }

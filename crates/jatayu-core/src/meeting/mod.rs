@@ -578,22 +578,54 @@ impl Transcript {
 
     /// Take back out whatever a later part put in: every segment starting at
     /// or after `offset_ms` on this transcript's clock (the earlier parts all
-    /// end before the later one starts), and the speakers no segment refers
-    /// to any more. The owner is always kept.
+    /// end before the later one starts), what was kept of the recordings that
+    /// began there or later, and the speakers no segment refers to any more.
+    /// The owner is always kept.
     ///
     /// What makes writing a part idempotent -- a draft, a refresh and the
     /// final write all put the same recording's words in, and a retry puts
     /// them in again -- see [`Transcript::replace_part`].
     pub fn truncate_from(&mut self, offset_ms: u64) {
-        let before = self.segments.len();
+        let before = (self.segments.len(), self.speakers.len(), self.parts.len());
         self.segments.retain(|s| s.start_ms < offset_ms);
+        self.parts.retain(|p| p.offset_ms < offset_ms);
         let kept: std::collections::HashSet<u16> =
             self.segments.iter().map(|s| s.speaker).collect();
-        let speakers = self.speakers.len();
         self.speakers.retain(|s| kept.contains(&s.key) || matches!(s.how, Attribution::Owner));
-        if self.segments.len() != before || self.speakers.len() != speakers {
+        if (self.segments.len(), self.speakers.len(), self.parts.len()) != before {
             self.updated_at = Timestamp::now();
         }
+    }
+
+    /// A transcript made before parts were kept says nothing of the recording
+    /// it is of. Before another is added to it, give that one a part of its
+    /// own, from what the words span, so that the whole does not look as if it
+    /// began with the addition. Finished, since its words are not coming
+    /// again, and with no outline, since its sound is gone. Does nothing to a
+    /// transcript with parts, or with no words.
+    pub fn keep_first_part(&mut self, started_at: Timestamp, tz: &str) {
+        if !self.parts.is_empty() {
+            return;
+        }
+        let Some(last) = self.segments.iter().map(|s| s.end_ms).max() else { return };
+        let span = jiff::SignedDuration::from_millis(i64::try_from(last).unwrap_or(i64::MAX));
+        self.parts.push(parts::TranscriptPart {
+            recording_id: None,
+            offset_ms: 0,
+            started_at,
+            ended_at: started_at.checked_add(span).ok(),
+            tz: tz.to_string(),
+            is_final: true,
+            in_room: self.room,
+            recogniser: self.backend.clone(),
+            call_app: None,
+            machine: None,
+            invited: None,
+            series: None,
+            mic: None,
+            mic_speech: None,
+            system_speech: None,
+        });
     }
 
     /// Put a later part in as [`Transcript::append_part`] does, after taking
@@ -604,10 +636,11 @@ impl Transcript {
         &mut self,
         part_speakers: &[Speaker],
         part_segments: &[Segment],
+        parts: &[parts::TranscriptPart],
         offset_ms: u64,
     ) {
         self.truncate_from(offset_ms);
-        self.append_part(part_speakers, part_segments, offset_ms);
+        self.append_part(part_speakers, part_segments, parts, offset_ms);
     }
 
     /// Carry this transcript on with a later part of the same meeting -- the
@@ -616,14 +649,21 @@ impl Transcript {
     /// recording started the later one did), under this transcript's
     /// speakers where they are the same person (the owner, and anyone named
     /// the same), and under new keys where they are not. Unknown voices are
-    /// never assumed to be the same voice across the two parts.
+    /// never assumed to be the same voice across the two parts. `parts` is
+    /// what was kept of the later recording's sound, on its own clock.
     pub fn append_part(
         &mut self,
         part_speakers: &[Speaker],
         part_segments: &[Segment],
+        parts: &[parts::TranscriptPart],
         offset_ms: u64,
     ) {
         use std::collections::HashMap;
+
+        if !parts.is_empty() {
+            // When nothing better is known: see `keep_first_part`.
+            self.keep_first_part(self.created_at, &crate::model::system_tz());
+        }
 
         // "Unknown 3" -> 3: where the later part's unnamed voices carry on
         // counting from, so no two voices in the joined transcript share a
@@ -699,6 +739,10 @@ impl Transcript {
                 pitch: seg.pitch.clone(),
             });
         }
+        self.parts.extend(parts.iter().map(|part| parts::TranscriptPart {
+            offset_ms: part.offset_ms.saturating_add(offset_ms),
+            ..part.clone()
+        }));
         self.updated_at = Timestamp::now();
     }
 
@@ -1000,7 +1044,7 @@ mod tests {
     fn a_later_part_is_shifted_and_appended_in_order() {
         let mut t = joined_transcript();
         let part = [who(1, "Sam", Attribution::Owner)];
-        t.append_part(&part, &[said(500, 1, "back again"), said(3_000, 1, "so")], 60_000);
+        t.append_part(&part, &[said(500, 1, "back again"), said(3_000, 1, "so")], &[], 60_000);
         let starts: Vec<u64> = t.segments.iter().map(|s| s.start_ms).collect();
         assert_eq!(starts, vec![0, 2_000, 4_000, 60_500, 63_000]);
         assert_eq!(t.segments[3].end_ms, 61_500);
@@ -1010,7 +1054,7 @@ mod tests {
     fn truncating_from_an_offset_drops_the_later_words_and_the_voices_only_they_used() {
         let mut t = joined_transcript();
         let part = [who(1, "Sam", Attribution::Owner), who(2, "Dev", Attribution::Named)];
-        t.append_part(&part, &[said(0, 1, "back"), said(1_000, 2, "me too")], 60_000);
+        t.append_part(&part, &[said(0, 1, "back"), said(1_000, 2, "me too")], &[], 60_000);
         assert_eq!(t.segments.len(), 5);
         assert!(t.speakers.iter().any(|s| s.label == "Dev"));
 
@@ -1032,13 +1076,92 @@ mod tests {
         let part = [who(1, "Sam", Attribution::Owner), who(5, "Dev", Attribution::Named)];
         let lines = [said(0, 1, "back"), said(1_000, 5, "me too")];
         for _ in 0..3 {
-            t.replace_part(&part, &lines, 60_000);
+            t.replace_part(&part, &lines, &[], 60_000);
         }
         let count = |text: &str| t.segments.iter().filter(|s| s.text == text).count();
         assert_eq!(count("back"), 1);
         assert_eq!(count("me too"), 1);
         assert_eq!(count("hello"), 1);
         assert_eq!(t.speakers.iter().filter(|s| s.label == "Dev").count(), 1);
+    }
+
+    fn kept(started_at: Timestamp, is_final: bool) -> parts::TranscriptPart {
+        parts::TranscriptPart {
+            recording_id: Some(RecordingId::new()),
+            offset_ms: 0,
+            started_at,
+            ended_at: None,
+            tz: "Asia/Kolkata".into(),
+            is_final,
+            in_room: false,
+            recogniser: "local:x".into(),
+            call_app: None,
+            machine: None,
+            invited: Some(2),
+            series: None,
+            mic: Some(parts::MicHeard::Mixed),
+            mic_speech: Some(outline::SpeechOutline(vec![1, 2])),
+            system_speech: None,
+        }
+    }
+
+    #[test]
+    fn parts_are_carried_onto_the_wholes_clock_and_taken_out_with_their_words() {
+        let mut t = joined_transcript();
+        let now = Timestamp::now();
+        let first = kept(now, true);
+        t.parts = vec![first.clone()];
+        t.left_out = true;
+        let owner = [who(1, "Sam", Attribution::Owner)];
+
+        let second = kept(now, false);
+        for _ in 0..2 {
+            t.replace_part(&owner, &[said(0, 1, "back")], std::slice::from_ref(&second), 60_000);
+        }
+        let third = kept(now, true);
+        t.append_part(&owner, &[said(0, 1, "again")], std::slice::from_ref(&third), 120_000);
+        let moved =
+            |p: &parts::TranscriptPart, offset_ms| parts::TranscriptPart { offset_ms, ..p.clone() };
+        assert_eq!(t.parts, vec![first.clone(), moved(&second, 60_000), moved(&third, 120_000)]);
+
+        t.truncate_from(120_000);
+        assert_eq!(t.parts, vec![first.clone(), moved(&second, 60_000)]);
+        t.truncate_from(60_000);
+        assert_eq!(t.parts, vec![first]);
+        assert!(t.left_out);
+    }
+
+    #[test]
+    fn a_recording_with_no_words_is_still_taken_out() {
+        let mut t = joined_transcript();
+        t.parts = vec![kept(Timestamp::now(), true)];
+        t.append_part(&[], &[], &[kept(Timestamp::now(), false)], 60_000);
+        assert_eq!(t.parts.len(), 2);
+        t.truncate_from(60_000);
+        assert_eq!(t.parts.len(), 1);
+    }
+
+    #[test]
+    fn a_transcript_older_than_parts_keeps_its_first_one_when_added_to() {
+        let mut t = joined_transcript();
+        t.room = true;
+        let owner = [who(1, "Sam", Attribution::Owner)];
+        let later = kept(Timestamp::now(), false);
+        for _ in 0..2 {
+            t.replace_part(&owner, &[said(0, 1, "back")], std::slice::from_ref(&later), 60_000);
+        }
+        assert_eq!(t.parts.len(), 2);
+        let first = &t.parts[0];
+        assert_eq!((first.offset_ms, first.recording_id), (0, None));
+        assert!(first.is_final && first.in_room && first.mic_speech.is_none());
+        assert_eq!(first.started_at, t.created_at);
+        assert_eq!(first.ended_at, Some(t.created_at + jiff::SignedDuration::from_secs(5)));
+
+        // A blank one has no first part to speak of.
+        let mut blank = joined_transcript();
+        blank.segments.clear();
+        blank.append_part(&owner, &[said(0, 1, "back")], std::slice::from_ref(&later), 60_000);
+        assert_eq!(blank.parts.len(), 1);
     }
 
     #[test]
@@ -1048,7 +1171,7 @@ mod tests {
             who(7, "Someone Else Entirely", Attribution::Owner),
             who(8, "petra raman", Attribution::Matched { score: 0.8 }),
         ];
-        t.append_part(&part, &[said(0, 7, "mine"), said(1_000, 8, "hers")], 10_000);
+        t.append_part(&part, &[said(0, 7, "mine"), said(1_000, 8, "hers")], &[], 10_000);
         assert_eq!(t.speakers.len(), 3, "nobody new: {:?}", t.speakers);
         assert_eq!(t.segments[3].speaker, 1);
         assert_eq!(t.segments[4].speaker, 2);
@@ -1059,7 +1182,7 @@ mod tests {
         let mut t = joined_transcript();
         t.speakers.retain(|s| s.key != 1);
         t.segments.retain(|s| s.speaker != 1);
-        t.append_part(&[who(1, "Sam", Attribution::Owner)], &[said(0, 1, "hi")], 5_000);
+        t.append_part(&[who(1, "Sam", Attribution::Owner)], &[said(0, 1, "hi")], &[], 5_000);
         let owner = t.owner().expect("the owner is there now");
         assert_eq!(t.segments.last().unwrap().speaker, owner.key);
     }
@@ -1072,7 +1195,12 @@ mod tests {
             who(2, "Unknown 2", Attribution::Unknown),
             who(3, "Dev Patel", Attribution::Named),
         ];
-        t.append_part(&part, &[said(0, 1, "a"), said(1_000, 2, "b"), said(2_000, 3, "c")], 9_000);
+        t.append_part(
+            &part,
+            &[said(0, 1, "a"), said(1_000, 2, "b"), said(2_000, 3, "c")],
+            &[],
+            9_000,
+        );
         let labels: Vec<&str> = t.speakers.iter().map(|s| s.label.as_str()).collect();
         assert_eq!(
             labels,
@@ -1096,6 +1224,7 @@ mod tests {
         t.append_part(
             &[who(2, people::OTHERS, Attribution::Unknown)],
             &[said(0, 2, "crowd")],
+            &[],
             1_000,
         );
         assert_eq!(t.speakers.iter().filter(|s| s.label == people::OTHERS).count(), 1);
@@ -1105,7 +1234,7 @@ mod tests {
     #[test]
     fn a_line_from_a_speaker_the_part_did_not_list_is_kept() {
         let mut t = joined_transcript();
-        t.append_part(&[], &[said(0, 9, "who said this")], 1_000);
+        t.append_part(&[], &[said(0, 9, "who said this")], &[], 1_000);
         let last = t.segments.last().unwrap();
         assert_eq!(t.speaker(last.speaker).unwrap().label, "Unknown 2");
     }

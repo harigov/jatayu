@@ -4417,6 +4417,11 @@
           "name": "id",
           "required": true,
           "type": "RecordingId"
+        },
+        {
+          "name": "mic",
+          "required": false,
+          "type": "MicHeard | null"
         }
       ],
       "changes": {
@@ -12108,7 +12113,7 @@
       "effect": "write",
       "name": "score_eloquence",
       "orScope": null,
-      "returns": "Eloquence",
+      "returns": "MeetingSpeaking",
       "scope": "meetings",
       "sensitive": false,
       "streams": false
@@ -14309,6 +14314,23 @@
       "orScope": null,
       "returns": "void",
       "scope": "news",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "TranscriptId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "transcript_note",
+      "orScope": null,
+      "returns": "NoteId | null",
+      "scope": "meetings",
       "sensitive": false,
       "streams": false
     },

@@ -141,6 +141,8 @@ export interface VoiceShare {
   you: boolean
   /** Their share of the words, in whole per cent. */
   percent: number
+  /** How fast they spoke: "142 wpm". */
+  pace?: string | null
   /** How loud they were: "−24 dB". */
   level?: string
   /** What that comes to: "steady", "3 dB louder than usual". */

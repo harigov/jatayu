@@ -1,14 +1,16 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use jatayu_core::meeting::Stage;
 use jatayu_core::meeting::identify::{self, Candidate, Turn};
 use jatayu_core::meeting::loudness;
+use jatayu_core::meeting::outline::{OutlineBuilder, SpeechOutline};
+use jatayu_core::meeting::parts::TranscriptPart;
 use jatayu_core::meeting::people::{self, Invitee};
+use jatayu_core::meeting::pitch::PitchHistogram;
 use jatayu_core::meeting::template::Facts;
 use jatayu_core::meeting::{
-    Attribution, ChunkMeta, EventRef, MeetingSettings, Recording, Segment, Speaker, Track,
-    TrackSegment, Transcript, Voiceprint,
+    Attribution, ChunkMeta, EventRef, MeetingSettings, Recording, SAMPLE_RATE, Segment, Speaker,
+    Track, TrackSegment, Transcript, Voiceprint,
 };
 use jatayu_core::{NoteId, RecordingId, Vault};
 use jiff::Timestamp;
@@ -249,48 +251,127 @@ pub(crate) fn read_range(
     Ok(out)
 }
 
-/// How loud each of `segments` was on `track`, in their order -- see
-/// [`loudness::speech_level_db`]. `segments` must be in order of start: a
-/// chunk is then decrypted once, kept while lines still fall in it and let go
-/// after, so neither an hour's call is in memory at once nor a chunk read for
-/// every line of it. A line over a chunk that cannot be read has no level.
-fn levels_of(
+/// What one track's audio said, beside the words on it.
+pub(crate) struct Heard {
+    /// How loud each line was, in the lines' order -- see
+    /// [`loudness::speech_level_db`].
+    pub(crate) levels: Vec<Option<f32>>,
+    /// How high the voice was on each line asked for, in the same order.
+    pub(crate) pitches: Vec<Option<PitchHistogram>>,
+    /// When there was a voice, on the track's own clock. `None` for a track
+    /// that was not recorded, or none of which can be read.
+    pub(crate) outline: Option<SpeechOutline>,
+}
+
+/// Go over `track` once and take from it everything that has to be taken
+/// while the audio is still here: the spool goes once the note is written.
+/// The levels, the pitch and the outline are all of the samples as spooled,
+/// which no echo removal or filtering has touched (echo removal drops lines,
+/// never audio), so none of them depends on whether it ran.
+///
+/// `segments` must be in order of start: a chunk is then decrypted once, kept
+/// while lines still fall in it and let go after, so neither an hour's call is
+/// in memory at once nor a chunk read for every line of it. A line over a
+/// chunk that cannot be read has no level and no pitch, and that stretch of
+/// the outline is quiet. Pitch is worked out for the lines `voice_of` says
+/// yes to, by their place in `segments`, and for no others.
+pub(crate) fn heard_on(
     source: &dyn AudioSource,
     id: RecordingId,
     track: Track,
     chunks: &[ChunkMeta],
     segments: &[TrackSegment],
-) -> Vec<Option<f32>> {
+    voice_of: impl Fn(usize) -> bool,
+) -> Heard {
     let end_of = |meta: &ChunkMeta| meta.start_ms + ms_of(meta.samples as usize);
-    // By chunk seq; `None` for one that could not be read, not tried again.
-    let mut held: BTreeMap<u32, (u64, Option<Vec<i16>>)> = BTreeMap::new();
+    let mut ordered: Vec<&ChunkMeta> = chunks.iter().filter(|c| c.track == track).collect();
+    ordered.sort_by_key(|c| c.start_ms);
+    let mut unread = ordered.into_iter().peekable();
+
+    let mut outline = OutlineBuilder::new(SAMPLE_RATE);
+    let mut any_read = false;
+    // `None` for samples that could not be read, not tried again.
+    let mut read = |meta: &ChunkMeta| {
+        let samples = source.read_chunk(id, track, meta.seq).ok();
+        if let Some(samples) = &samples {
+            outline.push_at(meta.start_ms, samples);
+            any_read = true;
+        }
+        samples
+    };
+
+    // The chunks the lines from here on may still fall in.
+    let mut held: Vec<(&ChunkMeta, Option<Vec<i16>>)> = Vec::new();
+    let mut levels = Vec::with_capacity(segments.len());
+    let mut pitches = Vec::with_capacity(segments.len());
     let mut heard = Vec::new();
-    segments
-        .iter()
-        .map(|seg| {
-            held.retain(|_, (end_ms, _)| *end_ms > seg.start_ms);
-            heard.clear();
-            let mut whole = true;
-            for meta in chunks.iter().filter(|c| c.track == track) {
-                if end_of(meta) <= seg.start_ms || meta.start_ms >= seg.end_ms {
-                    continue;
-                }
-                let (_, samples) = held
-                    .entry(meta.seq)
-                    .or_insert_with(|| (end_of(meta), source.read_chunk(id, track, meta.seq).ok()));
-                let Some(samples) = samples else {
-                    whole = false;
-                    continue;
-                };
-                let lo = index_of(seg.start_ms.saturating_sub(meta.start_ms)).min(samples.len());
-                let hi = index_of(seg.end_ms.saturating_sub(meta.start_ms)).min(samples.len());
-                if lo < hi {
-                    heard.extend_from_slice(&samples[lo..hi]);
-                }
+    for (i, seg) in segments.iter().enumerate() {
+        held.retain(|(meta, _)| end_of(meta) > seg.start_ms);
+        while let Some(meta) = unread.next_if(|meta| meta.start_ms < seg.end_ms) {
+            let samples = read(meta);
+            if end_of(meta) > seg.start_ms {
+                held.push((meta, samples));
             }
-            if whole { loudness::speech_level_db(&heard) } else { None }
-        })
-        .collect()
+        }
+        heard.clear();
+        let mut whole = true;
+        for (meta, samples) in &held {
+            if end_of(meta) <= seg.start_ms || meta.start_ms >= seg.end_ms {
+                continue;
+            }
+            let Some(samples) = samples else {
+                whole = false;
+                continue;
+            };
+            let lo = index_of(seg.start_ms.saturating_sub(meta.start_ms)).min(samples.len());
+            let hi = index_of(seg.end_ms.saturating_sub(meta.start_ms)).min(samples.len());
+            if lo < hi {
+                heard.extend_from_slice(&samples[lo..hi]);
+            }
+        }
+        levels.push(if whole { loudness::speech_level_db(&heard) } else { None });
+        pitches.push(if whole && voice_of(i) {
+            PitchHistogram::of(&heard, SAMPLE_RATE)
+        } else {
+            None
+        });
+    }
+    // The outline is of the whole track, past the last line too.
+    for meta in unread {
+        read(meta);
+    }
+    Heard { levels, pitches, outline: any_read.then(|| outline.finish()) }
+}
+
+/// What is kept of `recording` beside its words, without what only its sound
+/// can tell: not final, and with no outlines. `tz` is the vault's zone, for a
+/// recording that did not say its own; `invited` how many were on the invite
+/// besides the owner.
+pub(crate) fn part_of(
+    recording: &Recording,
+    tz: &str,
+    recogniser: &str,
+    in_room: bool,
+    invited: usize,
+) -> TranscriptPart {
+    TranscriptPart {
+        recording_id: Some(recording.id),
+        offset_ms: 0,
+        started_at: recording.started_at,
+        ended_at: recording.ended_at,
+        tz: if recording.tz.is_empty() { tz.to_string() } else { recording.tz.clone() },
+        is_final: false,
+        in_room,
+        recogniser: recogniser.to_string(),
+        call_app: recording.app.clone(),
+        machine: recording.machine.clone(),
+        // Nobody knows, for a call that was on no calendar.
+        invited: recording.event.as_ref().map(|_| u32::try_from(invited).unwrap_or(u32::MAX)),
+        series: recording.event.as_ref().map(EventRef::series_key),
+        mic: recording.mic.clone(),
+        mic_speech: None,
+        system_speech: None,
+    }
 }
 
 // ============================================================================
@@ -465,6 +546,13 @@ pub(crate) struct Identified {
     /// voices were not told apart: the owner's label is on every line of
     /// it -- see [`Transcript::room`].
     pub(crate) room: bool,
+    /// Everybody was on the one microphone, whether or not their voices were
+    /// told apart -- see [`TranscriptPart::in_room`].
+    pub(crate) in_room: bool,
+    /// When there was a voice on each track -- see [`heard_on`]. No system
+    /// track's in a room, where it has nobody on it.
+    pub(crate) mic_speech: Option<SpeechOutline>,
+    pub(crate) system_speech: Option<SpeechOutline>,
     /// The meeting's names and words, for the summary's spelling rule.
     pub(crate) words: vocab::MeetingWords,
     /// The agenda the calendar's invitation states, for the notes' meeting
@@ -646,21 +734,6 @@ pub(crate) async fn identify_stage(
         }
     }
 
-    // How loud each line was, measured on its own track while the audio is
-    // still here: the spool goes once the note is written.
-    let (mic_levels, system_levels) = {
-        let source = source.clone();
-        let chunks = chunks.clone();
-        let (mic, system) = (mic.clone(), system.clone());
-        blocking(move || {
-            Ok((
-                levels_of(source.as_ref(), id, Track::Mic, &chunks, &mic),
-                levels_of(source.as_ref(), id, Track::System, &chunks, &system),
-            ))
-        })
-        .await?
-    };
-
     let voiceprints_on = settings.voiceprints;
     let invitees = {
         let vault = vault.clone();
@@ -772,6 +845,39 @@ pub(crate) async fn identify_stage(
 
     let voiceprints_used = voiceprints_on;
     let owner_voice = owner_voiceprint.as_ref().map(|v| v.id);
+
+    // Which of the microphone's lines are the owner's own voice, the only one
+    // whose pitch is taken: all of them on a call; in a room, those of the
+    // voice their voiceprint matched, and none where voices were not told
+    // apart -- or where nothing says it was a call, and the microphone may
+    // have heard a table full of people nobody had invited in a calendar.
+    let owners_lines: Vec<bool> = if !mic_clusters.is_empty() {
+        let mut theirs = vec![false; mic.len()];
+        for cluster in &mic_clusters {
+            if owner_voice.is_some() && cluster.voiceprint_id == owner_voice {
+                for &turn in &cluster.turns {
+                    theirs[turn] = true;
+                }
+            }
+        }
+        theirs
+    } else {
+        let on_a_call = !system.is_empty() || !invitees.is_empty() || recording.app.is_some();
+        vec![!in_room && on_a_call; mic.len()]
+    };
+    let (on_mic, on_system) = {
+        let source = source.clone();
+        let chunks = chunks.clone();
+        let (mic, system) = (mic.clone(), system.clone());
+        blocking(move || {
+            let source = source.as_ref();
+            Ok((
+                heard_on(source, id, Track::Mic, &chunks, &mic, |i| owners_lines[i]),
+                heard_on(source, id, Track::System, &chunks, &system, |_| false),
+            ))
+        })
+        .await?
+    };
     let owner_speaker = |key: u16| Speaker {
         key,
         label: label.clone(),
@@ -806,14 +912,14 @@ pub(crate) async fn identify_stage(
     if mic_clusters.is_empty() {
         if !mic.is_empty() {
             speakers.push(owner_speaker(next_key));
-            for (seg, level_db) in mic.iter().zip(&mic_levels) {
+            for ((seg, level_db), pitch) in mic.iter().zip(&on_mic.levels).zip(&on_mic.pitches) {
                 segments.push(Segment {
                     start_ms: seg.start_ms,
                     end_ms: seg.end_ms,
                     speaker: next_key,
                     text: seg.text.clone(),
                     level_db: *level_db,
-                    pitch: None,
+                    pitch: pitch.clone(),
                 });
             }
             next_key += 1;
@@ -828,8 +934,8 @@ pub(crate) async fn identify_stage(
                     end_ms: seg.end_ms,
                     speaker: next_key,
                     text: seg.text.clone(),
-                    level_db: mic_levels[turn_idx],
-                    pitch: None,
+                    level_db: on_mic.levels[turn_idx],
+                    pitch: on_mic.pitches[turn_idx].clone(),
                 });
             }
             next_key += 1;
@@ -844,7 +950,7 @@ pub(crate) async fn identify_stage(
                 end_ms: seg.end_ms,
                 speaker: next_key,
                 text: seg.text.clone(),
-                level_db: system_levels[turn_idx],
+                level_db: on_system.levels[turn_idx],
                 pitch: None,
             });
         }
@@ -859,7 +965,18 @@ pub(crate) async fn identify_stage(
     people::tidy(&mut speakers, &mut segments, people::Room::RenumberOnly);
 
     let room = in_room && mic_clusters.is_empty();
-    Ok(Identified { speakers, segments, invitees, owner_label: label, room, words, agenda })
+    Ok(Identified {
+        speakers,
+        segments,
+        invitees,
+        owner_label: label,
+        room,
+        in_room,
+        mic_speech: on_mic.outline,
+        system_speech: on_system.outline.filter(|_| !in_room),
+        words,
+        agenda,
+    })
 }
 
 /// How alike a voice on a room's microphone must be to the owner's

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Who spoke, one voice to a row: their name, their share of the words, a
-  // thin bar of that share, and how loud they were where it was measured.
+  // thin bar of that share, and how fast and how loud they were where that was
+  // measured.
   // The level is words only and never a bar: the person's microphone and the
   // others' sound are recorded at different gains, so a drawing of the two
   // side by side would say something that is not so.
@@ -21,14 +22,17 @@
     {#each block.voices as voice, i (i)}
       <li class:you={voice.you}>
         <span class="line">
-          <!-- The level sits beside the name, and drops under it rather than
-               squeeze the name away. -->
+          <!-- The pace and level sit beside the name, and drop under it rather
+               than squeeze the name away. -->
           <span class="lead">
             <span class="name">
               <span class="named">{voice.name}</span>
               <!-- An unnamed owner is already called "You". -->
               {#if voice.you && voice.name !== 'You'}<span class="tag">You</span>{/if}
             </span>
+            {#if voice.pace}
+              <span class="level" title="Words a minute while speaking">{voice.pace}</span>
+            {/if}
             {#if voice.level}
               <span
                 class="level"

@@ -175,7 +175,7 @@ fn build() -> Vec<MeasureInfo> {
         score(eloquence::CONCISION, "Concision"),
         score(eloquence::STRUCTURE, "Structure"),
         score(eloquence::WORDING, "Word choice"),
-        row(TIME, "Time spent", "min", Sum, any, Domain::Calendars, Grain::Day),
+        row(TIME, "Time spent", "min", Sum, any, Domain::Tasks, Grain::Day),
         row(FINISHED, "Finished in the library", "", Sum, any, Domain::Library, Grain::Day),
         row(SCREEN_TIME, "Screen time", "min", Sum, any, Domain::ScreenTime, Grain::Day),
         row(TASKS_DONE, "Tasks finished", "tasks", Sum, any, Domain::Tasks, Grain::Day),

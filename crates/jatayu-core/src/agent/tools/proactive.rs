@@ -6,15 +6,15 @@
 //! Tools that need the service -- what the assistant senses right now, and
 //! reaching the person -- are declared in `jatayu_service::agent::own_tools`.
 
-use crate::measure::Access;
 use std::collections::HashMap;
 
 use jiff::civil::{Date, Weekday};
 use jiff::{Span, Timestamp};
 use serde_json::{Value, json};
 
-use super::trackers::is_out_of_reach;
-use super::{Args, Domain, Hears, Keeps, Tool, ToolContext, day, number, one_of, schema, text};
+use super::{
+    Args, Domain, Hears, Keeps, Tool, ToolContext, access, day, number, one_of, schema, text,
+};
 use crate::agent::ASSISTANT_NAME;
 use crate::agent::proactive::{
     Horizon, MAX_PAUSE_WHY_CHARS, MAX_PICTURE_CHARS, MAX_PRIORITY_CHARS, MAX_WAKE_REASON_CHARS,
@@ -23,7 +23,7 @@ use crate::agent::proactive::{
 use crate::error::{Error, Result};
 use crate::habit::{habit_stats, streak_target};
 use crate::id::{TaskId, TrackerId};
-use crate::karma::Rank;
+use crate::karma::{Rank, Siddhi, SiddhiEarned};
 use crate::store::purpose::GoalQuery;
 use crate::store::tasks::TaskQuery;
 use crate::store::trackers::{ReadingQuery, TrackerDay};
@@ -499,29 +499,16 @@ fn run_outreach_record(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
 
 fn run_habit_stats(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let named = args.opt_id::<TrackerId>("tracker_id", "tracker")?;
+    let allowed = access(ctx);
     let trackers: Vec<Tracker> = match named {
-        Some(id) => {
-            let tracker = ctx.vault.tracker(&Access::everything(), id)?;
-            if is_out_of_reach(ctx, &tracker) {
-                return Err(Error::NotFound { kind: "tracker", id: id.to_string() });
-            }
-            vec![tracker]
-        }
-        None => ctx
-            .vault
-            .trackers(&Access::everything())?
-            .into_iter()
-            .filter(|t| !t.archived && !is_out_of_reach(ctx, t))
-            .collect(),
+        Some(id) => vec![ctx.vault.tracker(&allowed, id)?],
+        None => ctx.vault.trackers(&allowed)?.into_iter().filter(|t| !t.archived).collect(),
     };
     let mut targets_by_tracker: HashMap<TrackerId, Vec<Target>> = HashMap::new();
     if ctx.vault.supports_purpose() {
         let goals = ctx.vault.goals(&GoalQuery::default())?;
         if !goals.is_empty() {
-            for line in ctx.vault.goal_targets_progress(&Access::everything(), &goals, ctx.today)? {
-                if is_out_of_reach(ctx, &line.tracker) {
-                    continue;
-                }
+            for line in ctx.vault.goal_targets_progress(&allowed, &goals, ctx.today)? {
                 targets_by_tracker.entry(line.tracker.id).or_default().push(line.target);
             }
         }
@@ -541,7 +528,7 @@ fn run_habit_stats(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         ..ReadingQuery::between(from, ctx.today)
     };
     let mut by_tracker: HashMap<_, Vec<TrackerDay>> = HashMap::new();
-    for day in ctx.vault.tracker_days(&Access::everything(), &query)? {
+    for day in ctx.vault.tracker_days(&allowed, &query)? {
         by_tracker.entry(day.tracker_id).or_default().push(day);
     }
     let book = ctx.vault.assistant_book()?;
@@ -603,17 +590,14 @@ fn run_read_karma(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             "to_next": s.to_next,
         })
     });
+    let siddhis = siddhis_json(ctx, &report.siddhis)?;
     Ok(json!({
         "total": report.total,
         "today": report.today,
         "this_week": week,
         "since": report.since.to_string(),
         "standing": standing.unwrap_or_else(|| json!({ "rank": Rank::for_total(report.total).name() })),
-        "siddhis": report.siddhis.iter().map(|s| json!({
-            "title": s.siddhi.title(),
-            "on": s.on.to_string(),
-            "evidence": s.evidence,
-        })).collect::<Vec<_>>(),
+        "siddhis": siddhis,
         "days": report
             .days
             .iter()
@@ -621,6 +605,29 @@ fn run_read_karma(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             .map(|d| json!({ "date": d.date.to_string(), "net": d.net }))
             .collect::<Vec<_>>(),
     }))
+}
+
+/// The Siddhis earned. Karma is the owner's own total, worked out over
+/// everything, and the evidence for four weeks of a habit names its tracker:
+/// it is said only when that tracker is one this call may see.
+fn siddhis_json(ctx: &ToolContext<'_>, earned: &[SiddhiEarned]) -> Result<Vec<Value>> {
+    let seen =
+        if ctx.vault.supports_trackers() { ctx.vault.trackers(&access(ctx))? } else { Vec::new() };
+    Ok(earned
+        .iter()
+        .map(|s| {
+            let mut row = json!({ "title": s.siddhi.title(), "on": s.on.to_string() });
+            let named = s.siddhi == Siddhi::FourWeeks
+                && !s
+                    .evidence
+                    .rsplit_once(", ")
+                    .is_some_and(|(name, _)| seen.iter().any(|t| t.name == name));
+            if !named {
+                row["evidence"] = json!(s.evidence);
+            }
+            row
+        })
+        .collect())
 }
 
 // ---- stuck_tasks --------------------------------------------------------------
@@ -760,4 +767,38 @@ fn run_prepare_task(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         "id": task.id.to_string(),
         "estimate_minutes": task.estimate_minutes,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn four_weeks_of_a_habit_is_not_named_to_somebody_who_cannot_see_its_tracker() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = crate::vault::VaultConfig {
+            name: "Test".into(),
+            backend: "memory".into(),
+            password: None,
+            ..Default::default()
+        };
+        let vault =
+            crate::vault::Vault::create(dir.path(), config, crate::testing::registry()).unwrap();
+        let ctx = ToolContext::new(&vault, jiff::civil::date(2026, 9, 16), "UTC");
+        let earned = |siddhi, evidence: &str| SiddhiEarned {
+            siddhi,
+            on: jiff::civil::date(2026, 9, 1),
+            evidence: evidence.into(),
+        };
+        let rows = siddhis_json(
+            &ctx,
+            &[
+                earned(Siddhi::HundredTasks, "100 tasks finished"),
+                earned(Siddhi::FourWeeks, "Zq-steps, 25 of 28 days"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(rows[0]["evidence"], "100 tasks finished");
+        assert!(rows[1].get("evidence").is_none(), "{}", rows[1]);
+    }
 }

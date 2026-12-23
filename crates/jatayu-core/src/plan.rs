@@ -218,7 +218,8 @@ pub struct Experiment {
     /// The one of [`measures`](Experiment::measures) that decides, named when
     /// the experiment starts so that the answer is not whichever number
     /// happened to move. The rest are also looked at. `None`, as on every
-    /// experiment from before this was asked, is the first of them.
+    /// experiment from before this was asked, names none: each of them then
+    /// has to have enough to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deciding: Option<TrackerId>,
     /// How to tell the change was actually made.
@@ -346,7 +347,8 @@ pub struct ExperimentDraft {
     pub question: String,
     #[serde(default)]
     pub measures: Vec<TrackerId>,
-    /// See [`Experiment::deciding`].
+    /// See [`Experiment::deciding`]. One of the measures, after the goal's
+    /// have been filled in where none were given; `None` takes the first.
     #[serde(default)]
     pub deciding: Option<TrackerId>,
     #[serde(default)]

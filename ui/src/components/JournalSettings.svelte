@@ -41,6 +41,7 @@
   import { TRACKER_KINDS } from '../lib/types'
   import Icon from './Icon.svelte'
   import TrackerIcon from './TrackerIcon.svelte'
+  import MeasuredTrackers from './MeasuredTrackers.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
 
   let { journal, onclose }: { journal: Journal; onclose: () => void } = $props()
@@ -1177,6 +1178,8 @@
             </button>
           {/each}
         </div>
+
+        <MeasuredTrackers />
 
         {#if archived.length}
           <button class="link" onclick={() => (showArchived = !showArchived)}>

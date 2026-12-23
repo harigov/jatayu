@@ -81,7 +81,8 @@ impl Vault {
             // scores every day it is logged, and there is no target for the
             // karma to move onto, so it stays on the tracker, where scoring
             // still reads it.
-            if tracker.targets.is_empty() {
+            // One a later version made is left exactly as that wrote it.
+            if tracker.targets.is_empty() || tracker.source.is_unknown() {
                 continue;
             }
             let mut relocate = false;

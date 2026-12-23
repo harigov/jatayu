@@ -27,6 +27,7 @@
 pub mod brief;
 pub(crate) mod eloquence;
 pub mod live;
+pub(crate) mod past;
 pub mod pipeline;
 pub mod spool;
 pub mod watch;

@@ -27,12 +27,14 @@
   import { plural, relativeTime } from '../lib/format'
   import { meetings } from '../lib/meetings.svelte'
   import { describeSpeech } from '../lib/meetings-format'
+  import { sameModel } from '../lib/speaking-format'
   import { purpose } from '../lib/purpose.svelte'
   import { settingsParts } from '../lib/settings-map'
   import { takesPart } from '../lib/settings-part.svelte'
   import { templates } from '../lib/templates.svelte'
-  import type { MeetingSettings, Offer, VoiceprintInfo } from '../lib/types'
+  import type { EloquenceSettings, MeetingSettings, Offer, VoiceprintInfo } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
+  import EloquenceSection from './EloquenceSection.svelte'
   import Loading from './Loading.svelte'
   import SubTabs from './SubTabs.svelte'
   import ActionRow from './settings/ActionRow.svelte'
@@ -81,6 +83,11 @@
     if (!draft) return
     notice = null
     problem = null
+    const model = draft.eloquence.model
+    if (model && !model.model.trim()) {
+      problem = 'Name the eloquence model, or use the assistant’s.'
+      return
+    }
     saving = true
     try {
       // The words to spell right are Settings → Models → Speech's now. This
@@ -99,8 +106,10 @@
   // Nothing to save until something differs from what the vault holds, the way
   // Briefs and Keeping in touch work. The voices are recorded and deleted by
   // their own buttons and never ride on this draft.
-  /** A draft without the words to spell right, which are not this page's. */
-  const own = (s: MeetingSettings) => JSON.stringify({ ...s, vocabulary: [] })
+  /** A draft without what is not this page's to save: the words to spell
+   *  right, and whether the scores are trusted, which its own button sets. */
+  const own = (s: MeetingSettings) =>
+    JSON.stringify({ ...s, vocabulary: [], eloquence: { ...s.eloquence, trusted: null } })
   const dirty = $derived(!!draft && !!meetings.view && own(draft) !== own(meetings.view.settings))
 
   // ── Speech ──────────────────────────────────────────────────────────
@@ -165,6 +174,15 @@
       ? [...BRIEF_LEADS, draft.brief.leadMinutes].sort((a, b) => a - b)
       : BRIEF_LEADS,
   )
+
+  /** The check acts on what is stored, so it waits while this differs. */
+  const eloquenceUnsaved = $derived.by(() => {
+    const stored = meetings.view?.settings.eloquence
+    if (!draft || !stored) return false
+    return (
+      draft.eloquence.enabled !== stored.enabled || !sameModel(draft.eloquence.model, stored.model)
+    )
+  })
 
   // ── Voices ──────────────────────────────────────────────────────────
 
@@ -276,6 +294,12 @@
         />
       {/if}
     </SettingsSection>
+
+    <EloquenceSection
+      value={draft.eloquence}
+      unsaved={eloquenceUnsaved}
+      onchange={(next: EloquenceSettings) => draft && (draft.eloquence = next)}
+    />
   {:else if sub === 'calls'}
     <SettingsSection title="Recording">
       <ChoiceRow

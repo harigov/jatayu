@@ -15,6 +15,7 @@
   import { tracking } from '../lib/tracking.svelte'
   import { friendlyDate, plural } from '../lib/format'
   import { experimentStatusLabel, formatEffect, outcomeLabel } from '../lib/goal-plan'
+  import { isMeasured, isUnknownSource } from '../lib/measures'
   import { formatNumber } from '../lib/tracker'
   import { addDays, todayIso } from '../lib/time'
   import type {
@@ -33,6 +34,7 @@
   } from '../lib/types'
   import { experimentMessage, talkAbout } from './goalpage.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
+  import ExperimentEvents from './ExperimentEvents.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
   import Sheet from './Sheet.svelte'
@@ -171,16 +173,29 @@
   let taskId = $state('')
   let saving = $state(false)
 
-  /** What the goal counts, which is what an experiment can watch for it. */
-  const metrics = $derived.by(() => {
+  /**
+   * What an experiment can watch: what the goal counts (or everything, for a
+   * goal that counts nothing), and beside it how you speak in meetings, which
+   * is watched only when asked for.
+   */
+  const counted = $derived.by(() => {
     const ids = [...new Set((goal.targets ?? []).map((t) => t.metric))]
-    const own = ids.flatMap((id) => tracking.tracker(id) ?? [])
-    return own.length > 0 ? own : tracking.live
+    const own = ids.flatMap((id) => tracking.tracker(id) ?? []).filter((t) => !isUnknownSource(t))
+    return own.length > 0 ? own : tracking.live.filter((t) => !isUnknownSource(t) && !isMeasured(t))
   })
+  const metrics = $derived([
+    ...counted,
+    ...tracking.live.filter((t) => isMeasured(t) && !counted.some((c) => c.id === t.id)),
+  ])
+
+  /** The measure picked to decide the experiment, if one has been. */
+  let picked = $state('')
+  const deciding = $derived(watch.includes(picked) ? picked : (watch[0] ?? null))
 
   async function openStart() {
     question = ''
-    watch = metrics.map((m) => m.id)
+    watch = counted.map((m) => m.id)
+    picked = ''
     base = 'collect'
     days = 7
     to = addDays(today, -1)
@@ -237,7 +252,7 @@
       if (!taskId) return null
       changes.push({ kind: 'task', id: taskId })
     }
-    return { question: q, measures: watch, exposure, baseline, checkBy, changes }
+    return { question: q, measures: watch, deciding, exposure, baseline, checkBy, changes }
   })
 
   async function start() {
@@ -277,6 +292,41 @@
   </p>
 {/if}
 
+<!-- A measure with a point an event is drawn point by point; a daily one is
+     a line in a table of averages. -->
+{#snippet compared(list: MeasureComparison[], n: ExperimentNumbers)}
+  {#each list.filter((m) => m.events) as m (m.trackerId)}
+    <ExperimentEvents
+      name={m.name}
+      unit={m.unit}
+      events={m.events!}
+      before={n.before}
+      during={n.during}
+    />
+  {/each}
+  {@const daily = list.filter((m) => !m.events)}
+  {#if daily.length > 0}
+    <table class="nums">
+      <thead>
+        <tr><th></th><th>Before</th><th>After</th><th>Change</th></tr>
+      </thead>
+      <tbody>
+        {#each daily as m (m.trackerId)}
+          <tr>
+            <th scope="row">{m.name}</th>
+            <td>{sample(m.before, m.unit)}</td>
+            <td>{sample(m.during, m.unit)}</td>
+            <td>
+              {change(m)}
+              {#if m.effect != null}<span class="dim"> · {formatEffect(m.effect)}</span>{/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+{/snippet}
+
 {#snippet row(x: Experiment)}
   <li class="exp">
     <button class="head" aria-expanded={shown === x.id} onclick={() => toggle(x)}>
@@ -302,6 +352,9 @@
             .map(nameOf)
             .join(', ') || 'what this goal counts'}
         </p>
+        {#if x.deciding && (x.measures?.length ?? 0) > 1}
+          <p class="line"><b>Decided by:</b> {nameOf(x.deciding)}</p>
+        {/if}
         {#if x.status === 'collecting'}
           <p class="line dim">
             Collecting the days before the change
@@ -317,27 +370,18 @@
           <p class="line dim">
             Before: {span(numbers.before)} · After: {span(numbers.during)}
           </p>
-          {#if numbers.measures.length > 0}
-            <table class="nums">
-              <thead>
-                <tr><th></th><th>Before</th><th>After</th><th>Change</th></tr>
-              </thead>
-              <tbody>
-                {#each numbers.measures as m (m.trackerId)}
-                  <tr>
-                    <th scope="row">{m.name}</th>
-                    <td>{sample(m.before, m.unit)}</td>
-                    <td>{sample(m.during, m.unit)}</td>
-                    <td>
-                      {change(m)}
-                      {#if m.effect != null}<span class="dim">
-                          · {formatEffect(m.effect)}</span
-                        >{/if}
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
+          {@const decides = numbers.measures.filter((m) => m.decides)}
+          {#if decides.length > 0}
+            {@render compared(decides, numbers)}
+            {#if numbers.measures.length > decides.length}
+              <p class="line dim">Also looked at</p>
+              {@render compared(
+                numbers.measures.filter((m) => !m.decides),
+                numbers,
+              )}
+            {/if}
+          {:else}
+            {@render compared(numbers.measures, numbers)}
           {/if}
           {#if numbers.exposure}
             <p class="line">
@@ -448,6 +492,19 @@
             </label>
           {/each}
         </div>
+        {#if watch.length > 1}
+          <label class="field-label gap" for="x-decides">Which one decides</label>
+          <select
+            id="x-decides"
+            class="field"
+            value={deciding}
+            onchange={(e) => (picked = e.currentTarget.value)}
+          >
+            {#each metrics.filter((m) => watch.includes(m.id)) as m (m.id)}
+              <option value={m.id}>{m.name}</option>
+            {/each}
+          </select>
+        {/if}
       {/if}
 
       <span class="field-label gap" id="x-base">The days before</span>

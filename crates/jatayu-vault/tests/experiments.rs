@@ -2,19 +2,27 @@
 //! works out, inconclusive reasons, other changes and the status rules.
 
 mod support;
-use jatayu_core::measure::Access;
+use jatayu_core::measure::{
+    Access, Circumstance, Observation, ObservedValue, Origin, context, eloquence, meetings,
+};
 use support::vault;
 
-use jatayu_core::health::{DoseChange, MedKind, MedSchedule, MedStatus, Medication};
+use jatayu_core::agent::tools::Domain;
+use jatayu_core::health::{
+    Activity, DoseChange, MedKind, MedSchedule, MedStatus, Medication, Workout,
+};
+use jatayu_core::meeting::Transcript;
 use jatayu_core::plan::{
-    Baseline, Decision, ExperimentChange, ExperimentDraft, ExperimentOutcome, ExperimentStatus,
-    ExperimentUpdate, Exposure, GoalTarget, MAX_EXPERIMENTS, MAX_QUESTION_CHARS, MAX_VERDICT_CHARS,
-    PlanEdit, Verdict,
+    Baseline, Decision, ExperimentChange, ExperimentDraft, ExperimentNumbers, ExperimentOutcome,
+    ExperimentStatus, ExperimentUpdate, Exposure, GoalTarget, MAX_EXPERIMENTS, MAX_QUESTION_CHARS,
+    MAX_VERDICT_CHARS, PlanEdit, Verdict,
 };
 use jatayu_core::purpose::{Area, Goal, GoalStatus};
-use jatayu_core::tracker::Period;
-use jatayu_core::{Reading, Target, Tracker, TrackerKind, Vault};
+use jatayu_core::tracker::{Period, TrackerSource, WorkoutMeasure};
+use jatayu_core::{Note, Reading, Target, Tracker, TrackerId, TrackerKind, TranscriptId, Vault};
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Span};
 
 fn day(y: i16, m: i8, d: i8) -> Date {
     Date::constant(y, m, d)
@@ -559,4 +567,316 @@ fn the_caps_refuse_the_experiment_after_maximum() {
         v.start_experiment(goal.id, draft.clone(), day(2026, 1, 8)).unwrap();
     }
     assert_eq!(v.start_experiment(goal.id, draft, day(2026, 1, 8)).unwrap_err().code(), "invalid");
+}
+
+// ---- experiments on what is measured event by event ------------------------
+
+fn following(v: &Vault, name: &str, source: TrackerSource) -> Tracker {
+    let mut tracker = Tracker::new(name, TrackerKind::Amount);
+    tracker.source = source;
+    v.save_tracker(&tracker).unwrap();
+    v.tracker(&Access::everything(), tracker.id).unwrap()
+}
+
+fn spoken(v: &Vault, name: &str, measure: &str) -> Tracker {
+    following(v, name, TrackerSource::Measure { measure: measure.into(), only: Vec::new() })
+}
+
+/// What one meeting on `on`, at nine in the morning UTC, was measured at.
+fn meeting(on: Date, values: &[(&str, f64)]) -> Observation {
+    let at = on.at(9, 0, 0, 0).to_zoned(TimeZone::UTC).unwrap().timestamp();
+    Observation {
+        origin: Origin::transcript(TranscriptId::new()),
+        at,
+        until: None,
+        tz: "UTC".into(),
+        local_date: on,
+        values: values
+            .iter()
+            .map(|&(key, value)| {
+                (key.to_string(), ObservedValue { value, method: "voiced.1".into() })
+            })
+            .collect(),
+        context: [
+            (context::MIC, "headset"),
+            (context::GROUP, context::GROUP_ONE),
+            (context::PLACE, context::PLACE_CALL),
+            (context::SERIES, "weekly"),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), Circumstance::from(value)))
+        .collect(),
+        projector: 1,
+        origin_updated_at: at,
+    }
+}
+
+fn after(from: Date, days: i64) -> Date {
+    from.checked_add(Span::new().days(days)).unwrap()
+}
+
+/// Five meetings in each of the twelve ten-day stretches before June: enough
+/// of a past for six pairs, none of which moved.
+fn a_steady_past(v: &Vault, values: &[(&str, f64)]) {
+    for stretch in 1..=12 {
+        for i in 0..5 {
+            let on = after(day(2026, 6, 1), -10 * stretch + i);
+            v.put_observation(&meeting(on, values)).unwrap();
+        }
+    }
+}
+
+/// Before is the first ten days of June, during the ten after.
+fn june(question: &str, measures: Vec<TrackerId>) -> ExperimentDraft {
+    ExperimentDraft {
+        deciding: None,
+        question: question.into(),
+        measures,
+        exposure: None,
+        baseline: Baseline::Window { from: day(2026, 6, 1), to: day(2026, 6, 10) },
+        check_by: day(2026, 6, 30),
+        changes: Vec::new(),
+    }
+}
+
+const STARTS: Date = Date::constant(2026, 6, 11);
+const TODAY: Date = Date::constant(2026, 6, 20);
+
+fn numbers(v: &Vault, access: &Access, goal: &Goal, id: &str) -> ExperimentNumbers {
+    v.experiment_numbers(access, goal.id, id, TODAY).unwrap()
+}
+
+#[test]
+fn every_meeting_is_compared_against_the_persons_own_past() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let pace = spoken(&v, "Pace", meetings::PACE);
+    let goal = a_goal(&v, "Slow down");
+    let paced = |value| [(meetings::PACE, value)];
+    a_steady_past(&v, &paced(150.0));
+    for i in 0..10 {
+        v.put_observation(&meeting(after(day(2026, 6, 1), i), &paced(150.0))).unwrap();
+    }
+    // Two on one day, whose median is that day's number.
+    v.put_observation(&meeting(day(2026, 6, 1), &paced(130.0))).unwrap();
+
+    // The newest meeting is still there to give the series its name.
+    let note = Note::new("Design sync");
+    v.save_note(&note, None).unwrap();
+    let transcript = a_transcript(note.id);
+    v.save_transcript(&transcript).unwrap();
+    for i in 0..10 {
+        let mut o = meeting(after(STARTS, i), &paced(130.0));
+        // Nine in the morning UTC is the evening in Tokyo.
+        o.tz = "Asia/Tokyo".into();
+        if i == 9 {
+            o.origin = Origin::transcript(transcript.id);
+        }
+        v.put_observation(&o).unwrap();
+    }
+
+    let experiment = v.start_experiment(goal.id, june("Slower?", vec![pace.id]), STARTS).unwrap();
+    assert_eq!(experiment.deciding, Some(pace.id), "the first, when none is named");
+    let out = numbers(&v, &Access::everything(), &goal, &experiment.id);
+    let measure = &out.measures[0];
+    assert!(measure.decides);
+    let events = measure.events.as_ref().unwrap();
+    assert_eq!((events.before.days, events.before.points.len()), (10, 11));
+    assert_eq!((events.before.median, events.during.median), (Some(150.0), Some(130.0)));
+    assert_eq!(events.change, Some(-20.0));
+    let usual = events.usual.unwrap();
+    assert_eq!((usual.stretches, usual.as_big, usual.typical), (6, 0, 0.0));
+    let kinds: Vec<_> = events.alike.iter().map(|a| a.kind.as_str()).collect();
+    assert_eq!(kinds, ["Design sync", "one-to-one meetings"]);
+    assert_eq!(events.else_changed, ["More of them were in the afternoon: 100%, from 0%."]);
+    assert_eq!(events.too_few, None);
+    assert_eq!(out.inconclusive_because, None);
+    // The day with two meetings is one day of 140, not two numbers.
+    assert_eq!(measure.before.days, 10);
+    assert!((measure.before.mean.unwrap() - 149.0).abs() < 1e-9);
+    assert!((measure.change.unwrap() + 19.0).abs() < 1e-9);
+}
+
+#[test]
+fn only_the_deciding_measure_makes_a_result_inconclusive() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let pace = spoken(&v, "Pace", meetings::PACE);
+    let mood = amount_tracker(&v, "Mood", "points");
+    let goal = a_goal(&v, "Calmer");
+    let values = [(meetings::PACE, 150.0)];
+    a_steady_past(&v, &values);
+    for i in 0..20 {
+        v.put_observation(&meeting(after(day(2026, 6, 1), i), &values)).unwrap();
+    }
+    reading(&v, &mood, day(2026, 6, 2), 3.0);
+
+    let other = amount_tracker(&v, "Elsewhere", "");
+    let mut draft = june("Calmer?", vec![mood.id, pace.id]);
+    draft.deciding = Some(other.id);
+    assert_eq_code(v.start_experiment(goal.id, draft.clone(), STARTS), "invalid");
+
+    draft.deciding = Some(pace.id);
+    let by_pace = v.start_experiment(goal.id, draft.clone(), STARTS).unwrap();
+    let out = numbers(&v, &Access::everything(), &goal, &by_pace.id);
+    assert_eq!(out.inconclusive_because, None, "mood has one day, and only was looked at");
+    assert_eq!(out.measures.iter().map(|m| m.decides).collect::<Vec<_>>(), [false, true]);
+    assert_eq!(out.measures[0].events, None, "filled in by hand: a day, not an event");
+
+    draft.deciding = None;
+    let by_mood = v.start_experiment(goal.id, draft, STARTS).unwrap();
+    let out = numbers(&v, &Access::everything(), &goal, &by_mood.id);
+    assert_eq!(out.inconclusive_because.as_deref(), Some("fewer than 7 days before"));
+
+    // Eight days in, the deciding measure has too few meetings to say, though
+    // more days than an experiment on a daily number needs.
+    let early = v
+        .experiment_numbers(&Access::everything(), goal.id, &by_pace.id, day(2026, 6, 18))
+        .unwrap();
+    assert_eq!(early.inconclusive_because.as_deref(), Some("fewer than 10 meetings during"));
+    assert!(early.measures[1].events.as_ref().unwrap().change.is_some(), "numbers still given");
+}
+
+#[test]
+fn a_loudness_on_two_microphones_is_never_one_figure() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let loudness = spoken(&v, "Loudness", meetings::LOUDNESS);
+    let goal = a_goal(&v, "Speak up");
+    for i in 0..20 {
+        let mut o = meeting(after(day(2026, 6, 1), i), &[(meetings::LOUDNESS, -30.0)]);
+        if i >= 10 {
+            o.context.insert(context::MIC.into(), "laptop".into());
+        }
+        v.put_observation(&o).unwrap();
+    }
+    let experiment =
+        v.start_experiment(goal.id, june("Louder?", vec![loudness.id]), STARTS).unwrap();
+    let out = numbers(&v, &Access::everything(), &goal, &experiment.id);
+    let measure = &out.measures[0];
+    // A loudness below nought is a value like any other.
+    assert_eq!((measure.before.days, measure.before.mean), (10, Some(-30.0)));
+    assert_eq!((measure.during.days, measure.during.mean), (10, Some(-30.0)));
+    assert_eq!((measure.change, measure.effect), (None, None));
+    assert_eq!(
+        out.inconclusive_because.as_deref(),
+        Some("no one microphone was heard both before and during")
+    );
+}
+
+fn a_run(v: &Vault, on: Date, minutes: i64) {
+    let start = on.at(12, 0, 0, 0).to_zoned(TimeZone::UTC).unwrap().timestamp();
+    let now = jiff::Timestamp::now();
+    v.save_workout(&Workout {
+        id: jatayu_core::WorkoutId::new(),
+        activity: Activity::Running,
+        name: String::new(),
+        start,
+        end: start + SignedDuration::from_mins(minutes),
+        offset_min: 0,
+        active_energy_kcal: None,
+        total_energy_kcal: None,
+        distance_m: None,
+        elevation_up_m: None,
+        avg_hr: None,
+        max_hr: None,
+        effort: None,
+        indoor: None,
+        source: String::new(),
+        source_id: None,
+        external_id: String::new(),
+        route: None,
+        note: String::new(),
+        exercises: Vec::new(),
+        key: String::new(),
+        hidden: false,
+        created_at: now,
+        updated_at: now,
+    })
+    .unwrap();
+}
+
+#[test]
+fn what_a_caller_may_not_see_is_left_out_of_the_numbers_altogether() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let minutes = following(
+        &v,
+        "Secret running",
+        TrackerSource::Workouts { activity: None, measure: WorkoutMeasure::Minutes },
+    );
+    let mood = amount_tracker(&v, "Mood", "points");
+    let goal = a_goal(&v, "Run more");
+    for i in 0..20 {
+        a_run(&v, after(day(2026, 6, 1), i), if i < 10 { 20 } else { 30 });
+        reading(&v, &mood, after(day(2026, 6, 1), i), 3.0);
+    }
+    let tablet = v.save_medication(&medication("Secretol")).unwrap();
+    let mut started = v.get_medication(tablet.id).unwrap();
+    started.started = Some(day(2026, 6, 12));
+    v.save_medication(&started).unwrap();
+
+    let mut draft = june("Longer runs?", vec![minutes.id, mood.id]);
+    draft.exposure = Some(Exposure::Medication { id: tablet.id });
+    let experiment = v.start_experiment(goal.id, draft, STARTS).unwrap();
+    v.start_experiment(goal.id, june("Is secret running good?", vec![minutes.id]), STARTS).unwrap();
+
+    let all = numbers(&v, &Access::everything(), &goal, &experiment.id);
+    let events = all.measures[0].events.as_ref().unwrap();
+    assert_eq!((events.before.median, events.during.median), (Some(20.0), Some(30.0)));
+    assert_eq!(events.alike[0].kind, "Running");
+    // Added up by the day, as an amount always was.
+    assert_eq!(all.measures[0].before.mean, Some(20.0));
+    assert!(all.other_changes.join(" ").contains("secret running"));
+    assert!(all.other_changes.join(" ").contains("Secretol"));
+    assert!(all.exposure.is_some());
+
+    let no_health = Access::withholding([Domain::Health]);
+    let some = numbers(&v, &no_health, &goal, &experiment.id);
+    assert_eq!(some.measures.len(), 1);
+    assert_eq!(some.measures[0].name, "Mood");
+    assert_eq!(some.exposure, None);
+    assert_eq!(
+        some.inconclusive_because.as_deref(),
+        Some("the deciding measure is not available here")
+    );
+    assert_eq!(some.other_changes, ["another experiment overlapped"]);
+    let said = serde_json::to_string(&some).unwrap().to_lowercase();
+    assert!(!said.contains("secret"), "{said}");
+}
+
+#[test]
+fn a_score_is_left_out_when_the_assistant_speaks_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let score = spoken(&v, "Eloquence", eloquence::OVERALL);
+    let goal = a_goal(&v, "Say it well");
+    let experiment = v.start_experiment(goal.id, june("Better?", vec![score.id]), STARTS).unwrap();
+    assert_eq!(numbers(&v, &Access::everything(), &goal, &experiment.id).measures.len(), 1);
+    let unasked = numbers(&v, &Access::everything().unprompted(), &goal, &experiment.id);
+    assert!(unasked.measures.is_empty());
+    assert_eq!(
+        unasked.inconclusive_because.as_deref(),
+        Some("the deciding measure is not available here")
+    );
+}
+
+fn a_transcript(note_id: jatayu_core::NoteId) -> Transcript {
+    let then: jiff::Timestamp = "2026-06-20T09:00:00Z".parse().unwrap();
+    Transcript {
+        id: TranscriptId::new(),
+        note_id,
+        recording_id: None,
+        language: None,
+        backend: "local:test".into(),
+        speakers: Vec::new(),
+        segments: Vec::new(),
+        room: false,
+        parts: Vec::new(),
+        eloquence: None,
+        eloquence_check: None,
+        left_out: false,
+        created_at: then,
+        updated_at: then,
+    }
 }

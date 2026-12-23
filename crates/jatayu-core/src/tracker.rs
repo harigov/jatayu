@@ -886,10 +886,16 @@ impl Tracker {
             hit.dedup();
             return hit.len() as f64;
         }
+        // A measured day already holds what it came to, so the days are put
+        // together as the measure says and never added up unless it adds up.
+        // Only a stand-in: `Vault` works such a tracker's targets out over the
+        // points themselves.
+        if self.source.is_measured() {
+            let values: Vec<f64> = days.iter().map(|d| d.max).collect();
+            return crate::measure::reduce(&values, self.aggregate()).unwrap_or(0.0);
+        }
         let sum: f64 = days.iter().map(|d| d.sum).sum();
-        // Anything that is no amount is the mean of its days here. For a
-        // measured tracker that is only a stand-in: `Vault` works its targets
-        // out over the points themselves.
+        // Anything that is no amount is the mean of its days.
         if matches!(self.aggregate(), Aggregate::Sum | Aggregate::Count) {
             return sum;
         }
@@ -1025,6 +1031,8 @@ impl Tracker {
         // is its whole value, so "days with something" is not a separate
         // question -- and "60 days a week" is a target nobody can meet.
         let forced = match (self.kind, self.is_manual()) {
+            // A measured tracker has days to count as well as a value.
+            _ if self.source.is_measured() => None,
             (_, false) => Some(Tally::Value),
             (TrackerKind::Check, true) => Some(Tally::Days),
             _ => None,

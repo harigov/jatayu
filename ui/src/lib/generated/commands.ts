@@ -115,7 +115,6 @@ import type {
   DraftId,
   DueDose,
   EditableEvent,
-  Eloquence,
   EloquenceCheckView,
   Entry,
   EntryId,
@@ -272,6 +271,7 @@ import type {
   MerchantSpend,
   Metric,
   MetricEntry,
+  MicHeard,
   MicroInfo,
   MindSummary,
   MirrorPage,
@@ -475,6 +475,7 @@ import type {
   TrainingRoutine,
   TrainingSummary,
   Transcript,
+  TranscriptId,
   TrashId,
   TrashSummary,
   TraySummary,
@@ -871,7 +872,7 @@ export interface Commands {
   filesFacets: { args: Record<string, never>; result: FilesFacets }
   filesStatus: { args: Record<string, never>; result: FilesStatus }
   findTopics: { args: { id: StoryId }; result: void }
-  finishRecording: { args: { id: RecordingId }; result: Recording }
+  finishRecording: { args: { id: RecordingId; mic?: MicHeard | null }; result: Recording }
   finishUpload: { args: { upload: string }; result: FileEntry }
   flush: { args: Record<string, never>; result: void }
   followHelpers: { args: { connection: ConnectionId }; result: string }
@@ -1451,7 +1452,7 @@ export interface Commands {
   }
   saveWorkout: { args: { workout: Workout }; result: Workout }
   scheduledSends: { args: { account?: AccountId | null }; result: ScheduledSend[] }
-  scoreEloquence: { args: { noteId: NoteId }; result: Eloquence }
+  scoreEloquence: { args: { noteId: NoteId }; result: MeetingSpeaking }
   screenSender: {
     args: {
       account: AccountId
@@ -1634,6 +1635,7 @@ export interface Commands {
   trainingSummary: { args: { from: string; to: string }; result: TrainingSummary }
   transcribeEpisode: { args: { id: StoryId }; result: void }
   transcribeFile: { args: { id: FileId }; result: void }
+  transcriptNote: { args: { id: TranscriptId }; result: NoteId | null }
   trash: { args: { threads: ThreadId[] }; result: Op[] }
   trashFiles: { args: { ids: string[] }; result: FileEntry[] }
   trashFolder: { args: { path: string }; result: number }
@@ -2398,6 +2400,7 @@ export const COMMAND_NAMES = {
   trainingSummary: 'training_summary',
   transcribeEpisode: 'transcribe_episode',
   transcribeFile: 'transcribe_file',
+  transcriptNote: 'transcript_note',
   trash: 'trash',
   trashFiles: 'trash_files',
   trashFolder: 'trash_folder',
@@ -3165,6 +3168,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'training_summary',
   'transcribe_episode',
   'transcribe_file',
+  'transcript_note',
   'trash',
   'trash_files',
   'trash_folder',

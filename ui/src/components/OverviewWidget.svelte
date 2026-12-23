@@ -60,6 +60,7 @@
   } from '../lib/insights'
   import { byArea, type AreaTotals } from '../lib/balance'
   import { boundsFor, describeStreak, MAX_SHIELDS, streakTarget } from '../lib/habits'
+  import { isMeasured, isUnknownSource, UNKNOWN_SOURCE_WORDS } from '../lib/measures'
   import { addDays, localeWeekStart, startOfDay, startOfWeek } from '../lib/time'
   import { currentDay } from '../lib/today.svelte'
   import { formatValue } from '../lib/tracker'
@@ -108,6 +109,7 @@
   import HabitHeatmap from './HabitHeatmap.svelte'
   import KarmaHeatmap from './KarmaHeatmap.svelte'
   import RankTable from './RankTable.svelte'
+  import SpeakingCard from './SpeakingCard.svelte'
   import Meter from './Meter.svelte'
   import ProposalGhost from './ProposalGhost.svelte'
   import ShareBar from './ShareBar.svelte'
@@ -252,9 +254,13 @@
     })
   })
 
-  /** Trackers, longest chain first. */
+  /**
+   * Trackers, longest chain first. One that follows a measure has a chain only
+   * once a goal asks something of it: that there were meetings is no habit.
+   */
   const streaks = $derived(
     tracking.live
+      .filter((tracker) => !isMeasured(tracker) || boundsOf(tracker).length > 0)
       .map((tracker) => ({ tracker, summary: overview.habit(tracker.id) }))
       .sort((a, b) => b.summary.streak - a.summary.streak),
   )
@@ -1621,40 +1627,48 @@
   {:else}
     <ul class="plain">
       {#each streaks as row (row.tracker.id)}
-        {@const c = overview.consistency(row.tracker.id)}
-        <li class="streak-row">
-          <TrackerIcon name={row.tracker.icon} color={row.tracker.color} size={18} />
-          <span class="sname">{row.tracker.name}</span>
-          {#if c && c.of > 0}
-            <span class="kept-line">{c.kept} of last {c.of} {c.unit}</span>
-          {:else if row.summary.rate !== null}
-            <span class="dim">{Math.round(row.summary.rate * 100)}% kept</span>
-          {/if}
-          <span class="chain">
-            {describeStreak(
-              c?.streak ?? row.summary.streak,
-              streakTarget(boundsOf(row.tracker)).per,
-            )}
-          </span>
-          {#if c && c.shields > 0}
-            <span
-              class="shields"
-              title="{c.shields} of {MAX_SHIELDS} shields: a missed {c.unit === 'days'
-                ? 'day'
-                : 'week'} is covered"
-              role="img"
-              aria-label="{c.shields} shield{c.shields === 1 ? '' : 's'} held"
-            >
-              {#each { length: c.shields } as _, i (i)}
-                <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-                  <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6Z" />
-                </svg>
-              {/each}
+        {#if isUnknownSource(row.tracker)}
+          <li class="streak-row">
+            <TrackerIcon name={row.tracker.icon} color={row.tracker.color} size={18} />
+            <span class="sname">{row.tracker.name}</span>
+            <span class="dim">{UNKNOWN_SOURCE_WORDS}</span>
+          </li>
+        {:else}
+          {@const c = overview.consistency(row.tracker.id)}
+          <li class="streak-row">
+            <TrackerIcon name={row.tracker.icon} color={row.tracker.color} size={18} />
+            <span class="sname">{row.tracker.name}</span>
+            {#if c && c.of > 0}
+              <span class="kept-line">{c.kept} of last {c.of} {c.unit}</span>
+            {:else if row.summary.rate !== null}
+              <span class="dim">{Math.round(row.summary.rate * 100)}% kept</span>
+            {/if}
+            <span class="chain">
+              {describeStreak(
+                c?.streak ?? row.summary.streak,
+                streakTarget(boundsOf(row.tracker)).per,
+              )}
             </span>
-          {/if}
-          {#if c && c.best > 0}<span class="dim">best {c.best}</span>{/if}
-          {#if c && c.returns > 0}<span class="dim">came back {c.returns}×</span>{/if}
-        </li>
+            {#if c && c.shields > 0}
+              <span
+                class="shields"
+                title="{c.shields} of {MAX_SHIELDS} shields: a missed {c.unit === 'days'
+                  ? 'day'
+                  : 'week'} is covered"
+                role="img"
+                aria-label="{c.shields} shield{c.shields === 1 ? '' : 's'} held"
+              >
+                {#each { length: c.shields } as _, i (i)}
+                  <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                    <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6Z" />
+                  </svg>
+                {/each}
+              </span>
+            {/if}
+            {#if c && c.best > 0}<span class="dim">best {c.best}</span>{/if}
+            {#if c && c.returns > 0}<span class="dim">came back {c.returns}×</span>{/if}
+          </li>
+        {/if}
       {/each}
     </ul>
   {/if}
@@ -1663,6 +1677,8 @@
 {:else if widget.type === 'habitHeatmap'}
   {#if !subject}
     <p class="dim">Nothing is tracked yet.</p>
+  {:else if isUnknownSource(subject)}
+    <p class="dim">{subject.name}: {UNKNOWN_SOURCE_WORDS}.</p>
   {:else}
     <HabitHeatmap
       tracker={subject}
@@ -1677,9 +1693,19 @@
 {:else if widget.type === 'trackerChart'}
   {#if !subject}
     <p class="dim">Nothing is tracked yet.</p>
+  {:else if isUnknownSource(subject)}
+    <p class="dim">{subject.name}: {UNKNOWN_SOURCE_WORDS}.</p>
+  {:else if isMeasured(subject)}
+    <!-- Every meeting and the medians, not a column a day: a measure may be
+         below nought, and changes of method have to show. -->
+    <SpeakingCard days={widget.days ?? 30} tracker={subject} />
   {:else}
     <ColumnChart points={series} color={subject.color} unit={subject.unit} />
   {/if}
+
+  <!-- ── Speaking ──────────────────────────────────────────────────── -->
+{:else if widget.type === 'speaking'}
+  <SpeakingCard days={widget.days ?? 30} id={widget.id} />
 
   <!-- ── This week, in tasks ───────────────────────────────────────── -->
 {:else if widget.type === 'weekTasks'}

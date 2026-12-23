@@ -56,6 +56,42 @@ use none as platform;
 mod policy;
 mod words;
 
+/// The name of the microphone this computer listens through, as a person
+/// would know it, or `None` when it cannot be told. `device` is what the audio
+/// library calls the default input, which on macOS and Windows is the real
+/// name; on Linux it is a placeholder, and the sound server is asked instead.
+///
+/// Blocking: it may run a command-line tool and wait for it.
+pub(crate) fn microphone_name(device: Option<String>) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    let device = {
+        drop(device);
+        linux::mic_name::default_source()
+    };
+    device.filter(|name| is_a_name(name))
+}
+
+/// Whether `name` says which microphone, rather than "the one there is".
+fn is_a_name(name: &str) -> bool {
+    let name = name.trim();
+    !name.is_empty()
+        && !["default", "pipewire", "pulse", "sysdefault"]
+            .iter()
+            .any(|placeholder| name.eq_ignore_ascii_case(placeholder))
+}
+
+#[cfg(test)]
+mod microphone_tests {
+    #[test]
+    fn a_placeholder_is_not_a_microphones_name() {
+        for placeholder in ["default", "PipeWire", "pulse", "sysdefault", " Default ", ""] {
+            assert!(!super::is_a_name(placeholder), "{placeholder:?}");
+        }
+        assert!(super::is_a_name("MacBook Pro Microphone"));
+        assert!(super::is_a_name("Microphone (Jabra Evolve2 65)"));
+    }
+}
+
 use std::sync::Arc;
 
 use futures_util::FutureExt;

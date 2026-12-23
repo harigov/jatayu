@@ -500,6 +500,7 @@ fn voice_rows(voices: &[Voice]) -> Vec<VoiceShare> {
         percent: percent(share),
         level: None,
         note: None,
+        pace: None,
     });
     rows
 }
@@ -521,6 +522,7 @@ fn voice_row(voice: &Voice) -> VoiceShare {
         percent: percent(voice.share),
         level: level.map(|l| level_words(l.median_db)),
         note: level.and_then(|l| level_note(l, voice.you)),
+        pace: voice.pace.filter(|p| p.is_finite()).map(|p| format!("{} wpm", p.round())),
     }
 }
 
@@ -908,6 +910,24 @@ mod tests {
         let few = VoiceLevel { lines: 1, ..level(-24.0, -24.0, -24.0, None) };
         let row = row(false, few);
         assert_eq!((row.level.as_deref(), row.note), (Some("\u{2212}24 dB"), None));
+    }
+
+    #[test]
+    fn a_pace_is_said_in_whole_words_a_minute_or_not_at_all() {
+        let said = |pace| voice_row(&Voice { pace, ..voice("Ada", 0.5) }).pace;
+        assert_eq!(said(Some(141.6)).as_deref(), Some("142 wpm"));
+        assert_eq!(said(None), None);
+        assert_eq!(said(Some(f32::NAN)), None);
+        assert_eq!(said(Some(f32::INFINITY)), None);
+
+        let mut voices = vec![voice("A", 0.4), voice("B", 0.3), voice("C", 0.15), voice("D", 0.1)];
+        voices.push(voice("E", 0.05));
+        for v in &mut voices {
+            v.pace = Some(150.0);
+        }
+        let rows = voice_rows(&voices);
+        assert_eq!(rows[0].pace.as_deref(), Some("150 wpm"));
+        assert_eq!(rows[3].pace, None, "several people have no one pace");
     }
 
     fn names(rows: &[VoiceShare]) -> Vec<&str> {

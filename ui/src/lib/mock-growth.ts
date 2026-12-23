@@ -265,6 +265,7 @@ const VOICES: Voice[] = [
     you: true,
     words: 3120,
     share: 0.64,
+    pace: 142,
     level: { medianDb: -23, lowDb: -28, highDb: -19, lines: 40, usualDb: -26 },
   },
   {
@@ -273,6 +274,7 @@ const VOICES: Voice[] = [
     you: false,
     words: 1268,
     share: 0.26,
+    pace: 168,
     level: { medianDb: -27, lowDb: -29, highDb: -24, lines: 40 },
   },
   {
@@ -281,6 +283,7 @@ const VOICES: Voice[] = [
     you: false,
     words: 487,
     share: 0.1,
+    pace: 131,
     level: { medianDb: -31, lowDb: -40, highDb: -26, lines: 40 },
   },
 ]

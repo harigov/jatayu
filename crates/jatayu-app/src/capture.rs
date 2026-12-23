@@ -56,6 +56,7 @@ use base64::Engine;
 use cpal::SupportedStreamConfig;
 use cpal::traits::{DeviceTrait, HostTrait};
 use jatayu_core::id::{RecordingId, TemplateId};
+use jatayu_core::meeting::parts::MicHeard;
 use jatayu_core::meeting::{CHUNK_SECONDS, SAMPLE_RATE, Track};
 use jatayu_service::error::CommandResult;
 use jatayu_service::events::EventSink;
@@ -190,6 +191,13 @@ pub const STATUS_EVENT: &str = "meeting-status";
 /// [`AUTO_STOP_ASK_AFTER`].
 pub const STILL_ON_EVENT: &str = "meeting-still-on";
 
+/// Under this much sound, a stream does not make a recording's microphone
+/// [`MicHeard::Mixed`]: a device that flickered by as a headset connected.
+const MIC_COUNTS_AFTER: Duration = Duration::from_secs(2);
+
+/// How long the end of a recording waits for the microphone's name.
+const MIC_NAME_WAIT: Duration = Duration::from_secs(2);
+
 /// A plain, displayable error from the capture engine, which is the audio
 /// module's: the devices and the resampler it shares with the voice mode
 /// report it too.
@@ -212,6 +220,10 @@ pub trait ChunkSink: Send {
         start_ms: u64,
         samples: Vec<i16>,
     ) -> Result<(), CaptureError>;
+    /// The microphone the recording was made with, said before
+    /// [`ChunkSink::finish`]; `None` when it cannot be told. Only a sink
+    /// with a record to write it on has any use for it.
+    fn heard(&mut self, _mic: Option<MicHeard>) {}
     /// Called once, after the last chunk, on an ordinary stop.
     fn finish(&mut self) -> Result<(), CaptureError>;
     /// Called instead of `finish` when the recording is discarded.
@@ -246,6 +258,7 @@ pub struct RecordingSink {
     id: RecordingId,
     pending: VecDeque<PendingChunk>,
     pending_ms: u64,
+    mic: Option<MicHeard>,
 }
 
 struct PendingChunk {
@@ -263,7 +276,7 @@ impl PendingChunk {
 
 impl RecordingSink {
     pub fn new(id: RecordingId, call: Box<CommandCaller>) -> Self {
-        Self { call, id, pending: VecDeque::new(), pending_ms: 0 }
+        Self { call, id, pending: VecDeque::new(), pending_ms: 0, mic: None }
     }
 
     /// Try once to send one chunk. Transient failures get a few retries with
@@ -345,12 +358,20 @@ impl ChunkSink for RecordingSink {
         Ok(())
     }
 
+    fn heard(&mut self, mic: Option<MicHeard>) {
+        self.mic = mic;
+    }
+
     fn finish(&mut self) -> Result<(), CaptureError> {
         self.drain_pending();
         if !self.pending.is_empty() {
             return Err(CaptureError("could not send every chunk before finishing".into()));
         }
-        (self.call)("finish_recording", json!({ "id": self.id })).map(|_| ()).map_err(Into::into)
+        let mut args = json!({ "id": self.id });
+        if let Some(mic) = &self.mic {
+            args["mic"] = json!(mic);
+        }
+        (self.call)("finish_recording", args).map(|_| ()).map_err(Into::into)
     }
 
     fn discard(&mut self) -> Result<(), CaptureError> {
@@ -846,6 +867,104 @@ fn needs_reopen(kind: cpal::ErrorKind) -> bool {
     )
 }
 
+// ---- which microphone -----------------------------------------------------
+
+/// One run of the microphone's sound from one device: a stream as it was
+/// opened, or as the platform moved it to another device.
+struct MicStretch {
+    /// The device's name, once the look-up has answered.
+    name: Receiver<Option<String>>,
+    /// How much sound came while it was the one open.
+    heard: Duration,
+}
+
+/// The microphone a recording is being made with, over every stream it has
+/// had.
+#[derive(Default)]
+struct MicLog {
+    stretches: Vec<MicStretch>,
+}
+
+impl MicLog {
+    /// A stream was opened, or moved to another device: ask what the
+    /// microphone is now, on a thread of its own, since the answer can mean
+    /// running a sound server's tool.
+    fn opened(&mut self, host: &cpal::Host) {
+        // What the platform calls the device. On Linux that is a placeholder,
+        // and the desk asks the sound server instead.
+        let device = host
+            .default_input_device()
+            .and_then(|d| d.description().ok())
+            .map(|d| d.name().to_string());
+        let (tx, name) = std::sync::mpsc::sync_channel(1);
+        let looked = std::thread::Builder::new().name("meeting-mic-name".into()).spawn(move || {
+            let _ = tx.send(crate::desk::microphone_name(device));
+        });
+        if let Err(e) = looked {
+            tracing::debug!(error = %e, "meeting capture: could not look up the microphone's name");
+        }
+        self.stretches.push(MicStretch { name, heard: Duration::ZERO });
+    }
+
+    fn sound(&mut self, samples: usize, source_rate: u32) {
+        if let Some(stretch) = self.stretches.last_mut()
+            && source_rate > 0
+        {
+            stretch.heard += Duration::from_secs_f64(samples as f64 / f64::from(source_rate));
+        }
+    }
+
+    /// What the recording was made with, waiting up to [`MIC_NAME_WAIT`] in
+    /// all for names still being looked up.
+    fn heard(self) -> Option<MicHeard> {
+        let deadline = Instant::now() + MIC_NAME_WAIT;
+        let stretches: Vec<(Option<String>, Duration)> = self
+            .stretches
+            .into_iter()
+            .map(|s| {
+                let left = deadline.saturating_duration_since(Instant::now());
+                (s.name.recv_timeout(left).ok().flatten(), s.heard)
+            })
+            .collect();
+        mic_heard(&stretches)
+    }
+}
+
+/// [`MicHeard`] for the stretches of a recording, in order: each device's
+/// name, where it is known, and how much sound came from it.
+///
+/// Stretches next to each other with one name are one, so reopening a device
+/// is not a change. Those of [`MIC_COUNTS_AFTER`] or more decide: two names
+/// among them is mixed, one is that name, and one beside a long stretch of an
+/// unknown device is unknown, since it was not that one all along. A recording
+/// with no such stretch goes by the one with the most sound.
+fn mic_heard(stretches: &[(Option<String>, Duration)]) -> Option<MicHeard> {
+    let mut joined: Vec<(Option<&str>, Duration)> = Vec::new();
+    for (name, heard) in stretches {
+        match joined.last_mut() {
+            Some((last, total)) if name.is_some() && *last == name.as_deref() => *total += *heard,
+            _ => joined.push((name.as_deref(), *heard)),
+        }
+    }
+    let long: Vec<Option<&str>> =
+        joined.iter().filter(|(_, heard)| *heard >= MIC_COUNTS_AFTER).map(|(n, _)| *n).collect();
+    if long.is_empty() {
+        let most = joined.iter().max_by_key(|(_, heard)| *heard)?.0?;
+        return Some(MicHeard::Named { name: most.to_string() });
+    }
+    let mut names: Vec<&str> = long.iter().copied().flatten().collect();
+    names.sort_unstable();
+    names.dedup();
+    match names.as_slice() {
+        [] => None,
+        [name] if long.iter().all(Option::is_some) => {
+            Some(MicHeard::Named { name: name.to_string() })
+        }
+        [_] => None,
+        _ => Some(MicHeard::Mixed),
+    }
+}
+
 // ---- the capture thread ---------------------------------------------------
 
 /// What a recording needs to know before capture starts: the record
@@ -1247,6 +1366,8 @@ fn run(
     let mut mic_returns = mic_returns;
     let mut system_returns = system_returns;
 
+    let mut mics = MicLog::default();
+    mics.opened(&host);
     let mut mic = TrackState::new(Track::Mic);
     let mut system = TrackState::new(Track::System);
     let mut stopped_reason: Option<String> = None;
@@ -1275,6 +1396,9 @@ fn run(
     'outer: loop {
         match rx.recv_timeout(STATUS_INTERVAL) {
             Ok(Event::Audio { track, samples, source_rate }) => {
+                if track == Track::Mic {
+                    mics.sound(samples.len(), source_rate);
+                }
                 let (state, returns) = match track {
                     Track::Mic => (&mut mic, &mic_returns),
                     Track::System => (&mut system, &system_returns),
@@ -1295,6 +1419,10 @@ fn run(
             }
             Ok(Event::Error { track, kind, message }) => {
                 tracing::warn!(?track, ?kind, %message, "meeting capture: stream error");
+                // The stream carries on, from whatever is the default now.
+                if track == Track::Mic && kind == cpal::ErrorKind::DeviceChanged {
+                    mics.opened(&host);
+                }
                 if needs_reopen(kind) {
                     match track {
                         Track::Mic => {
@@ -1313,6 +1441,7 @@ fn run(
                                     mic_returns = Some(returns);
                                     mic_lost = None;
                                     mic.restart_level(elapsed_ms());
+                                    mics.opened(&host);
                                 }
                                 Err(e) => {
                                     // The system track carries on; the
@@ -1385,6 +1514,7 @@ fn run(
                         mic_returns = Some(returns);
                         mic_lost = None;
                         mic.restart_level(elapsed_ms());
+                        mics.opened(&host);
                     }
                     Err(e) => {
                         mic_lost = Some((lost_at, Instant::now()));
@@ -1515,7 +1645,10 @@ fn run(
             sink.discard()
         } else {
             match flushed {
-                Ok(()) => finish_with_retry(sink.as_mut()),
+                Ok(()) => {
+                    sink.heard(mics.heard());
+                    finish_with_retry(sink.as_mut())
+                }
                 Err(e) => {
                     tracing::warn!(error = %e, "meeting capture: could not flush the last chunk");
                     sink.discard()
@@ -2030,6 +2163,82 @@ mod tests {
         fn discard(&mut self) -> Result<(), CaptureError> {
             Ok(())
         }
+    }
+
+    fn stretches(all: &[(Option<&str>, u64)]) -> Vec<(Option<String>, Duration)> {
+        all.iter().map(|(n, ms)| (n.map(str::to_string), Duration::from_millis(*ms))).collect()
+    }
+
+    fn named(name: &str) -> Option<MicHeard> {
+        Some(MicHeard::Named { name: name.into() })
+    }
+
+    #[test]
+    fn one_microphone_all_along_is_named_however_often_it_was_reopened() {
+        let heard = |all: &[(Option<&str>, u64)]| mic_heard(&stretches(all));
+        assert_eq!(heard(&[(Some("Jabra"), 60_000)]), named("Jabra"));
+        assert_eq!(heard(&[(Some("Jabra"), 60_000), (Some("Jabra"), 500)]), named("Jabra"));
+        // Two short runs of one device are one long enough to count.
+        assert_eq!(
+            heard(&[(Some("Laptop"), 9_000), (Some("Jabra"), 1_500), (Some("Jabra"), 1_500)]),
+            Some(MicHeard::Mixed)
+        );
+    }
+
+    #[test]
+    fn two_microphones_are_mixed_unless_one_was_only_passed_through() {
+        let heard = |all: &[(Option<&str>, u64)]| mic_heard(&stretches(all));
+        assert_eq!(
+            heard(&[(Some("Laptop"), 30_000), (Some("Jabra"), 30_000)]),
+            Some(MicHeard::Mixed)
+        );
+        assert_eq!(heard(&[(Some("Laptop"), 1_900), (Some("Jabra"), 30_000)]), named("Jabra"));
+        assert_eq!(
+            heard(&[(Some("Jabra"), 30_000), (None, 1_000), (Some("Jabra"), 30_000)]),
+            named("Jabra")
+        );
+    }
+
+    #[test]
+    fn a_microphone_nobody_could_name_leaves_it_unknown() {
+        let heard = |all: &[(Option<&str>, u64)]| mic_heard(&stretches(all));
+        assert_eq!(heard(&[]), None);
+        assert_eq!(heard(&[(None, 60_000)]), None);
+        assert_eq!(heard(&[(None, 60_000), (None, 60_000)]), None);
+        assert_eq!(heard(&[(Some("Jabra"), 60_000), (None, 60_000)]), None, "not all along");
+    }
+
+    #[test]
+    fn a_recording_too_short_to_count_goes_by_what_it_heard_most_of() {
+        let heard = |all: &[(Option<&str>, u64)]| mic_heard(&stretches(all));
+        assert_eq!(heard(&[(Some("Jabra"), 800)]), named("Jabra"));
+        assert_eq!(heard(&[(Some("Laptop"), 300), (Some("Jabra"), 1_200)]), named("Jabra"));
+        assert_eq!(heard(&[(None, 800)]), None);
+    }
+
+    #[test]
+    fn the_recording_sink_says_the_microphone_only_when_it_knows_it() {
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        for mic in [None, named("Jabra"), Some(MicHeard::Mixed)] {
+            let log = sent.clone();
+            let mut sink = RecordingSink::new(
+                RecordingId::new(),
+                Box::new(move |_, args| {
+                    log.lock().unwrap().push(args.get("mic").cloned());
+                    Ok(Value::Null)
+                }),
+            );
+            sink.heard(mic);
+            sink.finish().unwrap();
+        }
+        assert_eq!(
+            *sent.lock().unwrap(),
+            [
+                None,
+                Some(json!({ "type": "named", "name": "Jabra" })),
+                Some(json!({ "type": "mixed" }))
+            ]
+        );
     }
 
     #[test]

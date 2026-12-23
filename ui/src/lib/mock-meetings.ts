@@ -167,7 +167,13 @@ export function mockMeetingSettings(): MeetingSettingsView {
 
 export function mockSaveMeetingSettings(next: MeetingSettings): MeetingSettingsView {
   const previous = settings
-  settings = { ...next, templatesMoved: true, speechMoved: true }
+  settings = {
+    ...next,
+    templatesMoved: true,
+    speechMoved: true,
+    // Set by `trust_eloquence` alone, whatever a save carries.
+    eloquence: { ...next.eloquence, trusted: previous.eloquence.trusted ?? null },
+  }
   const v = view()
   if (next.enabled && !previous.enabled && !v.usable) {
     // Mirrors the real command's own refusal: turning them on with nothing
@@ -177,6 +183,49 @@ export function mockSaveMeetingSettings(next: MeetingSettings): MeetingSettingsV
     throw new VaultError('unusable', v.problem ?? 'Meeting notes are not set up yet.')
   }
   return v
+}
+
+/** `trust_eloquence`: the method whose scores are used, or none. */
+export function mockTrustEloquence(method: string | null): void {
+  settings = { ...settings, eloquence: { ...settings.eloquence, trusted: method } }
+}
+
+/** A meeting from before, with its note and a short transcript, once. */
+export function mockAddPastMeeting(noteId: string, title: string, at: string): void {
+  if (transcripts.has(noteId)) return
+  transcripts.set(noteId, {
+    id: `tr-${noteId}`,
+    noteId,
+    recordingId: null,
+    language: 'en',
+    backend: 'local',
+    speakers: [
+      { key: 0, label: 'You', how: { type: 'owner' } },
+      { key: 1, label: 'Unknown 1', how: { type: 'unknown' } },
+    ],
+    segments: [
+      { startMs: 0, endMs: 3000, speaker: 1, text: 'Where did we get to last time?' },
+      {
+        startMs: 3100,
+        endMs: 9000,
+        speaker: 0,
+        text: 'We agreed the order of the work, and I said I would write it up.',
+      },
+    ],
+    createdAt: at,
+    updatedAt: at,
+  })
+  sink?.addNote({
+    id: noteId,
+    title,
+    body: { type: 'doc', content: para('Notes from the call.') },
+    tags: ['meeting'],
+    pinned: false,
+    attachments: [],
+    origin: 'meeting',
+    createdAt: at,
+    updatedAt: at,
+  })
 }
 
 function fillPlaceholders(body: string): string {
