@@ -4393,7 +4393,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-service-base"
-version = "1.0.0-alpha.13"
+version = "1.0.0-alpha.14"
 dependencies = [
  "futures",
  "image",
@@ -4411,7 +4411,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-service-docs"
-version = "1.0.0-alpha.13"
+version = "1.0.0-alpha.14"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -4438,7 +4438,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-service-engines"
-version = "1.0.0-alpha.13"
+version = "1.0.0-alpha.14"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -4457,7 +4457,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-service-infer"
-version = "1.0.0-alpha.13"
+version = "1.0.0-alpha.14"
 dependencies = [
  "jatayu-core",
  "jatayu-os",
