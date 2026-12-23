@@ -424,6 +424,13 @@ check(
   m.keepFolds({ 'voice-typing': true }, well, [typingCard('trouble')]),
   {},
 )
+for (const over of ['success', 'trouble']) {
+  check(
+    `the next dictation starts small, the last still up (${over})`,
+    m.keepFolds({ 'voice-typing': false }, [typingCard(over)], well),
+    {},
+  )
+}
 check(
   'a failed one folded by hand stays folded',
   m.keepFolds({ 'voice-typing': true }, [typingCard('trouble')], [typingCard('trouble')]),

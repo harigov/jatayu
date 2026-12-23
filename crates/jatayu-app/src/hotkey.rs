@@ -520,6 +520,10 @@ fn activate(
     }
 }
 
+/// How long after a press [`take_back`] may still come: a second, and the
+/// slack of a busy runtime.
+pub const TAKEN_BACK_WITHIN: std::time::Duration = std::time::Duration::from_millis(1_500);
+
 /// The press at `at` was not one after all: it was half of a combination, with
 /// Fn. Undo what it began.
 // Only a Mac has Fn; compiled everywhere so that it is checked everywhere.

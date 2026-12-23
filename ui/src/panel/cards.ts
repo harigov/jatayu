@@ -549,21 +549,24 @@ export function startsSmall(card: Pick<Panel, 'owner' | 'tone'>): boolean {
 }
 
 /**
- * What the person folded or opened, less what no longer stands: a small card
- * that has just failed opens, whatever was chosen for it while it was well.
+ * What the person folded or opened, less what no longer stands. Every
+ * dictation has the same card, so what was chosen for one is dropped when it
+ * fails (it opens) and when the next begins while it is still up (it is small).
  */
 export function keepFolds(
   folds: Record<string, boolean>,
   before: readonly Panel[],
   next: readonly Panel[],
 ): Record<string, boolean> {
-  const failed = (id: string) => {
+  const over = (card: Panel) => card.tone === 'success' || card.tone === 'trouble'
+  const anew = (id: string) => {
     const was = before.find((card) => card.id === id)
     const is = next.find((card) => card.id === id)
-    return was !== undefined && is !== undefined && startsSmall(was) && !startsSmall(is)
+    if (was === undefined || is === undefined || is.owner !== 'voiceTyping') return false
+    return (startsSmall(was) && !startsSmall(is)) || (over(was) && !over(is))
   }
   const kept = keepCards(folds, next)
-  return Object.fromEntries(Object.entries(kept).filter(([id]) => !failed(id)))
+  return Object.fromEntries(Object.entries(kept).filter(([id]) => !anew(id)))
 }
 
 /**

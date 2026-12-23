@@ -184,6 +184,10 @@ fn remove_monitors() {
 /// A key went down or the modifiers changed, here or in another application.
 /// On the main thread, as everything that reaches [`tell`] is.
 fn heard(event: &AnyObject) {
+    // The paste and the copy this process presses are nobody's second key.
+    if own::posted(event) {
+        return;
+    }
     // SAFETY: an NSEvent answers these for every event.
     let (kind, flags): (usize, usize) =
         unsafe { (msg_send![event, type], msg_send![event, modifierFlags]) };
@@ -238,6 +242,42 @@ fn tell(input: Input, only: Option<u64>) {
             edge(false, Instant::now());
         }
         Output::TakeBack { since } => take_back(&app, binding, since),
+    }
+}
+
+/// Whether an event was posted by this very process.
+mod own {
+    use objc2::encode::{Encoding, RefEncode};
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+
+    #[repr(C)]
+    struct CGEvent {
+        _opaque: [u8; 0],
+    }
+
+    // SAFETY: how AppKit's `CGEvent` property encodes a `CGEventRef`.
+    unsafe impl RefEncode for CGEvent {
+        const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("__CGEvent", &[]));
+    }
+
+    /// `kCGEventSourceUnixProcessID`.
+    const SOURCE_PROCESS: u32 = 41;
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventGetIntegerValueField(event: *const CGEvent, field: u32) -> i64;
+    }
+
+    pub fn posted(event: &AnyObject) -> bool {
+        // SAFETY: the CGEvent is the NSEvent's own, alive as long as it is, or
+        // null, which is not asked anything.
+        unsafe {
+            let event: *const CGEvent = msg_send![event, CGEvent];
+            !event.is_null()
+                && CGEventGetIntegerValueField(event, SOURCE_PROCESS)
+                    == i64::from(std::process::id())
+        }
     }
 }
 
