@@ -1489,18 +1489,44 @@ export function offeredOn(type: WidgetType, section: Section | null): boolean {
 }
 
 /**
+ * The needs that make a card an app's own panel, and whose. Each is one of
+ * `SELF_LOADING`. A table rather than `if`s, so the types below can say which
+ * cards each host draws.
+ */
+const PANEL_NEEDS = {
+  healthPanels: 'health',
+  mailHome: 'mail',
+  feedHome: 'feed',
+  moneyHome: 'money',
+  stocks: 'money',
+  screentimeHome: 'screentime',
+} as const satisfies Partial<Record<Need, BoardApp>>
+
+/** The cards an app's panel draws: those with one of the needs above. */
+type PanelCardType = {
+  [T in WidgetType]: Extract<
+    (typeof WIDGETS)[T]['needs'][number],
+    keyof typeof PANEL_NEEDS
+  > extends never
+    ? never
+    : T
+}[WidgetType]
+
+/** The cards `OverviewWidget` draws, from the Overview store: all the rest. */
+export type OverviewCardType = Exclude<WidgetType, PanelCardType>
+
+/**
  * Which component draws a card: an app's own panel component, reading its
  * app's store, or `OverviewWidget`, reading the Overview store. Decided by
  * the card's self-loading need, so a new panel cannot be routed to the wrong
  * host without also declaring the wrong need.
  */
 export function panelHost(type: WidgetType): BoardApp | 'overview' {
-  const needs = specOf(type).needs
-  if (needs.includes('healthPanels')) return 'health'
-  if (needs.includes('mailHome')) return 'mail'
-  if (needs.includes('feedHome')) return 'feed'
-  if (needs.includes('moneyHome') || needs.includes('stocks')) return 'money'
-  if (needs.includes('screentimeHome')) return 'screentime'
+  const panels: Partial<Record<Need, BoardApp>> = PANEL_NEEDS
+  for (const need of specOf(type).needs) {
+    const app = panels[need]
+    if (app) return app
+  }
   return 'overview'
 }
 
