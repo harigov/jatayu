@@ -34,7 +34,7 @@
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import type { MoneyCategoryId, NewTxn, Txn } from '../../lib/types'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
   import ListBar from '../ui/ListBar.svelte'
@@ -285,59 +285,57 @@
 <section class="list" style:--tint={money.accent}>
   <!-- A phone has this in its top bar: `MoneyView`. -->
   <ListBar {spec} />
-  {#if !phone.on && money.selected.length > 0}
-    <ActionPane spec={ticked} label="Actions for the ticked transactions" />
-  {/if}
-
-  {#if money.loading && rows.length === 0}
-    <Loading label="Loading transactions" centred />
-  {:else if rows.length === 0}
-    {#if narrowed}
-      <EmptyState lead="Nothing matches.">
-        {#snippet note()}{money.everyMonth
-            ? 'Nothing fits these filters.'
-            : 'Nothing this month fits these filters.'}{/snippet}
-        {#snippet action()}
-          <button class="btn" onclick={clearFilters}>Clear the filters</button>
-        {/snippet}
-      </EmptyState>
-    {:else}
-      <EmptyState lead="Nothing this month.">
-        {#snippet note()}
-          No money moved in or out of your accounts this month, or it has not synced yet.
-        {/snippet}
-        {#snippet action()}
-          <button class="btn" onclick={() => void money.shiftMonth(-1)}>The month before</button>
-        {/snippet}
-      </EmptyState>
-    {/if}
-  {:else}
-    <!-- The scrolling parent `VirtualList` measures; see `StoryList`. -->
-    <div
-      class="scroll txn-rows"
-      data-key-list
-      use:pullToRefresh={{ refresh: () => money.syncNow() }}
-    >
-      <VirtualList
-        items={rows}
-        getKey={rowKey}
-        selectedId={money.openId}
-        onEndReached={() => void money.loadMore()}
-      >
-        {#snippet children(t: Txn)}
-          {@render txnRow(t)}
-        {/snippet}
-      </VirtualList>
-      {#if money.page?.nextOffset != null}
-        <button class="load-more" disabled={money.loading} onclick={() => void money.loadMore()}>
-          {money.loading ? 'Loading…' : 'Load more'}
-        </button>
+  <DetailShell
+    spec={money.selected.length > 0 && ticked}
+    label="Actions for the ticked transactions"
+  >
+    {#if money.loading && rows.length === 0}
+      <Loading label="Loading transactions" centred />
+    {:else if rows.length === 0}
+      {#if narrowed}
+        <EmptyState lead="Nothing matches.">
+          {#snippet note()}{money.everyMonth
+              ? 'Nothing fits these filters.'
+              : 'Nothing this month fits these filters.'}{/snippet}
+          {#snippet action()}
+            <button class="btn" onclick={clearFilters}>Clear the filters</button>
+          {/snippet}
+        </EmptyState>
+      {:else}
+        <EmptyState lead="Nothing this month.">
+          {#snippet note()}
+            No money moved in or out of your accounts this month, or it has not synced yet.
+          {/snippet}
+          {#snippet action()}
+            <button class="btn" onclick={() => void money.shiftMonth(-1)}>The month before</button>
+          {/snippet}
+        </EmptyState>
       {/if}
-    </div>
-  {/if}
-  {#if phone.on && money.selected.length > 0}
-    <ActionPane spec={ticked} label="Actions for the ticked transactions" />
-  {/if}
+    {:else}
+      <!-- The scrolling parent `VirtualList` measures; see `StoryList`. -->
+      <div
+        class="scroll txn-rows"
+        data-key-list
+        use:pullToRefresh={{ refresh: () => money.syncNow() }}
+      >
+        <VirtualList
+          items={rows}
+          getKey={rowKey}
+          selectedId={money.openId}
+          onEndReached={() => void money.loadMore()}
+        >
+          {#snippet children(t: Txn)}
+            {@render txnRow(t)}
+          {/snippet}
+        </VirtualList>
+        {#if money.page?.nextOffset != null}
+          <button class="load-more" disabled={money.loading} onclick={() => void money.loadMore()}>
+            {money.loading ? 'Loading…' : 'Load more'}
+          </button>
+        {/if}
+      </div>
+    {/if}
+  </DetailShell>
 </section>
 
 {#snippet txnRow(t: Txn)}

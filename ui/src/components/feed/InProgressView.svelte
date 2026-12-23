@@ -35,6 +35,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
+  import PaneHeader from '../ui/PaneHeader.svelte'
 
   // While this page is on screen a change to what is read, heard or kept reads
   // the list again; the first read is the Feed's own, made when it opened.
@@ -124,12 +125,7 @@
 <main class="page" style:--tint={feed.accent}>
   <!-- A phone has these in its top bar: `inTopBar`, above. -->
   {#if !phone.on}
-    <div class="top">
-      <div class="pane-titles">
-        <span class="pane-title">In progress</span>
-        {#if sub}<span class="pane-sub">{sub}</span>{/if}
-      </div>
-    </div>
+    <PaneHeader title="In progress" {sub} />
   {/if}
 
   {#if inProgress.loading && !inProgress.loaded}
@@ -215,14 +211,6 @@
     min-width: 360px;
     display: flex;
     flex-direction: column;
-  }
-  .top {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    min-height: var(--header-h);
-    padding: var(--sp-2) var(--sp-5) var(--sp-1);
-    flex: none;
   }
 
   .body {

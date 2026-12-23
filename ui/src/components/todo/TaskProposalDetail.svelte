@@ -13,7 +13,7 @@
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import Icon from '../ui/Icon.svelte'
   import PurposeField from '../goals/PurposeField.svelte'
   import { PRIORITIES, TASK_STATUSES } from '../../lib/types'
@@ -107,151 +107,146 @@
 
 {#if draft}
   <aside class="detail proposal">
-    {#if !phone.on}
-      <ActionPane {spec} label="Actions for this proposal" />
-    {/if}
-    <!-- A phone has this in its top bar. -->
-    <header class="top desktop-only">
-      <span class="badge"><Icon name="sparkle" size={12} /> Proposed task</span>
-    </header>
+    <DetailShell {spec} label="Actions for this proposal">
+      <!-- A phone has this in its top bar. -->
+      <header class="top desktop-only">
+        <span class="badge"><Icon name="sparkle" size={12} /> Proposed task</span>
+      </header>
 
-    <div class="scroll body">
-      {#if proposal.why}<p class="why">{proposal.why}</p>{/if}
+      <div class="scroll body">
+        {#if proposal.why}<p class="why">{proposal.why}</p>{/if}
 
-      <textarea
-        class="title"
-        rows="1"
-        placeholder="Task title"
-        value={draft.title}
-        oninput={(e) => patch({ title: e.currentTarget.value })}
-      ></textarea>
+        <textarea
+          class="title"
+          rows="1"
+          placeholder="Task title"
+          value={draft.title}
+          oninput={(e) => patch({ title: e.currentTarget.value })}
+        ></textarea>
 
-      <div class="grid">
-        <label class="lab" for="pd-status">Status</label>
-        <select
-          id="pd-status"
-          class="pick"
-          value={draft.status}
-          onchange={(e) => patch({ status: e.currentTarget.value as TaskStatus })}
-        >
-          {#each TASK_STATUSES as s (s)}<option value={s}>{STATUS_LABELS[s]}</option>{/each}
-        </select>
-
-        <label class="lab" for="pd-priority">Priority</label>
-        <select
-          id="pd-priority"
-          class="pick"
-          value={draft.priority}
-          onchange={(e) => patch({ priority: e.currentTarget.value as Priority })}
-        >
-          {#each PRIORITIES as p (p)}
-            <option value={p}>{PRIORITY_LABELS[p]}</option>
-          {/each}
-        </select>
-
-        <label class="lab" for="pd-project">Project</label>
-        <select
-          id="pd-project"
-          class="pick"
-          value={draft.projectId ?? ''}
-          onchange={(e) => patch({ projectId: e.currentTarget.value || null })}
-        >
-          <option value="">Inbox</option>
-          {#each todo.liveProjects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-        </select>
-
-        <label class="lab" for="pd-due">Due</label>
-        <div class="pair">
-          <input
-            id="pd-due"
+        <div class="grid">
+          <label class="lab" for="pd-status">Status</label>
+          <select
+            id="pd-status"
             class="pick"
-            type="date"
-            value={draft.dueDate ?? ''}
-            onchange={(e) =>
-              patch({
-                dueDate: e.currentTarget.value || null,
-                dueTime: e.currentTarget.value ? draft?.dueTime : null,
-              })}
-          />
-          <input
-            class="pick time"
-            type="time"
-            aria-label="Due time"
-            disabled={!draft.dueDate}
-            value={draft.dueTime?.slice(0, 5) ?? ''}
-            onchange={(e) =>
-              patch({ dueTime: e.currentTarget.value ? `${e.currentTarget.value}:00` : null })}
-          />
-        </div>
+            value={draft.status}
+            onchange={(e) => patch({ status: e.currentTarget.value as TaskStatus })}
+          >
+            {#each TASK_STATUSES as s (s)}<option value={s}>{STATUS_LABELS[s]}</option>{/each}
+          </select>
 
-        <label class="lab" for="pd-estimate">Estimate</label>
-        <div class="pair">
-          <input
-            id="pd-estimate"
+          <label class="lab" for="pd-priority">Priority</label>
+          <select
+            id="pd-priority"
             class="pick"
-            type="number"
-            min="0"
-            step="15"
-            placeholder="minutes"
-            value={draft.estimateMinutes ?? ''}
-            onchange={(e) => patch({ estimateMinutes: minutesFrom(e.currentTarget.value) })}
-          />
-          <span class="unit">
-            {draft.estimateMinutes ? formatMinutes(draft.estimateMinutes) : 'minutes'}
-          </span>
-        </div>
+            value={draft.priority}
+            onchange={(e) => patch({ priority: e.currentTarget.value as Priority })}
+          >
+            {#each PRIORITIES as p (p)}
+              <option value={p}>{PRIORITY_LABELS[p]}</option>
+            {/each}
+          </select>
 
-        <label class="lab" for="pd-purpose" title="Which goal or area of your life this is for"
-          >Goal or area</label
-        >
-        <div id="pd-purpose">
-          <PurposeField
-            value={draft.purpose}
-            onchange={(purpose: Purpose | null) => patch({ purpose })}
-            placeholder={todo.projectOf(draft.projectId)?.purpose
-              ? 'Same as the project'
-              : 'No goal or area'}
-          />
-        </div>
+          <label class="lab" for="pd-project">Project</label>
+          <select
+            id="pd-project"
+            class="pick"
+            value={draft.projectId ?? ''}
+            onchange={(e) => patch({ projectId: e.currentTarget.value || null })}
+          >
+            <option value="">Inbox</option>
+            {#each todo.liveProjects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+          </select>
 
-        <!-- What a proposal can carry that this pane has no field for. Shown
+          <label class="lab" for="pd-due">Due</label>
+          <div class="pair">
+            <input
+              id="pd-due"
+              class="pick"
+              type="date"
+              value={draft.dueDate ?? ''}
+              onchange={(e) =>
+                patch({
+                  dueDate: e.currentTarget.value || null,
+                  dueTime: e.currentTarget.value ? draft?.dueTime : null,
+                })}
+            />
+            <input
+              class="pick time"
+              type="time"
+              aria-label="Due time"
+              disabled={!draft.dueDate}
+              value={draft.dueTime?.slice(0, 5) ?? ''}
+              onchange={(e) =>
+                patch({ dueTime: e.currentTarget.value ? `${e.currentTarget.value}:00` : null })}
+            />
+          </div>
+
+          <label class="lab" for="pd-estimate">Estimate</label>
+          <div class="pair">
+            <input
+              id="pd-estimate"
+              class="pick"
+              type="number"
+              min="0"
+              step="15"
+              placeholder="minutes"
+              value={draft.estimateMinutes ?? ''}
+              onchange={(e) => patch({ estimateMinutes: minutesFrom(e.currentTarget.value) })}
+            />
+            <span class="unit">
+              {draft.estimateMinutes ? formatMinutes(draft.estimateMinutes) : 'minutes'}
+            </span>
+          </div>
+
+          <label class="lab" for="pd-purpose" title="Which goal or area of your life this is for"
+            >Goal or area</label
+          >
+          <div id="pd-purpose">
+            <PurposeField
+              value={draft.purpose}
+              onchange={(purpose: Purpose | null) => patch({ purpose })}
+              placeholder={todo.projectOf(draft.projectId)?.purpose
+                ? 'Same as the project'
+                : 'No goal or area'}
+            />
+          </div>
+
+          <!-- What a proposal can carry that this pane has no field for. Shown
              as read, when set, so accepting is never a surprise: it is
              carried over exactly as proposed. -->
-        {#if draft.startDate}
-          <span class="lab">Start</span>
-          <span class="ro">{friendlyDate(draft.startDate)}</span>
-        {/if}
-        {#if draft.assignee === 'assistant'}
-          <span class="lab">Done by</span>
-          <span class="ro">The assistant</span>
-        {/if}
-        {#if draft.remindAt}
-          <span class="lab">{draft.assignee === 'assistant' ? 'Do at' : 'Remind'}</span>
-          <span class="ro">{reminderLabel(draft.remindAt)}</span>
-        {/if}
-        {#if draft.tags.length > 0}
-          <span class="lab">Tags</span>
-          <span class="ro">{draft.tags.join(', ')}</span>
-        {/if}
-        {#if draft.raiseWith?.length}
-          <span class="lab">Bring up with</span>
-          <span class="ro">{draft.raiseWith.map((p) => p.name).join(', ')}</span>
-        {/if}
+          {#if draft.startDate}
+            <span class="lab">Start</span>
+            <span class="ro">{friendlyDate(draft.startDate)}</span>
+          {/if}
+          {#if draft.assignee === 'assistant'}
+            <span class="lab">Done by</span>
+            <span class="ro">The assistant</span>
+          {/if}
+          {#if draft.remindAt}
+            <span class="lab">{draft.assignee === 'assistant' ? 'Do at' : 'Remind'}</span>
+            <span class="ro">{reminderLabel(draft.remindAt)}</span>
+          {/if}
+          {#if draft.tags.length > 0}
+            <span class="lab">Tags</span>
+            <span class="ro">{draft.tags.join(', ')}</span>
+          {/if}
+          {#if draft.raiseWith?.length}
+            <span class="lab">Bring up with</span>
+            <span class="ro">{draft.raiseWith.map((p) => p.name).join(', ')}</span>
+          {/if}
+        </div>
+
+        <div class="head"><span class="eyebrow">Notes</span></div>
+        <textarea
+          class="notes"
+          rows="4"
+          placeholder="Anything worth remembering about this"
+          value={draft.notes}
+          oninput={(e) => patch({ notes: e.currentTarget.value })}
+        ></textarea>
       </div>
-
-      <div class="head"><span class="eyebrow">Notes</span></div>
-      <textarea
-        class="notes"
-        rows="4"
-        placeholder="Anything worth remembering about this"
-        value={draft.notes}
-        oninput={(e) => patch({ notes: e.currentTarget.value })}
-      ></textarea>
-    </div>
-
-    {#if phone.on}
-      <ActionPane {spec} label="Actions for this proposal" />
-    {/if}
+    </DetailShell>
   </aside>
 {/if}
 

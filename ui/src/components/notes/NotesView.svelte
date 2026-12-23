@@ -23,7 +23,7 @@
   import NotesNav from './NotesNav.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { Selection } from '@tiptap/pm/state'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import { canSendByMail } from '../../lib/mail/send-by-mail'
@@ -395,195 +395,189 @@
     role="region"
     aria-label="Note editor"
   >
-    {#if !phone.on}
-      <ActionPane spec={paneSpec} label="Actions for this note" />
-    {/if}
+    <DetailShell spec={paneSpec} label="Actions for this note">
+      {#if notes.conflict}
+        <div class="conflict">
+          <span>
+            This note was changed somewhere else while you were editing it. Keep which one?
+          </span>
+          <button class="btn" onclick={() => void notes.takeTheirs()}>Take theirs</button>
+          <button class="btn btn-primary" onclick={() => void notes.keepMine()}>Keep mine</button>
+        </div>
+      {/if}
 
-    {#if notes.conflict}
-      <div class="conflict">
-        <span>
-          This note was changed somewhere else while you were editing it. Keep which one?
-        </span>
-        <button class="btn" onclick={() => void notes.takeTheirs()}>Take theirs</button>
-        <button class="btn btn-primary" onclick={() => void notes.keepMine()}>Keep mine</button>
-      </div>
-    {/if}
+      <Toolbar
+        {editor}
+        templateFor="notes"
+        oninsert={(t: Template) => void insertTemplate(t)}
+        markdown={noteAsMarkdown}
+        source={noteSource}
+      />
 
-    <Toolbar
-      {editor}
-      templateFor="notes"
-      oninsert={(t: Template) => void insertTemplate(t)}
-      markdown={noteAsMarkdown}
-      source={noteSource}
-    />
-
-    <div class="scroll canvas">
-      <div class="page">
-        <header class="head">
-          {#if phone.on}
-            <textarea
-              class="title"
-              rows="1"
-              placeholder="Title"
-              aria-label="Title"
-              value={note.title}
-              use:fit={note.title}
-              oninput={(e) => notes.setTitle(e.currentTarget.value)}
-              onkeydown={titleKeys}
-              spellcheck="false"
-            ></textarea>
-          {:else}
-            <input
-              class="title"
-              placeholder="Title"
-              value={note.title}
-              oninput={(e) => notes.setTitle(e.currentTarget.value)}
-              spellcheck="false"
-            />
-          {/if}
-
-          <!-- Into an empty title only. A title you wrote is not a gap. -->
-          {#if titleIdea && !note.title.trim()}
-            <Suggestions
-              scope={note.id}
-              items={[{ key: 'title', label: titleIdea }]}
-              label="Call it:"
-              onaccept={() => {
-                notes.setTitle(titleIdea)
-                titleIdea = ''
-              }}
-              ondismiss={() => (titleIdea = '')}
-            />
-          {/if}
-
-          <div class="meta">
-            {#if origin}
-              <span class="origin {kind}">
-                <Icon name={ORIGIN_ICONS[kind]} size={12} />
-                {origin}
-              </span>
+      <div class="scroll canvas">
+        <div class="page">
+          <header class="head">
+            {#if phone.on}
+              <textarea
+                class="title"
+                rows="1"
+                placeholder="Title"
+                aria-label="Title"
+                value={note.title}
+                use:fit={note.title}
+                oninput={(e) => notes.setTitle(e.currentTarget.value)}
+                onkeydown={titleKeys}
+                spellcheck="false"
+              ></textarea>
+            {:else}
+              <input
+                class="title"
+                placeholder="Title"
+                value={note.title}
+                oninput={(e) => notes.setTitle(e.currentTarget.value)}
+                spellcheck="false"
+              />
             {/if}
-            <button
-              class="pin"
-              class:on={note.pinned}
-              title={note.pinned ? 'Unpin' : 'Pin to the top'}
-              onclick={() => void notes.togglePinned()}
-            >
-              <Icon name="pin" size={13} weight={1.6} />
-              {note.pinned ? 'Pinned' : 'Pin'}
-            </button>
 
-            <TagEditor
-              tags={note.tags}
-              known={notes.tags}
-              onchange={(next: string[]) => void notes.setTags(next)}
-              id="note-tag-options"
-            />
-          </div>
+            <!-- Into an empty title only. A title you wrote is not a gap. -->
+            {#if titleIdea && !note.title.trim()}
+              <Suggestions
+                scope={note.id}
+                items={[{ key: 'title', label: titleIdea }]}
+                label="Call it:"
+                onaccept={() => {
+                  notes.setTitle(titleIdea)
+                  titleIdea = ''
+                }}
+                ondismiss={() => (titleIdea = '')}
+              />
+            {/if}
 
-          {#if app.supportsOverview}
-            <div class="purpose-row">
-              <span class="purpose-label">Goal or area</span>
-              <PurposeField value={note.purpose} onchange={setPurpose} />
-            </div>
-          {/if}
-
-          {#if quick.enabled('notes.tasks') || quick.enabled('notes.labels')}
-            <div class="quick-row">
+            <div class="meta">
+              {#if origin}
+                <span class="origin {kind}">
+                  <Icon name={ORIGIN_ICONS[kind]} size={12} />
+                  {origin}
+                </span>
+              {/if}
               <button
-                class="quick-btn"
-                disabled={scanning}
-                title="Your quick model offers a title, tasks and tags. Nothing changes until you accept."
-                onclick={() => void readTheNote()}
+                class="pin"
+                class:on={note.pinned}
+                title={note.pinned ? 'Unpin' : 'Pin to the top'}
+                onclick={() => void notes.togglePinned()}
               >
-                <Icon name="sparkle" size={12} />
-                What is in here?
+                <Icon name="pin" size={13} weight={1.6} />
+                {note.pinned ? 'Pinned' : 'Pin'}
               </button>
-            </div>
-          {/if}
 
-          <!-- The tasks a page of notes actually commits somebody to. Each
+              <TagEditor
+                tags={note.tags}
+                known={notes.tags}
+                onchange={(next: string[]) => void notes.setTags(next)}
+                id="note-tag-options"
+              />
+            </div>
+
+            {#if app.supportsOverview}
+              <div class="purpose-row">
+                <span class="purpose-label">Goal or area</span>
+                <PurposeField value={note.purpose} onchange={setPurpose} />
+              </div>
+            {/if}
+
+            {#if quick.enabled('notes.tasks') || quick.enabled('notes.labels')}
+              <div class="quick-row">
+                <button
+                  class="quick-btn"
+                  disabled={scanning}
+                  title="Your quick model offers a title, tasks and tags. Nothing changes until you accept."
+                  onclick={() => void readTheNote()}
+                >
+                  <Icon name="sparkle" size={12} />
+                  What is in here?
+                </button>
+              </div>
+            {/if}
+
+            <!-- The tasks a page of notes actually commits somebody to. Each
                one goes through the same quick-add grammar a typed task does,
                so a task made from a note is indistinguishable from one
                somebody wrote by hand. -->
-          <Suggestions
-            scope={note.id}
-            items={app.canShow('todo') ? taskChips : []}
-            busy={scanning}
-            label="Make a task:"
-            onaccept={(key: string) => void acceptTask(key)}
-            ondismiss={() => taskSlot.dismiss(() => (taskChips = []))}
-          />
-          <Suggestions
-            scope={note.id}
-            items={tagChips}
-            label="Tag it:"
-            onaccept={acceptTag}
-            ondismiss={() => (tagChips = [])}
-          />
-          {#if pendingPurpose && !note.purpose}
             <Suggestions
               scope={note.id}
-              items={[{ key: 'p', label: purposeStore.describe(pendingPurpose).name }]}
-              label="File it under:"
-              onaccept={() => {
-                setPurpose(pendingPurpose)
-                pendingPurpose = null
-              }}
-              ondismiss={() => (pendingPurpose = null)}
+              items={app.canShow('todo') ? taskChips : []}
+              busy={scanning}
+              label="Make a task:"
+              onaccept={(key: string) => void acceptTask(key)}
+              ondismiss={() => taskSlot.dismiss(() => (taskChips = []))}
             />
-          {/if}
-        </header>
-
-        {#if drafting}
-          <div class="draft" class:failed={draftFailed} role="status">
-            {#if draftFailed}
-              <Icon name="alert" size={14} />
-              <span class="draft-text">
-                The summary could not be written{draftReason ? `: ${draftReason}` : '.'}
-              </span>
-              <button class="btn" disabled={retrying} onclick={() => void retryDraft()}>
-                Retry
-              </button>
-            {:else}
-              <span class="spinner" aria-hidden="true"></span>
-              <span class="draft-text">{draftStage}…</span>
+            <Suggestions
+              scope={note.id}
+              items={tagChips}
+              label="Tag it:"
+              onaccept={acceptTag}
+              ondismiss={() => (tagChips = [])}
+            />
+            {#if pendingPurpose && !note.purpose}
+              <Suggestions
+                scope={note.id}
+                items={[{ key: 'p', label: purposeStore.describe(pendingPurpose).name }]}
+                label="File it under:"
+                onaccept={() => {
+                  setPurpose(pendingPurpose)
+                  pendingPurpose = null
+                }}
+                ondismiss={() => (pendingPurpose = null)}
+              />
             {/if}
-          </div>
-        {/if}
+          </header>
 
-        <RichText
-          oneditor={(ed: TipTapEditor | null) => (editor = ed)}
-          docId={note.id}
-          doc={() => notes.open?.body}
-          placeholder="Write…"
-          bindBody={(get: (() => RichDoc) | null) => notes.bindBody(get)}
-          syncBody={() => notes.syncBody()}
-          onedit={() => notes.edited()}
-          onattach={attach}
-          origin="notes"
-          onwords={(n: number) => (words = n)}
-          onstoring={(f: string | null) => (storing = f)}
-        />
+          {#if drafting}
+            <div class="draft" class:failed={draftFailed} role="status">
+              {#if draftFailed}
+                <Icon name="alert" size={14} />
+                <span class="draft-text">
+                  The summary could not be written{draftReason ? `: ${draftReason}` : '.'}
+                </span>
+                <button class="btn" disabled={retrying} onclick={() => void retryDraft()}>
+                  Retry
+                </button>
+              {:else}
+                <span class="spinner" aria-hidden="true"></span>
+                <span class="draft-text">{draftStage}…</span>
+              {/if}
+            </div>
+          {/if}
 
-        <TranscriptPanel noteId={note.id} onreplacebody={replaceBodyFromMarkdown} />
+          <RichText
+            oneditor={(ed: TipTapEditor | null) => (editor = ed)}
+            docId={note.id}
+            doc={() => notes.open?.body}
+            placeholder="Write…"
+            bindBody={(get: (() => RichDoc) | null) => notes.bindBody(get)}
+            syncBody={() => notes.syncBody()}
+            onedit={() => notes.edited()}
+            onattach={attach}
+            origin="notes"
+            onwords={(n: number) => (words = n)}
+            onstoring={(f: string | null) => (storing = f)}
+          />
+
+          <TranscriptPanel noteId={note.id} onreplacebody={replaceBodyFromMarkdown} />
+        </div>
       </div>
-    </div>
 
-    <footer class="status">
-      <span>{plural(words, 'word')}</span>
-      <span class="dot">·</span>
-      <span>
-        {#if storing}Storing {storing}…
-        {:else if notes.saving}Saving…
-        {:else if notes.lastSaved}Saved {relativeTime(notes.lastSaved)}
-        {:else}Edited {relativeTime(note.updatedAt)}{/if}
-      </span>
-    </footer>
-
-    {#if phone.on}
-      <ActionPane spec={paneSpec} label="Actions for this note" />
-    {/if}
+      <footer class="status">
+        <span>{plural(words, 'word')}</span>
+        <span class="dot">·</span>
+        <span>
+          {#if storing}Storing {storing}…
+          {:else if notes.saving}Saving…
+          {:else if notes.lastSaved}Saved {relativeTime(notes.lastSaved)}
+          {:else}Edited {relativeTime(note.updatedAt)}{/if}
+        </span>
+      </footer>
+    </DetailShell>
 
     {#if dropping}
       <div class="dropzone"><span>Drop to add to this note</span></div>

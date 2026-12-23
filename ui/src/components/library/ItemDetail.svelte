@@ -32,7 +32,7 @@
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { MenuItem } from '../../lib/ui/menu'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import { player } from '../../lib/player/player.svelte'
   import { playRequestForFile } from '../../lib/player/podcast'
   import { proposals, recordAs } from '../../lib/assistant/proposals.svelte'
@@ -640,649 +640,647 @@
 </script>
 
 <aside class="detail" style="--tint: {color}">
-  {#if !phone.on}
-    <ActionPane spec={actionSpec} label="Actions for this {noun}" />
-  {/if}
-  <header class="top desktop-only">
-    <span class="eyebrow">{kind?.icon ?? ''} {kind?.singular ?? 'Item'}</span>
-  </header>
+  <DetailShell spec={actionSpec} label="Actions for this {noun}">
+    <header class="top desktop-only">
+      <span class="eyebrow">{kind?.icon ?? ''} {kind?.singular ?? 'Item'}</span>
+    </header>
 
-  <div class="scroll body">
-    <div class="hero">
-      <div class="art">
-        <button
-          class="cover-pick"
-          title="Choose a picture"
-          disabled={library.enriching}
-          onclick={() => coverInput?.click()}
-        >
-          <Cover
-            blob={item.cover}
-            title={item.title}
-            icon={kind?.icon ?? ''}
-            {color}
-            ratio={coverRatio(kind)}
-          />
-        </button>
-        <input
-          bind:this={coverInput}
-          class="hidden"
-          type="file"
-          accept="image/*"
-          aria-label="Cover picture"
-          onchange={pickedCover}
-        />
-        <div class="cover-actions" class:crowded={!!item.cover}>
+    <div class="scroll body">
+      <div class="hero">
+        <div class="art">
           <button
-            class="cover-act"
-            title="Choose a picture file"
-            aria-label="Choose a picture"
+            class="cover-pick"
+            title="Choose a picture"
             disabled={library.enriching}
             onclick={() => coverInput?.click()}
           >
-            <Icon name="image" size={12} /> <span class="act-word">Choose</span>
+            <Cover
+              blob={item.cover}
+              title={item.title}
+              icon={kind?.icon ?? ''}
+              {color}
+              ratio={coverRatio(kind)}
+            />
           </button>
-          <button
-            class="cover-act"
-            class:on={coverSearchFor === item.id}
-            aria-label="Search for a picture"
-            aria-expanded={coverSearchFor === item.id}
-            disabled={library.enriching}
-            onclick={toggleCoverSearch}
-          >
-            <Icon name="search" size={12} /> <span class="act-word">Search</span>
-          </button>
-          <button
-            class="cover-act"
-            class:on={coverUrlDraft !== null}
-            aria-label="Use the address of a picture"
-            aria-expanded={coverUrlDraft !== null}
-            disabled={library.enriching}
-            onclick={toggleCoverUrl}
-          >
-            <Icon name="link" size={12} /> <span class="act-word">Address</span>
-          </button>
-          {#if item.cover}
+          <input
+            bind:this={coverInput}
+            class="hidden"
+            type="file"
+            accept="image/*"
+            aria-label="Cover picture"
+            onchange={pickedCover}
+          />
+          <div class="cover-actions" class:crowded={!!item.cover}>
             <button
               class="cover-act"
-              aria-label="Remove the cover"
-              onclick={() => library.removeCover(item.id)}
+              title="Choose a picture file"
+              aria-label="Choose a picture"
+              disabled={library.enriching}
+              onclick={() => coverInput?.click()}
             >
-              <Icon name="close" size={12} /> <span class="act-word">Remove</span>
+              <Icon name="image" size={12} /> <span class="act-word">Choose</span>
+            </button>
+            <button
+              class="cover-act"
+              class:on={coverSearchFor === item.id}
+              aria-label="Search for a picture"
+              aria-expanded={coverSearchFor === item.id}
+              disabled={library.enriching}
+              onclick={toggleCoverSearch}
+            >
+              <Icon name="search" size={12} /> <span class="act-word">Search</span>
+            </button>
+            <button
+              class="cover-act"
+              class:on={coverUrlDraft !== null}
+              aria-label="Use the address of a picture"
+              aria-expanded={coverUrlDraft !== null}
+              disabled={library.enriching}
+              onclick={toggleCoverUrl}
+            >
+              <Icon name="link" size={12} /> <span class="act-word">Address</span>
+            </button>
+            {#if item.cover}
+              <button
+                class="cover-act"
+                aria-label="Remove the cover"
+                onclick={() => library.removeCover(item.id)}
+              >
+                <Icon name="close" size={12} /> <span class="act-word">Remove</span>
+              </button>
+            {/if}
+          </div>
+          {#if !item.cover && item.coverUrl}
+            <!-- The address is known and the picture is not here: a lookup that
+               found the details while the network was flaky. One button
+               rather than a second search. -->
+            <button
+              class="cover-fetch"
+              disabled={library.enriching}
+              onclick={() => void library.fetchCover(item.id)}
+            >
+              <Icon name="image" size={13} /> Get the cover
             </button>
           {/if}
         </div>
-        {#if !item.cover && item.coverUrl}
-          <!-- The address is known and the picture is not here: a lookup that
-               found the details while the network was flaky. One button
-               rather than a second search. -->
-          <button
-            class="cover-fetch"
-            disabled={library.enriching}
-            onclick={() => void library.fetchCover(item.id)}
-          >
-            <Icon name="image" size={13} /> Get the cover
-          </button>
-        {/if}
-      </div>
 
-      <div class="head">
-        <input
-          class="title"
-          value={item.title}
-          placeholder="Title"
-          aria-label="Title"
-          oninput={(e) => edit(() => (item.title = e.currentTarget.value))}
-        />
-        <input
-          class="creator subtitle"
-          value={item.subtitle}
-          placeholder={subtitleLabel}
-          aria-label={subtitleLabel}
-          oninput={(e) => edit(() => (item.subtitle = e.currentTarget.value))}
-        />
-        {#if !person}
+        <div class="head">
           <input
-            class="creator"
-            value={item.creator}
-            placeholder={creatorLabel}
-            aria-label="Creator"
-            oninput={(e) => edit(() => (item.creator = e.currentTarget.value))}
+            class="title"
+            value={item.title}
+            placeholder="Title"
+            aria-label="Title"
+            oninput={(e) => edit(() => (item.title = e.currentTarget.value))}
           />
-
-          <!-- Stars are for things you consume. The rating stays stored on a
-               card that already has one; it is only not offered here. -->
-          <div class="mine">
-            <Rating
-              value={item.rating}
-              size={phone.on ? 28 : 19}
-              showNumber
-              label="Your rating"
-              onchange={(v: number | null) => void library.rate(item.id, v)}
+          <input
+            class="creator subtitle"
+            value={item.subtitle}
+            placeholder={subtitleLabel}
+            aria-label={subtitleLabel}
+            oninput={(e) => edit(() => (item.subtitle = e.currentTarget.value))}
+          />
+          {#if !person}
+            <input
+              class="creator"
+              value={item.creator}
+              placeholder={creatorLabel}
+              aria-label="Creator"
+              oninput={(e) => edit(() => (item.creator = e.currentTarget.value))}
             />
-          </div>
-        {/if}
 
-        {#each item.external as rating (rating.source)}
-          <!-- Plain text on one line, not stars: a row of small stars under
+            <!-- Stars are for things you consume. The rating stays stored on a
+               card that already has one; it is only not offered here. -->
+            <div class="mine">
+              <Rating
+                value={item.rating}
+                size={phone.on ? 28 : 19}
+                showNumber
+                label="Your rating"
+                onchange={(v: number | null) => void library.rate(item.id, v)}
+              />
+            </div>
+          {/if}
+
+          {#each item.external as rating (rating.source)}
+            <!-- Plain text on one line, not stars: a row of small stars under
                your own rating read as a second copy of it. -->
-          <div class="theirs" title="{rating.source}, not your rating">
-            <!-- The separator is interpolated rather than written as text
+            <div class="theirs" title="{rating.source}, not your rating">
+              <!-- The separator is interpolated rather than written as text
                  between the tags: Svelte collapses the newline the formatter
                  puts there, so a literal "·" loses the space before it. -->
-            <span>
-              {rating.source}
-              {ratingLabel(rating.score)}{rating.count
-                ? ` \u00b7 ${plural(rating.count, 'rating')}`
-                : ''}
-            </span>
-          </div>
-        {/each}
+              <span>
+                {rating.source}
+                {ratingLabel(rating.score)}{rating.count
+                  ? ` \u00b7 ${plural(rating.count, 'rating')}`
+                  : ''}
+              </span>
+            </div>
+          {/each}
 
-        <!-- Where the reader left off, for a file the reader can open. -->
-        {#if readingFile && readerProgress}<span class="read-at">{readerProgress}</span>{/if}
+          <!-- Where the reader left off, for a file the reader can open. -->
+          {#if readingFile && readerProgress}<span class="read-at">{readerProgress}</span>{/if}
+        </div>
       </div>
-    </div>
 
-    {#if coverUrlDraft !== null}
-      <form
-        class="cover-url"
-        onsubmit={(e) => {
-          e.preventDefault()
-          void useCoverUrl()
-        }}
-      >
-        <input
-          type="url"
-          placeholder="https://… address of a picture"
-          aria-label="Picture address"
-          bind:value={coverUrlDraft}
-          use:focusOnMount
-          onkeydown={(e) => {
-            if (e.key === 'Escape') coverUrlDraft = null
+      {#if coverUrlDraft !== null}
+        <form
+          class="cover-url"
+          onsubmit={(e) => {
+            e.preventDefault()
+            void useCoverUrl()
           }}
-        />
-        <button class="mini" type="submit" disabled={!coverUrlDraft.trim()}>Use</button>
-      </form>
-    {:else if coverSearchFor === item.id}
-      <CoverSearch {item} ratio={coverRatio(kind)} onclose={() => (coverSearchFor = null)} />
-    {/if}
+        >
+          <input
+            type="url"
+            placeholder="https://… address of a picture"
+            aria-label="Picture address"
+            bind:value={coverUrlDraft}
+            use:focusOnMount
+            onkeydown={(e) => {
+              if (e.key === 'Escape') coverUrlDraft = null
+            }}
+          />
+          <button class="mini" type="submit" disabled={!coverUrlDraft.trim()}>Use</button>
+        </form>
+      {:else if coverSearchFor === item.id}
+        <CoverSearch {item} ratio={coverRatio(kind)} onclose={() => (coverSearchFor = null)} />
+      {/if}
 
-    <!-- Status: five buttons, in this shelf's own words. A select would be
+      <!-- Status: five buttons, in this shelf's own words. A select would be
          one click shorter to build and one click longer to use, and this is
          the control the app is really about. -->
-    <div class="statuses" role="group" aria-label="Status">
-      {#each ITEM_STATUSES as status (status)}
-        <button
-          class="status"
-          class:on={item.status === status}
-          onclick={() => void library.setStatus(item.id, status)}
-        >
-          {library.label(kind, status)}
-        </button>
-      {/each}
-    </div>
+      <div class="statuses" role="group" aria-label="Status">
+        {#each ITEM_STATUSES as status (status)}
+          <button
+            class="status"
+            class:on={item.status === status}
+            onclick={() => void library.setStatus(item.id, status)}
+          >
+            {library.label(kind, status)}
+          </button>
+        {/each}
+      </div>
 
-    {#if person}
-      <!-- Keeping in touch, in one line: how often, how it stands, and when
+      {#if person}
+        <!-- Keeping in touch, in one line: how often, how it stands, and when
            last. Somebody with no circle and no frequency is never suggested,
            and says so rather than leaving the line out. -->
-      {#if due}
-        <p class="touch" class:late={due.daysOver > 0}>
-          <span class="lead">{lateness(due)}</span>
-          · {every(due.everyDays)} · {lastLine(due, friendlyDate)}
-        </p>
-      {:else}
-        <p class="touch">
-          Give them a circle, or a number of days, to be reminded to keep in touch.
-        </p>
+        {#if due}
+          <p class="touch" class:late={due.daysOver > 0}>
+            <span class="lead">{lateness(due)}</span>
+            · {every(due.everyDays)} · {lastLine(due, friendlyDate)}
+          </p>
+        {:else}
+          <p class="touch">
+            Give them a circle, or a number of days, to be reminded to keep in touch.
+          </p>
+        {/if}
       {/if}
-    {/if}
 
-    <!-- Which goal or area of life this is for. Quiet when empty, like the
+      <!-- Which goal or area of life this is for. Quiet when empty, like the
          same row on a task; the list's own menu files things here too. -->
-    <div class="purpose-row">
-      <span class="purpose-label" id="item-purpose-label">Goal or area</span>
-      <PurposeField
-        value={item.purpose}
-        placeholder="No goal or area"
-        onchange={(next: Purpose | null) => edit(() => (item.purpose = next))}
-      />
-    </div>
+      <div class="purpose-row">
+        <span class="purpose-label" id="item-purpose-label">Goal or area</span>
+        <PurposeField
+          value={item.purpose}
+          placeholder="No goal or area"
+          onchange={(next: Purpose | null) => edit(() => (item.purpose = next))}
+        />
+      </div>
 
-    {#if item.startedOn || item.finishedOn}
-      <!-- `friendlyDate`, not the long form: two full weekday-and-month dates
+      {#if item.startedOn || item.finishedOn}
+        <!-- `friendlyDate`, not the long form: two full weekday-and-month dates
            on one line wrap in a 380px panel, and the same shortening is
            already what the history below uses. -->
-      <p class="dates">
-        {#if item.startedOn}Started {friendlyDate(item.startedOn)}{/if}
-        {#if item.startedOn && item.finishedOn}
-          ·
-        {/if}
-        {#if item.finishedOn}Finished {friendlyDate(item.finishedOn)}{/if}
-      </p>
-    {/if}
+        <p class="dates">
+          {#if item.startedOn}Started {friendlyDate(item.startedOn)}{/if}
+          {#if item.startedOn && item.finishedOn}
+            ·
+          {/if}
+          {#if item.finishedOn}Finished {friendlyDate(item.finishedOn)}{/if}
+        </p>
+      {/if}
 
-    {#if kind?.progressUnit}
-      <section>
-        <h3 class="eyebrow">Where you are</h3>
-        <div class="progress">
-          <input
-            class="num"
-            type="number"
-            min="0"
-            value={item.progress?.position ?? ''}
-            aria-label="Position"
-            onchange={(e) => void commitProgress(e.currentTarget.value)}
-          />
-          <span class="of">of</span>
-          <input
-            class="num"
-            type="number"
-            min="0"
-            placeholder="?"
-            value={item.progress?.total ?? ''}
-            aria-label="Total"
-            onchange={(e) => setTotal(e.currentTarget.value)}
-          />
-          <span class="unit">{pluralWord(item.progress?.total ?? 2, unit || 'step')}</span>
-        </div>
-        {#if item.progress?.total}
-          <div class="track" aria-hidden="true">
-            <span
-              style="width: {Math.min(100, (item.progress.position / item.progress.total) * 100)}%"
-            ></span>
-          </div>
-        {/if}
-      </section>
-    {/if}
-
-    {#if files.supported}
-      {#if item.files.length > 0}
+      {#if kind?.progressUnit}
         <section>
-          <div class="head-row">
-            <h3 class="eyebrow">Files</h3>
+          <h3 class="eyebrow">Where you are</h3>
+          <div class="progress">
+            <input
+              class="num"
+              type="number"
+              min="0"
+              value={item.progress?.position ?? ''}
+              aria-label="Position"
+              onchange={(e) => void commitProgress(e.currentTarget.value)}
+            />
+            <span class="of">of</span>
+            <input
+              class="num"
+              type="number"
+              min="0"
+              placeholder="?"
+              value={item.progress?.total ?? ''}
+              aria-label="Total"
+              onchange={(e) => setTotal(e.currentTarget.value)}
+            />
+            <span class="unit">{pluralWord(item.progress?.total ?? 2, unit || 'step')}</span>
+          </div>
+          {#if item.progress?.total}
+            <div class="track" aria-hidden="true">
+              <span
+                style="width: {Math.min(
+                  100,
+                  (item.progress.position / item.progress.total) * 100,
+                )}%"
+              ></span>
+            </div>
+          {/if}
+        </section>
+      {/if}
+
+      {#if files.supported}
+        {#if item.files.length > 0}
+          <section>
+            <div class="head-row">
+              <h3 class="eyebrow">Files</h3>
+              <button class="mini" onclick={() => (picking = true)}>
+                <Icon name="paperclip" size={12} /> Attach a file…
+              </button>
+            </div>
+            <ul class="held">
+              {#each item.files as id, i (id)}
+                {@const file = held[id]}
+                <li class="held-row" class:gone={heldReady && !file}>
+                  <span class="held-icon"><Icon name="file" size={15} /></span>
+                  <span class="held-text">
+                    {#if file && readableFile(id)}
+                      <button class="held-name" title="Read it" onclick={() => read(id)}>
+                        {file.name}
+                      </button>
+                    {:else}
+                      <span class="held-name">
+                        {file ? file.name : heldReady ? 'No longer in your files' : '…'}
+                      </span>
+                    {/if}
+                    <span class="held-facts">
+                      {#if i === 0}<span class="copy"
+                          >{playsFirst ? 'Plays first' : 'Reading copy'}</span
+                        >{/if}
+                      {file ? factsOf(file) : ''}
+                    </span>
+                  </span>
+                  <span class="held-acts">
+                    {#if file && playRequestForFile(file) !== null}
+                      {@const playing = player.isPlaying({ type: 'file', id })}
+                      <IconButton
+                        icon={playing ? 'pause' : 'play'}
+                        label="{playing ? 'Pause' : 'Play'} {file.name}"
+                        size={phone.on ? 'medium' : 'small'}
+                        filled
+                        onclick={() => playFile(file)}
+                      />
+                    {/if}
+                    {#if i > 0}
+                      <IconButton
+                        icon="book"
+                        label="Make {file?.name ?? 'this file'} {playsFirst
+                          ? 'play first'
+                          : 'the reading copy'}"
+                        size={phone.on ? 'medium' : 'small'}
+                        onclick={() => makeReadingCopy(id)}
+                      />
+                    {/if}
+                    <IconButton
+                      icon="folder"
+                      label="Show {file?.name ?? 'this file'} in Files"
+                      size={phone.on ? 'medium' : 'small'}
+                      onclick={() => void showInFiles(id)}
+                    />
+                    <IconButton
+                      icon="close"
+                      label="Remove {file?.name ?? 'this file'} (it stays in Files)"
+                      size={phone.on ? 'medium' : 'small'}
+                      onclick={() => void library.detachFile(item.id, id)}
+                    />
+                  </span>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {:else}
+          <!-- Nothing attached, so only a way to: most shelves never hold a file,
+             and an empty heading on every film would be asking a question that
+             does not apply. -->
+          <div class="add-lists">
             <button class="mini" onclick={() => (picking = true)}>
               <Icon name="paperclip" size={12} /> Attach a file…
             </button>
           </div>
-          <ul class="held">
-            {#each item.files as id, i (id)}
-              {@const file = held[id]}
-              <li class="held-row" class:gone={heldReady && !file}>
-                <span class="held-icon"><Icon name="file" size={15} /></span>
-                <span class="held-text">
-                  {#if file && readableFile(id)}
-                    <button class="held-name" title="Read it" onclick={() => read(id)}>
-                      {file.name}
-                    </button>
-                  {:else}
-                    <span class="held-name">
-                      {file ? file.name : heldReady ? 'No longer in your files' : '…'}
-                    </span>
-                  {/if}
-                  <span class="held-facts">
-                    {#if i === 0}<span class="copy"
-                        >{playsFirst ? 'Plays first' : 'Reading copy'}</span
-                      >{/if}
-                    {file ? factsOf(file) : ''}
-                  </span>
-                </span>
-                <span class="held-acts">
-                  {#if file && playRequestForFile(file) !== null}
-                    {@const playing = player.isPlaying({ type: 'file', id })}
-                    <IconButton
-                      icon={playing ? 'pause' : 'play'}
-                      label="{playing ? 'Pause' : 'Play'} {file.name}"
-                      size={phone.on ? 'medium' : 'small'}
-                      filled
-                      onclick={() => playFile(file)}
-                    />
-                  {/if}
-                  {#if i > 0}
-                    <IconButton
-                      icon="book"
-                      label="Make {file?.name ?? 'this file'} {playsFirst
-                        ? 'play first'
-                        : 'the reading copy'}"
-                      size={phone.on ? 'medium' : 'small'}
-                      onclick={() => makeReadingCopy(id)}
-                    />
-                  {/if}
-                  <IconButton
-                    icon="folder"
-                    label="Show {file?.name ?? 'this file'} in Files"
-                    size={phone.on ? 'medium' : 'small'}
-                    onclick={() => void showInFiles(id)}
-                  />
-                  <IconButton
-                    icon="close"
-                    label="Remove {file?.name ?? 'this file'} (it stays in Files)"
-                    size={phone.on ? 'medium' : 'small'}
-                    onclick={() => void library.detachFile(item.id, id)}
-                  />
-                </span>
+        {/if}
+      {/if}
+
+      <section>
+        <h3 class="eyebrow">About</h3>
+        <!-- The blurb, usually in the source's words, and editable because a
+           source gets it wrong. What you think still goes in Notes: keeping
+           the two apart is what lets a re-fetch replace this and never that. -->
+        <textarea
+          class="summary"
+          rows="3"
+          placeholder={summaryPlaceholder}
+          value={item.summary}
+          oninput={(e) => edit(() => (item.summary = e.currentTarget.value))}
+        ></textarea>
+      </section>
+
+      {#each openLists as field (field.key)}
+        <section>
+          <h3 class="eyebrow"><label for="list-{field.key}">{field.label}</label></h3>
+          <textarea
+            id="list-{field.key}"
+            class="list"
+            rows="3"
+            placeholder={field.placeholder || 'One to a line'}
+            value={item.facts[field.key] ?? ''}
+            onfocus={() => holdOpen(field)}
+            oninput={(e) => setFact(field.key, e.currentTarget.value)}
+          ></textarea>
+        </section>
+      {/each}
+      {#if closedLists.length > 0}
+        <div class="add-lists">
+          {#each closedLists as field (field.key)}
+            <button class="mini" onclick={() => void openList(field)}>
+              <Icon name="plus" size={12} />
+              {field.label}
+            </button>
+          {/each}
+        </div>
+      {/if}
+
+      <section>
+        <h3 class="eyebrow">Notes</h3>
+        <textarea
+          class="notes"
+          rows="4"
+          placeholder="What you thought…"
+          value={item.notes}
+          oninput={(e) => edit(() => (item.notes = e.currentTarget.value))}
+        ></textarea>
+      </section>
+
+      <section>
+        <h3 class="eyebrow">Details</h3>
+        <dl class="facts">
+          <dt>Year</dt>
+          <dd>
+            <input
+              type="number"
+              value={item.year ?? ''}
+              aria-label="Year"
+              oninput={(e) => setYear(e.currentTarget.value)}
+            />
+          </dd>
+          {#each rowFields as field (field.key)}
+            <dt>{field.label}</dt>
+            <dd>
+              {#if field.fieldType === 'multiline'}
+                <textarea
+                  rows="2"
+                  placeholder={field.placeholder}
+                  value={item.facts[field.key] ?? ''}
+                  oninput={(e) => setFact(field.key, e.currentTarget.value)}
+                ></textarea>
+              {:else}
+                {@const choices = choicesFor(field)}
+                <input
+                  type={field.fieldType === 'number'
+                    ? 'number'
+                    : field.fieldType === 'date'
+                      ? 'date'
+                      : 'text'}
+                  placeholder={field.placeholder}
+                  value={item.facts[field.key] ?? ''}
+                  list={choices.length > 0 ? `fact-choices-${field.key}` : undefined}
+                  oninput={(e) => setFact(field.key, e.currentTarget.value)}
+                />
+                {#if choices.length > 0}
+                  <datalist id="fact-choices-{field.key}">
+                    {#each choices as choice (choice)}
+                      <option value={choice}></option>
+                    {/each}
+                  </datalist>
+                {/if}
+              {/if}
+            </dd>
+          {/each}
+          {#each orphanFacts as key (key)}
+            <dt class="orphan" title="This shelf no longer has a field called “{key}”">{key}</dt>
+            <dd>
+              <input
+                value={item.facts[key] ?? ''}
+                oninput={(e) => setFact(key, e.currentTarget.value)}
+              />
+            </dd>
+          {/each}
+        </dl>
+      </section>
+
+      <section>
+        <h3 class="eyebrow">Tags</h3>
+        <div class="tags">
+          {#each item.tags as tag (tag)}
+            <button
+              class="tag"
+              title="Remove"
+              onclick={() => edit(() => (item.tags = item.tags.filter((t) => t !== tag)))}
+            >
+              {tag}<Icon name="close" size={11} />
+            </button>
+          {/each}
+          <input
+            class="tag-add"
+            placeholder="Add a tag"
+            bind:value={tagDraft}
+            onblur={addTag}
+            onkeydown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                addTag()
+              }
+            }}
+          />
+        </div>
+      </section>
+
+      {#if item.links.length > 0}
+        <section>
+          <h3 class="eyebrow">Links</h3>
+          <ul class="links">
+            {#each item.links as link (link.url)}
+              <li>
+                <!-- Opened in the system browser by the shell, never here: the
+                   webview has no network permission at all. -->
+                <a href={link.url} target="_blank" rel="noreferrer noopener">
+                  <Icon name="link" size={13} />{link.label || link.url}
+                </a>
               </li>
             {/each}
           </ul>
         </section>
-      {:else}
-        <!-- Nothing attached, so only a way to: most shelves never hold a file,
-             and an empty heading on every film would be asking a question that
-             does not apply. -->
-        <div class="add-lists">
-          <button class="mini" onclick={() => (picking = true)}>
-            <Icon name="paperclip" size={12} /> Attach a file…
-          </button>
-        </div>
       {/if}
-    {/if}
 
-    <section>
-      <h3 class="eyebrow">About</h3>
-      <!-- The blurb, usually in the source's words, and editable because a
-           source gets it wrong. What you think still goes in Notes: keeping
-           the two apart is what lets a re-fetch replace this and never that. -->
-      <textarea
-        class="summary"
-        rows="3"
-        placeholder={summaryPlaceholder}
-        value={item.summary}
-        oninput={(e) => edit(() => (item.summary = e.currentTarget.value))}
-      ></textarea>
-    </section>
-
-    {#each openLists as field (field.key)}
-      <section>
-        <h3 class="eyebrow"><label for="list-{field.key}">{field.label}</label></h3>
-        <textarea
-          id="list-{field.key}"
-          class="list"
-          rows="3"
-          placeholder={field.placeholder || 'One to a line'}
-          value={item.facts[field.key] ?? ''}
-          onfocus={() => holdOpen(field)}
-          oninput={(e) => setFact(field.key, e.currentTarget.value)}
-        ></textarea>
-      </section>
-    {/each}
-    {#if closedLists.length > 0}
-      <div class="add-lists">
-        {#each closedLists as field (field.key)}
-          <button class="mini" onclick={() => void openList(field)}>
-            <Icon name="plus" size={12} />
-            {field.label}
-          </button>
-        {/each}
-      </div>
-    {/if}
-
-    <section>
-      <h3 class="eyebrow">Notes</h3>
-      <textarea
-        class="notes"
-        rows="4"
-        placeholder="What you thought…"
-        value={item.notes}
-        oninput={(e) => edit(() => (item.notes = e.currentTarget.value))}
-      ></textarea>
-    </section>
-
-    <section>
-      <h3 class="eyebrow">Details</h3>
-      <dl class="facts">
-        <dt>Year</dt>
-        <dd>
-          <input
-            type="number"
-            value={item.year ?? ''}
-            aria-label="Year"
-            oninput={(e) => setYear(e.currentTarget.value)}
-          />
-        </dd>
-        {#each rowFields as field (field.key)}
-          <dt>{field.label}</dt>
-          <dd>
-            {#if field.fieldType === 'multiline'}
-              <textarea
-                rows="2"
-                placeholder={field.placeholder}
-                value={item.facts[field.key] ?? ''}
-                oninput={(e) => setFact(field.key, e.currentTarget.value)}
-              ></textarea>
-            {:else}
-              {@const choices = choicesFor(field)}
-              <input
-                type={field.fieldType === 'number'
-                  ? 'number'
-                  : field.fieldType === 'date'
-                    ? 'date'
-                    : 'text'}
-                placeholder={field.placeholder}
-                value={item.facts[field.key] ?? ''}
-                list={choices.length > 0 ? `fact-choices-${field.key}` : undefined}
-                oninput={(e) => setFact(field.key, e.currentTarget.value)}
-              />
-              {#if choices.length > 0}
-                <datalist id="fact-choices-{field.key}">
-                  {#each choices as choice (choice)}
-                    <option value={choice}></option>
-                  {/each}
-                </datalist>
-              {/if}
-            {/if}
-          </dd>
-        {/each}
-        {#each orphanFacts as key (key)}
-          <dt class="orphan" title="This shelf no longer has a field called “{key}”">{key}</dt>
-          <dd>
-            <input
-              value={item.facts[key] ?? ''}
-              oninput={(e) => setFact(key, e.currentTarget.value)}
-            />
-          </dd>
-        {/each}
-      </dl>
-    </section>
-
-    <section>
-      <h3 class="eyebrow">Tags</h3>
-      <div class="tags">
-        {#each item.tags as tag (tag)}
-          <button
-            class="tag"
-            title="Remove"
-            onclick={() => edit(() => (item.tags = item.tags.filter((t) => t !== tag)))}
-          >
-            {tag}<Icon name="close" size={11} />
-          </button>
-        {/each}
-        <input
-          class="tag-add"
-          placeholder="Add a tag"
-          bind:value={tagDraft}
-          onblur={addTag}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              addTag()
-            }
-          }}
-        />
-      </div>
-    </section>
-
-    {#if item.links.length > 0}
-      <section>
-        <h3 class="eyebrow">Links</h3>
-        <ul class="links">
-          {#each item.links as link (link.url)}
-            <li>
-              <!-- Opened in the system browser by the shell, never here: the
-                   webview has no network permission at all. -->
-              <a href={link.url} target="_blank" rel="noreferrer noopener">
-                <Icon name="link" size={13} />{link.label || link.url}
-              </a>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    <section>
-      <div class="head-row">
-        <h3 class="eyebrow">History</h3>
-        <div class="log-actions">
-          <button class="mini" onclick={() => void library.addLog(item.id, 'note')}>
-            <Icon name="plus" size={12} /> Note
-          </button>
-          <button
-            class="mini"
-            onclick={() => void library.addLog(item.id, person ? 'contact' : 'revisited')}
-          >
-            <Icon name="refresh" size={12} />
-            {person ? 'Caught up' : 'Again'}
-          </button>
-        </div>
-      </div>
-
-      {#each proposedCatchUps as p (p.id)}
-        <ProposalGhost proposal={p} {color} />
-      {/each}
-
-      {#if library.logs.length === 0}
-        <p class="empty">
-          Nothing recorded yet. Marking this {kind?.singular.toLowerCase() ?? 'item'} as
-          {library.label(kind, 'done').toLowerCase()} will add the first line.
-        </p>
-      {:else}
-        <ol class="log">
-          {#each library.logs as entry (entry.id)}
-            <li>
-              <span class="when">{friendlyDate(entry.date)}</span>
-              <span class="what">
-                {#if person && (entry.event === 'contact' || entry.event === 'revisited')}
-                  <select
-                    class="via"
-                    aria-label="How you were in touch"
-                    title={catchUpSource(entry.source) || 'How you were in touch'}
-                    value={entry.via ?? ''}
-                    onchange={(e) => {
-                      entry.via = (e.currentTarget.value || null) as CatchUpVia | null
-                      void library.saveLogEntry(entry)
-                    }}
-                  >
-                    <option value="">Caught up</option>
-                    {#each VIAS as via (via)}
-                      <option value={via}>{VIA_LABELS[via]}</option>
-                    {/each}
-                  </select>
-                {:else}
-                  <span class="event">{logLabel(entry.event)}</span>
-                {/if}
-                {#if entry.position !== null && entry.position !== undefined}
-                  <!-- `plural`, not the bare unit: "412 page" is a typo the
-                     eye trips over every time it reads the column. -->
-                  <span class="at">{plural(entry.position, unit || 'step')}</span>
-                {/if}
-                <input
-                  class="log-note"
-                  placeholder="Add a note"
-                  value={entry.note}
-                  oninput={(e) => (entry.note = e.currentTarget.value)}
-                  onblur={() => void library.saveLogEntry(entry)}
-                />
-              </span>
-              <IconButton
-                icon="close"
-                label="Remove this line"
-                size={phone.on ? 'medium' : 'small'}
-                class="unlog"
-                onclick={() => void library.removeLog(entry.id)}
-              />
-            </li>
-          {/each}
-        </ol>
-      {/if}
-    </section>
-
-    <!-- Not on a shelf that looks nothing up: a person's card is filled in
-         by the person who knows them, not by a search for their name. -->
-    {#if !kind || looksThingsUp(kind)}
       <section>
         <div class="head-row">
-          <h3 class="eyebrow">Metadata</h3>
-          <div class="head-actions">
-            {#if quick.enabled('library.fields')}
-              <button class="mini" disabled={fieldsBusy} onclick={() => void suggestFields()}>
-                <Icon name="sparkle" size={12} />
-                Fill in the gaps
-              </button>
-            {/if}
-            <button class="mini" disabled={library.enriching || matching} onclick={findMatches}>
-              <Icon name="sparkle" size={12} />
-              {item.source ? 'Look up again' : 'Look this up'}
+          <h3 class="eyebrow">History</h3>
+          <div class="log-actions">
+            <button class="mini" onclick={() => void library.addLog(item.id, 'note')}>
+              <Icon name="plus" size={12} /> Note
+            </button>
+            <button
+              class="mini"
+              onclick={() => void library.addLog(item.id, person ? 'contact' : 'revisited')}
+            >
+              <Icon name="refresh" size={12} />
+              {person ? 'Caught up' : 'Again'}
             </button>
           </div>
         </div>
 
-        <!-- One chip per field, because accepting the author and rejecting the
-             year has to be two decisions. Only fields that are empty are ever
-             offered: what you typed survives a lookup that disagrees. -->
-        <Suggestions
-          scope={item.id}
-          items={fieldChips}
-          busy={fieldsBusy}
-          label="Found:"
-          onaccept={acceptField}
-          ondismiss={() => fieldSlot.dismiss(() => (fieldChips = []))}
-        />
+        {#each proposedCatchUps as p (p.id)}
+          <ProposalGhost proposal={p} {color} />
+        {/each}
 
-        {#if showMatches}
-          {#if matching}
-            <Loading label="Searching…" />
-          {:else if matchError}
-            <p class="empty err">{matchError}</p>
-          {:else if matches.length === 0}
-            <p class="empty">Nothing found for “{item.title}”.</p>
-          {:else}
-            <p class="empty">
-              Picking one replaces the title, byline and details. Your rating, your notes, the
-              history and any list you have written in are never touched.
-            </p>
-            <div class="matches">
-              {#each matches as hit, i (hit.url || hit.title + i)}
-                <button
-                  class="match"
-                  class:picked={suggested === i}
-                  onclick={() => void choose(hit)}
-                >
-                  <span class="m-title">
-                    {hit.title}
-                    {#if suggested === i}
-                      <span class="hint-tag"><Icon name="sparkle" size={10} /> likely</span>
-                    {/if}
-                  </span>
-                  {#if hit.creator || hit.year}
-                    <span class="m-sub"
-                      >{hit.creator}{#if hit.creator && hit.year}&nbsp;·&nbsp;{/if}{hit.year ??
-                        ''}</span
+        {#if library.logs.length === 0}
+          <p class="empty">
+            Nothing recorded yet. Marking this {kind?.singular.toLowerCase() ?? 'item'} as
+            {library.label(kind, 'done').toLowerCase()} will add the first line.
+          </p>
+        {:else}
+          <ol class="log">
+            {#each library.logs as entry (entry.id)}
+              <li>
+                <span class="when">{friendlyDate(entry.date)}</span>
+                <span class="what">
+                  {#if person && (entry.event === 'contact' || entry.event === 'revisited')}
+                    <select
+                      class="via"
+                      aria-label="How you were in touch"
+                      title={catchUpSource(entry.source) || 'How you were in touch'}
+                      value={entry.via ?? ''}
+                      onchange={(e) => {
+                        entry.via = (e.currentTarget.value || null) as CatchUpVia | null
+                        void library.saveLogEntry(entry)
+                      }}
                     >
+                      <option value="">Caught up</option>
+                      {#each VIAS as via (via)}
+                        <option value={via}>{VIA_LABELS[via]}</option>
+                      {/each}
+                    </select>
+                  {:else}
+                    <span class="event">{logLabel(entry.event)}</span>
                   {/if}
-                </button>
-              {/each}
-            </div>
-          {/if}
-        {:else if item.source}
-          <p class="empty">Filled in from {sourceLabel(item.source)}.</p>
+                  {#if entry.position !== null && entry.position !== undefined}
+                    <!-- `plural`, not the bare unit: "412 page" is a typo the
+                     eye trips over every time it reads the column. -->
+                    <span class="at">{plural(entry.position, unit || 'step')}</span>
+                  {/if}
+                  <input
+                    class="log-note"
+                    placeholder="Add a note"
+                    value={entry.note}
+                    oninput={(e) => (entry.note = e.currentTarget.value)}
+                    onblur={() => void library.saveLogEntry(entry)}
+                  />
+                </span>
+                <IconButton
+                  icon="close"
+                  label="Remove this line"
+                  size={phone.on ? 'medium' : 'small'}
+                  class="unlog"
+                  onclick={() => void library.removeLog(entry.id)}
+                />
+              </li>
+            {/each}
+          </ol>
         {/if}
       </section>
-    {/if}
-  </div>
 
-  {#if phone.on}
-    <ActionPane spec={actionSpec} label="Actions for this {noun}" />
-  {/if}
+      <!-- Not on a shelf that looks nothing up: a person's card is filled in
+         by the person who knows them, not by a search for their name. -->
+      {#if !kind || looksThingsUp(kind)}
+        <section>
+          <div class="head-row">
+            <h3 class="eyebrow">Metadata</h3>
+            <div class="head-actions">
+              {#if quick.enabled('library.fields')}
+                <button class="mini" disabled={fieldsBusy} onclick={() => void suggestFields()}>
+                  <Icon name="sparkle" size={12} />
+                  Fill in the gaps
+                </button>
+              {/if}
+              <button class="mini" disabled={library.enriching || matching} onclick={findMatches}>
+                <Icon name="sparkle" size={12} />
+                {item.source ? 'Look up again' : 'Look this up'}
+              </button>
+            </div>
+          </div>
+
+          <!-- One chip per field, because accepting the author and rejecting the
+             year has to be two decisions. Only fields that are empty are ever
+             offered: what you typed survives a lookup that disagrees. -->
+          <Suggestions
+            scope={item.id}
+            items={fieldChips}
+            busy={fieldsBusy}
+            label="Found:"
+            onaccept={acceptField}
+            ondismiss={() => fieldSlot.dismiss(() => (fieldChips = []))}
+          />
+
+          {#if showMatches}
+            {#if matching}
+              <Loading label="Searching…" />
+            {:else if matchError}
+              <p class="empty err">{matchError}</p>
+            {:else if matches.length === 0}
+              <p class="empty">Nothing found for “{item.title}”.</p>
+            {:else}
+              <p class="empty">
+                Picking one replaces the title, byline and details. Your rating, your notes, the
+                history and any list you have written in are never touched.
+              </p>
+              <div class="matches">
+                {#each matches as hit, i (hit.url || hit.title + i)}
+                  <button
+                    class="match"
+                    class:picked={suggested === i}
+                    onclick={() => void choose(hit)}
+                  >
+                    <span class="m-title">
+                      {hit.title}
+                      {#if suggested === i}
+                        <span class="hint-tag"><Icon name="sparkle" size={10} /> likely</span>
+                      {/if}
+                    </span>
+                    {#if hit.creator || hit.year}
+                      <span class="m-sub"
+                        >{hit.creator}{#if hit.creator && hit.year}&nbsp;·&nbsp;{/if}{hit.year ??
+                          ''}</span
+                      >
+                    {/if}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          {:else if item.source}
+            <p class="empty">Filled in from {sourceLabel(item.source)}.</p>
+          {/if}
+        </section>
+      {/if}
+    </div>
+  </DetailShell>
 </aside>
 
 {#if picking}

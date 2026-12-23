@@ -26,7 +26,7 @@
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import type { ConditionId, DocFile, DocKind } from '../../lib/types'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import HealthLabReview from './HealthLabReview.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -278,217 +278,213 @@
 
 {#if doc}
   <div class="doc">
-    {#if !phone.on}
-      <ActionPane {spec} label="Actions for this document" />
-    {/if}
-    <header class="top">
-      <div class="pane-titles">
-        <h2 class="pane-title">{doc.title || 'Untitled document'}</h2>
-        <span class="pane-sub">
-          {docKindName(doc.kind)} · {dateText(doc.date)}{#if doc.provider}&nbsp;·
-            {doc.provider}{/if}
-        </span>
-      </div>
-    </header>
+    <DetailShell {spec} label="Actions for this document">
+      <header class="top">
+        <div class="pane-titles">
+          <h2 class="pane-title">{doc.title || 'Untitled document'}</h2>
+          <span class="pane-sub">
+            {docKindName(doc.kind)} · {dateText(doc.date)}{#if doc.provider}&nbsp;·
+              {doc.provider}{/if}
+          </span>
+        </div>
+      </header>
 
-    <div class="cols" class:review={pending > 0} class:single={!file}>
-      {#if file}
-        <section class="page" aria-label="The document">
-          {#if doc.files.length > 1}
-            <div class="filters files" role="tablist" aria-label="Files in this document">
-              {#each doc.files as f, i (f.file)}
-                <button
-                  class="filter"
-                  class:on={file.file === f.file}
-                  role="tab"
-                  aria-selected={file.file === f.file}
-                  title="{f.name} · {humanBytes(f.size)}"
-                  onclick={() => (fileIndex = i)}
-                >
-                  <span class="file-name">{f.name}</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-
-          <div class="stage">
-            {#if shown.state === 'loading'}
-              <Loading label="Opening…" />
-            {:else if shown.state === 'failed'}
-              <p class="quiet">{shown.reason}</p>
-            {:else if shown.state === 'other'}
-              <p class="quiet">This kind of file can’t be shown here.</p>
-            {:else if shown.state === 'image'}
-              <div class="picture-wrap">
-                <img
-                  class="picture"
-                  class:zoomed
-                  src={shown.url}
-                  alt={file.name}
-                  onerror={() => failed('This picture could not be shown here.')}
-                />
-              </div>
-              <button class="pill" onclick={() => (zoomed = !zoomed)}>
-                {zoomed ? 'Fit to the window' : 'Actual size'}
-              </button>
-            {:else}
-              <div class="reader">
-                <PdfView data={shown.data} onfail={failed} />
-              </div>
-            {/if}
-          </div>
-        </section>
-      {/if}
-
-      <div class="side">
-        {#if pending > 0}
-          <HealthLabReview {doc} />
-        {/if}
-
-        {#if !waiting && doc.files.length > 0}
-          <section class="block" aria-labelledby="read-head">
-            <span class="eyebrow" id="read-head">Lab results</span>
-            {#if doc.extraction === 'failed' && !busyReading}
-              <p class="error" role="alert">
-                {doc.extractionError || 'The document could not be read.'}
-              </p>
-            {:else if busyReading}
-              <p class="state" role="status">
-                <Icon name="refresh" size={14} />
-                Reading the document. This can take a minute.
-              </p>
-            {:else if doc.extraction === 'proposed'}
-              <p class="state">
-                <Icon name="info" size={14} />
-                The model found no lab results in this document.
-              </p>
-            {:else if doc.extraction === 'done'}
-              <p class="state">
-                <Icon name="tick" size={14} />
-                Results from this document are saved under Lab results.
-              </p>
-            {:else}
-              <p class="hint">
-                The model can read lab results off the page and propose them. You check them against
-                the page before anything is kept.
-              </p>
-            {/if}
-            <p class="hint small">
-              Reading sends this document’s text, or its pages as pictures, to your large model.
-            </p>
-          </section>
-        {/if}
-
-        <form
-          class="block"
-          aria-labelledby="details-head"
-          onsubmit={(e) => {
-            e.preventDefault()
-            void save()
-          }}
-        >
-          <span class="eyebrow" id="details-head">Details</span>
-          <label>
-            <span class="field-label">Title</span>
-            <input class="field" bind:value={title} autocomplete="off" />
-          </label>
-          <div class="two">
-            <label>
-              <span class="field-label">Kind</span>
-              <select class="field" bind:value={kind}>
-                {#each KINDS as k (k)}
-                  <option value={k}>{docKindName(k)}</option>
+      <div class="cols" class:review={pending > 0} class:single={!file}>
+        {#if file}
+          <section class="page" aria-label="The document">
+            {#if doc.files.length > 1}
+              <div class="filters files" role="tablist" aria-label="Files in this document">
+                {#each doc.files as f, i (f.file)}
+                  <button
+                    class="filter"
+                    class:on={file.file === f.file}
+                    role="tab"
+                    aria-selected={file.file === f.file}
+                    title="{f.name} · {humanBytes(f.size)}"
+                    onclick={() => (fileIndex = i)}
+                  >
+                    <span class="file-name">{f.name}</span>
+                  </button>
                 {/each}
-              </select>
-            </label>
-            <label>
-              <span class="field-label">Date on it</span>
-              <input class="field" type="date" bind:value={date} />
-            </label>
-          </div>
-          <label>
-            <span class="field-label">Provider</span>
-            <input
-              class="field"
-              bind:value={provider}
-              placeholder="Clinic, hospital or lab"
-              autocomplete="off"
-            />
-          </label>
-          <label>
-            <span class="field-label">Notes</span>
-            <textarea class="field" rows="3" bind:value={notes}></textarea>
-          </label>
-
-          {#if conditions.length > 0}
-            <fieldset class="conds">
-              <legend class="field-label">About these conditions</legend>
-              {#each conditions as c (c.id)}
-                <label class="check">
-                  <input
-                    type="checkbox"
-                    checked={conditionIds.includes(c.id)}
-                    onchange={() => toggle(c.id)}
-                  />
-                  <span>{c.name}</span>
-                </label>
-              {/each}
-            </fieldset>
-          {/if}
-
-          <div class="save">
-            <button type="button" class="btn" disabled={!dirty || saving} onclick={load}>
-              Revert
-            </button>
-            <button class="btn btn-primary" type="submit" disabled={!dirty || saving}>
-              {saving ? 'Saving…' : 'Save changes'}
-            </button>
-          </div>
-        </form>
-
-        {#if doc.fhir.length > 0}
-          <section class="block" aria-labelledby="fhir-head">
-            <span class="eyebrow" id="fhir-head">In this record</span>
-            <p class="hint">
-              What the provider’s record lists, as it arrived. It is shown here, not interpreted.
-            </p>
-            <ul class="fhir">
-              {#each entries as e, i (i)}
-                <li>
-                  <span class="fhir-type">{e.resourceType}</span>
-                  <span class="fhir-name">{e.display}</span>
-                  {#if e.value}<span class="fhir-value">{e.value}</span>{/if}
-                  {#if e.date}<span class="fhir-date">{dateText(e.date)}</span>{/if}
-                </li>
-              {/each}
-            </ul>
-            {#if doc.fhir.length > FEW}
-              <div>
-                <button class="btn btn-sm" onclick={() => (allEntries = !allEntries)}>
-                  {allEntries ? 'Show fewer' : `Show all ${doc.fhir.length.toLocaleString()}`}
-                </button>
               </div>
             {/if}
+
+            <div class="stage">
+              {#if shown.state === 'loading'}
+                <Loading label="Opening…" />
+              {:else if shown.state === 'failed'}
+                <p class="quiet">{shown.reason}</p>
+              {:else if shown.state === 'other'}
+                <p class="quiet">This kind of file can’t be shown here.</p>
+              {:else if shown.state === 'image'}
+                <div class="picture-wrap">
+                  <img
+                    class="picture"
+                    class:zoomed
+                    src={shown.url}
+                    alt={file.name}
+                    onerror={() => failed('This picture could not be shown here.')}
+                  />
+                </div>
+                <button class="pill" onclick={() => (zoomed = !zoomed)}>
+                  {zoomed ? 'Fit to the window' : 'Actual size'}
+                </button>
+              {:else}
+                <div class="reader">
+                  <PdfView data={shown.data} onfail={failed} />
+                </div>
+              {/if}
+            </div>
           </section>
         {/if}
 
-        <!-- What a connector sent (a FHIR resource's JSON, an ECG's CSV) is
+        <div class="side">
+          {#if pending > 0}
+            <HealthLabReview {doc} />
+          {/if}
+
+          {#if !waiting && doc.files.length > 0}
+            <section class="block" aria-labelledby="read-head">
+              <span class="eyebrow" id="read-head">Lab results</span>
+              {#if doc.extraction === 'failed' && !busyReading}
+                <p class="error" role="alert">
+                  {doc.extractionError || 'The document could not be read.'}
+                </p>
+              {:else if busyReading}
+                <p class="state" role="status">
+                  <Icon name="refresh" size={14} />
+                  Reading the document. This can take a minute.
+                </p>
+              {:else if doc.extraction === 'proposed'}
+                <p class="state">
+                  <Icon name="info" size={14} />
+                  The model found no lab results in this document.
+                </p>
+              {:else if doc.extraction === 'done'}
+                <p class="state">
+                  <Icon name="tick" size={14} />
+                  Results from this document are saved under Lab results.
+                </p>
+              {:else}
+                <p class="hint">
+                  The model can read lab results off the page and propose them. You check them
+                  against the page before anything is kept.
+                </p>
+              {/if}
+              <p class="hint small">
+                Reading sends this document’s text, or its pages as pictures, to your large model.
+              </p>
+            </section>
+          {/if}
+
+          <form
+            class="block"
+            aria-labelledby="details-head"
+            onsubmit={(e) => {
+              e.preventDefault()
+              void save()
+            }}
+          >
+            <span class="eyebrow" id="details-head">Details</span>
+            <label>
+              <span class="field-label">Title</span>
+              <input class="field" bind:value={title} autocomplete="off" />
+            </label>
+            <div class="two">
+              <label>
+                <span class="field-label">Kind</span>
+                <select class="field" bind:value={kind}>
+                  {#each KINDS as k (k)}
+                    <option value={k}>{docKindName(k)}</option>
+                  {/each}
+                </select>
+              </label>
+              <label>
+                <span class="field-label">Date on it</span>
+                <input class="field" type="date" bind:value={date} />
+              </label>
+            </div>
+            <label>
+              <span class="field-label">Provider</span>
+              <input
+                class="field"
+                bind:value={provider}
+                placeholder="Clinic, hospital or lab"
+                autocomplete="off"
+              />
+            </label>
+            <label>
+              <span class="field-label">Notes</span>
+              <textarea class="field" rows="3" bind:value={notes}></textarea>
+            </label>
+
+            {#if conditions.length > 0}
+              <fieldset class="conds">
+                <legend class="field-label">About these conditions</legend>
+                {#each conditions as c (c.id)}
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      checked={conditionIds.includes(c.id)}
+                      onchange={() => toggle(c.id)}
+                    />
+                    <span>{c.name}</span>
+                  </label>
+                {/each}
+              </fieldset>
+            {/if}
+
+            <div class="save">
+              <button type="button" class="btn" disabled={!dirty || saving} onclick={load}>
+                Revert
+              </button>
+              <button class="btn btn-primary" type="submit" disabled={!dirty || saving}>
+                {saving ? 'Saving…' : 'Save changes'}
+              </button>
+            </div>
+          </form>
+
+          {#if doc.fhir.length > 0}
+            <section class="block" aria-labelledby="fhir-head">
+              <span class="eyebrow" id="fhir-head">In this record</span>
+              <p class="hint">
+                What the provider’s record lists, as it arrived. It is shown here, not interpreted.
+              </p>
+              <ul class="fhir">
+                {#each entries as e, i (i)}
+                  <li>
+                    <span class="fhir-type">{e.resourceType}</span>
+                    <span class="fhir-name">{e.display}</span>
+                    {#if e.value}<span class="fhir-value">{e.value}</span>{/if}
+                    {#if e.date}<span class="fhir-date">{dateText(e.date)}</span>{/if}
+                  </li>
+                {/each}
+              </ul>
+              {#if doc.fhir.length > FEW}
+                <div>
+                  <button class="btn btn-sm" onclick={() => (allEntries = !allEntries)}>
+                    {allEntries ? 'Show fewer' : `Show all ${doc.fhir.length.toLocaleString()}`}
+                  </button>
+                </div>
+              {/if}
+            </section>
+          {/if}
+
+          <!-- What a connector sent (a FHIR resource's JSON, an ECG's CSV) is
              the record's own data, not a page: nothing here draws it, but it
              can be saved and opened elsewhere, as it arrived. -->
-        {#if doc.source}
-          <section class="block" aria-labelledby="source-head">
-            <span class="eyebrow" id="source-head">As it arrived</span>
-            <p class="hint">
-              <a href={mediaUrl(doc.source.blob)} download={doc.source.name}>{doc.source.name}</a>
-              · {humanBytes(doc.source.size)}
-            </p>
-          </section>
-        {/if}
+          {#if doc.source}
+            <section class="block" aria-labelledby="source-head">
+              <span class="eyebrow" id="source-head">As it arrived</span>
+              <p class="hint">
+                <a href={mediaUrl(doc.source.blob)} download={doc.source.name}>{doc.source.name}</a>
+                · {humanBytes(doc.source.size)}
+              </p>
+            </section>
+          {/if}
+        </div>
       </div>
-    </div>
-    {#if phone.on}
-      <ActionPane {spec} label="Actions for this document" />
-    {/if}
+    </DetailShell>
   </div>
 {/if}
 

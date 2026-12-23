@@ -24,7 +24,7 @@
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import type { MoneyCategoryId, Txn } from '../../lib/types'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import MoneyAmount from './MoneyAmount.svelte'
   import MoneyCategoryPicker from './MoneyCategoryPicker.svelte'
 
@@ -110,113 +110,108 @@
 
 <aside class="detail" aria-label="Transaction">
   <!-- A phone has the way back in its top bar: `inTopBar`, above. -->
-  {#if !phone.on}
-    <ActionPane {spec} label="Actions for this transaction" />
-  {/if}
+  <DetailShell {spec} label="Actions for this transaction">
+    <div class="body scroll">
+      <div class="hero" class:excluded={txn.excluded}>
+        <MoneyAmount amount={txn.amount} currency={txn.currency} size="xl" struck={txn.excluded} />
+        <span class="payee">{payee || 'Unnamed'}</span>
+        <span class="meta">
+          <!-- A phone's top bar says the date. -->
+          {#if !phone.on}<span>{longDate(txn.date)}</span>{/if}
+          {#if txn.pending}<span class="tag">Pending</span>{/if}
+          {#if account}
+            <span class="acct">{account.name}{account.mask ? ` ··${account.mask}` : ''}</span>
+          {/if}
+        </span>
+      </div>
 
-  <div class="body scroll">
-    <div class="hero" class:excluded={txn.excluded}>
-      <MoneyAmount amount={txn.amount} currency={txn.currency} size="xl" struck={txn.excluded} />
-      <span class="payee">{payee || 'Unnamed'}</span>
-      <span class="meta">
-        <!-- A phone's top bar says the date. -->
-        {#if !phone.on}<span>{longDate(txn.date)}</span>{/if}
-        {#if txn.pending}<span class="tag">Pending</span>{/if}
-        {#if account}
-          <span class="acct">{account.name}{account.mask ? ` ··${account.mask}` : ''}</span>
-        {/if}
-      </span>
-    </div>
-
-    {#key txn.id}
-      <section>
-        <span class="field-label">Category</span>
-        <MoneyCategoryPicker
-          value={txn.category}
-          onchange={(id: MoneyCategoryId | null) => money.categorize([txn.id], id)}
-          label="Category"
-        />
-        {#if decidedBy}
-          <p
-            class="hint decided"
-            title={txn.categorizedBy.by === 'bank' ? txn.bankCategory : undefined}
-          >
-            {decidedBy}
-          </p>
-        {/if}
-        {#if category && payee}
-          <button class="link" onclick={makeRule}>Always put {payee} in {category.name}</button>
-          <p class="hint">Makes a rule for this and future transactions.</p>
-        {/if}
-      </section>
-
-      <section>
-        <label class="field-label" for="txn-payee">Payee</label>
-        <input
-          id="txn-payee"
-          class="field small"
-          value={txn.payeeOverride}
-          placeholder={txn.payee || 'The bank gave no name'}
-          autocomplete="off"
-          spellcheck="false"
-          onchange={(e) => savePayee(e.currentTarget.value)}
-          onkeydown={commitOnEnter}
-        />
-        {#if txn.payeeOverride && txn.payee}
-          <p class="hint">
-            The bank calls it {txn.payee}.
-            <button class="link inline" onclick={() => void money.setPayee(txn.id, '')}>
-              Use that
-            </button>
-          </p>
-        {:else if txn.payee}
-          <p class="hint">Your own name for it. Left empty, it shows the bank’s: {txn.payee}.</p>
-        {/if}
-      </section>
-
-      <section>
-        <label class="field-label" for="txn-note">Note</label>
-        <textarea
-          id="txn-note"
-          class="field note"
-          rows="3"
-          value={txn.note}
-          placeholder="Anything worth remembering about it"
-          onchange={(e) => saveNote(e.currentTarget.value)}
-        ></textarea>
-      </section>
-
-      <section>
-        <label class="toggle">
-          <input
-            type="checkbox"
-            checked={txn.excluded}
-            onchange={(e) => void money.setExcluded([txn.id], e.currentTarget.checked)}
+      {#key txn.id}
+        <section>
+          <span class="field-label">Category</span>
+          <MoneyCategoryPicker
+            value={txn.category}
+            onchange={(id: MoneyCategoryId | null) => money.categorize([txn.id], id)}
+            label="Category"
           />
-          <span>
-            <b>Leave out of reports and budgets</b>
-            <small
-              >For a transfer between your own accounts, or anything that is not spending.</small
+          {#if decidedBy}
+            <p
+              class="hint decided"
+              title={txn.categorizedBy.by === 'bank' ? txn.bankCategory : undefined}
             >
-          </span>
-        </label>
-      </section>
-    {/key}
+              {decidedBy}
+            </p>
+          {/if}
+          {#if category && payee}
+            <button class="link" onclick={makeRule}>Always put {payee} in {category.name}</button>
+            <p class="hint">Makes a rule for this and future transactions.</p>
+          {/if}
+        </section>
 
-    {#if txn.description && txn.description !== txn.payee}
-      <section>
-        <span class="field-label">From the bank</span>
-        <p class="raw">{txn.description}</p>
-      </section>
-    {/if}
+        <section>
+          <label class="field-label" for="txn-payee">Payee</label>
+          <input
+            id="txn-payee"
+            class="field small"
+            value={txn.payeeOverride}
+            placeholder={txn.payee || 'The bank gave no name'}
+            autocomplete="off"
+            spellcheck="false"
+            onchange={(e) => savePayee(e.currentTarget.value)}
+            onkeydown={commitOnEnter}
+          />
+          {#if txn.payeeOverride && txn.payee}
+            <p class="hint">
+              The bank calls it {txn.payee}.
+              <button class="link inline" onclick={() => void money.setPayee(txn.id, '')}>
+                Use that
+              </button>
+            </p>
+          {:else if txn.payee}
+            <p class="hint">Your own name for it. Left empty, it shows the bank’s: {txn.payee}.</p>
+          {/if}
+        </section>
 
-    <section class="foot">
-      <p class="hint">{origin}</p>
-    </section>
-  </div>
-  {#if phone.on}
-    <ActionPane {spec} label="Actions for this transaction" />
-  {/if}
+        <section>
+          <label class="field-label" for="txn-note">Note</label>
+          <textarea
+            id="txn-note"
+            class="field note"
+            rows="3"
+            value={txn.note}
+            placeholder="Anything worth remembering about it"
+            onchange={(e) => saveNote(e.currentTarget.value)}
+          ></textarea>
+        </section>
+
+        <section>
+          <label class="toggle">
+            <input
+              type="checkbox"
+              checked={txn.excluded}
+              onchange={(e) => void money.setExcluded([txn.id], e.currentTarget.checked)}
+            />
+            <span>
+              <b>Leave out of reports and budgets</b>
+              <small
+                >For a transfer between your own accounts, or anything that is not spending.</small
+              >
+            </span>
+          </label>
+        </section>
+      {/key}
+
+      {#if txn.description && txn.description !== txn.payee}
+        <section>
+          <span class="field-label">From the bank</span>
+          <p class="raw">{txn.description}</p>
+        </section>
+      {/if}
+
+      <section class="foot">
+        <p class="hint">{origin}</p>
+      </section>
+    </div>
+  </DetailShell>
 </aside>
 
 <style>

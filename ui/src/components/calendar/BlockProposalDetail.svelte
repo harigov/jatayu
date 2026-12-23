@@ -13,7 +13,7 @@
   import { phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import Icon from '../ui/Icon.svelte'
   import type { DeclineReason, Proposal, TimeBlock } from '../../lib/types'
 
@@ -98,75 +98,71 @@
 
 {#if draft}
   {@const colour = calendar.colorOfBlock(draft)}
-  {#if !phone.on}
-    <ActionPane {spec} label="Actions for this proposal" />
-  {/if}
-  <div class="panel scroll proposal" style="--c: {colour}">
-    <header class="phead">
-      <span class="badge"><Icon name="sparkle" size={12} /> Proposed block</span>
-    </header>
+  <DetailShell {spec} label="Actions for this proposal">
+    <div class="panel scroll proposal" style="--c: {colour}">
+      <header class="phead">
+        <span class="badge"><Icon name="sparkle" size={12} /> Proposed block</span>
+      </header>
 
-    {#if proposal.why}<p class="why">{proposal.why}</p>{/if}
+      {#if proposal.why}<p class="why">{proposal.why}</p>{/if}
 
-    <input
-      class="titlefield"
-      placeholder={calendar.titleOfBlock(draft)}
-      value={draft.title}
-      oninput={(e) => patch({ title: e.currentTarget.value })}
-    />
+      <input
+        class="titlefield"
+        placeholder={calendar.titleOfBlock(draft)}
+        value={draft.title}
+        oninput={(e) => patch({ title: e.currentTarget.value })}
+      />
 
-    <p class="when">
-      {dayHeading(new Date(draft.start))}
-      <span class="dot">·</span>
-      {formatMinutes(minutesBetween(draft.start, draft.end))}
-    </p>
+      <p class="when">
+        {dayHeading(new Date(draft.start))}
+        <span class="dot">·</span>
+        {formatMinutes(minutesBetween(draft.start, draft.end))}
+      </p>
 
-    <div class="times">
-      <label class="timefield">
-        <span class="lbl">From</span>
-        <input
-          type="time"
-          step="900"
-          value={clockValue(draft.start)}
-          onchange={(e) => setClock('start', e.currentTarget.value)}
-        />
-      </label>
-      <label class="timefield">
-        <span class="lbl">To</span>
-        <input
-          type="time"
-          step="900"
-          value={clockValue(draft.end)}
-          onchange={(e) => setClock('end', e.currentTarget.value)}
-        />
-      </label>
+      <div class="times">
+        <label class="timefield">
+          <span class="lbl">From</span>
+          <input
+            type="time"
+            step="900"
+            value={clockValue(draft.start)}
+            onchange={(e) => setClock('start', e.currentTarget.value)}
+          />
+        </label>
+        <label class="timefield">
+          <span class="lbl">To</span>
+          <input
+            type="time"
+            step="900"
+            value={clockValue(draft.end)}
+            onchange={(e) => setClock('end', e.currentTarget.value)}
+          />
+        </label>
+      </div>
+
+      {#if draft.subject.type === 'task'}
+        {@const task = calendar.taskOf(draft.subject.id)}
+        <div class="subject">
+          <Icon name="check" size={14} weight={1.6} />
+          <span class="stitle">{task?.title ?? 'A task'}</span>
+        </div>
+      {:else if draft.subject.type === 'project'}
+        {@const project = calendar.projectOf(draft.subject.id)}
+        <div class="subject">
+          <span class="pmark">{project?.icon ?? '•'}</span>
+          <span class="stitle">{project?.name ?? 'A project'}</span>
+        </div>
+      {/if}
+
+      <textarea
+        class="notes"
+        rows="3"
+        placeholder="Notes"
+        value={draft.notes}
+        oninput={(e) => patch({ notes: e.currentTarget.value })}
+      ></textarea>
     </div>
-
-    {#if draft.subject.type === 'task'}
-      {@const task = calendar.taskOf(draft.subject.id)}
-      <div class="subject">
-        <Icon name="check" size={14} weight={1.6} />
-        <span class="stitle">{task?.title ?? 'A task'}</span>
-      </div>
-    {:else if draft.subject.type === 'project'}
-      {@const project = calendar.projectOf(draft.subject.id)}
-      <div class="subject">
-        <span class="pmark">{project?.icon ?? '•'}</span>
-        <span class="stitle">{project?.name ?? 'A project'}</span>
-      </div>
-    {/if}
-
-    <textarea
-      class="notes"
-      rows="3"
-      placeholder="Notes"
-      value={draft.notes}
-      oninput={(e) => patch({ notes: e.currentTarget.value })}
-    ></textarea>
-  </div>
-  {#if phone.on}
-    <ActionPane {spec} label="Actions for this proposal" />
-  {/if}
+  </DetailShell>
 {/if}
 
 <style>

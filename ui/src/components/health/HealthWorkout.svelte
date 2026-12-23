@@ -30,7 +30,7 @@
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import type { ExerciseLog, Muscle, Workout, WorkSet } from '../../lib/types'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import HealthLine from './HealthLine.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -424,274 +424,268 @@
   })
 </script>
 
-{#if w && !phone.on}
-  <ActionPane {spec} label="Actions for this workout" />
-{/if}
+<DetailShell spec={w && spec} label="Actions for this workout">
+  <div class="workout scroll">
+    <div class="page">
+      {#if !w}
+        <Loading />
+      {:else}
+        <header class="head">
+          <h2 class="title">{title}</h2>
+          <p class="meta">{when}</p>
+          {#if where}<p class="meta">{where}</p>{/if}
+        </header>
 
-<div class="workout scroll">
-  <div class="page">
-    {#if !w}
-      <Loading />
-    {:else}
-      <header class="head">
-        <h2 class="title">{title}</h2>
-        <p class="meta">{when}</p>
-        {#if where}<p class="meta">{where}</p>{/if}
-      </header>
-
-      <div class="tiles">
-        {#each tiles as t (t.key)}
-          <StatTile units aligned label={t.label} value={t.value} note={t.note} />
-        {/each}
-      </div>
-
-      {#if pulse.length > 1}
-        <section class="card page-card" aria-labelledby="hw-hr">
-          <h2 class="eyebrow" id="hw-hr">Heart rate</h2>
-          <HealthLine
-            series={pulse}
-            unit={health.displayUnit('heart_rate') || 'bpm'}
-            color={HEART}
-            from={w.start}
-            to={w.end}
-          />
-        </section>
-      {/if}
-
-      {#if zones}
-        <section class="card page-card" aria-labelledby="hw-zones">
-          <h2 class="eyebrow" id="hw-zones">Heart-rate zones</h2>
-          <p class="meta">Against a maximum of {Math.round(zones.maxHr)} bpm</p>
-          <ShareBar slices={zoneSlices} empty="No heart rate recorded for this workout." />
-        </section>
-      {/if}
-
-      {#if exercises.length > 0}
-        <section class="card page-card" aria-labelledby="hw-exercises">
-          <div class="card-head">
-            <h2 class="eyebrow" id="hw-exercises">Exercises</h2>
-            {#if savingSets}<span class="saving-sets">Saving…</span>{/if}
-          </div>
-          {#if muscles.length > 0}
-            <div class="muscles-worked">
-              <span class="field-label">Muscles worked</span>
-              <ul class="muscle-list">
-                {#each muscles as muscle (muscle)}
-                  <li>{muscleName(muscle)}</li>
-                {/each}
-              </ul>
-            </div>
-          {/if}
-          {#each exercises as log, logIndex (log.exercise)}
-            {@const info = health.exerciseFor(log.exercise)}
-            {@const measure = info?.measure ?? 'weightReps'}
-            <div class="ex-block">
-              <div class="ex-head">
-                <div>
-                  <h3 class="ex-name">{log.name}</h3>
-                  {#if info && info.primary.length > 0}
-                    <p class="ex-muscles">{info.primary.map(muscleName).join(', ')}</p>
-                  {/if}
-                </div>
-                <IconButton
-                  icon="trash"
-                  size="small"
-                  danger
-                  label="Remove {log.name}"
-                  onclick={() => removeExercise(logIndex)}
-                />
-              </div>
-              <div class="sets measure-{measure}">
-                <div class="set-head">
-                  <span>Set</span>
-                  {#if measure === 'weightReps'}
-                    <span>Weight ({health.displayUnit('weight') || 'kg'})</span>
-                    <span>Reps</span>
-                  {:else if measure === 'reps'}
-                    <span>Reps</span>
-                  {:else if measure === 'time'}
-                    <span>Time (s)</span>
-                  {:else}
-                    <span>Distance (m)</span>
-                    <span>Time (s)</span>
-                  {/if}
-                  <span></span>
-                </div>
-                {#each log.sets as set, setIndex (setIndex)}
-                  <div class="set-row">
-                    <span class="set-num">{setIndex + 1}</span>
-                    {#if measure === 'weightReps'}
-                      <input
-                        class="field cell"
-                        type="number"
-                        inputmode="decimal"
-                        min="0"
-                        step="any"
-                        aria-label="Weight for {log.name}, set {setIndex + 1}"
-                        value={set.weightKg != null
-                          ? String(health.toDisplay('weight', set.weightKg))
-                          : ''}
-                        onchange={(e) =>
-                          setNumber(logIndex, setIndex, 'weightKg', e.currentTarget.value)}
-                      />
-                      <input
-                        class="field cell"
-                        type="number"
-                        inputmode="numeric"
-                        min="0"
-                        step="1"
-                        aria-label="Reps for {log.name}, set {setIndex + 1}"
-                        value={set.reps != null ? String(set.reps) : ''}
-                        onchange={(e) =>
-                          setNumber(logIndex, setIndex, 'reps', e.currentTarget.value)}
-                      />
-                    {:else if measure === 'reps'}
-                      <input
-                        class="field cell"
-                        type="number"
-                        inputmode="numeric"
-                        min="0"
-                        step="1"
-                        aria-label="Reps for {log.name}, set {setIndex + 1}"
-                        value={set.reps != null ? String(set.reps) : ''}
-                        onchange={(e) =>
-                          setNumber(logIndex, setIndex, 'reps', e.currentTarget.value)}
-                      />
-                    {:else if measure === 'time'}
-                      <input
-                        class="field cell"
-                        type="number"
-                        inputmode="decimal"
-                        min="0"
-                        step="any"
-                        aria-label="Seconds for {log.name}, set {setIndex + 1}"
-                        value={set.seconds != null ? String(set.seconds) : ''}
-                        onchange={(e) =>
-                          setNumber(logIndex, setIndex, 'seconds', e.currentTarget.value)}
-                      />
-                    {:else}
-                      <input
-                        class="field cell"
-                        type="number"
-                        inputmode="decimal"
-                        min="0"
-                        step="any"
-                        aria-label="Metres for {log.name}, set {setIndex + 1}"
-                        value={set.metres != null ? String(set.metres) : ''}
-                        onchange={(e) =>
-                          setNumber(logIndex, setIndex, 'metres', e.currentTarget.value)}
-                      />
-                      <input
-                        class="field cell"
-                        type="number"
-                        inputmode="decimal"
-                        min="0"
-                        step="any"
-                        aria-label="Seconds for {log.name}, set {setIndex + 1}"
-                        value={set.seconds != null ? String(set.seconds) : ''}
-                        onchange={(e) =>
-                          setNumber(logIndex, setIndex, 'seconds', e.currentTarget.value)}
-                      />
-                    {/if}
-                    <span class="set-actions">
-                      {#if set.doneAt}
-                        <span class="done-mark" title="Done at {formatInstantTime(set.doneAt)}">
-                          <Icon name="check" size={14} />
-                        </span>
-                      {/if}
-                      <button
-                        class="set-btn warm"
-                        class:on={set.kind === 'warmup'}
-                        aria-label="Warm-up for {log.name}, set {setIndex + 1}"
-                        aria-pressed={set.kind === 'warmup'}
-                        title="Warm-up"
-                        onclick={() => toggleWarmup(logIndex, setIndex)}>W</button
-                      >
-                      <input
-                        class="field cell rpe-cell"
-                        type="number"
-                        inputmode="decimal"
-                        min="1"
-                        max="10"
-                        step="0.5"
-                        placeholder="RPE"
-                        aria-label="RPE for {log.name}, set {setIndex + 1}"
-                        value={set.rpe != null ? String(set.rpe) : ''}
-                        onchange={(e) =>
-                          setNumber(logIndex, setIndex, 'rpe', e.currentTarget.value)}
-                      />
-                      <IconButton
-                        icon="trash"
-                        size="small"
-                        danger
-                        label="Delete {log.name}, set {setIndex + 1}"
-                        onclick={() => removeSet(logIndex, setIndex)}
-                      />
-                    </span>
-                  </div>
-                {/each}
-              </div>
-              <button class="btn btn-outline btn-sm add-set" onclick={() => addSet(logIndex)}>
-                <Icon name="plus" size={13} /> Set
-              </button>
-            </div>
+        <div class="tiles">
+          {#each tiles as t (t.key)}
+            <StatTile units aligned label={t.label} value={t.value} note={t.note} />
           {/each}
+        </div>
+
+        {#if pulse.length > 1}
+          <section class="card page-card" aria-labelledby="hw-hr">
+            <h2 class="eyebrow" id="hw-hr">Heart rate</h2>
+            <HealthLine
+              series={pulse}
+              unit={health.displayUnit('heart_rate') || 'bpm'}
+              color={HEART}
+              from={w.start}
+              to={w.end}
+            />
+          </section>
+        {/if}
+
+        {#if zones}
+          <section class="card page-card" aria-labelledby="hw-zones">
+            <h2 class="eyebrow" id="hw-zones">Heart-rate zones</h2>
+            <p class="meta">Against a maximum of {Math.round(zones.maxHr)} bpm</p>
+            <ShareBar slices={zoneSlices} empty="No heart rate recorded for this workout." />
+          </section>
+        {/if}
+
+        {#if exercises.length > 0}
+          <section class="card page-card" aria-labelledby="hw-exercises">
+            <div class="card-head">
+              <h2 class="eyebrow" id="hw-exercises">Exercises</h2>
+              {#if savingSets}<span class="saving-sets">Saving…</span>{/if}
+            </div>
+            {#if muscles.length > 0}
+              <div class="muscles-worked">
+                <span class="field-label">Muscles worked</span>
+                <ul class="muscle-list">
+                  {#each muscles as muscle (muscle)}
+                    <li>{muscleName(muscle)}</li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
+            {#each exercises as log, logIndex (log.exercise)}
+              {@const info = health.exerciseFor(log.exercise)}
+              {@const measure = info?.measure ?? 'weightReps'}
+              <div class="ex-block">
+                <div class="ex-head">
+                  <div>
+                    <h3 class="ex-name">{log.name}</h3>
+                    {#if info && info.primary.length > 0}
+                      <p class="ex-muscles">{info.primary.map(muscleName).join(', ')}</p>
+                    {/if}
+                  </div>
+                  <IconButton
+                    icon="trash"
+                    size="small"
+                    danger
+                    label="Remove {log.name}"
+                    onclick={() => removeExercise(logIndex)}
+                  />
+                </div>
+                <div class="sets measure-{measure}">
+                  <div class="set-head">
+                    <span>Set</span>
+                    {#if measure === 'weightReps'}
+                      <span>Weight ({health.displayUnit('weight') || 'kg'})</span>
+                      <span>Reps</span>
+                    {:else if measure === 'reps'}
+                      <span>Reps</span>
+                    {:else if measure === 'time'}
+                      <span>Time (s)</span>
+                    {:else}
+                      <span>Distance (m)</span>
+                      <span>Time (s)</span>
+                    {/if}
+                    <span></span>
+                  </div>
+                  {#each log.sets as set, setIndex (setIndex)}
+                    <div class="set-row">
+                      <span class="set-num">{setIndex + 1}</span>
+                      {#if measure === 'weightReps'}
+                        <input
+                          class="field cell"
+                          type="number"
+                          inputmode="decimal"
+                          min="0"
+                          step="any"
+                          aria-label="Weight for {log.name}, set {setIndex + 1}"
+                          value={set.weightKg != null
+                            ? String(health.toDisplay('weight', set.weightKg))
+                            : ''}
+                          onchange={(e) =>
+                            setNumber(logIndex, setIndex, 'weightKg', e.currentTarget.value)}
+                        />
+                        <input
+                          class="field cell"
+                          type="number"
+                          inputmode="numeric"
+                          min="0"
+                          step="1"
+                          aria-label="Reps for {log.name}, set {setIndex + 1}"
+                          value={set.reps != null ? String(set.reps) : ''}
+                          onchange={(e) =>
+                            setNumber(logIndex, setIndex, 'reps', e.currentTarget.value)}
+                        />
+                      {:else if measure === 'reps'}
+                        <input
+                          class="field cell"
+                          type="number"
+                          inputmode="numeric"
+                          min="0"
+                          step="1"
+                          aria-label="Reps for {log.name}, set {setIndex + 1}"
+                          value={set.reps != null ? String(set.reps) : ''}
+                          onchange={(e) =>
+                            setNumber(logIndex, setIndex, 'reps', e.currentTarget.value)}
+                        />
+                      {:else if measure === 'time'}
+                        <input
+                          class="field cell"
+                          type="number"
+                          inputmode="decimal"
+                          min="0"
+                          step="any"
+                          aria-label="Seconds for {log.name}, set {setIndex + 1}"
+                          value={set.seconds != null ? String(set.seconds) : ''}
+                          onchange={(e) =>
+                            setNumber(logIndex, setIndex, 'seconds', e.currentTarget.value)}
+                        />
+                      {:else}
+                        <input
+                          class="field cell"
+                          type="number"
+                          inputmode="decimal"
+                          min="0"
+                          step="any"
+                          aria-label="Metres for {log.name}, set {setIndex + 1}"
+                          value={set.metres != null ? String(set.metres) : ''}
+                          onchange={(e) =>
+                            setNumber(logIndex, setIndex, 'metres', e.currentTarget.value)}
+                        />
+                        <input
+                          class="field cell"
+                          type="number"
+                          inputmode="decimal"
+                          min="0"
+                          step="any"
+                          aria-label="Seconds for {log.name}, set {setIndex + 1}"
+                          value={set.seconds != null ? String(set.seconds) : ''}
+                          onchange={(e) =>
+                            setNumber(logIndex, setIndex, 'seconds', e.currentTarget.value)}
+                        />
+                      {/if}
+                      <span class="set-actions">
+                        {#if set.doneAt}
+                          <span class="done-mark" title="Done at {formatInstantTime(set.doneAt)}">
+                            <Icon name="check" size={14} />
+                          </span>
+                        {/if}
+                        <button
+                          class="set-btn warm"
+                          class:on={set.kind === 'warmup'}
+                          aria-label="Warm-up for {log.name}, set {setIndex + 1}"
+                          aria-pressed={set.kind === 'warmup'}
+                          title="Warm-up"
+                          onclick={() => toggleWarmup(logIndex, setIndex)}>W</button
+                        >
+                        <input
+                          class="field cell rpe-cell"
+                          type="number"
+                          inputmode="decimal"
+                          min="1"
+                          max="10"
+                          step="0.5"
+                          placeholder="RPE"
+                          aria-label="RPE for {log.name}, set {setIndex + 1}"
+                          value={set.rpe != null ? String(set.rpe) : ''}
+                          onchange={(e) =>
+                            setNumber(logIndex, setIndex, 'rpe', e.currentTarget.value)}
+                        />
+                        <IconButton
+                          icon="trash"
+                          size="small"
+                          danger
+                          label="Delete {log.name}, set {setIndex + 1}"
+                          onclick={() => removeSet(logIndex, setIndex)}
+                        />
+                      </span>
+                    </div>
+                  {/each}
+                </div>
+                <button class="btn btn-outline btn-sm add-set" onclick={() => addSet(logIndex)}>
+                  <Icon name="plus" size={13} /> Set
+                </button>
+              </div>
+            {/each}
+          </section>
+        {/if}
+
+        {#if route}
+          <section class="card page-card" aria-labelledby="hw-route">
+            <h2 class="eyebrow" id="hw-route">Route</h2>
+            <svg
+              class="route"
+              viewBox="0 0 {FRAME_W} {route.H}"
+              role="img"
+              aria-label="The route, drawn as a line from where it began to where it ended"
+            >
+              <polyline points={route.line} class="trace" vector-effect="non-scaling-stroke" />
+              <circle cx={route.first.x} cy={route.first.y} r="6" class="from">
+                <title>Start</title>
+              </circle>
+              <circle cx={route.last.x} cy={route.last.y} r="6" class="to">
+                <title>Finish</title>
+              </circle>
+            </svg>
+            <p class="foot">
+              <span class="swatch from"></span> Start
+              <span class="swatch to"></span> Finish · drawn from the recorded points, with no map
+            </p>
+          </section>
+        {/if}
+
+        <section class="card page-card" aria-labelledby="hw-edit">
+          <h2 class="eyebrow" id="hw-edit">Name and note</h2>
+          <div>
+            <label class="field-label" for="hw-name">Name</label>
+            <input
+              id="hw-name"
+              class="field"
+              bind:value={name}
+              placeholder={activityName(w.activity)}
+              autocomplete="off"
+            />
+          </div>
+          <div>
+            <label class="field-label" for="hw-note">Note</label>
+            <textarea id="hw-note" class="field" rows="3" bind:value={note}></textarea>
+          </div>
+          <div class="actions">
+            <button class="btn btn-primary" disabled={!dirty || saving} onclick={() => void save()}>
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          </div>
         </section>
       {/if}
-
-      {#if route}
-        <section class="card page-card" aria-labelledby="hw-route">
-          <h2 class="eyebrow" id="hw-route">Route</h2>
-          <svg
-            class="route"
-            viewBox="0 0 {FRAME_W} {route.H}"
-            role="img"
-            aria-label="The route, drawn as a line from where it began to where it ended"
-          >
-            <polyline points={route.line} class="trace" vector-effect="non-scaling-stroke" />
-            <circle cx={route.first.x} cy={route.first.y} r="6" class="from">
-              <title>Start</title>
-            </circle>
-            <circle cx={route.last.x} cy={route.last.y} r="6" class="to">
-              <title>Finish</title>
-            </circle>
-          </svg>
-          <p class="foot">
-            <span class="swatch from"></span> Start
-            <span class="swatch to"></span> Finish · drawn from the recorded points, with no map
-          </p>
-        </section>
-      {/if}
-
-      <section class="card page-card" aria-labelledby="hw-edit">
-        <h2 class="eyebrow" id="hw-edit">Name and note</h2>
-        <div>
-          <label class="field-label" for="hw-name">Name</label>
-          <input
-            id="hw-name"
-            class="field"
-            bind:value={name}
-            placeholder={activityName(w.activity)}
-            autocomplete="off"
-          />
-        </div>
-        <div>
-          <label class="field-label" for="hw-note">Note</label>
-          <textarea id="hw-note" class="field" rows="3" bind:value={note}></textarea>
-        </div>
-        <div class="actions">
-          <button class="btn btn-primary" disabled={!dirty || saving} onclick={() => void save()}>
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-        </div>
-      </section>
-    {/if}
+    </div>
   </div>
-</div>
-
-{#if w && phone.on}
-  <ActionPane {spec} label="Actions for this workout" />
-{/if}
+</DetailShell>
 
 <style>
   .workout {

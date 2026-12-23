@@ -28,7 +28,7 @@
   import { app } from '../../lib/state.svelte'
   import { todo } from '../../lib/todo/todo.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
   import { GOAL_STATUSES } from '../../lib/types'
@@ -234,178 +234,174 @@
       {/snippet}
     </EmptyState>
   {:else}
-    {#if spec && !phone.on}
-      <ActionPane {spec} label="Actions for this goal" />
-    {/if}
-    {#if !phone.on || renaming}
-      <header class="top" style:--dot={area?.color ?? 'var(--accent)'}>
-        <div class="pane-titles">
-          <h1 class="pane-title">
-            <span class="mark">
-              {#if area?.icon}{area.icon}{:else}<Icon name="target" size={15} />{/if}
-            </span>
-            {#if renaming}
-              <input
-                class="titleedit"
-                aria-label="Goal name"
-                bind:value={renameDraft}
-                use:focusOnMount
-                onblur={commitRename}
-                onkeydown={(e) => {
-                  if (e.key === 'Enter') void commitRename()
-                  if (e.key === 'Escape') renaming = false
-                }}
-              />
-            {:else}
-              <button
-                class="name"
-                class:closed={goal.status === 'done' || goal.status === 'dropped'}
-                title="Rename this goal"
-                onclick={startRename}>{goal.title}</button
-              >
-            {/if}
-          </h1>
-          <span class="pane-sub desktop-only">{summary}</span>
-        </div>
+    <DetailShell {spec} label="Actions for this goal">
+      {#if !phone.on || renaming}
+        <header class="top" style:--dot={area?.color ?? 'var(--accent)'}>
+          <div class="pane-titles">
+            <h1 class="pane-title">
+              <span class="mark">
+                {#if area?.icon}{area.icon}{:else}<Icon name="target" size={15} />{/if}
+              </span>
+              {#if renaming}
+                <input
+                  class="titleedit"
+                  aria-label="Goal name"
+                  bind:value={renameDraft}
+                  use:focusOnMount
+                  onblur={commitRename}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') void commitRename()
+                    if (e.key === 'Escape') renaming = false
+                  }}
+                />
+              {:else}
+                <button
+                  class="name"
+                  class:closed={goal.status === 'done' || goal.status === 'dropped'}
+                  title="Rename this goal"
+                  onclick={startRename}>{goal.title}</button
+                >
+              {/if}
+            </h1>
+            <span class="pane-sub desktop-only">{summary}</span>
+          </div>
 
-        <div class="tools desktop-only">
-          <!-- The goal's area, changed where the goal is being looked at. -->
-          <label class="pick">
-            <span class="dot" aria-hidden="true"></span>
-            <span class="sr-only">Area</span>
-            <select
-              class="select"
-              value={goal.areaId}
-              disabled={!app.status?.writable}
-              onchange={(e) => moveTo(e.currentTarget)}
-            >
-              {#if !area}
-                <!-- An area that has gone -- a goal imported without one, or one
+          <div class="tools desktop-only">
+            <!-- The goal's area, changed where the goal is being looked at. -->
+            <label class="pick">
+              <span class="dot" aria-hidden="true"></span>
+              <span class="sr-only">Area</span>
+              <select
+                class="select"
+                value={goal.areaId}
+                disabled={!app.status?.writable}
+                onchange={(e) => moveTo(e.currentTarget)}
+              >
+                {#if !area}
+                  <!-- An area that has gone -- a goal imported without one, or one
                      whose area another device deleted. Said rather than shown as
                      the first area, which would make that one unpickable. -->
-                <option value={goal.areaId} disabled>No area</option>
-              {/if}
-              {#each areas as a (a.id)}
-                <option value={a.id}>{a.name}{a.archived ? ' (retired)' : ''}</option>
-              {/each}
-            </select>
-          </label>
-          <label class="pick">
-            <span class="sr-only">Status</span>
+                  <option value={goal.areaId} disabled>No area</option>
+                {/if}
+                {#each areas as a (a.id)}
+                  <option value={a.id}>{a.name}{a.archived ? ' (retired)' : ''}</option>
+                {/each}
+              </select>
+            </label>
+            <label class="pick">
+              <span class="sr-only">Status</span>
+              <select
+                class="select"
+                value={goal.status}
+                disabled={!app.status?.writable}
+                onchange={(e) => setStatus(e.currentTarget)}
+              >
+                {#each GOAL_STATUSES as status (status)}
+                  <option value={status}>{GOAL_STATUS_LABELS[status]}</option>
+                {/each}
+              </select>
+            </label>
+          </div>
+        </header>
+      {/if}
+
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="scroll list" oncontextmenu={(e) => menu.show(e, paneMenu())}>
+        {#if filed.length === 0}
+          <p class="blank">
+            No projects are filed under this goal yet. Make one below, or file one you already have
+            — everything in it then counts towards the goal.
+          </p>
+        {/if}
+
+        {#if live.length > 0}
+          <ul class="plain">
+            {#each live as p (p.id)}
+              {@const open = todo.openCount(p.id)}
+              <li>
+                <button
+                  class="prow"
+                  class:paused={p.status === 'paused'}
+                  onclick={() => todo.setScope({ kind: 'project', id: p.id })}
+                  oncontextmenu={(e) => menu.show(e, projectMenu(p))}
+                  title={p.notes || p.name}
+                >
+                  <span class="picon">{p.icon}</span>
+                  <span class="pname">{p.name}</span>
+                  {#if p.status === 'paused'}<span class="tag">Paused</span>{/if}
+                  {#if p.filed?.outcome.type === 'filed' && p.filed.outcome.into.kind === 'goal' && p.filed.outcome.into.id === id}
+                    <span
+                      class="tag quiet"
+                      title="Put under this goal for you, when the project was made"
+                      >filed for you</span
+                    >
+                  {/if}
+                  <span class="num">
+                    {open > 0 ? `${open} open` : 'Nothing open'}
+                  </span>
+                  <span class="pdot" style:--dot={p.color} aria-hidden="true"></span>
+                  <Icon name="chevron" size={13} />
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+
+        <div class="add">
+          <input
+            class="newproject"
+            data-newgoal="project"
+            placeholder="A new project for {goal.title}…"
+            aria-label="New project under this goal"
+            disabled={!app.status?.writable}
+            bind:value={draft}
+            onkeydown={(e) => {
+              if (e.key === 'Enter') void addProject()
+              if (e.key === 'Escape') draft = ''
+            }}
+          />
+          {#if fileable.length > 0}
             <select
               class="select"
-              value={goal.status}
+              aria-label="File a project you already have under this goal"
               disabled={!app.status?.writable}
-              onchange={(e) => setStatus(e.currentTarget)}
+              bind:value={picking}
+              onchange={() => fileHere(picking)}
             >
-              {#each GOAL_STATUSES as status (status)}
-                <option value={status}>{GOAL_STATUS_LABELS[status]}</option>
+              <option value="">File a project here…</option>
+              {#each fileable as p (p.id)}
+                <option value={p.id}
+                  >{p.icon}
+                  {p.name}{p.purpose ? ` — now under ${purpose.label(p.purpose)}` : ''}</option
+                >
               {/each}
             </select>
-          </label>
+          {/if}
         </div>
-      </header>
-    {/if}
 
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="scroll list" oncontextmenu={(e) => menu.show(e, paneMenu())}>
-      {#if filed.length === 0}
-        <p class="blank">
-          No projects are filed under this goal yet. Make one below, or file one you already have —
-          everything in it then counts towards the goal.
-        </p>
-      {/if}
-
-      {#if live.length > 0}
-        <ul class="plain">
-          {#each live as p (p.id)}
-            {@const open = todo.openCount(p.id)}
-            <li>
-              <button
-                class="prow"
-                class:paused={p.status === 'paused'}
-                onclick={() => todo.setScope({ kind: 'project', id: p.id })}
-                oncontextmenu={(e) => menu.show(e, projectMenu(p))}
-                title={p.notes || p.name}
-              >
-                <span class="picon">{p.icon}</span>
-                <span class="pname">{p.name}</span>
-                {#if p.status === 'paused'}<span class="tag">Paused</span>{/if}
-                {#if p.filed?.outcome.type === 'filed' && p.filed.outcome.into.kind === 'goal' && p.filed.outcome.into.id === id}
-                  <span
-                    class="tag quiet"
-                    title="Put under this goal for you, when the project was made"
-                    >filed for you</span
-                  >
-                {/if}
-                <span class="num">
-                  {open > 0 ? `${open} open` : 'Nothing open'}
-                </span>
-                <span class="pdot" style:--dot={p.color} aria-hidden="true"></span>
-                <Icon name="chevron" size={13} />
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-
-      <div class="add">
-        <input
-          class="newproject"
-          data-newgoal="project"
-          placeholder="A new project for {goal.title}…"
-          aria-label="New project under this goal"
-          disabled={!app.status?.writable}
-          bind:value={draft}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') void addProject()
-            if (e.key === 'Escape') draft = ''
-          }}
-        />
-        {#if fileable.length > 0}
-          <select
-            class="select"
-            aria-label="File a project you already have under this goal"
-            disabled={!app.status?.writable}
-            bind:value={picking}
-            onchange={() => fileHere(picking)}
-          >
-            <option value="">File a project here…</option>
-            {#each fileable as p (p.id)}
-              <option value={p.id}
-                >{p.icon}
-                {p.name}{p.purpose ? ` — now under ${purpose.label(p.purpose)}` : ''}</option
-              >
+        {#if finished.length > 0}
+          <h2 class="eyebrow sub">Finished</h2>
+          <ul class="plain">
+            {#each finished as p (p.id)}
+              <li>
+                <button
+                  class="prow closed"
+                  onclick={() => todo.setScope({ kind: 'project', id: p.id })}
+                  oncontextmenu={(e) => menu.show(e, projectMenu(p))}
+                  title={p.notes || p.name}
+                >
+                  <span class="picon">{p.icon}</span>
+                  <span class="pname">{p.name}</span>
+                  <span class="tag">{p.status === 'done' ? 'Done' : 'Archived'}</span>
+                  <span class="pdot" style:--dot={p.color} aria-hidden="true"></span>
+                  <Icon name="chevron" size={13} />
+                </button>
+              </li>
             {/each}
-          </select>
+          </ul>
         {/if}
       </div>
-
-      {#if finished.length > 0}
-        <h2 class="eyebrow sub">Finished</h2>
-        <ul class="plain">
-          {#each finished as p (p.id)}
-            <li>
-              <button
-                class="prow closed"
-                onclick={() => todo.setScope({ kind: 'project', id: p.id })}
-                oncontextmenu={(e) => menu.show(e, projectMenu(p))}
-                title={p.notes || p.name}
-              >
-                <span class="picon">{p.icon}</span>
-                <span class="pname">{p.name}</span>
-                <span class="tag">{p.status === 'done' ? 'Done' : 'Archived'}</span>
-                <span class="pdot" style:--dot={p.color} aria-hidden="true"></span>
-                <Icon name="chevron" size={13} />
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </div>
-    {#if spec && phone.on}
-      <ActionPane {spec} label="Actions for this goal" />
-    {/if}
+    </DetailShell>
   {/if}
 </div>
 

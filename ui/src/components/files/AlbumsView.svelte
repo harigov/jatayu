@@ -20,7 +20,7 @@
   import { ZOOMS, remembered, type Zoom } from '../../lib/files/photos'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import type { Album, AlbumView } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
   import FileThumb from './FileThumb.svelte'
@@ -242,82 +242,82 @@
     </div>
   {:else}
     <!-- A phone has the name in its top bar: `inTopBar`, above. -->
-    {#if !phone.on}
-      {#if paneSpec}
-        <ActionPane spec={paneSpec} label="Actions for this album" />
+    <DetailShell spec={paneSpec} label="Actions for this album">
+      {#if !phone.on}
+        <header class="head">
+          <div class="titles">
+            {#if editing === 'name'}
+              <input
+                class="field name-field"
+                use:focusAndSelect
+                bind:value={draft}
+                aria-label="Album name"
+                autocomplete="off"
+                spellcheck="false"
+                onblur={() => void commit()}
+                onkeydown={(e) => {
+                  if (e.key === 'Enter') void commit()
+                  else if (e.key === 'Escape') {
+                    e.stopPropagation()
+                    editing = null
+                  }
+                }}
+              />
+            {:else}
+              <h2 class="pane-title">
+                <button
+                  class="rename"
+                  title="Rename"
+                  disabled={!album}
+                  onclick={() => edit('name')}
+                >
+                  {album?.name ?? 'Album'}
+                  <Icon name="pencil" size={13} />
+                </button>
+              </h2>
+            {/if}
+
+            {@render describing()}
+          </div>
+
+          <span class="pane-sub">{open ? plural(open.count, 'item') : ''}</span>
+        </header>
+      {:else}
+        <div class="about-line">{@render describing()}</div>
       {/if}
-      <header class="head">
-        <div class="titles">
-          {#if editing === 'name'}
-            <input
-              class="field name-field"
-              use:focusAndSelect
-              bind:value={draft}
-              aria-label="Album name"
-              autocomplete="off"
-              spellcheck="false"
-              onblur={() => void commit()}
-              onkeydown={(e) => {
-                if (e.key === 'Enter') void commit()
-                else if (e.key === 'Escape') {
-                  e.stopPropagation()
-                  editing = null
-                }
-              }}
-            />
+
+      <PhotosBar {zoom} onzoom={setZoom} />
+
+      <PhotosTimeline
+        items={files.visibleFiles}
+        hasMore={files.hasMore}
+        onend={() => void files.loadMore()}
+        headings={files.sort === 'when'}
+        {zoom}
+        {resetKey}
+      >
+        {#snippet empty()}
+          {#if files.page === null}
+            <Loading label="Loading the album…" centred />
+          {:else if files.search.trim()}
+            <EmptyState lead="No pictures here match.">
+              {#snippet action()}
+                <button class="btn" onclick={() => files.setSearch('')}>Clear the search</button>
+              {/snippet}
+            </EmptyState>
           {:else}
-            <h2 class="pane-title">
-              <button class="rename" title="Rename" disabled={!album} onclick={() => edit('name')}>
-                {album?.name ?? 'Album'}
-                <Icon name="pencil" size={13} />
-              </button>
-            </h2>
+            <EmptyState lead="This album is empty.">
+              {#snippet note()}
+                Select pictures in Photos and choose Album in the toolbar, or press A on a picture.
+              {/snippet}
+              {#snippet action()}
+                <button class="btn" onclick={() => files.setView('photos')}>Go to Photos</button>
+              {/snippet}
+            </EmptyState>
           {/if}
-
-          {@render describing()}
-        </div>
-
-        <span class="pane-sub">{open ? plural(open.count, 'item') : ''}</span>
-      </header>
-    {:else}
-      <div class="about-line">{@render describing()}</div>
-    {/if}
-
-    <PhotosBar {zoom} onzoom={setZoom} />
-
-    <PhotosTimeline
-      items={files.visibleFiles}
-      hasMore={files.hasMore}
-      onend={() => void files.loadMore()}
-      headings={files.sort === 'when'}
-      {zoom}
-      {resetKey}
-    >
-      {#snippet empty()}
-        {#if files.page === null}
-          <Loading label="Loading the album…" centred />
-        {:else if files.search.trim()}
-          <EmptyState lead="No pictures here match.">
-            {#snippet action()}
-              <button class="btn" onclick={() => files.setSearch('')}>Clear the search</button>
-            {/snippet}
-          </EmptyState>
-        {:else}
-          <EmptyState lead="This album is empty.">
-            {#snippet note()}
-              Select pictures in Photos and choose Album in the toolbar, or press A on a picture.
-            {/snippet}
-            {#snippet action()}
-              <button class="btn" onclick={() => files.setView('photos')}>Go to Photos</button>
-            {/snippet}
-          </EmptyState>
-        {/if}
-      {/snippet}
-    </PhotosTimeline>
-
-    {#if phone.on && paneSpec}
-      <ActionPane spec={paneSpec} label="Actions for this album" />
-    {/if}
+        {/snippet}
+      </PhotosTimeline>
+    </DetailShell>
   {/if}
 </div>
 

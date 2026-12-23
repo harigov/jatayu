@@ -21,7 +21,7 @@
   import { goalAreaItems, goalStatusItems } from '../../lib/shell/menus'
   import { details, phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import { GOAL_STATUS_LABELS as STATUS_LABELS } from '../../lib/todo/labels'
   import { panels } from '../../lib/ui/panels.svelte'
   import { purpose } from '../../lib/goals/purpose.svelte'
@@ -46,6 +46,7 @@
   import SubTabs from '../ui/SubTabs.svelte'
   import { goalPage, talkAbout, talkMessage, type GoalTab } from './goalpage.svelte'
   import type { GoalRow } from '../../lib/goals/purpose.svelte'
+  import PaneHeader from '../ui/PaneHeader.svelte'
 
   let newGoal = $state<Record<string, string>>({})
   let pendingDelete = $state<{ id: string; title: string } | null>(null)
@@ -392,12 +393,7 @@
 
 <div class="pane">
   <!-- A phone has these in its top bar: `inTopBar`, above. -->
-  <header class="top desktop-only">
-    <div class="pane-titles">
-      <h1 class="pane-title">Goals</h1>
-      <span class="pane-sub">{plural(purpose.openGoals.length, 'open goal')}</span>
-    </div>
-  </header>
+  <PaneHeader heading title="Goals" sub={plural(purpose.openGoals.length, 'open goal')} />
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="scroll goals" oncontextmenu={(e) => menu.show(e, paneMenu())}>
@@ -591,175 +587,173 @@
   <aside class="detail">
     <!-- Beside a pointer it is straight above the goal; a phone has it
          floating at the foot, below. -->
-    {#if spec && !phone.on}
-      <ActionPane {spec} label="Actions for this goal" />
-    {/if}
-    <div class="scroll railbody">
-      <header>
-        {#if renamingId === goal.id}
-          <input
-            class="titleedit"
-            aria-label="Goal name"
-            bind:value={renameDraft}
-            use:focusOnMount
-            onblur={commitRename}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') void commitRename()
-              if (e.key === 'Escape') renamingId = null
-            }}
-          />
-        {:else}
-          <h2>
-            <button class="titlebtn" title="Rename this goal" onclick={() => startRename(goal)}
-              >{goal.title}</button
-            >
-          </h2>
-        {/if}
-      </header>
+    <DetailShell {spec} label="Actions for this goal">
+      <div class="scroll railbody">
+        <header>
+          {#if renamingId === goal.id}
+            <input
+              class="titleedit"
+              aria-label="Goal name"
+              bind:value={renameDraft}
+              use:focusOnMount
+              onblur={commitRename}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') void commitRename()
+                if (e.key === 'Escape') renamingId = null
+              }}
+            />
+          {:else}
+            <h2>
+              <button class="titlebtn" title="Rename this goal" onclick={() => startRename(goal)}
+                >{goal.title}</button
+              >
+            </h2>
+          {/if}
+        </header>
 
-      <SubTabs {tabs} bind:value={goalPage.tab} label="This goal" />
+        <SubTabs {tabs} bind:value={goalPage.tab} label="This goal" />
 
-      {#if goalPage.tab === 'overview'}
-        <!-- "Get fitter" is not a goal; "run 10k without stopping" is. Offered
+        {#if goalPage.tab === 'overview'}
+          <!-- "Get fitter" is not a goal; "run 10k without stopping" is. Offered
          against a goal that already exists, so declining costs nothing. -->
-        {#if wording && wording.goalId === goal.id}
-          <Suggestions
-            scope={goal.id}
-            items={[{ key: 'w', label: wording.text }]}
-            label="Or:"
-            onaccept={() => {
-              void purpose.saveGoal({ ...$state.snapshot(goal), title: wording!.text })
-              wording = null
-            }}
-            ondismiss={() => (wording = null)}
-          />
-        {/if}
+          {#if wording && wording.goalId === goal.id}
+            <Suggestions
+              scope={goal.id}
+              items={[{ key: 'w', label: wording.text }]}
+              label="Or:"
+              onaccept={() => {
+                void purpose.saveGoal({ ...$state.snapshot(goal), title: wording!.text })
+                wording = null
+              }}
+              ondismiss={() => (wording = null)}
+            />
+          {/if}
 
-        <!-- A goal written today points at nothing, so its chart is empty and it
+          <!-- A goal written today points at nothing, so its chart is empty and it
          looks abandoned on the day it was made. These are tasks with no
          purpose yet that it might already cover. -->
-        <Suggestions
-          scope={goal.id}
-          items={backfillChips}
-          label="Already this?"
-          onaccept={acceptBackfill}
-          ondismiss={() => backfillSlot.dismiss(() => (backfillChips = []))}
-        />
+          <Suggestions
+            scope={goal.id}
+            items={backfillChips}
+            label="Already this?"
+            onaccept={acceptBackfill}
+            ondismiss={() => backfillSlot.dismiss(() => (backfillChips = []))}
+          />
 
-        <!-- In their own words, and the one thing the assistant is told about
+          <!-- In their own words, and the one thing the assistant is told about
          the goal before anything else. -->
-        <label class="eyebrow lab" for="g-why">Why it matters</label>
-        <textarea
-          id="g-why"
-          rows="2"
-          value={goal.why ?? ''}
-          disabled={!app.status?.writable}
-          placeholder="In your own words."
-          onchange={(e) =>
-            purpose.saveGoal({ ...$state.snapshot(goal), why: e.currentTarget.value.trim() })}
-        ></textarea>
+          <label class="eyebrow lab" for="g-why">Why it matters</label>
+          <textarea
+            id="g-why"
+            rows="2"
+            value={goal.why ?? ''}
+            disabled={!app.status?.writable}
+            placeholder="In your own words."
+            onchange={(e) =>
+              purpose.saveGoal({ ...$state.snapshot(goal), why: e.currentTarget.value.trim() })}
+          ></textarea>
 
-        <!-- Which part of a life it sits under. A goal is moved here, or from
+          <!-- Which part of a life it sits under. A goal is moved here, or from
          its menu anywhere it is listed; nothing filed under it moves with it
          or needs to, since everything points at the goal. -->
-        <label class="eyebrow lab" for="g-area">Area</label>
-        <select
-          id="g-area"
-          value={goal.areaId}
-          disabled={!app.status?.writable}
-          onchange={(e) => moveGoal(e.currentTarget)}
-        >
-          {#if !purpose.area(goal.areaId)}
-            <!-- An area that has gone: said, rather than shown as the first one. -->
-            <option value={goal.areaId} disabled>No area</option>
+          <label class="eyebrow lab" for="g-area">Area</label>
+          <select
+            id="g-area"
+            value={goal.areaId}
+            disabled={!app.status?.writable}
+            onchange={(e) => moveGoal(e.currentTarget)}
+          >
+            {#if !purpose.area(goal.areaId)}
+              <!-- An area that has gone: said, rather than shown as the first one. -->
+              <option value={goal.areaId} disabled>No area</option>
+            {/if}
+            {#each areaChoices as a (a.id)}
+              <option value={a.id}>{a.icon} {a.name}{a.archived ? ' (retired)' : ''}</option>
+            {/each}
+          </select>
+
+          <label class="eyebrow lab" for="g-status">Status</label>
+          <select
+            id="g-status"
+            value={goal.status}
+            onchange={(e) =>
+              purpose.saveGoal({
+                ...$state.snapshot(goal),
+                status: e.currentTarget.value as GoalStatus,
+              })}
+          >
+            {#each Object.entries(STATUS_LABELS) as [id, label] (id)}
+              <option value={id}>{label}</option>
+            {/each}
+          </select>
+
+          <label class="eyebrow lab" for="g-horizon">By when</label>
+          <input
+            id="g-horizon"
+            type="date"
+            value={goal.horizon ?? ''}
+            onchange={(e) =>
+              purpose.saveGoal({
+                ...$state.snapshot(goal),
+                horizon: e.currentTarget.value || null,
+              })}
+          />
+          <p class="dim small">
+            A date puts it under Reaching for; no date keeps it under Keeping up. Nothing is ever
+            overdue against it.
+          </p>
+
+          <label class="eyebrow lab" for="g-notes">What done looks like</label>
+          <textarea
+            id="g-notes"
+            rows="4"
+            value={goal.notes}
+            onchange={(e) =>
+              purpose.saveGoal({ ...$state.snapshot(goal), notes: e.currentTarget.value })}
+          ></textarea>
+
+          <GoalAttention {goal} disabled={!app.status?.writable} />
+
+          <GoalTargets {goal} request={addRequest} />
+
+          <GoalWeek {goal} />
+
+          {#if activity}
+            <h3 class="eyebrow">Against it</h3>
+            <ul class="tally">
+              {#if activity.actualMinutes > 0}<li>
+                  {formatMinutes(activity.actualMinutes)} recorded
+                </li>{/if}
+              {#if activity.openTasks > 0}<li>{plural(activity.openTasks, 'task')} open</li>{/if}
+              {#if activity.doneTasks > 0}<li>
+                  {plural(activity.doneTasks, 'task')} finished
+                </li>{/if}
+              {#if activity.projects > 0}<li>
+                  <button
+                    class="link"
+                    onclick={() => todo.setScope({ kind: 'goal', id: goal.id })}
+                    title="The projects filed under this goal"
+                    >{plural(activity.projects, 'project')}</button
+                  >
+                </li>{/if}
+              {#if activity.entries > 0}<li>{plural(activity.entries, 'entry', 'entries')}</li>{/if}
+              {#if activity.readings > 0}<li>{plural(activity.readings, 'reading')}</li>{/if}
+              {#if activity.items > 0}<li>{plural(activity.items, 'thing')} on a shelf</li>{/if}
+            </ul>
+            {#if activity.openTasks === 0 && activity.actualMinutes === 0 && activity.entries === 0 && activity.readings === 0 && (goal.targets?.length ?? 0) === 0}
+              <p class="dim small">
+                Nothing points at this yet. File a project, an hour or a tracker under it and it
+                starts adding up.
+              </p>
+            {/if}
           {/if}
-          {#each areaChoices as a (a.id)}
-            <option value={a.id}>{a.icon} {a.name}{a.archived ? ' (retired)' : ''}</option>
-          {/each}
-        </select>
-
-        <label class="eyebrow lab" for="g-status">Status</label>
-        <select
-          id="g-status"
-          value={goal.status}
-          onchange={(e) =>
-            purpose.saveGoal({
-              ...$state.snapshot(goal),
-              status: e.currentTarget.value as GoalStatus,
-            })}
-        >
-          {#each Object.entries(STATUS_LABELS) as [id, label] (id)}
-            <option value={id}>{label}</option>
-          {/each}
-        </select>
-
-        <label class="eyebrow lab" for="g-horizon">By when</label>
-        <input
-          id="g-horizon"
-          type="date"
-          value={goal.horizon ?? ''}
-          onchange={(e) =>
-            purpose.saveGoal({
-              ...$state.snapshot(goal),
-              horizon: e.currentTarget.value || null,
-            })}
-        />
-        <p class="dim small">
-          A date puts it under Reaching for; no date keeps it under Keeping up. Nothing is ever
-          overdue against it.
-        </p>
-
-        <label class="eyebrow lab" for="g-notes">What done looks like</label>
-        <textarea
-          id="g-notes"
-          rows="4"
-          value={goal.notes}
-          onchange={(e) =>
-            purpose.saveGoal({ ...$state.snapshot(goal), notes: e.currentTarget.value })}
-        ></textarea>
-
-        <GoalAttention {goal} disabled={!app.status?.writable} />
-
-        <GoalTargets {goal} request={addRequest} />
-
-        <GoalWeek {goal} />
-
-        {#if activity}
-          <h3 class="eyebrow">Against it</h3>
-          <ul class="tally">
-            {#if activity.actualMinutes > 0}<li>
-                {formatMinutes(activity.actualMinutes)} recorded
-              </li>{/if}
-            {#if activity.openTasks > 0}<li>{plural(activity.openTasks, 'task')} open</li>{/if}
-            {#if activity.doneTasks > 0}<li>{plural(activity.doneTasks, 'task')} finished</li>{/if}
-            {#if activity.projects > 0}<li>
-                <button
-                  class="link"
-                  onclick={() => todo.setScope({ kind: 'goal', id: goal.id })}
-                  title="The projects filed under this goal"
-                  >{plural(activity.projects, 'project')}</button
-                >
-              </li>{/if}
-            {#if activity.entries > 0}<li>{plural(activity.entries, 'entry', 'entries')}</li>{/if}
-            {#if activity.readings > 0}<li>{plural(activity.readings, 'reading')}</li>{/if}
-            {#if activity.items > 0}<li>{plural(activity.items, 'thing')} on a shelf</li>{/if}
-          </ul>
-          {#if activity.openTasks === 0 && activity.actualMinutes === 0 && activity.entries === 0 && activity.readings === 0 && (goal.targets?.length ?? 0) === 0}
-            <p class="dim small">
-              Nothing points at this yet. File a project, an hour or a tracker under it and it
-              starts adding up.
-            </p>
-          {/if}
+        {:else if goalPage.tab === 'plan'}
+          <GoalPlan {goal} />
+        {:else}
+          <GoalExperiments {goal} />
         {/if}
-      {:else if goalPage.tab === 'plan'}
-        <GoalPlan {goal} />
-      {:else}
-        <GoalExperiments {goal} />
-      {/if}
-    </div>
-    {#if spec && phone.on}
-      <ActionPane {spec} label="Actions for this goal" />
-    {/if}
+      </div>
+    </DetailShell>
   </aside>
 {/if}
 
@@ -783,16 +777,6 @@
     flex: 1;
     min-width: 0;
     flex-direction: column;
-  }
-
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    flex: none;
-    height: var(--header-h);
-    padding: 0 var(--sp-4);
   }
 
   .goals {

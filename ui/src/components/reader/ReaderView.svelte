@@ -45,7 +45,7 @@
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -443,103 +443,105 @@
 <div class="reader" bind:this={root}>
   <!-- A phone has the name in its top bar: `inTopBar`, above; its pane floats
        at the foot of the page, below. -->
-  {#if !phone.on}
-    <ActionPane spec={actionSpec} label="Actions for this document" />
-    <header class="bar">
-      <div class="pane-titles">
-        <span class="pane-title" {title}>{title}</span>
-        {#if subline}<span class="pane-sub">{subline}</span>{/if}
-      </div>
-
-      {#if outline}
-        {@render jumper()}
-
-        {@render zoomer()}
-      {/if}
-    </header>
-  {/if}
-
-  <div class="body">
-    {#if outline && reader.panel}
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-      <aside
-        class="pane"
-        aria-label={reader.panel === 'outline' ? 'Contents' : 'Search'}
-        onclick={chosen}
-      >
-        <div class="side-head">
-          <span class="eyebrow">{reader.panel === 'outline' ? 'Contents' : 'Search'}</span>
-          <IconButton
-            icon="close"
-            label="Hide this pane"
-            size="small"
-            onclick={() => (reader.panel = null)}
-          />
+  <DetailShell spec={actionSpec} label="Actions for this document">
+    {#if !phone.on}
+      <header class="bar">
+        <div class="pane-titles">
+          <span class="pane-title" {title}>{title}</span>
+          {#if subline}<span class="pane-sub">{subline}</span>{/if}
         </div>
-        {#if reader.panel === 'outline'}
-          <ReaderOutline />
-        {:else}
-          <ReaderSearch bind:this={searchPane} />
+
+        {#if outline}
+          {@render jumper()}
+
+          {@render zoomer()}
         {/if}
-      </aside>
+      </header>
     {/if}
 
-    <div class="doc" class:paper={isPdf && !reader.error} bind:this={docBox}>
-      {#if warning}
-        <div class="note" role="status">
-          <Icon name="info" size={15} />
-          <span>{warning}</span>
-          <IconButton icon="close" label="Dismiss" size="small" onclick={() => (warning = null)} />
-        </div>
-      {/if}
-
-      {#if reader.error}
-        <EmptyState lead="This document could not be opened.">
-          {#snippet note()}{reader.error}{/snippet}
-          {#snippet action()}
-            <button class="btn btn-primary" onclick={() => reader.close()}>Close</button>
-          {/snippet}
-        </EmptyState>
-      {:else if pdfError}
-        <EmptyState lead={pdfError}>
-          {#snippet note()}
-            Close it and try again, or save it from Files to look at it elsewhere.
-          {/snippet}
-        </EmptyState>
-      {:else if !outline || (isPdf && !pdfData)}
-        <Loading label="Opening…" centred />
-      {:else}
-        {#key file?.id}
-          {#if isPdf && pdfData}
-            <PdfView
-              bind:this={pdfView}
-              bind:zoom
-              data={pdfData}
-              controls={false}
-              target={pdfTarget}
-              onfail={(message: string) => (pdfError = message)}
-              onview={viewed}
-              onselect={selected}
-              onready={() => pdfView?.focus()}
+    <div class="body">
+      {#if outline && reader.panel}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <aside
+          class="pane"
+          aria-label={reader.panel === 'outline' ? 'Contents' : 'Search'}
+          onclick={chosen}
+        >
+          <div class="side-head">
+            <span class="eyebrow">{reader.panel === 'outline' ? 'Contents' : 'Search'}</span>
+            <IconButton
+              icon="close"
+              label="Hide this pane"
+              size="small"
+              onclick={() => (reader.panel = null)}
             />
+          </div>
+          {#if reader.panel === 'outline'}
+            <ReaderOutline />
           {:else}
-            <ReaderFlow bind:this={flow} />
+            <ReaderSearch bind:this={searchPane} />
           {/if}
-        {/key}
+        </aside>
       {/if}
-    </div>
-  </div>
 
-  {#if phone.on && outline && (pages > 0 || (isPdf && pdfData))}
-    <div class="controls">
-      {@render jumper()}
-      {@render zoomer()}
-    </div>
-  {/if}
+      <div class="doc" class:paper={isPdf && !reader.error} bind:this={docBox}>
+        {#if warning}
+          <div class="note" role="status">
+            <Icon name="info" size={15} />
+            <span>{warning}</span>
+            <IconButton
+              icon="close"
+              label="Dismiss"
+              size="small"
+              onclick={() => (warning = null)}
+            />
+          </div>
+        {/if}
 
-  {#if phone.on}
-    <ActionPane spec={actionSpec} label="Actions for this document" />
-  {/if}
+        {#if reader.error}
+          <EmptyState lead="This document could not be opened.">
+            {#snippet note()}{reader.error}{/snippet}
+            {#snippet action()}
+              <button class="btn btn-primary" onclick={() => reader.close()}>Close</button>
+            {/snippet}
+          </EmptyState>
+        {:else if pdfError}
+          <EmptyState lead={pdfError}>
+            {#snippet note()}
+              Close it and try again, or save it from Files to look at it elsewhere.
+            {/snippet}
+          </EmptyState>
+        {:else if !outline || (isPdf && !pdfData)}
+          <Loading label="Opening…" centred />
+        {:else}
+          {#key file?.id}
+            {#if isPdf && pdfData}
+              <PdfView
+                bind:this={pdfView}
+                bind:zoom
+                data={pdfData}
+                controls={false}
+                target={pdfTarget}
+                onfail={(message: string) => (pdfError = message)}
+                onview={viewed}
+                onselect={selected}
+                onready={() => pdfView?.focus()}
+              />
+            {:else}
+              <ReaderFlow bind:this={flow} />
+            {/if}
+          {/key}
+        {/if}
+      </div>
+    </div>
+
+    {#if phone.on && outline && (pages > 0 || (isPdf && pdfData))}
+      <div class="controls">
+        {@render jumper()}
+        {@render zoomer()}
+      </div>
+    {/if}
+  </DetailShell>
 </div>
 
 <!-- The page to go to and the zoom: in the bar on a desktop, under the

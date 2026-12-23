@@ -30,7 +30,7 @@
   import type { TopBarAction } from '../../lib/ui/topbar'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import HealthLine from './HealthLine.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -481,161 +481,155 @@
   {/each}
 </datalist>
 
-{#if trend && !draft && !phone.on}
-  <ActionPane {spec} label="Actions for this test" />
-{/if}
-
-<div class="trends scroll">
-  <div class="page">
-    {#if trend}
-      <div class="d-head">
-        <div class="pane-titles">
-          <h2 class="pane-title">{trend.name}</h2>
-          <span class="pane-sub">
-            {trend.unit || 'No unit'} · {plural(results.length, 'result')}
-          </span>
+<DetailShell spec={trend && !draft && spec} label="Actions for this test">
+  <div class="trends scroll">
+    <div class="page">
+      {#if trend}
+        <div class="d-head">
+          <div class="pane-titles">
+            <h2 class="pane-title">{trend.name}</h2>
+            <span class="pane-sub">
+              {trend.unit || 'No unit'} · {plural(results.length, 'result')}
+            </span>
+          </div>
         </div>
-      </div>
 
-      {@render editor()}
+        {@render editor()}
 
-      {#if series.length > 0}
-        <figure class="chart" aria-label="{trend.name} over time">
-          <HealthLine
-            {series}
-            {band}
-            unit={trend.unit}
-            color={HEALTH_ACCENT}
-            height={200}
-            dots
-            yMin={bounds?.min}
-            yMax={bounds?.max}
-          />
-          <figcaption class="hint">
-            {#if bandNote}
-              The shaded band is the reference range of the latest result that printed one: {bandNote}.
-            {/if}
-            Every result is in the table below.
-          </figcaption>
-        </figure>
-      {/if}
+        {#if series.length > 0}
+          <figure class="chart" aria-label="{trend.name} over time">
+            <HealthLine
+              {series}
+              {band}
+              unit={trend.unit}
+              color={HEALTH_ACCENT}
+              height={200}
+              dots
+              yMin={bounds?.min}
+              yMax={bounds?.max}
+            />
+            <figcaption class="hint">
+              {#if bandNote}
+                The shaded band is the reference range of the latest result that printed one: {bandNote}.
+              {/if}
+              Every result is in the table below.
+            </figcaption>
+          </figure>
+        {/if}
 
-      <div class="table-wrap">
-        <table>
-          <caption class="sr-only">Results for {trend.name}, newest first</caption>
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Result</th>
-              <th scope="col">Reference</th>
-              <th scope="col">From</th>
-              <th scope="col"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each results as lab (lab.id)}
-              {@const out = labOutOfRange(lab)}
-              {@const source = documentOf(lab)}
-              <tr class:editing={draft?.base?.id === lab.id}>
-                <td class="when">{dateText(lab.collected)}</td>
-                <td>
-                  <div class="what">
-                    <span class="value">{resultText(lab)}</span>
-                    {#if lab.unit}<span class="unit">{lab.unit}</span>{/if}
-                    {#if out}
-                      <span class="mark">
-                        <Icon name="alert" size={12} />
-                        {flagWord(lab)}
-                      </span>
-                    {/if}
-                  </div>
-                </td>
-                <td class="ref">{rangeText(lab) || '—'}</td>
-                <td class="from">
-                  {#if source}
-                    <button class="link" onclick={() => health.openDocument(source.id)}>
-                      {source.title || 'Open the document'}
-                    </button>
-                  {:else}
-                    {originWord(lab)}
-                  {/if}
-                </td>
-                <td class="acts">
-                  <IconButton
-                    icon="pencil"
-                    size="small"
-                    label="Correct the result from {dateText(lab.collected)}"
-                    onclick={() => startEdit(lab)}
-                  />
-                  <IconButton
-                    icon="trash"
-                    size="small"
-                    danger
-                    label="Delete the result from {dateText(lab.collected)}"
-                    onclick={() => health.deleteLab(lab)}
-                  />
-                </td>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Results for {trend.name}, newest first</caption>
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Result</th>
+                <th scope="col">Reference</th>
+                <th scope="col">From</th>
+                <th scope="col"><span class="sr-only">Actions</span></th>
               </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    {:else}
-      {@render editor()}
-
-      {#if rows.length === 0 && !draft}
-        <EmptyState lead="No lab results yet.">
-          {#snippet icon()}<Icon name="chart" size={30} weight={1.3} />{/snippet}
-          {#snippet note()}
-            Open a lab report under Documents and choose Read results, and what the model finds
-            comes here once you have checked it. Or add a result by hand.
-          {/snippet}
-          {#snippet action()}
-            <button class="btn btn-primary" onclick={startAdd}>Add a result</button>
-          {/snippet}
-        </EmptyState>
-      {:else if rows.length > 0}
-        <div class="l-head">
-          <span class="eyebrow">Tests</span>
-        </div>
-        <div class="cols" aria-hidden="true">
-          <span>Test</span>
-          <span>Latest</span>
-          <span>Collected</span>
-          <span class="end">Results</span>
-        </div>
-        <ul class="tests" aria-label="Tests">
-          {#each rows as { trend: t, latest } (t.key)}
-            {@const out = latest ? labOutOfRange(latest) : false}
-            <li>
-              <button class="list-row test" onclick={() => (openKey = t.key)}>
-                <span class="t-name">{t.name}</span>
-                <span class="t-latest">
-                  {#if latest}
-                    <span class="value">{resultText(latest)}</span>
-                    {#if t.unit}<span class="unit">{t.unit}</span>{/if}
-                    {#if out}
-                      <span class="mark">
-                        <Icon name="alert" size={12} />
-                        {flagWord(latest)}
-                      </span>
+            </thead>
+            <tbody>
+              {#each results as lab (lab.id)}
+                {@const out = labOutOfRange(lab)}
+                {@const source = documentOf(lab)}
+                <tr class:editing={draft?.base?.id === lab.id}>
+                  <td class="when">{dateText(lab.collected)}</td>
+                  <td>
+                    <div class="what">
+                      <span class="value">{resultText(lab)}</span>
+                      {#if lab.unit}<span class="unit">{lab.unit}</span>{/if}
+                      {#if out}
+                        <span class="mark">
+                          <Icon name="alert" size={12} />
+                          {flagWord(lab)}
+                        </span>
+                      {/if}
+                    </div>
+                  </td>
+                  <td class="ref">{rangeText(lab) || '—'}</td>
+                  <td class="from">
+                    {#if source}
+                      <button class="link" onclick={() => health.openDocument(source.id)}>
+                        {source.title || 'Open the document'}
+                      </button>
+                    {:else}
+                      {originWord(lab)}
                     {/if}
-                  {/if}
-                </span>
-                <span class="t-date">{latest ? dateText(latest.collected) : ''}</span>
-                <span class="t-count">{plural(t.results.length, 'result')}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    {/if}
-  </div>
-</div>
+                  </td>
+                  <td class="acts">
+                    <IconButton
+                      icon="pencil"
+                      size="small"
+                      label="Correct the result from {dateText(lab.collected)}"
+                      onclick={() => startEdit(lab)}
+                    />
+                    <IconButton
+                      icon="trash"
+                      size="small"
+                      danger
+                      label="Delete the result from {dateText(lab.collected)}"
+                      onclick={() => health.deleteLab(lab)}
+                    />
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {:else}
+        {@render editor()}
 
-{#if trend && !draft && phone.on}
-  <ActionPane {spec} label="Actions for this test" />
-{/if}
+        {#if rows.length === 0 && !draft}
+          <EmptyState lead="No lab results yet.">
+            {#snippet icon()}<Icon name="chart" size={30} weight={1.3} />{/snippet}
+            {#snippet note()}
+              Open a lab report under Documents and choose Read results, and what the model finds
+              comes here once you have checked it. Or add a result by hand.
+            {/snippet}
+            {#snippet action()}
+              <button class="btn btn-primary" onclick={startAdd}>Add a result</button>
+            {/snippet}
+          </EmptyState>
+        {:else if rows.length > 0}
+          <div class="l-head">
+            <span class="eyebrow">Tests</span>
+          </div>
+          <div class="cols" aria-hidden="true">
+            <span>Test</span>
+            <span>Latest</span>
+            <span>Collected</span>
+            <span class="end">Results</span>
+          </div>
+          <ul class="tests" aria-label="Tests">
+            {#each rows as { trend: t, latest } (t.key)}
+              {@const out = latest ? labOutOfRange(latest) : false}
+              <li>
+                <button class="list-row test" onclick={() => (openKey = t.key)}>
+                  <span class="t-name">{t.name}</span>
+                  <span class="t-latest">
+                    {#if latest}
+                      <span class="value">{resultText(latest)}</span>
+                      {#if t.unit}<span class="unit">{t.unit}</span>{/if}
+                      {#if out}
+                        <span class="mark">
+                          <Icon name="alert" size={12} />
+                          {flagWord(latest)}
+                        </span>
+                      {/if}
+                    {/if}
+                  </span>
+                  <span class="t-date">{latest ? dateText(latest.collected) : ''}</span>
+                  <span class="t-count">{plural(t.results.length, 'result')}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+    </div>
+  </div>
+</DetailShell>
 
 <style>
   .trends {

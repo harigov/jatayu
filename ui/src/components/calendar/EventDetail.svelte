@@ -55,7 +55,7 @@
   import { details, phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { describeRecurrence } from '../../lib/calendar/recurrence'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import BlockProposalDetail from './BlockProposalDetail.svelte'
   import ChoiceDialog from '../ui/ChoiceDialog.svelte'
   import EventEditor from './EventEditor.svelte'
@@ -551,131 +551,127 @@
     {@const colour = calendar.colorOfBlock(block)}
     <!-- Straight above the block beside a pointer; a phone has it floating at
          the foot, below. -->
-    {#if blockSpec && !phone.on}
-      <ActionPane spec={blockSpec} label="Actions for this block of time" />
-    {/if}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div
-      class="panel scroll"
-      style="--c: {colour}"
-      oncontextmenu={(e) => menu.show(e, blockMenu(block))}
-    >
-      <header class="phead">
-        <span class="kind">
-          <span class="cdot" aria-hidden="true"></span>
-          This computer
-        </span>
-      </header>
+    <DetailShell spec={blockSpec} label="Actions for this block of time">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="panel scroll"
+        style="--c: {colour}"
+        oncontextmenu={(e) => menu.show(e, blockMenu(block))}
+      >
+        <header class="phead">
+          <span class="kind">
+            <span class="cdot" aria-hidden="true"></span>
+            This computer
+          </span>
+        </header>
 
-      <input
-        class="titlefield"
-        placeholder={calendar.titleOfBlock(block)}
-        value={block.title}
-        oninput={(e) => calendar.patch(block.id, { title: e.currentTarget.value })}
-      />
+        <input
+          class="titlefield"
+          placeholder={calendar.titleOfBlock(block)}
+          value={block.title}
+          oninput={(e) => calendar.patch(block.id, { title: e.currentTarget.value })}
+        />
 
-      <p class="when">
-        {dayHeading(new Date(block.start))}
-        <span class="dot">·</span>
-        {formatMinutes(minutesBetween(block.start, block.end))}
-      </p>
+        <p class="when">
+          {dayHeading(new Date(block.start))}
+          <span class="dot">·</span>
+          {formatMinutes(minutesBetween(block.start, block.end))}
+        </p>
 
-      <div class="times">
-        <label class="timefield">
-          <span class="lbl">From</span>
-          <input
-            type="time"
-            step="900"
-            value={clockValue(block.start)}
-            onchange={(e) => setClock('start', e.currentTarget.value)}
-          />
-        </label>
-        <label class="timefield">
-          <span class="lbl">To</span>
-          <input
-            type="time"
-            step="900"
-            value={clockValue(block.end)}
-            onchange={(e) => setClock('end', e.currentTarget.value)}
-          />
-        </label>
-      </div>
+        <div class="times">
+          <label class="timefield">
+            <span class="lbl">From</span>
+            <input
+              type="time"
+              step="900"
+              value={clockValue(block.start)}
+              onchange={(e) => setClock('start', e.currentTarget.value)}
+            />
+          </label>
+          <label class="timefield">
+            <span class="lbl">To</span>
+            <input
+              type="time"
+              step="900"
+              value={clockValue(block.end)}
+              onchange={(e) => setClock('end', e.currentTarget.value)}
+            />
+          </label>
+        </div>
 
-      {#if block.subject.type === 'adhoc' && anyAccountCalendar}
-        <!-- Where it lives. On this computer, until an account calendar is
+        {#if block.subject.type === 'adhoc' && anyAccountCalendar}
+          <!-- Where it lives. On this computer, until an account calendar is
              picked -- which opens it as a draft bound there, to be saved
              (with guests, if it wants them) or cancelled. -->
-        <div class="setting">
-          <span class="lbl">Calendar</span>
-          <button
-            class="pick choose"
-            title="Move it onto an account's calendar"
-            onclick={(e) => chooseCalendarFor(e, block)}
-          >
-            <span class="pdot" aria-hidden="true"></span>
-            <span class="pname">This computer</span>
-            <span class="chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
-          </button>
-        </div>
-      {/if}
-
-      <div class="setting">
-        <label class="lbl" for="repeat-{block.id}">Repeat</label>
-        {#key block.id}
-          <RepeatField
-            id="repeat-{block.id}"
-            value={block.series?.rule ?? null}
-            start={block.start}
-            tz={block.tz}
-            confirm
-            onchange={(rule: Recurrence | null) => calendar.repeatBlock(block.id, rule)}
-          />
-        {/key}
-        {#if block.series}
-          <p class="series">
-            <Icon name="refresh" size={12} />
-            <span>{describeRecurrence(block.series.rule, block.start, block.tz)}</span>
-          </p>
-          <!-- Each block of a series is its own record, so an edit here
-                 stays here until it is carried forward on purpose. -->
-          <button
-            class="btn btn-outline small"
-            title="Make the blocks after this one match it"
-            onclick={() => calendar.applyToFollowing(block.id)}
-          >
-            Apply changes to following
-          </button>
+          <div class="setting">
+            <span class="lbl">Calendar</span>
+            <button
+              class="pick choose"
+              title="Move it onto an account's calendar"
+              onclick={(e) => chooseCalendarFor(e, block)}
+            >
+              <span class="pdot" aria-hidden="true"></span>
+              <span class="pname">This computer</span>
+              <span class="chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
+            </button>
+          </div>
         {/if}
-      </div>
 
-      {#if block.subject.type === 'task'}
-        {@const task = calendar.taskOf(block.subject.id)}
-        <div class="subject">
-          <Icon name="check" size={14} weight={1.6} />
-          <span class="stitle">{task?.title ?? 'A task'}</span>
-          {#if task?.estimateMinutes}
-            <span class="est">est. {formatMinutes(task.estimateMinutes)}</span>
+        <div class="setting">
+          <label class="lbl" for="repeat-{block.id}">Repeat</label>
+          {#key block.id}
+            <RepeatField
+              id="repeat-{block.id}"
+              value={block.series?.rule ?? null}
+              start={block.start}
+              tz={block.tz}
+              confirm
+              onchange={(rule: Recurrence | null) => calendar.repeatBlock(block.id, rule)}
+            />
+          {/key}
+          {#if block.series}
+            <p class="series">
+              <Icon name="refresh" size={12} />
+              <span>{describeRecurrence(block.series.rule, block.start, block.tz)}</span>
+            </p>
+            <!-- Each block of a series is its own record, so an edit here
+                 stays here until it is carried forward on purpose. -->
+            <button
+              class="btn btn-outline small"
+              title="Make the blocks after this one match it"
+              onclick={() => calendar.applyToFollowing(block.id)}
+            >
+              Apply changes to following
+            </button>
           {/if}
         </div>
-      {:else if block.subject.type === 'project'}
-        {@const project = calendar.projectOf(block.subject.id)}
-        <div class="subject">
-          <span class="pmark">{project?.icon ?? '•'}</span>
-          <span class="stitle">{project?.name ?? 'A project'}</span>
-        </div>
-      {/if}
 
-      <textarea
-        class="notes"
-        rows="3"
-        placeholder="Notes"
-        value={block.notes}
-        oninput={(e) => calendar.patch(block.id, { notes: e.currentTarget.value })}
-      ></textarea>
-    </div>
-    {#if blockSpec && phone.on}
-      <ActionPane spec={blockSpec} label="Actions for this block of time" />
-    {/if}
+        {#if block.subject.type === 'task'}
+          {@const task = calendar.taskOf(block.subject.id)}
+          <div class="subject">
+            <Icon name="check" size={14} weight={1.6} />
+            <span class="stitle">{task?.title ?? 'A task'}</span>
+            {#if task?.estimateMinutes}
+              <span class="est">est. {formatMinutes(task.estimateMinutes)}</span>
+            {/if}
+          </div>
+        {:else if block.subject.type === 'project'}
+          {@const project = calendar.projectOf(block.subject.id)}
+          <div class="subject">
+            <span class="pmark">{project?.icon ?? '•'}</span>
+            <span class="stitle">{project?.name ?? 'A project'}</span>
+          </div>
+        {/if}
+
+        <textarea
+          class="notes"
+          rows="3"
+          placeholder="Notes"
+          value={block.notes}
+          oninput={(e) => calendar.patch(block.id, { notes: e.currentTarget.value })}
+        ></textarea>
+      </div>
+    </DetailShell>
   {:else if event}
     {@const cal = eventCal}
     {@const edit = eventEdit}
@@ -691,135 +687,131 @@
         />
       {/key}
     {:else}
-      {#if eventSpec && !phone.on}
-        <ActionPane spec={eventSpec} label="Actions for this event" />
-      {/if}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        class="panel scroll"
-        style="--c: {cal?.color ?? 'var(--fg-subtle)'}"
-        oncontextmenu={(e) => menu.show(e, eventMenu(event))}
-      >
-        <header class="phead">
-          <span class="kind event">
-            <span class="cdot" aria-hidden="true"></span>
-            {cal?.name ?? 'Subscribed calendar'}
-          </span>
-        </header>
+      <DetailShell spec={eventSpec} label="Actions for this event">
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="panel scroll"
+          style="--c: {cal?.color ?? 'var(--fg-subtle)'}"
+          oncontextmenu={(e) => menu.show(e, eventMenu(event))}
+        >
+          <header class="phead">
+            <span class="kind event">
+              <span class="cdot" aria-hidden="true"></span>
+              {cal?.name ?? 'Subscribed calendar'}
+            </span>
+          </header>
 
-        <h2 class="etitle" class:cancelled={event.status === 'cancelled'}>{event.title}</h2>
-        <p class="when">
-          {dayHeading(new Date(event.start))}
-          <span class="dot">·</span>
-          {span(event.start, event.end, event.allDay)}
-        </p>
+          <h2 class="etitle" class:cancelled={event.status === 'cancelled'}>{event.title}</h2>
+          <p class="when">
+            {dayHeading(new Date(event.start))}
+            <span class="dot">·</span>
+            {span(event.start, event.end, event.allDay)}
+          </p>
 
-        {#if event.status !== 'confirmed'}
-          <p class="badge">{event.status === 'cancelled' ? 'Cancelled' : 'Tentative'}</p>
-        {/if}
+          {#if event.status !== 'confirmed'}
+            <p class="badge">{event.status === 'cancelled' ? 'Cancelled' : 'Tentative'}</p>
+          {/if}
 
-        {#if event.location}
-          <p class="meta"><Icon name="place" size={14} /><span>{event.location}</span></p>
-        {/if}
-        {#if event.organizer}
-          <p class="meta"><Icon name="inbox" size={14} /><span>{event.organizer}</span></p>
-        {/if}
-        {#if event.attendees?.length}
-          <!-- Who is coming, as the calendar gave them: a name where it had
+          {#if event.location}
+            <p class="meta"><Icon name="place" size={14} /><span>{event.location}</span></p>
+          {/if}
+          {#if event.organizer}
+            <p class="meta"><Icon name="inbox" size={14} /><span>{event.organizer}</span></p>
+          {/if}
+          {#if event.attendees?.length}
+            <!-- Who is coming, as the calendar gave them: a name where it had
                one, the address where it did not. The editor has them by
                address, with their answers, once it is opened. -->
-          <div class="meta">
-            <Icon name="people" size={14} />
-            <div class="guests">
-              <ul class="guestlist" aria-label="Guests">
-                {#each event.attendees as raw, i (i)}
-                  {@const who = person(raw)}
-                  <li title={who.email}>{who.name}</li>
-                {/each}
-              </ul>
+            <div class="meta">
+              <Icon name="people" size={14} />
+              <div class="guests">
+                <ul class="guestlist" aria-label="Guests">
+                  {#each event.attendees as raw, i (i)}
+                    {@const who = person(raw)}
+                    <li title={who.email}>{who.name}</li>
+                  {/each}
+                </ul>
+              </div>
             </div>
-          </div>
-        {/if}
-        {#if event.url}
-          {@const link = event.url}
-          <p class="meta">
-            <Icon name="link" size={14} />{#if isWebUrl(link)}<a
-                href={link}
-                rel="noreferrer"
-                onclick={(e) => openEventLink(e, link)}>{link}</a
-              >{:else}<span>{link}</span>{/if}
-          </p>
-        {/if}
-        {#if event.description}
-          <p class="desc">{event.description}</p>
-        {/if}
+          {/if}
+          {#if event.url}
+            {@const link = event.url}
+            <p class="meta">
+              <Icon name="link" size={14} />{#if isWebUrl(link)}<a
+                  href={link}
+                  rel="noreferrer"
+                  onclick={(e) => openEventLink(e, link)}>{link}</a
+                >{:else}<span>{link}</span>{/if}
+            </p>
+          {/if}
+          {#if event.description}
+            <p class="desc">{event.description}</p>
+          {/if}
 
-        {#if edit?.status === 'loading'}
-          <p class="readonly">
-            <span class="spin"><Icon name="refresh" size={13} /></span>
-            Asking {cal?.name ?? 'the calendar'} for the latest…
-          </p>
-        {:else if edit?.status === 'failed'}
-          <p class="error">{edit.error}</p>
-        {:else if edit?.status === 'ready' && !edit.event.own}
-          <!-- Somebody else's meeting on your calendar: theirs to change, and
+          {#if edit?.status === 'loading'}
+            <p class="readonly">
+              <span class="spin"><Icon name="refresh" size={13} /></span>
+              Asking {cal?.name ?? 'the calendar'} for the latest…
+            </p>
+          {:else if edit?.status === 'failed'}
+            <p class="error">{edit.error}</p>
+          {:else if edit?.status === 'ready' && !edit.event.own}
+            <!-- Somebody else's meeting on your calendar: theirs to change, and
                a change made here would only diverge from the one they send. -->
-          <p class="readonly">
-            <Icon name="lock" size={13} />
-            Only {edit.event.organizer || 'whoever organised it'} can change this event.
-          </p>
-        {:else if event.own === false && cal?.access === 'writable'}
-          <!-- The same, known from the sync without asking the server. -->
-          <p class="readonly">
-            <Icon name="lock" size={13} />
-            Only {event.organizer || 'whoever organised it'} can change this event.
-          </p>
-        {/if}
+            <p class="readonly">
+              <Icon name="lock" size={13} />
+              Only {edit.event.organizer || 'whoever organised it'} can change this event.
+            </p>
+          {:else if event.own === false && cal?.access === 'writable'}
+            <!-- The same, known from the sync without asking the server. -->
+            <p class="readonly">
+              <Icon name="lock" size={13} />
+              Only {event.organizer || 'whoever organised it'} can change this event.
+            </p>
+          {/if}
 
-        {#if cal?.access === 'needsSignIn'}
-          <p class="readonly">
-            <Icon name="lock" size={13} />
-            <span>
-              Sign in to {accountLabel(cal) ?? 'its account'} again to change events here.
-              <button class="textlink" onclick={() => panels.openSettings('accounts')}
-                >Open Accounts</button
-              >
-            </span>
-          </p>
-        {:else if cal?.access !== 'writable'}
-          <!-- The one honest thing to say about a read-only calendar: this is a
+          {#if cal?.access === 'needsSignIn'}
+            <p class="readonly">
+              <Icon name="lock" size={13} />
+              <span>
+                Sign in to {accountLabel(cal) ?? 'its account'} again to change events here.
+                <button class="textlink" onclick={() => panels.openSettings('accounts')}
+                  >Open Accounts</button
+                >
+              </span>
+            </p>
+          {:else if cal?.access !== 'writable'}
+            <!-- The one honest thing to say about a read-only calendar: this is a
                copy, and editing it here would not reach the people in the room. -->
-          <p class="readonly">
-            <Icon name="globe" size={13} />
-            Read-only. Changes belong on {cal?.name ?? 'the calendar this came from'}.
-          </p>
-        {/if}
+            <p class="readonly">
+              <Icon name="globe" size={13} />
+              Read-only. Changes belong on {cal?.name ?? 'the calendar this came from'}.
+            </p>
+          {/if}
 
-        {#if briefKey}
-          <hr class="sep" />
-          <section class="brief" aria-label="Brief">
-            <div class="brief-head">
-              <span class="eyebrow">Brief</span>
-              {#if briefBusy}<span class="hint" role="status">Preparing…</span>{/if}
-            </div>
-            {#if brief}
-              <MeetingBriefView {brief} onchange={(next: MeetingBrief) => (brief = next)} />
-            {:else if !briefBusy}
-              <p class="hint">
-                Who is coming, the agenda, and what you meant to raise with them. One is prepared on
-                its own shortly before a meeting.
-              </p>
-            {/if}
-            {#if briefError}<p class="notes-error">{briefError}</p>{/if}
-          </section>
-        {/if}
+          {#if briefKey}
+            <hr class="sep" />
+            <section class="brief" aria-label="Brief">
+              <div class="brief-head">
+                <span class="eyebrow">Brief</span>
+                {#if briefBusy}<span class="hint" role="status">Preparing…</span>{/if}
+              </div>
+              {#if brief}
+                <MeetingBriefView {brief} onchange={(next: MeetingBrief) => (brief = next)} />
+              {:else if !briefBusy}
+                <p class="hint">
+                  Who is coming, the agenda, and what you meant to raise with them. One is prepared
+                  on its own shortly before a meeting.
+                </p>
+              {/if}
+              {#if briefError}<p class="notes-error">{briefError}</p>{/if}
+            </section>
+          {/if}
 
-        {#if eventError && !phone.on}<p class="notes-error">{eventError}</p>{/if}
-        {#if startNotesError}<p class="notes-error">{startNotesError}</p>{/if}
-      </div>
-      {#if eventSpec && phone.on}
-        <ActionPane spec={eventSpec} label="Actions for this event" />
-      {/if}
+          {#if eventError && !phone.on}<p class="notes-error">{eventError}</p>{/if}
+          {#if startNotesError}<p class="notes-error">{startNotesError}</p>{/if}
+        </div>
+      </DetailShell>
     {/if}
   {:else}
     <div class="panel scroll">

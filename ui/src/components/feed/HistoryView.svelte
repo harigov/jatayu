@@ -41,6 +41,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
+  import PaneHeader from '../ui/PaneHeader.svelte'
 
   // While this page is on screen a `consumption` change reads it again; the
   // first read is the Feed's own, made when the sidebar selected it.
@@ -117,12 +118,7 @@
 <main class="page" style:--tint={feed.accent}>
   <!-- A phone has these in its top bar: `inTopBar`, above. -->
   {#if !phone.on}
-    <div class="top">
-      <div class="pane-titles">
-        <span class="pane-title">History</span>
-        {#if sub}<span class="pane-sub">{sub}</span>{/if}
-      </div>
-    </div>
+    <PaneHeader title="History" {sub} />
   {/if}
 
   {#if upnext.historyError}
@@ -255,14 +251,6 @@
     min-width: 360px;
     display: flex;
     flex-direction: column;
-  }
-  .top {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    min-height: var(--header-h);
-    padding: var(--sp-2) var(--sp-5) var(--sp-1);
-    flex: none;
   }
   .wait {
     padding: var(--sp-4) var(--sp-5);

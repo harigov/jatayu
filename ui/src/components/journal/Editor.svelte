@@ -6,7 +6,7 @@
   import { details, phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { Selection } from '@tiptap/pm/state'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import { onDestroy } from 'svelte'
@@ -315,163 +315,157 @@
     role="region"
     aria-label="Entry editor"
   >
-    {#if !phone.on}
-      <ActionPane spec={paneSpec} label="Actions for this entry" />
-    {/if}
+    <DetailShell spec={paneSpec} label="Actions for this entry">
+      <Toolbar
+        {editor}
+        templateFor="journal"
+        oninsert={(t: Template) => void insertTemplate(t)}
+        markdown={dayAsMarkdown}
+        source={daySource}
+      />
 
-    <Toolbar
-      {editor}
-      templateFor="journal"
-      oninsert={(t: Template) => void insertTemplate(t)}
-      markdown={dayAsMarkdown}
-      source={daySource}
-    />
-
-    <div class="scroll canvas">
-      <div class="page">
-        {#if inPlans}
-          {#key entry.id}<PlanBar {entry} />{/key}
-        {/if}
-
-        <header class="head">
-          <div class="date">{longDate(entry.localDate)}</div>
-          {#if phone.on}
-            <textarea
-              class="title"
-              rows="1"
-              placeholder="Title"
-              aria-label="Title"
-              bind:value={entry.title}
-              use:fit={entry.title}
-              oninput={() => {
-                app.scheduleSave()
-                app.touch()
-              }}
-              onkeydown={titleKeys}
-              spellcheck="false"
-            ></textarea>
-          {:else}
-            <input
-              class="title"
-              placeholder="Title"
-              bind:value={entry.title}
-              oninput={() => {
-                app.scheduleSave()
-                app.touch()
-              }}
-              spellcheck="false"
-            />
+      <div class="scroll canvas">
+        <div class="page">
+          {#if inPlans}
+            {#key entry.id}<PlanBar {entry} />{/key}
           {/if}
-          <!-- Offered only into an empty title. A title you wrote is not a
+
+          <header class="head">
+            <div class="date">{longDate(entry.localDate)}</div>
+            {#if phone.on}
+              <textarea
+                class="title"
+                rows="1"
+                placeholder="Title"
+                aria-label="Title"
+                bind:value={entry.title}
+                use:fit={entry.title}
+                oninput={() => {
+                  app.scheduleSave()
+                  app.touch()
+                }}
+                onkeydown={titleKeys}
+                spellcheck="false"
+              ></textarea>
+            {:else}
+              <input
+                class="title"
+                placeholder="Title"
+                bind:value={entry.title}
+                oninput={() => {
+                  app.scheduleSave()
+                  app.touch()
+                }}
+                spellcheck="false"
+              />
+            {/if}
+            <!-- Offered only into an empty title. A title you wrote is not a
                gap, and this is never allowed to argue with one. -->
-          {#if title && !entry.title.trim()}
-            <Suggestions
-              scope={entry.id}
-              items={[{ key: 'title', label: title }]}
-              label="Call it:"
-              onaccept={() => {
-                entry.title = title
-                title = ''
-                app.scheduleSave()
-                app.touch()
-              }}
-              ondismiss={() => (title = '')}
+            {#if title && !entry.title.trim()}
+              <Suggestions
+                scope={entry.id}
+                items={[{ key: 'title', label: title }]}
+                label="Call it:"
+                onaccept={() => {
+                  entry.title = title
+                  title = ''
+                  app.scheduleSave()
+                  app.touch()
+                }}
+                ondismiss={() => (title = '')}
+              />
+            {/if}
+          </header>
+
+          <div class="body">
+            <RichText
+              oneditor={(ed: TipTapEditor | null) => (editor = ed)}
+              docId={entry.id}
+              doc={() => app.entry?.body}
+              placeholder={inPlans ? 'What is this plan about?' : 'What happened today?'}
+              bindBody={(get: (() => RichDoc) | null) => app.bindBody(get)}
+              syncBody={() => app.syncBody()}
+              onedit={() => app.scheduleSave()}
+              onattach={attach}
+              origin="journal"
+              onwords={(n: number) => (words = n)}
+              onstoring={(f: string | null) => (storing = f)}
             />
-          {/if}
-        </header>
+          </div>
 
-        <div class="body">
-          <RichText
-            oneditor={(ed: TipTapEditor | null) => (editor = ed)}
-            docId={entry.id}
-            doc={() => app.entry?.body}
-            placeholder={inPlans ? 'What is this plan about?' : 'What happened today?'}
-            bindBody={(get: (() => RichDoc) | null) => app.bindBody(get)}
-            syncBody={() => app.syncBody()}
-            onedit={() => app.scheduleSave()}
-            onattach={attach}
-            origin="journal"
-            onwords={(n: number) => (words = n)}
-            onstoring={(f: string | null) => (storing = f)}
-          />
-        </div>
-
-        <!-- Everything about the day that is not the writing, under it. The
+          <!-- Everything about the day that is not the writing, under it. The
              page opens on the title and then the prose, so the first thing a
              blank entry offers is somewhere to type, not a row of chips. The
              prose takes whatever height is left, which keeps this at the foot
              of the window until the writing outgrows it. -->
-        <section class="day" aria-label="About this day">
-          <EntryMeta {entry} />
-          <!-- What the day recorded in numbers, under what it recorded in
+          <section class="day" aria-label="About this day">
+            <EntryMeta {entry} />
+            <!-- What the day recorded in numbers, under what it recorded in
                prose. Keyed on the journal and the date rather than on the
                entry, because a reading belongs to the day: it survives this
                entry being deleted, and it can be recorded on a day nothing
                was written at all. -->
-          <TrackerStrip journalId={entry.journalId} date={entry.localDate} />
+            <TrackerStrip journalId={entry.journalId} date={entry.localDate} />
 
-          <!-- Numbers the prose stated, offered as chips. On demand and never
+            <!-- Numbers the prose stated, offered as chips. On demand and never
                as you type: this reads the day's writing, which is the most
                private text this vault holds. -->
-          {#if quick.enabled('journal.readings') || quick.enabled('journal.labels') || quick.enabled('journal.title')}
-            <div class="quick-row">
-              {#if quick.enabled('journal.readings') || quick.enabled('journal.labels')}
-                <button
-                  class="quick-btn"
-                  disabled={reading}
-                  title="Your quick model offers readings and tags from this day. Nothing is kept until you accept."
-                  onclick={() => void readTheDay()}
-                >
-                  <Icon name="sparkle" size={12} />
-                  Read the day back
-                </button>
-              {/if}
-              {#if quick.enabled('journal.title') && !entry.title.trim()}
-                <button
-                  class="quick-btn"
-                  title="Your quick model reads this day and offers a title. Nothing changes until you accept."
-                  onclick={() => void suggestTitle()}
-                >
-                  <Icon name="sparkle" size={12} />
-                  Suggest a title
-                </button>
-              {/if}
-            </div>
-          {/if}
-          <Suggestions
-            scope={entry.id}
-            items={readingChips}
-            busy={reading}
-            label="Record:"
-            onaccept={(key: string) => void acceptReading(key)}
-            ondismiss={() => readSlot.dismiss(() => (readingChips = []))}
-          />
-          <Suggestions
-            scope={entry.id}
-            items={tagChips}
-            label="Tag it:"
-            onaccept={acceptTag}
-            ondismiss={() => (tagChips = [])}
-          />
-        </section>
+            {#if quick.enabled('journal.readings') || quick.enabled('journal.labels') || quick.enabled('journal.title')}
+              <div class="quick-row">
+                {#if quick.enabled('journal.readings') || quick.enabled('journal.labels')}
+                  <button
+                    class="quick-btn"
+                    disabled={reading}
+                    title="Your quick model offers readings and tags from this day. Nothing is kept until you accept."
+                    onclick={() => void readTheDay()}
+                  >
+                    <Icon name="sparkle" size={12} />
+                    Read the day back
+                  </button>
+                {/if}
+                {#if quick.enabled('journal.title') && !entry.title.trim()}
+                  <button
+                    class="quick-btn"
+                    title="Your quick model reads this day and offers a title. Nothing changes until you accept."
+                    onclick={() => void suggestTitle()}
+                  >
+                    <Icon name="sparkle" size={12} />
+                    Suggest a title
+                  </button>
+                {/if}
+              </div>
+            {/if}
+            <Suggestions
+              scope={entry.id}
+              items={readingChips}
+              busy={reading}
+              label="Record:"
+              onaccept={(key: string) => void acceptReading(key)}
+              ondismiss={() => readSlot.dismiss(() => (readingChips = []))}
+            />
+            <Suggestions
+              scope={entry.id}
+              items={tagChips}
+              label="Tag it:"
+              onaccept={acceptTag}
+              ondismiss={() => (tagChips = [])}
+            />
+          </section>
+        </div>
       </div>
-    </div>
 
-    <footer class="status">
-      <span>{plural(words, 'word')}</span>
-      <span class="dot">·</span>
-      <span>
-        {#if storing}Storing {storing}…
-        {:else if app.untouched}From a template — saved once you write in it
-        {:else if app.saving}Saving…
-        {:else if app.lastSaved}Saved {relativeTime(app.lastSaved)}
-        {:else}Edited {relativeTime(entry.updatedAt)}{/if}
-      </span>
-    </footer>
-
-    {#if phone.on}
-      <ActionPane spec={paneSpec} label="Actions for this entry" />
-    {/if}
+      <footer class="status">
+        <span>{plural(words, 'word')}</span>
+        <span class="dot">·</span>
+        <span>
+          {#if storing}Storing {storing}…
+          {:else if app.untouched}From a template — saved once you write in it
+          {:else if app.saving}Saving…
+          {:else if app.lastSaved}Saved {relativeTime(app.lastSaved)}
+          {:else}Edited {relativeTime(entry.updatedAt)}{/if}
+        </span>
+      </footer>
+    </DetailShell>
 
     {#if dropping}
       <div class="dropzone"><span>Drop to add to this entry</span></div>

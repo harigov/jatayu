@@ -102,6 +102,11 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
 ## Pages and lists
 
 - A list has a `ListBar`; an open thing has an `ActionPane`; a form has a footer.
+- A pane that goes above the thing beside a pointer and at its foot on a phone
+  is written once, around the thing, with `components/ui/DetailShell.svelte`.
+- A plain header, a name with a few words under it, is
+  `components/ui/PaneHeader.svelte`. One that is edited in place or carries
+  menus writes its own with `.pane-titles`.
 - **A page says its bar once.** What it put in a phone's top bar (`inTopBar`,
   and `alsoInTopBar` for a pane of a page) is what a desktop's `ListBar` draws
   too: `fromTopBar` turns the one into the other, and `withAdded` puts a pane's

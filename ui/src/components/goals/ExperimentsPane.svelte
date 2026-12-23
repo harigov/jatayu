@@ -15,6 +15,7 @@
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import { openGoalPage } from './goalpage.svelte'
+  import PaneHeader from '../ui/PaneHeader.svelte'
 
   let rows = $state<ExperimentRow[]>([])
   let loading = $state(true)
@@ -67,12 +68,12 @@
 </script>
 
 <div class="pane">
-  <header class="top desktop-only">
-    <div class="pane-titles">
-      <h1 class="pane-title"><Icon name="chart" size={15} /> Experiments</h1>
-      <span class="pane-sub">{plural(now.length, 'under way', 'under way')}</span>
-    </div>
-  </header>
+  <PaneHeader
+    heading
+    icon="chart"
+    title="Experiments"
+    sub={plural(now.length, 'under way', 'under way')}
+  />
 
   <div class="scroll list">
     {#if loading}
@@ -129,15 +130,6 @@
     flex: 1;
     min-width: 0;
     flex-direction: column;
-  }
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    flex: none;
-    height: var(--header-h);
-    padding: 0 var(--sp-4);
   }
   .list {
     flex: 1;

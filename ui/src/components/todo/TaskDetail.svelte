@@ -21,7 +21,7 @@
     friendlyDate,
     toLocalInputValue,
   } from '../../lib/format'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
@@ -406,480 +406,480 @@
   <aside class="detail">
     <!-- Beside a pointer it is straight above the task; a phone has it
          floating at the foot, below. -->
-    {#if spec && !phone.on}
-      <ActionPane {spec} label="Actions for this task" />
-    {/if}
-    <header class="top desktop-only">
-      <span class="eyebrow where">{where}</span>
-    </header>
+    <DetailShell {spec} label="Actions for this task">
+      <header class="top desktop-only">
+        <span class="eyebrow where">{where}</span>
+      </header>
 
-    <div class="scroll body">
-      <textarea
-        class="title"
-        rows="1"
-        placeholder="Task title"
-        value={task.title}
-        oninput={(e) => todo.patch(task.id, { title: e.currentTarget.value })}
-      ></textarea>
+      <div class="scroll body">
+        <textarea
+          class="title"
+          rows="1"
+          placeholder="Task title"
+          value={task.title}
+          oninput={(e) => todo.patch(task.id, { title: e.currentTarget.value })}
+        ></textarea>
 
-      {#if source}
-        <div class="note-line source">
-          <span class="said">
-            From an email: “{source.subject}” — {source.from}
-          </span>
-        </div>
-      {/if}
-
-      {#if originHint}
-        <div class="note-line"><span class="said">{originHint}</span></div>
-      {/if}
-
-      {#if filedInto}
-        <div class="note-line">
-          <span class="said">
-            {filedInto.name ? `Filed for you under ${filedInto.name}` : 'Filed automatically'}
-          </span>
-        </div>
-      {/if}
-
-      {#if filingAsk}
-        <div class="banner">
-          <p>{filingAsk.text}</p>
-          <div class="bannerrow">
-            <button class="btn" disabled={answering} onclick={() => void answer(false)}>
-              No thanks
-            </button>
-            <button class="btn btn-primary" disabled={answering} onclick={() => void answer(true)}>
-              {filingAsk.button}
-            </button>
-          </div>
-        </div>
-      {/if}
-
-      <div class="grid">
-        <label class="lab" for="d-status">Status</label>
-        <select
-          id="d-status"
-          class="pick"
-          value={task.status}
-          onchange={(e) => todo.setStatus(task.id, e.currentTarget.value as TaskStatus)}
-        >
-          {#each TASK_STATUSES as s (s)}<option value={s}>{STATUS_LABELS[s]}</option>{/each}
-        </select>
-
-        <label class="lab" for="d-priority">Priority</label>
-        <select
-          id="d-priority"
-          class="pick"
-          value={task.priority}
-          onchange={(e) => todo.patch(task.id, { priority: e.currentTarget.value as Priority })}
-        >
-          {#each PRIORITIES as p (p)}
-            <option value={p}>{PRIORITY_LABELS[p]}</option>
-          {/each}
-        </select>
-
-        {#if !task.session}
-          <label class="lab" for="d-project">Project</label>
-          <select
-            id="d-project"
-            class="pick"
-            value={task.projectId ?? ''}
-            onchange={(e) => todo.setProject(task.id, e.currentTarget.value || null)}
-          >
-            <option value="">Inbox</option>
-            {#each todo.liveProjects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-          </select>
-        {/if}
-
-        <label class="lab" for="d-due">Due</label>
-        <div class="pair">
-          <input
-            id="d-due"
-            class="pick"
-            type="date"
-            disabled={locked}
-            value={task.dueDate ?? ''}
-            // A time with no date would be an hour attached to nothing, so
-            // clearing one clears the other.
-            onchange={(e) => editDue(e.currentTarget, 'date')}
-          />
-          <input
-            class="pick time"
-            type="time"
-            aria-label="Due time"
-            disabled={!task.dueDate || locked}
-            value={task.dueTime?.slice(0, 5) ?? ''}
-            onchange={(e) => editDue(e.currentTarget, 'time')}
-          />
-          {#if locked}
-            <button class="lock" aria-label="Change deadline…" onclick={() => (unlocking = true)}>
-              <Icon name="lock" size={13} weight={1.7} />
-            </button>
-          {/if}
-        </div>
-
-        {#if (task.deferrals ?? 0) > 0}
-          <!-- Said plainly and once: how often it has been moved on, not a
-               verdict on why. Past one, the assistant may ask about it. -->
-          <span></span>
-          <p class="hint">
-            Put off {task.deferrals === 1 ? 'once' : `${task.deferrals} times`}
-          </p>
-        {/if}
-
-        <!-- A session is never time-sensitive: the core refuses it, since the
-             plan moves sessions and a deadline nobody can move is not one. -->
-        {#if !task.session}
-          <span></span>
-          <label class="check-row ts" class:disabled={!task.dueDate && !task.timeSensitive}>
-            <input
-              type="checkbox"
-              checked={!!task.timeSensitive}
-              disabled={!task.dueDate && !task.timeSensitive}
-              onchange={(e) => todo.setTimeSensitive(task.id, e.currentTarget.checked)}
-            />
-            <span>
-              <b>{TIME_SENSITIVE.label}</b>
-              <small
-                >{task.dueDate || task.timeSensitive
-                  ? TIME_SENSITIVE.hint
-                  : TIME_SENSITIVE.needsDate}</small
-              >
+        {#if source}
+          <div class="note-line source">
+            <span class="said">
+              From an email: “{source.subject}” — {source.from}
             </span>
-          </label>
+          </div>
         {/if}
 
-        <label class="lab" for="d-estimate">Estimate</label>
-        <div class="pair">
-          <input
-            id="d-estimate"
-            class="pick"
-            type="number"
-            min="0"
-            step="15"
-            placeholder="minutes"
-            value={task.estimateMinutes ?? ''}
-            onchange={(e) =>
-              todo.patch(task.id, {
-                estimateMinutes: minutesFrom(e.currentTarget.value),
-              })}
-          />
-          <span class="unit">
-            {task.estimateMinutes ? formatMinutes(task.estimateMinutes) : 'minutes'}
-          </span>
-          {#if quick.enabled('todo.estimate') && task.estimateMinutes == null}
-            <IconButton
-              size="small"
-              icon="sparkle"
-              label="Guess from similar tasks"
-              onclick={() => void suggestEstimate()}
-            />
-          {/if}
-        </div>
-        {#if estimate != null && task.estimateMinutes == null}
-          <span></span>
-          <Suggestions
-            scope={task.id}
-            items={[{ key: 'e', label: formatMinutes(estimate) }]}
-            onaccept={() => {
-              todo.patch(task.id, { estimateMinutes: estimate })
-              estimate = null
-            }}
-            ondismiss={() => (estimate = null)}
-          />
+        {#if originHint}
+          <div class="note-line"><span class="said">{originHint}</span></div>
         {/if}
 
-        {#if !showMore}
-          <span></span>
-          <button class="mini more" aria-expanded="false" onclick={() => (moreOpen = true)}>
-            <Icon name="plus" size={12} weight={2} /> More
-          </button>
-        {:else}
-          <label class="lab" for="d-assignee">Done by</label>
+        {#if filedInto}
+          <div class="note-line">
+            <span class="said">
+              {filedInto.name ? `Filed for you under ${filedInto.name}` : 'Filed automatically'}
+            </span>
+          </div>
+        {/if}
+
+        {#if filingAsk}
+          <div class="banner">
+            <p>{filingAsk.text}</p>
+            <div class="bannerrow">
+              <button class="btn" disabled={answering} onclick={() => void answer(false)}>
+                No thanks
+              </button>
+              <button
+                class="btn btn-primary"
+                disabled={answering}
+                onclick={() => void answer(true)}
+              >
+                {filingAsk.button}
+              </button>
+            </div>
+          </div>
+        {/if}
+
+        <div class="grid">
+          <label class="lab" for="d-status">Status</label>
           <select
-            id="d-assignee"
+            id="d-status"
             class="pick"
-            value={task.assignee ?? 'owner'}
-            onchange={(e) => {
-              const assignee = e.currentTarget.value as Assignee
-              // Handed over: whatever went out for it as yours is not the
-              // assistant having done it, so its start is due afresh.
-              todo.patch(
-                task.id,
-                assignee === 'assistant' ? { assignee, remindedAt: null } : { assignee },
-              )
-            }}
+            value={task.status}
+            onchange={(e) => todo.setStatus(task.id, e.currentTarget.value as TaskStatus)}
           >
-            <option value="owner">Me</option>
-            <option value="assistant">The assistant</option>
+            {#each TASK_STATUSES as s (s)}<option value={s}>{STATUS_LABELS[s]}</option>{/each}
           </select>
 
-          <label class="lab" for="d-remind">{assistants ? 'Do at' : 'Remind'}</label>
+          <label class="lab" for="d-priority">Priority</label>
+          <select
+            id="d-priority"
+            class="pick"
+            value={task.priority}
+            onchange={(e) => todo.patch(task.id, { priority: e.currentTarget.value as Priority })}
+          >
+            {#each PRIORITIES as p (p)}
+              <option value={p}>{PRIORITY_LABELS[p]}</option>
+            {/each}
+          </select>
+
+          {#if !task.session}
+            <label class="lab" for="d-project">Project</label>
+            <select
+              id="d-project"
+              class="pick"
+              value={task.projectId ?? ''}
+              onchange={(e) => todo.setProject(task.id, e.currentTarget.value || null)}
+            >
+              <option value="">Inbox</option>
+              {#each todo.liveProjects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+            </select>
+          {/if}
+
+          <label class="lab" for="d-due">Due</label>
           <div class="pair">
             <input
-              id="d-remind"
+              id="d-due"
               class="pick"
-              type="datetime-local"
-              value={task.remindAt ? toLocalInputValue(new Date(task.remindAt)) : ''}
-              onchange={(e) =>
-                todo.patch(task.id, {
-                  // Read as local time, which is what the field shows.
-                  remindAt: e.currentTarget.value
-                    ? new Date(e.currentTarget.value).toISOString()
-                    : null,
-                })}
+              type="date"
+              disabled={locked}
+              value={task.dueDate ?? ''}
+              // A time with no date would be an hour attached to nothing, so
+              // clearing one clears the other.
+              onchange={(e) => editDue(e.currentTarget, 'date')}
             />
-            {#if sent}<span class="unit">Sent</span>{/if}
+            <input
+              class="pick time"
+              type="time"
+              aria-label="Due time"
+              disabled={!task.dueDate || locked}
+              value={task.dueTime?.slice(0, 5) ?? ''}
+              onchange={(e) => editDue(e.currentTarget, 'time')}
+            />
+            {#if locked}
+              <button class="lock" aria-label="Change deadline…" onclick={() => (unlocking = true)}>
+                <Icon name="lock" size={13} weight={1.7} />
+              </button>
+            {/if}
           </div>
-          {#if assistants}
+
+          {#if (task.deferrals ?? 0) > 0}
+            <!-- Said plainly and once: how often it has been moved on, not a
+               verdict on why. Past one, the assistant may ask about it. -->
             <span></span>
             <p class="hint">
-              {#if task.status === 'doing'}
-                The assistant is on it. What it did is sent to you when it finishes.
-              {:else if ran}
-                Done once. Set a later time to have it go again.
-              {:else if task.remindAt}
-                The assistant does it then, with its own tools, and sends you what it did.
-              {:else}
-                The assistant starts within a minute, with its own tools, and sends you what it did.
-                Set a time to have it wait.
-              {/if}
+              Put off {task.deferrals === 1 ? 'once' : `${task.deferrals} times`}
             </p>
           {/if}
 
-          <label class="lab" for="d-start">Start</label>
-          <input
-            id="d-start"
-            class="pick"
-            type="date"
-            value={task.startDate ?? ''}
-            onchange={(e) => todo.patch(task.id, { startDate: e.currentTarget.value || null })}
-          />
-
+          <!-- A session is never time-sensitive: the core refuses it, since the
+             plan moves sessions and a deadline nobody can move is not one. -->
           {#if !task.session}
-            <label class="lab" for="d-repeat">Repeat</label>
-            <TaskRepeat {task} />
+            <span></span>
+            <label class="check-row ts" class:disabled={!task.dueDate && !task.timeSensitive}>
+              <input
+                type="checkbox"
+                checked={!!task.timeSensitive}
+                disabled={!task.dueDate && !task.timeSensitive}
+                onchange={(e) => todo.setTimeSensitive(task.id, e.currentTarget.checked)}
+              />
+              <span>
+                <b>{TIME_SENSITIVE.label}</b>
+                <small
+                  >{task.dueDate || task.timeSensitive
+                    ? TIME_SENSITIVE.hint
+                    : TIME_SENSITIVE.needsDate}</small
+                >
+              </span>
+            </label>
           {/if}
 
-          <label class="lab" for="d-purpose" title="Which goal or area of your life this is for"
-            >Goal or area</label
-          >
-          <div id="d-purpose">
-            <!-- Left blank on nearly every task, and that is the expected
-               shape: a task under a filed project is already attributed. -->
-            <PurposeField
-              value={task.purpose}
-              onchange={(purpose: Purpose | null) => todo.patch(task.id, { purpose })}
-              placeholder={project?.purpose ? 'Same as the project' : 'No goal or area'}
+          <label class="lab" for="d-estimate">Estimate</label>
+          <div class="pair">
+            <input
+              id="d-estimate"
+              class="pick"
+              type="number"
+              min="0"
+              step="15"
+              placeholder="minutes"
+              value={task.estimateMinutes ?? ''}
+              onchange={(e) =>
+                todo.patch(task.id, {
+                  estimateMinutes: minutesFrom(e.currentTarget.value),
+                })}
             />
+            <span class="unit">
+              {task.estimateMinutes ? formatMinutes(task.estimateMinutes) : 'minutes'}
+            </span>
+            {#if quick.enabled('todo.estimate') && task.estimateMinutes == null}
+              <IconButton
+                size="small"
+                icon="sparkle"
+                label="Guess from similar tasks"
+                onclick={() => void suggestEstimate()}
+              />
+            {/if}
           </div>
-        {/if}
-      </div>
-
-      {#if pinnedTime || pinnedContent}
-        <!-- Set by hand, so the assistant leaves it where it is. One tap hands
-             it back. -->
-        <div class="tags pins">
-          {#if pinnedTime}
-            <span class="tag" title="You set the day or time, so the assistant will not move it">
-              Time pinned
-              <button
-                class="x"
-                title="Let the assistant move it"
-                aria-label="Unpin the time"
-                onclick={() => void todo.unpin(task.id, 'time')}
-              >
-                <Icon name="close" size={10} weight={2} />
-              </button>
-            </span>
+          {#if estimate != null && task.estimateMinutes == null}
+            <span></span>
+            <Suggestions
+              scope={task.id}
+              items={[{ key: 'e', label: formatMinutes(estimate) }]}
+              onaccept={() => {
+                todo.patch(task.id, { estimateMinutes: estimate })
+                estimate = null
+              }}
+              ondismiss={() => (estimate = null)}
+            />
           {/if}
-          {#if pinnedContent}
-            <span
-              class="tag"
-              title="You changed what is in it, so the assistant will not rewrite it"
+
+          {#if !showMore}
+            <span></span>
+            <button class="mini more" aria-expanded="false" onclick={() => (moreOpen = true)}>
+              <Icon name="plus" size={12} weight={2} /> More
+            </button>
+          {:else}
+            <label class="lab" for="d-assignee">Done by</label>
+            <select
+              id="d-assignee"
+              class="pick"
+              value={task.assignee ?? 'owner'}
+              onchange={(e) => {
+                const assignee = e.currentTarget.value as Assignee
+                // Handed over: whatever went out for it as yours is not the
+                // assistant having done it, so its start is due afresh.
+                todo.patch(
+                  task.id,
+                  assignee === 'assistant' ? { assignee, remindedAt: null } : { assignee },
+                )
+              }}
             >
-              Content pinned
-              <button
-                class="x"
-                title="Let the assistant change it"
-                aria-label="Unpin the content"
-                onclick={() => void todo.unpin(task.id, 'content')}
-              >
-                <Icon name="close" size={10} weight={2} />
-              </button>
-            </span>
+              <option value="owner">Me</option>
+              <option value="assistant">The assistant</option>
+            </select>
+
+            <label class="lab" for="d-remind">{assistants ? 'Do at' : 'Remind'}</label>
+            <div class="pair">
+              <input
+                id="d-remind"
+                class="pick"
+                type="datetime-local"
+                value={task.remindAt ? toLocalInputValue(new Date(task.remindAt)) : ''}
+                onchange={(e) =>
+                  todo.patch(task.id, {
+                    // Read as local time, which is what the field shows.
+                    remindAt: e.currentTarget.value
+                      ? new Date(e.currentTarget.value).toISOString()
+                      : null,
+                  })}
+              />
+              {#if sent}<span class="unit">Sent</span>{/if}
+            </div>
+            {#if assistants}
+              <span></span>
+              <p class="hint">
+                {#if task.status === 'doing'}
+                  The assistant is on it. What it did is sent to you when it finishes.
+                {:else if ran}
+                  Done once. Set a later time to have it go again.
+                {:else if task.remindAt}
+                  The assistant does it then, with its own tools, and sends you what it did.
+                {:else}
+                  The assistant starts within a minute, with its own tools, and sends you what it
+                  did. Set a time to have it wait.
+                {/if}
+              </p>
+            {/if}
+
+            <label class="lab" for="d-start">Start</label>
+            <input
+              id="d-start"
+              class="pick"
+              type="date"
+              value={task.startDate ?? ''}
+              onchange={(e) => todo.patch(task.id, { startDate: e.currentTarget.value || null })}
+            />
+
+            {#if !task.session}
+              <label class="lab" for="d-repeat">Repeat</label>
+              <TaskRepeat {task} />
+            {/if}
+
+            <label class="lab" for="d-purpose" title="Which goal or area of your life this is for"
+              >Goal or area</label
+            >
+            <div id="d-purpose">
+              <!-- Left blank on nearly every task, and that is the expected
+               shape: a task under a filed project is already attributed. -->
+              <PurposeField
+                value={task.purpose}
+                onchange={(purpose: Purpose | null) => todo.patch(task.id, { purpose })}
+                placeholder={project?.purpose ? 'Same as the project' : 'No goal or area'}
+              />
+            </div>
           {/if}
         </div>
-        <p class="hint pinhint">You set this by hand, so the assistant leaves it alone.</p>
-      {/if}
 
-      {#if task.session}<TaskSession {task} />{/if}
+        {#if pinnedTime || pinnedContent}
+          <!-- Set by hand, so the assistant leaves it where it is. One tap hands
+             it back. -->
+          <div class="tags pins">
+            {#if pinnedTime}
+              <span class="tag" title="You set the day or time, so the assistant will not move it">
+                Time pinned
+                <button
+                  class="x"
+                  title="Let the assistant move it"
+                  aria-label="Unpin the time"
+                  onclick={() => void todo.unpin(task.id, 'time')}
+                >
+                  <Icon name="close" size={10} weight={2} />
+                </button>
+              </span>
+            {/if}
+            {#if pinnedContent}
+              <span
+                class="tag"
+                title="You changed what is in it, so the assistant will not rewrite it"
+              >
+                Content pinned
+                <button
+                  class="x"
+                  title="Let the assistant change it"
+                  aria-label="Unpin the content"
+                  onclick={() => void todo.unpin(task.id, 'content')}
+                >
+                  <Icon name="close" size={10} weight={2} />
+                </button>
+              </span>
+            {/if}
+          </div>
+          <p class="hint pinhint">You set this by hand, so the assistant leaves it alone.</p>
+        {/if}
 
-      <div class="head"><span class="eyebrow">Tags</span></div>
-      <div class="tags">
-        {#each task.tags as tag (tag)}
-          <span class="tag">
-            {tag}
-            <button
-              class="x"
-              aria-label="Remove {tag}"
-              onclick={() => todo.patch(task.id, { tags: task.tags.filter((t) => t !== tag) })}
-            >
-              <Icon name="close" size={10} weight={2} />
-            </button>
-          </span>
-        {/each}
-        <input
-          class="tagin"
-          placeholder="Add tag"
-          bind:value={tagDraft}
-          onblur={addTag}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              addTag()
-            }
-            if (e.key === 'Escape') tagDraft = ''
-          }}
-          list="known-tags"
-        />
-        <datalist id="known-tags">
-          {#each todo.tags as t (t.tag)}<option value={t.tag}></option>{/each}
-        </datalist>
-      </div>
+        {#if task.session}<TaskSession {task} />{/if}
 
-      {#if showMore}
-        <div class="head"><span class="eyebrow">Bring up with</span></div>
+        <div class="head"><span class="eyebrow">Tags</span></div>
         <div class="tags">
-          {#each task.raiseWith ?? [] as person, i (i)}
-            <span class="tag" title={person.email}>
-              {person.name}
+          {#each task.tags as tag (tag)}
+            <span class="tag">
+              {tag}
               <button
                 class="x"
-                aria-label="Remove {person.name}"
-                onclick={() => removeRaiseWith(i)}
+                aria-label="Remove {tag}"
+                onclick={() => todo.patch(task.id, { tags: task.tags.filter((t) => t !== tag) })}
               >
                 <Icon name="close" size={10} weight={2} />
               </button>
             </span>
           {/each}
           <input
-            class="tagin who"
-            placeholder="Add a person"
-            aria-label="Bring up with"
-            bind:value={raiseDraft}
-            onblur={addRaiseWith}
+            class="tagin"
+            placeholder="Add tag"
+            bind:value={tagDraft}
+            onblur={addTag}
             onkeydown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                addRaiseWith()
+                addTag()
               }
-              if (e.key === 'Escape') raiseDraft = ''
+              if (e.key === 'Escape') tagDraft = ''
             }}
+            list="known-tags"
           />
+          <datalist id="known-tags">
+            {#each todo.tags as t (t.tag)}<option value={t.tag}></option>{/each}
+          </datalist>
         </div>
-        <p class="hint raise">Shown on the card before your next meeting with them.</p>
-      {/if}
 
-      <div class="head"><span class="eyebrow">Notes</span></div>
-      <textarea
-        class="notes"
-        rows="4"
-        placeholder="Anything worth remembering about this"
-        value={task.notes}
-        oninput={(e) => todo.patch(task.id, { notes: e.currentTarget.value })}
-      ></textarea>
-
-      {#if quick.enabled('todo.subtasks') && !task.parentId}
-        <div class="head">
-          <span class="eyebrow">Steps</span>
-        </div>
-        <!-- Proposals, one chip each. Tapping one makes an ordinary subtask
-             -- a task with a parent -- rather than going through a second
-             creation path that could drift from the first. -->
-        <Suggestions
-          scope={task.id}
-          items={stepChips}
-          busy={breaking}
-          onaccept={(key: string) => void acceptStep(key)}
-          ondismiss={() => stepSlot.dismiss(() => (stepChips = []))}
-        />
-      {/if}
-
-      <div class="head">
-        <span class="eyebrow">Time</span>
-      </div>
-
-      {#if time.logged > 0 || time.planned > 0}
-        <p class="totals">
-          {#if time.logged > 0}<strong>{formatMinutes(time.logged)}</strong> logged{/if}
-          {#if time.logged > 0 && time.planned > 0}
-            ·
-          {/if}
-          {#if time.planned > 0}{formatMinutes(time.planned)} planned{/if}
-          {#if task.estimateMinutes}
-            · estimate {formatMinutes(task.estimateMinutes)}
-          {/if}
-        </p>
-      {/if}
-
-      {#if booking}
-        <div class="booker" use:reveal>
-          <input class="pick" type="datetime-local" aria-label="Start" bind:value={bookStart} />
-          <div class="pair">
+        {#if showMore}
+          <div class="head"><span class="eyebrow">Bring up with</span></div>
+          <div class="tags">
+            {#each task.raiseWith ?? [] as person, i (i)}
+              <span class="tag" title={person.email}>
+                {person.name}
+                <button
+                  class="x"
+                  aria-label="Remove {person.name}"
+                  onclick={() => removeRaiseWith(i)}
+                >
+                  <Icon name="close" size={10} weight={2} />
+                </button>
+              </span>
+            {/each}
             <input
-              class="pick"
-              type="number"
-              min="5"
-              step="15"
-              aria-label="Minutes"
-              bind:value={bookMinutes}
+              class="tagin who"
+              placeholder="Add a person"
+              aria-label="Bring up with"
+              bind:value={raiseDraft}
+              onblur={addRaiseWith}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addRaiseWith()
+                }
+                if (e.key === 'Escape') raiseDraft = ''
+              }}
             />
           </div>
-          <div class="bookrow">
-            <button class="btn" onclick={() => (booking = false)}>Cancel</button>
-            <button class="btn btn-primary" onclick={book}>Book it</button>
+          <p class="hint raise">Shown on the card before your next meeting with them.</p>
+        {/if}
+
+        <div class="head"><span class="eyebrow">Notes</span></div>
+        <textarea
+          class="notes"
+          rows="4"
+          placeholder="Anything worth remembering about this"
+          value={task.notes}
+          oninput={(e) => todo.patch(task.id, { notes: e.currentTarget.value })}
+        ></textarea>
+
+        {#if quick.enabled('todo.subtasks') && !task.parentId}
+          <div class="head">
+            <span class="eyebrow">Steps</span>
           </div>
-        </div>
-      {/if}
-
-      {#each todo.detailBlocks as block (block.id)}
-        <div class="block">
-          <span class="kind" class:actual={block.kind === 'actual'}>
-            <Icon name={block.kind === 'actual' ? 'check' : 'clock'} size={12} weight={1.7} />
-          </span>
-          <span class="when">
-            {friendlyDate(block.localDate)}, {formatInstantTime(block.start)}
-          </span>
-          <span class="len">
-            {formatMinutes((Date.parse(block.end) - Date.parse(block.start)) / 60_000)}
-          </span>
-          <IconButton
-            size="small"
-            icon="close"
-            label="Remove this block"
-            onclick={() => todo.removeBlock(block.id)}
+          <!-- Proposals, one chip each. Tapping one makes an ordinary subtask
+             -- a task with a parent -- rather than going through a second
+             creation path that could drift from the first. -->
+          <Suggestions
+            scope={task.id}
+            items={stepChips}
+            busy={breaking}
+            onaccept={(key: string) => void acceptStep(key)}
+            ondismiss={() => stepSlot.dismiss(() => (stepChips = []))}
           />
+        {/if}
+
+        <div class="head">
+          <span class="eyebrow">Time</span>
         </div>
-      {/each}
 
-      {#if todo.detailBlocks.length === 0 && !booking}
-        <p class="quiet">
-          Nothing booked yet. Blocks are what the calendar will draw, and what “where did my time
-          go” adds up.
+        {#if time.logged > 0 || time.planned > 0}
+          <p class="totals">
+            {#if time.logged > 0}<strong>{formatMinutes(time.logged)}</strong> logged{/if}
+            {#if time.logged > 0 && time.planned > 0}
+              ·
+            {/if}
+            {#if time.planned > 0}{formatMinutes(time.planned)} planned{/if}
+            {#if task.estimateMinutes}
+              · estimate {formatMinutes(task.estimateMinutes)}
+            {/if}
+          </p>
+        {/if}
+
+        {#if booking}
+          <div class="booker" use:reveal>
+            <input class="pick" type="datetime-local" aria-label="Start" bind:value={bookStart} />
+            <div class="pair">
+              <input
+                class="pick"
+                type="number"
+                min="5"
+                step="15"
+                aria-label="Minutes"
+                bind:value={bookMinutes}
+              />
+            </div>
+            <div class="bookrow">
+              <button class="btn" onclick={() => (booking = false)}>Cancel</button>
+              <button class="btn btn-primary" onclick={book}>Book it</button>
+            </div>
+          </div>
+        {/if}
+
+        {#each todo.detailBlocks as block (block.id)}
+          <div class="block">
+            <span class="kind" class:actual={block.kind === 'actual'}>
+              <Icon name={block.kind === 'actual' ? 'check' : 'clock'} size={12} weight={1.7} />
+            </span>
+            <span class="when">
+              {friendlyDate(block.localDate)}, {formatInstantTime(block.start)}
+            </span>
+            <span class="len">
+              {formatMinutes((Date.parse(block.end) - Date.parse(block.start)) / 60_000)}
+            </span>
+            <IconButton
+              size="small"
+              icon="close"
+              label="Remove this block"
+              onclick={() => todo.removeBlock(block.id)}
+            />
+          </div>
+        {/each}
+
+        {#if todo.detailBlocks.length === 0 && !booking}
+          <p class="quiet">
+            Nothing booked yet. Blocks are what the calendar will draw, and what “where did my time
+            go” adds up.
+          </p>
+        {/if}
+
+        <p class="stamp">
+          Created {friendlyDate(task.createdAt.slice(0, 10))}
+          {#if task.completedAt}
+            · done {friendlyDate(task.completedAt.slice(0, 10))}{/if}
         </p>
-      {/if}
-
-      <p class="stamp">
-        Created {friendlyDate(task.createdAt.slice(0, 10))}
-        {#if task.completedAt}
-          · done {friendlyDate(task.completedAt.slice(0, 10))}{/if}
-      </p>
-    </div>
-    {#if spec && phone.on}
-      <ActionPane {spec} label="Actions for this task" />
-    {/if}
+      </div>
+    </DetailShell>
   </aside>
 
   {#if unlocking}

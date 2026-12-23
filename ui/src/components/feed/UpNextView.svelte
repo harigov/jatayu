@@ -52,6 +52,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
+  import PaneHeader from '../ui/PaneHeader.svelte'
 
   // Loaded when the page opens: the sidebar's count is read from the same
   // list, and a change made on another device lands through `live`, but a
@@ -364,17 +365,13 @@
 <main class="page" style:--tint={feed.accent}>
   <!-- A phone has these in its top bar: `inTopBar`, above. -->
   {#if !phone.on}
-    <div class="top">
-      <div class="pane-titles">
-        <span class="pane-title">Up Next</span>
-        {#if sub}<span class="pane-sub">{sub}</span>{/if}
-      </div>
+    <PaneHeader title="Up Next" {sub}>
       {#if items.length > 0}
         <button class="btn btn-primary" onclick={playAll}>
           <Icon name="play" size={15} filled /> Play all
         </button>
       {/if}
-    </div>
+    </PaneHeader>
   {/if}
 
   {#if upnext.loading && items.length === 0}
@@ -648,15 +645,9 @@
     display: flex;
     flex-direction: column;
   }
-  .top {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    min-height: var(--header-h);
-    padding: var(--sp-2) var(--sp-5) var(--sp-1);
-    flex: none;
-    /* The same column as the queue below, so Play all sits over the end of
-       the rows it plays and not at the far edge of a wide window. */
+  /* The same column as the queue below, so Play all sits over the end of
+     the rows it plays and not at the far edge of a wide window. */
+  .page > :global(.top) {
     box-sizing: border-box;
     width: 100%;
     max-width: var(--page-w);

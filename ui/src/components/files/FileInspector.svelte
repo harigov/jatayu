@@ -99,8 +99,7 @@
   import { asMenuItem, type TopBarAction } from '../../lib/ui/topbar'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
-  import { phone } from '../../lib/phone/phone.svelte'
-  import ActionPane from '../ui/ActionPane.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
 
   interface Props {
     /** Closes the panel; absent, closing stops describing the file. */
@@ -784,135 +783,98 @@
       </div>
     {/if}
 
-    {#if paneSpec && !inViewer && !phone.on}
-      <ActionPane spec={paneSpec} label="Actions for this file" />
-    {/if}
-
-    <div class="body scroll">
-      {#key f.id}
-        <button class="preview" title="Open" onclick={() => files.open(f.id)}>
-          <!-- The one large preview: drawn from the file itself while its
+    <DetailShell spec={!inViewer && paneSpec} label="Actions for this file">
+      <div class="body scroll">
+        {#key f.id}
+          <button class="preview" title="Open" onclick={() => files.open(f.id)}>
+            <!-- The one large preview: drawn from the file itself while its
                thumbnail is being made, whatever its size. -->
-          <FileThumb file={f} fit="contain" original="always" />
-          {#if preview}
-            <span class="play"><Icon name={f.kind === 'video' ? 'play' : 'mic'} size={22} /></span>
-          {/if}
-        </button>
-
-        <section>
-          <label class="field-label" for="{uid}-name">Name</label>
-          <input
-            id="{uid}-name"
-            class="field small"
-            value={f.name}
-            disabled={locked}
-            autocomplete="off"
-            spellcheck="false"
-            onchange={(e) => saveName(f, e.currentTarget)}
-            onkeydown={(e) => nameKeys(e, f)}
-          />
-        </section>
-
-        {#if status(f)}
-          <p class="note" class:bad={f.status.state === 'missing'}>
-            {status(f)}
-            {#if f.status.state === 'trashed'}
-              <button class="link inline" onclick={() => void files.restore([f.id])}>
-                Put it back
-              </button>
-            {:else if f.status.state === 'missing'}
-              <button class="link inline" onclick={() => void files.restoreFromBackup(f.id)}>
-                Restore from a backup
-              </button>
-            {/if}
-          </p>
-        {/if}
-
-        <section class="quick">
-          <span class="field-label rating-label" id="{uid}-rating">Rating</span>
-          <div
-            class="stars"
-            role="radiogroup"
-            aria-labelledby="{uid}-rating"
-            onmouseleave={() => (hovered = 0)}
-          >
-            {#each [1, 2, 3, 4, 5] as n (n)}
-              <button
-                role="radio"
-                aria-checked={f.rating === n}
-                aria-label="{n} {n === 1 ? 'star' : 'stars'}"
-                title={f.rating === n ? 'Clear the rating' : undefined}
-                disabled={locked}
-                onmouseenter={() => (hovered = n)}
-                onclick={() => rate(f, n)}
+            <FileThumb file={f} fit="contain" original="always" />
+            {#if preview}
+              <span class="play"><Icon name={f.kind === 'video' ? 'play' : 'mic'} size={22} /></span
               >
-                <Icon name="star" size={17} filled={n <= (hovered || f.rating || 0)} />
-              </button>
-            {/each}
-          </div>
-        </section>
+            {/if}
+          </button>
 
-        <h3 class="eyebrow group">About it</h3>
-
-        <section>
-          <label class="field-label" for="{uid}-caption">Caption</label>
-          <textarea
-            id="{uid}-caption"
-            class="field note-field"
-            rows="3"
-            value={f.caption}
-            disabled={locked}
-            placeholder="A line about it"
-            onchange={(e) => saveCaption(f, e.currentTarget.value)}
-          ></textarea>
-        </section>
-
-        <section>
-          <span class="field-label">Tags</span>
-          <div class="chips">
-            {#each f.tags ?? [] as tag (tag)}
-              <span class="chip">
-                <span class="chip-text">{tag}</span>
-                {#if !locked}
-                  <button
-                    class="chip-x"
-                    aria-label="Remove {tag}"
-                    onclick={() => dropWord(f, 'tags', tag)}
-                  >
-                    <Icon name="close" size={11} />
-                  </button>
-                {/if}
-              </span>
-            {/each}
+          <section>
+            <label class="field-label" for="{uid}-name">Name</label>
             <input
-              class="chip-input"
-              list="{uid}-tags"
-              placeholder={(f.tags?.length ?? 0) > 0 ? 'Add' : 'Add a tag'}
-              aria-label="Add a tag"
+              id="{uid}-name"
+              class="field small"
+              value={f.name}
               disabled={locked}
               autocomplete="off"
               spellcheck="false"
-              onkeydown={(e) => wordKeys(e, f, 'tags')}
-              onblur={(e) => addWords(f, 'tags', e.currentTarget)}
+              onchange={(e) => saveName(f, e.currentTarget)}
+              onkeydown={(e) => nameKeys(e, f)}
             />
-          </div>
-          <datalist id="{uid}-tags">
-            {#each names.tags as name (name)}<option value={name}></option>{/each}
-          </datalist>
-        </section>
+          </section>
 
-        {#if (f.people?.length ?? 0) > 0 || (reveal.id === f.id && reveal.people)}
+          {#if status(f)}
+            <p class="note" class:bad={f.status.state === 'missing'}>
+              {status(f)}
+              {#if f.status.state === 'trashed'}
+                <button class="link inline" onclick={() => void files.restore([f.id])}>
+                  Put it back
+                </button>
+              {:else if f.status.state === 'missing'}
+                <button class="link inline" onclick={() => void files.restoreFromBackup(f.id)}>
+                  Restore from a backup
+                </button>
+              {/if}
+            </p>
+          {/if}
+
+          <section class="quick">
+            <span class="field-label rating-label" id="{uid}-rating">Rating</span>
+            <div
+              class="stars"
+              role="radiogroup"
+              aria-labelledby="{uid}-rating"
+              onmouseleave={() => (hovered = 0)}
+            >
+              {#each [1, 2, 3, 4, 5] as n (n)}
+                <button
+                  role="radio"
+                  aria-checked={f.rating === n}
+                  aria-label="{n} {n === 1 ? 'star' : 'stars'}"
+                  title={f.rating === n ? 'Clear the rating' : undefined}
+                  disabled={locked}
+                  onmouseenter={() => (hovered = n)}
+                  onclick={() => rate(f, n)}
+                >
+                  <Icon name="star" size={17} filled={n <= (hovered || f.rating || 0)} />
+                </button>
+              {/each}
+            </div>
+          </section>
+
+          <h3 class="eyebrow group">About it</h3>
+
           <section>
-            <span class="field-label">People</span>
+            <label class="field-label" for="{uid}-caption">Caption</label>
+            <textarea
+              id="{uid}-caption"
+              class="field note-field"
+              rows="3"
+              value={f.caption}
+              disabled={locked}
+              placeholder="A line about it"
+              onchange={(e) => saveCaption(f, e.currentTarget.value)}
+            ></textarea>
+          </section>
+
+          <section>
+            <span class="field-label">Tags</span>
             <div class="chips">
-              {#each f.people ?? [] as person (person)}
+              {#each f.tags ?? [] as tag (tag)}
                 <span class="chip">
-                  <span class="chip-text">{person}</span>
+                  <span class="chip-text">{tag}</span>
                   {#if !locked}
                     <button
                       class="chip-x"
-                      aria-label="Remove {person}"
-                      onclick={() => dropWord(f, 'people', person)}
+                      aria-label="Remove {tag}"
+                      onclick={() => dropWord(f, 'tags', tag)}
                     >
                       <Icon name="close" size={11} />
                     </button>
@@ -921,470 +883,504 @@
               {/each}
               <input
                 class="chip-input"
-                list="{uid}-people"
-                placeholder={(f.people?.length ?? 0) > 0 ? 'Add' : 'Who is in it'}
-                aria-label="Add a person"
+                list="{uid}-tags"
+                placeholder={(f.tags?.length ?? 0) > 0 ? 'Add' : 'Add a tag'}
+                aria-label="Add a tag"
                 disabled={locked}
                 autocomplete="off"
                 spellcheck="false"
-                onkeydown={(e) => wordKeys(e, f, 'people')}
-                onblur={(e) => addWords(f, 'people', e.currentTarget)}
-                use:focusOnMount={reveal.id === f.id && reveal.people}
+                onkeydown={(e) => wordKeys(e, f, 'tags')}
+                onblur={(e) => addWords(f, 'tags', e.currentTarget)}
               />
             </div>
-            <datalist id="{uid}-people">
-              {#each names.people as name (name)}<option value={name}></option>{/each}
+            <datalist id="{uid}-tags">
+              {#each names.tags as name (name)}<option value={name}></option>{/each}
             </datalist>
           </section>
-        {:else if !locked}
-          <button class="btn btn-sm add" onclick={() => show(f, 'people')}>
-            <Icon name="plus" size={12} /> Add people
-          </button>
-        {/if}
 
-        {#if f.place || (f.media.gps && !files.settings?.namePlaces) || (reveal.id === f.id && reveal.place)}
-          <section>
-            <label class="field-label" for="{uid}-place">Place</label>
-            <input
-              id="{uid}-place"
-              class="field small"
-              list="{uid}-places"
-              value={f.place ?? ''}
-              disabled={locked}
-              placeholder="Where it was taken"
-              autocomplete="off"
-              onchange={(e) => savePlace(f, e.currentTarget.value)}
-              onkeydown={commitOnEnter}
-              use:focusOnMount={reveal.id === f.id && reveal.place}
-            />
-            <datalist id="{uid}-places">
-              {#each files.facets?.places ?? [] as p (p.name)}<option value={p.name}
-                ></option>{/each}
-            </datalist>
-            {#if f.media.gps && !files.settings?.namePlaces && !f.place}
-              <p class="hint">
-                This picture knows where it was taken.
-                <button class="link inline" onclick={() => panels.openSettings('files')}>
-                  Name places
-                </button> in Settings to fill this in.
-              </p>
-            {/if}
-          </section>
-        {:else if !locked}
-          <button class="btn btn-sm add" onclick={() => show(f, 'place')}>
-            <Icon name="plus" size={12} /> Add a place
-          </button>
-        {/if}
-
-        <section>
-          <span class="field-label">Albums</span>
-          <div class="chips">
-            {#each detail.albums as album (album.id)}
-              <span class="chip">
-                <button
-                  class="chip-text link-chip"
-                  title="Open the album"
-                  onclick={() => {
-                    leave()
-                    files.openAlbum(album.id)
-                  }}>{album.name}</button
-                >
-                <button
-                  class="chip-x"
-                  aria-label="Take out of {album.name}"
-                  onclick={() => void files.removeFromAlbum(album.id, [f.id])}
-                >
-                  <Icon name="close" size={11} />
-                </button>
-              </span>
-            {/each}
-            {#if !naming}
-              <button class="btn btn-sm add" onclick={(e) => void albumMenu(e, f)}>
-                <Icon name="plus" size={12} /> Album
-              </button>
-            {/if}
-          </div>
-          {#if naming}
-            <form
-              class="inline-form"
-              onsubmit={(e) => {
-                e.preventDefault()
-                makeAlbum(f)
-              }}
-            >
-              <input
-                class="field small"
-                bind:value={albumName}
-                placeholder="Name the new album"
-                aria-label="Name of the new album"
-                autocomplete="off"
-                onkeydown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.stopPropagation()
-                    naming = false
-                  }
-                }}
-              />
-              <button class="btn btn-sm btn-primary" type="submit" disabled={!albumName.trim()}>
-                Create
-              </button>
-            </form>
-          {/if}
-        </section>
-
-        <h3 class="eyebrow group">The file</h3>
-
-        <section>
-          <span class="field-label">Properties</span>
-          {#if properties.length > 0}
-            <ul class="props">
-              {#each properties as [key, value] (key)}
-                {@const own = key.startsWith('user.')}
-                <li>
-                  <span class="pkey" title={key}>{key}</span>
-                  {#if own && !locked}
-                    <span class="pvalue">
-                      {#if value.type === 'bool'}
-                        <input
-                          type="checkbox"
-                          checked={value.value}
-                          aria-label={key}
-                          onchange={(e) => editProperty(f, key, value, e.currentTarget)}
-                        />
-                      {:else}
-                        <input
-                          class="field small"
-                          type={value.type === 'number'
-                            ? 'number'
-                            : value.type === 'date'
-                              ? 'date'
-                              : 'text'}
-                          step={value.type === 'number' ? 'any' : undefined}
-                          value={value.type === 'date' ? value.value.slice(0, 10) : propText(value)}
-                          placeholder={value.type === 'list' ? 'a, b, c' : ''}
-                          aria-label={key}
-                          autocomplete="off"
-                          onchange={(e) => editProperty(f, key, value, e.currentTarget)}
-                          onkeydown={commitOnEnter}
-                        />
-                      {/if}
-                      <select
-                        class="ptype"
-                        aria-label="Type of {key}"
-                        value={value.type}
-                        onchange={(e) =>
-                          setProperty(
-                            f,
-                            key,
-                            propAs(value, e.currentTarget.value as PropValue['type']),
-                          )}
-                      >
-                        {#each PROP_TYPES as t (t.id)}
-                          <option value={t.id}>{t.label}</option>
-                        {/each}
-                      </select>
+          {#if (f.people?.length ?? 0) > 0 || (reveal.id === f.id && reveal.people)}
+            <section>
+              <span class="field-label">People</span>
+              <div class="chips">
+                {#each f.people ?? [] as person (person)}
+                  <span class="chip">
+                    <span class="chip-text">{person}</span>
+                    {#if !locked}
                       <button
                         class="chip-x"
-                        aria-label="Remove {key}"
-                        onclick={() => setProperty(f, key, null)}
+                        aria-label="Remove {person}"
+                        onclick={() => dropWord(f, 'people', person)}
                       >
-                        <Icon name="close" size={12} />
+                        <Icon name="close" size={11} />
                       </button>
-                    </span>
-                  {:else}
-                    <span class="pvalue plain">{propText(value)}</span>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-          {/if}
-          {#if adding && !locked}
-            <form
-              class="newprop"
-              onsubmit={(e) => {
-                e.preventDefault()
-                addProperty(f)
-              }}
-            >
-              <div class="keyrow">
-                <span class="prefix">user.</span>
+                    {/if}
+                  </span>
+                {/each}
                 <input
-                  class="field small"
-                  bind:value={newWord}
-                  placeholder="key"
-                  aria-label="Property key"
+                  class="chip-input"
+                  list="{uid}-people"
+                  placeholder={(f.people?.length ?? 0) > 0 ? 'Add' : 'Who is in it'}
+                  aria-label="Add a person"
+                  disabled={locked}
                   autocomplete="off"
                   spellcheck="false"
+                  onkeydown={(e) => wordKeys(e, f, 'people')}
+                  onblur={(e) => addWords(f, 'people', e.currentTarget)}
+                  use:focusOnMount={reveal.id === f.id && reveal.people}
                 />
-                <select class="ptype" bind:value={newType} aria-label="Type">
-                  {#each PROP_TYPES as t (t.id)}
-                    <option value={t.id}>{t.label}</option>
-                  {/each}
-                </select>
               </div>
-              {#if newType === 'bool'}
-                <label class="check-row">
-                  <input type="checkbox" bind:checked={newFlag} />
-                  <span><b>Yes</b></span>
-                </label>
-              {:else}
-                <input
-                  class="field small"
-                  type={newType === 'number' ? 'number' : newType === 'date' ? 'date' : 'text'}
-                  step={newType === 'number' ? 'any' : undefined}
-                  bind:value={newText}
-                  placeholder={newType === 'list' ? 'a, b, c' : 'Value'}
-                  aria-label="Property value"
-                  autocomplete="off"
-                />
-              {/if}
-              {#if newProblem}<p class="error">{newProblem}</p>{/if}
-              <div class="row">
-                <button class="btn btn-sm btn-primary" type="submit">Add</button>
-                <button class="btn btn-sm" type="button" onclick={() => (adding = false)}>
-                  Cancel
-                </button>
-              </div>
-            </form>
+              <datalist id="{uid}-people">
+                {#each names.people as name (name)}<option value={name}></option>{/each}
+              </datalist>
+            </section>
           {:else if !locked}
-            <button class="btn btn-sm add" onclick={startAdding}>
-              <Icon name="plus" size={12} /> Add a property
+            <button class="btn btn-sm add" onclick={() => show(f, 'people')}>
+              <Icon name="plus" size={12} /> Add people
             </button>
           {/if}
-        </section>
 
-        <section>
-          <span class="field-label">Details</span>
-          <dl class="facts">
-            <dt>Type</dt>
-            <dd>{KIND_LABELS[f.kind]}<span class="faint"> · {f.mime || 'unknown'}</span></dd>
-            <dt>Size</dt>
-            <dd title="{f.size.toLocaleString()} bytes">{formatSize(f.size)}</dd>
-            {#if f.media.width && f.media.height}
-              <dt>Dimensions</dt>
-              <dd>{f.media.width} × {f.media.height}</dd>
-            {/if}
-            {#if f.media.durationMs}
-              <dt>Length</dt>
-              <dd>{formatDuration(f.media.durationMs)}</dd>
-            {/if}
-            {#if f.media.pages}
-              <dt>Pages</dt>
-              <dd>{f.media.pages}</dd>
-            {/if}
-            {#if f.media.codec}
-              <dt>Codec</dt>
-              <dd>{f.media.codec}</dd>
-            {/if}
-            {#if taken(f.media)}
-              <dt>Taken</dt>
-              <dd>{taken(f.media)}</dd>
-            {/if}
-            <dt>Modified</dt>
-            <dd title={new Date(f.modifiedAt).toLocaleString()}>{relativeTime(f.modifiedAt)}</dd>
-            <dt>Added</dt>
-            <dd title={new Date(f.addedAt).toLocaleString()}>{relativeTime(f.addedAt)}</dd>
-            <dt>From</dt>
-            <dd>{ORIGIN_LABELS[f.origin]}</dd>
-            <dt>Where</dt>
-            <dd class="path">{where(f)}</dd>
-          </dl>
-        </section>
+          {#if f.place || (f.media.gps && !files.settings?.namePlaces) || (reveal.id === f.id && reveal.place)}
+            <section>
+              <label class="field-label" for="{uid}-place">Place</label>
+              <input
+                id="{uid}-place"
+                class="field small"
+                list="{uid}-places"
+                value={f.place ?? ''}
+                disabled={locked}
+                placeholder="Where it was taken"
+                autocomplete="off"
+                onchange={(e) => savePlace(f, e.currentTarget.value)}
+                onkeydown={commitOnEnter}
+                use:focusOnMount={reveal.id === f.id && reveal.place}
+              />
+              <datalist id="{uid}-places">
+                {#each files.facets?.places ?? [] as p (p.name)}<option value={p.name}
+                  ></option>{/each}
+              </datalist>
+              {#if f.media.gps && !files.settings?.namePlaces && !f.place}
+                <p class="hint">
+                  This picture knows where it was taken.
+                  <button class="link inline" onclick={() => panels.openSettings('files')}>
+                    Name places
+                  </button> in Settings to fill this in.
+                </p>
+              {/if}
+            </section>
+          {:else if !locked}
+            <button class="btn btn-sm add" onclick={() => show(f, 'place')}>
+              <Icon name="plus" size={12} /> Add a place
+            </button>
+          {/if}
 
-        {#if camera(f.media) || f.media.lens || exposure(f.media) || f.media.focalLengthMm}
           <section>
-            <span class="field-label">Camera</span>
+            <span class="field-label">Albums</span>
+            <div class="chips">
+              {#each detail.albums as album (album.id)}
+                <span class="chip">
+                  <button
+                    class="chip-text link-chip"
+                    title="Open the album"
+                    onclick={() => {
+                      leave()
+                      files.openAlbum(album.id)
+                    }}>{album.name}</button
+                  >
+                  <button
+                    class="chip-x"
+                    aria-label="Take out of {album.name}"
+                    onclick={() => void files.removeFromAlbum(album.id, [f.id])}
+                  >
+                    <Icon name="close" size={11} />
+                  </button>
+                </span>
+              {/each}
+              {#if !naming}
+                <button class="btn btn-sm add" onclick={(e) => void albumMenu(e, f)}>
+                  <Icon name="plus" size={12} /> Album
+                </button>
+              {/if}
+            </div>
+            {#if naming}
+              <form
+                class="inline-form"
+                onsubmit={(e) => {
+                  e.preventDefault()
+                  makeAlbum(f)
+                }}
+              >
+                <input
+                  class="field small"
+                  bind:value={albumName}
+                  placeholder="Name the new album"
+                  aria-label="Name of the new album"
+                  autocomplete="off"
+                  onkeydown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.stopPropagation()
+                      naming = false
+                    }
+                  }}
+                />
+                <button class="btn btn-sm btn-primary" type="submit" disabled={!albumName.trim()}>
+                  Create
+                </button>
+              </form>
+            {/if}
+          </section>
+
+          <h3 class="eyebrow group">The file</h3>
+
+          <section>
+            <span class="field-label">Properties</span>
+            {#if properties.length > 0}
+              <ul class="props">
+                {#each properties as [key, value] (key)}
+                  {@const own = key.startsWith('user.')}
+                  <li>
+                    <span class="pkey" title={key}>{key}</span>
+                    {#if own && !locked}
+                      <span class="pvalue">
+                        {#if value.type === 'bool'}
+                          <input
+                            type="checkbox"
+                            checked={value.value}
+                            aria-label={key}
+                            onchange={(e) => editProperty(f, key, value, e.currentTarget)}
+                          />
+                        {:else}
+                          <input
+                            class="field small"
+                            type={value.type === 'number'
+                              ? 'number'
+                              : value.type === 'date'
+                                ? 'date'
+                                : 'text'}
+                            step={value.type === 'number' ? 'any' : undefined}
+                            value={value.type === 'date'
+                              ? value.value.slice(0, 10)
+                              : propText(value)}
+                            placeholder={value.type === 'list' ? 'a, b, c' : ''}
+                            aria-label={key}
+                            autocomplete="off"
+                            onchange={(e) => editProperty(f, key, value, e.currentTarget)}
+                            onkeydown={commitOnEnter}
+                          />
+                        {/if}
+                        <select
+                          class="ptype"
+                          aria-label="Type of {key}"
+                          value={value.type}
+                          onchange={(e) =>
+                            setProperty(
+                              f,
+                              key,
+                              propAs(value, e.currentTarget.value as PropValue['type']),
+                            )}
+                        >
+                          {#each PROP_TYPES as t (t.id)}
+                            <option value={t.id}>{t.label}</option>
+                          {/each}
+                        </select>
+                        <button
+                          class="chip-x"
+                          aria-label="Remove {key}"
+                          onclick={() => setProperty(f, key, null)}
+                        >
+                          <Icon name="close" size={12} />
+                        </button>
+                      </span>
+                    {:else}
+                      <span class="pvalue plain">{propText(value)}</span>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if adding && !locked}
+              <form
+                class="newprop"
+                onsubmit={(e) => {
+                  e.preventDefault()
+                  addProperty(f)
+                }}
+              >
+                <div class="keyrow">
+                  <span class="prefix">user.</span>
+                  <input
+                    class="field small"
+                    bind:value={newWord}
+                    placeholder="key"
+                    aria-label="Property key"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <select class="ptype" bind:value={newType} aria-label="Type">
+                    {#each PROP_TYPES as t (t.id)}
+                      <option value={t.id}>{t.label}</option>
+                    {/each}
+                  </select>
+                </div>
+                {#if newType === 'bool'}
+                  <label class="check-row">
+                    <input type="checkbox" bind:checked={newFlag} />
+                    <span><b>Yes</b></span>
+                  </label>
+                {:else}
+                  <input
+                    class="field small"
+                    type={newType === 'number' ? 'number' : newType === 'date' ? 'date' : 'text'}
+                    step={newType === 'number' ? 'any' : undefined}
+                    bind:value={newText}
+                    placeholder={newType === 'list' ? 'a, b, c' : 'Value'}
+                    aria-label="Property value"
+                    autocomplete="off"
+                  />
+                {/if}
+                {#if newProblem}<p class="error">{newProblem}</p>{/if}
+                <div class="row">
+                  <button class="btn btn-sm btn-primary" type="submit">Add</button>
+                  <button class="btn btn-sm" type="button" onclick={() => (adding = false)}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            {:else if !locked}
+              <button class="btn btn-sm add" onclick={startAdding}>
+                <Icon name="plus" size={12} /> Add a property
+              </button>
+            {/if}
+          </section>
+
+          <section>
+            <span class="field-label">Details</span>
             <dl class="facts">
-              {#if camera(f.media)}
-                <dt>Camera</dt>
-                <dd>{camera(f.media)}</dd>
+              <dt>Type</dt>
+              <dd>{KIND_LABELS[f.kind]}<span class="faint"> · {f.mime || 'unknown'}</span></dd>
+              <dt>Size</dt>
+              <dd title="{f.size.toLocaleString()} bytes">{formatSize(f.size)}</dd>
+              {#if f.media.width && f.media.height}
+                <dt>Dimensions</dt>
+                <dd>{f.media.width} × {f.media.height}</dd>
               {/if}
-              {#if f.media.lens}
-                <dt>Lens</dt>
-                <dd>{f.media.lens}</dd>
+              {#if f.media.durationMs}
+                <dt>Length</dt>
+                <dd>{formatDuration(f.media.durationMs)}</dd>
               {/if}
-              {#if exposure(f.media)}
-                <dt>Exposure</dt>
-                <dd>{exposure(f.media)}</dd>
+              {#if f.media.pages}
+                <dt>Pages</dt>
+                <dd>{f.media.pages}</dd>
               {/if}
-              {#if f.media.focalLengthMm}
-                <dt>Focal length</dt>
-                <dd>{+f.media.focalLengthMm.toFixed(1)} mm</dd>
+              {#if f.media.codec}
+                <dt>Codec</dt>
+                <dd>{f.media.codec}</dd>
               {/if}
+              {#if taken(f.media)}
+                <dt>Taken</dt>
+                <dd>{taken(f.media)}</dd>
+              {/if}
+              <dt>Modified</dt>
+              <dd title={new Date(f.modifiedAt).toLocaleString()}>{relativeTime(f.modifiedAt)}</dd>
+              <dt>Added</dt>
+              <dd title={new Date(f.addedAt).toLocaleString()}>{relativeTime(f.addedAt)}</dd>
+              <dt>From</dt>
+              <dd>{ORIGIN_LABELS[f.origin]}</dd>
+              <dt>Where</dt>
+              <dd class="path">{where(f)}</dd>
             </dl>
           </section>
-        {/if}
 
-        {#if f.media.gps}
-          <section>
-            <span class="field-label">Location</span>
-            <p class="gps">{gpsText(f.media.gps)}</p>
-            <button class="link" onclick={() => void showMap(f)}>Open in OpenStreetMap</button>
-          </section>
-        {/if}
-
-        {#if shownUses.length > 0}
-          <section>
-            <span class="field-label">Used in</span>
-            <ul class="uses">
-              {#each shownUses as usage (`${usage.owner.kind}:${usage.owner.id}`)}
-                <li>
-                  <button class="use" onclick={() => openUsage(usage)}>
-                    <span class="use-kind">{useLabel(usage)}</span>
-                    <span class="use-title">{usage.title || 'Untitled'}</span>
-                    {#if usage.when}<span class="use-when">{relativeTime(usage.when)}</span>{/if}
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {/if}
-
-        {#if wordy}
-          <section aria-label="Contents">
-            <span class="field-label">Contents</span>
-            {#if !contents}
-              <p class="hint">Looking…</p>
-            {:else if contents.state === 'unsupported'}
-              <p class="hint">{contents.reason ?? 'This file has no words to read.'}</p>
-            {:else}
-              <p class="state" role="status">
-                {#if contents.state === 'ready'}
-                  {contents.words.toLocaleString()} words{contents.media?.complete === false
-                    ? ', partway'
-                    : ''}{contents.media?.source ? ` · ${contents.media.source}` : ''}
-                {:else if contents.state === 'waiting'}
-                  Waiting its turn{contents.totalMs > 0
-                    ? ` (${formatSpan(contents.totalMs)} of sound)`
-                    : ''}
-                {:else if contents.state === 'working'}
-                  {readingOf(contents.format ?? 'pdf') === 'look'
-                    ? 'Describing'
-                    : 'Reading'}{done !== null ? `, ${done}%` : '…'}
-                {:else if contents.state === 'failed'}
-                  Could not be read
-                {:else}
-                  Not read yet
+          {#if camera(f.media) || f.media.lens || exposure(f.media) || f.media.focalLengthMm}
+            <section>
+              <span class="field-label">Camera</span>
+              <dl class="facts">
+                {#if camera(f.media)}
+                  <dt>Camera</dt>
+                  <dd>{camera(f.media)}</dd>
                 {/if}
-              </p>
-              {#if contents.state === 'working' && done !== null}
-                <div
-                  class="meter"
-                  role="progressbar"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  aria-valuenow={done}
-                >
-                  <span style:width="{done}%"></span>
+                {#if f.media.lens}
+                  <dt>Lens</dt>
+                  <dd>{f.media.lens}</dd>
+                {/if}
+                {#if exposure(f.media)}
+                  <dt>Exposure</dt>
+                  <dd>{exposure(f.media)}</dd>
+                {/if}
+                {#if f.media.focalLengthMm}
+                  <dt>Focal length</dt>
+                  <dd>{+f.media.focalLengthMm.toFixed(1)} mm</dd>
+                {/if}
+              </dl>
+            </section>
+          {/if}
+
+          {#if f.media.gps}
+            <section>
+              <span class="field-label">Location</span>
+              <p class="gps">{gpsText(f.media.gps)}</p>
+              <button class="link" onclick={() => void showMap(f)}>Open in OpenStreetMap</button>
+            </section>
+          {/if}
+
+          {#if shownUses.length > 0}
+            <section>
+              <span class="field-label">Used in</span>
+              <ul class="uses">
+                {#each shownUses as usage (`${usage.owner.kind}:${usage.owner.id}`)}
+                  <li>
+                    <button class="use" onclick={() => openUsage(usage)}>
+                      <span class="use-kind">{useLabel(usage)}</span>
+                      <span class="use-title">{usage.title || 'Untitled'}</span>
+                      {#if usage.when}<span class="use-when">{relativeTime(usage.when)}</span>{/if}
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/if}
+
+          {#if wordy}
+            <section aria-label="Contents">
+              <span class="field-label">Contents</span>
+              {#if !contents}
+                <p class="hint">Looking…</p>
+              {:else if contents.state === 'unsupported'}
+                <p class="hint">{contents.reason ?? 'This file has no words to read.'}</p>
+              {:else}
+                <p class="state" role="status">
+                  {#if contents.state === 'ready'}
+                    {contents.words.toLocaleString()} words{contents.media?.complete === false
+                      ? ', partway'
+                      : ''}{contents.media?.source ? ` · ${contents.media.source}` : ''}
+                  {:else if contents.state === 'waiting'}
+                    Waiting its turn{contents.totalMs > 0
+                      ? ` (${formatSpan(contents.totalMs)} of sound)`
+                      : ''}
+                  {:else if contents.state === 'working'}
+                    {readingOf(contents.format ?? 'pdf') === 'look'
+                      ? 'Describing'
+                      : 'Reading'}{done !== null ? `, ${done}%` : '…'}
+                  {:else if contents.state === 'failed'}
+                    Could not be read
+                  {:else}
+                    Not read yet
+                  {/if}
+                </p>
+                {#if contents.state === 'working' && done !== null}
+                  <div
+                    class="meter"
+                    role="progressbar"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow={done}
+                  >
+                    <span style:width="{done}%"></span>
+                  </div>
+                {/if}
+                {#if contents.reason && (contents.state === 'failed' || contents.state === 'notYet' || contents.state === 'waiting')}
+                  <p class="note" class:bad={contents.state === 'failed'}>{contents.reason}</p>
+                {/if}
+                {#if contents.excerpt}
+                  <p class="excerpt">{contents.excerpt}</p>
+                {/if}
+                {#if contents.textInPicture}
+                  <span class="field-label">Words in the picture</span>
+                  <pre class="in-picture">{contents.textInPicture}</pre>
+                {/if}
+                {#if chapters.length > 0}
+                  <span class="field-label">Chapters</span>
+                  <ul class="chapters">
+                    {#each chapters.slice(0, 40) as chapter, i (i)}
+                      <li>
+                        <button
+                          class="chapter"
+                          title="Play from here"
+                          onclick={() => playAt(f, chapter.atMs ?? 0)}
+                        >
+                          <span class="chapter-at">{formatDuration(chapter.atMs ?? 0)}</span>
+                          <span class="chapter-title">{chapter.title}</span>
+                        </button>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+                <div class="contents-actions">
+                  {#if readContents}
+                    <button class="btn btn-sm btn-outline" onclick={() => read(f)}>
+                      <Icon name="book" size={14} />
+                      {readLabel()}
+                    </button>
+                  {/if}
+                  {#if contents.state === 'notYet' || contents.state === 'failed'}
+                    <button
+                      class="btn btn-sm btn-outline"
+                      disabled={busy}
+                      onclick={() => void files.extractNow(f.id)}
+                    >
+                      <Icon name="refresh" size={14} />
+                      {contents.state === 'failed' ? 'Try again' : nowLabel()}
+                    </button>
+                  {:else if another}
+                    <button
+                      class="btn btn-sm btn-outline"
+                      disabled={busy}
+                      onclick={() => void files.extractNow(f.id)}
+                    >
+                      <Icon name="refresh" size={14} />
+                      {another}
+                    </button>
+                  {/if}
                 </div>
               {/if}
-              {#if contents.reason && (contents.state === 'failed' || contents.state === 'notYet' || contents.state === 'waiting')}
-                <p class="note" class:bad={contents.state === 'failed'}>{contents.reason}</p>
-              {/if}
-              {#if contents.excerpt}
-                <p class="excerpt">{contents.excerpt}</p>
-              {/if}
-              {#if contents.textInPicture}
-                <span class="field-label">Words in the picture</span>
-                <pre class="in-picture">{contents.textInPicture}</pre>
-              {/if}
-              {#if chapters.length > 0}
-                <span class="field-label">Chapters</span>
-                <ul class="chapters">
-                  {#each chapters.slice(0, 40) as chapter, i (i)}
-                    <li>
-                      <button
-                        class="chapter"
-                        title="Play from here"
-                        onclick={() => playAt(f, chapter.atMs ?? 0)}
-                      >
-                        <span class="chapter-at">{formatDuration(chapter.atMs ?? 0)}</span>
-                        <span class="chapter-title">{chapter.title}</span>
-                      </button>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-              <div class="contents-actions">
-                {#if readContents}
-                  <button class="btn btn-sm btn-outline" onclick={() => read(f)}>
-                    <Icon name="book" size={14} />
-                    {readLabel()}
-                  </button>
-                {/if}
-                {#if contents.state === 'notYet' || contents.state === 'failed'}
-                  <button
-                    class="btn btn-sm btn-outline"
-                    disabled={busy}
-                    onclick={() => void files.extractNow(f.id)}
-                  >
-                    <Icon name="refresh" size={14} />
-                    {contents.state === 'failed' ? 'Try again' : nowLabel()}
-                  </button>
-                {:else if another}
-                  <button
-                    class="btn btn-sm btn-outline"
-                    disabled={busy}
-                    onclick={() => void files.extractNow(f.id)}
-                  >
-                    <Icon name="refresh" size={14} />
-                    {another}
-                  </button>
-                {/if}
-              </div>
-            {/if}
+            </section>
+          {/if}
+
+          {#if transcriptLost}
+            <p class="note" role="status">The transcript is no longer in Files.</p>
+          {/if}
+
+          {#if made && made.file === f.id}
+            <p class="note made" role="status">
+              Added to {made.shelf}.
+              <button class="link inline" onclick={openMade}>Open it</button>
+            </p>
+          {/if}
+
+          {#if inViewer}
+            <section class="actions">
+              {#each viewerActions as a (a.id)}
+                <button
+                  class="btn btn-sm"
+                  class:btn-outline={!a.danger}
+                  class:btn-ghost-danger={a.danger}
+                  aria-pressed={a.on}
+                  disabled={a.disabled}
+                  onclick={() => void a.run?.()}
+                >
+                  {#if a.icon}<Icon name={a.icon} size={14} />{/if}
+                  {a.label}
+                </button>
+              {/each}
+            </section>
+          {/if}
+
+          <section class="foot">
+            <label class="check-row">
+              <input
+                type="checkbox"
+                checked={f.hidden}
+                disabled={locked}
+                onchange={(e) => change(f, { hidden: e.currentTarget.checked })}
+              />
+              <span>
+                <b>Hide it</b>
+                <small>Left out of Photos and the lists, unless hidden files are shown.</small>
+              </span>
+            </label>
           </section>
-        {/if}
-
-        {#if transcriptLost}
-          <p class="note" role="status">The transcript is no longer in Files.</p>
-        {/if}
-
-        {#if made && made.file === f.id}
-          <p class="note made" role="status">
-            Added to {made.shelf}.
-            <button class="link inline" onclick={openMade}>Open it</button>
-          </p>
-        {/if}
-
-        {#if inViewer}
-          <section class="actions">
-            {#each viewerActions as a (a.id)}
-              <button
-                class="btn btn-sm"
-                class:btn-outline={!a.danger}
-                class:btn-ghost-danger={a.danger}
-                aria-pressed={a.on}
-                disabled={a.disabled}
-                onclick={() => void a.run?.()}
-              >
-                {#if a.icon}<Icon name={a.icon} size={14} />{/if}
-                {a.label}
-              </button>
-            {/each}
-          </section>
-        {/if}
-
-        <section class="foot">
-          <label class="check-row">
-            <input
-              type="checkbox"
-              checked={f.hidden}
-              disabled={locked}
-              onchange={(e) => change(f, { hidden: e.currentTarget.checked })}
-            />
-            <span>
-              <b>Hide it</b>
-              <small>Left out of Photos and the lists, unless hidden files are shown.</small>
-            </span>
-          </label>
-        </section>
-      {/key}
-    </div>
-
-    {#if paneSpec && !inViewer && phone.on}
-      <ActionPane spec={paneSpec} label="Actions for this file" />
-    {/if}
+        {/key}
+      </div>
+    </DetailShell>
   </aside>
 {/if}
 
