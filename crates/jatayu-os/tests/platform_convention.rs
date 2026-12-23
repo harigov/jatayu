@@ -20,7 +20,7 @@ const ALLOWED: &[(&str, usize, &str)] = &[
     ("jatayu-os/src/machine.rs", 3, "three small modules written inline and picked there"),
     ("jatayu-relay/src/main.rs", 2, "the signal a Unix server is stopped with"),
     ("jatayu-service/src/backup/creds.rs", 1, "a value the logic is tested with both ways"),
-    ("jatayu-service/src/documents/formats/mod.rs", 1, "a sentence only the Unix worker says"),
+    ("jatayu-service-docs/src/formats/mod.rs", 1, "a sentence only the Unix worker says"),
     ("jatayu-service/src/host/pages/mod.rs", 2, "which renderer a host has until told otherwise"),
     ("jatayu-service/src/local/decide.rs", 1, "called only by the Unix worker"),
     ("jatayu-service/src/local/files/sd_cli.rs", 4, "a table of downloads for each system"),
