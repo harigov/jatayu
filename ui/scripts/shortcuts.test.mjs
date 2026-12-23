@@ -40,6 +40,8 @@ const { modules, close } = await load(
     '/src/lib/keys.ts',
     '/src/lib/apps.ts',
     '/src/lib/editor-keys.ts',
+    '/src/lib/notify.svelte.ts',
+    '/src/lib/undo.svelte.ts',
   ],
   { svelte: true },
 )
@@ -49,6 +51,8 @@ const [
   { sequence },
   { BAR_ORDER },
   { EDITOR_KEYS, SCREEN_KEYS },
+  { notify },
+  { undo },
 ] = modules
 await app.start()
 
@@ -112,6 +116,27 @@ for (const row of ACTIONS)
 
 if (process.argv.includes('--list')) console.log(problems.join('\n'))
 assert.deepEqual(problems, [])
+
+// ── Z takes back the last thing done, wherever its Undo is ────────────
+
+{
+  const took = []
+  const clock = Date.now
+  let now = clock()
+  Date.now = () => now
+  const toast = (title) =>
+    notify.info(title, { action: { label: 'Undo', run: () => took.push(title) } })
+  toast('ticked a task')
+  now += 10
+  undo.offer('archived', async () => took.push('archived'))
+  now += 10
+  toast('ticked another')
+  const z = ACTIONS.find((a) => a.id === 'app:undo')
+  for (let presses = 0; presses < 3; presses++) z.run()
+  assert.deepEqual(took, ['ticked another', 'archived', 'ticked a task'])
+  assert.equal(z.when(), false, 'nothing left to take back')
+  Date.now = clock
+}
 
 console.log('shortcuts: ok')
 await close()

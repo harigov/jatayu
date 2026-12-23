@@ -500,14 +500,17 @@ function pressKeys(
 const DELETE_KEYS = ['#', 'Delete', 'Backspace']
 
 /** What the last thing done can be undone with, while it is still offered:
- *  mail just moved or a message on its way out, whichever came later, or the
- *  newest toast with an Undo on it. */
+ *  mail just moved, a message on its way out, or a toast with an Undo on it,
+ *  whichever came last. */
 function undoable(): (() => void) | null {
+  const offers = notify.toasts
+    .filter((t) => t.action?.label === 'Undo')
+    .map((t) => ({ since: t.since, run: () => notify.act(t) }))
   const moved = undo.latest
-  if (moved && moved.since > (mail.sendingUndo?.since ?? 0)) return () => void undo.take()
-  if (mail.sendingUndo) return () => void mail.undoSend()
-  const toast = [...notify.toasts].reverse().find((t) => t.action?.label === 'Undo')
-  return toast ? () => notify.act(toast) : null
+  if (moved) offers.push({ since: moved.since, run: () => void undo.take() })
+  const sending = mail.sendingUndo
+  if (sending) offers.push({ since: sending.since, run: () => void mail.undoSend() })
+  return offers.sort((a, b) => a.since - b.since).at(-1)?.run ?? null
 }
 
 /** The `n`th app in the bar down the side, counting from one. */

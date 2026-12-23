@@ -555,9 +555,9 @@ fn sender_keys(
 
 /// Block every sender named: their new mail goes to Trash as it arrives, or
 /// to Spam when `spam`, with the Screener on or off, until
-/// `unblock_senders`. Mail of theirs the
-/// Screener was holding goes there now, and its ops are the answer, for
-/// `undo_moves`. What is already in the person's folders is theirs to move.
+/// `unblock_senders`. Mail of theirs the Screener was holding goes there now,
+/// and its ops are the answer, for `undo_moves`. What is already in the
+/// person's folders is theirs to move.
 async fn block_senders(
     svc: Arc<Service>,
     _ctx: Ctx,

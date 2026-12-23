@@ -314,10 +314,10 @@ fn decision_for<'a>(
 ///
 /// Own address passes; then any decision for the address; then own
 /// organisation passes; then any decision for the organisation; then a thread
-/// the person wrote in; then a
-/// sender waiting in the Screener as faded is held; then anyone the person
-/// wrote to or a Contact; then a colleague at an organisation the person has written to, only
-/// when the message authenticated; otherwise it is held.
+/// the person wrote in passes; then a sender waiting in the Screener as faded
+/// is held; then anyone the person wrote to or a Contact passes; then a
+/// colleague at an organisation the person has written to, only when the
+/// message authenticated; otherwise it is held.
 pub fn judge(sender: &str, facts: &JudgeFacts<'_>) -> Judgement {
     let key = mailbox_key(sender);
     let org = organisation_with(sender, facts.public_domains_added, facts.public_domains_removed);

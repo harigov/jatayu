@@ -320,7 +320,7 @@ pub struct ThreadIds {
     pub threads: Vec<ThreadId>,
 }
 
-/// `archive`'s and `trash`'s arguments.
+/// `archive`'s, `trash`'s and `mark_spam`'s arguments.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LeaveInbox {
