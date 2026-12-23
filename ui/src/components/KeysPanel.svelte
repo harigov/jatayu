@@ -101,16 +101,39 @@
     }
   }
 
+  // ── Choosing a key ─────────────────────────────────────────────────────
+
+  /** What may be typed as a shortcut. `talking`: a key that can be held, so Fn too on a Mac. */
+  function shortcutHint(example: string, talking: boolean): string {
+    return talking && platform === 'macos'
+      ? `Like ${example}, or one key on its own: Fn, or F9.`
+      : `Like ${example}, or an F-key on its own.`
+  }
+
+  /** What the (i) adds about a key to hold, by desktop. */
+  function talkingKeyInfo(): string | null {
+    switch (platform) {
+      case 'wayland':
+        return 'An F-key works on its own, which is easier to hold. Fn cannot be a shortcut here, but a remapper such as keyd can make it send F16 on keyboards that report it.'
+      case 'macos':
+        return 'To use Fn, first set “Press 🌐 key to” to Do Nothing in System Settings, under Keyboard. macOS asks for Accessibility access to hear it.'
+      default:
+        return null
+    }
+  }
+
   // ── Voice typing ───────────────────────────────────────────────────────
 
   /** The OS-wide key that types what is said into any text field. */
   let voiceTyping = $state<VoiceTypingSettings | null>(null)
+  /** The desktop, as the shell names it. */
+  const platform = $derived(voiceTyping?.platform ?? writing?.platform)
   let voiceTypingNotice = $state<string | null>(null)
   let voiceTypingKey = $state('')
   let voiceTypingBusy = $state(false)
 
   const VOICE_TYPING_MODES: { value: VoiceTypingKeyMode; label: string }[] = [
-    { value: 'toggle', label: 'Press to start and stop' },
+    { value: 'toggle', label: 'Press on, press off' },
     { value: 'hold', label: 'Hold to talk' },
   ]
 
@@ -181,7 +204,7 @@
   let talkTrying = $state(false)
 
   const TALK_MODES: { value: VoiceTypingKeyMode; label: string }[] = [
-    { value: 'toggle', label: 'Press to start and end' },
+    { value: 'toggle', label: 'Press on, press off' },
     { value: 'hold', label: 'Hold to talk' },
   ]
 
@@ -387,6 +410,7 @@
             current={writing.shortcut}
             bind:draft={writingKey}
             placeholder="Ctrl+Alt+Space"
+            hint={shortcutHint('Ctrl+Alt+Space', false)}
             busy={writingBusy}
             onuse={() => saveWriting(true, writingKey)}
           />
@@ -398,7 +422,7 @@
     <SettingsSection title="Voice typing">
       <SwitchRow
         label="Type what you say anywhere"
-        hint={`Press ${voiceTyping.key.shortcut || voiceTyping.shortcut} and speak. Your speech model hears it.`}
+        hint={`${voiceTyping.mode === 'hold' ? 'Hold' : 'Press'} ${voiceTyping.key.shortcut || voiceTyping.shortcut} and speak. Your speech model hears it.`}
         info={voiceTypingInfo(voiceTyping)}
         checked={voiceTyping.enabled}
         disabled={voiceTypingBusy}
@@ -406,18 +430,10 @@
       />
       {@render problem(voiceTypingNotice)}
       {#if voiceTyping.enabled}
-        <KeysShortcutRow
-          name="Voice typing shortcut"
-          keyStatus={voiceTyping.key}
-          current={voiceTyping.shortcut}
-          bind:draft={voiceTypingKey}
-          placeholder="Ctrl+Alt+M"
-          busy={voiceTypingBusy}
-          onuse={() => saveVoiceTyping(true, voiceTypingKey)}
-        />
         {#key refusals}
           <ChoiceRow
             label="How the voice typing key works"
+            hint="Held, it types when you let go. A quick tap is hands-free."
             value={voiceTyping.mode}
             options={VOICE_TYPING_MODES}
             disabled={voiceTypingBusy}
@@ -425,6 +441,17 @@
             onchange={(mode: VoiceTypingKeyMode) => saveVoiceTyping(true, null, mode)}
           />
         {/key}
+        <KeysShortcutRow
+          name="Voice typing shortcut"
+          keyStatus={voiceTyping.key}
+          current={voiceTyping.shortcut}
+          bind:draft={voiceTypingKey}
+          placeholder="Ctrl+Alt+M"
+          hint={shortcutHint('Ctrl+Alt+M', true)}
+          info={talkingKeyInfo()}
+          busy={voiceTypingBusy}
+          onuse={() => saveVoiceTyping(true, voiceTypingKey)}
+        />
         {#key refusals}
           <ChoiceRow
             label="Type it when you stop talking"
@@ -454,7 +481,7 @@
       <SettingsSection title="Voice assistant">
         <SwitchRow
           label="Talk to the assistant from anywhere"
-          hint={`Press ${talk.key.shortcut || talk.shortcut}. Your speech and assistant models hear and answer.`}
+          hint={`${talk.mode === 'hold' ? 'Hold' : 'Press'} ${talk.key.shortcut || talk.shortcut}. Your speech and assistant models hear and answer.`}
           info="The answer is spoken and shown in the corner of the screen, and the conversation carries on in a chat of its own."
           checked={talk.enabled}
           disabled={talkBusy}
@@ -463,18 +490,10 @@
         {@render problem(talkKeyProblem)}
         {@render problem(talkNotice)}
         {#if talk.enabled}
-          <KeysShortcutRow
-            name="Voice assistant shortcut"
-            keyStatus={talk.key}
-            current={talk.shortcut}
-            bind:draft={talkKey}
-            placeholder="Ctrl+Alt+A"
-            busy={talkBusy}
-            onuse={() => saveTalk(true, talkKey)}
-          />
           {#key refusals}
             <ChoiceRow
               label="How the voice assistant key works"
+              hint="Held, it mutes when you let go. A quick tap is hands-free."
               value={talk.mode}
               options={TALK_MODES}
               disabled={talkBusy}
@@ -482,6 +501,17 @@
               onchange={(mode: VoiceTypingKeyMode) => saveTalk(true, null, mode)}
             />
           {/key}
+          <KeysShortcutRow
+            name="Voice assistant shortcut"
+            keyStatus={talk.key}
+            current={talk.shortcut}
+            bind:draft={talkKey}
+            placeholder="Ctrl+Alt+A"
+            hint={shortcutHint('Ctrl+Alt+A', true)}
+            info={talkingKeyInfo()}
+            busy={talkBusy}
+            onuse={() => saveTalk(true, talkKey)}
+          />
           <SwitchRow
             label="Keep ready"
             hint="Answers at once. The speech models stay in memory while unlocked."

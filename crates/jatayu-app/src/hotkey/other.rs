@@ -6,6 +6,18 @@ use tauri_plugin_global_shortcut::Shortcut;
 
 use super::{Binding, Inner, KeyStatus};
 
+/// Whether Fn on its own can be a shortcut. Most PC keyboards
+/// keep it to themselves, and Windows has no key code for it.
+pub const HEARS_FN: bool = false;
+
+pub fn claim_fn(_: &AppHandle, _: Binding) {}
+
+pub fn release_fn(_: &AppHandle) {}
+
+pub fn fn_problem() -> Option<String> {
+    Some(super::NO_FN.into())
+}
+
 pub const CONTROL: &str = "Ctrl";
 pub const ALT: &str = "Alt";
 pub const SHIFT: &str = "Shift";

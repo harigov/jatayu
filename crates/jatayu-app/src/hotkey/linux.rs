@@ -5,6 +5,20 @@ use tauri::{AppHandle, Manager};
 
 use super::{Binding, Hotkeys, Inner, KeyStatus, activate};
 
+/// Whether Fn on its own can be a shortcut. Most keyboards keep
+/// it to themselves. Where one does not, X11 has no room for its code, and
+/// GNOME 50 cannot write it down: GTK has no name for `XF86Fn`, so its dialog
+/// saves the shortcut with no key. A remapper that sends an F-key for it works.
+pub const HEARS_FN: bool = false;
+
+pub fn claim_fn(_: &AppHandle, _: Binding) {}
+
+pub fn release_fn(_: &AppHandle) {}
+
+pub fn fn_problem() -> Option<String> {
+    Some(super::NO_FN.into())
+}
+
 pub const CONTROL: &str = "Ctrl";
 pub const ALT: &str = "Alt";
 pub const SHIFT: &str = "Shift";
@@ -200,7 +214,7 @@ pub fn install(
                     "talk" => Binding::Talk,
                     _ => return,
                 };
-                activate(&handle, binding, pressed, token, Some(stamp));
+                activate(&handle, binding, pressed, token, Some(stamp), std::time::Instant::now());
             }
         };
         let portal = crate::portal::Shortcuts::connect(parent, on_activate).await;

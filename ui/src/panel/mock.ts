@@ -8,7 +8,7 @@
 // (the card a stop by hand leaves), notes, ask, question, reach (the assistant
 // reaching out with a long message), museum (the same, with a plan on one line), long (a title cut
 // short), talk, thinking,
-// speaking, confirm, typing, failed, done and busy -- and
+// speaking, confirm, typing, writeup, typed, failed, done and busy -- and
 // `?theme=` is read by `main.ts`. With no `?cards=`, a meeting, a message, a
 // conversation and notes: three drawn and "+1 more".
 //
@@ -851,6 +851,33 @@ const SAMPLES: Record<string, () => Panel> = {
       act('cancel', 'Cancel', { icon: 'x' }),
       act('stop', 'Stop', { primary: true, icon: 'stop' }),
     ],
+  }),
+
+  // Voice typing, the microphone closed and the words being written up.
+  writeup: () => ({
+    id: 'voice-typing',
+    owner: 'voiceTyping',
+    kind: 'voiceTyping',
+    tone: 'working',
+    kicker: 'Voice typing',
+    title: 'Writing…',
+    meter: false,
+    busy: true,
+    blocks: [{ type: 'activity', mode: 'thinking', label: 'Writing it up…' }],
+    actions: [act('cancel', 'Cancel', { icon: 'x' })],
+  }),
+
+  // Voice typing, typed: up for a moment, with nothing to press.
+  typed: () => ({
+    id: 'voice-typing',
+    owner: 'voiceTyping',
+    kind: 'voiceTyping',
+    tone: 'success',
+    kicker: 'Voice typing',
+    title: 'Typed',
+    meter: false,
+    busy: false,
+    blocks: [{ type: 'activity', mode: 'done' }],
   }),
 
   // Voice typing that could not type, offering what was said.
