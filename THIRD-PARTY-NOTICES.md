@@ -1298,7 +1298,7 @@ DEALINGS IN THE SOFTWARE.
 
 ## 28. cpal
 
-`crates/jatayu-app/src/capture.rs` opens the microphone and, through the
+`crates/jatayu-app/src/capture/devices.rs` opens the microphone and, through the
 same call on the default output device, the system's audio loopback, using
 `cpal` (https://github.com/RustAudio/cpal), Apache-2.0 licensed -- the
 library chosen in `docs/plans/meeting-notes.md`'s "The libraries" for
@@ -1515,7 +1515,7 @@ SOFTWARE.
 
 ## 30. hound
 
-`capture.rs`'s `FileSink` -- used by the capture spike and by its own tests,
+`capture/sink.rs`'s `FileSink` -- used by the capture spike and by its own tests,
 never by the shipped sink that sends chunks to the service -- writes WAV
 through `hound` (https://github.com/ruuda/hound), Apache-2.0 licensed.
 
@@ -1701,7 +1701,7 @@ through `hound` (https://github.com/ruuda/hound), Apache-2.0 licensed.
 
 ## 31. audioadapter-buffers
 
-`capture.rs` and its resampling code hand rubato's `Fft` resampler buffers
+`speech/resample.rs` in `jatayu-service` hands rubato's `Fft` resampler buffers
 through `InterleavedSlice`, from `audioadapter-buffers`
 (https://github.com/HEnquist/audioadapter-rs), the buffer-adapter crate
 rubato's own author publishes for `process_into_buffer`'s `Adapter`/
