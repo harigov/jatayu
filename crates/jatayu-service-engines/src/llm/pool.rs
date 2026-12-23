@@ -35,26 +35,27 @@ static DIRECT: Shared = Shared::new(direct);
 /// is held to the same rule as [`crate::http::client`]: public addresses
 /// and the administrator's listed home network, no proxy, redirects the same.
 /// A model on the server's own loopback is [`DIRECT`] either way -- see [`crate::http::model_client`].
-fn plain() -> reqwest::Client {
+fn plain() -> reqwest::Result<reqwest::Client> {
     if jatayu_core::host::is_multi_user() {
-        return pooled()
+        let guarded = pooled()
             .no_proxy()
             .dns_resolver(std::sync::Arc::new(crate::http::PublicOrHome))
             .redirect(crate::http::home_redirect_policy(
                 5,
                 crate::http::RedirectSchemes::HttpOrHttps,
-            ))
-            .build()
-            .unwrap_or_default();
+            ));
+        return built(guarded);
     }
-    pooled().build().unwrap_or_default()
+    built(pooled())
 }
 
-pub(super) fn direct() -> reqwest::Client {
-    // If this ever fails to build, the default client would have failed the
-    // same way (the TLS backend is the one thing that can), so falling back
-    // to it does not quietly bring the proxy back.
-    pooled().no_proxy().build().unwrap_or_default()
+pub(super) fn direct() -> reqwest::Result<reqwest::Client> {
+    built(pooled().no_proxy())
+}
+
+/// The client `builder` describes, or why there is none.
+pub(super) fn built(builder: reqwest::ClientBuilder) -> reqwest::Result<reqwest::Client> {
+    builder.build()
 }
 
 /// The settings both shared clients start from. Idle connections are kept
@@ -96,7 +97,7 @@ fn pooled() -> reqwest::ClientBuilder {
 ///   [`sent_once_more`].
 #[derive(Debug)]
 pub(super) struct Shared {
-    build: fn() -> reqwest::Client,
+    build: fn() -> reqwest::Result<reqwest::Client>,
     lease: Mutex<Option<Lease>>,
 }
 
@@ -143,35 +144,38 @@ impl Shared {
     /// counts as a sleep: well past anything a time server steps it by.
     const SLEPT: Duration = Duration::from_secs(30);
 
-    pub(super) const fn new(build: fn() -> reqwest::Client) -> Self {
+    pub(super) const fn new(build: fn() -> reqwest::Result<reqwest::Client>) -> Self {
         Self { build, lease: Mutex::new(None) }
     }
 
     /// The client to send on now, and which one it is.
-    pub(super) fn get(&self) -> (reqwest::Client, u64) {
+    pub(super) fn get(&self) -> reqwest::Result<(reqwest::Client, u64)> {
         self.hand_out(|lease, now| lease.used.still_good_at(now))
     }
 
     /// The client to send again on after a request on client `broke` broke:
     /// a new one, unless another request has replaced it already.
-    pub(super) fn renew(&self, broke: u64) -> (reqwest::Client, u64) {
+    pub(super) fn renew(&self, broke: u64) -> reqwest::Result<(reqwest::Client, u64)> {
         self.hand_out(|lease, _| lease.generation != broke)
     }
 
-    fn hand_out(&self, keep: impl FnOnce(&Lease, Stamp) -> bool) -> (reqwest::Client, u64) {
+    fn hand_out(
+        &self,
+        keep: impl FnOnce(&Lease, Stamp) -> bool,
+    ) -> reqwest::Result<(reqwest::Client, u64)> {
         let now = Stamp::now();
         let mut slot = self.lease.lock().unwrap_or_else(PoisonError::into_inner);
         let lease = match slot.take() {
             Some(lease) if keep(&lease, now) => Lease { used: now, ..lease },
             old => Lease {
-                client: (self.build)(),
+                client: (self.build)()?,
                 generation: old.map_or(1, |old| old.generation + 1),
                 used: now,
             },
         };
         let handed = (lease.client.clone(), lease.generation);
         *slot = Some(lease);
-        handed
+        Ok(handed)
     }
 }
 
@@ -208,15 +212,23 @@ where
             "this server is shared, so it cannot connect to an address on its own network",
         ))));
     }
-    let (client, generation) = shared.get();
+    let (client, generation) = shared.get().map_err(could_not_start)?;
     match send(client, req.clone()).await {
         Err(error) if broke_before_answering(&error) => {
             tracing::info!("a model request got no answer ({error}); sending it once more");
-            let (client, _) = shared.renew(generation);
+            let (client, _) = shared.renew(generation).map_err(could_not_start)?;
             send(client, req).await
         }
         sent => sent,
     }
+}
+
+/// No client could be built. Nothing is sent: a plain client in its place
+/// would have none of the guards [`plain`] puts on one.
+fn could_not_start(why: reqwest::Error) -> http_client::Error {
+    http_client::Error::Instance(Box::new(std::io::Error::other(format!(
+        "could not start the fetcher: {why}"
+    ))))
 }
 
 /// Whether `error` is a request that provably never reached the provider: a
@@ -322,7 +334,7 @@ pub(super) mod tests {
         let (endpoint, accepted) = model_server(false).await;
 
         for _ in 0..2 {
-            let (client, _) = OURS.get();
+            let (client, _) = OURS.get().unwrap();
             let sent = client.get(format!("{endpoint}/models")).send().await.unwrap();
             assert_eq!(sent.text().await.unwrap(), "ok");
             // The finished connection goes back to the pool a moment after
@@ -356,13 +368,13 @@ pub(super) mod tests {
     #[test]
     fn requests_that_broke_together_replace_the_client_once() {
         static OURS: Shared = Shared::new(direct);
-        let (_, first) = OURS.get();
-        assert_eq!(OURS.get().1, first, "kept while it is good");
-        let (_, second) = OURS.renew(first);
+        let (_, first) = OURS.get().unwrap();
+        assert_eq!(OURS.get().unwrap().1, first, "kept while it is good");
+        let (_, second) = OURS.renew(first).unwrap();
         assert_eq!(second, first + 1);
         for _ in 0..9 {
-            assert_eq!(OURS.renew(first).1, second, "already replaced");
+            assert_eq!(OURS.renew(first).unwrap().1, second, "already replaced");
         }
-        assert_eq!(OURS.get().1, second);
+        assert_eq!(OURS.get().unwrap().1, second);
     }
 }

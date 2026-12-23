@@ -376,8 +376,8 @@ fn mark_message(message: &mut Value) -> bool {
 mod tests {
     use super::*;
     use crate::llm::meter::tests::{Tally, meter};
-    use crate::llm::pool::direct;
     use crate::llm::pool::tests::model_server;
+    use crate::llm::pool::{built, direct};
     use std::time::Duration;
 
     #[test]
@@ -567,14 +567,34 @@ mod tests {
         assert_eq!(accepted.load(Ordering::SeqCst), 1, "not sent again on a new connection");
 
         // Nobody there at all: tried twice, and the failure handed back.
-        let (_, before) = OURS.get();
+        let (_, before) = OURS.get().unwrap();
         let gone = {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             listener.local_addr().unwrap()
         };
         let req = Request::builder().uri(format!("http://{gone}/v1/models")).body(Bytes::new());
         assert!(within(marks.send::<Bytes, Bytes>(req.unwrap())).await.unwrap().is_err());
-        assert_eq!(OURS.get().1, before + 1, "the second try on a client built afresh");
+        assert_eq!(OURS.get().unwrap().1, before + 1, "the second try on a client built afresh");
+    }
+
+    /// A client that cannot be built is not replaced by a plain one, which
+    /// would follow redirects anywhere and resolve to any address: nothing
+    /// is sent, and the failure says why.
+    #[tokio::test]
+    async fn a_client_that_cannot_be_built_sends_nothing() {
+        use std::sync::atomic::Ordering;
+        static OURS: Shared = Shared::new(|| built(reqwest::Client::builder().user_agent("\n")));
+        let (endpoint, accepted) = model_server(false).await;
+        let marks = CacheMarks { shared: &OURS, on: false, meter: None, anthropic: false };
+        let req = Request::builder().uri(format!("{endpoint}/models")).body(Bytes::new());
+
+        let failed = match marks.send::<Bytes, Bytes>(req.unwrap()).await {
+            Ok(_) => panic!("sent on a client that could not be built"),
+            Err(failed) => failed,
+        };
+
+        assert!(failed.to_string().contains("could not start the fetcher"), "{failed}");
+        assert_eq!(accepted.load(Ordering::SeqCst), 0, "nothing reached the server");
     }
 
     #[test]

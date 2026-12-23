@@ -100,7 +100,7 @@ impl ConnectionSignIns {
 
         // Which client this is, and what the server's own answers may point
         // it at, is decided by the address the person typed: see [`OAuthHttp`].
-        let net = OAuthHttp::for_server(url);
+        let net = OAuthHttp::for_server(url)?;
         let http = net.client().clone();
         let (resource_metadata, challenge_scope) = challenge(&http, url).await;
         let discovery = oauth::discover_gated(&http, url, resource_metadata.as_deref(), net.gate())
