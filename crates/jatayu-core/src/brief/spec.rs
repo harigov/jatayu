@@ -1234,3 +1234,175 @@ pub enum ExcerptFrom {
     #[default]
     Title,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_spec_refuses_duplicates_and_the_mornings_review() {
+        let mut spec = BriefSpec::new(BriefKind::Morning);
+        assert!(spec.validate().is_ok());
+        spec.sections.push(BriefSection::Schedule);
+        assert!(spec.validate().is_err());
+        spec.sections = vec![BriefSection::Review];
+        assert!(spec.validate().is_err());
+        spec.sections = Vec::new();
+        assert!(spec.validate().is_err());
+        assert!(BriefSpec::new(BriefKind::Evening).validate().is_ok());
+    }
+
+    #[test]
+    fn every_section_round_trips_its_id() {
+        for section in BriefSection::ALL {
+            assert_eq!(BriefSection::parse(section.as_str()), Some(section));
+            let json = serde_json::to_string(&section).unwrap();
+            assert_eq!(json, format!("\"{}\"", section.as_str()));
+        }
+    }
+
+    #[test]
+    fn the_section_guidance_is_judgement_first_and_capped() {
+        let morning = BriefKind::Morning;
+        let schedule = BriefSection::Schedule.guidance(morning);
+        assert!(schedule.contains("keep the list to six sentences at most"), "{schedule}");
+        assert!(!schedule.contains("one line each"), "{schedule}");
+        assert!(schedule.contains("Fold routine or \"marked free\" ones into a count"));
+        assert!(BriefSection::Tasks.guidance(morning).contains("never the whole list"));
+        assert!(BriefSection::Mail.guidance(morning).contains("somebody they are about to meet"));
+        assert!(BriefSection::People.guidance(morning).contains("waiting on a reply"));
+        assert!(BriefSection::People.guidance(BriefKind::Weekly).contains("waiting on a reply"));
+        // The tidbit is an idea, not a fact: a model with no web invents facts.
+        let tidbit = BriefSection::Tidbit.guidance(morning);
+        assert!(
+            tidbit.contains("No statistics, figures, dates, quotes or named studies"),
+            "{tidbit}"
+        );
+        assert!(!tidbit.contains("fact"), "{tidbit}");
+        // The weekly brief asks for the week's outcomes, the goals that matter
+        // most first, and where the time went.
+        assert!(BriefSection::Week.guidance(BriefKind::Weekly).contains("one to three outcomes"));
+        let goals = BriefSection::Goals.guidance(BriefKind::Weekly);
+        assert!(goals.contains("as a priority; go by that"), "{goals}");
+        assert!(goals.contains("a project under it with nothing moving"));
+        let review = BriefSection::Review.guidance(BriefKind::Weekly);
+        assert!(review.contains("where the time went by area"), "{review}");
+        assert!(review.contains("which targets were met"));
+        // The evening settles what slipped.
+        assert!(
+            BriefSection::Review
+                .guidance(BriefKind::Evening)
+                .contains("tomorrow, later, or drop it")
+        );
+        // Every section of every kind still has guidance, and none is empty.
+        for kind in [BriefKind::Morning, BriefKind::Evening, BriefKind::Weekly] {
+            for section in BriefSection::ALL.into_iter().filter(|s| s.offered(kind)) {
+                assert!(section.guidance(kind).len() > 40, "{section:?} in {kind:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_daily_podcast_is_a_brief_with_no_sections_of_its_own() {
+        let spec = BriefSpec::new(BriefKind::Podcast);
+        assert!(spec.sections.is_empty());
+        assert_eq!(spec.podcast, Some(PodcastBrief::default()));
+        assert_eq!(PodcastBrief::default().minutes, 15);
+        assert!(spec.validate().is_ok());
+        assert_eq!(BriefKind::Podcast.name(), "Daily podcast");
+        assert_eq!(BriefKind::Podcast.as_str(), "podcast");
+        assert_eq!(BriefKind::parse("Podcast"), Some(BriefKind::Podcast));
+        assert_eq!(BriefKind::parse("daily podcast"), Some(BriefKind::Podcast));
+        assert_eq!(BriefKind::parse("daily"), Some(BriefKind::Morning), "unchanged");
+        assert!(BriefKind::ALL.contains(&BriefKind::Podcast));
+        // Not a morning brief's: its own time, every day, and no section fits it.
+        assert_eq!(BriefKind::Podcast.default_time(), time(6, 0, 0, 0));
+        assert!(BriefKind::Podcast.default_days().is_empty());
+        assert!(BriefSection::ALL.iter().all(|s| !s.offered(BriefKind::Podcast)));
+        let json = serde_json::to_string(&BriefKind::Podcast).unwrap();
+        assert_eq!(json, "\"podcast\"");
+    }
+
+    #[test]
+    fn a_podcasts_settings_are_checked() {
+        let with = |f: &dyn Fn(&mut PodcastBrief)| {
+            let mut spec = BriefSpec::new(BriefKind::Podcast);
+            f(spec.podcast.as_mut().unwrap());
+            spec.validate()
+        };
+        assert!(with(&|p| p.minutes = 5).is_ok());
+        assert!(with(&|p| p.minutes = 60).is_ok());
+        assert!(with(&|p| p.minutes = 4).is_err());
+        assert!(with(&|p| p.minutes = 61).is_err());
+        let source = NewsSourceId::new();
+        assert!(with(&|p| p.sources = vec![source]).is_ok());
+        assert!(with(&|p| p.sources = vec![source, source]).is_err());
+        let maya = ScriptSpeaker::new("maya", "Maya");
+        assert!(with(&|p| p.speakers = vec![maya.clone(), ScriptSpeaker::new("Leo", "")]).is_ok());
+        assert!(
+            with(&|p| p.speakers = vec![maya.clone(), ScriptSpeaker::new("MAYA", "")]).is_err()
+        );
+        assert!(with(&|p| p.speakers = vec![ScriptSpeaker::new("", "")]).is_err());
+        assert!(with(&|p| p.speakers = vec![ScriptSpeaker::new("ma:ya", "")]).is_err());
+        // Exactly what the script's reader takes for a name: a second word
+        // with no capital, a word that starts with a digit, a long one, are
+        // not, and a heading that is not one would be spoken aloud.
+        let named = |id: &str, name: &str| {
+            with(&|p| {
+                p.speakers = vec![ScriptSpeaker::new(id, name), ScriptSpeaker::new("Leo", "")]
+            })
+        };
+        assert!(named("dj-kim", "DJ Kim").is_ok());
+        assert!(named("dj kim", "").is_err());
+        assert!(named("kim", "dj kim").is_err());
+        assert!(named("9lives", "").is_err());
+        assert!(named("Kim", "9 Lives").is_err());
+        assert!(named("Kim", &"x".repeat(25)).is_err());
+        assert!(named("host", "Leo").is_err(), "two speakers under one name");
+        assert!(
+            with(&|p| p.speakers = vec![ScriptSpeaker::new("a", "one two three four")]).is_err()
+        );
+        assert!(
+            with(&|p| {
+                p.speakers = (0..5).map(|n| ScriptSpeaker::new(format!("s{n}"), "")).collect();
+            })
+            .is_err()
+        );
+
+        // No sections of its own, and it must have its settings.
+        let mut spec = BriefSpec::new(BriefKind::Podcast);
+        spec.sections = vec![BriefSection::Schedule];
+        assert!(spec.validate().is_err());
+        let mut spec = BriefSpec::new(BriefKind::Podcast);
+        spec.podcast = None;
+        assert!(spec.validate().is_err());
+        // And nobody else has them.
+        let mut morning = BriefSpec::new(BriefKind::Morning);
+        morning.podcast = Some(PodcastBrief::default());
+        assert!(morning.validate().is_err());
+    }
+
+    #[test]
+    fn tidying_a_podcasts_settings_holds_the_length_and_drops_repeats() {
+        let source = NewsSourceId::new();
+        let tidy = PodcastBrief {
+            sources: vec![source, source],
+            minutes: 400,
+            speakers: vec![
+                ScriptSpeaker::new(" maya ", ""),
+                ScriptSpeaker::new("Maya", ""),
+                ScriptSpeaker::new("", ""),
+            ],
+        }
+        .tidied();
+        assert_eq!(tidy.minutes, 60);
+        assert_eq!(tidy.sources, vec![source]);
+        assert_eq!(tidy.speakers.len(), 1);
+        assert_eq!(tidy.speakers[0].id, "maya");
+        assert!(tidy.validate().is_ok());
+        assert_eq!(PodcastBrief { minutes: 1, ..Default::default() }.tidied().minutes, 5);
+        assert_eq!(PodcastBrief::default().words(), 2_250);
+        assert_eq!(PodcastBrief { minutes: 60, ..Default::default() }.story_budget(), 40);
+        assert_eq!(PodcastBrief { minutes: 10, ..Default::default() }.story_budget(), 10);
+    }
+}
