@@ -455,8 +455,22 @@ fn pcm_base64(len: usize) -> String {
 
 // ── the big scripted sequence ───────────────────────────────────────────
 
-#[tokio::test]
-async fn every_offline_write_announces_what_was_written_down() {
+/// On a thread of its own, with room: every command run in [`every_write`]
+/// takes some of the stack in a build that is not optimised, and there came to
+/// be more of them than fit in the two megabytes a test is given.
+#[test]
+fn every_offline_write_announces_what_was_written_down() {
+    let run = || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(every_write());
+    };
+    let thread = std::thread::Builder::new().stack_size(16 * 1024 * 1024).spawn(run).unwrap();
+    if let Err(panic) = thread.join() {
+        std::panic::resume_unwind(panic);
+    }
+}
+
+async fn every_write() {
     let h = Arc::new(Harness::default());
     let (svc, _dir) = support::vault::service(None);
     svc.set_events(h.clone());
