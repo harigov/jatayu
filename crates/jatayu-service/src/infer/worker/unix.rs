@@ -223,16 +223,14 @@ fn job(shared: &Arc<Shared>, frame: Frame) {
     };
     if answered {
         // A request that queues for its engine says it has started once
-        // it has the engine ([`engine_entered`]), so the limit does not
-        // count the wait. A crash while it is still queued then does not
-        // blame it either, which it did not cause.
+        // it has the engine ([`crate::infer::engine_entered`]), so the limit
+        // does not count the wait. A crash while it is still queued then does
+        // not blame it either, which it did not cause.
         if matches!(req, Req::DecideChoose { .. } | Req::RecTranscribe { .. }) {
             let queued = shared.clone();
-            super::ENTERED.with(|e| {
-                *e.borrow_mut() = Some(Box::new(move || {
-                    queued.send(&Frame::bare(FrameKind::Started, id));
-                }));
-            });
+            crate::infer::on_entered(Box::new(move || {
+                queued.send(&Frame::bare(FrameKind::Started, id));
+            }));
         } else {
             shared.send(&Frame::bare(FrameKind::Started, id));
         }
@@ -247,7 +245,7 @@ fn job(shared: &Arc<Shared>, frame: Frame) {
     lock(&shared.running).remove(&number);
     // An engine that never took its lock (a refusal, a stale handle)
     // leaves the hook behind; this thread ends here, but be tidy.
-    super::ENTERED.with(|e| e.borrow_mut().take());
+    crate::infer::forget_entered();
 
     if !answered {
         return;

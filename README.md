@@ -1195,9 +1195,9 @@ request.
 
 ## Project layout
 
-The workspace has 23 crates, most of them layered from bottom to top:
+The workspace has 24 crates, most of them layered from bottom to top:
 `os` → `core` → `store-sql` → `store-sqlite` / `store-postgres` → `vault` →
-`service-base` → `service` → `server` → `cli` / `app`.
+`service-base` → `service-infer` → `service` → `server` → `cli` / `app`.
 
 | Crate | Role |
 |---|---|
@@ -1214,6 +1214,7 @@ The workspace has 23 crates, most of them layered from bottom to top:
 | `jatayu-connect` | MCP client (Streamable HTTP and stdio, OAuth) |
 | `jatayu-mcp` | MCP JSON-RPC translation, with no I/O |
 | `jatayu-service-base` | What the command surface stands on: the error type, the caller and its scopes, events, the task supervisor, retry schedules and the one HTTP client. Re-exported by `jatayu-service` |
+| `jatayu-service-infer` | The local engines in processes of their own: the protocol a worker speaks and the pool that runs them. Re-exported by `jatayu-service` |
 | `jatayu-service` | The command surface (`Service::call`, by name, JSON in and out), the assistant, scheduler, feeds and mail sync. Features `speech`, `decisions` |
 | `jatayu-server` | Serving a vault: TLS, local socket, pairing, MCP, web access, multi-user |
 | `jatayu-cli` | The `jatayu` binary |

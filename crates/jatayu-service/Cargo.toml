@@ -41,6 +41,8 @@ jatayu-os.workspace = true
 # Errors, the caller, events, the supervisor and the HTTP client, re-exported
 # from this crate's root.
 jatayu-service-base.workspace = true
+# The engine workers' protocol and pool, re-exported as `infer`.
+jatayu-service-infer.workspace = true
 jatayu-core.workspace = true
 # The contract sources are written to, and the sources this build carries
 # (see the `source-*` features).
