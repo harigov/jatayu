@@ -94,6 +94,7 @@ pub mod connection;
 pub mod crypto;
 pub mod deadline;
 pub mod documents;
+pub mod domain;
 pub mod dream;
 pub mod error;
 pub mod experiment;

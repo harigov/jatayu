@@ -224,8 +224,8 @@ impl FileOrigin {
     /// (`jatayu_service::domains::files`, the server's `/v1/files`, the
     /// assistant's file tools), so a new origin is decided once. `None` for a
     /// file that is the folder's own.
-    pub fn domain(self) -> Option<crate::agent::tools::Domain> {
-        use crate::agent::tools::Domain;
+    pub fn domain(self) -> Option<crate::domain::Domain> {
+        use crate::domain::Domain;
         match self {
             FileOrigin::Files | FileOrigin::Found => None,
             FileOrigin::Journal => Some(Domain::Journals),

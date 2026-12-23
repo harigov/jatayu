@@ -178,8 +178,8 @@ impl TrashKind {
     /// The domain a caller must be allowed to see this kind's entries --
     /// the same domain its live records answer to. What a list of Recently
     /// deleted shows a caller of narrower scope, and what it may restore.
-    pub fn domain(self) -> crate::agent::tools::Domain {
-        use crate::agent::tools::Domain;
+    pub fn domain(self) -> crate::domain::Domain {
+        use crate::domain::Domain;
         match self {
             TrashKind::Note | TrashKind::Template => Domain::Notes,
             TrashKind::WritingAssist => Domain::Agent,
