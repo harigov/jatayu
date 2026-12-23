@@ -245,9 +245,9 @@ fn whose(binding: Binding) -> &'static str {
 /// Whether a different key can be asked for from here.
 ///
 /// GNOME's settings show an application's keys only on its own page, which the
-/// hidden entry Jatayu registers with the portals under does not have. Other desktops show them in
-/// their settings, or -- Hyprland -- have the person bind the ids themselves,
-/// which a new id would break.
+/// hidden entry Jatayu registers with the portals under does not have. Other
+/// desktops show them in their settings, or -- Hyprland -- have the person
+/// bind the ids themselves, which a new id would break.
 fn asks_desktop() -> bool {
     crate::gnome::running()
 }
