@@ -1,6 +1,7 @@
 // Mirrors the serde representations in `jatayu-core`. Kept hand-written
-// rather than generated: the surface is small, and a hand-written type is a
-// place to document what the field *means* to the interface.
+// rather than generated, because a hand-written type is a place to document
+// what the field *means* to the interface. `npm run check:types-drift` compares
+// them with the Rust records, so the two cannot come apart unnoticed.
 //
 // Two conventions hold throughout, so a domain added later reads like the
 // ones before it:

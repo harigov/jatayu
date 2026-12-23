@@ -241,12 +241,12 @@ class MoneyState {
   /** How often a sign-in in flight is asked about, in milliseconds. A test shortens it. */
   pollMs = 2_000
 
+  /** When the last full read began. See `start`. */
+  #fresh = new Freshness()
   /**
    * Set when a change arrived while Money was off screen, or changes may
    * have been missed: the next `start` reads in full. See `markStale`.
    */
-  /** When the last full read began. See `start`. */
-  #fresh = new Freshness()
   get stale() {
     return this.#fresh.stale
   }
