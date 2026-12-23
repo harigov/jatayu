@@ -142,6 +142,9 @@ the platform's for the chords.
 | `R`                        | answer it, in Mail; elsewhere fetch again                                           |
 | `Z`, `Ctrl/Cmd Z`          | undo the last thing, while its Undo is offered                                      |
 
+`C` presses the + on the page where there is one: a rule in Money's Rules, a meal
+in Nutrition. Elsewhere it starts what the app is for.
+
 One exception: `V` in the Feed opens the original, as it does in every feed
 reader, because a story is not moved anywhere.
 

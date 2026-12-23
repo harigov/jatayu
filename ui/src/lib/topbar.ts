@@ -208,6 +208,12 @@ export function asMenuItem(action: TopBarAction, section?: string): MenuItem {
   }
 }
 
+/** Is this a bar's main button and a +? Then `C` presses it, and it says so.
+ *  A plus is what every app draws for making something new. */
+export function startsNew(action: TopBarAction): boolean {
+  return !!action.primary && (action.icon ?? 'plus') === 'plus'
+}
+
 /** The row of the shortcut table for what `action` does in `section`: its own
  *  word, or the app and its id. Whether there is such a row is the table's to
  *  say (`key-hints.ts`): most actions have no key. */

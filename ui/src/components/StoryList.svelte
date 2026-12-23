@@ -406,7 +406,7 @@
     sort: sortable ? { label: sortLabel, menu: sortItems } : undefined,
     main: {
       id: 'mark-read',
-      label: 'Mark all read (M)',
+      label: 'Mark all read',
       icon: 'tick',
       disabled: !anyUnread,
       run: () => void feed.markAllRead(),

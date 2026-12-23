@@ -418,7 +418,13 @@
         }
       : undefined,
     main: canAdd
-      ? { id: 'add', label: 'Add files', icon: 'upload', run: () => files.create() }
+      ? {
+          id: 'add',
+          label: 'Add files',
+          icon: 'upload',
+          shortcut: 'app:new',
+          run: () => files.create(),
+        }
       : undefined,
     actions: [browsing && { id: 'new-folder', label: 'New folder', icon: 'plus', run: newFolder }],
     more: () =>

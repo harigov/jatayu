@@ -158,7 +158,7 @@
   </div>
 {/if}
 
-<div class="scroll board" bind:this={strip} onscroll={phone.on ? onStrip : undefined}>
+<div class="scroll board" bind:this={strip} data-key-list onscroll={phone.on ? onStrip : undefined}>
   {#each todo.columns as status (status)}
     {@const cards = todo.column(status)}
     <section
@@ -217,6 +217,7 @@
           >
             <button
               class="cardbody"
+              data-row={task.id}
               onclick={() => todo.open(todo.selectedTask === task.id ? null : task.id)}
             >
               <span class="title">{task.title}</span>

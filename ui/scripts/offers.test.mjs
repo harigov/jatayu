@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
 const { module, close } = await load('/src/lib/offers.ts')
-const { offer, offered } = module
+const { offer, offered, offeredNew } = module
 
 const action = (id, more = {}) => ({ id, label: id, icon: 'tick', onclick() {}, ...more })
 
@@ -46,6 +46,19 @@ leaveDisabled()
 
 leaveList()
 assert.equal(offered('delete'), null)
+
+// ── What C starts ─────────────────────────────────────────────────────────
+assert.equal(offeredNew(), null, 'nothing on screen has a +')
+const rule = action('new-rule', { icon: 'plus', primary: true })
+const leaveRules = offer(() => [action('add-card', { icon: 'plus' }), rule])
+assert.equal(offeredNew(), rule, 'the main one, and not another +')
+const leaveOff = offer(() => [{ ...rule, id: 'off', disabled: true }])
+assert.equal(offeredNew()?.id, 'off', 'one that is off is not passed over')
+leaveOff()
+const leaveRead = offer(() => [action('mark-read', { icon: 'tick', primary: true })])
+assert.equal(offeredNew(), rule, 'marking all read starts nothing')
+leaveRead()
+leaveRules()
 
 console.log('offers: ok')
 await close()

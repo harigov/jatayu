@@ -135,6 +135,8 @@ for (const path of files) {
     if (el.type === 'Component' && el.name === 'Sheet' && !attr('title'))
       say('frame', el.start, 'a Sheet with no title draws no heading and no close button')
   })
+  for (const m of source.matchAll(/\blabel: (['"`])[^'"`\n]*\((?:Esc|Enter|[A-Z#!/?])\)\1/g))
+    say('tooltip', m.index, 'a key typed into a label: the shortcut table says it')
   if (!ast.css) continue
   const css = source.slice(ast.css.content.start, ast.css.content.end)
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))

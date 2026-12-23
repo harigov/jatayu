@@ -10,7 +10,7 @@
 // No Svelte and no store, like `key-hints.ts`: checked by
 // `scripts/offers.test.mjs`.
 
-import type { TopBarAction } from './topbar'
+import { startsNew, type TopBarAction } from './topbar'
 
 type Offer = () => readonly (TopBarAction | false | null | undefined)[]
 
@@ -32,6 +32,14 @@ export function offered(id: string): TopBarAction | null {
     for (const action of offers[i]!()) {
       if (action && action.id === id) return action.disabled ? null : action
     }
+  }
+  return null
+}
+
+/** The + of the bar on screen, pressable or not: what `C` starts here. */
+export function offeredNew(): TopBarAction | null {
+  for (let i = offers.length - 1; i >= 0; i--) {
+    for (const action of offers[i]!()) if (action && startsNew(action)) return action
   }
   return null
 }

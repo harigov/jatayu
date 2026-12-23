@@ -13,7 +13,7 @@
   import { offer } from '../lib/offers'
   import { phone } from '../lib/phone.svelte'
   import { app } from '../lib/state.svelte'
-  import { asMenuItem, shortcutOf, type TopBarAction } from '../lib/topbar'
+  import { asMenuItem, shortcutOf, startsNew, type TopBarAction } from '../lib/topbar'
   import Icon from './Icon.svelte'
 
   let { spec }: { spec: ListBarSpec } = $props()
@@ -175,7 +175,9 @@
             class="main"
             class:busy={a.busy}
             data-action={a.id}
-            data-shortcut="{shortcutOf(a, app.section)} app:new"
+            data-shortcut={startsNew(a)
+              ? `${shortcutOf(a, app.section)} app:new`
+              : shortcutOf(a, app.section)}
             disabled={a.disabled}
             aria-label={a.label}
             aria-haspopup={a.menu ? 'menu' : undefined}

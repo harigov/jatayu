@@ -146,10 +146,10 @@
     title: 'Nutrition',
     detail: dayName(date),
     step: {
-      prev: { label: 'The day before', run: () => health.setDate(addDays(date, -1)) },
+      prev: { label: 'The day before', run: () => health.stepDay(-1) },
       next: {
         label: 'The day after',
-        run: () => health.setDate(addDays(date, 1)),
+        run: () => health.stepDay(1),
         disabled: atPresent,
       },
     },

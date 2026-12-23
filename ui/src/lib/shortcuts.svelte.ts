@@ -60,7 +60,7 @@ import { thisMonth } from './money'
 import { money } from './money.svelte'
 import { notes } from './notes.svelte'
 import { notify } from './notify.svelte'
-import { offered } from './offers'
+import { offered, offeredNew } from './offers'
 import { overview } from './overview.svelte'
 import { panels } from './panels.svelte'
 import { GRADES } from './practice'
@@ -412,6 +412,24 @@ function listKeys(
     when: () => on() && when() && (keys.length === 1 || listOwnsArrows()),
     run: () => void step(by),
   }))
+}
+
+/** `listKeys` for a list whose rows are on the page to be read off it. With
+ *  none there -- a goal's page, an empty list -- the keys are left alone, and
+ *  an arrow scrolls. */
+function rowKeys(
+  section: Section,
+  one: string,
+  current: () => string | null,
+  open: (id: string) => unknown,
+  when: () => boolean = () => true,
+): Row[] {
+  return listKeys(
+    section,
+    one,
+    (by) => stepRow(current(), open, by),
+    () => when() && rowsOnScreen().length > 0,
+  )
 }
 
 /** `←`, `→` and `t`, wherever a page is one day, week or month of many. */
@@ -824,7 +842,12 @@ export const ACTIONS: Row[] = [
   //
   // The caret is usually in the note: Escape lets go of it (`RichText`), and
   // then the list moves under `j` and `k`. Enter goes back to it.
-  ...listKeys('notes', 'note', (by) => stepRow(notes.selected, (id) => notes.openNote(id), by)),
+  ...rowKeys(
+    'notes',
+    'note',
+    () => notes.selected,
+    (id) => notes.openNote(id),
+  ),
   ...pressKeys('notes', ['Enter'], 'edit', 'Write in this note', () => notes.selected),
   {
     id: 'notes:pin',
@@ -837,7 +860,12 @@ export const ACTIONS: Row[] = [
   ...pressKeys('notes', DELETE_KEYS, 'delete', 'Delete this note…', () => notes.selected),
 
   // ── Todo ────────────────────────────────────────────────────────────
-  ...listKeys('todo', 'task', (by) => stepRow(todo.selectedTask, (id) => todo.open(id), by)),
+  ...rowKeys(
+    'todo',
+    'task',
+    () => todo.selectedTask,
+    (id) => todo.open(id),
+  ),
   {
     id: 'todo:done',
     keys: 'e',
@@ -943,7 +971,12 @@ export const ACTIONS: Row[] = [
   ...pressKeys('calendar', ['Enter'], 'edit', 'Edit the event'),
 
   // ── Library ─────────────────────────────────────────────────────────
-  ...listKeys('library', 'item', (by) => stepRow(library.selected, (id) => library.open(id), by)),
+  ...rowKeys(
+    'library',
+    'item',
+    () => library.selected,
+    (id) => library.open(id),
+  ),
   ...pressKeys('library', ['e'], 'status', 'Start it, or mark it done'),
   {
     id: 'library:favourite',
@@ -1632,16 +1665,20 @@ export const ACTIONS: Row[] = [
   ...timeKeys(
     'health',
     () => health.view === 'today' || HEALTH_RANGE_VIEWS.includes(health.view),
-    (by) => health.step(by),
-    { label: 'Today', run: () => health.goToday() },
-    () => !health.atPresent,
+    (by) => (health.view === 'nutrition' ? health.stepDay(by) : health.step(by)),
+    {
+      label: 'Today',
+      run: () => (health.view === 'nutrition' ? health.setDate(todayIso()) : health.goToday()),
+    },
+    () => (health.view === 'nutrition' ? health.date < todayIso() : !health.atPresent),
   ),
 
   // ── Assistant ───────────────────────────────────────────────────────
-  ...listKeys(
+  ...rowKeys(
     'assistant',
     'conversation',
-    (by) => stepRow(agent.conversationId, (id) => agent.openThread(id), by),
+    () => agent.conversationId,
+    (id) => agent.openThread(id),
     () => !agent.busy,
   ),
 
@@ -2165,6 +2202,12 @@ export const ACTIONS: Row[] = [
 /**
  * What "the next thing" means in the app that is open.
  *
+ * On a page with a + of its own it is that: a rule in Money's Rules, a
+ * condition in Health's Conditions, and not the app's usual transaction or
+ * reading, which would leave the page to make something else. One that is off
+ * just now is not passed over for the usual one either. A + that asks which
+ * of several is left to the app, which has a usual one.
+ *
  * Reads `apps.ts`'s own `create` per app rather than a table kept here: that
  * used to be an `if`/`else` chain with the journal on the end of it, so a
  * new app that forgot to add a clause did not fail to compile, it silently
@@ -2172,6 +2215,11 @@ export const ACTIONS: Row[] = [
  * nowhere else.
  */
 function create() {
+  const here = offeredNew()
+  if (here && !here.menu) {
+    if (!here.disabled) void here.run?.()
+    return
+  }
   void APPS[app.section].create({
     app,
     notes,

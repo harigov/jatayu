@@ -1619,6 +1619,7 @@
         id: 'compose',
         label: 'Compose',
         icon: 'pencil',
+        shortcut: 'app:new',
         run: () => void mail.compose(),
       },
       actions: [

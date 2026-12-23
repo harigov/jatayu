@@ -271,17 +271,21 @@
 
   // Ctrl/Cmd Shift U, with the caret in the text. The editor's own keys come
   // from its extensions; this one opens a sheet, which is this component's.
+  // Heard on the way down and stopped there: Underline takes Shift U as well as
+  // U, and would underline the words before the sheet opened.
   $effect(() => {
     const page = editor?.view.dom
     if (!page) return
     const key = (e: KeyboardEvent) => {
+      if (!page.contains(e.target as Node)) return
       if (e.key.toLowerCase() !== 'u' || !e.shiftKey || !(e.ctrlKey || e.metaKey) || e.altKey)
         return
       e.preventDefault()
+      e.stopPropagation()
       promptLink()
     }
-    page.addEventListener('keydown', key)
-    return () => page.removeEventListener('keydown', key)
+    document.addEventListener('keydown', key, true)
+    return () => document.removeEventListener('keydown', key, true)
   })
 
   function closeLink() {
