@@ -1501,3 +1501,44 @@ fn a_page_is_served_sandboxed_with_scripts_and_no_way_out() {
     assert!(FILE_PAGE_POLICY.contains("frame-ancestors 'self'"));
     assert!(!FILE_PAGE_POLICY.contains("http"));
 }
+
+mod media_route_tests {
+    use crate::routes::*;
+
+    /// A handler that takes [`Media`] answers a browser's media token only if
+    /// its route is in [`MEDIA_ROUTES`], which the gatekeeper reads. So every
+    /// such handler is looked for in the list, and nothing else is in it.
+    #[test]
+    fn every_media_route_is_one_a_browsers_media_token_reaches() {
+        for media in MEDIA_ROUTES {
+            assert!(media.path.starts_with(media.under), "{}", media.path);
+        }
+
+        let routes = include_str!("mod.rs");
+        let list = routes.split_once("const MEDIA_ROUTES").unwrap().1;
+        let list = list.split_once("\n];").unwrap().0;
+        let mut taking = 0;
+        for source in [
+            routes,
+            include_str!("blobs.rs"),
+            include_str!("command.rs"),
+            include_str!("files.rs"),
+            include_str!("mail.rs"),
+            include_str!("news.rs"),
+            include_str!("pairing.rs"),
+            include_str!("sockets.rs"),
+        ] {
+            for handler in source.split("async fn ").skip(1) {
+                let (name, rest) = handler.split_once('(').unwrap();
+                if rest.split_once(") ->").is_some_and(|(taken, _)| taken.contains("Media(")) {
+                    assert!(
+                        list.contains(&format!("get({name})")),
+                        "{name} is not in MEDIA_ROUTES"
+                    );
+                    taking += 1;
+                }
+            }
+        }
+        assert_eq!(taking, MEDIA_ROUTES.len());
+    }
+}

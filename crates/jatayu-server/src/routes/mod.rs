@@ -242,6 +242,65 @@ pub enum Transport {
     Web,
 }
 
+/// A route that answers media: an attachment, a rendered body and the pictures
+/// in it, a file, something read aloud. Its handler takes [`Media`].
+pub(crate) struct MediaRoute {
+    /// The path as the router knows it.
+    path: &'static str,
+    /// Every address beginning with this is one a browser's media token
+    /// reaches.
+    pub(crate) under: &'static str,
+    serve: fn(Transport) -> MethodRouter<(Arc<Server>, Transport)>,
+}
+
+/// Every media route, once. The router serves these, and web access's
+/// gatekeeper (`crate::web::routes`) reads the same list to decide where the
+/// media token is enough. So a new one is reached from a browser as soon as it
+/// is served, rather than answering 404 there until a second list is edited.
+pub(crate) const MEDIA_ROUTES: &[MediaRoute] = &[
+    MediaRoute { path: path::BLOB_ROUTE, under: "/v1/blob/", serve: |_| get(get_blob) },
+    MediaRoute {
+        path: path::MAIL_BODY_ROUTE,
+        under: "/v1/mail/",
+        serve: |transport| over_the_wire(get(get_mail_body), transport),
+    },
+    MediaRoute { path: path::MAIL_PART_ROUTE, under: "/v1/mail/", serve: |_| get(get_mail_part) },
+    MediaRoute { path: path::MAIL_IMAGE_ROUTE, under: "/v1/mail/", serve: |_| get(get_mail_image) },
+    // The image address's first shape, with the message id in a query
+    // parameter instead of the path -- kept so a body sanitised before
+    // `jatayu-mail::sanitize` started writing the new shape still resolves.
+    // See `get_mail_image_legacy`'s own docs.
+    MediaRoute {
+        path: path::MAIL_IMAGE_LEGACY_ROUTE,
+        under: "/v1/mail/",
+        serve: |_| get(get_mail_image_legacy),
+    },
+    MediaRoute {
+        path: path::NEWS_BODY_ROUTE,
+        under: "/v1/news/",
+        serve: |transport| over_the_wire(get(get_news_body), transport),
+    },
+    MediaRoute { path: path::NEWS_IMAGE_ROUTE, under: "/v1/news/", serve: |_| get(get_news_image) },
+    // A file in the files catalog, with ranges, and an infographic's page,
+    // framed by the app. Not `/v1/files/upload/`, which is a POST and goes
+    // through the cookie like every other write.
+    MediaRoute { path: path::FILE_ROUTE, under: "/v1/files/file/", serve: |_| get(get_file) },
+    MediaRoute { path: FILE_PAGE_ROUTE, under: "/v1/files/page/", serve: |_| get(get_file_page) },
+    // Listen in a browser, as an audio file still being made, and where each of
+    // its sentences begins: see `crate::listen_stream`. A browser plays it in
+    // a `<video>`.
+    MediaRoute {
+        path: path::LISTEN_AUDIO,
+        under: "/v1/listen/audio",
+        serve: |_| get(listen_audio),
+    },
+    MediaRoute {
+        path: path::LISTEN_TIMELINE,
+        under: "/v1/listen/timeline",
+        serve: |_| get(listen_timeline),
+    },
+];
+
 pub fn router(server: Arc<Server>, transport: Transport) -> Router {
     use axum::extract::DefaultBodyLimit;
     let mut router = Router::new();
@@ -295,6 +354,10 @@ pub fn router(server: Arc<Server>, transport: Transport) -> Router {
     if server.host.is_multi() {
         router = router.route(path::OAUTH_CALLBACK, get(oauth_callback));
     }
+    // Everything a page draws or plays: see [`MEDIA_ROUTES`].
+    let router = MEDIA_ROUTES
+        .iter()
+        .fold(router, |router, media| router.route(media.path, (media.serve)(transport)));
     let router = router
         // Health Auto Export push was retired in favour of the Jatayu iPhone
         // app. Keep the path answering 410 so an old automation gets a useful
@@ -308,30 +371,13 @@ pub fn router(server: Arc<Server>, transport: Transport) -> Router {
         // computer: its microphone and speakers, this computer's models.
         .route(path::DICTATION, get(dictation))
         .route(path::LISTEN, get(listen))
-        // Listen in a browser, as an audio file still being made, and where
-        // each of its sentences begins: see `crate::listen_stream`.
-        .route(path::LISTEN_AUDIO, get(listen_audio))
-        .route(path::LISTEN_TIMELINE, get(listen_timeline))
         // A paired desktop lending its desk. Only one paired as a desk gets
         // past the handler; see `desk_socket`.
         .route(path::DESK, get(desk_socket))
         .route(path::BLOB, post(put_blob))
-        .route(path::BLOB_ROUTE, get(get_blob))
-        .route(path::MAIL_BODY_ROUTE, over_the_wire(get(get_mail_body), transport))
-        .route(path::MAIL_PART_ROUTE, get(get_mail_part))
-        .route(path::MAIL_IMAGE_ROUTE, get(get_mail_image))
-        // The image address's first shape, with the message id in a query
-        // parameter instead of the path -- kept so a body sanitised before
-        // `jatayu-mail::sanitize` started writing the new shape still
-        // resolves. See `get_mail_image_legacy`'s own docs.
-        .route(path::MAIL_IMAGE_LEGACY_ROUTE, get(get_mail_image_legacy))
-        .route(path::NEWS_BODY_ROUTE, over_the_wire(get(get_news_body), transport))
-        .route(path::NEWS_IMAGE_ROUTE, get(get_news_image))
-        // A file in the files catalog, with ranges, and one chunk of an upload
-        // to it. The chunk's body is raw bytes read by the handler after
-        // `authenticate`, like `put_blob`'s, so no default limit governs it.
-        .route(path::FILE_ROUTE, get(get_file))
-        .route(FILE_PAGE_ROUTE, get(get_file_page))
+        // One chunk of an upload to a file in the files catalog. The chunk's
+        // body is raw bytes read by the handler after `authenticate`, like
+        // `put_blob`'s, so no default limit governs it.
         .route(path::UPLOAD_ROUTE, post(upload_file_chunk))
         // What an extractor that buffers -- `Json`, `Bytes` -- may take when a
         // route says nothing. It does not govern a raw `Body`, which is why
