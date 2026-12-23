@@ -294,7 +294,7 @@ mod tests {
     use std::sync::Mutex;
     use std::time::Duration;
 
-    use jatayu_core::practice::case::NOBODY_KNOWS;
+    use jatayu_core::practice::case::CASE_IS_SILENT;
     use jatayu_core::practice::{
         CaseFact, CaseResult, Counterpart, GapPart, GapQuestion, PracticeBody, PracticeCard,
         PracticeCase, PracticeContent, PracticeGaps, PracticeOrigin, Rung,
@@ -535,7 +535,7 @@ mod tests {
         assert_eq!(model.asked()[0].0, ModelTier::Medium);
 
         let item = say_with(&svc, &model, id, "And the weather?").await.unwrap();
-        assert_eq!(item.case().unwrap().turns[3].text, NOBODY_KNOWS);
+        assert_eq!(item.case().unwrap().turns[3].text, CASE_IS_SILENT);
     }
 
     #[tokio::test]

@@ -79,7 +79,7 @@ const MAX_SKILLS = 8
 /** How long the work a model would do takes here. */
 const WRITE_MS = 1_000
 
-const NOBODY_KNOWS = 'Nobody knows.'
+const CASE_IS_SILENT = 'The case does not say.'
 
 interface Db {
   topics: PracticeTopic[]
@@ -574,7 +574,7 @@ function exchange(body: PracticeCase, said: string): void {
     const replies = body.mode === 'talk' ? TALK_REPLIES : TEACH_REPLIES
     reply = replies[Math.min(body.turns.length / 2, replies.length - 1)]!
   } else if (turned.length === 0) {
-    reply = NOBODY_KNOWS
+    reply = CASE_IS_SILENT
   }
   body.phase = 'open'
   body.turns.push(
@@ -1322,7 +1322,7 @@ function offerCase(): PracticeItem {
   caseBody(item).turns = asked.flatMap(([text, at], i): PracticeTurn[] => [
     { who: 'me', text, at: ago(4 - i, 12) },
     at < 0
-      ? { who: 'them', text: NOBODY_KNOWS, at: ago(4 - i, 12) }
+      ? { who: 'them', text: CASE_IS_SILENT, at: ago(4 - i, 12) }
       : { who: 'them', text: '', facts: [at], at: ago(4 - i, 12) },
   ])
   item.updatedAt = ago(1, 18)

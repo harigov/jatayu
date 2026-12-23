@@ -135,14 +135,18 @@ pub(super) fn cases(
     Ok(cases)
 }
 
-/// The titles of `cases`, which are newest first.
+/// What each of `cases` was called and who the person was in it, for those
+/// that have been written. `cases` are newest first.
 fn earlier(cases: &[PracticeItem]) -> Vec<String> {
     let mut seen = HashSet::new();
     cases
         .iter()
         .filter_map(PracticeItem::case)
-        .map(|case| case.title.trim().to_string())
-        .filter(|title| !title.is_empty() && seen.insert(title.clone()))
+        .filter(|case| !case.title.trim().is_empty() && seen.insert(case.title.trim()))
+        .map(|case| match (case.title.trim(), case.role.trim()) {
+            (title, "") => title.to_string(),
+            (title, role) => format!("{title}: {role}"),
+        })
         .take(EARLIER)
         .collect()
 }
@@ -241,6 +245,7 @@ mod tests {
         let marked = |on: &[(&str, MarkShown)], struck: bool| {
             let mut case = PracticeCase::new(CaseMode::Decide, "");
             case.title = "Old".into();
+            case.role = "You are the CTO.".into();
             case.result = Some(CaseResult {
                 summary: String::new(),
                 marks: on
@@ -270,6 +275,6 @@ mod tests {
             marked(&[("c", MarkShown::NotTested)], true),
         ];
         assert_eq!(untested(&cases, &skills), ["a"]);
-        assert_eq!(earlier(&cases), ["Old"]);
+        assert_eq!(earlier(&cases), ["Old: You are the CTO."], "tried again is once");
     }
 }

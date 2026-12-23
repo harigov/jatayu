@@ -37,6 +37,8 @@ pub struct QuestionDraft {
 #[serde(rename_all = "camelCase", default)]
 pub struct CardDraft {
     pub statement: String,
+    /// The statement put right, when what it says is wrong. Empty for most.
+    pub corrected: String,
     pub passage: String,
     pub questions: Vec<QuestionDraft>,
     /// One question and its answer, for a file with nothing cleverer in it.
@@ -194,9 +196,10 @@ impl CardDraft {
 
     /// Put what was written into a card that is already there. Questions it
     /// has are kept: a person may have written them, and may have been asked
-    /// them for years. Its statement is shortened only while it is still what
-    /// was cut out of the passage, or all there is, and then what it said is
-    /// kept as the passage: one the person has worded is left as they put it.
+    /// them for years. Its statement is shortened, or put right when it is
+    /// wrong, only while there are no questions yet and it is still what was
+    /// cut out of the passage, or all there is, and then what it said is kept
+    /// as the passage: one put into other words than its passage is left so.
     pub fn prepare(mut self, card: &mut PracticeCard) -> Result<()> {
         let theirs = !card.questions.is_empty() || !card.is_as_kept();
         let written = self.questions();
@@ -209,8 +212,16 @@ impl CardDraft {
             return Err(Error::Invalid("there were no questions in that".into()));
         }
         card.questions.sort_by_key(|q| q.rung);
-        let statement = tidy(self.statement, MAX_STATEMENT_BYTES);
-        if !theirs && !statement.is_empty() && statement.len() < card.statement.len() {
+        let corrected = tidy(unless_filler(self.corrected), MAX_STATEMENT_BYTES);
+        let shorter = tidy(unless_filler(self.statement), MAX_STATEMENT_BYTES);
+        let statement = if !corrected.is_empty() && !same_words(&corrected, &card.statement) {
+            corrected
+        } else if shorter.len() < card.statement.len() {
+            shorter
+        } else {
+            String::new()
+        };
+        if !theirs && !statement.is_empty() {
             if card.passage.trim().is_empty() {
                 card.passage = card.statement.clone();
             }
@@ -331,6 +342,20 @@ fn wanted(place: PagePlace, what: String) -> Option<WantedPage> {
     (!what.is_empty()).then_some(WantedPage { place, what })
 }
 
+/// What a model puts in a field it was told to leave empty, made empty.
+fn unless_filler(text: String) -> String {
+    let said = text.trim().trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    if matches!(said.as_str(), "" | "none" | "n/a" | "null" | "empty") {
+        String::new()
+    } else {
+        text
+    }
+}
+
+fn same_words(a: &str, b: &str) -> bool {
+    a.split_whitespace().eq(b.split_whitespace())
+}
+
 fn tidy(text: String, limit: usize) -> String {
     let mut text = text.trim().to_string();
     clip(&mut text, limit);
@@ -428,6 +453,43 @@ mod tests {
         let mut short = PracticeCard::new("Short.");
         written("Not short at all, in fact.").prepare(&mut short).unwrap();
         assert_eq!(short.statement, "Short.");
+    }
+
+    #[test]
+    fn a_wrong_statement_is_put_right_unless_somebody_has_worded_it() {
+        let right = || CardDraft {
+            statement: "Short.".into(),
+            corrected: "It gets there 35% of the time.".into(),
+            questions: vec![question("recall", "how often")],
+            ..CardDraft::default()
+        };
+        let mut kept = PracticeCard::new("It gets there 45% of the time.");
+        right().prepare(&mut kept).unwrap();
+        assert_eq!(kept.statement, "It gets there 35% of the time.");
+        assert_eq!(kept.passage, "It gets there 45% of the time.", "what it had said");
+
+        let mut worded = PracticeCard::new("I make it 45%.");
+        worded.passage = "It gets there 35% of the time.".into();
+        right().prepare(&mut worded).unwrap();
+        assert_eq!(worded.statement, "I make it 45%.");
+    }
+
+    #[test]
+    fn a_correction_that_corrects_nothing_leaves_the_card_alone() {
+        let said = "It gets there 35% of the time.";
+        for corrected in ["It gets there  35% of the time.\n", "None", "N/A.", "(empty)", "-"] {
+            for statement in ["", "None"] {
+                let written = CardDraft {
+                    statement: statement.into(),
+                    corrected: corrected.into(),
+                    questions: vec![question("recall", "how often")],
+                    ..CardDraft::default()
+                };
+                let mut card = PracticeCard::new(said);
+                written.prepare(&mut card).unwrap();
+                assert_eq!((card.statement.as_str(), card.passage.as_str()), (said, ""));
+            }
+        }
     }
 
     #[test]
