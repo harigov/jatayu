@@ -458,8 +458,10 @@ pub fn run() {
             talk::talk_settings,
             talk::set_talk_settings,
             talk::talk_toggle,
+            // Calling the assistant by name instead of pressing the talk key.
             wake::wake_settings,
             wake::set_wake_settings,
+            // What is taken out of the microphone before anything listens.
             microphone::microphone_settings,
             microphone::set_microphone_settings,
             // What this device hears and speaks with. See `device_speech`.
@@ -548,6 +550,7 @@ pub fn run() {
             dictation::dictation_start,
             dictation::dictation_stop,
             dictation::dictation_cancel,
+            // Meeting offers.
             offers::meeting_offer_answer,
             offers::meeting_offers,
             // New versions of the app. See `updates`.

@@ -219,7 +219,7 @@ pub fn run() {
             device_speech::say_on_device,
             // The phone's own half, for its settings page: its app usage,
             // the focus guard and its health data. A phone's alone -- see
-            // `PHONE_COMMANDS` in `build.rs` -- and `phone`.
+            // `build.rs` -- and `phone`.
             phone::commands::phone_status,
             phone::commands::phone_enable,
             phone::commands::phone_permission,
