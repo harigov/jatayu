@@ -65,10 +65,6 @@ mod overlay_icon;
 mod windows;
 #[cfg(target_os = "windows")]
 use windows as platform;
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-mod none;
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-use none as platform;
 
 pub use jatayu_service::shellview::BadgeSources;
 #[cfg(test)]
