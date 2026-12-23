@@ -1118,6 +1118,74 @@ pub fn source(key: &str) -> Option<&'static SourceInfo> {
     SOURCES.iter().find(|s| s.key == key)
 }
 
+/// What a desktop notification's key prefix says about it: the source it is
+/// read as, and the app it is about. `None` for a source leaves it to the
+/// domain. `None` for an app means no app in particular, and the domain is
+/// not asked: a listed prefix settles that by itself.
+///
+/// The apps that are `None` are about no one app: a timer, an account or a
+/// feed that will not sync, a job, a routine, a backup, a question, the
+/// router's own -- and a message already sent that did not go, which the
+/// outbox still sends with Mail switched off, so the person must still hear
+/// of it.
+const KEYS: &[(&str, Option<&str>, Option<&str>)] = &[
+    ("mail", Some("mail"), Some("mail")),
+    ("mail-new", Some("mail"), Some("mail")),
+    ("mail-send", Some("mail"), None),
+    ("mail-deadline", Some("reminders"), Some("mail")),
+    ("reminder", Some("reminders"), Some("todo")),
+    ("deadline", Some("reminders"), Some("todo")),
+    ("timer", Some("reminders"), None),
+    ("event-new", Some("calendar"), Some("calendar")),
+    ("calendar-new", Some("calendar"), Some("calendar")),
+    ("event-soon", Some("calendar"), Some("calendar")),
+    ("dose", Some("health"), Some("health")),
+    ("health-stale", Some("sync"), Some("health")),
+    ("account", Some("sync"), None),
+    ("feed", Some("sync"), Some("feed")),
+    ("calendars", Some("sync"), None),
+    ("remote", Some("sync"), None),
+    ("job", Some("jobs"), None),
+    ("update", Some("jobs"), None),
+    ("practice", Some("practice"), Some("practice")),
+    ("routine", Some("routines"), None),
+    ("meeting", Some("meetings"), Some("notes")),
+    ("meeting-expiry", Some("meetings"), Some("notes")),
+    ("money", Some("money"), Some("money")),
+    ("news", Some("feed"), Some("feed")),
+    ("backup", Some("backup"), None),
+    ("app-version", Some("versions"), None),
+    ("browser-extension", Some("versions"), None),
+    ("helpers", Some("helpers"), None),
+    ("question", Some("questions"), None),
+    ("questions", Some("questions"), None),
+    ("ask", Some("questions"), None),
+    ("confirm", Some("questions"), None),
+    ("contact", Some("assistant"), None),
+    ("notice", None, None),
+];
+
+/// The same for a notification whose key says nothing: the source and the app
+/// its domain (a scope name) points to.
+const DOMAINS: &[(&str, &str, Option<&str>)] = &[
+    ("mail", "mail", Some("mail")),
+    ("accounts", "sync", None),
+    ("calendars", "calendar", Some("calendar")),
+    ("tasks", "reminders", Some("todo")),
+    ("health", "health", Some("health")),
+    ("agent", "jobs", None),
+    ("meetings", "meetings", Some("notes")),
+    ("money", "money", Some("money")),
+    ("news", "feed", Some("feed")),
+    ("practice", "practice", Some("practice")),
+    ("files", "app", Some("files")),
+];
+
+/// A key's prefix: the part before the first `:`, or the whole key.
+fn key_prefix(key: Option<&str>) -> &str {
+    key.unwrap_or("").trim().split(':').next().unwrap_or("")
+}
+
 /// The source a desktop notification came from, read from its key's prefix
 /// -- the part before the first `:`, or the whole key when it has none --
 /// and, failing that, its domain (a scope name). `"other"` when neither
@@ -1168,44 +1236,13 @@ pub fn source(key: &str) -> Option<&'static SourceInfo> {
 /// listed: they are a notice already in the log, delivered, and must not
 /// be read back in as a new one.
 pub fn source_for_key(key: Option<&str>, domain: Option<&str>) -> &'static str {
-    let key = key.unwrap_or("").trim();
-    let prefix = key.split(':').next().unwrap_or("");
-    let by_key = match prefix {
-        "mail" | "mail-new" | "mail-send" => Some("mail"),
-        "mail-deadline" | "reminder" | "deadline" | "timer" => Some("reminders"),
-        "event-new" | "calendar-new" | "event-soon" => Some("calendar"),
-        "dose" => Some("health"),
-        "health-stale" | "account" | "feed" | "calendars" | "remote" => Some("sync"),
-        "job" | "update" => Some("jobs"),
-        "practice" => Some("practice"),
-        "routine" => Some("routines"),
-        "meeting" | "meeting-expiry" => Some("meetings"),
-        "money" => Some("money"),
-        "news" => Some("feed"),
-        "backup" => Some("backup"),
-        "app-version" | "browser-extension" => Some("versions"),
-        "helpers" => Some("helpers"),
-        "question" | "questions" | "ask" | "confirm" => Some("questions"),
-        "contact" => Some("assistant"),
-        _ => None,
-    };
-    if let Some(found) = by_key {
+    let prefix = key_prefix(key);
+    if let Some(found) = KEYS.iter().find(|(p, ..)| *p == prefix).and_then(|(_, source, _)| *source)
+    {
         return found;
     }
-    match domain.unwrap_or("") {
-        "mail" => "mail",
-        "accounts" => "sync",
-        "calendars" => "calendar",
-        "tasks" => "reminders",
-        "health" => "health",
-        "agent" => "jobs",
-        "meetings" => "meetings",
-        "money" => "money",
-        "news" => "feed",
-        "practice" => "practice",
-        "files" => "app",
-        _ => "other",
-    }
+    let domain = domain.unwrap_or("");
+    DOMAINS.iter().find(|(d, ..)| *d == domain).map_or("other", |(_, source, _)| source)
 }
 
 /// The app a desktop notification is about, by its key and its domain as
@@ -1215,40 +1252,12 @@ pub fn source_for_key(key: Option<&str>, domain: Option<&str>) -> &'static str {
 /// timer). A notification about an app the person switched off is not shown:
 /// it would bring back what they put away.
 pub fn app_for_key(key: Option<&str>, domain: Option<&str>) -> Option<&'static str> {
-    let key = key.unwrap_or("").trim();
-    let by_key = match key.split(':').next().unwrap_or("") {
-        "mail" | "mail-new" | "mail-deadline" => Some("mail"),
-        "reminder" | "deadline" => Some("todo"),
-        "event-new" | "calendar-new" | "event-soon" => Some("calendar"),
-        "dose" | "health-stale" => Some("health"),
-        "meeting" | "meeting-expiry" => Some("notes"),
-        "money" => Some("money"),
-        "news" | "feed" => Some("feed"),
-        "practice" => Some("practice"),
-        // About no one app: a timer, an account or a feed that will not
-        // sync, a job, a routine, a backup, a question, the router's own --
-        // and a message already sent that did not go, which the outbox still
-        // sends with Mail switched off, so the person must still hear of it.
-        "mail-send" | "timer" | "account" | "calendars" | "remote" | "job" | "update"
-        | "routine" | "backup" | "app-version" | "browser-extension" | "helpers" | "question"
-        | "questions" | "ask" | "confirm" | "contact" | "notice" => return None,
-        _ => None,
-    };
-    if by_key.is_some() {
-        return by_key;
+    let prefix = key_prefix(key);
+    if let Some((_, _, app)) = KEYS.iter().find(|(p, ..)| *p == prefix) {
+        return *app;
     }
-    match domain.unwrap_or("") {
-        "mail" => Some("mail"),
-        "calendars" => Some("calendar"),
-        "tasks" => Some("todo"),
-        "health" => Some("health"),
-        "meetings" => Some("notes"),
-        "money" => Some("money"),
-        "news" => Some("feed"),
-        "practice" => Some("practice"),
-        "files" => Some("files"),
-        _ => None,
-    }
+    let domain = domain.unwrap_or("");
+    DOMAINS.iter().find(|(d, ..)| *d == domain).and_then(|(_, _, app)| *app)
 }
 
 /// How much `source` matters now: the person's own choice, else the
@@ -3895,5 +3904,21 @@ mod tests {
     fn clip_cuts_on_a_character_with_an_ellipsis() {
         assert_eq!(clip("short", 10), "short");
         assert_eq!(clip("\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}", 4), "\u{e9}\u{e9}\u{e9}\u{2026}");
+    }
+
+    /// A row naming a source that is not in [`SOURCES`] would be filed under
+    /// nothing, and a prefix listed twice would be read only the first time.
+    #[test]
+    fn every_key_row_names_a_listed_source() {
+        let mut seen = std::collections::HashSet::new();
+        for (prefix, key_source, _) in KEYS {
+            assert!(seen.insert(prefix), "{prefix} twice");
+            if let Some(key_source) = key_source {
+                assert!(source(key_source).is_some(), "{prefix} -> {key_source}");
+            }
+        }
+        for (domain, domain_source, _) in DOMAINS {
+            assert!(source(domain_source).is_some(), "{domain} -> {domain_source}");
+        }
     }
 }
