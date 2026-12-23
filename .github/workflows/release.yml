@@ -632,7 +632,11 @@ jobs:
     name: Safari extension
     needs: plan
     if: ${{ inputs.platforms == 'all' || inputs.platforms == 'macos' }}
-    runs-on: macos-15
+    # An Intel Mac, for a queue of its own: GitHub runs short of Apple silicon
+    # ones, and gives up on a job that has waited 15 minutes for one. On
+    # Dec 23 2026 this job lost out three times running, beside a Mac app and
+    # an iPhone app that want them too. Also a standard runner.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -673,6 +677,8 @@ jobs:
       # an arm64 binary with no signature at all, and Safari's "Allow
       # Unsigned Extensions" takes an ad hoc one. There is no certificate or
       # team here, so nothing more than that is possible.
+      #
+      # For Apple silicon, as the app is, whatever this runner itself is.
       - name: Build the app, signed ad hoc
         run: |
           set -euo pipefail
@@ -684,6 +690,7 @@ jobs:
           echo "scheme: $scheme"
           xcodebuild -project "$project" -scheme "$scheme" \
             -configuration Release -derivedDataPath "$RUNNER_TEMP/derived" \
+            -destination 'generic/platform=macOS' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             CODE_SIGNING_REQUIRED=NO \
             build
@@ -696,6 +703,10 @@ jobs:
           mkdir -p dist
           # Named as the Chrome and Firefox zips are.
           version=$(node -p 'require("./extensions/browser/manifest.json").version')
+          codesign --verify --deep --strict "$app"
+          for bin in "$app"/Contents/MacOS/* "$app"/Contents/PlugIns/*.appex/Contents/MacOS/*; do
+            [ "$(lipo -archs "$bin")" = arm64 ] || { echo "::error::$bin is not for Apple silicon: $(lipo -archs "$bin")" >&2; exit 1; }
+          done
           ditto -c -k --keepParent "$app" "dist/jatayu-extension-safari-$version.zip"
           ls -lh dist
 
@@ -915,7 +926,8 @@ jobs:
     # failed or skipped job is skipped itself. So the condition says it
     # outright: not cancelled, the plan, every app build, the signed update and
     # the Chrome and Firefox extension all succeeded, and whatever Safari did is accepted.
-    # The download below takes whichever `jatayu-*` artifacts exist.
+    # The download below takes whichever `jatayu-*` artifacts exist, and
+    # re-running the failed jobs adds Safari's to the release afterwards.
     if: >-
       ${{ !cancelled()
       && inputs.release != 'none'
@@ -1037,30 +1049,44 @@ jobs:
           `xattr -dr com.apple.quarantine "/Applications/Jatayu for Safari.app"`.
           Open it once, then in Safari choose Develop, Allow Unsigned
           Extensions and turn it on in Settings, Extensions. It sits beside the
-          Jatayu app and does not replace it. (It is left out of a release
-          whose Safari job failed.)
+          Jatayu app and does not replace it. (A release whose Safari job
+          failed has none until that job is run again.)
           EOF
           )
           notes+=$'\n\n'"Each file also carries a GitHub build attestation, which shows it was built by this repository's release workflow: \`gh attestation verify <file> --repo $GH_REPO\`."
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "$TAG exists; adding assets to it"
-            # An asset already on a release is never replaced: people and the
-            # attestations made for them refer to those exact bytes. `gh
-            # release upload` refuses a name that is taken (that is what
-            # leaving out `--clobber` means), but this says which, and why,
-            # before it uploads any of them.
+            # An installer already on a release is never replaced: people and
+            # the attestations made for it refer to those exact bytes. What
+            # can be added is a file it went out without, which is what a
+            # re-run of a failed Safari job brings. The published checksum
+            # list says whether this is that: every line of it has to be in
+            # this run's too, or these are other builds under the same names.
+            mkdir -p "$RUNNER_TEMP/published"
+            gh release download "$TAG" --pattern SHA256SUMS.txt \
+              --dir "$RUNNER_TEMP/published" --clobber
+            other=$(grep -Fxv -f dist/SHA256SUMS.txt "$RUNNER_TEMP/published/SHA256SUMS.txt" || true)
+            if [ -n "$other" ]; then
+              echo "::error::$TAG already has files that are not this run's; they are not replaced. Release under another version." >&2
+              printf '%s\n' "$other" >&2
+              exit 1
+            fi
             existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
-            clash=0
+            added=()
             for f in dist/*; do
               name=${f#dist/}
-              if grep -Fxq -- "$name" <<<"$existing"; then
-                echo "::error::$TAG already has an asset named $name; it is not replaced. Delete it on the release page if you mean to, or release under another tag." >&2
-                clash=1
-              fi
+              [ "$name" = SHA256SUMS.txt ] && continue
+              grep -Fxq -- "$name" <<<"$existing" || added+=("$f")
             done
-            [ "$clash" = 0 ] || exit 1
-            gh release upload "$TAG" dist/*
+            if [ "${#added[@]}" -gt 0 ]; then
+              printf 'adding %s\n' "${added[@]}"
+              gh release upload "$TAG" "${added[@]}"
+            fi
+            # The one file that is replaced: the same lines, and the new ones.
+            if ! cmp -s "$RUNNER_TEMP/published/SHA256SUMS.txt" dist/SHA256SUMS.txt; then
+              gh release upload "$TAG" dist/SHA256SUMS.txt --clobber
+            fi
           else
             flags=(--title "Jatayu $VERSION" --target "$GITHUB_SHA"
                    --notes "$notes" --generate-notes)
