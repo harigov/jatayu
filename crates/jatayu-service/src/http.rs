@@ -846,6 +846,46 @@ mod tests {
         port
     }
 
+    /// What every site and service we ask sees us as, read off the wire and
+    /// built from the workspace manifest, so a release does not edit this.
+    /// `env!` answers an empty repository for a crate that does not inherit
+    /// it, and that would be sent without anything else noticing.
+    #[tokio::test]
+    async fn the_client_names_the_app_its_version_and_its_home() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let manifest = include_str!("../../../Cargo.toml");
+        let written = |key: &str| {
+            let line = manifest.lines().find(|l| l.starts_with(&format!("{key} = ")));
+            line.and_then(|l| l.split('"').nth(1)).unwrap()
+        };
+        let (version, repository) = (written("version"), written("repository"));
+        assert!(repository.starts_with("https://"), "no home: {repository:?}");
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let asked = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0u8; 1024];
+            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = socket.read(&mut buf).await.unwrap();
+                assert!(n > 0, "the request ended early");
+                request.extend_from_slice(&buf[..n]);
+            }
+            let reply = b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n";
+            socket.write_all(reply).await.unwrap();
+            String::from_utf8(request).unwrap()
+        });
+        client().unwrap().get(format!("http://127.0.0.1:{port}/")).send().await.unwrap();
+        let request = asked.await.unwrap();
+        let sent = request.lines().find_map(|l| l.strip_prefix("user-agent: "));
+        assert_eq!(sent, Some(format!("Jatayu/{version} (+{repository})").as_str()));
+        assert_eq!(
+            BROWSER_USER_AGENT,
+            format!("Mozilla/5.0 (compatible; Jatayu/{version}; +{repository})")
+        );
+    }
+
     #[tokio::test]
     async fn a_name_that_resolves_to_this_machine_is_never_connected_to() {
         let port = local_server("").await;
