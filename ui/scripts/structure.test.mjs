@@ -87,7 +87,7 @@ check(
 )
 check(
   'a module is kebab-case: x.ts for rules, x.svelte.ts for a store',
-  lib.filter((f) => !/\/[a-z0-9]+(-[a-z0-9]+)*(\.svelte)?\.ts$/.test(f)),
+  lib.filter((f) => !f.endsWith('.json') && !/\/[a-z0-9]+(-[a-z0-9]+)*(\.svelte)?\.ts$/.test(f)),
   [],
 )
 

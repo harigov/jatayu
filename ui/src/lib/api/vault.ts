@@ -1,4 +1,4 @@
-import { call, callCommand, invoke } from './transport'
+import { callCommand, invoke } from './transport'
 import type {
   Bootstrap,
   Connected,
@@ -32,11 +32,6 @@ export const vaultApi = {
   openVault: (path: string) => invoke<VaultStatus>('open_vault', { path }),
 
   // ── OpenRouter, and the phone's folder picker ──────────────────────
-  openrouterConnectBegin: (callback: string) => call('openrouterConnectBegin', { callback }),
-  openrouterConnectFinish: (state: string, code: string) =>
-    call('openrouterConnectFinish', { state, code }),
-  openrouterUseEverywhere: () => call('openrouterUseEverywhere', {}),
-  openrouterAccount: () => call('openrouterAccount', {}),
   /** Android: the system's folder picker. Answers no uri when the person backed out. */
   pickPhoneFolder: () => invoke<PickedFolder>('phone_pick_folder'),
 

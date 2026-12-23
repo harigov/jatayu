@@ -1,14 +1,5 @@
 import { call } from './transport'
-import type {
-  AreaId,
-  EntryId,
-  GoalId,
-  ItemId,
-  KindId,
-  NoteId,
-  SearchResult,
-  TaskId,
-} from '../types'
+import type { AreaId, EntryId, ItemId, KindId, SearchResult } from '../types'
 
 export const quickApi = {
   // ── The quick model ────────────────────────────────────────────────
@@ -22,7 +13,6 @@ export const quickApi = {
   // which owns the switch check, the cancellation and the rule that a failure
   // here is silence rather than an error.
 
-  quickAsks: () => call('quickAsks', {}),
   setQuickAsk: (args: { name: string; on: boolean }) => call('setQuickAsk', args),
 
   /** The shelf's own declared fields, out of what a search found. */
@@ -38,12 +28,6 @@ export const quickApi = {
   quickImportColumns: (args: { kindId: KindId; columns: string[]; sample?: string[] }) =>
     call('quickImportColumns', args),
 
-  quickTaskLabels: (title: string) => call('quickTaskLabels', { title }),
-  quickTaskFromLine: (line: string) => call('quickTaskFromLine', { line }),
-  quickSubtasks: (taskId: TaskId) => call('quickSubtasks', { taskId }),
-  quickEstimate: (taskId: TaskId) => call('quickEstimate', { taskId }),
-
-  quickEventFromLine: (line: string) => call('quickEventFromLine', { line }),
   /** Display only: the feed's own record is never rewritten. */
   quickEventTitle: (title: string) => call('quickEventTitle', { title }),
 
@@ -51,15 +35,9 @@ export const quickApi = {
   quickEntryTitle: (entryId: EntryId) => call('quickEntryTitle', { entryId }),
   quickEntryLabels: (entryId: EntryId) => call('quickEntryLabels', { entryId }),
 
-  quickNoteTitle: (noteId: NoteId) => call('quickNoteTitle', { noteId }),
-  quickNoteTasks: (noteId: NoteId) => call('quickNoteTasks', { noteId }),
-  quickNoteLabels: (noteId: NoteId) => call('quickNoteLabels', { noteId }),
-
-  quickReadingFromLine: (line: string) => call('quickReadingFromLine', { line }),
   quickTrackerDraft: (args: { name: string; line?: string }) => call('quickTrackerDraft', args),
 
   quickGoalWording: (args: { title: string; areaId: AreaId }) => call('quickGoalWording', args),
-  quickGoalBackfill: (goalId: GoalId) => call('quickGoalBackfill', { goalId }),
 
   quickWeekNote: (args: { thisWeek: string; lastWeek?: string }) => call('quickWeekNote', args),
 

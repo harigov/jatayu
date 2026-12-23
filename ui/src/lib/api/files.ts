@@ -1,14 +1,4 @@
-import type {
-  Album,
-  AlbumId,
-  FileEntry,
-  FileId,
-  FileOrigin,
-  FileQuery,
-  FileUpdate,
-  FilesSettings,
-  KindId,
-} from '../types'
+import type { AlbumId, FileEntry, FileId, FileOrigin, FileUpdate, KindId } from '../types'
 import { call, invoke } from './transport'
 import { uploadChunk } from './media'
 
@@ -37,7 +27,6 @@ export const filesApi = {
   /** Remember where they are, so it opens there next time. */
   saveReaderPosition: (id: FileId, page: number, block?: number | null) =>
     call('saveReaderPosition', { id, page, block: block ?? undefined }),
-  documentsStatus: () => call('documentsStatus', {}),
   /** Empty the index and read every document into it again. */
   reindexDocuments: () => call('reindexDocuments', {}),
   /** Where one file's words stand (transcript, description, text). */
@@ -48,15 +37,11 @@ export const filesApi = {
   createItemFromFile: (file: FileId, kindId?: KindId) =>
     call('createItemFromFile', { file, kindId }),
 
-  filesStatus: () => call('filesStatus', {}),
-  saveFilesSettings: (settings: FilesSettings) => call('saveFilesSettings', { settings }),
   /** Set the folder up at `path` (absolute), or at the default when absent. */
   setUpFilesFolder: (path?: string) => call('setUpFilesFolder', { path }),
-  listFiles: (query: FileQuery) => call('listFiles', { query }),
   /** One folder: subfolders from the disk, files from the catalog. */
   listFolder: (dir: string) => call('listFolder', { dir }),
   getFile: (id: FileId) => call('getFile', { id }),
-  filesFacets: () => call('filesFacets', {}),
   beginUpload: (
     name: string,
     size: number,
@@ -70,12 +55,9 @@ export const filesApi = {
    */
   uploadChunk: (upload: string, offset: number, bytes: Uint8Array) =>
     uploadChunk(upload, offset, bytes),
-  finishUpload: (upload: string) => call('finishUpload', { upload }),
-  cancelUpload: (upload: string) => call('cancelUpload', { upload }),
   createFolder: (dir: string, name: string) => call('createFolder', { dir, name }),
   renameFile: (id: FileId, name: string) => call('renameFile', { id, name }),
   moveFiles: (ids: FileId[], dir: string) => call('moveFiles', { ids, dir }),
-  renameFolder: (path: string, name: string) => call('renameFolder', { path, name }),
   moveFolder: (path: string, into: string) => call('moveFolder', { path, into }),
   updateFiles: (ids: FileId[], update: FileUpdate) => call('updateFiles', { ids, update }),
   stackFiles: (top: FileId, others: FileId[]) => call('stackFiles', { top, others }),
@@ -85,19 +67,13 @@ export const filesApi = {
   trashFolder: (path: string) => call('trashFolder', { path }),
   restoreFiles: (ids: FileId[]) => call('restoreFiles', { ids }),
   deleteFilesForever: (ids: FileId[]) => call('deleteFilesForever', { ids }),
-  emptyFilesTrash: () => call('emptyFilesTrash', {}),
   forgetMissingFiles: (ids: FileId[]) => call('forgetMissingFiles', { ids }),
   setFileEncrypted: (id: FileId, encrypted: boolean) => call('setFileEncrypted', { id, encrypted }),
   /** A film's poster frame, drawn here: a JPEG or PNG, base64. */
   setFileThumbnail: (id: FileId, image: string) => call('setFileThumbnail', { id, image }),
-  rescanFiles: () => call('rescanFiles', {}),
-  listAlbums: () => call('listAlbums', {}),
-  saveAlbum: (album: Album) => call('saveAlbum', { album }),
   deleteAlbum: (id: AlbumId) => call('deleteAlbum', { id }),
   addToAlbum: (id: AlbumId, files: FileId[]) => call('addToAlbum', { id, files }),
   removeFromAlbum: (id: AlbumId, files: FileId[]) => call('removeFromAlbum', { id, files }),
-  saveMailPartToFiles: (messageId: string, part: string, dir?: string) =>
-    call('saveMailPartToFiles', { messageId, part, dir }),
   restoreFileFromBackup: (id: FileId) => call('restoreFileFromBackup', { id }),
 
   // This machine's half: pickers, a drop's paths, opening a file in another

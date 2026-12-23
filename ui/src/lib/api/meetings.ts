@@ -4,14 +4,12 @@ import type {
   EventId,
   IllustrationMarkup,
   ImageShape,
-  MeetingSettings,
   NoteId,
   OnScreen,
   Recording,
   RecordingId,
   RecordingQuery,
   TemplateId,
-  VoiceprintId,
   VoiceprintInfo,
 } from '../types'
 import {
@@ -110,8 +108,6 @@ export const meetingsApi = {
   // while the pipeline was still landing; now that it has, these are
   // one-line forwards to `call` like everything else in this object.
 
-  meetingSettings: () => call('meetingSettings', {}),
-  saveMeetingSettings: (settings: MeetingSettings) => call('saveMeetingSettings', { settings }),
   /**
    * What to know before a calendar meeting, as already prepared -- or `null`
    * when nothing has been. Never makes one: the service does that a little
@@ -130,13 +126,7 @@ export const meetingsApi = {
   testTranscriber: () => call('testTranscriber', {}),
 
   listRecordings: (query: RecordingQuery = {}) => call('listRecordings', { query }),
-  getRecording: (id: RecordingId) => call('getRecording', { id }),
-  activeRecording: () => call('activeRecording', {}),
-  deleteRecording: (id: RecordingId) => call('deleteRecording', { id }),
-  retryRecording: (id: RecordingId) => call('retryRecording', { id }),
-  discardRecording: (id: RecordingId) => call('discardRecording', { id }),
 
-  getTranscript: (noteId: NoteId) => call('getTranscript', { noteId }),
   nameSpeaker: (opts: {
     noteId: NoteId
     speakerKey: number
@@ -147,31 +137,17 @@ export const meetingsApi = {
   rewriteMeetingNote: (noteId: NoteId, templateId: TemplateId) =>
     call('rewriteMeetingNote', { noteId, templateId }),
 
-  listVoiceprints: () => call('listVoiceprints', {}),
-  deleteVoiceprint: (id: VoiceprintId) => call('deleteVoiceprint', { id }),
-  deleteAllVoiceprints: () => call('deleteAllVoiceprints', {}),
-
   // The speech card's downloads, in Settings → Models: the recognisers and the
   // speech kit. Under the meetings scope they were born in.
   speechModels: () => call('speechModels', {}),
-  downloadSpeechModel: (id: string) => call('downloadSpeechModel', { id }),
-  cancelSpeechModelDownload: (id: string) => call('cancelSpeechModelDownload', { id }),
-  deleteSpeechModel: (id: string) => call('deleteSpeechModel', { id }),
-  benchmarkSpeechModel: (id: string) => call('benchmarkSpeechModel', { id }),
 
   // The voice card's downloads, and a sample of the saved voice.
   voiceModels: () => call('voiceModels', {}),
-  downloadVoiceModel: (id: string) => call('downloadVoiceModel', { id }),
-  cancelVoiceModelDownload: (id: string) => call('cancelVoiceModelDownload', { id }),
-  deleteVoiceModel: (id: string) => call('deleteVoiceModel', { id }),
   /** A few seconds of the saved voice, as a base64 WAV. */
   voiceSample: () => call('voiceSample', {}),
 
   // The image card: downloads, and one picture from the saved model.
   imageModels: () => call('imageModels', {}),
-  downloadImageModel: (id: string) => call('downloadImageModel', { id }),
-  cancelImageModelDownload: (id: string) => call('cancelImageModelDownload', { id }),
-  deleteImageModel: (id: string) => call('deleteImageModel', { id }),
   generateImage: (prompt: string, shape?: ImageShape) =>
     call('generateImage', { prompt, shape: shape ?? null }),
   // A drawing from an SVG or an HTML page; no model needed. See

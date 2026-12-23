@@ -1,5 +1,5 @@
 import { call } from './transport'
-import type { InterviewAnswers, ModelKind, Profile, SetupProgress } from '../types'
+import type { InterviewAnswers, ModelKind } from '../types'
 
 export const setupApi = {
   /**
@@ -11,10 +11,8 @@ export const setupApi = {
    * do not.
    */
   profile: () => call('profile', {}),
-  saveProfile: (profile: Profile) => call('saveProfile', { profile }),
   /** The setup wizard's record; null for a vault that never had one. */
   setupProgress: () => call('setupProgress', {}),
-  saveSetupProgress: (progress: SetupProgress) => call('saveSetupProgress', { progress }),
   /** The Medium model's draft of the interview: soul, About you, goals, habits. */
   draftInterview: (answers: InterviewAnswers) => call('draftInterview', { answers }),
   /** The models of `kind` the provider at `endpoint` offers; `key` is one just typed. */

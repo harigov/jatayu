@@ -51,7 +51,6 @@ export const connectionsApi = {
   /** Resolves once the browser came back and the tools were listed; rejects
    *  with `cancelled`, `timed_out`, `invalid_client` or `provider`. */
   awaitConnectionSignIn: (signInId: string) => call('awaitConnectionSignIn', { signInId }),
-  cancelConnectionSignIn: (signInId: string) => call('cancelConnectionSignIn', { signInId }),
   /** Forget the OAuth grant, keeping the connection. */
   signOutConnection: (id: ConnectionId) => call('signOutConnection', { id }),
 }

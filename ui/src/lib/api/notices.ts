@@ -39,15 +39,11 @@ export const noticesApi = {
     until: NoticeUntil
     said?: string
   }) => call('addStandingRequest', request),
-  endStandingRequest: (id: string) => call('endStandingRequest', { id }),
   setAway: (until?: string, said = '') => call('setAway', { until, said }),
-  endAway: () => call('endAway', {}),
   /** Answer a notice with one of its answers (a label or a value). */
   answerNotice: (id: NoticeId, answer: string) => call('answerNotice', { id, answer }),
-  markNoticesSeen: (ids: NoticeId[]) => call('markNoticesSeen', { ids }),
   /** Start following the helpers (coding agents) on a connection. */
   followHelpers: (connection: ConnectionId) => call('followHelpers', { connection }),
-  listHelpers: () => call('listHelpers', {}),
   /** The key a browser subscribes to pushes with. See `push.svelte.ts`. */
   pushPublicKey: () => call('pushPublicKey', {}),
   /** The phones and browsers that get pushes; `mine` is this browser's push
@@ -63,7 +59,6 @@ export const noticesApi = {
   /** Save the `.p8` file's text with its Key ID and Team ID. */
   saveApplePushKey: (key: string, keyId: string, teamId: string) =>
     call('saveApplePushKey', { key, keyId, teamId }),
-  clearApplePushKey: () => call('clearApplePushKey', {}),
   /** A notification saying notifications work, to one phone or all. */
   testPush: (id?: string) => call('testPush', { id }),
   /** Pick up a call ringing the phone: where it carries on. */

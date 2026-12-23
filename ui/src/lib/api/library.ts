@@ -5,11 +5,8 @@ import type {
   ItemQuery,
   ItemStatus,
   KeepInTouchSettings,
-  Kind,
   KindId,
-  LogEntry,
   LogEvent,
-  LogId,
   LogQuery,
 } from '../types'
 
@@ -29,7 +26,6 @@ export const libraryApi = {
   kinds: () => call('listKinds', {}),
   /** Mints an unsaved shelf, with a slug derived from the name. */
   newKind: (name: string, singular: string) => call('newKind', { name, singular }),
-  saveKind: (kind: Kind) => call('saveKind', { kind }),
   /** Deletes the shelf, everything on it, and those items' log rows. */
   deleteKind: (id: KindId) => call('deleteKind', { id }),
 
@@ -47,7 +43,6 @@ export const libraryApi = {
    */
   addItem: (kindId: KindId, title: string, lookup: boolean) =>
     call('addItem', { kindId, title, lookup }),
-  saveItem: (item: Item) => call('saveItem', { item }),
   /** One write for many items: what a re-ordered shelf is. */
   saveItems: (items: Item[]) => call('saveItems', { items }),
   /** Deletes the item and its whole log. */
@@ -69,12 +64,8 @@ export const libraryApi = {
   logs: (query: LogQuery) => call('listLogs', { query }),
   /** Mints an unsaved log row dated today on the machine's own calendar. */
   newLog: (itemId: ItemId, event: LogEvent) => call('newLog', { itemId, event }),
-  saveLog: (log: LogEntry) => call('saveLog', { log }),
-  deleteLog: (id: LogId) => call('deleteLog', { id }),
 
-  libraryStats: () => call('libraryStats', {}),
   keepInTouch: () => call('keepInTouchStatus', {}),
   saveKeepInTouch: (settings: KeepInTouchSettings) => call('saveKeepInTouchSettings', { settings }),
   peopleDue: () => call('listPeopleDue', {}),
-  runKeepInTouch: () => call('runKeepInTouch', {}),
 }

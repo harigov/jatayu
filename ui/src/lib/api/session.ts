@@ -16,9 +16,6 @@ export const sessionApi = {
    * against the same lockout, deliberately.
    */
   verifyPassword: (password: string) => call('verifyPassword', { password }),
-  lock: () => call('lock', {}),
-  status: () => call('status', {}),
-  changePassword: (current: string, next: string) => call('changePassword', { current, next }),
   /** How long before a client hides what it is showing. */
   setAutoLock: (seconds: number) => call('setAutoLock', { seconds }),
   /** How long before the machine holding the vault drops its key. 0 is never. */

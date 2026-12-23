@@ -4,9 +4,7 @@ import type {
   MeasureBucket,
   PointQuery,
   Reading,
-  ReadingId,
   ReadingQuery,
-  Tracker,
   TrackerId,
   TrackerKind,
 } from '../types'
@@ -30,7 +28,6 @@ export const trackingApi = {
    * definitions moved out of its journals — once, on the first call.
    */
   trackers: () => call('listTrackers', {}),
-  saveTracker: (tracker: Tracker) => call('saveTracker', { tracker }),
 
   /**
    * Fold one tracker into another, keeping both histories, and answer how
@@ -104,7 +101,6 @@ export const trackingApi = {
 
   /** Update a reading that exists: a corrected dose, a note, a time. */
   saveReading: (reading: Reading) => call('saveReading', { reading }),
-  deleteReading: (id: ReadingId) => call('deleteReading', { id }),
 
   /**
    * Delete a tracker *and* every reading it ever made, returning how many

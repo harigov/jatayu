@@ -1,5 +1,5 @@
 import { call, invoke } from './transport'
-import type { BackupSettings, Destination } from '../types'
+import type { Destination } from '../types'
 
 export const backupsApi = {
   // ── Backups ──────────────────────────────────────────────────────────
@@ -10,9 +10,6 @@ export const backupsApi = {
   // running rather than what it asked for. `lib/settings/backup.svelte.ts` is the
   // one caller.
 
-  backupSettings: () => call('backupSettings', {}),
-  saveBackupSettings: (settings: BackupSettings) => call('saveBackupSettings', { settings }),
-
   /**
    * Store the access key an S3 destination with `credentials: 'stored'`
    * signs with, sealed in the vault. There is deliberately no call that
@@ -20,7 +17,6 @@ export const backupsApi = {
    */
   setBackupKeys: (accessKeyId: string, secretAccessKey: string) =>
     call('setBackupKeys', { accessKeyId, secretAccessKey }),
-  clearBackupKeys: () => call('clearBackupKeys', {}),
 
   /**
    * "Back up now": starts one in the background and answers at once with

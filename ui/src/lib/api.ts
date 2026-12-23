@@ -7,8 +7,11 @@
 //
 // How a call reaches a backend is in `api/transport.ts`. The calls themselves
 // are in `api/`, a file for each domain, and are put together here as one
-// `api`. A name is in one of those files and no other.
+// `api`. The calls that only name their arguments are not written by hand:
+// `gen-api.mjs` writes them to `generated/api.ts`. A name is in one of those
+// files and no other.
 
+import { commandApi } from './generated/api'
 import { vaultApi } from './api/vault'
 import { serverApi } from './api/server'
 import { sharingApi } from './api/sharing'
@@ -98,6 +101,7 @@ export {
 } from './api/media'
 
 export const api = {
+  ...commandApi,
   ...vaultApi,
   ...serverApi,
   ...sharingApi,

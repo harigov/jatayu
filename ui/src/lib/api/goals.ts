@@ -1,14 +1,5 @@
 import { call } from './transport'
-import type {
-  Area,
-  AreaId,
-  ExperimentDraft,
-  ExperimentUpdate,
-  Goal,
-  GoalId,
-  GoalQuery,
-  PlanEdit,
-} from '../types'
+import type { AreaId, GoalId, GoalQuery, PlanEdit } from '../types'
 
 /**
  * The zone this window reckons days in, for a command that buckets instants
@@ -30,7 +21,6 @@ export const goalsApi = {
 
   /** Mints an unsaved area; fill it in and pass it to `saveArea`. */
   newArea: (name: string) => call('newArea', { name }),
-  saveArea: (area: Area) => call('saveArea', { area }),
 
   /**
    * Delete an area. Refused, with a message naming the count, while goals
@@ -49,10 +39,6 @@ export const goalsApi = {
 
   goals: (query: GoalQuery = {}) => call('listGoals', { query }),
   goal: (id: GoalId) => call('getGoal', { id }),
-  newGoal: (areaId: AreaId, title: string) => call('newGoal', { areaId, title }),
-  saveGoal: (goal: Goal) => call('saveGoal', { goal }),
-  saveGoals: (goals: Goal[]) => call('saveGoals', { goals }),
-  deleteGoal: (id: GoalId) => call('deleteGoal', { id }),
 
   /**
    * Minutes per purpose over a window, and the meetings somebody else
@@ -60,8 +46,6 @@ export const goalsApi = {
    * trips would let one arrive without the other.
    */
   balance: (from: string, to: string) => call('timeByPurpose', { from, to }),
-
-  goalActivity: (id: GoalId) => call('goalActivity', { id }),
 
   /**
    * The owner's edit to a goal's plan: its prose and guardrails, with the
@@ -75,15 +59,8 @@ export const goalsApi = {
       ...(edit.guardrails !== undefined ? { guardrails: edit.guardrails } : {}),
       reason: edit.reason,
     }),
-  startExperiment: (goal: GoalId, draft: ExperimentDraft) =>
-    call('startExperiment', { goal, draft }),
-  updateExperiment: (goal: GoalId, experiment: string, change: ExperimentUpdate) =>
-    call('updateExperiment', { goal, experiment, change }),
-  experimentNumbers: (goal: GoalId, experiment: string) =>
-    call('experimentNumbers', { goal, experiment }),
   /** Every experiment of every goal, newest first. */
   experiments: () => call('listExperiments', {}),
-  goalProgress: (id: GoalId) => call('goalProgress', { id }),
 
   /**
    * A window of mail and of meetings, counted, for the Overview. Each is a

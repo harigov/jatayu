@@ -26,9 +26,6 @@ export const notesApi = {
    */
   saveNote: (note: Note, expect: string | null, requestId?: string) =>
     call('saveNote', { note, expect }, requestId),
-  saveNoteForce: (note: Note) => call('saveNoteForce', { note }),
-  deleteNote: (id: NoteId) => call('deleteNote', { id }),
-  noteTags: () => call('noteTags', {}),
 
   // ── Templates ──
   //
@@ -38,8 +35,6 @@ export const notesApi = {
   templates: () => call('listTemplates', {}),
   /** A template with an id and starting text, not saved. */
   newTemplate: (uses: TemplateUse[] = []) => call('newTemplate', { uses }),
-  saveTemplate: (template: Template) => call('saveTemplate', { template }),
-  deleteTemplate: (id: TemplateId) => call('deleteTemplate', { id }),
   /** What is wrong with it, in words. Never a reason a save is refused. */
   lintTemplate: (template: Template) => call('lintTemplate', { template }),
   /** Filled in for `date` (today when null), as "Insert template" puts it. */

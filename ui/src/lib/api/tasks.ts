@@ -4,7 +4,6 @@ import type {
   BlockKind,
   BlockQuery,
   BlockSubject,
-  Project,
   ProjectId,
   Recurrence,
   SeriesScope,
@@ -23,8 +22,6 @@ export const tasksApi = {
   // todo app rather than letting these fail at click time.
 
   projects: () => call('listProjects', {}),
-  newProject: (name: string) => call('newProject', { name }),
-  saveProject: (project: Project) => call('saveProject', { project }),
   /** Deletes the project, its tasks and their time blocks. */
   deleteProject: (id: ProjectId) => call('deleteProject', { id }),
 
@@ -36,7 +33,6 @@ export const tasksApi = {
     parentId: TaskId | null
     status: TaskStatus | null
   }) => call('newTask', opts),
-  saveTask: (task: Task) => call('saveTask', { task }),
   /** One write for many tasks: what a board reorder is. */
   saveTasks: (tasks: Task[]) => call('saveTasks', { tasks }),
   /** How a session went: 1 to 10, and a note. Fills the linked workout's effort too. */
@@ -55,8 +51,6 @@ export const tasksApi = {
     minutes: number
     kind: BlockKind | null
   }) => call('newBlock', opts),
-  saveBlock: (block: TimeBlock) => call('saveBlock', { block }),
-  deleteBlock: (id: BlockId) => call('deleteBlock', { id }),
   /**
    * Save `block` as the first of a repeating series -- or, with `null`, as
    * one that stops repeating here -- and write the rest of it out, two
@@ -72,5 +66,4 @@ export const tasksApi = {
 
   /** Every tag in the task domain with its usage count, most used first. */
   taskTags: () => call('taskTags', {}),
-  taskStats: () => call('taskStats', {}),
 }

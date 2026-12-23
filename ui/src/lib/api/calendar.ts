@@ -1,13 +1,5 @@
 import { call } from './transport'
-import type {
-  AccountId,
-  Calendar,
-  CalendarId,
-  EventDraft,
-  EventId,
-  EventQuery,
-  EventScope,
-} from '../types'
+import type { AccountId, CalendarId, EventDraft, EventId, EventQuery, EventScope } from '../types'
 
 export const calendarApi = {
   // ── The calendar domain ────────────────────────────────────────────
@@ -21,7 +13,6 @@ export const calendarApi = {
   // the server's copy is the event, and this vault's is a reading of it.
 
   calendars: () => call('listCalendars', {}),
-  saveCalendar: (calendar: Calendar) => call('saveCalendar', { calendar }),
   /** Unsubscribe: the calendar and every event that came from it. */
   deleteCalendar: (id: CalendarId) => call('deleteCalendar', { id }),
 
@@ -54,7 +45,6 @@ export const calendarApi = {
    * here -- and the list has to be read again afterwards to see it moved.
    */
   setDefaultCalendar: (id: CalendarId | null) => call('setDefaultCalendar', { id }),
-  setThisComputer: (on: boolean) => call('setThisComputer', { on }),
   /**
    * Put a new event on an account's calendar. A network call, and one that
    * sends invitations when the draft has guests. Answers the event as the

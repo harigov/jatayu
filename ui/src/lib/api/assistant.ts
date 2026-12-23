@@ -4,9 +4,6 @@ import type {
   ChangeId,
   ChangeQuery,
   ConversationId,
-  CurrentPriorities,
-  GrowthFocus,
-  GrowthResponse,
   GrowthSettings,
   GrowthView,
   MailAgentOriginKind,
@@ -15,10 +12,6 @@ import type {
   MemoryOrigin,
   MemoryTopic,
   MemoryTopicId,
-  Pause,
-  PriorityHorizon,
-  Skill,
-  SkillId,
   TalkStats,
   Voice,
 } from '../types'
@@ -37,27 +30,19 @@ export const assistantApi = {
   // exchange: `sendMessage` (exported separately, because it streams) and
   // the confirmation that answers it.
 
-  agentSettings: () => call('agentSettings', {}),
-
   /** Returns what was actually stored. */
   saveAgentSettings: (settings: AgentSettings) => call('saveAgentSettings', { settings }),
   // The assistant's day -- see `jatayu_core::agent::proactive` and
   // docs/plans/behaviour-change.md. Its switches are `AgentSettings` fields.
   assistantDay: (): Promise<AssistantDay> => call('assistantDay', {}),
-  setPriority: (horizon: PriorityHorizon, text: string): Promise<CurrentPriorities> =>
-    call('setPriority', { horizon, text }),
-  savePauses: (pauses: Pause[]): Promise<Pause[]> => call('savePauses', { pauses }),
   /** Queue a daytime run of the nightly dream now. */
   thinkNow: (): Promise<void> => call('thinkNow', {}),
   // Feedback -- see `jatayu_core::agent::growth` and docs/plans/growth.md.
   // How often and where are `AgentSettings.growth`, saved with the settings.
   growth: (): Promise<GrowthView> => call('growth', {}),
-  respondGrowthNote: (id: string, response: GrowthResponse): Promise<GrowthView> =>
-    call('respondGrowthNote', { id, response }),
   /** Its own save: a whole settings save keeps what is stored for feedback. */
   saveGrowthSettings: (settings: GrowthSettings): Promise<AgentSettings> =>
     call('saveGrowthSettings', { settings }),
-  saveGrowthFocus: (focus: string[]): Promise<GrowthFocus[]> => call('saveGrowthFocus', { focus }),
   /** The person's part in the meeting whose words are in `noteId`; null when it cannot tell. */
   meetingVoices: (noteId: string): Promise<Voice[]> => call('meetingVoices', { noteId }),
   talkStats: (noteId: string): Promise<TalkStats | null> => call('talkStats', { noteId }),
@@ -69,22 +54,16 @@ export const assistantApi = {
   leaveMeetingOut: (noteId: string, out: boolean) => call('leaveMeetingOut', { noteId, out }),
   /** Score how well you put it in one meeting, now. */
   scoreEloquence: (noteId: string) => call('scoreEloquence', { noteId }),
-  eloquenceCheck: () => call('eloquenceCheck', {}),
   /** Score the check's meetings twice each, in the background. */
   startEloquenceCheck: () => call('startEloquenceCheck', {}),
   /** Your own mark, 1 to 10; null takes it back. */
   rateEloquence: (noteId: string, rating: number | null) =>
     call('rateEloquence', { noteId, rating }),
-  trustEloquence: (trusted: boolean) => call('trustEloquence', { trusted }),
 
   conversations: (limit?: number) => call('listConversations', { limit }),
 
   /** Mints an unsaved thread; the first message is what saves it. */
   newConversation: () => call('newConversation', {}),
-
-  conversationMessages: (id: ConversationId) => call('conversationMessages', { id }),
-
-  deleteConversation: (id: ConversationId) => call('deleteConversation', { id }),
 
   /**
    * Answer a confirmation the assistant is waiting on. False means nothing
@@ -142,11 +121,9 @@ export const assistantApi = {
    * assistant's own housekeeping may drop. Returns what it evicted.
    */
   saveMemory: (memory: Memory) => call('saveMemory', { memory }),
-  deleteMemory: (id: MemoryId) => call('deleteMemory', { id }),
 
   /** The topics memories are filed under; a tree by `parentId`. */
   memoryTopics: () => call('listMemoryTopics', {}),
-  newMemoryTopic: () => call('newMemoryTopic', {}),
   /** A summary rewritten here comes back pinned: the owner's words win. */
   saveMemoryTopic: (topic: MemoryTopic) => call('saveMemoryTopic', { topic }),
   /** Its memories and subtopics move to `into`, or to its parent (the inbox, at the top). */
@@ -170,9 +147,6 @@ export const assistantApi = {
 
   /** A blank skill with an id, switched on. The core allocates it. */
   newSkill: () => call('newSkill', {}),
-
-  saveSkill: (skill: Skill) => call('saveSkill', { skill }),
-  deleteSkill: (id: SkillId) => call('deleteSkill', { id }),
 
   /**
    * What one kind of agent has done with mail -- newest first, resolved

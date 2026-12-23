@@ -14,18 +14,14 @@ export const transferApi = {
 
   /** Build the archive. The bytes stay on the vault's machine until read. */
   startExport: (parts: string[], media: boolean) => call('startExport', { parts, media }),
-  readExport: (handle: string, offset: number) => call('readExport', { handle, offset }),
   /** For a download that was abandoned; a finished one drops itself. */
   endExport: (handle: string) => call('endExport', { handle }),
 
   startImport: (name: string, bytes: number) => call('startImport', { name, bytes }),
-  writeImport: (handle: string, offset: number, data: string) =>
-    call('writeImport', { handle, offset, data }),
   /** What is in it, changing nothing. The dry run the dialog shows. */
   readImport: (handle: string) => call('readImport', { handle }),
   runImport: (handle: string, parts: string[], mode: ImportMode) =>
     call('runImport', { handle, parts, mode }),
-  endImport: (handle: string) => call('endImport', { handle }),
 
   /**
    * Ask the shell to save an already-built export where the user picks.

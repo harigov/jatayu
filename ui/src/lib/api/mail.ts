@@ -2,27 +2,19 @@ import type {
   AccountId,
   BlockSendersArgs,
   CategoryTabCount,
-  Draft,
   DraftId,
   InboxSendersArgs,
   MailCategory,
   MailHome,
   MailMessageId,
-  MailSorting,
-  MailWriting,
   MailboxId,
   Op,
-  OpId,
-  PreviewCounts,
   ScreenSenderArgs,
-  ScreenerView,
   SenderRef,
   SetScreenerArgs,
-  SortCategory,
   ThreadFilter,
   ThreadId,
   TidyRunView,
-  UndoneMoves,
   UnreadTarget,
 } from '../types'
 import { call } from './transport'
@@ -65,8 +57,6 @@ export const mailApi = {
 
   // ── Mail writing: what writing help is told ──────────────────────────
 
-  mailWriting: () => call('mailWriting', {}),
-  saveMailWriting: (writing: MailWriting) => call('saveMailWriting', { writing }),
   /** What writing help has learned from the replies they sent. */
   voiceLearning: () => call('voiceLearning', {}),
   /** The notes as the person left them; empty forgets everything learned. */
@@ -83,12 +73,9 @@ export const mailApi = {
     call('mailFollowUps', { account: account ?? null }),
   /** Unanswered invitations in the Inbox. */
   mailInvites: (account?: AccountId | null) => call('mailInvites', { account: account ?? null }),
-  dismissFollowUp: (id: ThreadId) => call('dismissFollowUp', { id }),
 
   // ── Mail sorting: the categories a decision model sorts into ─────────
 
-  mailSorting: () => call('mailSorting', {}),
-  saveMailSorting: (sorting: MailSorting) => call('saveMailSorting', { sorting }),
   fileThreads: (
     threads: ThreadId[],
     category: string,
@@ -97,9 +84,6 @@ export const mailApi = {
   ): Promise<void> => call('fileThreads', { threads, category, scope, senders }),
   tidyRuns: (since?: string | null): Promise<TidyRunView[]> =>
     call('tidyRuns', { since: since ?? null }),
-  undoTidy: (run: string): Promise<void> => call('undoTidy', { run }),
-  previewCategory: (category: SortCategory): Promise<PreviewCounts> =>
-    call('previewCategory', { category }),
   /** Sort older mail too, `days` back (`null`: all of it), in the background.
    *  `again` re-asks about threads already sorted. */
   sortOlderMail: (days: number | null, again: boolean, account?: AccountId | null) =>
@@ -110,12 +94,8 @@ export const mailApi = {
   // ── The mail home: what the reading pane shows when nothing is open ──
   mailHome: (accounts?: AccountId[] | null): Promise<MailHome> =>
     call('mailHome', { accounts: accounts ?? null }),
-  dismissMailRecommendation: (id: string): Promise<void> =>
-    call('dismissMailRecommendation', { id }),
 
   // ── The Screener: new senders waiting for a decision ─────────────────
-  screener: (): Promise<ScreenerView> => call('screener', {}),
-  screenerCount: (): Promise<number> => call('screenerCount', {}),
   setScreener: (args: SetScreenerArgs): Promise<void> => call('setScreener', args),
   screenSender: (args: ScreenSenderArgs): Promise<void> => call('screenSender', args),
   /** Answers the moves of whatever the Screener was holding from them. */
@@ -140,10 +120,6 @@ export const mailApi = {
   // optimistically); kept typed rather than `void` because that is what the
   // command answers.
 
-  markRead: (threads: ThreadId[]) => call('markRead', { threads }),
-  markUnread: (threads: ThreadId[]) => call('markUnread', { threads }),
-  star: (threads: ThreadId[]) => call('star', { threads }),
-  unstar: (threads: ThreadId[]) => call('unstar', { threads }),
   /** `undoSeconds`: how long `undoMoves` can take it back exactly. */
   archive: (threads: ThreadId[], undoSeconds: number | null = null) =>
     call('archive', { threads, undoSeconds }),
@@ -154,16 +130,12 @@ export const mailApi = {
     call('markSpam', { threads, undoSeconds }),
   /** Back to the Inbox, their senders blocked no longer. */
   notSpam: (threads: ThreadId[]) => call('notSpam', { threads }),
-  undoMoves: (ops: OpId[]): Promise<UndoneMoves> => call('undoMoves', { ops }),
   /** For good, and only what each thread has in `from` -- Trash or Spam
    *  mailboxes, which the backend checks -- nothing it has anywhere else. */
   deleteForever: (threads: ThreadId[], from: MailboxId[]) =>
     call('deleteForever', { threads, from }),
   /** Every thread in one Trash or Spam, for good. Answers how many. */
   emptyMailbox: (mailbox: MailboxId) => call('emptyMailbox', { mailbox }),
-  moveToMailbox: (threads: ThreadId[], to: MailboxId) => call('moveToMailbox', { threads, to }),
-  label: (threads: ThreadId[], label: string) => call('label', { threads, label }),
-  unlabel: (threads: ThreadId[], label: string) => call('unlabel', { threads, label }),
   /** `until` is an ISO instant -- when the thread reappears. */
   snooze: (threads: ThreadId[], until: string) => call('snooze', { threads, until }),
   /** No outbox op -- see `Vault::release_snooze`'s own docs: snooze never
@@ -179,12 +151,6 @@ export const mailApi = {
     forwardOf?: MailMessageId | null
     replyAll?: boolean | null
   }) => call('newDraft', opts),
-  saveDraft: (draft: Draft) => call('saveDraft', { draft }),
-  discardDraft: (id: DraftId) => call('discardDraft', { id }),
-  restoreDraft: (id: DraftId) => call('restoreDraft', { id }),
-  editThreadDraft: (copies: MailMessageId[]) => call('editThreadDraft', { copies }),
-  moveDraft: (draft: Draft, account: AccountId, identity: string) =>
-    call('moveDraft', { draft, account, identity }),
   deleteThreadDraft: (draft: DraftId | null, copies: MailMessageId[]) =>
     call('deleteThreadDraft', { draft: draft ?? undefined, copies }),
   /** `delaySeconds` is the undo window (5-30s, clamped by the backend);
@@ -200,10 +166,8 @@ export const mailApi = {
 
   // ── Mail: sync ───────────────────────────────────────────────────────
 
-  syncStatus: () => call('syncStatus', {}),
   /** Ask an account's task to sync now, out of its ordinary cadence. */
   syncAccount: (id: AccountId) => call('syncAccount', { id }),
-  rebuildMailIndex: (id?: AccountId) => call('rebuildMailIndex', { id }),
 
   // ── Mail: remote images ─────────────────────────────────────────────
   //
@@ -217,10 +181,8 @@ export const mailApi = {
     domain?: string | null
     messageId?: MailMessageId | null
   }) => call('allowRemoteImages', opts),
-  listRemoteImageAllowances: () => call('listRemoteImageAllowances', {}),
   revokeRemoteImageAllowance: (opts: { sender?: string | null; domain?: string | null }) =>
     call('revokeRemoteImageAllowance', opts),
-  setAutomaticRemoteImages: (on: boolean) => call('setAutomaticRemoteImages', { on }),
   // Judges the message's sender if nobody has, and says whether its pictures
   // may load now. Asked when a body came with its pictures hidden.
   vouchForSender: (messageId: MailMessageId) => call('vouchForSender', { messageId }),
@@ -234,8 +196,6 @@ export const mailApi = {
     cursor?: string | null,
     limit?: number | null,
   ) => call('searchMail', { query, accountIds, cursor, limit }),
-  suggestAddresses: (prefix: string, limit?: number | null) =>
-    call('suggestAddresses', { prefix, limit }),
 
   // ── Mail: Quick cleanup ─────────────────────────────────────────────
 

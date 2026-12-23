@@ -19,6 +19,7 @@ const files = [
   ...readdirSync(new URL('../src/lib/api', import.meta.url))
     .filter((f) => !['transport.ts', 'media.ts'].includes(f))
     .map((f) => `/src/lib/api/${f}`),
+  '/src/lib/generated/api.ts',
 ]
 const { modules, close } = await load(['/src/lib/api.ts', ...files], { svelte: true })
 const [{ api }, ...parts] = modules

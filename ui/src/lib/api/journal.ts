@@ -1,23 +1,11 @@
 import { call } from './transport'
-import type {
-  Entry,
-  EntryId,
-  EntryPlanMark,
-  EntryQuery,
-  Journal,
-  JournalId,
-  SearchKind,
-} from '../types'
+import type { Entry, EntryId, EntryPlanMark, EntryQuery, JournalId, SearchKind } from '../types'
 
 export const journalApi = {
   journals: () => call('listJournals', {}),
-  newJournal: (name: string) => call('newJournal', { name }),
-  saveJournal: (journal: Journal) => call('saveJournal', { journal }),
-  deleteJournal: (id: JournalId) => call('deleteJournal', { id }),
 
   entries: (query: EntryQuery) => call('listEntries', { query }),
   entry: (id: EntryId) => call('getEntry', { id }),
-  newEntry: (journalId: JournalId) => call('newEntry', { journalId }),
   /**
    * Save an entry, refusing to overwrite a change made since it was loaded.
    *
@@ -38,7 +26,6 @@ export const journalApi = {
 
   /** Say which period a page in Plans is for, or how far the plan has got. */
   markEntryPlan: (id: EntryId, mark: EntryPlanMark) => call('markEntryPlan', { id, mark }),
-  deleteEntry: (id: EntryId) => call('deleteEntry', { id }),
 
   /**
    * Search entries and notes.

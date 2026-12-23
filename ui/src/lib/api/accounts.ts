@@ -14,7 +14,6 @@ export const accountsApi = {
   account: (id: AccountId) => call('getAccount', { id }),
   /** Create or update an account record. Never the credential -- see below. */
   saveAccount: (account: Account) => call('saveAccount', { account }),
-  deleteAccount: (id: AccountId) => call('deleteAccount', { id }),
   /** Host, port, security and OAuth endpoints each well-known provider
    *  publishes, for the add-account sheet to draw before anybody has typed
    *  an address. */

@@ -1,12 +1,7 @@
 import type {
   BrowserConnection,
   BrowserExtensionFolder,
-  ScreenApp,
-  ScreenAppId,
-  ScreenCategory,
-  ScreenCategoryId,
   ScreenQuery,
-  ScreenTimeSettings,
   ScreenTimeStatus,
 } from '../types'
 import { call, invoke } from './transport'
@@ -28,16 +23,8 @@ export const screentimeApi = {
     call('screenTimeTimeline', { date, tz, devices }),
   /** Every item seen in the last 30 days and every labelled one. */
   listScreenApps: () => call('listScreenApps', {}),
-  saveScreenApp: (app: ScreenApp) => call('saveScreenApp', { app }),
-  deleteScreenApp: (id: ScreenAppId) => call('deleteScreenApp', { id }),
   /** The categories, in order; the first call writes the starter ones. */
   listScreenCategories: () => call('listScreenCategories', {}),
-  saveScreenCategory: (category: ScreenCategory) => call('saveScreenCategory', { category }),
-  deleteScreenCategory: (id: ScreenCategoryId) => call('deleteScreenCategory', { id }),
-  listScreenDevices: () => call('listScreenDevices', {}),
-  screenTimeSettings: () => call('screenTimeSettings', {}),
-  saveScreenTimeSettings: (settings: ScreenTimeSettings) =>
-    call('saveScreenTimeSettings', { settings }),
   /** Delete every span of one item (by key); answers how many went. */
   forgetScreenItem: (key: string) => call('forgetScreenItem', { key }),
   /** Delete everything recorded between two instants; answers how many spans went. */

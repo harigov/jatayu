@@ -8,7 +8,6 @@ import type {
   ProposalId,
   ProposalQuery,
   ProposedRecord,
-  Routine,
   RoutineId,
   RoutineRunId,
   RunQuery,
@@ -19,8 +18,6 @@ export const jobsApi = {
   routines: () => call('listRoutines', {}),
   /** A blank routine with an id. The core allocates it; see `newEntry`. */
   newRoutine: () => call('newRoutine', {}),
-  saveRoutine: (routine: Routine) => call('saveRoutine', { routine }),
-  deleteRoutine: (id: RoutineId) => call('deleteRoutine', { id }),
   /**
    * Ask for a routine to run now.
    *
@@ -36,12 +33,10 @@ export const jobsApi = {
    */
   runs: (query: RunQuery = {}, slim = false) => call('listRuns', { query, slim }),
   run: (id: RoutineRunId) => call('getRun', { id }),
-  deleteRun: (id: RoutineRunId) => call('deleteRun', { id }),
   /** Mark runs as looked at. An empty list means all of them. */
   markRunsSeen: (ids: RoutineRunId[] = []) => call('markRunsSeen', { ids }),
   /** How many runs nobody has looked at. The number on the app bar. */
   unseenRuns: () => call('unseenRuns', {}),
-  routineTemplates: () => call('routineTemplates', {}),
 
   /**
    * Switch a daily brief on or off. The first time makes its routine; after

@@ -1,17 +1,10 @@
 import { call } from './transport'
 import type {
-  ConsumedQuery,
-  ConsumptionId,
   ContentRef,
   DeletedStories,
-  FeedSettings,
-  FileId,
   MailCategory,
-  NewSource,
   NewsCategorySuggestion,
-  NewsSource,
   NewsSourceId,
-  ProgressReport,
   QueueEntryId,
   QueuePlace,
   StoryId,
@@ -33,8 +26,6 @@ export const feedApi = {
   newsSources: () => call('listNewsSources', {}),
   /** Every feed at, or advertised by, an address somebody pasted. */
   discoverFeeds: (url: string) => call('discoverFeeds', { url }),
-  addNewsSource: (source: NewSource) => call('addNewsSource', { source }),
-  saveNewsSource: (source: NewsSource) => call('saveNewsSource', { source }),
   /** Unfollows, and takes the source's stories with it. */
   deleteNewsSource: (id: NewsSourceId) => call('deleteNewsSource', { id }),
   /** Stop getting each of these: a newsletter's sender is asked to take you
@@ -57,7 +48,6 @@ export const feedApi = {
 
   stories: (query: StoryQuery) => call('listStories', { query }),
   story: (id: StoryId) => call('getStory', { id }),
-  markStoriesRead: (ids: StoryId[], read: boolean) => call('markStoriesRead', { ids, read }),
   /**
    * Everything published up to `upTo` in these sources, read. Answers the
    * ids it changed, which is what makes an undo possible: marking them
@@ -65,15 +55,12 @@ export const feedApi = {
    */
   markAllStoriesRead: (sources: NewsSourceId[], upTo: string) =>
     call('markAllStoriesRead', { sources, upTo }),
-  saveStories: (ids: StoryId[], saved: boolean) => call('saveStories', { ids, saved }),
   /** Ask the network: one source, or every source when `null`. */
   refreshNews: (source: NewsSourceId | null = null) => call('refreshNews', { source }),
   /** Fetch and extract the linked article, keeping it as the story's body. */
   fetchFullArticle: (id: StoryId) => call('fetchFullArticle', { id }),
   /** Writes an Articles item first and enriches it after, as the library does. */
   addStoryToLibrary: (id: StoryId) => call('addStoryToLibrary', { id }),
-  importOpml: (xml: string) => call('importOpml', { xml }),
-  exportOpml: () => call('exportOpml', {}),
   /** Who sent newsletters to this vault's inboxes over the last `days`. */
   newsletterSenders: (days: number) => call('newsletterSenders', { days }),
 
@@ -84,54 +71,29 @@ export const feedApi = {
   // the files folder; Up Next, progress and the consumption record are
   // `upnext.svelte.ts`'s and `player.svelte.ts`'s to call.
 
-  searchPodcasts: (query: string, limit?: number | null) =>
-    call('searchPodcasts', { query, limit }),
   /** The charts, or a genre's; `genre` is a `PodcastGenre.id`. */
   topPodcasts: (genre?: number | null, limit?: number | null) =>
     call('topPodcasts', { genre, limit }),
-  podcastGenres: () => call('podcastGenres', {}),
   /** Feeds by name -- RSS search, not podcasts. */
   searchFeeds: (query: string, limit?: number | null) => call('searchFeeds', { query, limit }),
 
   /** Ask for an episode's file in the files folder. Answers before it is there. */
   downloadEpisode: (id: StoryId) => call('downloadEpisode', { id }),
-  cancelDownload: (id: StoryId) => call('cancelDownload', { id }),
   /** Move a downloaded episode's file to the files trash. */
   removeEpisodeDownload: (id: StoryId) => call('removeEpisodeDownload', { id }),
   /** Episodes downloading, waiting, or failed. */
   listDownloads: () => call('listDownloads', {}),
 
-  listQueue: () => call('listQueue', {}),
   addToQueue: (what: ContentRef, place?: QueuePlace) => call('addToQueue', { what, place }),
-  removeFromQueue: (ids: QueueEntryId[]) => call('removeFromQueue', { ids }),
   /** Just before `before`, or to the end. */
   moveInQueue: (id: QueueEntryId, before?: QueueEntryId | null) =>
     call('moveInQueue', { id, before }),
 
-  recordProgress: (progress: ProgressReport) => call('recordProgress', { progress }),
-  transcribeEpisode: (id: StoryId) => call('transcribeEpisode', { id }),
-  transcribeFile: (id: FileId) => call('transcribeFile', { id }),
-  writeArticle: (id: StoryId) => call('writeArticle', { id }),
   /** Find an episode's topics and ads now, or again: chapters first, else the Small model. */
   findTopics: (id: StoryId) => call('findTopics', { id }),
   /** Queue a summary of an article, kept in Files and linked as the story's `files.summary`. */
   summarizeStory: (id: StoryId) => call('summarizeStory', { id }),
-  renderStoryAudio: (id: StoryId) => call('renderStoryAudio', { id }),
-  listeningWork: () => call('listeningWork', {}),
-  getConsumption: (what: ContentRef) => call('getConsumption', { what }),
-  listConsumed: (query: ConsumedQuery) => call('listConsumed', { query }),
-  forgetConsumption: (id: ConsumptionId) => call('forgetConsumption', { id }),
 
-  feedSettings: () => call('feedSettings', {}),
-  saveFeedSettings: (settings: FeedSettings) => call('saveFeedSettings', { settings }),
-  recommended: (limit?: number | null) => call('recommended', { limit }),
-  inProgress: (limit?: number | null) => call('inProgress', { limit }),
-  storiesForMe: (query: StoryQuery, limit?: number | null) =>
-    call('storiesForMe', { query, limit }),
-  suggestCriteria: () => call('suggestCriteria', {}),
-  answerSuggestion: (id: string, accept: boolean) => call('answerSuggestion', { id, accept }),
-  setSourceLean: (source: NewsSourceId, lean: number) => call('setSourceLean', { source, lean }),
-  rankingStatus: () => call('rankingStatus', {}),
   /** Forget every rank and start again; answers before it is done. */
   rerank: () => call('rerank', {}),
 }
