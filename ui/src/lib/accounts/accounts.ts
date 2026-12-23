@@ -13,7 +13,6 @@ import type {
   AccountStatus,
   AgentMailAccess,
   AuthMethod,
-  DecisionApi,
   DecisionConfig,
   Endpoint,
   ImageGeneratorConfig,
@@ -28,6 +27,7 @@ import type {
   SynthesiserConfig,
   TranscriberConfig,
 } from '../types'
+import { GOOGLE_API_URL, OPENAI_BASE_URL, VENDORS, type VendorDecision } from '../models/vendors'
 
 /**
  * What the picker calls each provider -- mirrors `Provider::label` in Rust.
@@ -274,13 +274,13 @@ export function accessEqual(a: AgentMailAccess, b: AgentMailAccess): boolean {
  *  provider sentence above the assistant column calls each. One list, so
  *  the two never disagree about what a base URL is called. */
 export const KNOWN_LLM_ENDPOINTS: { label: string; url: string }[] = [
-  { label: 'OpenAI', url: '' },
-  { label: 'Google', url: 'https://generativelanguage.googleapis.com/v1beta/openai' },
-  { label: 'Anthropic', url: 'https://api.anthropic.com/v1' },
-  { label: 'Ollama', url: 'http://localhost:11434/v1' },
-  { label: 'LM Studio', url: 'http://localhost:1234/v1' },
-  { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1' },
-]
+  VENDORS.openai,
+  VENDORS.google,
+  VENDORS.anthropic,
+  VENDORS.local,
+  VENDORS.lmStudio,
+  VENDORS.openrouter,
+].map((v) => ({ label: v.name, url: v.chatUrl ?? '' }))
 
 /**
  * What to call the assistant's model provider in a sentence, from its
@@ -310,42 +310,12 @@ export function providerLabel(baseUrl: string | null | undefined): string {
  * sentence calls it. A model on this computer is not one of these; see
  * `LOCAL_DECISION_MODEL`.
  */
-export const KNOWN_DECISION_ENDPOINTS: {
-  label: string
-  provider: string
-  api: Exclude<DecisionApi, 'local'>
-  url: string
-  model: string
-}[] = [
-  {
-    label: 'Jev, from TypeSafe',
-    provider: 'TypeSafe',
-    api: 'typeSafe',
-    url: 'https://api.typesafe.ai/v1/systemone',
-    model: 'jev-latest',
-  },
-  {
-    label: 'Jev on OpenRouter',
-    provider: 'OpenRouter',
-    api: 'typeSafe',
-    url: 'https://openrouter.ai/api/alpha/decisions',
-    model: '~typesafe/jev-latest',
-  },
-  {
-    label: 'OpenAI',
-    provider: 'OpenAI',
-    api: 'openAi',
-    url: 'https://api.openai.com/v1/decisions',
-    model: 'gpt-6-luna',
-  },
-  {
-    label: 'Gemini Decisions',
-    provider: 'Google',
-    api: 'google',
-    url: 'https://generativelanguage.googleapis.com/v1beta',
-    model: 'gemini-decision-1',
-  },
-]
+export const KNOWN_DECISION_ENDPOINTS: (VendorDecision & { provider: string })[] = [
+  VENDORS.typesafe,
+  VENDORS.openrouter,
+  VENDORS.openai,
+  VENDORS.google,
+].map((v) => ({ ...v.decision, provider: v.name }))
 
 /** What a decision model on this computer starts as: `LocalDecisionModel::default`. */
 export const LOCAL_DECISION_MODEL: LocalDecisionModel = 'd3Nano'
@@ -379,14 +349,6 @@ export function decisionProviderLabel(d: Pick<DecisionConfig, 'api' | 'url'>): s
   }
 }
 
-/** Where a model's requests go when no base URL is set --
- *  `Provider::OpenAi.default_base_url()` in `crates/jatayu-core/src/llm.rs`. */
-const OPENAI_BASE_URL = 'https://api.openai.com/v1'
-
-/** Where a Google speech model's audio goes -- `GOOGLE_ENDPOINT` in
- *  `crates/jatayu-core/src/speech.rs`. */
-const GOOGLE_SPEECH_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta'
-
 /**
  * Where a speech model's audio goes, spelt as `TranscriberConfig::endpoint`
  * spells it, which is what its key is stored under. OpenAI's is the very
@@ -402,7 +364,7 @@ export function speechEndpointOf(t: TranscriberConfig): string | null {
     case 'openAi':
       return OPENAI_BASE_URL
     case 'google':
-      return GOOGLE_SPEECH_ENDPOINT
+      return GOOGLE_API_URL
     case 'compatible':
       return t.baseUrl.trim().replace(/\/+$/, '') || null
   }
@@ -420,7 +382,7 @@ export function imageEndpointOf(g: ImageGeneratorConfig): string | null {
     case 'openAi':
       return OPENAI_BASE_URL
     case 'google':
-      return GOOGLE_SPEECH_ENDPOINT
+      return GOOGLE_API_URL
     case 'compatible':
       return g.baseUrl.trim().replace(/\/+$/, '') || null
   }
@@ -442,7 +404,7 @@ export function voiceEndpointOf(s: SynthesiserConfig): string | null {
     case 'openAi':
       return OPENAI_BASE_URL
     case 'google':
-      return GOOGLE_SPEECH_ENDPOINT
+      return GOOGLE_API_URL
     case 'compatible':
       return s.baseUrl.trim().replace(/\/+$/, '') || null
   }

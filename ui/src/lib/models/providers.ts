@@ -2,9 +2,12 @@
 // fills: every model slot it can serve, from one key. See
 // docs/plans/onboarding.md ("AI providers").
 //
+// Who each provider is, its addresses and the chat names known by heart are in
+// `vendors.ts`.
+//
 // Model names are never hard-coded where the provider has a list: the wizard
 // reads each provider's own list (`list_models`) and `pick` chooses from it
-// with a preference rule -- the names this file knows by heart come first
+// with a preference rule -- the names known by heart come first
 // when the list has them, a pattern for the size of work comes next, and the
 // list's first name last. The known names are only a head start and the
 // fallback for a list that could not be read; a name missing from a list is
@@ -23,6 +26,19 @@ import {
   speechEndpointOf,
   voiceEndpointOf,
 } from '../accounts/accounts'
+import {
+  ANTHROPIC_URL,
+  GOOGLE_API_URL,
+  GOOGLE_CHAT_URL,
+  OLLAMA_URL,
+  OPENAI_BASE_URL,
+  OPENROUTER_DECISIONS_URL,
+  OPENROUTER_URL,
+  VENDORS,
+  presetVendor,
+  type ProviderId,
+  type SlotId,
+} from './vendors'
 import { GOOGLE_IMAGE_MODELS, OPENAI_IMAGE_MODELS } from '../types'
 import type {
   DecisionConfig,
@@ -33,12 +49,7 @@ import type {
   ModelSettings,
 } from '../types'
 
-/** The presets, in the order the wizard shows them. */
-export type ProviderId = 'openai' | 'google' | 'anthropic' | 'openrouter' | 'local' | 'custom'
-
-/** One slot of `ModelSettings` a preset can fill. */
-export type SlotId =
-  'large' | 'medium' | 'small' | 'voiceMode' | 'decision' | 'speech' | 'voice' | 'image'
+export type { ProviderId, SlotId }
 
 export interface ProviderPreset {
   id: ProviderId
@@ -65,104 +76,40 @@ export const SLOTS: { id: SlotId; label: string }[] = [
   { id: 'image', label: 'Pictures' },
 ]
 
-const ALL_SLOTS: SlotId[] = ['large', 'medium', 'small', 'decision', 'speech', 'voice', 'image']
-
-export const PROVIDERS: ProviderPreset[] = [
-  {
-    id: 'openai',
-    label: 'OpenAI',
-    blurb: 'One key for everything: chat, mail sorting, listening, a voice and pictures.',
-    keyUrl: 'https://platform.openai.com/api-keys',
-    needsKey: true,
-    serves: ALL_SLOTS,
-  },
-  {
-    id: 'google',
-    label: 'Google',
-    blurb: 'Gemini for chat, mail sorting, listening, a voice and pictures, from one key.',
-    keyUrl: 'https://aistudio.google.com/apikey',
-    needsKey: true,
-    serves: ALL_SLOTS,
-  },
-  {
-    id: 'anthropic',
-    label: 'Anthropic',
-    blurb:
-      'Claude for chat and mail sorting. It cannot listen, speak or draw: those come from elsewhere.',
-    keyUrl: 'https://console.anthropic.com/settings/keys',
-    needsKey: true,
-    serves: ['large', 'medium', 'small', 'decision'],
-  },
-  {
-    id: 'openrouter',
-    label: 'OpenRouter',
-    blurb: 'One key for many makers: pick any model, from any of them, for each job.',
-    keyUrl: 'https://openrouter.ai/keys',
-    needsKey: true,
-    serves: ALL_SLOTS,
-  },
-  {
-    id: 'local',
-    label: 'Local',
-    blurb: 'Everything on this computer, nothing sent anywhere. Chat through Ollama.',
-    keyUrl: null,
-    needsKey: false,
-    serves: ALL_SLOTS,
-  },
-  {
-    id: 'custom',
-    label: 'Custom',
-    blurb: 'Your own addresses and keys, slot by slot: any server that speaks the OpenAI API.',
-    keyUrl: null,
-    needsKey: false,
-    serves: [],
-  },
+const PRESET_ORDER: ProviderId[] = [
+  'openai',
+  'google',
+  'anthropic',
+  'openrouter',
+  'local',
+  'custom',
 ]
+
+export const PROVIDERS: ProviderPreset[] = PRESET_ORDER.map((id) => {
+  const { label, blurb, keyUrl, needsKey, serves } = presetVendor(id)
+  return { id, label, blurb, keyUrl, needsKey, serves }
+})
 
 // ── Addresses ────────────────────────────────────────────────────────────
 
-/** Where Google's language models are: its OpenAI-compatible chat address. */
-export const GOOGLE_CHAT_URL = 'https://generativelanguage.googleapis.com/v1beta/openai'
-/** Where every other Google slot is -- `speech::GOOGLE_ENDPOINT`. */
-export const GOOGLE_API_URL = 'https://generativelanguage.googleapis.com/v1beta'
-export const ANTHROPIC_URL = 'https://api.anthropic.com/v1'
-export const OPENROUTER_URL = 'https://openrouter.ai/api/v1'
-export const OPENROUTER_DECISIONS_URL = 'https://openrouter.ai/api/alpha/decisions'
-export const OLLAMA_URL = 'http://localhost:11434/v1'
+export {
+  ANTHROPIC_URL,
+  GOOGLE_API_URL,
+  GOOGLE_CHAT_URL,
+  OLLAMA_URL,
+  OPENROUTER_DECISIONS_URL,
+  OPENROUTER_URL,
+}
 
 /** The language models' address for a preset: `null` is OpenAI's own. */
 export function chatUrlOf(preset: ProviderId): string | null {
-  switch (preset) {
-    case 'google':
-      return GOOGLE_CHAT_URL
-    case 'anthropic':
-      return ANTHROPIC_URL
-    case 'openrouter':
-      return OPENROUTER_URL
-    case 'local':
-      return OLLAMA_URL
-    default:
-      return null
-  }
+  return presetVendor(preset).chatUrl
 }
 
 /** The address a key is checked against, and the kind of list read there,
  *  for each slot a preset serves -- what `list_models` is asked. */
 export function listEndpointOf(preset: ProviderId, kind: ModelKind): string | null {
-  switch (preset) {
-    case 'openai':
-      return 'https://api.openai.com/v1'
-    case 'google':
-      return kind === 'chat' ? GOOGLE_CHAT_URL : GOOGLE_API_URL
-    case 'anthropic':
-      return ANTHROPIC_URL
-    case 'openrouter':
-      return kind === 'decision' ? OPENROUTER_DECISIONS_URL : OPENROUTER_URL
-    case 'local':
-      return kind === 'chat' ? OLLAMA_URL : null
-    case 'custom':
-      return null
-  }
+  return presetVendor(preset).listUrl(kind)
 }
 
 /** The kind of list each slot is chosen from. Decision at Anthropic is a
@@ -200,30 +147,6 @@ const TIER_PATTERN: Record<'large' | 'medium' | 'small', RegExp> = {
   small: /haiku|luna|neon|nano|mini|flash|small|lite/i,
 }
 
-/** The names known to suit each tier at each provider, best first. */
-const KNOWN_CHAT: Partial<Record<ProviderId, Record<'large' | 'medium' | 'small', string[]>>> = {
-  openai: {
-    large: ['gpt-6.2-astra'],
-    medium: ['gpt-6.2-sol'],
-    small: ['gpt-6-luna'],
-  },
-  google: {
-    large: ['gemini-4-hydrogen'],
-    medium: ['gemini-4-carbon'],
-    small: ['gemini-4-neon'],
-  },
-  anthropic: {
-    large: ['claude-opus-5-5'],
-    medium: ['claude-sonnet-5-5'],
-    small: ['claude-haiku-5-5'],
-  },
-  openrouter: {
-    large: ['anthropic/claude-opus-5.5', 'openai/gpt-6.2-astra'],
-    medium: ['anthropic/claude-sonnet-5.5', 'openai/gpt-6.2-sol'],
-    small: ['anthropic/claude-haiku-5.5', 'openai/gpt-6-luna'],
-  },
-}
-
 /**
  * The best name in `list`: the first of `known` the list has; else, for a
  * list that exists, the first whose id fits `pattern`; else the list's first.
@@ -252,7 +175,7 @@ export function bestChat(
   tier: 'large' | 'medium' | 'small',
   list: ModelChoice[] | undefined,
 ): string | null {
-  return pick(list, KNOWN_CHAT[preset]?.[tier] ?? [], TIER_PATTERN[tier])
+  return pick(list, presetVendor(preset).chat?.[tier] ?? [], TIER_PATTERN[tier])
 }
 
 // ── Building the settings ────────────────────────────────────────────────
@@ -319,11 +242,13 @@ function slotAt(
     case 'decision': {
       switch (preset) {
         case 'openai': {
-          const model = pick(lists.decision, ['gpt-6-luna']) ?? 'gpt-6-luna'
+          const known = VENDORS.openai.decision.model
+          const model = pick(lists.decision, [known]) ?? known
           return { api: 'openAi', url: null, model } satisfies DecisionConfig
         }
         case 'google': {
-          const model = pick(lists.decision, ['gemini-decision-1']) ?? 'gemini-decision-1'
+          const known = VENDORS.google.decision.model
+          const model = pick(lists.decision, [known]) ?? known
           return { api: 'google', url: null, model } satisfies DecisionConfig
         }
         case 'anthropic': {
@@ -332,7 +257,8 @@ function slotAt(
           return model ? ({ api: 'llm', url: ANTHROPIC_URL, model } satisfies DecisionConfig) : null
         }
         case 'openrouter': {
-          const model = pick(lists.decision, ['~typesafe/jev-latest']) ?? '~typesafe/jev-latest'
+          const known = VENDORS.openrouter.decision.model
+          const model = pick(lists.decision, [known]) ?? known
           return { api: 'typeSafe', url: OPENROUTER_DECISIONS_URL, model } satisfies DecisionConfig
         }
         default:
@@ -678,15 +604,26 @@ export function withDecisionLlm(
   }
 }
 
+/** How `providerOfEndpoint` knows an address as somebody's: by how it starts,
+ *  or by a part of it. The first that fits wins. */
+const OWNS: { name: string; fits: (endpoint: string) => boolean }[] = [
+  { name: VENDORS.openai.name, fits: (e) => e.startsWith(originOf(OPENAI_BASE_URL)) },
+  { name: VENDORS.google.name, fits: (e) => e.startsWith(originOf(GOOGLE_API_URL)) },
+  { name: VENDORS.anthropic.name, fits: (e) => e.startsWith(originOf(ANTHROPIC_URL)) },
+  { name: VENDORS.openrouter.name, fits: (e) => e.startsWith(originOf(OPENROUTER_URL)) },
+  { name: VENDORS.typesafe.name, fits: (e) => e.includes('typesafe.ai') },
+  { name: VENDORS.local.name, fits: (e) => e.includes(new URL(OLLAMA_URL).host) },
+]
+
+function originOf(url: string): string {
+  return new URL(url).origin
+}
+
 /** What to call where a slot is, in the review: the provider by address. */
 export function providerOfEndpoint(endpoint: string | null): string {
   if (endpoint == null) return 'This computer'
-  if (endpoint.startsWith('https://api.openai.com')) return 'OpenAI'
-  if (endpoint.startsWith('https://generativelanguage.googleapis.com')) return 'Google'
-  if (endpoint.startsWith('https://api.anthropic.com')) return 'Anthropic'
-  if (endpoint.startsWith('https://openrouter.ai')) return 'OpenRouter'
-  if (endpoint.includes('typesafe.ai')) return 'TypeSafe'
-  if (endpoint.includes('localhost:11434')) return 'Ollama'
+  const owner = OWNS.find((o) => o.fits(endpoint))
+  if (owner) return owner.name
   try {
     return new URL(endpoint).hostname
   } catch {
