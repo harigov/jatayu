@@ -10,6 +10,7 @@
   // button and not something this draws on its own.
 
   import { connections } from '../../lib/connections/connections.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import { toolRows } from '../../lib/connections/connections'
   import type { ConnectionView, ToolPolicy } from '../../lib/types'
 
@@ -76,24 +77,12 @@
             {/if}
           </div>
           <div class="tool-set">
-            <div
-              class="seg-group"
-              role="radiogroup"
-              aria-label="What happens when the assistant uses {t.name}"
-            >
-              {#each POLICIES as p (p.value)}
-                <button
-                  class="seg-opt"
-                  class:on={row.policy === p.value}
-                  role="radio"
-                  aria-checked={row.policy === p.value}
-                  title={p.hint}
-                  onclick={() => void connections.setPolicy(id, t.name, p.value)}
-                >
-                  {p.label}
-                </button>
-              {/each}
-            </div>
+            <Segmented
+              value={row.policy}
+              options={POLICIES.map((p) => ({ value: p.value, label: p.label, title: p.hint }))}
+              onchange={(policy: ToolPolicy) => void connections.setPolicy(id, t.name, policy)}
+              label="What happens when the assistant uses {t.name}"
+            />
             {#if row.chosen}
               <button
                 class="btn btn-sm"
@@ -182,7 +171,7 @@
     align-items: flex-end;
     gap: var(--sp-2);
   }
-  .tool-set .seg-group {
+  .tool-set :global(.seg-group) {
     width: 168px;
   }
   /* A phone: the say goes under the words, which want the whole width. */
@@ -194,7 +183,7 @@
     align-items: center;
     width: 100%;
   }
-  :global([data-phone]) .tool-set .seg-group {
+  :global([data-phone]) .tool-set :global(.seg-group) {
     flex: 1;
     width: auto;
   }

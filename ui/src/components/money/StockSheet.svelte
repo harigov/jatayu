@@ -25,6 +25,7 @@
   import { todayIso } from '../../lib/time'
   import type { Stock, StockInput, SymbolMatch } from '../../lib/types'
   import Sheet from '../ui/Sheet.svelte'
+  import Segmented from '../ui/Segmented.svelte'
 
   interface Props {
     /** The one being changed; absent for a new one. */
@@ -285,22 +286,17 @@
           <span class="field-label">Shares</span>
           <input class="field" bind:value={shares} inputmode="decimal" autocomplete="off" />
         </label>
-        <div class="seg-group" role="radiogroup" aria-label="What you paid is">
-          {#each PAID_AS as { value, label } (value)}
-            <button
-              type="button"
-              class="seg-opt"
-              class:on={paidAs === value}
-              role="radio"
-              aria-checked={paidAs === value}
-              onclick={() => {
-                // A figure typed for the one is not the other.
-                if (paidAs !== value) paid = ''
-                paidAs = value
-              }}>{label}</button
-            >
-          {/each}
-        </div>
+        <Segmented
+          value={paidAs}
+          options={PAID_AS}
+          onchange={(value: 'total' | 'each') => {
+            // A figure typed for the one is not the other.
+            if (paidAs !== value) paid = ''
+            paidAs = value
+          }}
+          label="What you paid is"
+          type="button"
+        />
         <label>
           <span class="field-label">
             {paidAs === 'total' ? 'What they cost altogether' : 'What one share cost'}

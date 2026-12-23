@@ -8,6 +8,7 @@
   // guess.
 
   import { purpose } from '../../lib/goals/purpose.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import { attentionHelp, attentionLabel } from '../../lib/goals/goal-plan'
   import type { Attention, Goal } from '../../lib/types'
 
@@ -30,25 +31,13 @@
 </script>
 
 <span class="eyebrow lab" id="attention-{goal.id}">How closely the assistant helps</span>
-<div
-  class="seg-group"
-  class:disabled={disabled || busy}
-  role="radiogroup"
-  aria-labelledby="attention-{goal.id}"
->
-  {#each LEVELS as level (level)}
-    <button
-      class="seg-opt"
-      class:on={now === level}
-      role="radio"
-      aria-checked={now === level}
-      disabled={disabled || busy}
-      onclick={() => void pick(level)}
-    >
-      {attentionLabel(level)}
-    </button>
-  {/each}
-</div>
+<Segmented
+  value={now}
+  options={LEVELS.map((level) => ({ value: level, label: attentionLabel(level) }))}
+  onchange={(level: Attention) => void pick(level)}
+  labelledby="attention-{goal.id}"
+  disabled={disabled || busy}
+/>
 <p class="hint help" role="status">{attentionHelp(now)}</p>
 
 <style>

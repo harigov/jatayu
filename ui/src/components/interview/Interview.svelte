@@ -10,6 +10,7 @@
   import { HOBBIES, INTERESTS, PUSHES, TONES, WEEKDAYS } from '../../lib/onboarding/interview'
   import type { InterviewAnswers } from '../../lib/types'
   import Companion from '../assistant/Companion.svelte'
+  import Segmented from '../ui/Segmented.svelte'
 
   let {
     answers,
@@ -110,17 +111,12 @@
       </div>
       <div class="q">
         <span class="field-label" id="q-push">When you put something off, I should</span>
-        <div class="seg-group" role="radiogroup" aria-labelledby="q-push">
-          {#each PUSHES as p (p.id)}
-            <button
-              class="seg-opt"
-              class:on={a.push === p.id}
-              role="radio"
-              aria-checked={a.push === p.id}
-              onclick={() => (a.push = a.push === p.id ? '' : p.id)}>{p.label}</button
-            >
-          {/each}
-        </div>
+        <Segmented
+          value={a.push}
+          options={PUSHES.map((p) => ({ value: p.id, label: p.label }))}
+          onchange={(id: string) => (a.push = a.push === id ? '' : id)}
+          labelledby="q-push"
+        />
         <span class="hint"
           >{PUSHES.find((p) => p.id === a.push)?.hint ?? 'Pick one, or leave it.'}</span
         >

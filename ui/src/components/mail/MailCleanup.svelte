@@ -106,6 +106,7 @@
   import MailRemoveAll from './MailRemoveAll.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import UnsubscribeResults from './UnsubscribeResults.svelte'
+  import Segmented from '../ui/Segmented.svelte'
 
   let {
     accountId,
@@ -1099,45 +1100,28 @@
     </p>
 
     <div class="controls">
-      <div class="seg-group" role="radiogroup" aria-label="Which mail">
-        <button
-          class="seg-opt"
-          class:on={!older}
-          role="radio"
-          aria-checked={!older}
-          disabled={busy}
-          onclick={() => turn(false)}
-        >
-          Last
-        </button>
-        <button
-          class="seg-opt"
-          class:on={older}
-          role="radio"
-          aria-checked={older}
-          disabled={busy}
-          onclick={() => turn(true)}
-        >
-          Older than
-        </button>
-      </div>
-      <div class="seg-group" role="radiogroup" aria-label={older ? 'Older than' : 'Over the last'}>
-        {#each PERIODS.filter((p) => !older || p.days !== null) as p (p.label)}
-          <button
-            class="seg-opt"
-            class:on={days === p.days}
-            role="radio"
-            aria-checked={days === p.days}
-            disabled={busy}
-            onclick={() => {
-              days = p.days
-              restart()
-            }}
-          >
-            {p.label}
-          </button>
-        {/each}
-      </div>
+      <Segmented
+        value={older}
+        options={[
+          { value: false, label: 'Last', disabled: busy },
+          { value: true, label: 'Older than', disabled: busy },
+        ]}
+        onchange={turn}
+        label="Which mail"
+      />
+      <Segmented
+        value={days}
+        options={PERIODS.filter((p) => !older || p.days !== null).map((p) => ({
+          value: p.days,
+          label: p.label,
+          disabled: busy,
+        }))}
+        onchange={(value: number | null) => {
+          days = value
+          restart()
+        }}
+        label={older ? 'Older than' : 'Over the last'}
+      />
       {#if mailAccounts.length > 1}
         <label class="scope">
           <Icon name="inbox" size={12} />
@@ -1512,7 +1496,7 @@
     padding: 0 var(--sp-5) var(--sp-3);
   }
   /* The shared `.seg-group`, kept to its words on the one line. */
-  .controls .seg-opt {
+  .controls :global(.seg-opt) {
     white-space: nowrap;
   }
   .scope {
@@ -1846,19 +1830,19 @@
   :global([data-phone]) .controls {
     padding: 0 var(--sp-4) var(--sp-2);
   }
-  :global([data-phone]) .controls .seg-group {
+  :global([data-phone]) .controls :global(.seg-group) {
     max-width: 100%;
   }
-  :global([data-phone]) .controls .seg-opt {
+  :global([data-phone]) .controls :global(.seg-opt) {
     min-width: 0;
     padding: 0 var(--sp-2);
   }
   /* The periods share the line; the one-line choice of Last or Older than
      keeps to its own words. */
-  :global([data-phone]) .controls > .seg-group:nth-child(2) {
+  :global([data-phone]) .controls > :global(.seg-group:nth-child(2)) {
     flex: 1 1 100%;
   }
-  :global([data-phone]) .controls > .seg-group:first-child .seg-opt {
+  :global([data-phone]) .controls > :global(.seg-group:first-child .seg-opt) {
     flex: none;
     padding: 0 var(--sp-3);
   }

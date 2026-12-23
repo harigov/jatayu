@@ -1053,12 +1053,10 @@ kbd {
 
 /* A choice of two to five, all on show, one of them on -- a segmented
    control. For a page's own sections use `SubTabs` instead (chips, arrow
-   keys); this is for a value inside a form:
+   keys); this is for a value inside a form. `components/ui/Segmented.svelte`
+   draws it, and nothing else writes these two classes on an element:
 
-     <div class="seg-group" role="radiogroup" aria-label="…">
-       <button class="seg-opt" class:on={v === 'a'} role="radio"
-               aria-checked={v === 'a'} onclick={…}>A</button> …
-     </div> */
+     <Segmented label="…" value={v} options={…} onchange={(v) => …} /> */
 .seg-group {
   display: flex;
   gap: 3px;

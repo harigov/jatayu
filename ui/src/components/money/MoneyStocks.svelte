@@ -44,6 +44,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
   import StockSheet from './StockSheet.svelte'
+  import Segmented from '../ui/Segmented.svelte'
 
   void stocks.ensure()
 
@@ -216,17 +217,16 @@
       {/if}
 
       <section class="page-card list" aria-label="Stocks">
-        <div class="seg-group sort" role="radiogroup" aria-label="Sort by">
-          {#each Object.entries(SORT_LABELS) as [value, label] (value)}
-            <button
-              class="seg-opt"
-              class:on={sortBy === value}
-              role="radio"
-              aria-checked={sortBy === value}
-              onclick={() => (sortBy = value as SortBy)}>{label}</button
-            >
-          {/each}
-        </div>
+        <Segmented
+          value={sortBy}
+          options={Object.entries(SORT_LABELS).map(([value, label]) => ({
+            value: value as SortBy,
+            label,
+          }))}
+          onchange={(value: SortBy) => (sortBy = value)}
+          label="Sort by"
+          class="sort"
+        />
         <ul>
           {#each sorted as r (r.stock.id)}
             {@render item(r)}
@@ -390,18 +390,13 @@
 {/snippet}
 
 {#snippet windows(value: number, pick: (days: number) => void, label: string)}
-  <div class="seg-group windows" role="radiogroup" aria-label={label}>
-    {#each WINDOWS as w (w.days)}
-      <button
-        class="seg-opt"
-        class:on={value === w.days}
-        role="radio"
-        aria-checked={value === w.days}
-        aria-label={w.words}
-        onclick={() => pick(w.days)}>{w.label}</button
-      >
-    {/each}
-  </div>
+  <Segmented
+    {value}
+    options={WINDOWS.map((w) => ({ value: w.days, label: w.label, name: w.words }))}
+    onchange={pick}
+    {label}
+    class="windows"
+  />
 {/snippet}
 
 {#snippet item(r: StockRow)}
@@ -557,8 +552,8 @@
   .delta.flat {
     color: var(--fg-subtle);
   }
-  .sort,
-  .windows {
+  :global(.seg-group.sort),
+  :global(.seg-group.windows) {
     align-self: flex-start;
   }
   li + li {

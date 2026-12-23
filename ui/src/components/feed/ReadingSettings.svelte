@@ -12,6 +12,9 @@
   import { trapFocus } from '../../lib/ui/focus'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import {
+    type ReadingFont,
+    type ReadingSpacing,
+    type ReadingWidth,
     FONT_LABELS,
     PAGE_LABELS,
     READING_FONTS,
@@ -27,6 +30,7 @@
     FONT_STACKS,
   } from '../../lib/feed/reading'
   import { reading } from '../../lib/feed/reading.svelte'
+  import Segmented from '../ui/Segmented.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
 
@@ -69,20 +73,16 @@
 >
   <div class="row">
     <span class="label" id="reading-font">Font</span>
-    <div class="seg-group" role="radiogroup" aria-labelledby="reading-font">
-      {#each READING_FONTS as font (font)}
-        <button
-          class="seg-opt"
-          class:on={s.font === font}
-          role="radio"
-          aria-checked={s.font === font}
-          style:font-family={FONT_STACKS[font]}
-          onclick={() => reading.change({ font })}
-        >
-          {FONT_LABELS[font]}
-        </button>
-      {/each}
-    </div>
+    <Segmented
+      value={s.font}
+      options={READING_FONTS.map((font) => ({
+        value: font,
+        label: FONT_LABELS[font],
+        font: FONT_STACKS[font],
+      }))}
+      onchange={(font: ReadingFont) => reading.change({ font })}
+      labelledby="reading-font"
+    />
   </div>
 
   <div class="row">
@@ -106,38 +106,24 @@
 
   <div class="row">
     <span class="label" id="reading-spacing">Spacing</span>
-    <div class="seg-group" role="radiogroup" aria-labelledby="reading-spacing">
-      {#each READING_SPACINGS as spacing (spacing)}
-        <button
-          class="seg-opt"
-          class:on={s.spacing === spacing}
-          role="radio"
-          aria-checked={s.spacing === spacing}
-          onclick={() => reading.change({ spacing })}
-        >
-          {SPACING_LABELS[spacing]}
-        </button>
-      {/each}
-    </div>
+    <Segmented
+      value={s.spacing}
+      options={READING_SPACINGS.map((value) => ({ value, label: SPACING_LABELS[value] }))}
+      onchange={(spacing: ReadingSpacing) => reading.change({ spacing })}
+      labelledby="reading-spacing"
+    />
   </div>
 
   {#if !phone.on}
     <!-- A phone's column is the screen. -->
     <div class="row">
       <span class="label" id="reading-width">Width</span>
-      <div class="seg-group" role="radiogroup" aria-labelledby="reading-width">
-        {#each READING_WIDTHS as width (width)}
-          <button
-            class="seg-opt"
-            class:on={s.width === width}
-            role="radio"
-            aria-checked={s.width === width}
-            onclick={() => reading.change({ width })}
-          >
-            {WIDTH_LABELS[width]}
-          </button>
-        {/each}
-      </div>
+      <Segmented
+        value={s.width}
+        options={READING_WIDTHS.map((value) => ({ value, label: WIDTH_LABELS[value] }))}
+        onchange={(width: ReadingWidth) => reading.change({ width })}
+        labelledby="reading-width"
+      />
     </div>
   {/if}
 

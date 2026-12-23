@@ -4,6 +4,7 @@
   import { appLock } from '../../lib/phone/applock.svelte'
   import Logo from '../ui/Logo.svelte'
   import Connect from './Connect.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import type { Audience } from '../../lib/types'
 
   /**
@@ -180,24 +181,16 @@
     {:else}
       {#if !mobileShell}
         <span class="field-label" id="who-label">Who will use it?</span>
-        <div class="seg-group" role="radiogroup" aria-labelledby="who-label">
-          <button
-            type="button"
-            class="seg-opt"
-            class:on={audience === 'justMe'}
-            role="radio"
-            aria-checked={audience === 'justMe'}
-            onclick={() => (audience = 'justMe')}>Just me</button
-          >
-          <button
-            type="button"
-            class="seg-opt"
-            class:on={audience === 'household'}
-            role="radio"
-            aria-checked={audience === 'household'}
-            onclick={() => (audience = 'household')}>Me and others</button
-          >
-        </div>
+        <Segmented
+          value={audience}
+          options={[
+            { value: 'justMe', label: 'Just me' },
+            { value: 'household', label: 'Me and others' },
+          ]}
+          onchange={(value: Audience) => (audience = value)}
+          labelledby="who-label"
+          type="button"
+        />
         <p class="hint">
           {audience === 'household'
             ? 'A household server: each person has their own private vault, sealed under their own password.'

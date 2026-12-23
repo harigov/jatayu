@@ -3,7 +3,8 @@
 // Every component of the main window is read as Svelte reads it, and what
 // drifts back fastest is refused: a tooltip that repeats a button's name or
 // types out a key, an icon button nobody can name, a dialog that is not a
-// `Sheet`, a local copy of a shared control, and a size or a colour that is
+// `Sheet`, a segmented control that is not `Segmented`, a local copy of a
+// shared control, and a size or a colour that is
 // not one of the theme's. What is let off is listed here by file, each with
 // its reason; a file that no longer needs letting off is an error too.
 //
@@ -36,6 +37,9 @@ const EXCEPT = {
     'components/ui/ChoiceDialog.svelte': 'a question: Cancel is its way out',
   },
   local: {},
+  segments: {
+    'components/onboarding/AiStep.svelte': 'not moved to Segmented yet',
+  },
   size: {},
   colour: {
     'components/files/FileViewer.svelte': 'pale on the dark a file is shown over, in every theme',
@@ -132,6 +136,9 @@ for (const path of files) {
       if (!name && !attr('aria-labelledby') && !hasWords(el.fragment.nodes))
         say('name', el.start, 'an icon with no aria-label')
     }
+    const classed = attr('class')
+    if (el.type === 'RegularElement' && classed && /\bseg-opt\b/.test(text(classed)))
+      say('segments', el.start, 'a segmented control of its own: use Segmented')
     if (el.type === 'RegularElement' && attr('aria-modal'))
       say('dialog', el.start, 'a dialog of its own: use Sheet')
     if (el.type === 'Component' && el.name === 'Sheet' && !attr('title'))

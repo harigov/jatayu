@@ -64,6 +64,16 @@ The same meaning has the same icon and the same words everywhere:
 | Narrow             | `filter`  | Filter                             |
 | Order              | `sort`    | Sort                               |
 
+## A few choices
+
+`<Segmented value={…} options={…} onchange={…} label="…" />`,
+`components/ui/Segmented.svelte`, is the one segmented control: two to five
+choices of a word or two, all on show, one of them on. A settings page uses
+`Choice`, which draws it or a menu by how many there are. A page's own sections
+are `SubTabs`, and choices that carry facts or buttons of their own are cards.
+`keys` makes the arrows move the choice, as in `Choice` and the grades in
+Practice; the others do not have it yet.
+
 ## Dialogs
 
 `<Sheet title="Add a calendar" size="medium" onclose={…}>`. The sheet draws the
@@ -189,6 +199,7 @@ They are the editor's own, listed for the help sheet in `lib/editor/editor-keys.
 - `scripts/consistency.test.mjs` fails on a `title` that repeats its
   `aria-label`, a tooltip that is too long or spells out a key, an icon button
   with no name, a dialog that is not a `Sheet`, a local copy of a shared control,
+  a segmented control written out by hand,
   a scoped `> *` that misses the shared parts, and a font size or colour that is
   not a token. Exceptions are listed there by
   file, each with its reason; `--list` prints what it finds.

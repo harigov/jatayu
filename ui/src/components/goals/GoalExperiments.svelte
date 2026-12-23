@@ -43,6 +43,7 @@
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import Sheet from '../ui/Sheet.svelte'
+  import Segmented from '../ui/Segmented.svelte'
 
   let { goal }: { goal: Goal } = $props()
 
@@ -527,22 +528,15 @@
     {/if}
 
     <span class="field-label gap" id="x-base">The days before</span>
-    <div class="seg-group" role="radiogroup" aria-labelledby="x-base">
-      <button
-        class="seg-opt"
-        class:on={base === 'collect'}
-        role="radio"
-        aria-checked={base === 'collect'}
-        onclick={() => (base = 'collect')}>Collect them first</button
-      >
-      <button
-        class="seg-opt"
-        class:on={base === 'window'}
-        role="radio"
-        aria-checked={base === 'window'}
-        onclick={() => (base = 'window')}>Use days I have</button
-      >
-    </div>
+    <Segmented
+      value={base}
+      options={[
+        { value: 'collect', label: 'Collect them first' },
+        { value: 'window', label: 'Use days I have' },
+      ]}
+      onchange={(value: 'window' | 'collect') => (base = value)}
+      labelledby="x-base"
+    />
     {#if base === 'collect'}
       <label class="inline">
         Collect for

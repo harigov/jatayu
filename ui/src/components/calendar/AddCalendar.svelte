@@ -24,6 +24,7 @@
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import Sheet from '../ui/Sheet.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import type {
     AccountId,
     CalendarProvider,
@@ -149,40 +150,28 @@
   footer={mode === 'address' ? addressButtons : undefined}
 >
   {#if calendarAccounts.length > 0}
-    <div class="seg-group providers" role="radiogroup" aria-label="How to add it">
-      <button
-        class="seg-opt provider"
-        role="radio"
-        aria-checked={mode === 'address'}
-        class:on={mode === 'address'}
-        onclick={() => (mode = 'address')}
-      >
-        By address
-      </button>
-      <button
-        class="seg-opt provider"
-        role="radio"
-        aria-checked={mode === 'account'}
-        class:on={mode === 'account'}
-        onclick={() => (mode = 'account')}
-      >
-        From an account
-      </button>
-    </div>
+    <Segmented
+      value={mode}
+      options={[
+        { value: 'address', label: 'By address' },
+        { value: 'account', label: 'From an account' },
+      ]}
+      onchange={(value: 'address' | 'account') => (mode = value)}
+      label="How to add it"
+      class="providers"
+      optionClass="provider"
+    />
   {/if}
 
   {#if mode === 'address'}
-    <div class="seg-group providers" role="radiogroup" aria-label="Where from">
-      {#each providers as p (p.id)}
-        <button
-          class="seg-opt provider"
-          role="radio"
-          aria-checked={provider === p.id}
-          class:on={provider === p.id}
-          onclick={() => (provider = p.id)}>{p.label}</button
-        >
-      {/each}
-    </div>
+    <Segmented
+      value={provider}
+      options={providers.map((p) => ({ value: p.id, label: p.label }))}
+      onchange={(id: CalendarProvider) => (provider = id)}
+      label="Where from"
+      class="providers"
+      optionClass="provider"
+    />
 
     {#if hint}
       <p class="hint where">{hint}</p>
@@ -249,19 +238,14 @@
       onchange={pickFile}
     />
   {:else}
-    <div class="seg-group providers" role="radiogroup" aria-label="Which account">
-      {#each calendarAccounts as a (a.id)}
-        <button
-          class="seg-opt provider"
-          role="radio"
-          aria-checked={selectedAccount === a.id}
-          class:on={selectedAccount === a.id}
-          onclick={() => pickAccount(a.id)}
-        >
-          {a.address}
-        </button>
-      {/each}
-    </div>
+    <Segmented
+      value={selectedAccount}
+      options={calendarAccounts.map((a) => ({ value: a.id, label: a.address }))}
+      onchange={(id: AccountId | null) => pickAccount(id!)}
+      label="Which account"
+      class="providers"
+      optionClass="provider"
+    />
 
     {#if loadingRemote}
       <Loading label="Looking…" />
@@ -298,7 +282,7 @@
 </Sheet>
 
 <style>
-  .providers {
+  :global(.seg-group.providers) {
     margin-bottom: var(--sp-2);
   }
 
@@ -415,10 +399,10 @@
   /* Its choices are fingertip-sized, its two fields stack, and the import
      button takes a line of the foot to itself. */
   /* Four providers do not fit a row at a readable size: two and two. */
-  :global([data-phone]) .providers {
+  :global([data-phone] .seg-group.providers) {
     flex-wrap: wrap;
   }
-  :global([data-phone]) .provider {
+  :global([data-phone] .seg-opt.provider) {
     flex: 1 1 calc(50% - 2px);
     font-size: var(--text-base);
   }

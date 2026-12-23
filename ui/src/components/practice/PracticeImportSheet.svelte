@@ -15,6 +15,7 @@
   } from '../../lib/types'
   import FilePicker from '../files/FilePicker.svelte'
   import Sheet from '../ui/Sheet.svelte'
+  import Segmented from '../ui/Segmented.svelte'
 
   let {
     topicId,
@@ -157,28 +158,16 @@
     }}
   >
     <form {id} class="practice-form" bind:this={form} onsubmit={submit}>
-      <div class="seg-group" role="radiogroup" aria-label="Import from">
-        <button
-          type="button"
-          class="seg-opt"
-          class:on={from === 'document'}
-          role="radio"
-          aria-checked={from === 'document'}
-          onclick={() => (from = 'document')}
-        >
-          A document
-        </button>
-        <button
-          type="button"
-          class="seg-opt"
-          class:on={from === 'json'}
-          role="radio"
-          aria-checked={from === 'json'}
-          onclick={() => (from = 'json')}
-        >
-          A file of cards
-        </button>
-      </div>
+      <Segmented
+        value={from}
+        options={[
+          { value: 'document', label: 'A document' },
+          { value: 'json', label: 'A file of cards' },
+        ]}
+        onchange={(value: 'document' | 'json') => (from = value)}
+        label="Import from"
+        type="button"
+      />
 
       {#if from === 'document'}
         <div class="chosen">
@@ -205,28 +194,16 @@
           {/if}
           <div>
             <span class="field-label" id="practice-make">Make</span>
-            <div class="seg-group" role="radiogroup" aria-labelledby="practice-make">
-              <button
-                type="button"
-                class="seg-opt"
-                class:on={make === 'cards'}
-                role="radio"
-                aria-checked={make === 'cards'}
-                onclick={() => (make = 'cards')}
-              >
-                Cards
-              </button>
-              <button
-                type="button"
-                class="seg-opt"
-                class:on={make === 'cases'}
-                role="radio"
-                aria-checked={make === 'cases'}
-                onclick={() => (make = 'cases')}
-              >
-                Cases
-              </button>
-            </div>
+            <Segmented
+              value={make}
+              options={[
+                { value: 'cards', label: 'Cards' },
+                { value: 'cases', label: 'Cases' },
+              ]}
+              onchange={(value: PracticeImportMakes) => (make = value)}
+              labelledby="practice-make"
+              type="button"
+            />
           </div>
         {/if}
       {:else}
