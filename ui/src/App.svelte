@@ -16,12 +16,12 @@
   import { APP_ORDER, APPS, hasSidebar } from './lib/apps'
   import { pinned } from './lib/shell/appwindow'
   import './lib/notes/notes.svelte'
-  import { todo } from './lib/todo/todo.svelte'
+  import './lib/todo/todo.svelte'
   import { calendar } from './lib/calendar/calendar.svelte'
-  import { library } from './lib/library/library.svelte'
+  import './lib/library/library.svelte'
   import './lib/mail/mail.svelte'
   import { actionPanes } from './lib/ui/action-pane.svelte'
-  import { feed } from './lib/feed/feed.svelte'
+  import './lib/feed/feed.svelte'
   import './lib/player/player.svelte'
   import './lib/feed/upnext.svelte'
   import { money } from './lib/money/money.svelte'
@@ -56,6 +56,7 @@
   import './lib/settings/transfer.svelte'
   import { hearWheelWhen } from './lib/ui/wheel'
   import { reloadForNewBuild, views, type ViewKey } from './lib/views.svelte'
+  import { deps } from './lib/shell/screen.svelte'
   import AppBar from './components/shell/AppBar.svelte'
   import BottomBar from './components/shell/BottomBar.svelte'
   import Sidebar from './components/journal/Sidebar.svelte'
@@ -344,19 +345,7 @@
   // used to be a chain of ternaries with a fallback on the end, which had
   // grown a clause per app and quietly gave any new one the *journal's*
   // accent, which is the one answer that is wrong everywhere.
-  const accent = $derived(
-    APPS[app.section].accent({
-      app,
-      todo,
-      library,
-      feed,
-      money,
-      screentime,
-      files,
-      health,
-      practice,
-    }),
-  )
+  const accent = $derived(APPS[app.section].accent(deps))
 
   // Health's question is the one not already shaped for `ChoiceDialog`: it
   // has one yes and, sometimes, a second ("Delete with its results"), where

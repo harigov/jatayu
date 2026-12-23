@@ -31,7 +31,8 @@ import { app } from '../state.svelte'
 import { todo } from '../todo/todo.svelte'
 import type { OnScreenApp } from '../types'
 
-const deps: AppDeps = {
+/** Every app's store, as `apps.ts` asks for them. */
+export const deps: AppDeps = {
   app,
   notes,
   todo,

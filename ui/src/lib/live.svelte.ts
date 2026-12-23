@@ -106,63 +106,41 @@ function onScreen(section: Section): boolean {
 
 /** An app whose reloads wait while it is off screen. See `HELD`. */
 interface Held {
-  section: Section
   /** The reloads in `RELOAD` that are its. */
   targets: readonly ReloadTarget[]
-  stale: () => boolean
-  markStale: () => void
-  start: () => Promise<unknown>
+  store: {
+    readonly stale: boolean
+    markStale(): void
+    start(): Promise<unknown>
+  }
 }
 
 /**
  * The apps whose reloads wait while they are off screen (see `onScreen`),
  * and how each catches up: its own `start`, which reads in full once marked
- * stale and draws what it has otherwise.
+ * stale and draws what it has otherwise. `null` is an app that does not wait.
+ * Every app is listed, so that a new one has to say which it is.
  */
-const HELD: readonly Held[] = [
-  {
-    section: 'feed',
-    targets: ['feed'],
-    stale: () => feed.stale,
-    markStale: () => feed.markStale(),
-    start: () => feed.start(),
-  },
-  {
-    section: 'library',
-    targets: ['library'],
-    stale: () => library.stale,
-    markStale: () => library.markStale(),
-    start: () => library.start(),
-  },
-  {
-    section: 'money',
-    targets: ['money'],
-    stale: () => money.stale,
-    markStale: () => money.markStale(),
-    start: () => money.start(),
-  },
-  {
-    section: 'screentime',
-    targets: ['screentime', 'screentimeSpans'],
-    stale: () => screentime.stale,
-    markStale: () => screentime.markStale(),
-    start: () => screentime.start(),
-  },
-  {
-    section: 'health',
-    targets: ['health', 'healthSamples'],
-    stale: () => health.stale,
-    markStale: () => health.markStale(),
-    start: () => health.start(),
-  },
-  {
-    section: 'practice',
-    targets: ['practice'],
-    stale: () => practice.stale,
-    markStale: () => practice.markStale(),
-    start: () => practice.start(),
-  },
-]
+const BY_APP: Record<Section, Held | null> = {
+  feed: { targets: ['feed'], store: feed },
+  library: { targets: ['library'], store: library },
+  money: { targets: ['money'], store: money },
+  screentime: { targets: ['screentime', 'screentimeSpans'], store: screentime },
+  health: { targets: ['health', 'healthSamples'], store: health },
+  practice: { targets: ['practice'], store: practice },
+  overview: null,
+  notes: null,
+  todo: null,
+  calendar: null,
+  mail: null,
+  files: null,
+  assistant: null,
+  journal: null,
+}
+
+const HELD = Object.entries(BY_APP).flatMap(([section, held]) =>
+  held ? [{ section: section as Section, ...held }] : [],
+)
 
 /**
  * The things that can be reloaded, by name.
@@ -743,7 +721,7 @@ class Live {
       // the one on screen now.
       if (this.#missed) {
         this.#missed = false
-        for (const held of HELD) held.markStale()
+        for (const held of HELD) held.store.markStale()
         // The pages of cards are read wherever they are drawn, on screen or
         // not: one left as it was would have its next change saved over the
         // newer page.
@@ -788,7 +766,7 @@ class Live {
     if (target === 'money') moneyHome.refreshSoon()
     if (target === 'stocks' || target === 'subscriptions') void RELOAD[target]()
     for (const held of HELD) {
-      if (held.targets.includes(target) && !onScreen(held.section)) held.markStale()
+      if (held.targets.includes(target) && !onScreen(held.section)) held.store.markStale()
     }
   }
 
@@ -799,7 +777,7 @@ class Live {
     if (now - this.#caughtUpAt < 500) return
     this.#caughtUpAt = now
     for (const held of HELD) {
-      if (onScreen(held.section) && held.stale()) void held.start().catch(() => {})
+      if (onScreen(held.section) && held.store.stale) void held.store.start().catch(() => {})
     }
     // The queue and the task list may have moved while this window was
     // hidden (a panel card accepted an action item, for one): a hidden

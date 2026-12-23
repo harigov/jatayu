@@ -29,6 +29,7 @@
 // hands it over as a plain argument.
 
 import type { Group } from './shell/shortcuts.svelte'
+import type { APP_COLOURS } from './ui/themes'
 import type { IconName } from './icons'
 import type { SymbolName } from './symbols'
 import type { app as appSingleton } from './state.svelte'
@@ -112,6 +113,15 @@ export const BAR_ORDER = [
   'journal',
 ] as const satisfies readonly Section[]
 
+/** Does not compile unless `T` is nothing: how a list that must hold every app
+ *  says which one it left off. */
+type Nothing<T extends never> = T
+
+/** The bar and the themes' colours each name every app; `satisfies` alone would
+ *  let a new one be left out without a word. */
+export type LeftOffTheBar = Nothing<Exclude<Section, 'assistant' | (typeof BAR_ORDER)[number]>>
+export type LeftWithoutColour = Nothing<Exclude<Section, (typeof APP_COLOURS)[number]>>
+
 /** Apps whose main thing is a page of writing: the help sheet lists the text
  *  editor's keys there. */
 export const WRITING_APPS: ReadonlySet<Section> = new Set<Section>(['journal', 'notes', 'mail'])
@@ -123,8 +133,9 @@ export function hasSidebar(section: Section): section is SidebarSection {
   return section !== 'overview' && section !== 'practice'
 }
 
-/** The stores an app's own entry reads what it is showing from -- handed
- *  over by `screen.svelte.ts`, which already imported every one of them. */
+/** The stores an app's own entry reads its colour, its search and what it is
+ *  showing from -- handed over by `screen.svelte.ts`, which already imported
+ *  every one of them. */
 export interface AppDeps {
   app: AppLike
   notes: NotesLike
@@ -156,19 +167,6 @@ export interface AppSearch {
   placeholder: string
   query: string
   set(query: string): void
-}
-
-/** What `App.svelte`'s accent needs from the stores that hold a colour. */
-export interface AccentDeps {
-  app: AppLike
-  todo: TodoLike
-  library: LibraryLike
-  feed: FeedLike
-  money: MoneyLike
-  screentime: ScreenTimeLike
-  files: FilesLike
-  health: HealthLike
-  practice: PracticeLike
 }
 
 /** What `shortcuts.svelte.ts`'s "start the next thing" needs from every
@@ -207,7 +205,7 @@ export interface AppModule {
   /** Can this vault's backend run the app? */
   supported(app: AppLike): boolean
   /** The colour the window tints itself while this app is open. */
-  accent(deps: AccentDeps): string
+  accent(deps: AppDeps): string
   /** What "start the next thing" does here. */
   create(deps: CreateDeps): unknown
   /** What is on screen in this app, sent to the assistant with every
