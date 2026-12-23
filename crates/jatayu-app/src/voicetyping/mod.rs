@@ -677,24 +677,27 @@ pub fn take_back(app: &AppHandle, at: Instant) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         cancel(&app).await;
-        let seq = {
+        // The lock is let go of before anything is waited for.
+        let put_back = {
             let mut inner = locked(&app);
             let Some((_, pending, typing)) = inner.aside.take_if(|(by, ..)| *by == at) else {
                 return;
             };
-            // Another has begun since: its card is the one to see.
             if inner.session.is_some() {
-                drop(inner);
-                settle(&app, pending.assist.as_deref(), "cancelled").await;
-                return;
+                // Another has begun since: its card is the one to see.
+                Err(pending)
+            } else {
+                let seq = pending.seq;
+                panel::show(&app, card(&typing));
+                inner.last = Some(typing);
+                inner.pending = Some(pending);
+                Ok(seq)
             }
-            let seq = pending.seq;
-            panel::show(&app, card(&typing));
-            inner.last = Some(typing);
-            inner.pending = Some(pending);
-            seq
         };
-        clear_failed(&app, seq, COPY_LINGER).await;
+        match put_back {
+            Ok(seq) => clear_failed(&app, seq, COPY_LINGER).await,
+            Err(pending) => settle(&app, pending.assist.as_deref(), "cancelled").await,
+        }
     });
 }
 
