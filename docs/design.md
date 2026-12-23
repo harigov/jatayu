@@ -94,17 +94,16 @@ window's left edge, beside the app bar, or on the fold button, and it is drawn
 over the app for a quick choice and goes again when the pointer leaves. Over
 rather than beside, so the list you were reading does not move under you.
 
-Settings is a dialog with tabs rather than a
-popover hanging out of the side of the bar. It outgrew the popover twice:
-once when it acquired an instructions box somebody is expected to write a
-paragraph into, and again when that box had to become a *second* dialog
-raised out of the first, so the application had two settings surfaces and one
-of them had to close before the other could open.
+Settings is a page drawn where an app would be, with its own list of pages
+down the side in groups: the app itself, You, AI, Apps, and Security & data. A
+box above the list finds any setting by the words somebody would use for it. On
+a phone the list comes first and a page opens over it. Where a new setting
+goes, and how each kind is drawn and worded, is
+[plans/settings.md](plans/settings.md).
 
-Settings has an **About You** tab as well, which is where the assistant learns
-whose vault this is (see [Who it works for](#who-it-works-for)) and where the
-**areas** are defined, and a **Data** tab,
-which is where the vault is written out as files anything can read and read
+**About you** is where the assistant learns whose vault this is (see [Who it
+works for](#who-it-works-for)) and where the **areas** are defined. **Import &
+export** is where the vault is written out as files anything can read and read
 back again — see [leaving with your writing](#leaving-with-your-writing).
 
 The **Assistant** app is the conversation: the whole window, one long thread

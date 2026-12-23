@@ -9,7 +9,7 @@
 //!
 //! Dictation is kept the same way: [`WritingAction::Dictate`], with what the
 //! speech model heard as the `original` and the written-up text as the
-//! `result`. See `docs/plans/dictation.md`.
+//! `result`. See `docs/plans/voice-typing.md`.
 //!
 //! So is writing by voice, in a conversation with the assistant: a selection
 //! rewritten as it was asked to be said aloud ([`WritingAction::Simplify`], or
