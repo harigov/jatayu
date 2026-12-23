@@ -20,6 +20,7 @@ import type {
   VoiceState,
 } from '../types'
 import { VaultError } from '../types'
+import { str } from './mock-db'
 
 // ── A session ────────────────────────────────────────────────────────
 
@@ -216,4 +217,58 @@ export function mockVoiceSample(): VoiceSample {
   let binary = ''
   for (const b of bytes) binary += String.fromCharCode(b)
   return { wav: btoa(binary) }
+}
+
+export const MOCK_VOICE_COMMANDS: ReadonlySet<string> = new Set([
+  'voice_models',
+  'download_voice_model',
+  'cancel_voice_model_download',
+  'delete_voice_model',
+  'voice_sample',
+])
+
+export const MOCK_VOICE_SHELL_COMMANDS: ReadonlySet<string> = new Set([
+  'voice_stop',
+  'voice_set_muted',
+  'voice_set_screen',
+])
+
+/** Answers the commands above, as the service would. */
+export function mockVoiceCommands(cmd: string, args: Record<string, unknown>): unknown {
+  switch (cmd) {
+    case 'voice_models':
+      return mockVoiceModels()
+
+    case 'download_voice_model':
+      mockDownloadVoiceModel(str(args.id))
+      return undefined
+
+    case 'cancel_voice_model_download':
+      mockCancelVoiceModelDownload(str(args.id))
+      return undefined
+
+    case 'delete_voice_model':
+      mockDeleteVoiceModel(str(args.id))
+      return undefined
+
+    case 'voice_sample':
+      return mockVoiceSample()
+
+    // ── Talking to the assistant, called by name -- see `api.ts`'s
+    //    `voiceStart`, which `mock-voice.ts` stands in for ───────────────
+
+    case 'voice_stop':
+      mockVoiceStop()
+      return undefined
+
+    case 'voice_set_muted':
+      mockVoiceSetMuted(Boolean(args.muted))
+      return undefined
+
+    case 'voice_set_screen':
+      mockVoiceSetScreen((args.onScreen as OnScreen | null | undefined) ?? null)
+      return undefined
+    default:
+      throw new VaultError('unknown', `no mock for command ${cmd}`)
+  }
 }

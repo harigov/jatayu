@@ -52,16 +52,7 @@ import {
   mockMeetingsReadSpeechFrom,
   type MockSpeech,
 } from './mock-meetings'
-import {
-  mockCancelVoiceModelDownload,
-  mockDeleteVoiceModel,
-  mockDownloadVoiceModel,
-  mockVoiceModels,
-  mockVoiceSample,
-  mockVoiceSetMuted,
-  mockVoiceSetScreen,
-  mockVoiceStop,
-} from './mock-voice'
+import { mockVoiceSample } from './mock-voice'
 import {
   mockCancelImageModelDownload,
   mockDeleteImageModel,
@@ -738,25 +729,6 @@ export const mockInvoke = async <T>(
         (args.weekStart as string | null | undefined) ?? null,
       ) as T
 
-    case 'voice_models':
-      requireUnlocked()
-      return mockVoiceModels() as T
-    case 'download_voice_model':
-      requireUnlocked()
-      mockDownloadVoiceModel(str(args.id))
-      return undefined as T
-    case 'cancel_voice_model_download':
-      requireUnlocked()
-      mockCancelVoiceModelDownload(str(args.id))
-      return undefined as T
-    case 'delete_voice_model':
-      requireUnlocked()
-      mockDeleteVoiceModel(str(args.id))
-      return undefined as T
-    case 'voice_sample':
-      requireUnlocked()
-      return mockVoiceSample() as T
-
     case 'image_models':
       requireUnlocked()
       return mockImageModels() as T
@@ -861,19 +833,6 @@ export const mockInvoke = async <T>(
       return mockVoiceSample() as T
     case 'set_panel_theme':
     case 'panel_reset_place':
-      return undefined as T
-
-    // ── Talking to the assistant, called by name -- see `api.ts`'s
-    //    `voiceStart`, which `mock-voice.ts` stands in for ───────────────
-
-    case 'voice_stop':
-      mockVoiceStop()
-      return undefined as T
-    case 'voice_set_muted':
-      mockVoiceSetMuted(Boolean(args.muted))
-      return undefined as T
-    case 'voice_set_screen':
-      mockVoiceSetScreen((args.onScreen as OnScreen | null | undefined) ?? null)
       return undefined as T
 
     default:

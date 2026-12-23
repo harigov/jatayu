@@ -67,6 +67,7 @@ import { MOCK_MODEL_COMMANDS, mockModels } from './mock-models'
 import { MOCK_ASSISTANT_COMMANDS, mockAssistant } from './mock-assistant'
 import { MOCK_TRANSFER_COMMANDS, MOCK_TRANSFER_SHELL_COMMANDS, mockTransfer } from './mock-transfer'
 import { MOCK_ACCOUNT_COMMANDS, MOCK_ACCOUNT_SHELL_COMMANDS, mockAccounts } from './mock-accounts'
+import { MOCK_VOICE_COMMANDS, MOCK_VOICE_SHELL_COMMANDS, mockVoiceCommands } from './mock-voice'
 
 /** One file's worth of the mock: the commands it answers, and how. */
 export interface MockDomain {
@@ -137,6 +138,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_ASSISTANT_COMMANDS, NONE, mockAssistant),
   domain(MOCK_TRANSFER_COMMANDS, MOCK_TRANSFER_SHELL_COMMANDS, mockTransfer),
   domain(MOCK_ACCOUNT_COMMANDS, MOCK_ACCOUNT_SHELL_COMMANDS, mockAccounts),
+  domain(MOCK_VOICE_COMMANDS, MOCK_VOICE_SHELL_COMMANDS, mockVoiceCommands),
 ]
 
 /** The domain that answers `cmd`, if one does. */
