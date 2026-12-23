@@ -33,7 +33,8 @@
 
 use crate::error::Result;
 use crate::id::{EntryId, JournalId, ReadingId, TrackerId};
-use crate::tracker::{Aggregate, Reading, Tracker};
+pub use crate::tracker::TrackerDay;
+use crate::tracker::{Reading, Tracker};
 use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -176,52 +177,6 @@ impl ReadingQuery {
     }
 }
 
-/// One tracker's day, rolled up. The unit an analytics view is built from.
-///
-/// Deliberately raw: `count` and `sum` rather than "the answer", because
-/// which of them *is* the answer depends on the tracker's
-/// [`Aggregate`](crate::tracker::Aggregate) and that belongs to the
-/// definition, not to the arithmetic. [`TrackerDay::value_for`] applies it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TrackerDay {
-    pub tracker_id: TrackerId,
-    pub date: Date,
-    /// How many readings landed on this day.
-    pub count: u32,
-    pub sum: f64,
-    pub max: f64,
-    /// Earliest and latest *known* times. `None` when every reading that day
-    /// was recorded without one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub first_at: Option<Timestamp>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_at: Option<Timestamp>,
-}
-
-impl TrackerDay {
-    /// The one number this day is worth, under a given aggregate.
-    pub fn value_for(&self, aggregate: Aggregate) -> f64 {
-        match aggregate {
-            Aggregate::Count => f64::from(self.count),
-            Aggregate::Sum => self.sum,
-            Aggregate::Max => self.max,
-            // Only a measured tracker asks for a middle, and its row already
-            // holds it, however many points it was made of.
-            Aggregate::Median => self.max,
-            // A row holds no last or least of its readings. A tracker that
-            // asks for one has a row already holding it, on its own.
-            Aggregate::Mean | Aggregate::Last | Aggregate::Min => {
-                if self.count == 0 {
-                    0.0
-                } else {
-                    self.sum / f64::from(self.count)
-                }
-            }
-        }
-    }
-}
-
 /// The persistence contract for trackers and their readings.
 pub trait TrackerStore: Send + Sync {
     // ---- definitions ----------------------------------------------------
@@ -306,7 +261,7 @@ pub fn tracker_aad(id: TrackerId) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tracker::Reading;
+    use crate::tracker::{Aggregate, Reading};
 
     fn day(n: i8) -> Date {
         Date::constant(2026, 3, n)

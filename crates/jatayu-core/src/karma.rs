@@ -50,8 +50,9 @@
 
 use crate::id::TrackerId;
 use crate::purpose::Goal;
-use crate::store::trackers::TrackerDay;
-use crate::tracker::{Period, Standing, Tally, Target, Tracker, TrackerKind, TrackerSource};
+use crate::tracker::{
+    Period, Standing, Tally, Target, Tracker, TrackerDay, TrackerKind, TrackerSource,
+};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
