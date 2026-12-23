@@ -61,6 +61,7 @@ mod notes;
 mod notices;
 mod period_plans;
 mod plans;
+mod practice;
 mod proactive;
 mod profile;
 mod proposals;
@@ -344,6 +345,9 @@ struct EditLocks {
     /// What models said about websites and sender domains -- see
     /// `Vault::update_vouch_book`.
     vouch_book: Mutex<()>,
+    /// A practice topic or item, changed as it is now -- see
+    /// `Vault::update_practice_item`.
+    practice: Mutex<()>,
 }
 
 impl Vault {

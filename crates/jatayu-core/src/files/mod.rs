@@ -1022,6 +1022,9 @@ pub enum RefKind {
     /// A story in the Feed: its episode, transcript, kept article and audio
     /// ([`crate::news::Story::files`]).
     Story,
+    /// A card, case or round of questions in Practice, and the pictures,
+    /// recordings and pages it shows ([`crate::practice::PracticeItem::files`]).
+    PracticeItem,
 }
 
 impl RefKind {
@@ -1036,6 +1039,7 @@ impl RefKind {
             RefKind::BodyCheckin => "body_checkin",
             RefKind::Item => "item",
             RefKind::Story => "story",
+            RefKind::PracticeItem => "practice_item",
         }
     }
 
@@ -1049,6 +1053,7 @@ impl RefKind {
             RefKind::BodyCheckin,
             RefKind::Item,
             RefKind::Story,
+            RefKind::PracticeItem,
         ]
         .into_iter()
         .find(|k| k.as_str() == s)

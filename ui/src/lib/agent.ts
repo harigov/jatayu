@@ -958,6 +958,42 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
         text: running ? 'Following' : done ? 'Followed' : 'Follow',
         detail: arg(args, 'name'),
       }
+    case 'list_practice_topics':
+      return {
+        text: running
+          ? 'Looking at what you are practising'
+          : done
+            ? 'Looked at what you are practising'
+            : 'Look at what you are practising',
+        detail: null,
+      }
+    case 'list_practice_cards':
+      return {
+        text: running
+          ? 'Looking through your cards'
+          : done
+            ? 'Looked through your cards'
+            : 'Look through your cards',
+        detail: null,
+      }
+    case 'add_practice_cards': {
+      const cards = (args as { cards?: unknown } | null)?.cards
+      const what = Array.isArray(cards) && cards.length > 0 ? amount(cards.length, 'card') : 'cards'
+      return {
+        text: running ? `Adding ${what}` : done ? `Added ${what}` : `Add ${what}`,
+        detail: null,
+      }
+    }
+    case 'add_practice_case':
+      return {
+        text: running ? 'Writing a case' : done ? 'Wrote a case' : 'Write a case',
+        detail: arg(args, 'title'),
+      }
+    case 'record_practice_answer':
+      return {
+        text: running ? 'Noting your answer' : done ? 'Noted your answer' : 'Note your answer',
+        detail: null,
+      }
   }
   const [verb = name, ...rest] = name.split('_')
   const object = rest.join(' ')

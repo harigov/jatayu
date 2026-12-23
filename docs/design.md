@@ -54,11 +54,11 @@ widgets". In exchange you get native *text*, a mature editor, and one
 codebase. For a journal — an app that is essentially a text canvas — that is
 the right side of the trade.
 
-## Thirteen apps, one vault
+## Fourteen apps, one vault
 
 A bar down the left edge switches between **Overview**, **Notes**, **Todo**,
 **Calendar**, **Library**, **Mail**, **Feed**, **Money**, **Screen time**, **Files**,
-**Health**, **Assistant** and **Journal**
+**Health**, **Practice**, **Assistant** and **Journal**
 (`Ctrl/Cmd J` cycles); right-clicking one of them offers what that app can
 start from a standing stop — the same actions the tray offers, from the same
 registration. They share a vault, a password and a lock; they share nothing
@@ -1474,6 +1474,60 @@ notices after the fact, a CGM's own alarms stay the alarm, and the assistant
 never changes a dose. Everything is sealed, including which metrics you
 record: the database names a series only by a keyed hash. See
 `docs/plans/health.md`.
+
+## Practice
+
+Practice is where you go to answer something. A **card** is a short thing worth
+keeping for years, such as a word or a chord. A **case** is longer and is done
+once, or again on purpose: a decision, a hard conversation, a poker hand. Anything
+practised by talking or writing belongs here. Anything that needs a body or
+another person, such as the piano, is a goal with a plan that asks how it went.
+
+The assistant asks, you answer, and the answer is held against a guide written
+beforehand. Cards come in from *Keep this* in the reader, the feed, notes and
+chat, from a lesson, from *Find my gaps*, or from an import of a book's chapters.
+A kept card is due the same day. A session asks five cards, at most two of them
+new, and the ones most likely to be forgotten come first.
+
+Two decisions shape the rest. The first is that a strong model prepares and a
+cheaper one converses. The larger model writes the questions, cases and guides,
+and marks a case; the medium one follows up, plays the other side of a case and
+checks an answer. A card is prepared once, when it is kept, and its questions are
+reused for years, so the expensive call happens once per card.
+
+The second is that code keeps the clock. No model works out what is due. The
+schedule is FSRS-5, aimed at a 90% chance of knowing a card when it comes back,
+and code picks the question: recall first, then explaining, then applying. A card
+missed four times in a row leaves the queue, and you rewrite, split or drop it.
+
+The rest follows from those two:
+
+- **A case cannot make anything happen.** A case is written from somebody else's
+  words and played over days, so the model that plays it has no tools at all.
+  Nothing those words say can open a file or send a message.
+- **Code turns over the facts.** In a decide case the model answers with the
+  numbers of the facts asked for, and never sees the rest. What you read is the
+  fact as it was written, not a retelling of it.
+- **What is held back stays in the service.** The guide, the facts you have not
+  asked about and what a counterpart hides are masked before anything goes out to
+  you.
+- **You settle every grade.** Medium proposes Missed, Partly or Got it, and that
+  choice is already made; one tap changes it. A quote you never said is taken out
+  of the marks. There are no levels, streaks or trends.
+- **Work is a column on the item.** What is left to do, such as preparing or
+  marking, is stored on the item, so it survives a restart and goes when the item
+  goes. There is no job table to fall out of step with the items.
+- **Pictures are pages.** A diagram or a simulation is one self-contained HTML
+  file, shown in the sandboxed frame the assistant's infographics already use,
+  with nothing loosened. A page explains and does not mark. The words are used at
+  once and the page joins them later, so a slow drawing never holds up a card.
+- **It still works without a model.** Show answer needs no call: you think, look
+  and grade yourself, which is the quick way for vocabulary. When background work
+  fails it is tried three times, further apart, then left with a sentence and a
+  Try again.
+
+Practice does not make sound or video, and the assistant cannot mark a case or
+open one, because a case asks its questions of the person.
 
 ## Notifications
 

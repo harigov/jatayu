@@ -360,6 +360,20 @@ fn template_aad_label_is_pinned() {
     );
 }
 
+// ---- practice -------------------------------------------------------------
+
+#[test]
+fn practice_aad_labels_are_pinned() {
+    assert_eq!(
+        store::practice::practice_topic_aad(id::<PracticeTopicId>()),
+        b"jatayu.practice_topic.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+    assert_eq!(
+        store::practice::practice_item_aad(id::<PracticeItemId>()),
+        b"jatayu.practice_item.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+}
+
 // ---- proposals ----------------------------------------------------------
 
 #[test]
@@ -545,6 +559,8 @@ fn every_typed_id_kind_is_pinned() {
     assert_eq!(JobId::KIND, "job");
     assert_eq!(WritingId::KIND, "writing");
     assert_eq!(ProposalId::KIND, "proposal");
+    assert_eq!(PracticeTopicId::KIND, "practice_topic");
+    assert_eq!(PracticeItemId::KIND, "practice_item");
     assert_eq!(RecordingId::KIND, "recording");
     assert_eq!(TranscriptId::KIND, "transcript");
     assert_eq!(VoiceprintId::KIND, "voiceprint");

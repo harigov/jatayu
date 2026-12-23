@@ -543,6 +543,8 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
                 // What the health tools write most: a meal or a dose. The
                 // tools that write something else name it above.
                 tools::Domain::Health => Kind::Meal,
+                // A card, a case or an answer to one: all of them are items.
+                tools::Domain::Practice => Kind::PracticeItem,
             },
         };
         add(kind, &entry.ids);

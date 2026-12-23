@@ -99,6 +99,7 @@ pub enum App {
     /// The Files app, its Photos view included.
     Files,
     Health,
+    Practice,
     Assistant,
     Journal,
     /// Settings is a page drawn where the app would be, not a dialog over
@@ -126,6 +127,9 @@ impl App {
             App::Health => {
                 "the Health app, where their activity, sleep, vitals, meals, medications, \
                  conditions and medical records are"
+            }
+            App::Practice => {
+                "Practice, where what they are getting better at is, with its cards and cases"
             }
             App::Assistant => {
                 "the Assistant app, where this conversation fills the window and nothing \

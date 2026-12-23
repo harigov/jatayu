@@ -39,7 +39,6 @@
   import { growingBoxHeight } from '../lib/boxsize'
   import { clipboardPicture, mayBePicture } from '../lib/clipboard-picture'
   import { lookOf } from '../lib/companion'
-  import { isReadable } from '../lib/documents'
   import InfographicFrame from './InfographicFrame.svelte'
   import { listening } from '../lib/listen.svelte'
   import { player } from '../lib/player.svelte'
@@ -52,15 +51,16 @@
   import { openEntryLink } from '../lib/plan-actions'
   import { PLAN_MESSAGES } from '../lib/plans'
   import { renderMarkdown } from '../lib/markdown'
-  import { notify } from '../lib/notify.svelte'
   import { openExternal } from '../lib/open-external'
   import { isWebUrl, pageAskLabel, splitPageAsk } from '../lib/page-ask'
   import { headline, toWire } from '../lib/onscreen'
   import { panels } from '../lib/panels.svelte'
   import { phone } from '../lib/phone.svelte'
-  import { reader, type ReaderPlaceRequest } from '../lib/reader.svelte'
+  import type { ReaderPlaceRequest } from '../lib/reader.svelte'
+  import { openFileLink } from '../lib/open-file-link'
   import { onScreenNow } from '../lib/screen.svelte'
-  import { app, handle } from '../lib/state.svelte'
+  import { practice } from '../lib/practice.svelte'
+  import { app } from '../lib/state.svelte'
   import type { Attachment, ConversationId, FileEntry, FileId, Job } from '../lib/types'
   import { voice } from '../lib/voice.svelte'
   import ChatReply from './ChatReply.svelte'
@@ -150,6 +150,43 @@
   onDestroy(() => {
     if (copiedTimer) clearTimeout(copiedTimer)
   })
+
+  // ── Keeping a reply in Practice ─────────────────────────────────────
+
+  /** What was selected in a reply as its button was pressed: on a phone the
+   *  tap that follows puts the selection away before the click arrives. */
+  let held = ''
+
+  /** The words selected, when all of them are in the reply beside `button`;
+   *  empty when nothing is, or the selection is somewhere else. */
+  function selectedInReply(button: EventTarget | null): string {
+    const reply = (button as HTMLElement).closest('article')?.querySelector('.reply')
+    const selection = document.getSelection()
+    if (!reply || !selection || selection.isCollapsed || selection.rangeCount === 0) return ''
+    const range = selection.getRangeAt(0)
+    if (!reply.contains(range.startContainer)) return ''
+    if (!reply.contains(range.endContainer)) {
+      // A triple click on the last line ends just past the reply, having
+      // taken no words from there.
+      const past = document.createRange()
+      past.setStartAfter(reply)
+      past.setEnd(range.endContainer, range.endOffset)
+      if (past.toString().trim() !== '') return ''
+    }
+    return selection.toString().trim()
+  }
+
+  /** The selected words, else the whole reply. A keyboard's press has no
+   *  pointer before it, so the selection is read then. */
+  function keepReply(e: MouseEvent, reply: string) {
+    const words = e.detail === 0 ? selectedInReply(e.currentTarget) : held
+    const id = agent.conversationId
+    held = ''
+    void practice.keep(words || reply, {
+      label: 'a conversation with the assistant',
+      link: id ? { type: 'conversation', id } : null,
+    })
+  }
 
   // ── The clock a running turn is on ──────────────────────────────────
   //
@@ -445,25 +482,10 @@
 
   /** A `files:` link in a reply, which `renderMarkdown` draws as a button
    *  carrying the id -- and, when the assistant cited a place in a document,
-   *  the page or the block. Looked up afresh: what is wanted is the file as
-   *  it is now, and it may have been trashed since it was named. A document
-   *  opens in the reader, at the place cited; anything else in the viewer. */
-  async function openLinked(
-    id: FileId,
-    place: ReaderPlaceRequest = {},
-    atMs: number | null = null,
-  ) {
-    try {
-      const [file] = await lookupFiles([id], { fresh: true })
-      if (!file) notify.warn('That file is no longer in Files.')
-      // A time in a recording (`#t=`) plays it from there; the player says
-      // so itself when the file is not one it can play.
-      else if (atMs !== null && (await player.playFileAt(file, atMs))) return
-      else if (isReadable(file)) await reader.openFile(id, place)
-      else viewer = { files: [file], index: 0 }
-    } catch (e) {
-      await handle(e)
-    }
+   *  the page or the block. What it does is `openFileLink`'s; what it cannot
+   *  play or read is shown in this thread's viewer. */
+  function openLinked(id: FileId, place: ReaderPlaceRequest = {}, atMs: number | null = null) {
+    return openFileLink(id, place, atMs, (file) => (viewer = { files: [file], index: 0 }))
   }
 
   /** On a reply: a press on one of its `files:` chips opens the file. One
@@ -1368,6 +1390,17 @@
                   <Icon name={copied === turn.id ? 'tick' : 'copy'} size={13} weight={1.8} />
                   {copied === turn.id ? 'Copied' : 'Copy'}
                 </button>
+                {#if app.canShow('practice')}
+                  <button
+                    class="copy keep"
+                    onpointerdown={(e) => (held = selectedInReply(e.currentTarget))}
+                    onclick={(e) => keepReply(e, turn.text)}
+                    title="Keep in Practice: the words selected, or the whole reply"
+                  >
+                    <Icon name="flashcards" size={13} weight={1.8} />
+                    Keep in Practice
+                  </button>
+                {/if}
               </div>
             {/if}
           {/if}
@@ -2059,6 +2092,10 @@
   .copy:hover {
     background: var(--bg-hover);
     color: var(--fg-muted);
+  }
+  /* Beside Copy, without its pull into the margin. */
+  .keep {
+    margin-left: 0;
   }
 
   /* ── A rendered reply ──────────────────────────────────────────────

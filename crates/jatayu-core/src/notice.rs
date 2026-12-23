@@ -1000,6 +1000,13 @@ pub const SOURCES: &[SourceInfo] = &[
         own_action: false,
     },
     SourceInfo {
+        key: "practice",
+        name: "Practice",
+        urgency: Urgency::Normal,
+        about: "A case is ready or has been marked.",
+        own_action: false,
+    },
+    SourceInfo {
         key: "routines",
         name: "Routines and briefs",
         urgency: Urgency::Normal,
@@ -1141,6 +1148,7 @@ pub fn source(key: &str) -> Option<&'static SourceInfo> {
 /// | `remote:unreachable`, `remote:restarted`, `remote:outdated` | the server out of reach / restarted / newer than this copy (the desktop's `remote`) | sync |
 /// | `job:{job}` | research or a project ready, the assistant's task done or failed (`jobs`, `jobs::task`) | jobs |
 /// | `update:{job or from}` | a job's or a watch's update nobody heard (`reach`) | jobs |
+/// | `practice:{item}` | a case written or marked, a round of questions ready (Practice's background work) | practice |
 /// | `routine:{id}`, `routine:{id}:{subject}` | a routine ready or failed (`scheduler`) | routines |
 /// | `meeting:{recording}` | meeting notes ready (`meeting::pipeline`) | meetings |
 /// | `meeting-expiry:{recording}` | a failed recording about to be deleted (`meeting::spool`) | meetings |
@@ -1168,6 +1176,7 @@ pub fn source_for_key(key: Option<&str>, domain: Option<&str>) -> &'static str {
         "dose" => Some("health"),
         "health-stale" | "account" | "feed" | "calendars" | "remote" => Some("sync"),
         "job" | "update" => Some("jobs"),
+        "practice" => Some("practice"),
         "routine" => Some("routines"),
         "meeting" | "meeting-expiry" => Some("meetings"),
         "money" => Some("money"),
@@ -1192,6 +1201,7 @@ pub fn source_for_key(key: Option<&str>, domain: Option<&str>) -> &'static str {
         "meetings" => "meetings",
         "money" => "money",
         "news" => "feed",
+        "practice" => "practice",
         "files" => "app",
         _ => "other",
     }
@@ -1213,6 +1223,7 @@ pub fn app_for_key(key: Option<&str>, domain: Option<&str>) -> Option<&'static s
         "meeting" | "meeting-expiry" => Some("notes"),
         "money" => Some("money"),
         "news" | "feed" => Some("feed"),
+        "practice" => Some("practice"),
         // About no one app: a timer, an account or a feed that will not
         // sync, a job, a routine, a backup, a question, the router's own --
         // and a message already sent that did not go, which the outbox still
@@ -1233,6 +1244,7 @@ pub fn app_for_key(key: Option<&str>, domain: Option<&str>) -> Option<&'static s
         "meetings" => Some("notes"),
         "money" => Some("money"),
         "news" => Some("feed"),
+        "practice" => Some("practice"),
         "files" => Some("files"),
         _ => None,
     }
@@ -2106,6 +2118,7 @@ mod tests {
         assert_eq!(app_for_key(Some("event-soon:x"), None), Some("calendar"));
         assert_eq!(app_for_key(Some("meeting:x"), None), Some("notes"));
         assert_eq!(app_for_key(Some("dose:x"), Some("health")), Some("health"));
+        assert_eq!(app_for_key(Some("practice:x"), None), Some("practice"));
         assert_eq!(app_for_key(Some("thread:9"), Some("mail")), Some("mail"), "by its domain");
         assert_eq!(app_for_key(None, Some("news")), Some("feed"));
         for none in
@@ -2263,6 +2276,7 @@ mod tests {
             (Some("job:0193-job"), Some("agent"), "jobs"),
             (Some("update:0193-job"), Some("agent"), "jobs"),
             (Some("update:Watch: CI on PR 412"), Some("agent"), "jobs"),
+            (Some("practice:0193-item"), Some("practice"), "practice"),
             (Some("routine:0193-routine"), Some("agent"), "routines"),
             (Some("routine:0193-routine:subject-1"), Some("agent"), "routines"),
             (Some("meeting:0193-recording"), Some("meetings"), "meetings"),

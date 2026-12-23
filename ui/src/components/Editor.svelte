@@ -23,7 +23,14 @@
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
-  import type { Attachment, Entry, QuickReading, RichDoc, Template } from '../lib/types'
+  import type {
+    Attachment,
+    Entry,
+    PracticeSource,
+    QuickReading,
+    RichDoc,
+    Template,
+  } from '../lib/types'
   import { api } from '../lib/api'
   import { ask, quick, slot } from '../lib/quick.svelte'
   import { tracking } from '../lib/tracking.svelte'
@@ -235,6 +242,14 @@
     return documentToMarkdown(heading, (editor.getJSON().content ?? []) as PMNode[])
   }
 
+  /** Where words kept from this page are from, as a card says it. */
+  function daySource(): PracticeSource {
+    return {
+      label: entry!.title.trim() || longDate(entry!.localDate),
+      link: { type: 'entry', id: entry!.id },
+    }
+  }
+
   onDestroy(() => {
     // `RichText` captures the document on the way out; this makes sure it
     // reaches disk.
@@ -309,6 +324,7 @@
       templateFor="journal"
       oninsert={(t: Template) => void insertTemplate(t)}
       markdown={dayAsMarkdown}
+      source={daySource}
     />
 
     <div class="scroll canvas">

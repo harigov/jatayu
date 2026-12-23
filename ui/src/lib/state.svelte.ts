@@ -967,6 +967,11 @@ class AppState {
     return this.status?.capabilities?.health === true
   }
 
+  /** Whether this vault can keep topics, cards and cases. */
+  get supportsPractice(): boolean {
+    return this.status?.capabilities?.practice === true
+  }
+
   /**
    * Is this section available on the vault that is open?
    *

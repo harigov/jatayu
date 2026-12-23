@@ -51,6 +51,8 @@ export const KIND_LABELS: Record<TrashKind, string> = {
   moneyCategory: 'Money category',
   moneyRule: 'Money rule',
   event: 'Calendar event',
+  practiceTopic: 'Practice topic',
+  practiceItem: 'Practice item',
 }
 
 /** The kinds each app's own "Recently deleted" shows. */
@@ -59,6 +61,7 @@ export const KINDS_BY_APP = {
   todo: ['project', 'task', 'block'],
   journal: ['entry', 'journal'],
   library: ['shelf', 'item', 'log'],
+  practice: ['practiceTopic', 'practiceItem'],
 } as const satisfies Record<string, readonly TrashKind[]>
 
 const DAY_MS = 86_400_000

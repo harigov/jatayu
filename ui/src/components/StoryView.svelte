@@ -62,6 +62,7 @@
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { openExternal } from '../lib/open-external'
   import { phone } from '../lib/phone.svelte'
+  import { practice } from '../lib/practice.svelte'
   import { downloadLine, episodeProgress, formatDuration, workLine } from '../lib/podcast'
   import { COLUMN_PX, minutesToRead, paneStyle } from '../lib/reading'
   // Named apart: `reading` is also what being read aloud is called.
@@ -395,6 +396,22 @@
     if (item) shelved = new Set([...shelved, story.id])
   }
 
+  // ── Keeping it in Practice ────────────────────────────────────────────
+
+  /**
+   * The whole story: its body is in a frame nothing can be read out of, so
+   * there is no selection to take. The title and the summary, or the text
+   * itself for a story that came with no summary.
+   */
+  function keepStory() {
+    const headline = story.title.trim()
+    const text = story.summary.trim() || (body && shownFor === story.id ? plainText(body.html) : '')
+    void practice.keep([headline, text].filter(Boolean).join('\n\n'), {
+      label: headline || host || 'a story in the Feed',
+      link: { type: 'story', id: story.id },
+    })
+  }
+
   // ── Saving it as audio ─────────────────────────────────────────────────
   //
   // Listen -- reading it aloud now -- is the pane's listen slot, which plays
@@ -611,6 +628,12 @@
         icon: 'book',
         disabled: shelved.has(story.id),
         run: () => void addToLibrary(),
+      },
+      app.canShow('practice') && {
+        id: 'keep',
+        label: 'Keep in Practice',
+        icon: 'flashcards',
+        run: keepStory,
       },
       {
         id: 'delete',

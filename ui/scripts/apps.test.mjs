@@ -43,7 +43,7 @@ const {
 const { ACTIONS, GROUPS } = shortcutsModule
 const { app } = stateModule
 const { tray } = trayModule
-const { APPS, APP_ORDER } = appsModule
+const { APPS, APP_ORDER, hasSidebar } = appsModule
 
 // A vault with every domain on, so every app's tray row and "Go to" binding
 // is offered -- the state `canShow` needs to say yes to everything.
@@ -67,6 +67,7 @@ const FULL_CAPABILITIES = {
   screentime: true,
   files: true,
   health: true,
+  practice: true,
 }
 const FULL_STATUS = {
   name: 'Test',
@@ -100,6 +101,7 @@ assert.deepEqual(
     'screentime',
     'files',
     'health',
+    'practice',
     'assistant',
     'journal',
   ],
@@ -118,6 +120,7 @@ const EXPECTED_APPS = {
   screentime: { label: 'Screen time', icon: 'hourglass' },
   files: { label: 'Files', icon: 'folder' },
   health: { label: 'Health', icon: 'heart-pulse' },
+  practice: { label: 'Practice', icon: 'flashcards' },
   assistant: { label: 'Assistant', icon: 'wing' },
   journal: { label: 'Journal', icon: 'quote' },
 }
@@ -128,10 +131,10 @@ for (const [section, want] of Object.entries(EXPECTED_APPS)) {
 }
 
 // The accent: `journal`, `todo`, `library`, `feed`, `money`, `screentime`,
-// `files` and `health` read a live colour -- the Feed's, Money's, Screen
-// time's, Files' and Health's fixed ones of their own, so the window is not
-// the vault's orange there; every other app is the vault's own accent
-// regardless of what it is handed.
+// `files`, `health` and `practice` read a live colour -- the Feed's, Money's,
+// Screen time's, Files', Health's and Practice's fixed ones of their own, so
+// the window is not the vault's orange there; every other app is the vault's
+// own accent regardless of what it is handed.
 const accentDeps = {
   app: { accent: 'J' },
   todo: { accent: 'T' },
@@ -141,6 +144,7 @@ const accentDeps = {
   screentime: { accent: 'S' },
   files: { accent: 'Fi' },
   health: { accent: 'H' },
+  practice: { accent: 'P' },
 }
 const EXPECTED_ACCENTS = {
   overview: 'var(--accent)',
@@ -154,12 +158,19 @@ const EXPECTED_ACCENTS = {
   screentime: 'S',
   files: 'Fi',
   health: 'H',
+  practice: 'P',
   assistant: 'var(--accent)',
   journal: 'J',
 }
 for (const [section, want] of Object.entries(EXPECTED_ACCENTS)) {
   assert.equal(APPS[section].accent(accentDeps), want, `${section}'s accent changed`)
 }
+
+assert.deepEqual(
+  APP_ORDER.filter((section) => !hasSidebar(section)),
+  ['overview', 'practice'],
+  'the apps that are one page, with no sidebar to fold',
+)
 
 // `canShow` now reads the registry; it must still say no to everything but
 // the journal until the vault says otherwise, and yes to everything once it
@@ -189,6 +200,7 @@ const EXPECTED_GROUPS = [
   'Screen time',
   'Files',
   'Health',
+  'Practice',
   'Overview',
   'Assistant',
   'Vault',
@@ -204,7 +216,7 @@ const actionShape = (a) => ({
   quick: a.quick === true,
 })
 
-// The twelve "Go to" rows plus "the next app", in the order they have always
+// The "Go to" rows plus "the next app", in the order they have always
 // been declared -- deliberately not `APP_ORDER`, since the app bar's own
 // order starts at the journal rather than the overview. See `apps.ts`'s own
 // note on why they stay hand-written.
@@ -220,6 +232,7 @@ const EXPECTED_GO_TO = [
   { id: null, keys: 'g h', label: 'Screen time', group: 'Go to', tray: false, quick: false },
   { id: null, keys: 'g e', label: 'Files', group: 'Go to', tray: false, quick: false },
   { id: null, keys: 'g p', label: 'Health', group: 'Go to', tray: false, quick: false },
+  { id: null, keys: 'g q', label: 'Practice', group: 'Go to', tray: false, quick: false },
   { id: null, keys: 'g o', label: 'Overview', group: 'Go to', tray: false, quick: false },
   { id: null, keys: 'g a', label: 'Assistant', group: 'Go to', tray: false, quick: false },
   { id: null, keys: 'mod+j', label: 'The next app', group: 'Go to', tray: false, quick: false },
@@ -254,6 +267,7 @@ const EXPECTED_QUICK_ROWS = [
   quick_('files:photos', 'Photos', 'Files'),
   quick_('files:add', 'Add files', 'Files'),
   quick_('health:today', "Today's health", 'Health'),
+  quick_('practice:start', 'Start a practice session', 'Practice'),
   quick_('assistant:runs', 'Assistant activity', 'Assistant'),
   quick_('assistant:new-routine', 'New routine', 'Assistant'),
 ]
@@ -293,6 +307,7 @@ const EXPECTED_APP_MENUS = {
   // Glancing at today, as Screen time's is: a reading, a meal and a dose are
   // each entered in the pane that shows them.
   Health: [{ id: 'health:today', label: "Today's health" }],
+  Practice: [{ id: 'practice:start', label: 'Start a practice session' }],
   // "How things are going" is the palette's alone: here it said what "Open
   // Overview" above it already does.
   Overview: [{ id: 'overview:log', label: 'Log a habit' }],

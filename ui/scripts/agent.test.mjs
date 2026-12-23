@@ -1012,6 +1012,20 @@ assert.deepEqual(toolLabel('set_timer', { at: '07:00', label: 'wake up' }, 'done
 assert.equal(toolLabel('set_timer', {}, 'waiting').detail, null)
 assert.equal(toolLabel('cancel_timer', { id: 2 }, 'running').text, 'Cancelling timer 2')
 assert.equal(toolLabel('cancel_timer', { all: true }, 'done').text, 'Cancelled all timers')
+// Practice's tools say what they touch, not their names.
+assert.equal(
+  toolLabel('list_practice_topics', {}, 'done').text,
+  'Looked at what you are practising',
+)
+assert.equal(toolLabel('list_practice_cards', {}, 'running').text, 'Looking through your cards')
+assert.equal(toolLabel('add_practice_cards', { cards: [{}, {}] }, 'done').text, 'Added 2 cards')
+assert.equal(toolLabel('add_practice_cards', { cards: [{}] }, 'running').text, 'Adding 1 card')
+assert.equal(toolLabel('add_practice_cards', null, 'waiting').text, 'Add cards')
+assert.deepEqual(toolLabel('add_practice_case', { title: 'The offer' }, 'done'), {
+  text: 'Wrote a case',
+  detail: 'The offer',
+})
+assert.equal(toolLabel('record_practice_answer', {}, 'done').text, 'Noted your answer')
 // Arguments are whatever the model wrote. Nothing in them may throw.
 for (const junk of [null, 'a string', 7, { query: 3 }, { url: 'not a url' }]) {
   toolLabel('web_search', junk, 'running')

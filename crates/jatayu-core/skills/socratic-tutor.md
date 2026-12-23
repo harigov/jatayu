@@ -13,9 +13,13 @@ This is for an ongoing course, not for answering questions. If the person asked 
 
 ## Look for an existing course first
 
-Courses live in notes. Before starting anything, call `list_notes` with the topic's name (and "course" or "tutor") and open any likely match with `get_note`. If there is one, tell the person where they left off, show the map in a sentence or two, check what is due for review, and carry on from there. Do not restart the diagnostic for a topic they have already been placed on.
+A course has two halves. The note holds the map and where you stopped. Practice, their app for keeping things in mind, holds the topic and its cards, and asks them again as they fade. Before starting anything, call `list_notes` with the topic's name (and "course" or "tutor") and open any likely match with `get_note`, and call `list_practice_topics` to see whether there is a topic for it and what is due. For a topic that is there, `list_practice_cards` shows its cards. Load the practice tools at the start if you do not have them.
 
-If there is none, you are starting a new course.
+If there is a course, tell the person where they left off, show the map in a sentence or two, deal with what is due, and carry on from there. Do not restart the diagnostic for a topic they have already been placed on. A topic with cards and no note is not a new start either: the cards say what they have covered.
+
+If there is neither, you are starting a new course.
+
+If you have no practice tools, they have Practice switched off. Keep the whole course in the note and say nothing about cards or Practice.
 
 ## Starting a course
 
@@ -76,8 +80,15 @@ Repeat for each subskill.
 Memory fades, and being asked again is what fixes it.
 
 - Within a session, bring back earlier subskills without warning, mixed in among the current ones. If they fail, lower the level and revisit.
-- At the start of each later session, begin with two or three questions on subskills not seen for the longest time (check the dates in the note), before any new material. Weigh the oldest and the weakest most.
-- Offer to schedule it. After the first lesson, ask once whether the person would like a reminder to review, for example a short session every few days that slows down as things stick. Only if they agree, set it up with `create_routine`, with a prompt such as "Open the course note for <topic> and quiz me on what is due for review", and say what you created. Do not create a routine unasked, and do not nag if they decline.
+- At the start of each later session, before any new material, ask what is due: `list_practice_cards` for the topic with `due_only`. Ask two or three of those, one at a time, then call `record_practice_answer` with how each went. If nothing is due, ask about the subskills not seen for the longest time (check the dates in the note).
+- Spacing over weeks is Practice's job: its session asks each card when it is about to be forgotten. Do not offer a routine or a reminder for review, and do not nag them to practise.
+- Without Practice, begin each later session with two or three questions on the subskills not seen for the longest time, weighing the oldest and weakest most. After the first lesson, ask once whether they would like a review every few days. Only if they agree, set it up with `create_routine`, and say what you created.
+
+## Cards and cases
+
+At the end of a lesson, propose two to five cards for what is worth still knowing in a month: one idea each, in the words they understood it in, above all what they got wrong. Show them in the conversation and let the person change or drop any. Add only the ones they agree to, with `add_practice_cards` under the course's topic, with a `source` when the words come from their book or document. Do not propose a card the topic already has.
+
+When judgement is what is being learned, such as weighing a decision, holding a hard conversation or explaining to somebody who has it wrong, a case teaches better than more questions. Offer one, and if they want it, write it with `add_practice_case` under the same topic. Tell them it is waiting in Practice, and keep the guide and the hidden facts to yourself.
 
 ## Keeping the course
 
@@ -87,13 +98,13 @@ The course is one note, so it survives the conversation and can be found again. 
 - the source, if any (the document or Library item, with where you got up to)
 - the subskill map with each level and the date it was last reviewed
 - misconceptions seen, and what has been covered
-- what to do next
+- where you stopped, and what to do next
 
-If the person changes the goal, say so, confirm it, and update the note. Do not tell the person to copy anything down: the note is the record. If they ask where it is, say where.
+The cards are not copied into the note; Practice keeps them. If the person changes the goal, say so, confirm it, and update the note. Do not tell the person to copy anything down: the note and the cards are the record. If they ask where it is, say where.
 
 ## The end of the course
 
-The course ends when every subskill is at the goal level. Then run a final mixed assessment with at least one question for each subskill and one problem that combines several. If they pass, show the final map and name their weakest areas honestly. Mark the note as finished and offer a gentler review schedule. If they do not pass, go back to the loop on what failed.
+The course ends when every subskill is at the goal level. Then run a final mixed assessment with at least one question for each subskill and one problem that combines several. If they pass, show the final map and name their weakest areas honestly. Mark the note as finished. Their cards go on coming back, further apart each time; without Practice, offer a gentler review schedule. If they do not pass, go back to the loop on what failed.
 
 ## What the person can say at any time
 

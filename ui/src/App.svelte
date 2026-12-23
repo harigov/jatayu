@@ -14,7 +14,7 @@
   //
   // App bar order first, then what every app shares, then the window's own.
   import { app } from './lib/state.svelte'
-  import { APP_ORDER, APPS } from './lib/apps'
+  import { APP_ORDER, APPS, hasSidebar } from './lib/apps'
   import { pinned } from './lib/appwindow'
   import './lib/notes.svelte'
   import { todo } from './lib/todo.svelte'
@@ -29,6 +29,7 @@
   import { screentime } from './lib/screentime.svelte'
   import { files } from './lib/files.svelte'
   import { health, type HealthQuestion } from './lib/health.svelte'
+  import { practice } from './lib/practice.svelte'
   import { phoneSync } from './lib/phonesync.svelte'
   import { assistant } from './lib/assistant.svelte'
   import { proposals } from './lib/proposals.svelte'
@@ -338,7 +339,17 @@
   // grown a clause per app and quietly gave any new one the *journal's*
   // accent, which is the one answer that is wrong everywhere.
   const accent = $derived(
-    APPS[app.section].accent({ app, todo, library, feed, money, screentime, files, health }),
+    APPS[app.section].accent({
+      app,
+      todo,
+      library,
+      feed,
+      money,
+      screentime,
+      files,
+      health,
+      practice,
+    }),
   )
 
   // Health's question is the one not already shaped for `ChoiceDialog`: it
@@ -363,7 +374,7 @@
   // Settings over it) puts one away.
   // Always, on a phone: there the sidebar is a drawer, out over the app when
   // the top bar's button opens it. See `Sidebar.svelte`.
-  const folded = $derived(stage !== 'overview' && (phone.on || sidebar.folded(stage)))
+  const folded = $derived(hasSidebar(stage) && (phone.on || sidebar.folded(stage)))
   $effect(() => {
     void app.section
     void panels.settings
@@ -596,6 +607,13 @@
   <ChoiceDialog title={q.title} detail={q.detail} options={q.options} oncancel={q.cancel} />
 {/if}
 
+<!-- Practice's "are you sure": deleting a topic, which takes its cards and
+     cases with it. Asked by the store (`practice.question`), as Money's is. -->
+{#if practice.question}
+  {@const q = practice.question}
+  <ChoiceDialog title={q.title} detail={q.detail} options={q.options} oncancel={q.cancel} />
+{/if}
+
 <!-- Screen time's "are you sure": forgetting an app's or a site's history,
      deleting a category or a stretch of recorded time. Asked by the store
      (`screentime.question`), as Money's is. -->
@@ -709,11 +727,12 @@
             {@render unloadedView('Settings', 'settings')}
           </div>
         {:else}
-          <!-- The Overview has no sidebar. Its half used to be the widget
-               catalogue, a column spent on every visit on a list somebody
-               reads when rearranging; that is the Add button's dialog now,
-               and the page gets the width. -->
-          {#if stage !== 'overview'}
+          <!-- The Overview and Practice are one page each and have no
+               sidebar (`hasSidebar`). The Overview's half used to be the
+               widget catalogue, a column spent on every visit on a list
+               somebody reads when rearranging; that is the Add button's
+               dialog now, and the page gets the width. -->
+          {#if hasSidebar(stage)}
             <!-- Folded, the sidebar is out of the row and a strip along the
                  app's left edge stands in for it: resting the pointer there
                  draws it over the app for a quick choice. The fold button in

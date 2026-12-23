@@ -176,6 +176,11 @@ export const NEEDS = [
    */
   'assistantDay',
   /**
+   * Practice's home for today: how many cards are due and the cases left
+   * open. One read, and only where the backend keeps Practice.
+   */
+  'practiceToday',
+  /**
    * Feedback: today's note, what is being tried and the week's theme. Not one
    * of the reads `refresh`'s `Promise.all` fetches, for the reason `brief` is
    * not: the growth store loads and reloads itself, since About you and the
@@ -339,6 +344,16 @@ export const WIDGETS = {
     size: 'large',
     sizes: ['medium', 'large'],
     needs: ['karma'],
+  },
+  practice: {
+    label: 'Practice',
+    note: 'The cards to go over today, and the cases you have open.',
+    group: 'Today',
+    app: 'practice',
+    icon: 'flashcards',
+    size: 'small',
+    sizes: ['small', 'medium'],
+    needs: ['practiceToday'],
   },
   // The three things said to matter -- this month, this week, today --
   // beside the brief that reads the day: the assistant's own picture of what to
@@ -1799,6 +1814,8 @@ const STALE_AFTER: Readonly<Record<string, readonly Need[]>> = {
   assistantBook: ['assistantDay'],
   // Notices settings: nothing on the Overview draws them.
   notice: [],
+  practiceTopic: ['practiceToday'],
+  practiceItem: ['practiceToday'],
 }
 
 /**

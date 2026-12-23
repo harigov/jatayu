@@ -1016,6 +1016,7 @@ impl Service {
             crate::documents::task::ensure_task(self, &vault);
             crate::extract::queue::ensure_task(self, &vault);
             crate::catalogue::task::ensure_task(self, &vault);
+            crate::practice::task::ensure_task(self, &vault);
             // Karma's book: started on the first of these, and the days old
             // enough to settle settled -- the only writes Karma makes, kept
             // out of the report, which is a read. Off the caller's thread,
@@ -1960,6 +1961,10 @@ impl Service {
         origin: Option<String>,
     ) {
         for (kind, ids) in &turned.wrote {
+            // A card the assistant added has its questions still to be written.
+            if *kind == crate::events::Kind::PracticeItem {
+                crate::practice::task::wake(self);
+            }
             // One or the other, never both -- `Change`'s own contract, and
             // the same split every `command!` row with a `change:` makes
             // between its `id` and `ids` forms.

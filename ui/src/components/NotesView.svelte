@@ -35,7 +35,14 @@
   import ConfirmDialog from './ConfirmDialog.svelte'
   import TranscriptPanel from './TranscriptPanel.svelte'
   import NoteProposalPreview from './NoteProposalPreview.svelte'
-  import type { Attachment, Purpose, QuickTaskDraft, RichDoc, Template } from '../lib/types'
+  import type {
+    Attachment,
+    PracticeSource,
+    Purpose,
+    QuickTaskDraft,
+    RichDoc,
+    Template,
+  } from '../lib/types'
   import { api } from '../lib/api'
   import { purpose as purposeStore } from '../lib/purpose.svelte'
   import { ask, quick, slot } from '../lib/quick.svelte'
@@ -301,6 +308,14 @@
     return documentToMarkdown(target.title, (editor.getJSON().content ?? []) as PMNode[])
   }
 
+  /** Where words kept from this page are from, as a card says it. */
+  function noteSource(): PracticeSource {
+    return {
+      label: note!.title.trim() || 'an untitled note',
+      link: { type: 'note', id: note!.id },
+    }
+  }
+
   /**
    * "Rewrite summary" replaces the whole body with the model's markdown.
    *
@@ -399,6 +414,7 @@
       templateFor="notes"
       oninsert={(t: Template) => void insertTemplate(t)}
       markdown={noteAsMarkdown}
+      source={noteSource}
     />
 
     <div class="scroll canvas">
