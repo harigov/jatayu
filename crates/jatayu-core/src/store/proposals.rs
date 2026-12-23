@@ -16,6 +16,7 @@ use crate::id::{ProposalId, RoutineRunId};
 use crate::proposal::{
     AboutKind, Proposal, ProposalKind, ProposalSource, ProposalState, ProposalTrace,
 };
+pub use crate::record::aad::proposals::proposal_aad;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -153,9 +154,4 @@ pub trait ProposalStore: Send + Sync {
 /// Additional authenticated data for the sealed list of traces.
 pub fn proposal_traces_aad() -> Vec<u8> {
     b"jatayu.proposal_traces.v1".to_vec()
-}
-
-/// Additional authenticated data for a sealed proposal.
-pub fn proposal_aad(id: ProposalId) -> Vec<u8> {
-    format!("jatayu.proposal.v1:{id}").into_bytes()
 }

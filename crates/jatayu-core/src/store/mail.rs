@@ -52,6 +52,7 @@ use crate::mail::{
     Screener, ScreenerHeld, SortedBy, Thread, ThreadInvite, TidyRun,
 };
 use crate::packstore::PackRef;
+pub use crate::record::aad::mail::{draft_aad, mailbox_aad, message_aad, op_aad, thread_aad};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -1526,18 +1527,6 @@ pub trait MailStore: Send + Sync {
 
 // ---- associated data --------------------------------------------------
 
-pub fn mailbox_aad(id: MailboxId) -> Vec<u8> {
-    format!("jatayu.mailbox.v1:{id}").into_bytes()
-}
-
-pub fn message_aad(id: MailMessageId) -> Vec<u8> {
-    format!("jatayu.mail_message.v1:{id}").into_bytes()
-}
-
-pub fn thread_aad(id: ThreadId) -> Vec<u8> {
-    format!("jatayu.thread.v1:{id}").into_bytes()
-}
-
 /// Bound to the message it belongs to, not to a `BodyId` of its own -- a
 /// body has no id but the message's, the same one-to-one relationship
 /// `entries.summary` has with `entries.data`.
@@ -1550,10 +1539,6 @@ pub fn body_aad(id: MailMessageId) -> Vec<u8> {
 /// correction on one mailbox says nothing about another.
 pub fn category_rules_aad(account: AccountId) -> Vec<u8> {
     format!("jatayu.mail_category_rules.v1:{account}").into_bytes()
-}
-
-pub fn draft_aad(id: DraftId) -> Vec<u8> {
-    format!("jatayu.draft.v1:{id}").into_bytes()
 }
 
 /// Every blob `draft` holds: its attachments, and the pictures pasted into
@@ -1597,10 +1582,6 @@ fn picture_blobs(html: &str) -> Vec<BlobId> {
         }
     }
     out
-}
-
-pub fn op_aad(id: OpId) -> Vec<u8> {
-    format!("jatayu.op.v1:{id}").into_bytes()
 }
 
 /// The one row of [`RemoteImageSettings`], sealed the way `AgentSettings`'s

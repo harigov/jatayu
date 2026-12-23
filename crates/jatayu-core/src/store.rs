@@ -29,6 +29,7 @@ use crate::crypto::Cipher;
 use crate::error::{Error, Result};
 use crate::id::{BlobId, EntryId, JournalId};
 use crate::model::{Entry, EntrySummary, Journal};
+pub use crate::record::aad::{entry_aad, journal_aad};
 use crate::store::accounts::AccountStore;
 use crate::store::agent::AgentStore;
 use crate::store::calendars::CalendarStore;
@@ -1403,19 +1404,6 @@ pub trait JournalStore: Send + Sync {
         }
         Ok(removed)
     }
-}
-
-/// Associated data bound into an entry's ciphertext.
-///
-/// Binding the id means a sealed payload only ever decrypts in the row it
-/// was written to; copying entry A's bytes over entry B yields a decryption
-/// failure instead of silently swapped content.
-pub fn entry_aad(id: EntryId) -> Vec<u8> {
-    format!("jatayu.entry.v1:{id}").into_bytes()
-}
-
-pub fn journal_aad(id: JournalId) -> Vec<u8> {
-    format!("jatayu.journal.v1:{id}").into_bytes()
 }
 
 /// Blobs are content-addressed, so the address is the natural binding.

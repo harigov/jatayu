@@ -24,6 +24,8 @@
 //! existed for that record, so moving a record's identity in here changes
 //! nothing about what gets written.
 
+pub(crate) mod aad;
+
 use std::fmt::Display;
 use std::str::FromStr;
 
@@ -504,67 +506,67 @@ macro_rules! record_descriptors {
 }
 
 record_descriptors! {
-    crate::model::Journal, Journal, JournalId, crate::store::journal_aad;
-    crate::model::Entry, Entry, EntryId, crate::store::entry_aad;
-    crate::note::Note, Note, NoteId, crate::store::notes::note_aad;
-    crate::template::Template, Template, TemplateId, crate::store::notes::template_aad;
-    crate::task::Project, Project, ProjectId, crate::store::tasks::project_aad;
-    crate::task::Task, Task, TaskId, crate::store::tasks::task_aad;
-    crate::task::TimeBlock, Block, BlockId, crate::store::tasks::block_aad;
-    crate::calendar::Calendar, Calendar, CalendarId, crate::store::calendars::calendar_aad;
-    crate::calendar::Event, Event, EventId, crate::store::calendars::event_aad;
-    crate::library::Kind, Kind, KindId, crate::store::library::kind_aad;
-    crate::library::Item, Item, ItemId, crate::store::library::item_aad;
-    crate::library::LogEntry, Log, LogId, crate::store::library::log_aad;
-    crate::tracker::Tracker, Tracker, TrackerId, crate::store::trackers::tracker_aad;
-    crate::tracker::Reading, Reading, ReadingId, crate::store::trackers::reading_aad;
-    crate::purpose::Area, Area, AreaId, crate::store::purpose::area_aad;
-    crate::purpose::Goal, Goal, GoalId, crate::store::purpose::goal_aad;
-    crate::routine::Routine, Routine, RoutineId, crate::store::routines::routine_aad;
-    crate::routine::RoutineRun, RoutineRun, RoutineRunId, crate::store::routines::run_aad;
-    crate::job::Job, Job, JobId, crate::store::jobs::job_aad;
-    crate::proposal::Proposal, Proposal, ProposalId, crate::store::proposals::proposal_aad;
-    crate::agent::Conversation, Conversation, ConversationId, crate::store::agent::conversation_aad;
-    crate::agent::Message, Message, MessageId, crate::store::agent::message_aad;
-    crate::agent::Memory, Memory, MemoryId, crate::store::agent::memory_aad;
-    crate::agent::Skill, Skill, SkillId, crate::store::agent::skill_aad;
-    crate::agent::topics::MemoryTopic, MemoryTopic, crate::id::MemoryTopicId, crate::store::agent::memory_topic_aad;
-    crate::agent::changes::Change, Change, crate::id::ChangeId, crate::store::agent::change_aad;
-    crate::account::Account, Account, AccountId, crate::store::accounts::account_aad;
-    crate::mail::Mailbox, Mailbox, MailboxId, crate::store::mail::mailbox_aad;
-    crate::mail::Message, MailMessage, MailMessageId, crate::store::mail::message_aad;
-    crate::mail::Thread, Thread, ThreadId, crate::store::mail::thread_aad;
-    crate::mail::Draft, Draft, DraftId, crate::store::mail::draft_aad;
-    crate::mail::Op, Op, OpId, crate::store::mail::op_aad;
+    crate::model::Journal, Journal, JournalId, aad::journal_aad;
+    crate::model::Entry, Entry, EntryId, aad::entry_aad;
+    crate::note::Note, Note, NoteId, aad::notes::note_aad;
+    crate::template::Template, Template, TemplateId, aad::notes::template_aad;
+    crate::task::Project, Project, ProjectId, aad::tasks::project_aad;
+    crate::task::Task, Task, TaskId, aad::tasks::task_aad;
+    crate::task::TimeBlock, Block, BlockId, aad::tasks::block_aad;
+    crate::calendar::Calendar, Calendar, CalendarId, aad::calendars::calendar_aad;
+    crate::calendar::Event, Event, EventId, aad::calendars::event_aad;
+    crate::library::Kind, Kind, KindId, aad::library::kind_aad;
+    crate::library::Item, Item, ItemId, aad::library::item_aad;
+    crate::library::LogEntry, Log, LogId, aad::library::log_aad;
+    crate::tracker::Tracker, Tracker, TrackerId, aad::trackers::tracker_aad;
+    crate::tracker::Reading, Reading, ReadingId, aad::trackers::reading_aad;
+    crate::purpose::Area, Area, AreaId, aad::purpose::area_aad;
+    crate::purpose::Goal, Goal, GoalId, aad::purpose::goal_aad;
+    crate::routine::Routine, Routine, RoutineId, aad::routines::routine_aad;
+    crate::routine::RoutineRun, RoutineRun, RoutineRunId, aad::routines::run_aad;
+    crate::job::Job, Job, JobId, aad::jobs::job_aad;
+    crate::proposal::Proposal, Proposal, ProposalId, aad::proposals::proposal_aad;
+    crate::agent::Conversation, Conversation, ConversationId, aad::agent::conversation_aad;
+    crate::agent::Message, Message, MessageId, aad::agent::message_aad;
+    crate::agent::Memory, Memory, MemoryId, aad::agent::memory_aad;
+    crate::agent::Skill, Skill, SkillId, aad::agent::skill_aad;
+    crate::agent::topics::MemoryTopic, MemoryTopic, crate::id::MemoryTopicId, aad::agent::memory_topic_aad;
+    crate::agent::changes::Change, Change, crate::id::ChangeId, aad::agent::change_aad;
+    crate::account::Account, Account, AccountId, aad::accounts::account_aad;
+    crate::mail::Mailbox, Mailbox, MailboxId, aad::mail::mailbox_aad;
+    crate::mail::Message, MailMessage, MailMessageId, aad::mail::message_aad;
+    crate::mail::Thread, Thread, ThreadId, aad::mail::thread_aad;
+    crate::mail::Draft, Draft, DraftId, aad::mail::draft_aad;
+    crate::mail::Op, Op, OpId, aad::mail::op_aad;
     crate::meeting::Recording, Recording, RecordingId, crate::meeting::recording_aad;
     crate::meeting::Transcript, Transcript, TranscriptId, crate::meeting::transcript_aad;
     crate::meeting::Voiceprint, Voiceprint, VoiceprintId, crate::meeting::voiceprint_aad;
-    crate::news::NewsSource, NewsSource, NewsSourceId, crate::store::news::source_aad;
-    crate::news::Story, Story, StoryId, crate::store::news::story_aad;
-    crate::writing::WritingAssist, WritingAssist, WritingId, crate::store::writing::writing_assist_aad;
-    crate::money::BankLink, BankLink, crate::id::BankLinkId, crate::store::money::bank_link_aad;
-    crate::money::BankAccount, BankAccount, crate::id::BankAccountId, crate::store::money::bank_account_aad;
-    crate::money::Txn, Txn, crate::id::TxnId, crate::store::money::txn_aad;
-    crate::money::MoneyCategory, MoneyCategory, crate::id::MoneyCategoryId, crate::store::money::money_category_aad;
-    crate::money::MoneyRule, MoneyRule, crate::id::MoneyRuleId, crate::store::money::money_rule_aad;
-    crate::screentime::ScreenApp, ScreenApp, crate::id::ScreenAppId, crate::store::screentime::screen_app_aad;
-    crate::screentime::ScreenCategory, ScreenCategory, crate::id::ScreenCategoryId, crate::store::screentime::screen_category_aad;
-    crate::files::FileEntry, File, crate::id::FileId, crate::store::files::file_aad;
-    crate::files::Album, Album, crate::id::AlbumId, crate::store::files::album_aad;
-    crate::health::HealthSource, HealthSource, crate::id::HealthSourceId, crate::store::health::health_source_aad;
-    crate::health::Workout, Workout, crate::id::WorkoutId, crate::store::health::workout_aad;
-    crate::health::Medication, Medication, crate::id::MedicationId, crate::store::health::medication_aad;
-    crate::health::Dose, Dose, crate::id::DoseId, crate::store::health::dose_aad;
-    crate::health::Condition, Condition, crate::id::ConditionId, crate::store::health::condition_aad;
-    crate::health::LabResult, LabResult, crate::id::LabResultId, crate::store::health::lab_result_aad;
-    crate::health::HealthDocument, HealthDocument, crate::id::HealthDocumentId, crate::store::health::health_document_aad;
-    crate::health::Allergy, Allergy, crate::id::AllergyId, crate::store::health::allergy_aad;
-    crate::health::Food, Food, crate::id::FoodId, crate::store::health::food_aad;
-    crate::health::Meal, Meal, crate::id::MealId, crate::store::health::meal_aad;
-    crate::health::BodyCheckin, BodyCheckin, crate::id::BodyCheckinId, crate::store::health::body_checkin_aad;
-    crate::health::HealthEntry, HealthEntry, crate::id::HealthEntryId, crate::store::health::health_entry_aad;
-    crate::practice::PracticeTopic, PracticeTopic, crate::id::PracticeTopicId, crate::store::practice::practice_topic_aad;
-    crate::practice::PracticeItem, PracticeItem, crate::id::PracticeItemId, crate::store::practice::practice_item_aad;
+    crate::news::NewsSource, NewsSource, NewsSourceId, aad::news::source_aad;
+    crate::news::Story, Story, StoryId, aad::news::story_aad;
+    crate::writing::WritingAssist, WritingAssist, WritingId, aad::writing::writing_assist_aad;
+    crate::money::BankLink, BankLink, crate::id::BankLinkId, aad::money::bank_link_aad;
+    crate::money::BankAccount, BankAccount, crate::id::BankAccountId, aad::money::bank_account_aad;
+    crate::money::Txn, Txn, crate::id::TxnId, aad::money::txn_aad;
+    crate::money::MoneyCategory, MoneyCategory, crate::id::MoneyCategoryId, aad::money::money_category_aad;
+    crate::money::MoneyRule, MoneyRule, crate::id::MoneyRuleId, aad::money::money_rule_aad;
+    crate::screentime::ScreenApp, ScreenApp, crate::id::ScreenAppId, aad::screentime::screen_app_aad;
+    crate::screentime::ScreenCategory, ScreenCategory, crate::id::ScreenCategoryId, aad::screentime::screen_category_aad;
+    crate::files::FileEntry, File, crate::id::FileId, aad::files::file_aad;
+    crate::files::Album, Album, crate::id::AlbumId, aad::files::album_aad;
+    crate::health::HealthSource, HealthSource, crate::id::HealthSourceId, aad::health::health_source_aad;
+    crate::health::Workout, Workout, crate::id::WorkoutId, aad::health::workout_aad;
+    crate::health::Medication, Medication, crate::id::MedicationId, aad::health::medication_aad;
+    crate::health::Dose, Dose, crate::id::DoseId, aad::health::dose_aad;
+    crate::health::Condition, Condition, crate::id::ConditionId, aad::health::condition_aad;
+    crate::health::LabResult, LabResult, crate::id::LabResultId, aad::health::lab_result_aad;
+    crate::health::HealthDocument, HealthDocument, crate::id::HealthDocumentId, aad::health::health_document_aad;
+    crate::health::Allergy, Allergy, crate::id::AllergyId, aad::health::allergy_aad;
+    crate::health::Food, Food, crate::id::FoodId, aad::health::food_aad;
+    crate::health::Meal, Meal, crate::id::MealId, aad::health::meal_aad;
+    crate::health::BodyCheckin, BodyCheckin, crate::id::BodyCheckinId, aad::health::body_checkin_aad;
+    crate::health::HealthEntry, HealthEntry, crate::id::HealthEntryId, aad::health::health_entry_aad;
+    crate::practice::PracticeTopic, PracticeTopic, crate::id::PracticeTopicId, aad::practice::practice_topic_aad;
+    crate::practice::PracticeItem, PracticeItem, crate::id::PracticeItemId, aad::practice::practice_item_aad;
 }
 
 #[cfg(test)]

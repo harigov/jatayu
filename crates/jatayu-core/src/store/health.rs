@@ -52,6 +52,10 @@ use crate::id::{
     AllergyId, BlobId, BodyCheckinId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthEntryId,
     HealthSourceId, LabResultId, MealId, MedicationId, WorkoutId,
 };
+pub use crate::record::aad::health::{
+    allergy_aad, body_checkin_aad, condition_aad, dose_aad, food_aad, health_document_aad,
+    health_entry_aad, health_source_aad, lab_result_aad, meal_aad, medication_aad, workout_aad,
+};
 use jiff::Timestamp;
 use jiff::civil::Date;
 
@@ -227,56 +231,6 @@ pub fn health_summary_aad(series: &str, day: Date) -> Vec<u8> {
 /// The settings singleton.
 pub fn health_settings_aad() -> Vec<u8> {
     b"jatayu.health-settings.v1".to_vec()
-}
-
-/// Associated data bound into a record's ciphertext. See
-/// [`entry_aad`](super::entry_aad) for why records are bound to their id.
-pub fn health_source_aad(id: HealthSourceId) -> Vec<u8> {
-    format!("jatayu.health_source.v1:{id}").into_bytes()
-}
-
-pub fn workout_aad(id: WorkoutId) -> Vec<u8> {
-    format!("jatayu.workout.v1:{id}").into_bytes()
-}
-
-pub fn medication_aad(id: MedicationId) -> Vec<u8> {
-    format!("jatayu.medication.v1:{id}").into_bytes()
-}
-
-pub fn dose_aad(id: DoseId) -> Vec<u8> {
-    format!("jatayu.dose.v1:{id}").into_bytes()
-}
-
-pub fn condition_aad(id: ConditionId) -> Vec<u8> {
-    format!("jatayu.condition.v1:{id}").into_bytes()
-}
-
-pub fn lab_result_aad(id: LabResultId) -> Vec<u8> {
-    format!("jatayu.lab_result.v1:{id}").into_bytes()
-}
-
-pub fn health_document_aad(id: HealthDocumentId) -> Vec<u8> {
-    format!("jatayu.health_document.v1:{id}").into_bytes()
-}
-
-pub fn allergy_aad(id: AllergyId) -> Vec<u8> {
-    format!("jatayu.allergy.v1:{id}").into_bytes()
-}
-
-pub fn food_aad(id: FoodId) -> Vec<u8> {
-    format!("jatayu.food.v1:{id}").into_bytes()
-}
-
-pub fn meal_aad(id: MealId) -> Vec<u8> {
-    format!("jatayu.meal.v1:{id}").into_bytes()
-}
-
-pub fn body_checkin_aad(id: BodyCheckinId) -> Vec<u8> {
-    format!("jatayu.body_checkin.v1:{id}").into_bytes()
-}
-
-pub fn health_entry_aad(id: HealthEntryId) -> Vec<u8> {
-    format!("jatayu.health_entry.v1:{id}").into_bytes()
 }
 
 #[cfg(test)]

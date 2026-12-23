@@ -13,6 +13,7 @@
 use crate::Result;
 use crate::id::{ConversationId, JobId};
 use crate::job::{Job, JobStatus};
+pub use crate::record::aad::jobs::job_aad;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -109,11 +110,6 @@ pub trait JobStore: Send + Sync {
     fn count_unseen_jobs(&self) -> Result<u64>;
     /// Mark jobs as looked at. Empty means all of them.
     fn mark_jobs_seen(&self, ids: &[JobId]) -> Result<()>;
-}
-
-/// Additional authenticated data for a sealed job payload.
-pub fn job_aad(id: JobId) -> Vec<u8> {
-    format!("jatayu.job.v1:{id}").into_bytes()
 }
 
 #[cfg(test)]

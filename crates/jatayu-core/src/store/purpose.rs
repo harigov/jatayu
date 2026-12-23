@@ -53,6 +53,7 @@ use crate::id::{AreaId, GoalId};
 use crate::purpose::{
     Area, AreaEventMinutes, Goal, GoalActivity, GoalStatus, PurposeDayMinutes, PurposeMinutes,
 };
+pub use crate::record::aad::purpose::{area_aad, goal_aad};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
@@ -234,20 +235,6 @@ pub trait PurposeStore: Send + Sync {
 
     /// Everything recorded against one goal, over all time.
     fn goal_activity(&self, id: GoalId) -> Result<GoalActivity>;
-}
-
-/// Associated data bound into a record's ciphertext. See
-/// [`entry_aad`](super::entry_aad) for why records are bound to their id.
-///
-/// Says `role`, not `area`: areas were roles when the first of them was
-/// sealed, and this label is bound into every one of those ciphertexts. It
-/// can never change -- see `tests/pinned_strings.rs`.
-pub fn area_aad(id: AreaId) -> Vec<u8> {
-    format!("jatayu.role.v1:{id}").into_bytes()
-}
-
-pub fn goal_aad(id: GoalId) -> Vec<u8> {
-    format!("jatayu.goal.v1:{id}").into_bytes()
 }
 
 #[cfg(test)]

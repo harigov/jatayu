@@ -8,6 +8,7 @@
 
 use crate::Result;
 use crate::id::WritingId;
+pub use crate::record::aad::writing::writing_assist_aad;
 use crate::writing::{WritingAction, WritingAssist, WritingOutcome};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -60,11 +61,6 @@ pub trait WritingStore: Send + Sync {
     fn put_writing_assist(&self, assist: &WritingAssist) -> Result<()>;
     /// Deleting one that is not there is not an error.
     fn delete_writing_assist(&self, id: WritingId) -> Result<()>;
-}
-
-/// Additional authenticated data for a sealed writing-assist payload.
-pub fn writing_assist_aad(id: WritingId) -> Vec<u8> {
-    format!("jatayu.writing_assist.v1:{id}").into_bytes()
 }
 
 #[cfg(test)]

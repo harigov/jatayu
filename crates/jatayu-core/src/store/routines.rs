@@ -14,6 +14,7 @@
 
 use crate::Result;
 use crate::id::{RoutineId, RoutineRunId};
+pub use crate::record::aad::routines::{routine_aad, run_aad};
 use crate::routine::{Outcome, Routine, RoutineRun};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -106,16 +107,6 @@ pub trait RoutineStore: Send + Sync {
 
     /// Mark runs as looked at. Empty means all of them.
     fn mark_runs_seen(&self, ids: &[RoutineRunId]) -> Result<()>;
-}
-
-/// Additional authenticated data for a sealed routine payload.
-pub fn routine_aad(id: RoutineId) -> Vec<u8> {
-    format!("jatayu.routine.v1:{id}").into_bytes()
-}
-
-/// The same, for a run.
-pub fn run_aad(id: RoutineRunId) -> Vec<u8> {
-    format!("jatayu.run.v1:{id}").into_bytes()
 }
 
 #[cfg(test)]
