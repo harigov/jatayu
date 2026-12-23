@@ -8,11 +8,11 @@
   // -- and what is already followed is left alone, so coming back through the
   // wizard never adds a source twice.
   import { api } from '../../lib/api'
-  import { accounts } from '../../lib/accounts.svelte'
+  import { accounts } from '../../lib/accounts/accounts.svelte'
   import { app } from '../../lib/state.svelte'
   import { errorMessage } from '../../lib/errors'
-  import { feed } from '../../lib/feed.svelte'
-  import { onboarding } from '../../lib/onboarding.svelte'
+  import { feed } from '../../lib/feed/feed.svelte'
+  import { onboarding } from '../../lib/onboarding/onboarding.svelte'
   import type { NewSource } from '../../lib/types'
   import { interestTerms } from './setup-helpers'
 

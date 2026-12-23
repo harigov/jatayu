@@ -1,11 +1,11 @@
-// `lib/open-address.ts`: the address a notification opens the app on. It
+// `lib/shell/open-address.ts`: the address a notification opens the app on. It
 // comes from outside the page, so what matters is what it refuses: another
 // site, another scheme, an id that is not shaped like one.
 
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module, close } = await load('/src/lib/open-address.ts')
+const { module, close } = await load('/src/lib/shell/open-address.ts')
 const { openedBy, withoutOpening, hasOpening, addressForKey } = module
 
 const BASE = 'tauri://localhost'

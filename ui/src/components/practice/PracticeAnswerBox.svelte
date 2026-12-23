@@ -5,12 +5,12 @@
   // sent.
 
   import { onDestroy, untrack } from 'svelte'
-  import { dictation } from '../../lib/dictation.svelte'
-  import { focusOnMount } from '../../lib/focus'
-  import { phone } from '../../lib/phone.svelte'
+  import { dictation } from '../../lib/voice/dictation.svelte'
+  import { focusOnMount } from '../../lib/ui/focus'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { app, handle } from '../../lib/state.svelte'
-  import { voice } from '../../lib/voice.svelte'
-  import IconButton from '../IconButton.svelte'
+  import { voice } from '../../lib/voice/voice.svelte'
+  import IconButton from '../ui/IconButton.svelte'
 
   let {
     value = $bindable(),

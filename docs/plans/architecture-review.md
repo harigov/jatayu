@@ -101,9 +101,9 @@ are unchanged apart from doc comments naming moved modules.
   and window events as named functions.
 
 **Interface**
-- `lib/platform.ts`, `lib/mock-registry.ts` (with a coverage test),
-  `components/Sheet.svelte` (five dialogs), `lib/settings-pages.ts`,
-  `lib/window-boot.ts`, the Health sidebar on the shared symbols, and a few
+- `lib/platform.ts`, `lib/mock/mock-registry.ts` (with a coverage test),
+  `components/ui/Sheet.svelte` (five dialogs), `lib/settings/settings-pages.ts`,
+  `lib/shell/window-boot.ts`, the Health sidebar on the shared symbols, and a few
   utility copies merged. Every changed surface was compared before and after
   in a headless browser: the markup is identical but for Svelte's comment
   anchors, attribute order and two empty `<g>` groups no longer drawn.
@@ -159,7 +159,7 @@ the same file. The shared pieces were laid first, on the branch:
 | server | `jatayu-server`, `jatayu-mcp`, `jatayu-connect/src/sse.rs`, `jatayu-cli/src/mcp_pipe.rs` |
 | app | `jatayu-app`, `jatayu-focus` |
 | ui-data | `ui/src/lib` (not the three files below), and the platform checks in the components that sniff |
-| ui-components | `Sheet.svelte` and the dialogs moved onto it, `SettingsView.svelte`, `HealthNav.svelte`, `lib/symbols.ts`, `lib/settings-pages.ts`, `lib/window-boot.ts`, the secondary windows' `main.ts` |
+| ui-components | `Sheet.svelte` and the dialogs moved onto it, `SettingsView.svelte`, `HealthNav.svelte`, `lib/symbols.ts`, `lib/settings/settings-pages.ts`, `lib/shell/window-boot.ts`, the secondary windows' `main.ts` |
 
 ## Platforms: the convention
 

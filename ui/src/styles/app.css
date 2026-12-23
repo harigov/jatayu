@@ -765,7 +765,7 @@ textarea.field {
 }
 
 /* ── Empty states ──────────────────────────────────────────────────────
-   See `components/EmptyState.svelte`, which is what should be reached for.
+   See `components/ui/EmptyState.svelte`, which is what should be reached for.
    The class is here rather than in that component because two places draw
    an empty list inside something too small for the component's proportions
    -- a rail, a dropdown -- and still want the same voice. */
@@ -1227,7 +1227,7 @@ kbd {
 }
 
 /* ── Phones ─────────────────────────────────────────────────────────────
-   `data-phone` on <html> is the one breakpoint -- `lib/phone.svelte.ts` sets
+   `data-phone` on <html> is the one breakpoint -- `lib/phone/phone.svelte.ts` sets
    it, and every rule a phone needs, here and in components
    (`:global([data-phone]) .thing`), keys off it. The frame on a phone is
    the top bar, the open app, and the bar along the bottom (`BottomBar`);
@@ -1378,7 +1378,7 @@ kbd {
   pointer-events: none;
 }
 
-/* A list that is pulled down to refresh (`lib/pull-refresh.ts`): it answers a
+/* A list that is pulled down to refresh (`lib/ui/pull-refresh.ts`): it answers a
    pull itself, so the browser's own stretch is off, and the round arrow
    comes out from over its top. */
 [data-phone] .pulls {

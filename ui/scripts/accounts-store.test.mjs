@@ -31,7 +31,7 @@ const {
   modules: [accountsModule, stateModule, liveApplyModule],
   close,
 } = await load(
-  ['/src/lib/accounts.svelte.ts', '/src/lib/state.svelte.ts', '/src/lib/live-apply.ts'],
+  ['/src/lib/accounts/accounts.svelte.ts', '/src/lib/state.svelte.ts', '/src/lib/live-apply.ts'],
   { svelte: true },
 )
 const { accounts } = accountsModule

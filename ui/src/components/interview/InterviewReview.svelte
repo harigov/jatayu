@@ -11,7 +11,7 @@
 
   import { onMount } from 'svelte'
   import { api } from '../../lib/api'
-  import { interestPhrases } from '../../lib/interview'
+  import { interestPhrases } from '../../lib/onboarding/interview'
   import type { InterviewAnswers, InterviewDraft } from '../../lib/types'
   import { allChoices, applyDraft, soulOnly, type Applied, type Choices } from './apply'
 

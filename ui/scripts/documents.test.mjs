@@ -22,7 +22,7 @@ import { load, makeCheck } from './harness.mjs'
 const {
   modules: [documents, markdown],
   close,
-} = await load(['/src/lib/documents.ts', '/src/lib/markdown.ts'])
+} = await load(['/src/lib/files/documents.ts', '/src/lib/editor/markdown.ts'])
 const {
   authorLine,
   chapterOfBlock,

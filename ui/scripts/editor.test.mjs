@@ -50,7 +50,7 @@ stubBrowser({
 const {
   modules: [notesModule, stateModule],
   close,
-} = await load(['/src/lib/notes.svelte.ts', '/src/lib/state.svelte.ts'], { svelte: true })
+} = await load(['/src/lib/notes/notes.svelte.ts', '/src/lib/state.svelte.ts'], { svelte: true })
 const { notes } = notesModule
 const { app } = stateModule
 

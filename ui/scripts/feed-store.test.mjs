@@ -63,13 +63,13 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/feed.svelte.ts',
+    '/src/lib/feed/feed.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
-    '/src/lib/notify.svelte.ts',
-    '/src/lib/feed.ts',
-    '/src/lib/unsubscribe.ts',
-    '/src/lib/upnext.svelte.ts',
+    '/src/lib/ui/notify.svelte.ts',
+    '/src/lib/feed/feed.ts',
+    '/src/lib/mail/unsubscribe.ts',
+    '/src/lib/feed/upnext.svelte.ts',
   ],
   { svelte: true },
 )

@@ -1,5 +1,5 @@
 // Behaviour checks for how far a row is swiped, and how far a list is pulled:
-// the rules in `src/lib/swipe.ts` and `src/lib/pull-refresh.ts`, which
+// the rules in `src/lib/ui/swipe.ts` and `src/lib/ui/pull-refresh.ts`, which
 // `SwipeRow.svelte` and the pulled list only draw.
 
 import { load, makeCheck, stubBrowser } from './harness.mjs'
@@ -17,7 +17,7 @@ stubBrowser({
 const {
   modules: [swipe, pull],
   close,
-} = await load(['/src/lib/swipe.ts', '/src/lib/pull-refresh.ts'], { svelte: true })
+} = await load(['/src/lib/ui/swipe.ts', '/src/lib/ui/pull-refresh.ts'], { svelte: true })
 const { SWIPE_ARMED, armed, give, released } = swipe
 const { PULL_AT, pulledBy } = pull
 const { check, ok, finish } = makeCheck()

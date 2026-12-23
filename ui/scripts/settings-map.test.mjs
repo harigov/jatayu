@@ -10,7 +10,11 @@ import { load } from './harness.mjs'
 const {
   modules: [map, choice, page],
   close,
-} = await load(['/src/lib/settings-map.ts', '/src/lib/settings-choice.ts', '/src/lib/notices.ts'])
+} = await load([
+  '/src/lib/settings/settings-map.ts',
+  '/src/lib/settings/settings-choice.ts',
+  '/src/lib/notices/notices.ts',
+])
 const {
   SETTINGS_ENTRIES,
   SETTINGS_GROUPS,

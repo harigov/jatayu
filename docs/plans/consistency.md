@@ -13,7 +13,7 @@ a great deal in Mail and nothing at all in Notes or Files.
 
 ## Tooltips
 
-One host, `components/Tooltips.svelte`, draws every tooltip in the window. A
+One host, `components/ui/Tooltips.svelte`, draws every tooltip in the window. A
 component never draws one, and the browser's own never appears: the host takes
 an element's `title` while the pointer is on it. It shows after half a second,
 at once when moving along a row of buttons, on Tab as well as the pointer, and
@@ -87,7 +87,7 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
 - `ConfirmDialog` asks yes or no and `ChoiceDialog` asks which. Neither has a
   close button: Cancel is there. Ask only for what cannot be undone; for the
   rest act, and offer Undo in the toast. Mail that moves offers it in the pill
-  a sent message has (`undo.offer`, `lib/undo.svelte.ts`), for ten seconds.
+  a sent message has (`undo.offer`, `lib/ui/undo.svelte.ts`), for ten seconds.
 
 ## Pages and lists
 
@@ -119,7 +119,7 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
 
 ## Keys
 
-Every key is a row in `lib/shortcuts.svelte.ts`, and the same letter means the
+Every key is a row in `lib/shell/shortcuts.svelte.ts`, and the same letter means the
 same kind of thing in every app that has it. The model is Superhuman's, which
 Gmail, Linear and Things readers already half know, with Slack's, Claude's and
 the platform's for the chords.
@@ -170,7 +170,7 @@ A browser keeps `Ctrl/Cmd 1`–`9` and `[` `]` for itself, so web access has
 neither.
 
 **In text**: the platform's `Ctrl/Cmd B`, `I`, `U`, and Slack's for the rest.
-They are the editor's own, listed for the help sheet in `lib/editor-keys.ts`.
+They are the editor's own, listed for the help sheet in `lib/editor/editor-keys.ts`.
 
 ### Adding a key
 
@@ -181,7 +181,7 @@ They are the editor's own, listed for the help sheet in `lib/editor-keys.ts`.
 - Give it an `id` of `app:action`. That puts it in the button's tooltip and the
   menus.
 - Where a bar already has the button, use `pressKeys`: the key presses whichever
-  one is on screen (`lib/offers.ts`), so its question, its Undo and its being
+  one is on screen (`lib/ui/offers.ts`), so its question, its Undo and its being
   disabled are the button's own and are not written twice.
 
 ## What checks this

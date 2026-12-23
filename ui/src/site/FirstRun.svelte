@@ -6,9 +6,9 @@
   // and the address people will reach the server by.
 
   import { untrack } from 'svelte'
-  import { codeOf } from '../lib/admin'
-  import type { SiteState } from '../lib/admin'
-  import { siteSetup, suggestedPublicAddress } from '../lib/admin-site'
+  import { codeOf } from '../lib/admin/admin'
+  import type { SiteState } from '../lib/admin/admin'
+  import { siteSetup, suggestedPublicAddress } from '../lib/admin/admin-site'
   import { errorMessage } from '../lib/errors'
 
   const MIN = 12

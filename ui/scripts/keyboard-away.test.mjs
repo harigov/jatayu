@@ -1,4 +1,4 @@
-// Which taps put an iPhone's keyboard away -- `src/lib/keyboard-away.ts`.
+// Which taps put an iPhone's keyboard away -- `src/lib/ui/keyboard-away.ts`.
 
 import { load, makeCheck, stubBrowser } from './harness.mjs'
 
@@ -12,7 +12,7 @@ stubBrowser({
 })
 globalThis.addEventListener = () => (listened += 1)
 
-const { module: m, close } = await load('/src/lib/keyboard-away.ts', { svelte: true })
+const { module: m, close } = await load('/src/lib/ui/keyboard-away.ts', { svelte: true })
 const { check, finish } = makeCheck()
 
 /** An element whose nearest match for the selector is `found`. */

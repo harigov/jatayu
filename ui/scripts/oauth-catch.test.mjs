@@ -1,10 +1,10 @@
-// `lib/oauth-catch.ts`: reading the address a browser landed on. It is
+// `lib/accounts/oauth-catch.ts`: reading the address a browser landed on. It is
 // pasted by a person, so what matters is what it refuses.
 
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module, close } = await load('/src/lib/oauth-catch.ts')
+const { module, close } = await load('/src/lib/accounts/oauth-catch.ts')
 const { parsePastedAddress } = module
 
 assert.deepEqual(parsePastedAddress('http://127.0.0.1:41234/callback?code=4%2Fabc&state=xyz'), {

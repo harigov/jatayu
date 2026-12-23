@@ -1,4 +1,4 @@
-// `lib/library-grid.ts`: the Library's shelf cut into lines of equal height,
+// `lib/library/library-grid.ts`: the Library's shelf cut into lines of equal height,
 // and which of them are near enough the viewport to draw.
 //
 // The one property everything else leans on is that the padding standing for
@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: grid, close } = await load('/src/lib/library-grid.ts')
+const { module: grid, close } = await load('/src/lib/library/library-grid.ts')
 const { CARD_MIN, frameHeight, gridMetrics, keepLine, lineTop, shelfLines, shelfWindow } = grid
 
 // ── the frame and the columns ────────────────────────────────────────

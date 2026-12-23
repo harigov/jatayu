@@ -1,4 +1,4 @@
-// The browser-only mock (`lib/mock.ts` and the `mock-*.ts` beside it) answers
+// The browser-only mock (`lib/mock/mock.ts` and the `mock-*.ts` beside it) answers
 // the commands the interface sends when there is no shell to ask. A command
 // the service gains and the mock never learns is a pane that fails in
 // `npm run dev` and nowhere else -- and only when somebody happens to open it.
@@ -60,11 +60,11 @@ const UNMOCKED = new Set([
 ])
 
 const here = dirname(fileURLToPath(import.meta.url))
-const lib = join(here, '..', 'src', 'lib')
+const mocks = join(here, '..', 'src', 'lib', 'mock')
 
 const answered = new Set()
-for (const file of readdirSync(lib).filter((f) => /^mock.*\.ts$/.test(f))) {
-  const text = readFileSync(join(lib, file), 'utf8')
+for (const file of readdirSync(mocks).filter((f) => f.endsWith('.ts'))) {
+  const text = readFileSync(join(mocks, file), 'utf8')
   for (const m of text.matchAll(/case '([a-z0-9_]+)'/g)) answered.add(m[1])
   for (const m of text.matchAll(/^\s+'([a-z0-9_]+)',?$/gm)) answered.add(m[1])
 }
@@ -72,7 +72,7 @@ for (const file of readdirSync(lib).filter((f) => /^mock.*\.ts$/.test(f))) {
 const {
   modules: [commandsModule, registryModule],
   close,
-} = await load(['/src/lib/generated/commands.ts', '/src/lib/mock-registry.ts'])
+} = await load(['/src/lib/generated/commands.ts', '/src/lib/mock/mock-registry.ts'])
 const { SERVICE_COMMANDS } = commandsModule
 const { MOCK_DOMAINS, mockDomainFor } = registryModule
 

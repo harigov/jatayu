@@ -30,7 +30,7 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/growth.svelte.ts',
+    '/src/lib/assistant/growth.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/live-apply.ts',
     '/src/lib/api.ts',

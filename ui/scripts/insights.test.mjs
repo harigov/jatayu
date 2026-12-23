@@ -16,7 +16,7 @@
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: insights, close } = await load('/src/lib/insights.ts')
+const { module: insights, close } = await load('/src/lib/overview/insights.ts')
 const { DAILY_UP_TO, columnUnit, columns, inTouch, machineTag, touchpoints } = insights
 
 const { check, ok, finish } = makeCheck()

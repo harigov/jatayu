@@ -35,11 +35,11 @@ const add = (entry) => manifest.push(entry)
 // background noise and pulls the eye in every frame.
 const CSS = `.foot .barbtn .badge { display: none !important; }`
 
-const AGENT = '/src/lib/agent.svelte.ts'
-const VOICE = '/src/lib/voice.svelte.ts'
-const MOCKVOICE = '/src/lib/mock-voice.ts'
-const PLAYER = '/src/lib/player.svelte.ts'
-const FEED = '/src/lib/feed.svelte.ts'
+const AGENT = '/src/lib/assistant/agent.svelte.ts'
+const VOICE = '/src/lib/voice/voice.svelte.ts'
+const MOCKVOICE = '/src/lib/mock/mock-voice.ts'
+const PLAYER = '/src/lib/player/player.svelte.ts'
+const FEED = '/src/lib/feed/feed.svelte.ts'
 const API = '/src/lib/api.ts'
 
 // ── animation stepping ───────────────────────────────────────────────────
@@ -766,9 +766,9 @@ async function tuesday() {
   const opened = await page.evaluate(
     async ({ API, AGENT }) => {
       const { api } = await window.__jl.mod(API)
-      const { reader } = await window.__jl.mod('/src/lib/reader.svelte.ts')
+      const { reader } = await window.__jl.mod('/src/lib/reader/reader.svelte.ts')
       const { agent } = await window.__jl.mod(AGENT)
-      const { library } = await window.__jl.mod('/src/lib/library.svelte.ts')
+      const { library } = await window.__jl.mod('/src/lib/library/library.svelte.ts')
       const listed = await api.listFiles({ text: 'Hound', kinds: ['document'] })
       const file = (listed.files ?? listed)[0]
       const item = await api.createItemFromFile(file.id)
@@ -786,7 +786,7 @@ async function tuesday() {
   console.log('[tuesday] opened', opened)
   await settle(page, 1200)
   await page.evaluate(async () => {
-    const { reader } = await window.__jl.mod('/src/lib/reader.svelte.ts')
+    const { reader } = await window.__jl.mod('/src/lib/reader/reader.svelte.ts')
     reader.ask()
   })
   await settle(page, 600)

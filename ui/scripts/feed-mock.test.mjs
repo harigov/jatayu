@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: feed, close } = await load('/src/lib/mock-feed.ts')
+const { module: feed, close } = await load('/src/lib/mock/mock-feed.ts')
 
 const {
   mockAddNewsSource,
@@ -352,7 +352,7 @@ await close()
 // found newsletters away -- and each of them offers a different way out.
 
 {
-  const { module: fresh, close: closeFresh } = await load('/src/lib/mock-feed.ts')
+  const { module: fresh, close: closeFresh } = await load('/src/lib/mock/mock-feed.ts')
   const {
     mockAddNewsSource: follow,
     mockFeedSettings: settings,

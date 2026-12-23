@@ -1,4 +1,4 @@
-// Behaviour checks for the words notices are shown in -- see `lib/notices.ts`.
+// Behaviour checks for the words notices are shown in -- see `lib/notices/notices.ts`.
 //
 // Every clock is passed in, and every time a sentence names is worked out
 // with `format.ts`'s own helpers rather than written out here, so this reads
@@ -13,7 +13,7 @@ stubBrowser({ window: globalThis, location: new URL('http://localhost/'), naviga
 const {
   modules: [lib, format, time],
   close,
-} = await load(['/src/lib/notices.ts', '/src/lib/format.ts', '/src/lib/time.ts'])
+} = await load(['/src/lib/notices/notices.ts', '/src/lib/format.ts', '/src/lib/time.ts'])
 const {
   URGENCIES,
   CHOOSABLE_CHANNELS,

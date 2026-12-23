@@ -1,11 +1,11 @@
-// `lib/senders.ts`: which senders Quick cleanup's filters let through, how
+// `lib/mail/senders.ts`: which senders Quick cleanup's filters let through, how
 // many each would leave, the order they come in, what a row says of them,
 // and the menu they share with the panel's noisy senders.
 
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: m, close } = await load('/src/lib/senders.ts')
+const { module: m, close } = await load('/src/lib/mail/senders.ts')
 const {
   filterCounts,
   nameSenders,

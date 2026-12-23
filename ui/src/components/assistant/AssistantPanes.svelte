@@ -1,0 +1,1232 @@
+<script lang="ts">
+  // The assistant's standing work, as four tabs of Settings.
+  //
+  // What it did, what it is standing by to do, what it remembers, and what is
+  // waiting for an answer. These were the Assistant app's four panes; the app
+  // is the conversation now, and these are things set up once and looked
+  // over now and then -- which is what Settings is for. Everything a routine
+  // *made* -- a note, a task, a block of time -- is still in the app that
+  // owns it, because that is where you were going to look for it anyway.
+  // What is here is only what has no other home.
+  //
+  // Opening a run's transcript leaves Settings for the Assistant app, where
+  // the run is drawn as the conversation it was.
+
+  import { assistant, type Pane } from '../../lib/assistant/assistant.svelte'
+  import { agent } from '../../lib/assistant/agent.svelte'
+  import { assistantDay } from '../../lib/assistant/assistant-day.svelte'
+  import { isLive, isWatch, jobs } from '../../lib/assistant/jobs.svelte'
+  import { models } from '../../lib/models/models.svelte'
+  import { app } from '../../lib/state.svelte'
+  import { DECLINE_REASONS, proposals, recordAs } from '../../lib/assistant/proposals.svelte'
+  import { library } from '../../lib/library/library.svelte'
+  import { menu } from '../../lib/ui/menu.svelte'
+  import { panels } from '../../lib/ui/panels.svelte'
+  import { details } from '../../lib/phone/phone.svelte'
+  import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import { relativeTime } from '../../lib/format'
+  import { renderMarkdown } from '../../lib/editor/markdown'
+  import { closesOnBack } from '../../lib/phone/phone.svelte'
+  import { inTopBar } from '../../lib/ui/topbar.svelte'
+  import {
+    DREAM_SCOPE_LABELS,
+    monthlySchedule,
+    ordinal,
+    PROPOSAL_KIND_LABELS,
+  } from '../../lib/assistant/dream'
+  import { isBriefRoutine } from '../../lib/brief/brief'
+  import { phoneDelivery } from '../../lib/phone/phone-notify-text'
+  import { PROPOSAL_KINDS } from '../../lib/types'
+  import type {
+    BriefKind,
+    DeclineReason,
+    ModelTier,
+    Outcome,
+    Proposal,
+    RoutineInfo,
+    RoutineRun,
+    Trigger,
+    Weekday,
+  } from '../../lib/types'
+  import AssistantToday from './AssistantToday.svelte'
+  import ChangeLog from './ChangeLog.svelte'
+  import EmptyState from '../ui/EmptyState.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import Loading from '../ui/Loading.svelte'
+  import JobCard from './JobCard.svelte'
+  import MemoryView from './MemoryView.svelte'
+  import ProposalGhost from './ProposalGhost.svelte'
+  import SkillProposalPreview from './SkillProposalPreview.svelte'
+  import SubTabs from '../ui/SubTabs.svelte'
+  import Advanced from '../settings/Advanced.svelte'
+  import ChoiceRow from '../settings/ChoiceRow.svelte'
+  import FactRow from '../settings/FactRow.svelte'
+  import NumberRow from '../settings/NumberRow.svelte'
+  import SettingRow from '../settings/SettingRow.svelte'
+  import SettingsSection from '../settings/SettingsSection.svelte'
+  import SwitchRow from '../settings/SwitchRow.svelte'
+  import TextRow from '../settings/TextRow.svelte'
+
+  let {
+    pane,
+    runsOnly = false,
+  }: {
+    pane: Pane
+    /** "What it did" without its change log, for a page that has a tab for each. */
+    runsOnly?: boolean
+  } = $props()
+
+  // Loaded when a tab appears rather than when the store is imported, so a
+  // vault whose owner never opens these never pays for the queries -- and
+  // again each time Settings opens, so coming back is never stale.
+  void assistant.start()
+
+  // The change log is read when "What it did" opens, so its tab can say how
+  // many changes can still be put back.
+  $effect(() => {
+    if (pane === 'runs') void assistant.refreshChanges()
+  })
+  const didTabs = $derived([
+    { id: 'runs' as const, label: 'Runs' },
+    {
+      id: 'changes' as const,
+      label: 'Changes',
+      count: assistant.changes.filter((c) => !c.undoneAt).length || undefined,
+    },
+  ])
+
+  // Showing a tab is what marks it read. See `show`.
+  $effect(() => {
+    void assistant.show(pane)
+  })
+
+  const DAYS: { value: Weekday; label: string }[] = [
+    { value: 'mon', label: 'M' },
+    { value: 'tue', label: 'T' },
+    { value: 'wed', label: 'W' },
+    { value: 'thu', label: 'T' },
+    { value: 'fri', label: 'F' },
+    { value: 'sat', label: 'S' },
+    { value: 'sun', label: 'S' },
+  ]
+
+  const OUTCOME_WORDS: Record<Outcome, string> = {
+    running: 'Running',
+    done: 'Done',
+    failed: 'Could not run',
+    skipped: 'Skipped',
+  }
+
+  // Watches that are still looking get a heading of their own: they are the
+  // work that is never "done" while the page is read, and one a person came
+  // to check on. A watch that has stopped is history, and sits with the rest.
+  const watching = $derived(jobs.watching)
+  const otherJobs = $derived(jobs.jobs.filter((j) => !(isWatch(j) && isLive(j))))
+
+  const editing = $derived(assistant.editing)
+  // A routine being written takes the place of the list; on a phone, back is Cancel.
+  closesOnBack(
+    () => pane === 'routines' && editing !== null,
+    () => assistant.cancelEdit(),
+  )
+  // The routine being written is a page over the list of routines, with the
+  // way back to it in a phone's top bar.
+  inTopBar(() =>
+    pane === 'routines' && editing
+      ? {
+          back: { label: 'Routines', run: () => assistant.cancelEdit() },
+          title: editing.name.trim() || 'New routine',
+        }
+      : null,
+  )
+  const schedule = $derived(editing?.trigger.type === 'schedule' ? editing.trigger : null)
+  const editingIsDream = $derived(editing?.kind?.type === 'dream')
+
+  const sendingAccount = $derived(
+    assistant.mailAccounts.find((a) => a.id === editing?.delivery?.email) ??
+      assistant.mailAccounts[0],
+  )
+
+  /** Send the result to the phone, or stop. Asking and calling go with it. */
+  function setPhone(on: boolean) {
+    if (!editing) return
+    const delivery = (editing.delivery ??= { ask: false, call: false })
+    delivery.phone = on
+    if (!on) {
+      delivery.ask = false
+      delivery.call = false
+    }
+  }
+
+  const phones = $derived(phoneDelivery(assistant.phones, !!editing?.delivery?.phone))
+
+  function setEmail(on: boolean) {
+    if (!editing) return
+    const delivery = (editing.delivery ??= { ask: false, call: false })
+    delivery.email = on ? (assistant.mailAccounts[0]?.id ?? null) : null
+  }
+
+  // What the routine editor's model and steps are measured against: the
+  // models as Settings → Models has them, and the assistant's own ceiling.
+  void agent.loadSettings()
+  void models.load()
+  // Today's contacts and the picture are the assistant's day, read once here.
+  void assistantDay.load()
+
+  const TIERS: ModelTier[] = ['large', 'medium', 'small']
+  const TIER_LABELS: Record<ModelTier, string> = {
+    large: 'Large',
+    medium: 'Medium',
+    small: 'Small',
+  }
+
+  /** A tier as the model picker lists it: its name and the model it is set
+   *  to, or what happens when it is not set up. */
+  function tierLabel(tier: ModelTier): string {
+    const settings = models.settings
+    const config = tier === 'medium' ? settings?.medium : settings?.[tier]
+    const model = config?.model.trim()
+    if (model) return `${TIER_LABELS[tier]} — ${model}`
+    if (tier === 'large') return 'Large — not set up, runs on Medium'
+    if (tier === 'small') return 'Small — not set up'
+    return TIER_LABELS[tier]
+  }
+
+  const defaultSteps = $derived(agent.settings?.maxSteps ?? 24)
+
+  /** Medium is the default, and is stored as no choice at all. */
+  function setModel(tier: ModelTier) {
+    if (editing) editing.model = tier === 'medium' ? null : tier
+  }
+
+  /** Empty is the assistant's own ceiling. */
+  function setSteps(steps: number | null) {
+    if (editing) editing.maxSteps = steps
+  }
+
+  /** A field of the routine being written. */
+  function write(change: Partial<RoutineInfo>) {
+    if (editing) Object.assign(editing, change)
+  }
+
+  function setDelivery(change: { ask?: boolean; call?: boolean; email?: string }) {
+    if (editing?.delivery) Object.assign(editing.delivery, change)
+  }
+
+  /** One line for where a run's result went, and where it could not. */
+  function deliveredWords(run: RoutineRun): { ok: string; failed: string[] } {
+    const went: string[] = []
+    const failed: string[] = []
+    for (const d of run.delivered ?? []) {
+      const where = d.to === 'phone' ? 'phone' : 'email'
+      if (d.ok) {
+        went.push(
+          d.to === 'phone'
+            ? `sent to your phone${d.detail ? `: ${d.detail}` : ''}`
+            : `emailed to ${d.detail}`,
+        )
+      } else failed.push(`Not sent by ${where}: ${d.detail}`)
+    }
+    const ok = went.join(' · ')
+    return { ok: ok ? ok.charAt(0).toUpperCase() + ok.slice(1) : '', failed }
+  }
+
+  // The dreams sit above the routines a person wrote, under their own
+  // heading -- see `docs/plans/dreaming.md`'s routines-pane phase. The
+  // briefs have a heading of their own too, and no editor here: what they
+  // cover and where they go is Settings → Briefs' to say, and the routine
+  // editor would offer a name, a prompt and an "ask me" that a brief does
+  // not have. See `docs/plans/briefs.md`.
+  const dreamRoutines = $derived(assistant.routines.filter((r) => r.kind?.type === 'dream'))
+  const briefRoutines = $derived(assistant.routines.filter(isBriefRoutine))
+  const customRoutines = $derived(
+    assistant.routines.filter((r) => r.kind?.type !== 'dream' && !isBriefRoutine(r)),
+  )
+
+  /** A brief's kind, as the pill beside its name says it. */
+  const BRIEF_PILLS: Record<BriefKind, string> = {
+    morning: 'Morning',
+    evening: 'Evening',
+    weekly: 'Weekly',
+    podcast: 'Daily podcast',
+  }
+
+  // However the editor came to be holding a brief, it is the wrong place for
+  // one: Settings → Briefs is where it is edited, so that is where it goes.
+  $effect(() => {
+    if (editing && isBriefRoutine(editing)) {
+      assistant.cancelEdit()
+      panels.openSettings('briefs')
+    }
+  })
+
+  /** A routine's trigger, in words -- overriding the service's `when` for the
+   *  one shape it cannot yet say. See `monthlySchedule`. */
+  function whenLabel(routine: RoutineInfo): string {
+    return monthlySchedule(routine.trigger) ?? routine.when
+  }
+
+  // ── "Waiting for you" ────────────────────────────────────────────────────
+
+  let answered = $state<Proposal[]>([])
+  let loadingAnswered = $state(false)
+
+  /** The last seven days of answered proposals, for the reading underneath
+   *  the pending list. Its own load rather than folded into `assistant.start`,
+   *  since nothing else in this app wants it. */
+  async function loadAnswered() {
+    loadingAnswered = true
+    try {
+      const madeSince = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+      answered = await proposals.query({
+        states: ['accepted', 'declined', 'expired'],
+        madeSince,
+        limit: 50,
+      })
+    } finally {
+      loadingAnswered = false
+    }
+  }
+
+  $effect(() => {
+    if (pane === 'proposals') void loadAnswered()
+  })
+
+  /** Where a proposal's own record would be opened, once it is real. A
+   *  memory or a routine stays in Settings; everything else belongs to
+   *  whichever app owns the record, so Settings closes to show it. */
+  function openAbout(p: Proposal) {
+    const leave = (section: 'todo' | 'calendar' | 'notes' | 'mail') => {
+      panels.closeSettings()
+      void app.goTo(section)
+    }
+    switch (p.kind) {
+      case 'task':
+        leave('todo')
+        break
+      case 'block':
+        leave('calendar')
+        break
+      case 'note':
+        leave('notes')
+        break
+      case 'mail':
+        leave('mail')
+        break
+      case 'memory':
+        assistant.setPane('memory')
+        break
+      case 'routine':
+        assistant.setPane('routines')
+        break
+      case 'skill':
+        panels.openSettings('skills')
+        break
+      case 'log': {
+        panels.closeSettings()
+        const value = recordAs(p, 'log')
+        void app.goTo('library').then((went) => {
+          if (went && value && !value.newContact) void library.open(value.log.itemId)
+        })
+        break
+      }
+    }
+  }
+
+  function outcomeWord(p: Proposal): string {
+    const o = p.outcome
+    if (o.type === 'accepted') return o.edited ? 'Accepted, edited' : 'Accepted'
+    if (o.type === 'declined') return 'Declined'
+    if (o.type === 'expired') return 'Expired'
+    return ''
+  }
+
+  function outcomeAt(p: Proposal): string {
+    return p.outcome.type === 'pending' ? '' : p.outcome.at
+  }
+
+  function reasonLabel(reason?: DeclineReason | null): string {
+    if (!reason) return ''
+    if (reason.type === 'other') return reason.text
+    return DECLINE_REASONS.find((d) => d.reason.type === reason.type)?.label ?? ''
+  }
+
+  function setTime(at: string) {
+    if (editing && editing.trigger.type === 'schedule') editing.trigger = { ...editing.trigger, at }
+  }
+
+  function setLead(minutes: number) {
+    if (!editing || editing.trigger.type !== 'beforeEvent') return
+    editing.trigger = { ...editing.trigger, leadMinutes: Math.max(5, Math.round(minutes)) }
+  }
+
+  function toggleDay(day: Weekday) {
+    if (!editing || editing.trigger.type !== 'schedule') return
+    const days = editing.trigger.days.includes(day)
+      ? editing.trigger.days.filter((d) => d !== day)
+      : [...editing.trigger.days, day]
+    editing.trigger = { ...editing.trigger, days }
+  }
+
+  /** What a trigger the editor cannot draw says for itself. */
+  function triggerWords(t: Trigger): string {
+    if (t.type === 'beforeEvent') return `${t.leadMinutes} minutes before a meeting`
+    if (t.type === 'taskDue') return 'Before a task falls due'
+    return 'Only when you ask'
+  }
+
+  /**
+   * Show a run's transcript, as a conversation in the Assistant app.
+   *
+   * Every tool it called and every word it said, one click from the summary.
+   * That transcript is what stands in for a review queue: what the assistant
+   * did is auditable rather than pre-approved. It used to open in the rail;
+   * the page has the room for a run's whole list of steps, and the rail is
+   * not on screen while Settings is.
+   */
+  async function openRun(run: RoutineRun) {
+    const thread = run.conversationId
+    if (!thread) return
+    assistant.openRun = run.id
+    panels.closeSettings()
+    // Loaded first, because loading opens the latest conversation when none
+    // is open; the run's own thread is then put on screen over the top.
+    await agent.load()
+    if (await app.goTo('assistant')) {
+      details.open('assistant')
+      await agent.openThread(thread)
+    }
+  }
+
+  function runMenu(run: RoutineRun): MenuItem[] {
+    return tidyMenu([
+      {
+        label: 'Open the transcript',
+        icon: 'quote',
+        disabled: !run.conversationId,
+        run: () => void openRun(run),
+      },
+      SEP,
+      {
+        label: 'Remove from the log',
+        icon: 'trash',
+        danger: true,
+        run: () => void assistant.removeRun(run.id),
+      },
+    ])
+  }
+</script>
+
+<div class="panes">
+  {#if assistant.loading}<Loading />{/if}
+
+  <div class="body">
+    {#if pane === 'runs'}
+      <!-- The runs, and beside them what it changed without asking, which can
+           be put back. -->
+      {#if !runsOnly}<SubTabs
+          tabs={didTabs}
+          bind:value={() => assistant.didView, (v: 'runs' | 'changes') => (assistant.didView = v)}
+          label="Runs or changes"
+        />{/if}
+      {#if assistant.didView === 'changes' && !runsOnly}
+        <ChangeLog />
+      {:else}
+        <AssistantToday />
+        {#if assistant.runs.length === 0 && jobs.jobs.length === 0}
+          <EmptyState lead="{agent.displayName} has not done anything yet">
+            {#snippet icon()}<Icon name="sparkle" size={34} weight={1.4} />{/snippet}
+            {#snippet note()}
+              Set up a routine and it will start turning up here on its own. Whatever it makes — a
+              note, a task, an hour set aside — goes to the app that owns it.
+              {#if jobs.enabled}
+                A question that needs more than a few searches is taken away and worked on in the
+                background, and so is something to keep an eye on. They turn up here too.
+              {/if}
+            {/snippet}
+            {#snippet action()}
+              {#if app.supportsRoutines}
+                <button class="btn btn-primary" onclick={() => assistant.setPane('routines')}>
+                  Set one up
+                </button>
+              {/if}
+            {/snippet}
+          </EmptyState>
+        {:else}
+          <!-- Work it took away to do, above what its routines did: there is
+               little of it and it is the part that is still moving. A job or a
+               watch is the one thing here that can be going while it is read. -->
+          <div>
+            {#if watching.length > 0}
+              <SettingsSection title="Watching" plain>
+                <div class="cards">
+                  {#each watching as job (job.id)}
+                    <JobCard {job} onremove={() => void jobs.remove(job.id)} />
+                  {/each}
+                </div>
+              </SettingsSection>
+            {/if}
+            {#if otherJobs.length > 0}
+              <SettingsSection title="Background work" plain>
+                <div class="cards">
+                  {#each otherJobs as job (job.id)}
+                    <JobCard {job} onremove={() => void jobs.remove(job.id)} />
+                  {/each}
+                </div>
+              </SettingsSection>
+            {/if}
+            {#if assistant.runs.length > 0}
+              <SettingsSection title="Routine runs" plain>
+                <div class="cards">
+                  {#each assistant.runs as run (run.id)}
+                    <article
+                      class="card"
+                      class:unseen={!run.seen}
+                      oncontextmenu={(e) => menu.show(e, runMenu(run))}
+                    >
+                      <header class="cardhead">
+                        <span class="name">{run.routineName}</span>
+                        <span class="pill {run.outcome}">{OUTCOME_WORDS[run.outcome]}</span>
+                        <span class="spacer"></span>
+                        <span class="dim">{relativeTime(run.startedAt)}</span>
+                      </header>
+
+                      {#if run.reason}
+                        <p class="reason">{run.reason}</p>
+                      {/if}
+
+                      {#if run.summary}
+                        <!-- Safe by construction, and checked: `renderMarkdown` escapes
+                           the text before it converts any of it, so every angle
+                           bracket that comes back was written by that module. The
+                           same argument the rail makes, with the same tests behind it
+                           in `scripts/markdown.test.mjs`. -->
+                        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                        <div class="said">{@html renderMarkdown(run.summary)}</div>
+                      {/if}
+
+                      {#if run.delivered?.length}
+                        {@const words = deliveredWords(run)}
+                        {#if words.ok}<p class="hint">{words.ok}</p>{/if}
+                        {#each words.failed as line, i (i)}
+                          <p class="reason">{line}</p>
+                        {/each}
+                      {/if}
+
+                      {#if run.conversationId}
+                        <footer class="cardfoot">
+                          <button class="link" onclick={() => void openRun(run)}>
+                            What it did, step by step
+                          </button>
+                          {#if run.steps > 0}
+                            <span class="dim"
+                              >· {run.steps} {run.steps === 1 ? 'step' : 'steps'}</span
+                            >
+                          {/if}
+                        </footer>
+                      {/if}
+                    </article>
+                  {/each}
+                </div>
+              </SettingsSection>
+            {/if}
+          </div>
+        {/if}
+      {/if}
+    {:else if pane === 'routines'}
+      {#if editing}
+        <div>
+          <SettingsSection title="Routine">
+            <TextRow
+              label="Name"
+              placeholder="Morning brief"
+              value={editing.name}
+              oninput={(name: string) => write({ name })}
+            />
+            <TextRow
+              label={editingIsDream ? 'Anything to add' : 'What it should do'}
+              hint={editingIsDream
+                ? 'Added to what the dream is already asked. It still decides what to propose.'
+                : 'This is the whole prompt: say what to look at and what to leave behind.'}
+              lines={6}
+              placeholder={editingIsDream
+                ? 'Pay particular attention to how the garden is doing.'
+                : 'Look at what is due today and leave me a note with the three things that matter.'}
+              value={editing.instructions}
+              oninput={(instructions: string) => write({ instructions })}
+            />
+            <SwitchRow
+              label="Switched on"
+              hint="Off stops it without losing what it says."
+              checked={editing.enabled}
+              onchange={(enabled: boolean) => write({ enabled })}
+            />
+            <Advanced>
+              <ChoiceRow
+                label="Model"
+                hint="Which model it is asked on, as set up under Models."
+                value={editing.model ?? 'medium'}
+                options={TIERS.map((value) => ({ value, label: tierLabel(value) }))}
+                onchange={setModel}
+              />
+              <NumberRow
+                label="Most steps"
+                hint="Empty is the assistant’s own {defaultSteps}."
+                info="Each step is a turn that may read or change something. It stops after this many."
+                min={1}
+                max={100}
+                clearable
+                placeholder={String(defaultSteps)}
+                value={editing.maxSteps ?? null}
+                onchange={setSteps}
+              />
+            </Advanced>
+          </SettingsSection>
+
+          <SettingsSection
+            title="When"
+            note="Missed by more than {editing.graceMinutes} minutes, it is recorded as skipped rather than run late."
+          >
+            {#if schedule}
+              <TextRow label="Time" type="time" value={schedule.at} oninput={setTime} />
+              {#if schedule.dayOfMonth != null}
+                <FactRow label="Once a month" value="On the {ordinal(schedule.dayOfMonth)}" />
+              {:else}
+                <SettingRow label="Days" hint="No day chosen means every day.">
+                  <div class="days" role="group" aria-label="Days">
+                    {#each DAYS as d, i (i)}
+                      <button
+                        class="day"
+                        class:on={schedule.days.includes(d.value)}
+                        title={d.value}
+                        aria-pressed={schedule.days.includes(d.value)}
+                        onclick={() => toggleDay(d.value)}
+                      >
+                        {d.label}
+                      </button>
+                    {/each}
+                  </div>
+                </SettingRow>
+              {/if}
+            {:else if editing.trigger.type === 'beforeEvent'}
+              <NumberRow
+                label="Before a meeting starts"
+                hint="Once per meeting. One missed while asleep is not made afterwards."
+                unit="minutes"
+                min={5}
+                max={1440}
+                step={5}
+                value={editing.trigger.leadMinutes}
+                onchange={(n: number | null) => n !== null && setLead(n)}
+              />
+            {:else}
+              <FactRow label="Runs" value={triggerWords(editing.trigger)} />
+            {/if}
+            <Advanced>
+              <NumberRow
+                label="Grace"
+                hint="How long past its moment it will still run."
+                unit="minutes"
+                min={0}
+                max={20160}
+                step={5}
+                value={editing.graceMinutes}
+                onchange={(n: number | null) =>
+                  n !== null && write({ graceMinutes: Math.round(n) })}
+              />
+            </Advanced>
+          </SettingsSection>
+
+          {#if !editingIsDream}
+            <SettingsSection
+              title="When it is done"
+              note="Every run is kept under What it did. It can also come to you."
+            >
+              {#if phones.offer}
+                <SwitchRow
+                  label="Your phone"
+                  hint="A notification with the routine’s name, and nothing of what it found."
+                  info="Opening it shows the run, where you can carry on."
+                  checked={!!editing.delivery?.phone}
+                  onchange={setPhone}
+                />
+              {/if}
+              {#if editing.delivery?.phone}
+                <SwitchRow
+                  child
+                  label="Ask me when it needs me"
+                  hint="Before deleting or sending. Unanswered in 30 minutes, it saves that for later."
+                  info="It also asks when only you can answer. With no answer it makes its best guess and says so."
+                  checked={editing.delivery.ask ?? false}
+                  onchange={(ask: boolean) => setDelivery({ ask })}
+                />
+                <SwitchRow
+                  child
+                  label="Call me with it"
+                  hint="Your phone rings and the assistant tells you."
+                  info="You can ask it anything about it. If you don’t pick up, it’s the missed call on your phone."
+                  checked={editing.delivery.call ?? false}
+                  onchange={(call: boolean) => setDelivery({ call })}
+                />
+              {/if}
+              <SwitchRow
+                label="Email it to me"
+                hint={sendingAccount
+                  ? `From ${sendingAccount.address} to itself.`
+                  : 'Add a mail account to have it emailed to you.'}
+                checked={!!editing.delivery?.email}
+                disabled={assistant.mailAccounts.length === 0 && !editing.delivery?.email}
+                onchange={setEmail}
+              />
+              {#if editing.delivery?.email && assistant.mailAccounts.length > 1}
+                <ChoiceRow
+                  child
+                  label="Mail account"
+                  value={editing.delivery.email}
+                  options={assistant.mailAccounts.map((a) => ({ value: a.id, label: a.address }))}
+                  onchange={(email: string) => setDelivery({ email })}
+                />
+              {/if}
+            </SettingsSection>
+          {/if}
+
+          <div class="set-buttons end editorfoot">
+            <button class="btn" onclick={() => assistant.cancelEdit()}>Cancel</button>
+            <button
+              class="btn btn-primary"
+              disabled={!editing.name.trim() || !editing.instructions.trim()}
+              onclick={() => void assistant.save()}
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      {:else}
+        {#snippet routineCard(routine: RoutineInfo)}
+          {@const isDream = routine.kind?.type === 'dream'}
+          {@const isBrief = routine.kind?.type === 'brief'}
+          <article
+            class="card"
+            class:off={!routine.enabled}
+            oncontextmenu={(e) => menu.show(e, [])}
+          >
+            <header class="cardhead">
+              <span class="name">{routine.name}</span>
+              {#if isDream && routine.kind?.type === 'dream'}
+                <span class="pill dream">{DREAM_SCOPE_LABELS[routine.kind.scope]}</span>
+              {:else if routine.kind?.type === 'brief'}
+                <span class="pill dream">{BRIEF_PILLS[routine.kind.brief]}</span>
+              {/if}
+              <span class="spacer"></span>
+              <!-- A brief is switched on and off in Briefs, beside what it covers. -->
+              {#if !isBrief}
+                <input
+                  class="switch"
+                  type="checkbox"
+                  role="switch"
+                  aria-label="{routine.name} switched on"
+                  checked={routine.enabled}
+                  onchange={() => void assistant.toggle(routine)}
+                />
+              {/if}
+            </header>
+            <p class="dim">
+              {[
+                !routine.enabled && 'Off',
+                whenLabel(routine),
+                routine.model && routine.model !== 'medium' && TIER_LABELS[routine.model],
+                [
+                  routine.delivery?.phone &&
+                    [routine.delivery.call ? 'call' : 'phone', routine.delivery.ask && 'asks']
+                      .filter(Boolean)
+                      .join(', '),
+                  routine.delivery?.email && 'email',
+                ]
+                  .filter(Boolean)
+                  .join(' and '),
+                routine.lastRunAt ? `last ran ${relativeTime(routine.lastRunAt)}` : 'never run',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            {#if routine.instructions}<p class="said">{routine.instructions}</p>{/if}
+            <footer class="cardfoot">
+              {#if isBrief}
+                <button
+                  class="btn btn-sm btn-outline"
+                  onclick={() => panels.openSettings('briefs')}
+                >
+                  Edit in Briefs
+                </button>
+              {:else}
+                <button class="btn btn-sm btn-outline" onclick={() => assistant.edit(routine)}>
+                  Edit
+                </button>
+              {/if}
+              <button
+                class="btn btn-sm btn-outline"
+                onclick={() => void assistant.runNow(routine.id)}
+              >
+                Run now
+              </button>
+              <button
+                class="btn btn-sm"
+                aria-expanded={assistant.expanded === routine.id}
+                onclick={() => assistant.toggleExpanded(routine.id)}
+              >
+                {assistant.expanded === routine.id ? 'Hide runs' : 'Runs'}
+              </button>
+            </footer>
+            {#if assistant.expanded === routine.id}
+              <div class="runlog">
+                {#each assistant.logFor(routine.id) as run (run.id)}
+                  <div class="runrow">
+                    <span class="pill {run.outcome}">{OUTCOME_WORDS[run.outcome]}</span>
+                    <span class="dim">{relativeTime(run.startedAt)}</span>
+                    {#if isDream}
+                      <!-- Lazy, and only for a dream: the count is a query per
+                           row, and only a dream's runs are ever worth asking
+                           about proposals -- see docs/plans/dreaming.md. -->
+                      {#await proposals.query({ runId: run.id })}
+                        <span class="dim">…</span>
+                      {:then rows}
+                        {#if rows.length > 0}
+                          <span class="dim">
+                            {rows.length}
+                            {rows.length === 1 ? 'proposal' : 'proposals'}
+                          </span>
+                        {/if}
+                      {/await}
+                    {/if}
+                    {#if run.conversationId}
+                      <button class="link" onclick={() => void openRun(run)}>Transcript</button>
+                    {/if}
+                  </div>
+                {:else}
+                  <p class="hint">Nothing has run yet.</p>
+                {/each}
+              </div>
+            {/if}
+          </article>
+        {/snippet}
+
+        <div>
+          {#if dreamRoutines.length > 0}
+            <SettingsSection title="Dreams" plain>
+              <div class="cards">
+                {#each dreamRoutines as routine (routine.id)}
+                  {@render routineCard(routine)}
+                {/each}
+              </div>
+            </SettingsSection>
+          {/if}
+          {#if briefRoutines.length > 0}
+            <SettingsSection
+              title="Briefs"
+              note="Made by the app when a brief is switched on, and set up under Briefs."
+              plain
+            >
+              <div class="cards">
+                {#each briefRoutines as routine (routine.id)}
+                  {@render routineCard(routine)}
+                {/each}
+              </div>
+            </SettingsSection>
+          {/if}
+          <SettingsSection
+            title="Your routines"
+            info="A routine is a time and an instruction in your own words, run on its own and logged."
+            plain
+          >
+            {#snippet aside()}
+              {#if app.supportsRoutines}
+                <button class="btn btn-sm btn-outline" onclick={() => void assistant.draft()}>
+                  New routine
+                </button>
+              {/if}
+            {/snippet}
+            {#if customRoutines.length > 0}
+              <div class="cards">
+                {#each customRoutines as routine (routine.id)}
+                  {@render routineCard(routine)}
+                {/each}
+              </div>
+            {:else}
+              <div class="set-card">
+                <p class="set-pad set-empty">No routines of your own yet.</p>
+              </div>
+            {/if}
+          </SettingsSection>
+          {#if assistant.routines.length === 0}
+            <SettingsSection
+              title="Start from one"
+              note="A routine is a time and an instruction in your own words. Every word can be changed."
+            >
+              {#each assistant.templates as t (t.name)}
+                <button
+                  class="set-row set-link template"
+                  disabled={!t.available}
+                  onclick={() => void assistant.draft(t)}
+                >
+                  <span class="set-words">
+                    <span class="set-name">{t.name}</span>
+                    <span class="set-hint">{t.note}</span>
+                    {#if !t.available}
+                      <span class="set-hint">Needs a calendar in this vault.</span>
+                    {/if}
+                  </span>
+                </button>
+              {/each}
+            </SettingsSection>
+          {/if}
+        </div>
+      {/if}
+    {:else if pane === 'memory'}
+      <MemoryView />
+    {:else}
+      <!-- "Waiting for you": every pending proposal, grouped by kind, and a
+           short history of what has been answered lately. -->
+      {#if proposals.pending.length === 0}
+        <EmptyState lead="Nothing waiting">
+          {#snippet icon()}<Icon name="tick" size={34} weight={1.4} />{/snippet}
+          {#snippet note()}
+            Work it prepared but did not do turns up here — a task, a block of time, something it
+            has noticed — until you accept or decline it.
+          {/snippet}
+        </EmptyState>
+      {:else}
+        {#each PROPOSAL_KINDS as kind (kind)}
+          {@const rows = proposals.forKind(kind)}
+          {#if rows.length > 0}
+            <p class="lead heading">{PROPOSAL_KIND_LABELS[kind]}</p>
+            {#each rows as p (p.id)}
+              {#if kind === 'skill'}
+                <ProposalGhost proposal={p} color="var(--accent)" onopen={() => openAbout(p)}>
+                  <SkillProposalPreview proposal={p} />
+                </ProposalGhost>
+              {:else}
+                <ProposalGhost proposal={p} color="var(--accent)" onopen={() => openAbout(p)} />
+              {/if}
+            {/each}
+          {/if}
+        {/each}
+      {/if}
+
+      <p class="lead heading">Recently answered</p>
+      {#if loadingAnswered}
+        <Loading />
+      {:else if answered.length === 0}
+        <p class="hint">Nothing in the last seven days.</p>
+      {:else}
+        {#each answered as p (p.id)}
+          <div class="answered">
+            <span class="memtext">{p.caption}</span>
+            <span class="dim">{outcomeWord(p)}</span>
+            {#if p.outcome.type === 'declined' && p.outcome.reason}
+              <span class="dim">{reasonLabel(p.outcome.reason)}</span>
+            {/if}
+            {#if outcomeAt(p)}
+              <span class="dim">{relativeTime(outcomeAt(p))}</span>
+            {/if}
+          </div>
+        {/each}
+      {/if}
+    {/if}
+  </div>
+</div>
+
+<style>
+  .panes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    min-width: 0;
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .dim {
+    color: var(--fg-faint);
+    font-size: var(--text-sm);
+  }
+
+  .body {
+    display: grid;
+    align-content: start;
+    gap: var(--sp-3);
+    min-width: 0;
+  }
+
+  .lead {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+
+  .card {
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+
+  .card.unseen {
+    border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
+  }
+
+  /* Off is said in words and in quieter text, not by fading the whole card:
+     the links on it are still what somebody came to press, and must read at
+     full contrast. */
+  .card.off .name,
+  .card.off .said {
+    color: var(--fg-muted);
+  }
+
+  .cardhead,
+  .cardfoot {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .name {
+    font-weight: 600;
+  }
+
+  .pill {
+    padding: 1px var(--sp-2);
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+
+  .pill.failed {
+    background: color-mix(in oklab, var(--danger) 18%, var(--bg-hover));
+    color: var(--fg);
+  }
+
+  .pill.done {
+    background: color-mix(in oklab, var(--accent) 16%, var(--bg-hover));
+    color: var(--fg);
+  }
+
+  .reason {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
+  .said {
+    color: var(--fg);
+    font-size: var(--text-base);
+    line-height: 1.55;
+  }
+
+  .said :global(p + p) {
+    margin-top: var(--sp-2);
+  }
+
+  .said :global(ul),
+  .said :global(ol) {
+    margin: var(--sp-2) 0 var(--sp-2) var(--sp-4);
+  }
+
+  .link {
+    color: var(--accent);
+    font-size: var(--text-sm);
+  }
+
+  .link:hover {
+    text-decoration: underline;
+  }
+
+  .cardhead .switch {
+    margin-left: auto;
+  }
+
+  .cards {
+    display: grid;
+    gap: var(--sp-3);
+  }
+
+  .editorfoot {
+    margin-top: var(--sp-4);
+  }
+
+  .template:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .hint {
+    color: var(--fg-faint);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
+
+  .days {
+    display: flex;
+    gap: 4px;
+  }
+
+  .day {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-hover);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .day.on {
+    background: var(--accent);
+    color: var(--fg-on-accent);
+  }
+
+  .memtext {
+    flex: 1;
+    color: var(--fg);
+    font-size: var(--text-base);
+    text-align: left;
+  }
+
+  .memtext:hover {
+    text-decoration: underline dotted;
+  }
+
+  /* A group heading in the memory list and the "Waiting for you" pane --
+     the same weight as `.lead` but a touch heavier, so it reads as a label
+     rather than another sentence of explanation. */
+  .heading {
+    margin-top: var(--sp-2);
+    color: var(--fg);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  /* The dream's scope, beside its name. Its own colour would be one too many
+     -- this reuses the same muted pill every outcome word already draws. */
+  .pill.dream {
+    background: color-mix(in oklab, var(--accent) 14%, var(--bg-hover));
+    color: var(--fg-muted);
+  }
+
+  .runlog {
+    display: grid;
+    gap: var(--sp-1);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--border);
+  }
+
+  .runrow {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .answered {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-3);
+    padding: var(--sp-2) 0;
+    border-bottom: 1px solid var(--border);
+    font-size: var(--text-sm);
+  }
+
+  .answered .memtext {
+    flex: 1;
+    color: var(--fg);
+  }
+
+  /* ── A phone ──────────────────────────────────────────────────────────
+     One column, and an action under a card is a finger's height: the
+     links in a card's foot, a memory's own buttons, a proposal's two
+     answers. */
+  :global([data-phone]) .cardhead,
+  :global([data-phone]) .runrow,
+  :global([data-phone]) .answered {
+    flex-wrap: wrap;
+  }
+  :global([data-phone]) .cardfoot {
+    flex-wrap: wrap;
+    gap: 0 var(--sp-1);
+    margin-inline: calc(var(--sp-2) * -1);
+  }
+  :global([data-phone]) .cardfoot .link,
+  :global([data-phone]) .runrow .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 var(--sp-2);
+    font-size: var(--text-base);
+  }
+  :global([data-phone]) .cardfoot .dim {
+    padding: 0 var(--sp-2);
+  }
+  :global([data-phone]) .memtext {
+    flex: 1 1 100%;
+    min-height: 44px;
+    padding: var(--sp-2) 0;
+  }
+  :global([data-phone] .set-row > .set-control:has(> .days)) {
+    flex: 1 1 100%;
+  }
+  :global([data-phone]) .days {
+    width: 100%;
+  }
+  :global([data-phone]) .cardfoot:has(.btn) {
+    gap: var(--sp-2);
+    margin-inline: 0;
+  }
+  :global([data-phone]) .cardfoot .btn {
+    min-height: 44px;
+  }
+  :global([data-phone]) .day {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+  }
+  /* A proposal's answers on a line of their own, as wide as they need: the
+     card is the width of the screen, and beside a caption two buttons left it
+     a few letters. Over the component's own rule, which only does this in a
+     column under 280px. */
+  :global([data-phone]) .panes :global(.proposal:not(.compact) .answers) {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+  }
+  :global([data-phone]) .panes :global(.proposal .answers > button) {
+    min-height: 44px;
+    padding: 0 var(--sp-4);
+    font-size: var(--text-sm);
+  }
+  :global([data-phone]) .panes :global(.proposal .open),
+  :global([data-phone]) .panes :global(.proposal .caption),
+  :global([data-phone]) .panes :global(.proposal .why) {
+    white-space: normal;
+  }
+  :global([data-phone]) .panes :global(.proposal .open) {
+    min-height: 44px;
+    padding: var(--sp-1) 0;
+  }
+  /* What the Overview and Assistant pass added beside it: the card's own
+     padding, the head's spacer dropped when it wraps, the "more" links at a
+     finger's height, and fields sized to the column. */
+  :global([data-phone]) .card {
+    padding: var(--sp-3);
+  }
+  :global([data-phone]) .cardhead .spacer {
+    display: none;
+  }
+  :global([data-phone]) .panes .more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 var(--sp-2);
+  }
+</style>

@@ -17,7 +17,7 @@
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: trackerLib, close } = await load('/src/lib/tracker.ts')
+const { module: trackerLib, close } = await load('/src/lib/trackers/tracker.ts')
 const {
   dayValue,
   describeProgress,
@@ -248,11 +248,11 @@ check(
 // ── measured numbers ──
 {
   const { modules, close: done } = await load([
-    '/src/lib/measures.ts',
-    '/src/lib/tracker-presets.ts',
-    '/src/lib/mock-measures.ts',
-    '/src/lib/tracker.ts',
-    '/src/lib/karma.ts',
+    '/src/lib/trackers/measures.ts',
+    '/src/lib/trackers/tracker-presets.ts',
+    '/src/lib/mock/mock-measures.ts',
+    '/src/lib/trackers/tracker.ts',
+    '/src/lib/trackers/karma.ts',
   ])
   const [m, presets, mock, t, karma] = modules
   const pace = tracker({

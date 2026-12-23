@@ -1,4 +1,4 @@
-// `lib/podcast.ts`, and the parts of `lib/feed.ts` the podcast views added: the
+// `lib/player/podcast.ts`, and the parts of `lib/feed/feed.ts` the podcast views added: the
 // pure rules for durations, policy words, what the player is asked to play,
 // how far along an episode is, the settings form, and the sidebar's handling
 // of shows.
@@ -16,7 +16,7 @@ import { load } from './harness.mjs'
 const {
   modules: [podcast, feed],
   close,
-} = await load(['/src/lib/podcast.ts', '/src/lib/feed.ts'])
+} = await load(['/src/lib/player/podcast.ts', '/src/lib/feed/feed.ts'])
 
 const {
   addedByLabel,

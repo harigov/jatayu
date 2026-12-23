@@ -131,7 +131,7 @@ is trained on that name.
   ([MCP](#mcp-agents-in-and-connections-out)).
 
 Press `?` in any app for its keyboard shortcuts. All of them are defined in
-`ui/src/lib/shortcuts.svelte.ts`.
+`ui/src/lib/shell/shortcuts.svelte.ts`.
 
 ## Install a release
 
@@ -1087,7 +1087,7 @@ change what they describe, regenerate them and commit the result:
 | `crates/jatayu-vault/tests/fixtures/frozen/` | only for a new record kind: see `tests/fixture_writer.rs` | `make test` |
 | `crates/jatayu-core/tests/pinned_strings.rs` | **never**: changing a seal label orphans existing data | `make test` |
 
-Every service command also needs a mock answer in `ui/src/lib/mock*.ts`, or
+Every service command also needs a mock answer in `ui/src/lib/mock/mock*.ts`, or
 `ui/scripts/mock-coverage.test.mjs` fails. Bump `PROTOCOL` in
 `crates/jatayu-service/src/service.rs` when you remove or narrow a command or
 argument, or change a result's shape. Adding a command or an optional argument
@@ -1226,7 +1226,7 @@ The workspace has 22 crates, most of them layered from bottom to top:
 
 | Folder | What is in it |
 |---|---|
-| `ui/` | The Svelte 5 + TipTap interface. Vite builds four pages (the app, writing help, the corner panel, voice typing). `src/lib/api.ts` is the single boundary to Rust, `src/lib/types.ts` mirrors the Rust types by hand, `src/lib/apps.ts` is the table of apps, `src/lib/mock*.ts` is the mock backend, and tests are in `scripts/*.test.mjs` |
+| `ui/` | The Svelte 5 + TipTap interface. Vite builds four pages (the app, writing help, the corner panel, voice typing). `src/lib/api.ts` is the single boundary to Rust, `src/lib/types.ts` mirrors the Rust types by hand, `src/lib/apps.ts` is the table of apps, `src/lib/mock/mock*.ts` is the mock backend, and tests are in `scripts/*.test.mjs` |
 | `extensions/` | The browser extension (plain MV3 JavaScript, no build step; `make extension` packages it) and the GNOME Shell screen-time extension |
 | `scripts/` | Setup, dev and test runners; pinned downloads (`vulkan-sdk.sh`, `sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
 | `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/README.md), one design note per feature, listed by area |

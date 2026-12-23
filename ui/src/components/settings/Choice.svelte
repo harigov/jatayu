@@ -8,7 +8,7 @@
   // engine, a local model, a theme: those are cards to pick from.
 
   import { tick } from 'svelte'
-  import { drawsAsSegments } from '../../lib/settings-choice'
+  import { drawsAsSegments } from '../../lib/settings/settings-choice'
 
   let {
     id,

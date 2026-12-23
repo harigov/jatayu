@@ -28,7 +28,7 @@ stubBrowser({
 const {
   modules: [{ updates }],
   close,
-} = await load(['/src/lib/updates.svelte.ts'], { svelte: true })
+} = await load(['/src/lib/shell/updates.svelte.ts'], { svelte: true })
 
 assert.equal(updates.ready, false, 'nothing is said before the shell has answered')
 await updates.load()

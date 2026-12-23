@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs'
 import { load } from './harness.mjs'
 
 const { modules, close } = await load([
-  '/src/lib/markdown-copy.ts',
+  '/src/lib/editor/markdown-copy.ts',
   '@tiptap/core',
   '@tiptap/starter-kit',
   '@tiptap/extension-link',

@@ -1,4 +1,4 @@
-// The theme contract: every theme in `THEMES` (lib/themes.ts) has a block in
+// The theme contract: every theme in `THEMES` (lib/ui/themes.ts) has a block in
 // `styles/themes.css`, and every block sets exactly `THEME_TOKENS` -- not one
 // missing, which would leave that colour to whatever the window's previous
 // theme had set, and not one extra, which is a token a component may start
@@ -17,7 +17,7 @@ stubBrowser({ matchMedia: () => ({ matches: dark, addEventListener: () => {} }) 
 const {
   modules: [themes, apps],
   close,
-} = await load(['/src/lib/themes.ts', '/src/lib/apps.ts'])
+} = await load(['/src/lib/ui/themes.ts', '/src/lib/apps.ts'])
 const { THEMES, THEME_TOKENS, DERIVED_TOKENS, APP_COLOURS, parseThemeChoice, resolveTheme } = themes
 const { check, ok, finish } = makeCheck()
 

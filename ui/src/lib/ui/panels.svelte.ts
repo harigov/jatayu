@@ -1,0 +1,124 @@
+// Which window-level panel is open.
+//
+// Three pieces of state that belong to the window rather than to any one
+// app, and that more than one thing needs to set: the app bar opens
+// settings, so does a shortcut, and so does the assistant's own "not set up
+// yet" screen. Passing a callback down three component trees to say so is
+// how a boolean ends up existing twice.
+//
+// Deliberately not part of `app`: nothing here survives anything or touches
+// the vault. Settings *does* have to be cleared when the vault locks, though
+// -- it used to be a dialog that simply unmounted along with everything else
+// behind the lock screen, but it is a page drawn in the panes now, the way
+// any other app is (see `App.svelte`), and relying on an incidental unmount
+// to also forget which tab was open is how somebody unlocks and lands back
+// in Settings instead of whatever they were doing before. `App.svelte`
+// clears it explicitly with `app.onLock`.
+
+import { api } from '../api'
+import { pinned } from '../shell/appwindow'
+import { settingsPlace, type SettingsTab, type SettingsTarget } from '../settings/settings-map'
+
+/** The pages themselves are `settings-map.ts`'s; these are the two names the
+ *  callers here have always had for them. */
+export type { SettingsTab } from '../settings/settings-map'
+/** Whether a string that came over the shell names a page, by its name now or
+ *  an old one: a window of one app asking the main window for Settings. */
+export { isSettingsTarget as isSettingsTab } from '../settings/settings-map'
+
+class Panels {
+  /** Which settings tab is showing, or `null` when the dialog is closed. */
+  settings = $state<SettingsTab | null>(null)
+  /**
+   * A part of that tab to show first -- "engine" in Web search, say -- for
+   * whatever opened it to name; the page takes it and clears it (`takesPart`
+   * in `settings-part.svelte.ts`). `null` is the page's own choice.
+   */
+  settingsPart = $state<string | null>(null)
+  /** The title of a section to scroll to once the page is drawn, or `null`. */
+  settingsSection = $state<string | null>(null)
+  /** Opened with no page named: a phone starts on the list of them. */
+  settingsPlain = $state(false)
+  /** The keyboard shortcut sheet. */
+  shortcuts = $state(false)
+  /**
+   * The command palette.
+   *
+   * Its own flag rather than a mode of the shortcut sheet, though the two read
+   * the same table. The sheet answers "what can I press"; the palette answers
+   * "do this thing", and one of them is a reference and the other is a verb.
+   */
+  palette = $state(false)
+
+  /** Open Settings at `tab`, on the tab of it called `part` and scrolled to
+   *  the section titled `section`. An old name lands where it is now. */
+  openSettings(tab?: SettingsTarget, part: string | null = null, section: string | null = null) {
+    const at = settingsPlace(tab ?? 'general', part)
+    // A window of one app has no Settings of its own: the main window comes
+    // forward with them open. See `appwindow.ts`.
+    if (pinned) {
+      void api.showInMain({ settings: at.tab, part: at.part, heading: section }).catch(() => {})
+      return
+    }
+    this.shortcuts = false
+    this.palette = false
+    this.settingsPlain = tab === undefined
+    this.settingsPart = at.part
+    this.settingsSection = section
+    this.settings = at.tab
+  }
+
+  openPalette() {
+    this.shortcuts = false
+    this.palette = true
+  }
+
+  closePalette() {
+    this.palette = false
+  }
+
+  closeSettings() {
+    this.settings = null
+  }
+
+  toggleShortcuts() {
+    this.palette = false
+    this.shortcuts = !this.shortcuts
+  }
+
+  /**
+   * Set while the help sheet is asking which shortcuts apply.
+   *
+   * Without it the sheet is empty of everything interesting. Nearly every
+   * binding is gated on "no dialog is over the window", the sheet *is* a
+   * dialog, and so the one screen whose entire job is to list the shortcuts
+   * was the one screen on which none of them applied. It listed the five
+   * with a modifier and nothing else.
+   *
+   * Deliberately *not* `$state`, and that is not an optimisation. The sheet
+   * raises this while it is rendering its rows, and writing reactive state
+   * from inside a render is what Svelte answers with
+   * `effect_update_depth_exceeded` -- which does not merely fail to draw the
+   * sheet: it takes the whole reactive graph down with it, so every button
+   * in the window stops responding until the app is reloaded. Nothing draws
+   * from this flag, so nothing needs to be told when it moves.
+   */
+  listing = false
+
+  /**
+   * Is anything modal on screen?
+   *
+   * Settings does not count any more -- it is a page, not a dialog, so it
+   * must not stop the app-switching keys or the palette the way a real
+   * dialog does. Only the shortcut sheet is left here, and only while it is
+   * not the one asking this question itself (`panels.listing`); see
+   * `shortcuts.svelte.ts`'s own `dialogOpen`, which is what the shortcut
+   * handler actually asks, for the rest of what counts -- the confirmation
+   * sheets and the like that this store has never known about.
+   */
+  get modal(): boolean {
+    return this.shortcuts && !this.listing
+  }
+}
+
+export const panels = new Panels()

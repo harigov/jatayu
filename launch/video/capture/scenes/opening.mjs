@@ -267,7 +267,7 @@ async function sunday() {
   let ids = await stageSunday(page)
   await go(page, 'overview')
   await page.evaluate(async () => {
-    const { overview } = await window.__jl.mod('/src/lib/overview.svelte.ts')
+    const { overview } = await window.__jl.mod('/src/lib/overview/overview.svelte.ts')
     overview.page = 'brief'
   })
   await settle(page, 1500)
@@ -363,7 +363,7 @@ async function sunday() {
   ids = await stageSunday(page)
   await go(page, 'calendar')
   await page.evaluate(async () => {
-    const { calendar } = await window.__jl.mod('/src/lib/calendar.svelte.ts')
+    const { calendar } = await window.__jl.mod('/src/lib/calendar/calendar.svelte.ts')
     calendar.selection = null
     if (calendar.view !== 'week') calendar.setView('week')
     calendar.goto('2026-12-09')
@@ -406,7 +406,7 @@ async function sunday() {
 
   // The rail, on a fresh conversation.
   await page.evaluate(async () => {
-    const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+    const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
     if (!agent.open) await agent.toggle()
     await agent.startThread()
     // The eaglet companion off (a real setting, Settings -> Assistant): under
@@ -436,7 +436,7 @@ async function sunday() {
       async ({ b, taskId }) => {
         const mod = window.__jl.mod
         const { api } = await mod('/src/lib/api.ts')
-        const { calendar } = await mod('/src/lib/calendar.svelte.ts')
+        const { calendar } = await mod('/src/lib/calendar/calendar.svelte.ts')
         const block = await api.newBlock({ subject: { type: 'task', id: taskId }, start: b.start, minutes: b.minutes, kind: 'planned' })
         await api.saveBlock(block)
         window.__film.blocks.add(block.id)
@@ -467,7 +467,7 @@ async function sunday() {
   const frames = end + 16
   const emit = (ev) =>
     page.evaluate(async (ev) => {
-      const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+      const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
       agent.applySpoken(ev)
     }, ev)
   await sequence(
@@ -478,7 +478,7 @@ async function sunday() {
     async (i) => {
       if (i === T.ask) {
         await page.evaluate(async (ask) => {
-          const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+          const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
           agent.beginSpoken(ask)
           agent.applySpoken({ type: 'started', messageId: 'film-keep-free' })
           const t = agent.turns.at(-1)
@@ -508,7 +508,7 @@ async function sunday() {
       // the turn's start is moved back instead, a frame's worth at a time.
       if (i > T.ask && i < end) {
         await page.evaluate(async (ms) => {
-          const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+          const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
           const t = agent.turns.at(-1)
           if (t) t.startedAt = Date.now() - ms
         }, Math.round(((i - T.ask) / 30) * 1000))
@@ -519,7 +519,7 @@ async function sunday() {
       if (i === end) {
         await emit({ type: 'finished', messageId: 'film-keep-free' })
         await page.evaluate(async () => {
-          const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+          const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
           const t = agent.turns.at(-1)
           t.endedAt = Date.now()
         })
@@ -560,9 +560,9 @@ async function sunday() {
   await page.evaluate(async () => {
     const mod = window.__jl.mod
     const { api } = await mod('/src/lib/api.ts')
-    const { calendar } = await mod('/src/lib/calendar.svelte.ts')
-    const { agent } = await mod('/src/lib/agent.svelte.ts')
-    const { voice } = await mod('/src/lib/voice.svelte.ts')
+    const { calendar } = await mod('/src/lib/calendar/calendar.svelte.ts')
+    const { agent } = await mod('/src/lib/assistant/agent.svelte.ts')
+    const { voice } = await mod('/src/lib/voice/voice.svelte.ts')
     const id = window.__film.ids.block
     await api.deleteBlock(id)
     window.__film.blocks.delete(id)
@@ -587,7 +587,7 @@ async function sunday() {
   const vFrames = vEnd + 18
   const vemit = (ev) =>
     page.evaluate(async (ev) => {
-      const { mockVoiceEmit } = await window.__jl.mod('/src/lib/mock-voice.ts')
+      const { mockVoiceEmit } = await window.__jl.mod('/src/lib/mock/mock-voice.ts')
       mockVoiceEmit(ev)
     }, ev)
   await sequence(
@@ -605,7 +605,7 @@ async function sunday() {
       }
       if (i > V.heard && i < vEnd) {
         await page.evaluate(async (ms) => {
-          const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+          const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
           const t = agent.turns.at(-1)
           if (t && t.role === 'assistant') t.startedAt = Date.now() - ms
         }, Math.round(((i - V.heard) / 30) * 1000))
@@ -643,7 +643,7 @@ async function sunday() {
       if (i === vEnd) {
         await vemit({ type: 'agent', event: { type: 'finished', messageId: 'film-keep-free-voice' } })
         await page.evaluate(async () => {
-          const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+          const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
           const t = agent.turns.at(-1)
           if (t) t.endedAt = Date.now()
         })
@@ -676,14 +676,14 @@ async function sunday() {
     notes: '2048x1152 window at 1.875x (3840x2160).',
   })
   await page.evaluate(async () => {
-    const { voice } = await window.__jl.mod('/src/lib/voice.svelte.ts')
+    const { voice } = await window.__jl.mod('/src/lib/voice/voice.svelte.ts')
     await voice.stop()
   })
   await page.waitForTimeout(400)
 
   // The calendar alone again, with the block.
   await page.evaluate(async () => {
-    const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+    const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
     if (agent.open) await agent.toggle()
   })
   await settle(page, 700)

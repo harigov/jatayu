@@ -9,18 +9,18 @@
   // than leaving the person on another app's empty page.
 
   import { mount, onDestroy, unmount } from 'svelte'
-  import { agent } from '../../lib/agent.svelte'
+  import { agent } from '../../lib/assistant/agent.svelte'
   import { api } from '../../lib/api'
   import type { Section } from '../../lib/apps'
-  import { fileLink, fileLinkTarget } from '../../lib/documents'
-  import { feed } from '../../lib/feed.svelte'
-  import { notes } from '../../lib/notes.svelte'
-  import { notify } from '../../lib/notify.svelte'
-  import { openExternal } from '../../lib/open-external'
-  import { openFileLink } from '../../lib/open-file-link'
-  import { isWebUrl } from '../../lib/page-ask'
-  import { details, phone } from '../../lib/phone.svelte'
-  import { practice } from '../../lib/practice.svelte'
+  import { fileLink, fileLinkTarget } from '../../lib/files/documents'
+  import { feed } from '../../lib/feed/feed.svelte'
+  import { notes } from '../../lib/notes/notes.svelte'
+  import { notify } from '../../lib/ui/notify.svelte'
+  import { openExternal } from '../../lib/shell/open-external'
+  import { openFileLink } from '../../lib/files/open-file-link'
+  import { isWebUrl } from '../../lib/assistant/page-ask'
+  import { details, phone } from '../../lib/phone/phone.svelte'
+  import { practice } from '../../lib/practice/practice.svelte'
   import { app, handle, isLocked } from '../../lib/state.svelte'
   import {
     VaultError,
@@ -28,7 +28,7 @@
     type PracticeLink,
     type PracticeSource,
   } from '../../lib/types'
-  import FileViewer from '../FileViewer.svelte'
+  import FileViewer from '../files/FileViewer.svelte'
 
   let {
     source,

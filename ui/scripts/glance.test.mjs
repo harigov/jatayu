@@ -21,7 +21,7 @@ stubBrowser({ navigator: { language: 'en-US' } })
 const {
   modules: [glance, format],
   close,
-} = await load(['/src/lib/glance.ts', '/src/lib/format.ts'])
+} = await load(['/src/lib/shell/glance.ts', '/src/lib/format.ts'])
 const { DEFAULT_GLANCE, GLANCE_STATS, MAX_GLANCE, formatGlance, parseGlance, toggleGlance } = glance
 const { dateFormat, timeOfDay, weekdayShort } = format
 

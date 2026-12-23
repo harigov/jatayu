@@ -1,9 +1,9 @@
-// Behaviour checks for the pure writing-help helpers -- see `src/lib/mailwrite.ts`.
+// Behaviour checks for the pure writing-help helpers -- see `src/lib/mail/mailwrite.ts`.
 
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: mailwrite, close } = await load('/src/lib/mailwrite.ts')
+const { module: mailwrite, close } = await load('/src/lib/mail/mailwrite.ts')
 const {
   splitQuoted,
   joinQuoted,

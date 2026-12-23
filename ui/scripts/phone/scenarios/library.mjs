@@ -77,7 +77,7 @@ const filterRow = async ({ page }, row) => {
  *  each starts by putting both back. */
 const restore = async ({ page }) => {
   await page.evaluate(async () => {
-    const { library } = await import('/src/lib/library.svelte.ts')
+    const { library } = await import('/src/lib/library/library.svelte.ts')
     library.setSort('addedDesc')
     await library.selectShelf(null)
   })

@@ -83,7 +83,7 @@ async function go(page, section) {
 
 // ── podcast ──────────────────────────────────────────────────────────────
 
-const PLAYER = '/src/lib/player.svelte.ts'
+const PLAYER = '/src/lib/player/player.svelte.ts'
 const FROM_MS = 12 * 60_000 + 40_000
 const TO_MS = 18 * 60_000 + 40_000
 
@@ -139,7 +139,7 @@ async function podcast() {
   const report = (ms) =>
     page.evaluate(
       async ({ ms, dur }) => {
-        const { upnext } = await window.__jl.mod('/src/lib/upnext.svelte.ts')
+        const { upnext } = await window.__jl.mod('/src/lib/feed/upnext.svelte.ts')
         await upnext.report({ what: { type: 'story', id: 'st-17' }, mode: 'listen', positionMs: ms, durationMs: dur, progress: ms / dur, heard: [{ startMs: 0, endMs: ms }] })
       },
       { ms, dur: LANTERN.durationMs },
@@ -403,7 +403,7 @@ async function home() {
 
 // ── chat ─────────────────────────────────────────────────────────────────
 
-const AGENT = '/src/lib/agent.svelte.ts'
+const AGENT = '/src/lib/assistant/agent.svelte.ts'
 const ASK = 'Remind me who Mortimer is.'
 const ANSWER =
   'Dr James Mortimer — the country doctor from Devonshire who brings Holmes the old Baskerville legend, and asks him to look into Sir Charles’s death.'

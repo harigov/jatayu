@@ -41,10 +41,10 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/assistant.svelte.ts',
+    '/src/lib/assistant/assistant.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
-    '/src/lib/panels.svelte.ts',
+    '/src/lib/ui/panels.svelte.ts',
     '/src/lib/live-apply.ts',
   ],
   { svelte: true },

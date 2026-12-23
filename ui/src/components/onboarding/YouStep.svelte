@@ -6,7 +6,7 @@
   // card, and nothing typed is lost either way: the answers are kept when the
   // interview ends.
 
-  import type { StepProps } from '../../lib/onboarding.svelte'
+  import type { StepProps } from '../../lib/onboarding/onboarding.svelte'
   import InterviewFlow from '../interview/InterviewFlow.svelte'
 
   let { done }: StepProps = $props()

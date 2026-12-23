@@ -17,7 +17,7 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
 })
 
-const { module: r, close } = await load('/src/lib/recurrence.ts')
+const { module: r, close } = await load('/src/lib/calendar/recurrence.ts')
 const { check, ok, finish } = makeCheck()
 
 // ── Weekdays ─────────────────────────────────────────────────────────────

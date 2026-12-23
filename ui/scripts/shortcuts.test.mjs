@@ -1,4 +1,4 @@
-// The shortcut table as a whole (`lib/shortcuts.svelte.ts`).
+// The shortcut table as a whole (`lib/shell/shortcuts.svelte.ts`).
 //
 // Every key is a row, and there are enough rows that two for one key, or a
 // button naming a row that was renamed, are found by nobody: the second never
@@ -35,13 +35,13 @@ stubBrowser({
 
 const { modules, close } = await load(
   [
-    '/src/lib/shortcuts.svelte.ts',
+    '/src/lib/shell/shortcuts.svelte.ts',
     '/src/lib/state.svelte.ts',
-    '/src/lib/keys.ts',
+    '/src/lib/ui/keys.ts',
     '/src/lib/apps.ts',
-    '/src/lib/editor-keys.ts',
-    '/src/lib/notify.svelte.ts',
-    '/src/lib/undo.svelte.ts',
+    '/src/lib/editor/editor-keys.ts',
+    '/src/lib/ui/notify.svelte.ts',
+    '/src/lib/ui/undo.svelte.ts',
   ],
   { svelte: true },
 )

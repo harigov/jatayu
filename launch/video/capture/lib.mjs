@@ -137,7 +137,7 @@ export async function unlock(page, { typeDelay = 60 } = {}) {
  * Import one of the app's own modules by the exact URL the page used (after a
  * hot reload the app imports `...?t=<stamp>`; a bare import would hand back a
  * second copy whose state is not on screen). Call inside page.evaluate:
- *   const agent = (await window.__jl.mod('/src/lib/agent.svelte.ts')).agent
+ *   const agent = (await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')).agent
  */
 export async function installHelpers(page) {
   await page.evaluate(() => {

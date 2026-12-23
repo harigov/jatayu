@@ -4,10 +4,10 @@
   // the model's opinion, so it can be disagreed with; a case no model could
   // mark is marked here by the person, against the guide.
 
-  import { caseOf, SHOWN_LABELS } from '../../lib/practice'
-  import { practice } from '../../lib/practice.svelte'
+  import { caseOf, SHOWN_LABELS } from '../../lib/practice/practice'
+  import { practice } from '../../lib/practice/practice.svelte'
   import type { PracticeItem, PracticeMarkShown } from '../../lib/types'
-  import Icon from '../Icon.svelte'
+  import Icon from '../ui/Icon.svelte'
   import PracticeAnswerBox from './PracticeAnswerBox.svelte'
   import PracticeContentView from './PracticeContentView.svelte'
   import PracticeOffers from './PracticeOffers.svelte'

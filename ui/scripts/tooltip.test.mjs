@@ -1,4 +1,4 @@
-// What a tooltip says and where it goes (`lib/tooltip.ts`).
+// What a tooltip says and where it goes (`lib/ui/tooltip.ts`).
 //
 // The rules are the table in docs/plans/consistency.md. Each goes wrong
 // quietly: a tooltip that repeats the button under it, or one half off the
@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module, close } = await load('/src/lib/tooltip.ts')
+const { module, close } = await load('/src/lib/ui/tooltip.ts')
 const { hasWords, placeTip, tipFor, TIP_EDGE, TIP_GAP } = module
 
 const on = (more) => tipFor({ title: '', name: '', words: '', control: true, cut: false, ...more })

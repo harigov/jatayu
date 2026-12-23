@@ -1,7 +1,7 @@
 <script lang="ts">
   // The last screen: what was set up and what was passed over. Anything
   // skipped can be done from here, and otherwise waits on Home.
-  import { onboarding, type StepId, type StepProps } from '../../lib/onboarding.svelte'
+  import { onboarding, type StepId, type StepProps } from '../../lib/onboarding/onboarding.svelte'
 
   let { done }: StepProps = $props()
 

@@ -7,11 +7,16 @@
   // passphrase again through a small box that names what is about to happen.
 
   import { onMount } from 'svelte'
-  import { admin } from '../lib/admin.svelte'
-  import type { AdminOp, SiteState } from '../lib/admin'
-  import { onSessionEnded, setPassphraseAsker, siteSignOut, siteState } from '../lib/admin-site'
+  import { admin } from '../lib/admin/admin.svelte'
+  import type { AdminOp, SiteState } from '../lib/admin/admin'
+  import {
+    onSessionEnded,
+    setPassphraseAsker,
+    siteSignOut,
+    siteState,
+  } from '../lib/admin/admin-site'
   import { errorMessage } from '../lib/errors'
-  import ServerPanel from '../components/ServerPanel.svelte'
+  import ServerPanel from '../components/admin/ServerPanel.svelte'
   import FirstRun from './FirstRun.svelte'
   import PassphrasePrompt from './PassphrasePrompt.svelte'
   import SiteSignIn from './SiteSignIn.svelte'

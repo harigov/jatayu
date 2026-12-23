@@ -8,7 +8,7 @@ import { load, stubBrowser } from './harness.mjs'
 // `plural` reads `navigator.language`; a Node without one gets the stub.
 stubBrowser({ navigator: true })
 
-const { module: b, close } = await load('/src/lib/backup.ts')
+const { module: b, close } = await load('/src/lib/settings/backup.ts')
 
 // ── labels ────────────────────────────────────────────────────────────
 

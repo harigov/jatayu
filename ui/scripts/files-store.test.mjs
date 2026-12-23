@@ -61,15 +61,15 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/files.svelte.ts',
-    '/src/lib/files.ts',
+    '/src/lib/files/files.svelte.ts',
+    '/src/lib/files/files.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
-    '/src/lib/notify.svelte.ts',
+    '/src/lib/ui/notify.svelte.ts',
     '/src/lib/icons.ts',
     '/src/lib/symbols.ts',
-    '/src/lib/files-ui.svelte.ts',
-    '/src/lib/health.svelte.ts',
+    '/src/lib/files/files-ui.svelte.ts',
+    '/src/lib/health/health.svelte.ts',
   ],
   { svelte: true },
 )

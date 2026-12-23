@@ -903,7 +903,7 @@ capability that any part of the app can reach for, in three layers:
                                socket, which is why it is all under test
   jatayu_service::websearch    opens the socket. Timeout, redirect limit and
                                size cap shared with the calendar fetcher
-  ui/src/lib/websearch.ts      the `web` object components hold: debouncing,
+  ui/src/lib/library/websearch.ts      the `web` object components hold: debouncing,
                                cancellation, caching, and an error you can
                                render
 ```
@@ -1761,7 +1761,7 @@ stopped answering — and it is the only reach allowed out to the operating
 system. Defaulting to `app` is what stops a chatty background task becoming a
 chatty notification centre.
 
-From there the routing (`ui/src/lib/notify-policy.ts`) is four rules:
+From there the routing (`ui/src/lib/ui/notify-policy.ts`) is four rules:
 
 | | window focused | window not focused |
 |---|---|---|
@@ -1866,7 +1866,7 @@ the middle of is never counted as a failure, unless it has already passed a
 maximum, which cannot be undone. And a limit is honest about missing data: a
 closed day with no reading of a hand-recorded tracker is *unrecorded*, not a
 day you stayed under an hour of TV, and it neither extends a streak nor
-counts against one. The arithmetic lives in `ui/src/lib/habits.ts` with a
+counts against one. The arithmetic lives in `ui/src/lib/trackers/habits.ts` with a
 test beside it, because every way it can be wrong is a discouraging number
 rather than an error.
 
@@ -1964,7 +1964,7 @@ answering five questions before recording anything is how a good feature gets
 abandoned at the form.
 
 The icons are a second set from the one the rest of the interface uses
-(`ui/src/lib/tracker-icons.ts`): solid rather than stroked, on a tinted tile
+(`ui/src/lib/trackers/tracker-icons.ts`): solid rather than stroked, on a tinted tile
 of the tracker's own colour. Chrome icons are drawn to sit quietly beside
 text; a tracker's icon is a target you hit twice a day with twenty others
 beside it, and line icons lose that fight at 18px.
@@ -2746,7 +2746,7 @@ write path to drift.
                             which is why all of it is under test
   jatayu_service::quick     owns the socket. One `submit` tool carrying the
                             job's schema, two turns, twelve seconds, no retry
-  ui/src/lib/quick.svelte.ts  the switch check, the cancellation, and a
+  ui/src/lib/assistant/quick.svelte.ts  the switch check, the cancellation, and a
                             failure that is silence rather than a banner
 ```
 
@@ -3998,17 +3998,17 @@ printable key's Shift is not part of its chord and `A` already opens the
 assistant.
 
 A key that does what a button does **presses the button**. A bar says what it
-has for as long as it is drawn (`ui/src/lib/offers.ts`), so `#` in Files asks
+has for as long as it is drawn (`ui/src/lib/ui/offers.ts`), so `#` in Files asks
 nothing and offers Undo, `#` in the calendar asks first, and on somebody else's
 calendar it does nothing, each without the table knowing why.
 
 **A letter is a letter while you are typing in a field.** Only the chords
 with a modifier in them fire from inside an input, which is why they exist.
 
-Every one of these is a row in `ui/src/lib/shortcuts.svelte.ts` and nowhere
+Every one of these is a row in `ui/src/lib/shell/shortcuts.svelte.ts` and nowhere
 else — the table is what the help sheet reads, so a shortcut that is not in
 it does not exist and one that is cannot be undocumented. The text editor's own
-keys are the exception: it answers them itself, and `ui/src/lib/editor-keys.ts`
+keys are the exception: it answers them itself, and `ui/src/lib/editor/editor-keys.ts`
 lists them for the sheet. The mechanics live next door in `keys.ts`, which has
 no stores in it and is tested on its own; `scripts/shortcuts.test.mjs` fails on
 two rows for one key in one app.
@@ -4057,7 +4057,7 @@ It has two modes, and the difference is whether what you type is a search:
   which have nothing to search, only have this mode.
 
 Everything in the list is the same rows the keyboard dispatches and the tray
-offers — because there is one table, in `ui/src/lib/shortcuts.svelte.ts`, and
+offers — because there is one table, in `ui/src/lib/shell/shortcuts.svelte.ts`, and
 an action reaches every surface by existing rather than by being declared
 three times. Each app's search is one entry in `ui/src/lib/apps.ts`, next to
 what it tells the assistant is on screen; an app with nothing to search says
@@ -4171,7 +4171,7 @@ registers what it can offer *right now*, and that is the whole of adding an
 action —
 
 ```ts
-// ui/src/lib/todo.svelte.ts
+// ui/src/lib/todo/todo.svelte.ts
 tray.register('todo', TRAY_ORDER.todo, () => {
   if (app.screen !== 'main' || !app.supportsTasks) return []
   return [{ id: 'todo:add', label: 'Add a task', run: () => ... }]
@@ -4246,7 +4246,7 @@ menu: one panel in the window, opened by whichever row was clicked.
 ```
 
 "What it is for" is one submenu everywhere it appears, built once in
-`ui/src/lib/menus.ts`: the areas, with their live goals nested under each, and
+`ui/src/lib/shell/menus.ts`: the areas, with their live goals nested under each, and
 "Nothing in particular" always first. Two levels rather than one flat list,
 because flattened, "Parent" and "Vera rides without stabilisers" read as peers
 and they are not.

@@ -5,11 +5,11 @@
   // review's business. Prefilled from `answers`, so asking again starts from
   // what was said last time.
 
-  import { agent } from '../../lib/agent.svelte'
-  import { lookOf } from '../../lib/companion'
-  import { HOBBIES, INTERESTS, PUSHES, TONES, WEEKDAYS } from '../../lib/interview'
+  import { agent } from '../../lib/assistant/agent.svelte'
+  import { lookOf } from '../../lib/assistant/companion'
+  import { HOBBIES, INTERESTS, PUSHES, TONES, WEEKDAYS } from '../../lib/onboarding/interview'
   import type { InterviewAnswers } from '../../lib/types'
-  import Companion from '../Companion.svelte'
+  import Companion from '../assistant/Companion.svelte'
 
   let {
     answers,

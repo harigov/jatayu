@@ -10,7 +10,7 @@ import '../styles/themes.css'
 import './panel.css'
 import PanelStack from './PanelStack.svelte'
 import { MOCK } from './source'
-import { bootWindow } from '../lib/window-boot'
+import { bootWindow } from '../lib/shell/window-boot'
 
 // A review build in a browser takes `?theme=`, as the main interface does, so
 // the cards can be looked at in each theme without a Settings page to find.

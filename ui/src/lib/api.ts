@@ -323,16 +323,16 @@ import type {
   PointQuery,
 } from './types'
 import { VaultError } from './types'
-import type { AdminOp, AdminStatus, AdminWhoami } from './admin'
-import type { MirrorSettings, MirrorStatus } from './mirror'
-import type { UsageSummary } from './usage'
-import type { WakeChange, WakeContact, WakeTest } from './wake'
+import type { AdminOp, AdminStatus, AdminWhoami } from './admin/admin'
+import type { MirrorSettings, MirrorStatus } from './files/mirror'
+import type { UsageSummary } from './models/usage'
+import type { WakeChange, WakeContact, WakeTest } from './settings/wake'
 import { CHANGE_KINDS, COMMAND_NAMES, SERVICE_COMMANDS } from './generated/commands'
 import type { ChangeKind, Commands } from './generated/commands'
 import type { Section } from './apps'
 import { inShell, isIOS, schemeOrigin, userAgentAndroid } from './platform'
-import type { MockDictationControls } from './mock-dictation'
-import type { MockListenControls } from './mock-listen'
+import type { MockDictationControls } from './mock/mock-dictation'
+import type { MockListenControls } from './mock/mock-listen'
 import {
   mediaBase as webMediaBase,
   onWebChange,
@@ -346,7 +346,7 @@ import {
   webVoiceStart,
   webDictationStart,
 } from './web'
-import { cancelBrowserDictation, stopBrowserDictation } from './web-dictation'
+import { cancelBrowserDictation, stopBrowserDictation } from './voice/web-dictation'
 
 // Decided at BUILD time, not run time.
 //
@@ -422,7 +422,7 @@ export let onShellNotification: (handler: (spec: ShellNotification) => void) => 
  * Register the handler for a chosen tray menu item.
  *
  * The payload is the id the interface gave the item in `set_tray_menu`; the
- * routing back to a function lives in `lib/tray.svelte.ts`. A no-op outside
+ * routing back to a function lives in `lib/shell/tray.svelte.ts`. A no-op outside
  * Tauri, where there is no tray to choose anything from.
  */
 export let onTrayAction: (handler: (id: string) => void) => void = () => {}
@@ -490,7 +490,7 @@ export let onUpdateChange: (handler: () => void) => void = () => {}
  *
  * The shell raises the window on its own before emitting this -- see
  * `tray.rs`'s `OPEN_MEETING_ID` -- so the handler's whole job is switching
- * to the calendar app section; `lib/tray.svelte.ts` is where that happens.
+ * to the calendar app section; `lib/shell/tray.svelte.ts` is where that happens.
  * Outside Tauri there is no tray to click, so this is a no-op.
  */
 export let onOpenCalendar: (handler: () => void) => void = () => {}
@@ -521,7 +521,7 @@ export interface OpenItem {
 /**
  * Register the main window's handler for a window of one app asking it to
  * show something that is not that app: another app, or Settings. The shell
- * has raised the main window already. See `lib/appwindow.ts`.
+ * has raised the main window already. See `lib/shell/appwindow.ts`.
  */
 export let onShowInMain: (handler: (asked: ShowInMain) => void) => void = () => {}
 
@@ -903,7 +903,7 @@ if (SHELL) {
     mockOnMeetingOfferSetup,
     mockOnMeetingStatus,
     mockOnMeetingStillOn,
-  } = await import('./mock')
+  } = await import('./mock/mock')
   invoke = mockInvoke
   // Only the simulated research job raises change events -- every other mock
   // write is read back by the store that made it -- but a job moves on its
@@ -2136,7 +2136,7 @@ export const api = {
    * Turn the tray's optional "show the next meeting" line on or off.
    *
    * A machine preference rather than a vault one -- see
-   * `lib/tray.svelte.ts`'s `meetingPref` -- so this is called with the
+   * `lib/shell/tray.svelte.ts`'s `meetingPref` -- so this is called with the
    * *effective* value (the preference, collapsed with the tray switch
    * itself being on) rather than mirroring a vault write.
    */
@@ -2144,7 +2144,7 @@ export const api = {
 
   /**
    * Open an app in a window of its own, or bring forward the one already
-   * showing it. See `lib/appwindow.ts`.
+   * showing it. See `lib/shell/appwindow.ts`.
    */
   openAppWindow: (section: Section) => invoke<void>('open_app_window', { section }),
   /**
@@ -2384,7 +2384,7 @@ export const api = {
 
   // ── Web search ─────────────────────────────────────────────────────
   //
-  // A facility rather than a feature of one app. `lib/websearch.ts` wraps
+  // A facility rather than a feature of one app. `lib/library/websearch.ts` wraps
   // these with debouncing, cancellation and a cache; prefer that over
   // calling them directly.
 
@@ -2450,7 +2450,7 @@ export const api = {
   //
   // The Overview's Weather widget reads this directly -- see
   // `overview.svelte.ts` -- rather than through a wrapper the way
-  // `lib/websearch.ts` wraps the search calls above, because the service
+  // `lib/library/websearch.ts` wraps the search calls above, because the service
   // already caches a result per place for a few minutes; a second cache on
   // this side would just be two clocks to keep straight. `place` left out,
   // or blank, asks for the profile's own location; a vault with neither
@@ -2872,7 +2872,7 @@ export const api = {
   //
   // Nine calls rather than two because an archive does not fit in a reply:
   // both directions are a handle and a series of chunks, exactly as an
-  // attachment is. `lib/transfer.svelte.ts` owns both loops; nothing else in
+  // attachment is. `lib/settings/transfer.svelte.ts` owns both loops; nothing else in
   // the interface should be calling these by hand.
 
   /** What this vault can hand over, and how much of it there is. */
@@ -2926,7 +2926,7 @@ export const api = {
   // Settings → Backup: sealed, date-stamped copies of the vault, to a folder
   // or a bucket, on a schedule. Every call but the last three answers the
   // whole `BackupView`, so the pane is told what was stored and what is
-  // running rather than what it asked for. `lib/backup.svelte.ts` is the
+  // running rather than what it asked for. `lib/settings/backup.svelte.ts` is the
   // one caller.
 
   backupSettings: () => call('backupSettings', {}),
@@ -2975,7 +2975,7 @@ export const api = {
   // Settings → Connections: MCP servers the assistant may use, each signed
   // in as one account. Every write answers the view of what it touched.
   // Secrets go in and never come back out: `ConnectionView.secrets` says
-  // only which are set. `lib/connections.svelte.ts` is the one caller. See
+  // only which are set. `lib/connections/connections.svelte.ts` is the one caller. See
   // `docs/plans/connections.md`.
 
   /** Every connection, and the presets to add one from. */
@@ -3853,7 +3853,7 @@ export const api = {
   // with, and the papers their clinicians gave them -- see
   // `docs/plans/health.md`. Available only when `status.capabilities.health`
   // is true. Named as the commands are; every value is in its metric's
-  // canonical unit, and `lib/health.ts` converts for display. `from` and `to`
+  // canonical unit, and `lib/health/health.ts` converts for display. `from` and `to`
   // are local dates (`YYYY-MM-DD`) except where a comment says instants, and
   // `tz` is the reader's IANA zone.
 
@@ -4095,7 +4095,7 @@ export const api = {
 
   /**
    * Start an OAuth sign-in: open the answered `url` yourself, with
-   * `openExternal` (see `ui/src/lib/open-external.ts`) on the desktop, or by
+   * `openExternal` (see `ui/src/lib/shell/open-external.ts`) on the desktop, or by
    * showing it to copy when there is no browser this process can open --
    * remote and server mode. Remember `signInId` for the two calls below.
    */
@@ -4339,26 +4339,26 @@ let mockUploadChunk: (
   bytes: Uint8Array,
 ) => Promise<number> = async () => 0
 if (MOCK) {
-  const { mockFileUrl: f, mockUploadChunk: u } = await import('./mock-files')
+  const { mockFileUrl: f, mockUploadChunk: u } = await import('./mock/mock-files')
   mockFileUrl = f
   mockUploadChunk = u
 }
 
 let mockPlayUrl: (id: string) => string = () => ''
 if (MOCK) {
-  mockPlayUrl = (await import('./mock-feed')).mockPlayUrl
+  mockPlayUrl = (await import('./mock/mock-feed')).mockPlayUrl
 }
 
 let mockMediaUrl: (blob: string) => string = () => ''
 if (MOCK) {
-  const { mockMediaUrl: f, mockSendMessage } = await import('./mock')
+  const { mockMediaUrl: f, mockSendMessage } = await import('./mock/mock')
   mockMediaUrl = f
   sendMessage = mockSendMessage
-  voiceStart = (await import('./mock-voice')).mockVoiceStart
-  const listen = await import('./mock-listen')
+  voiceStart = (await import('./mock/mock-voice')).mockVoiceStart
+  const listen = await import('./mock/mock-listen')
   listenStart = listen.mockListenStart
   mockListen = listen.mockListenControls
-  const dictation = await import('./mock-dictation')
+  const dictation = await import('./mock/mock-dictation')
   dictationStart = dictation.mockDictationStart
   mockDictation = dictation.mockDictationControls
 }

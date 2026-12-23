@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { load, makeCheck } from './harness.mjs'
 
-const { module: m, close } = await load('/src/lib/action-pane.ts')
+const { module: m, close } = await load('/src/lib/ui/action-pane.ts')
 const { check, finish } = makeCheck()
 
 const act = (id) => ({ id, label: id, icon: 'trash', run: () => {} })
@@ -44,13 +44,14 @@ check(
 // One strip in the app. These three are not about an open item: formatting
 // what is being typed, and the controls of a full-screen picture.
 const ALLOWED = new Set([
-  'ActionPane.svelte',
-  'ListBar.svelte',
-  'Toolbar.svelte',
-  'FileViewer.svelte',
+  'ui/ActionPane.svelte',
+  'ui/ListBar.svelte',
+  'editor/Toolbar.svelte',
+  'files/FileViewer.svelte',
 ])
 const here = join(dirname(fileURLToPath(import.meta.url)), '../src/components')
 const strays = readdirSync(here, { recursive: true })
+  .map((f) => f.replaceAll('\\', '/'))
   .filter((f) => f.endsWith('.svelte') && !ALLOWED.has(f))
   .filter((f) => /role="toolbar"/.test(readFileSync(join(here, f), 'utf8')))
 check('a toolbar of its own: use ActionPane (docs/mobile.md, "The action pane")', strays, [])

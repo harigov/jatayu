@@ -18,7 +18,7 @@ import { load, stubBrowser } from './harness.mjs'
 // this test's business to have predicted.
 stubBrowser({ window: globalThis, location: new URL('http://localhost/') })
 
-const { module: mock, close } = await load('/src/lib/mock.ts')
+const { module: mock, close } = await load('/src/lib/mock/mock.ts')
 const { mockInvoke } = mock
 
 await mockInvoke('unlock', { password: 'jatayu' })

@@ -42,11 +42,11 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/practice.svelte.ts',
+    '/src/lib/practice/practice.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
-    '/src/lib/practice.ts',
-    '/src/lib/mock-jobs.ts',
+    '/src/lib/practice/practice.ts',
+    '/src/lib/mock/mock-jobs.ts',
   ],
   { svelte: true },
 )

@@ -1,0 +1,307 @@
+<script lang="ts">
+  // A task that is one session of a goal's plan: what to do in it, whether it
+  // is a test, the workout it was matched to, and -- once it is done -- how it
+  // went.
+  //
+  // A session is written by the plan and moved by the assistant, so this card
+  // is mostly a reading: the items are the plan's. The two things the owner
+  // does here are the ones only they can know. Whether the workout the app
+  // matched really was this session (Unlink says it was not, and the session
+  // opens again), and "How did it go?", which is a number from 1 to 10 and a
+  // few words, kept on the session and given to the workout too.
+
+  import { app } from '../../lib/state.svelte'
+  import { health } from '../../lib/health/health.svelte'
+  import { purpose } from '../../lib/goals/purpose.svelte'
+  import { todo } from '../../lib/todo/todo.svelte'
+  import { activityName } from '../../lib/health/health'
+  import type { Task } from '../../lib/types'
+  import { openGoalPage } from '../goals/goalpage.svelte'
+  import Icon from '../ui/Icon.svelte'
+
+  let { task }: { task: Task } = $props()
+
+  const session = $derived(task.session)
+  const goal = $derived(session ? purpose.goal(session.goalId) : undefined)
+  const items = $derived(session?.items ?? [])
+  const done = $derived(task.status === 'done')
+  const linked = $derived(!!session?.workoutId && !session.unlinked)
+  const recorded = $derived(session?.effort != null || !!session?.felt)
+
+  $effect(() => {
+    void purpose.load()
+  })
+
+  // The answer being written, until it is saved.
+  let effort = $state<number | null>(null)
+  let felt = $state('')
+  let changing = $state(false)
+  let busy = $state(false)
+
+  $effect(() => {
+    void task.id
+    effort = session?.effort ?? null
+    felt = session?.felt ?? ''
+    changing = false
+  })
+
+  async function save() {
+    if (busy || (effort == null && felt.trim() === '')) return
+    busy = true
+    try {
+      if (await todo.recordSession(task.id, effort, felt.trim())) changing = false
+    } finally {
+      busy = false
+    }
+  }
+
+  async function unlink() {
+    if (busy) return
+    busy = true
+    try {
+      await todo.unlinkSession(task.id)
+    } finally {
+      busy = false
+    }
+  }
+
+  async function openWorkout() {
+    const id = session?.workoutId
+    if (!id) return
+    if (await app.goTo('health')) health.openWorkout(id)
+  }
+</script>
+
+{#if session}
+  <section class="card" aria-label="This session">
+    <header class="head">
+      <span class="eyebrow">Session</span>
+      {#if session.test}<span class="badge test">Test</span>{/if}
+      {#if session.placeholder}
+        <span class="badge" title="Copied from last week until the next plan is written">
+          Placeholder
+        </span>
+      {/if}
+      {#if session.activity}<span class="badge">{activityName(session.activity)}</span>{/if}
+    </header>
+
+    {#if goal}
+      <p class="for">
+        For <button class="link" onclick={() => void openGoalPage(goal.id, 'plan')}
+          >{goal.title}</button
+        >
+      </p>
+    {/if}
+
+    {#if items.length > 0}
+      <ul class="items">
+        {#each items as item, i (i)}
+          <li>
+            <span class="what">{item.what}</span>
+            {#if item.target}<span class="target">{item.target}</span>{/if}
+          </li>
+        {/each}
+      </ul>
+    {:else if session.placeholder}
+      <p class="hint">
+        Nothing planned for it yet. The assistant fills this in with the next plan.
+      </p>
+    {/if}
+
+    {#if linked}
+      <p class="linked">
+        <Icon name="check" size={12} weight={1.8} />
+        Matched to a workout from Health.
+        <button class="link" onclick={() => void openWorkout()}>See it</button>
+        <button class="link" disabled={busy} onclick={() => void unlink()}>Not this one</button>
+      </p>
+    {/if}
+
+    {#if done}
+      {#if recorded && !changing}
+        <p class="said">
+          {#if session.effort != null}<b>Felt {session.effort} out of 10.</b>{/if}
+          {#if session.felt}{session.felt}{/if}
+          <button class="link" onclick={() => (changing = true)}>Change</button>
+        </p>
+      {:else}
+        <span class="eyebrow ask" id="how-{task.id}">How did it go?</span>
+        <div class="chips" role="radiogroup" aria-labelledby="how-{task.id}">
+          {#each Array.from({ length: 10 }, (_, i) => i + 1) as n (n)}
+            <button
+              class="chip"
+              class:on={effort === n}
+              role="radio"
+              aria-checked={effort === n}
+              aria-label="{n} out of 10"
+              onclick={() => (effort = effort === n ? null : n)}
+            >
+              {n}
+            </button>
+          {/each}
+        </div>
+        <p class="scale"><span>Easy</span><span>All out</span></p>
+        <textarea
+          rows="2"
+          aria-label="How it felt"
+          placeholder="A few words, if you like."
+          bind:value={felt}
+        ></textarea>
+        <div class="foot">
+          <button
+            class="btn btn-primary"
+            disabled={busy || (effort == null && felt.trim() === '')}
+            onclick={() => void save()}>Save</button
+          >
+          {#if changing}
+            <button class="btn" onclick={() => (changing = false)}>Cancel</button>
+          {/if}
+        </div>
+      {/if}
+    {/if}
+  </section>
+{/if}
+
+<style>
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin-top: var(--sp-4);
+    padding: var(--sp-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  .badge {
+    padding: 1px var(--sp-2);
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+  .badge.test {
+    background: color-mix(in oklab, var(--accent) 18%, var(--bg-hover));
+    color: var(--fg);
+  }
+  .for {
+    margin: 0;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+  }
+  .items {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+  }
+  .items li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--sp-3);
+  }
+  .what {
+    color: var(--fg);
+    font-weight: 550;
+  }
+  .target {
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .hint,
+  .linked,
+  .said {
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+  .linked {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-1) var(--sp-2);
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+  }
+  .link {
+    color: var(--fg-muted);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .link:hover {
+    color: var(--fg);
+  }
+  .ask {
+    margin-top: var(--sp-2);
+  }
+  .chips {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 3px;
+  }
+  .chip {
+    min-height: 28px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .chip:hover {
+    color: var(--fg);
+  }
+  .chip.on {
+    border-color: var(--accent);
+    background: color-mix(in oklab, var(--accent) 18%, var(--bg));
+    color: var(--fg);
+    font-weight: 650;
+  }
+  .scale {
+    display: flex;
+    justify-content: space-between;
+    margin: 0;
+    color: var(--fg-faint);
+    font-size: var(--text-xs);
+  }
+  textarea {
+    width: 100%;
+    padding: var(--sp-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--text-base);
+    resize: vertical;
+    user-select: text;
+  }
+  .foot {
+    display: flex;
+    gap: var(--sp-2);
+  }
+
+  :global([data-phone]) .chip {
+    min-height: 40px;
+  }
+  :global([data-phone]) textarea {
+    font-size: var(--text-md);
+  }
+  :global([data-phone]) .link {
+    display: inline-block;
+    padding: var(--sp-2) 0;
+  }
+</style>

@@ -1,8 +1,8 @@
-// Which people at an event can be written to (`lib/guests.ts`).
+// Which people at an event can be written to (`lib/calendar/guests.ts`).
 import { load, makeCheck } from './harness.mjs'
 
 const { check, finish } = makeCheck()
-const { module: m, close } = await load('/src/lib/guests.ts')
+const { module: m, close } = await load('/src/lib/calendar/guests.ts')
 
 const emails = (g) => g.map((x) => x.email)
 

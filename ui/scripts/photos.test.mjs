@@ -1,4 +1,4 @@
-// `lib/photos.ts`: the Photos timeline's days and months, how a day is cut
+// `lib/files/photos.ts`: the Photos timeline's days and months, how a day is cut
 // into rows, which rows are near the screen, and where an arrow key goes.
 //
 // Dates are built in the local zone (`new Date(y, m, d, h)`) and not written
@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: photos, close } = await load('/src/lib/photos.ts')
+const { module: photos, close } = await load('/src/lib/files/photos.ts')
 const {
   GAP,
   MONTH_H,

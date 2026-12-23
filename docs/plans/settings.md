@@ -6,7 +6,7 @@ Settings had grown to 26 pages in two groups. The search engine was the second
 section of the third tab of Assistant, one kind of choice was a dropdown on one
 page and buttons on the next, and a description was either an essay or missing.
 This is the layout and the rules that replaced it. The list itself is code:
-`ui/src/lib/settings-map.ts` (groups, pages, tabs, old names, search) and
+`ui/src/lib/settings/settings-map.ts` (groups, pages, tabs, old names, search) and
 `settings-shown.ts` (which pages, tabs and sections a window offers).
 
 ## Adding a setting, in order

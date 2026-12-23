@@ -54,12 +54,12 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/screentime.svelte.ts',
+    '/src/lib/screentime/screentime.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
-    '/src/lib/screentime.ts',
+    '/src/lib/screentime/screentime.ts',
     '/src/lib/time.ts',
-    '/src/lib/screentimehome.svelte.ts',
+    '/src/lib/screentime/screentimehome.svelte.ts',
   ],
   { svelte: true },
 )

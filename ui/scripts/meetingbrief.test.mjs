@@ -1,4 +1,4 @@
-// `lib/taskperson.ts`: reading somebody typed into a task's "Raise with" field.
+// `lib/todo/taskperson.ts`: reading somebody typed into a task's "Raise with" field.
 //
 // It has to come out as the core's `TaskPerson::said` makes it -- the cases
 // below are the ones `parse_attendee`'s own test in `meeting/identify.rs`
@@ -10,7 +10,7 @@ import { load, makeCheck } from './harness.mjs'
 
 const { check, finish } = makeCheck()
 
-const { module: m, close } = await load('/src/lib/taskperson.ts')
+const { module: m, close } = await load('/src/lib/todo/taskperson.ts')
 
 // ── as the core reads an attendee ────────────────────────────────────────
 

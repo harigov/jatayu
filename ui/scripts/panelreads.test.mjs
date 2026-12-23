@@ -40,14 +40,14 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/panelreads.ts',
-    '/src/lib/dashboard.ts',
-    '/src/lib/health.svelte.ts',
-    '/src/lib/mailhome.svelte.ts',
-    '/src/lib/feedhome.svelte.ts',
-    '/src/lib/screentimehome.svelte.ts',
-    '/src/lib/moneyhome.svelte.ts',
-    '/src/lib/stocks.svelte.ts',
+    '/src/lib/boards/panelreads.ts',
+    '/src/lib/boards/dashboard.ts',
+    '/src/lib/health/health.svelte.ts',
+    '/src/lib/mail/mailhome.svelte.ts',
+    '/src/lib/feed/feedhome.svelte.ts',
+    '/src/lib/screentime/screentimehome.svelte.ts',
+    '/src/lib/money/moneyhome.svelte.ts',
+    '/src/lib/money/stocks.svelte.ts',
   ],
   { svelte: true },
 )

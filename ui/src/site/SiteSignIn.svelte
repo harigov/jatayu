@@ -1,9 +1,9 @@
 <script lang="ts">
   // The admin site's sign-in: the passphrase that opens the server's own vault.
 
-  import type { SiteState } from '../lib/admin'
-  import { siteSignIn } from '../lib/admin-site'
-  import { codeOf } from '../lib/admin'
+  import type { SiteState } from '../lib/admin/admin'
+  import { siteSignIn } from '../lib/admin/admin-site'
+  import { codeOf } from '../lib/admin/admin'
   import { errorMessage } from '../lib/errors'
 
   let { site, done }: { site: SiteState; done: (s: SiteState) => void | Promise<void> } = $props()

@@ -10,12 +10,12 @@
   //
   // Both are about the computer that holds the vault, so a phone, a browser
   // or a window onto somebody else's server is told so instead.
-  import { admin } from '../../lib/admin.svelte'
+  import { admin } from '../../lib/admin/admin.svelte'
   import { isWeb, mobileShell } from '../../lib/api'
   import { app } from '../../lib/state.svelte'
-  import { onboarding, type StepProps } from '../../lib/onboarding.svelte'
-  import AdminInvite from '../AdminInvite.svelte'
-  import SharePanel from '../SharePanel.svelte'
+  import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
+  import AdminInvite from '../admin/AdminInvite.svelte'
+  import SharePanel from '../settings/parts/SharePanel.svelte'
   import HouseholdGuide from './HouseholdGuide.svelte'
 
   let { done }: StepProps = $props()

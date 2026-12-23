@@ -36,9 +36,9 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/stocks.svelte.ts',
-    '/src/lib/moneyhome.svelte.ts',
-    '/src/lib/money.svelte.ts',
+    '/src/lib/money/stocks.svelte.ts',
+    '/src/lib/money/moneyhome.svelte.ts',
+    '/src/lib/money/money.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
     '/src/lib/time.ts',

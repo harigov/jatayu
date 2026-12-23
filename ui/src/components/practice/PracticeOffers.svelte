@@ -4,7 +4,7 @@
   // what is left ticked. Nothing is drawn when nothing was suggested.
 
   import { plural } from '../../lib/format'
-  import { practice } from '../../lib/practice.svelte'
+  import { practice } from '../../lib/practice/practice.svelte'
   import type { PracticeItem } from '../../lib/types'
 
   let { item }: { item: PracticeItem } = $props()

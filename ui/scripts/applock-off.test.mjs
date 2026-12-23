@@ -22,7 +22,7 @@ stubBrowser({
 const {
   modules: [storeModule, apiModule],
   close,
-} = await load(['/src/lib/applock.svelte.ts', '/src/lib/api.ts'], { svelte: true })
+} = await load(['/src/lib/phone/applock.svelte.ts', '/src/lib/api.ts'], { svelte: true })
 const { appLock, guardKeys } = storeModule
 const { api } = apiModule
 

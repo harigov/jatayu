@@ -11,7 +11,7 @@ import { load, makeCheck } from './harness.mjs'
 const {
   modules: [d, g],
   close,
-} = await load(['/src/lib/mock-plans.ts', '/src/lib/goal-plan.ts'])
+} = await load(['/src/lib/mock/mock-plans.ts', '/src/lib/goals/goal-plan.ts'])
 const { connectMockGoals, mockPlanCommands, mockMeasureDays } = d
 const {
   ATTENTIONS,

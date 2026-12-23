@@ -2,9 +2,9 @@
   // The way to another page of Settings, or to something that opens over this
   // one: the whole row is the button.
 
-  import type { SettingsTarget } from '../../lib/settings-map'
-  import { panels } from '../../lib/panels.svelte'
-  import Icon from '../Icon.svelte'
+  import type { SettingsTarget } from '../../lib/settings/settings-map'
+  import { panels } from '../../lib/ui/panels.svelte'
+  import Icon from '../ui/Icon.svelte'
 
   let {
     label,

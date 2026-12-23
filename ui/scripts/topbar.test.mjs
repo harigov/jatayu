@@ -2,13 +2,13 @@
 //
 // An app lists its actions in the order it wants them kept; these check that
 // the order is kept, that nothing is ever lost, and that the newest screen
-// with something to say has the bar. See `lib/topbar.ts` and
-// `lib/topbar.svelte.ts`.
+// with something to say has the bar. See `lib/ui/topbar.ts` and
+// `lib/ui/topbar.svelte.ts`.
 
 import { load, makeCheck, stubBrowser } from './harness.mjs'
 
 stubBrowser({})
-const { modules, close } = await load(['/src/lib/topbar.ts', '/src/lib/topbar.svelte.ts'], {
+const { modules, close } = await load(['/src/lib/ui/topbar.ts', '/src/lib/ui/topbar.svelte.ts'], {
   svelte: true,
 })
 const [{ BUTTON, STEP, fit, moreMenu, settleSearch, titleRoom }, { topbar }] = modules

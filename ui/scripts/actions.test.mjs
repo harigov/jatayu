@@ -54,7 +54,7 @@ stubBrowser({
 const {
   modules: [shortcutsModule, stateModule],
   close,
-} = await load(['/src/lib/shortcuts.svelte.ts', '/src/lib/state.svelte.ts'], { svelte: true })
+} = await load(['/src/lib/shell/shortcuts.svelte.ts', '/src/lib/state.svelte.ts'], { svelte: true })
 const { ACTIONS, GROUPS, shortcuts } = shortcutsModule
 const { app } = stateModule
 

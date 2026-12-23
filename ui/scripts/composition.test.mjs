@@ -1,4 +1,4 @@
-// `lib/composition.ts`: the body composition lens's pure parts -- standing
+// `lib/health/composition.ts`: the body composition lens's pure parts -- standing
 // words and tones, meter geometry, source lines, values in the person's
 // units, trends, the line that says what is missing, the "Use these" patch,
 // and which reviewed lab rows are scan figures.
@@ -17,8 +17,8 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const { check, ok, finish } = makeCheck()
-const { module: c, close } = await load('/src/lib/composition.ts')
-const { module: health } = await load('/src/lib/health.ts')
+const { module: c, close } = await load('/src/lib/health/composition.ts')
+const { module: health } = await load('/src/lib/health/health.ts')
 
 const {
   dayLabel,

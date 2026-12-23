@@ -19,7 +19,7 @@ export default defineConfig({
   // server would otherwise find mid-session and re-bundle under a new
   // address, failing the first PDF opened with "Outdated Optimize Dep".
   optimizeDeps: { include: ['pdfjs-dist/legacy/build/pdf.mjs'] },
-  // pdf.js starts its worker as a module (`src/lib/pdf.ts`), so it is built as
+  // pdf.js starts its worker as a module (`src/lib/reader/pdf.ts`), so it is built as
   // one.
   worker: { format: 'es' },
   build: {

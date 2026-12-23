@@ -20,28 +20,30 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src')
 /** Files let off a rule, and why. */
 const EXCEPT = {
   dialog: {
-    'components/Sheet.svelte': 'the dialog itself',
-    'components/AppLockCover.svelte': 'a lock screen: nothing may close it',
-    'components/AttachmentViewer.svelte': 'a file over the whole window',
-    'components/FileViewer.svelte': 'a file over the whole window',
-    'components/IncomingCall.svelte': 'a ringing call: only an answer closes it',
-    'components/ReadingSettings.svelte': 'a popover beside its button',
-    'components/RecordingPill.svelte': 'a popover beside its pill',
-    'components/RecoveryCode.svelte': 'shown once: Escape must not lose it',
-    'components/BottomBar.svelte': "the phone's own bar opens it, and it leaves the bar pressable",
+    'components/ui/Sheet.svelte': 'the dialog itself',
+    'components/shell/AppLockCover.svelte': 'a lock screen: nothing may close it',
+    'components/mail/AttachmentViewer.svelte': 'a file over the whole window',
+    'components/files/FileViewer.svelte': 'a file over the whole window',
+    'components/shell/IncomingCall.svelte': 'a ringing call: only an answer closes it',
+    'components/feed/ReadingSettings.svelte': 'a popover beside its button',
+    'components/meetings/RecordingPill.svelte': 'a popover beside its pill',
+    'components/shell/RecoveryCode.svelte': 'shown once: Escape must not lose it',
+    'components/shell/BottomBar.svelte':
+      "the phone's own bar opens it, and it leaves the bar pressable",
   },
   frame: {
-    'components/ConfirmDialog.svelte': 'a question: Cancel is its way out',
-    'components/ChoiceDialog.svelte': 'a question: Cancel is its way out',
+    'components/ui/ConfirmDialog.svelte': 'a question: Cancel is its way out',
+    'components/ui/ChoiceDialog.svelte': 'a question: Cancel is its way out',
   },
   local: {},
   size: {},
   colour: {
-    'components/FileViewer.svelte': 'pale on the dark a file is shown over, in every theme',
-    'components/PdfView.svelte': 'pale on the dark of its zoom pill, in every theme',
-    'components/HealthBody.svelte': 'the glass body on its dark console, the same in every theme',
-    'components/WingPulse.svelte': 'the mark, in its own colour',
-    'components/KarmaHeatmap.svelte': 'fallbacks for two hues the theme names',
+    'components/files/FileViewer.svelte': 'pale on the dark a file is shown over, in every theme',
+    'components/reader/PdfView.svelte': 'pale on the dark of its zoom pill, in every theme',
+    'components/health/HealthBody.svelte':
+      'the glass body on its dark console, the same in every theme',
+    'components/ui/WingPulse.svelte': 'the mark, in its own colour',
+    'components/trackers/KarmaHeatmap.svelte': 'fallbacks for two hues the theme names',
   },
 }
 

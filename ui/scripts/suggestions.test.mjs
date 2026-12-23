@@ -20,7 +20,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: suggestions, close } = await load('/src/lib/suggestions.ts')
+const { module: suggestions, close } = await load('/src/lib/ui/suggestions.ts')
 const { NOTHING_TAKEN, exhausted, remaining, roundOf, take } = suggestions
 
 const chip = (key) => ({ key, label: `#${key}` })

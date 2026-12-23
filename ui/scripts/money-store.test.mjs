@@ -58,12 +58,12 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/money.svelte.ts',
+    '/src/lib/money/money.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
-    '/src/lib/money.ts',
+    '/src/lib/money/money.ts',
     '/src/lib/time.ts',
-    '/src/lib/notify.svelte.ts',
+    '/src/lib/ui/notify.svelte.ts',
   ],
   { svelte: true },
 )

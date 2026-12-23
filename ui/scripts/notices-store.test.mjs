@@ -35,13 +35,13 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/notices.svelte.ts',
+    '/src/lib/notices/notices.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/live-apply.ts',
     '/src/lib/api.ts',
     '/src/lib/live.svelte.ts',
-    '/src/lib/notices.ts',
-    '/src/lib/jobs.svelte.ts',
+    '/src/lib/notices/notices.ts',
+    '/src/lib/assistant/jobs.svelte.ts',
   ],
   { svelte: true },
 )

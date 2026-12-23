@@ -34,10 +34,10 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/voice.svelte.ts',
-    '/src/lib/agent.svelte.ts',
+    '/src/lib/voice/voice.svelte.ts',
+    '/src/lib/assistant/agent.svelte.ts',
     '/src/lib/state.svelte.ts',
-    '/src/lib/mock-voice.ts',
+    '/src/lib/mock/mock-voice.ts',
   ],
   { svelte: true },
 )

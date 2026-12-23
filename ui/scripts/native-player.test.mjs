@@ -46,10 +46,10 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/player.svelte.ts',
+    '/src/lib/player/player.svelte.ts',
     '/src/lib/state.svelte.ts',
-    '/src/lib/upnext.svelte.ts',
-    '/src/lib/sleep.svelte.ts',
+    '/src/lib/feed/upnext.svelte.ts',
+    '/src/lib/player/sleep.svelte.ts',
     '/src/lib/api.ts',
     '/src/lib/audio/native.ts',
     '/src/lib/audio/choose.ts',

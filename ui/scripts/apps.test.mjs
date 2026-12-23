@@ -33,9 +33,9 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/shortcuts.svelte.ts',
+    '/src/lib/shell/shortcuts.svelte.ts',
     '/src/lib/state.svelte.ts',
-    '/src/lib/tray.svelte.ts',
+    '/src/lib/shell/tray.svelte.ts',
     '/src/lib/apps.ts',
   ],
   { svelte: true },

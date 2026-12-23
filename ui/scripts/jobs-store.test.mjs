@@ -41,10 +41,10 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/jobs.svelte.ts',
+    '/src/lib/assistant/jobs.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
-    '/src/lib/mock-jobs.ts',
+    '/src/lib/mock/mock-jobs.ts',
     '/src/lib/format.ts',
     '/src/lib/time.ts',
     '/src/lib/live-apply.ts',

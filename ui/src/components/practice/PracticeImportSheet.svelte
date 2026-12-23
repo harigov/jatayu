@@ -3,8 +3,8 @@
   // cards or cases, or a JSON file of them that something else wrote.
 
   import { api } from '../../lib/api'
-  import { notify } from '../../lib/notify.svelte'
-  import { practice } from '../../lib/practice.svelte'
+  import { notify } from '../../lib/ui/notify.svelte'
+  import { practice } from '../../lib/practice/practice.svelte'
   import { errorMessage, quietly } from '../../lib/state.svelte'
   import type {
     DocOutline,
@@ -13,8 +13,8 @@
     PracticeImportMakes,
     PracticeTopicId,
   } from '../../lib/types'
-  import FilePicker from '../FilePicker.svelte'
-  import Sheet from '../Sheet.svelte'
+  import FilePicker from '../files/FilePicker.svelte'
+  import Sheet from '../ui/Sheet.svelte'
 
   let {
     topicId,

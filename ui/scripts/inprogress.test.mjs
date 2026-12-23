@@ -46,10 +46,10 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/feed.svelte.ts',
-    '/src/lib/inprogress.svelte.ts',
+    '/src/lib/feed/feed.svelte.ts',
+    '/src/lib/feed/inprogress.svelte.ts',
     '/src/lib/state.svelte.ts',
-    '/src/lib/upnext.svelte.ts',
+    '/src/lib/feed/upnext.svelte.ts',
   ],
   { svelte: true },
 )

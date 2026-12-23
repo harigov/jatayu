@@ -9,9 +9,9 @@
   // happened is said in a single quiet line, never as an error.
 
   import { api } from '../../lib/api'
-  import { composeDraft } from '../../lib/interview'
-  import { models } from '../../lib/models.svelte'
-  import { onboarding } from '../../lib/onboarding.svelte'
+  import { composeDraft } from '../../lib/onboarding/interview'
+  import { models } from '../../lib/models/models.svelte'
+  import { onboarding } from '../../lib/onboarding/onboarding.svelte'
   import type { InterviewAnswers, InterviewDraft } from '../../lib/types'
   import type { Applied } from './apply'
   import Interview from './Interview.svelte'

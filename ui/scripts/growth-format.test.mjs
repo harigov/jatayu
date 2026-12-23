@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: fmt, close } = await load('/src/lib/growth-format.ts')
+const { module: fmt, close } = await load('/src/lib/assistant/growth-format.ts')
 const { talkLine, aboutLabel, shareLabel, voiceDetail } = fmt
 
 const stats = {

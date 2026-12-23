@@ -9,12 +9,17 @@
 // re-read last into the `agent` store, so a panel open beside this sees it.
 
 import { api } from '../../lib/api'
-import { agent } from '../../lib/agent.svelte'
+import { agent } from '../../lib/assistant/agent.svelte'
 import { errorMessage } from '../../lib/errors'
-import { onboarding } from '../../lib/onboarding.svelte'
-import { TRACKER_PRESETS } from '../../lib/tracker-presets'
-import { CONTACT_SLUG } from '../../lib/keepintouch'
-import { addMinutes, appendUnique, interestPhrases, shelfBirthday } from '../../lib/interview'
+import { onboarding } from '../../lib/onboarding/onboarding.svelte'
+import { TRACKER_PRESETS } from '../../lib/trackers/tracker-presets'
+import { CONTACT_SLUG } from '../../lib/library/keepintouch'
+import {
+  addMinutes,
+  appendUnique,
+  interestPhrases,
+  shelfBirthday,
+} from '../../lib/onboarding/interview'
 import type { Area, Criterion, InterviewAnswers, InterviewDraft, Routine } from '../../lib/types'
 
 /**

@@ -1,5 +1,5 @@
-// `lib/mailview.ts`: which page a message body is drawn on, and
-// `lib/mail.ts`'s `snippetText`, which keeps table borders out of a row.
+// `lib/mail/mailview.ts`: which page a message body is drawn on, and
+// `lib/mail/mail.ts`'s `snippetText`, which keeps table borders out of a row.
 
 import assert from 'node:assert/strict'
 import { load, stubBrowser } from './harness.mjs'
@@ -11,10 +11,10 @@ const {
   modules: [mailview, mail, mailbody, mailheight],
   close,
 } = await load([
-  '/src/lib/mailview.ts',
-  '/src/lib/mail.ts',
-  '/src/lib/mailbody.ts',
-  '/src/lib/mailheight.ts',
+  '/src/lib/mail/mailview.ts',
+  '/src/lib/mail/mail.ts',
+  '/src/lib/mail/mailbody.ts',
+  '/src/lib/mail/mailheight.ts',
 ])
 const { applyBodyTheme, quoteDocument, renderBody, MAIL_CARD, pointOwnAddresses } = mailview
 const { firstName, peopleLine, snippetText } = mail

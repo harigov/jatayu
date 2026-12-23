@@ -6,20 +6,20 @@
   // page runs only in the infographic's sandboxed frame.
 
   import { fileUrl, fileVersion, playUrl } from '../../lib/api'
-  import { dictation } from '../../lib/dictation.svelte'
-  import { lookupFiles } from '../../lib/file-lookup'
-  import { renderMarkdown } from '../../lib/markdown'
-  import { openFileLink } from '../../lib/open-file-link'
-  import { openEntryLink } from '../../lib/plan-actions'
-  import { player } from '../../lib/player.svelte'
-  import { formatDuration } from '../../lib/podcast'
-  import type { ReaderPlaceRequest } from '../../lib/reader.svelte'
+  import { dictation } from '../../lib/voice/dictation.svelte'
+  import { lookupFiles } from '../../lib/files/file-lookup'
+  import { renderMarkdown } from '../../lib/editor/markdown'
+  import { openFileLink } from '../../lib/files/open-file-link'
+  import { openEntryLink } from '../../lib/goals/plan-actions'
+  import { player } from '../../lib/player/player.svelte'
+  import { formatDuration } from '../../lib/player/podcast'
+  import type { ReaderPlaceRequest } from '../../lib/reader/reader.svelte'
   import { handle } from '../../lib/state.svelte'
   import type { FileEntry, FileId, PracticeContent, PracticeMedia } from '../../lib/types'
-  import { voice } from '../../lib/voice.svelte'
-  import FileViewer from '../FileViewer.svelte'
-  import InfographicFrame from '../InfographicFrame.svelte'
-  import Loading from '../Loading.svelte'
+  import { voice } from '../../lib/voice/voice.svelte'
+  import FileViewer from '../files/FileViewer.svelte'
+  import InfographicFrame from '../assistant/InfographicFrame.svelte'
+  import Loading from '../ui/Loading.svelte'
 
   let {
     content,

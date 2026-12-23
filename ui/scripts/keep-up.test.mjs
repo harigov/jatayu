@@ -29,8 +29,8 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/keep-up.ts',
-    '/src/lib/tracker-presets.ts',
+    '/src/lib/journal/keep-up.ts',
+    '/src/lib/trackers/tracker-presets.ts',
     '/src/lib/api.ts',
     '/src/lib/state.svelte.ts',
   ],

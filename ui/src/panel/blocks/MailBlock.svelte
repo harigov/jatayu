@@ -8,8 +8,8 @@
   // sandboxed frame. It is never put into this page: a message is somebody
   // else's HTML. Until that document is here, the flattened first words stand
   // in for it.
-  import { applyBodyTheme, bodyDocument, loadBody } from '../../lib/mailview'
-  import { THEMES } from '../../lib/themes'
+  import { applyBodyTheme, bodyDocument, loadBody } from '../../lib/mail/mailview'
+  import { THEMES } from '../../lib/ui/themes'
   import Avatar from '../Avatar.svelte'
   import Glyph from '../Glyph.svelte'
   import { plural, repeats } from '../cards'

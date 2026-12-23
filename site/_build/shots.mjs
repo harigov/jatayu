@@ -90,7 +90,7 @@ if (only.includes('podcast')) { const { ctx, page } = await open({ section: 'fee
   await page.getByText('Podcasts', { exact: true }).first().click({ timeout: 5000 })
   await settle(page, 600)
   await page.evaluate(async () => {
-    const { player } = await window.__jl.mod('/src/lib/player.svelte.ts')
+    const { player } = await window.__jl.mod('/src/lib/player/player.svelte.ts')
     await player.play({ what: { type: 'story', id: 'st-17' }, fileId: 'file-ep-st-17', kind: 'audio', title: 'Episode 41: The people who wind the clocks', source: 'The Slow Hour', startMs: 3 * 60_000 })
   })
   await page.getByText('Episode 41: The people who wind', { exact: false }).nth(1).click({ timeout: 5000 })
@@ -100,7 +100,7 @@ if (only.includes('podcast')) { const { ctx, page } = await open({ section: 'fee
 if (only.includes('reader')) { const { ctx, page } = await open({ section: 'files', dpr, when: '2026-12-08T21:30:00Z' })
   await page.evaluate(async () => {
     const { api } = await window.__jl.mod('/src/lib/api.ts')
-    const { reader } = await window.__jl.mod('/src/lib/reader.svelte.ts')
+    const { reader } = await window.__jl.mod('/src/lib/reader/reader.svelte.ts')
     const { files: found } = await api.listFiles({ text: 'Hound', kinds: ['document'] })
     await reader.openFile(found[0].id)
   })
@@ -113,7 +113,7 @@ if (only.includes('reader')) { const { ctx, page } = await open({ section: 'file
   await page.getByRole('button', { name: /^Ask/ }).first().click({ timeout: 5000 }).catch(e => console.log('ask', e.message))
   await settle(page, 1200)
   await page.evaluate(async ({ ask, answer }) => {
-    const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+    const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
     if (!agent.open) await agent.toggle?.()
     await agent.ensureLoaded?.()
     agent.turns.splice(0)

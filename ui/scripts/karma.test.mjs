@@ -7,7 +7,7 @@
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: karma, close } = await load('/src/lib/karma.ts')
+const { module: karma, close } = await load('/src/lib/trackers/karma.ts')
 const {
   DAY_CEILING,
   HABIT_DEFAULT,

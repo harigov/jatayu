@@ -9,10 +9,10 @@
 //
 // Nothing here knows about the shell or the document. It takes the cards
 // `panel.ts` describes and the time it is told, and answers.
-import { initialsOf } from '../lib/avatar'
+import { initialsOf } from '../lib/ui/avatar'
 import type { IconName } from '../lib/icons'
 import type { SymbolName } from '../lib/symbols'
-import { parseThemeChoice, type ThemeId } from '../lib/themes'
+import { parseThemeChoice, type ThemeId } from '../lib/ui/themes'
 import type {
   Decision,
   Panel,
@@ -708,7 +708,7 @@ export const FACE_HUES = [
   'var(--app-overview)',
 ] as const
 
-/** FNV-1a, 32-bit, as `lib/avatar.ts` uses for the same job: stable across machines. */
+/** FNV-1a, 32-bit, as `lib/ui/avatar.ts` uses for the same job: stable across machines. */
 function hash(text: string): number {
   let h = 0x811c9dc5
   for (let i = 0; i < text.length; i++) {

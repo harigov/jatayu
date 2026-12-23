@@ -5,9 +5,9 @@
   // is theirs to settle either way.
 
   import { untrack, type Snippet } from 'svelte'
-  import { focusOnMount } from '../../lib/focus'
-  import { GRADES, gradeLabel } from '../../lib/practice'
-  import { practice, type Answering } from '../../lib/practice.svelte'
+  import { focusOnMount } from '../../lib/ui/focus'
+  import { GRADES, gradeLabel } from '../../lib/practice/practice'
+  import { practice, type Answering } from '../../lib/practice/practice.svelte'
   import type { PracticeGrade, PracticeQuestion, PracticeSource } from '../../lib/types'
   import PracticeAnswerBox from './PracticeAnswerBox.svelte'
   import PracticeContentView from './PracticeContentView.svelte'

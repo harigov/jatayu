@@ -1,4 +1,4 @@
-// `lib/automation.ts`: what a source does by itself with each new story, how
+// `lib/feed/automation.ts`: what a source does by itself with each new story, how
 // long it keeps them, and how a form turns those into what is stored.
 //
 // Both are "the kind's default, or the source's own", and the failure that is
@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: automation, close } = await load('/src/lib/automation.ts')
+const { module: automation, close } = await load('/src/lib/feed/automation.ts')
 
 const {
   automationForSave,

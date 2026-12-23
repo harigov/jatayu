@@ -487,7 +487,7 @@ mod tests {
     fn the_settings_pane_lists_the_speakers_in_this_order() {
         use jatayu_core::speech::{KOKORO_SPEAKERS, LocalVoice};
         let pane = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../ui/src/components/ModelsPanel.svelte");
+            .join("../../ui/src/components/settings/pages/ModelsPanel.svelte");
         let text = std::fs::read_to_string(&pane).expect("the settings pane is in the tree");
         // The `['name', 'accent', ...]` lines of the list that starts at
         // `const {list}: Speaker[]`, up to the end of that list.

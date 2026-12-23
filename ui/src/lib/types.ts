@@ -4742,7 +4742,7 @@ export interface MicrophoneSettings {
 // ── The tray ───────────────────────────────────────────────────────────
 //
 // The wire form of a tray menu, as `set_tray_menu` takes it. What the
-// interface actually writes is a `TrayEntry` in `lib/tray.svelte.ts`, which
+// interface actually writes is a `TrayEntry` in `lib/shell/tray.svelte.ts`, which
 // carries a handler as well; this is what is left after the handler has been
 // put aside and kept on this side of the bridge.
 
@@ -4926,7 +4926,7 @@ export interface Item {
   creator: string
   year?: number | null
   status: ItemStatus
-  /** Yours, 0–100. `stars()` in `lib/rating.ts` is the display conversion. */
+  /** Yours, 0–100. `stars()` in `lib/ui/rating.ts` is the display conversion. */
   rating?: number | null
   external: ExternalRating[]
   /** A blob id. Covers are downloaded into the vault, never hot-linked. */
@@ -5151,7 +5151,7 @@ export interface PageContext {
 
 // ── Web search ───────────────────────────────────────────────────────────
 //
-// A facility rather than a feature of the library: `lib/websearch.ts` is the
+// A facility rather than a feature of the library: `lib/library/websearch.ts` is the
 // class any component can reach for. Mirrors `jatayu-core`'s `websearch`.
 
 export interface SearchRequest {
@@ -5801,7 +5801,7 @@ export interface QuietHours {
 //
 // `agent::onscreen` in the core. References, not prose: the service looks
 // each one up and describes it through the same mail gate the assistant's
-// tools use -- see that module's docs, and `lib/onscreen.ts` for the
+// tools use -- see that module's docs, and `lib/shell/onscreen.ts` for the
 // interface's half.
 
 /** Which app is open -- every `Section`, plus Settings standing in for one. */
@@ -6525,7 +6525,7 @@ export type AgentEvent =
 // Mirrors `jatayu_transfer` and `domains::transfer`. An archive is a zip
 // of Markdown, iCalendar and CSV -- there is no Jatayu format in it --
 // and it crosses this boundary in chunks because a whole journal does not
-// fit in one reply. See `lib/transfer.svelte.ts` for the two loops.
+// fit in one reply. See `lib/settings/transfer.svelte.ts` for the two loops.
 
 /** One app's contribution to an export, and how much of it there is. */
 export interface PartInfo {
@@ -6625,7 +6625,7 @@ export interface PickedFile {
 /**
  * What `beginOAuthSignIn` answers with: open `url` in the system browser (or
  * show it to copy, in remote/server mode -- see `openExternal` in
- * `ui/src/lib/open-external.ts`), and remember `signInId` for the two calls
+ * `ui/src/lib/shell/open-external.ts`), and remember `signInId` for the two calls
  * that follow it.
  */
 export interface BegunSignIn {
@@ -8010,7 +8010,7 @@ export interface RankingStatus {
 // unit (cents for USD, yen for JPY) -- never a float -- and a transaction's
 // sign is the budgeting one: negative is money out, positive is money in. A
 // liability account's balance is what is owed, positive. See
-// `lib/money.ts` for formatting.
+// `lib/money/money.ts` for formatting.
 
 /** Which Plaid the keys and a link belong to. */
 export type PlaidEnvironment = 'sandbox' | 'production'
@@ -9368,7 +9368,7 @@ export interface FileContents {
 // ── Health -- docs/plans/health.md ───────────────────────────────────────
 //
 // `jatayu_core::health`. Every value is in its metric's canonical unit
-// (see `MetricEntry.unit`); `lib/health.ts` converts for display from
+// (see `MetricEntry.unit`); `lib/health/health.ts` converts for display from
 // `HealthUnits`. Times are RFC 3339 strings, dates `YYYY-MM-DD`, local
 // times `HH:MM:SS`.
 
@@ -11436,7 +11436,7 @@ export interface MirrorPage {
 }
 
 /** A person's month in the server's models (`usage_this_month`); see `usage.ts`. */
-export type UsageSummary = import('./usage').UsageSummary
+export type UsageSummary = import('./models/usage').UsageSummary
 
 // ---- setting up (crates/jatayu-core/src/setup.rs) ----------------------------
 

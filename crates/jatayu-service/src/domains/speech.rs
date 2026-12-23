@@ -309,7 +309,7 @@ mod tests {
     #[test]
     fn the_interface_flags_the_same_recognisers_as_on_llama_cpp() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../ui/src/lib/meetings-format.ts");
+            .join("../../ui/src/lib/meetings/meetings-format.ts");
         let text = std::fs::read_to_string(&path).expect("meetings-format.ts is in the tree");
         let start = text.find("export const LOCAL_RECOGNISERS").expect("LOCAL_RECOGNISERS");
         let list = &text[start..start + text[start..].find("\n]").expect("the list ends")];

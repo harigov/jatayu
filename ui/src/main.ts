@@ -1,11 +1,11 @@
 import './styles/app.css'
 import { mount } from 'svelte'
 import App from './App.svelte'
-import AppLockCover from './components/AppLockCover.svelte'
+import AppLockCover from './components/shell/AppLockCover.svelte'
 import { mobileShell } from './lib/api'
-import { appLock, guardKeys } from './lib/applock.svelte'
-import { putKeyboardAwayOnTap } from './lib/keyboard-away'
-import { installLongPress } from './lib/longpress'
+import { appLock, guardKeys } from './lib/phone/applock.svelte'
+import { putKeyboardAwayOnTap } from './lib/ui/keyboard-away'
+import { installLongPress } from './lib/ui/longpress'
 import { isIOS } from './lib/platform'
 
 // "ResizeObserver loop completed with undelivered notifications": a list that
@@ -22,9 +22,9 @@ window.addEventListener('error', (e) => {
 })
 
 // iOS raises no `contextmenu` for a long press, which is how a phone opens
-// every row's menu. See `lib/longpress.ts`.
+// every row's menu. See `lib/ui/longpress.ts`.
 if (isIOS()) installLongPress()
-// Nor has the app's keyboard a Done button. See `lib/keyboard-away.ts`.
+// Nor has the app's keyboard a Done button. See `lib/ui/keyboard-away.ts`.
 putKeyboardAwayOnTap()
 
 const target = document.getElementById('app')

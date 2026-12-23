@@ -3,7 +3,7 @@
 // the phone layout. Nothing in ui/ changes.
 //
 // The phone app is a remote client running the same Svelte UI, laid out for
-// a phone by one breakpoint (lib/phone.svelte.ts: under 640 px wide). The
+// a phone by one breakpoint (lib/phone/phone.svelte.ts: under 640 px wide). The
 // mock stands in for the phone shell with `?mobile` (api.ts MOBILE_SHELL),
 // and the screen's edges -- status bar and home indicator -- reach the page
 // the way the Android shell hands them over: `window.JatayuInsets.get()`,

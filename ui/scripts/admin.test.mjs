@@ -26,11 +26,11 @@ const {
   modules: [a, mock, usage, mirror, wake, errors],
   close,
 } = await load([
-  '/src/lib/admin.ts',
-  '/src/lib/mock-admin.ts',
-  '/src/lib/usage.ts',
-  '/src/lib/mirror.ts',
-  '/src/lib/wake.ts',
+  '/src/lib/admin/admin.ts',
+  '/src/lib/mock/mock-admin.ts',
+  '/src/lib/models/usage.ts',
+  '/src/lib/files/mirror.ts',
+  '/src/lib/settings/wake.ts',
   '/src/lib/errors.ts',
 ])
 
@@ -480,13 +480,10 @@ check(
 
 const here = dirname(fileURLToPath(import.meta.url))
 const src = join(here, '..', 'src')
-const pages = readdirSync(join(src, 'components'))
-  .filter((f) => /^(Admin.*|ServerPanel)\.svelte$/.test(f))
-  .map((f) => join(src, 'components', f))
-pages.push(
-  join(src, 'lib', 'admin.svelte.ts'),
-  join(src, 'lib', 'admin.ts'),
-  join(src, 'lib', 'admin-site.ts'),
+const pages = ['components', 'lib'].flatMap((part) =>
+  readdirSync(join(src, part, 'admin'))
+    .filter((f) => /\.(svelte|ts)$/.test(f))
+    .map((f) => join(src, part, 'admin', f)),
 )
 // The browser site: its own folder of pages, which reuse these components.
 for (const f of readdirSync(join(src, 'site'))) {
