@@ -132,6 +132,24 @@ fn written_line(tool: &str, result: &Value) -> String {
     if typed.is_empty() { "Not typed yet".to_string() } else { typed }
 }
 
+/// The tools of a turn that was handed a typist: type, dictate there, and the
+/// two that ask the medium model for the text they then type. See
+/// [`crate::deskwrite`].
+pub(in crate::agent) fn typing_tools(
+    service: &Arc<Service>,
+    typist: &Arc<dyn Typist>,
+    typing: &TypingRule,
+) -> Vec<PortableDynamicTool> {
+    vec![
+        type_text_tool(typist.clone()),
+        start_dictation_tool(),
+        // And changing what they have selected there, or writing a message
+        // from a few words of theirs.
+        rewrite_selection_tool(service.clone(), typist.clone(), typing.clone()),
+        write_message_tool(service.clone(), typist.clone(), typing.clone()),
+    ]
+}
+
 /// What is so about each tool here: see [`ServiceTool`].
 pub(in crate::agent) const DESK_SPECS: &[ServiceTool] = &[
     ServiceTool::new(TYPE_TEXT, Effect::Write, Gate::Typed, typed_line),

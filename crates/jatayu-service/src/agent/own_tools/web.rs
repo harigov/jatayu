@@ -59,6 +59,28 @@ pub(in crate::agent) const WEB_SPECS: &[ServiceTool] = &[
     ServiceTool::new(SEARCH_IMAGES, Effect::Read, Gate::Runs, pictures_line),
 ];
 
+/// The web's tools for a turn that has the web. Searching, reading a page and
+/// the weather are the core's; looking an item up for the library and finding
+/// pictures are each a kit's.
+pub(in crate::agent) fn web_tools(
+    vault: &Arc<Vault>,
+    home: &str,
+    joined: tools::KitSet,
+) -> Vec<PortableDynamicTool> {
+    let mut offered = vec![
+        web_search_tool(vault.clone()),
+        read_web_page_tool(),
+        get_weather_tool(home.to_string()),
+    ];
+    if joined.has(tools::Kit::Library) {
+        offered.push(look_up_item_tool(vault.clone()));
+    }
+    if joined.has(tools::Kit::Pictures) {
+        offered.push(search_images_tool());
+    }
+    offered
+}
+
 /// The first tool that was not in the core's catalogue.
 ///
 /// Every other tool the assistant has reaches the vault, which is synchronous

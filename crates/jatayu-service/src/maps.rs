@@ -301,6 +301,14 @@ pub(crate) const SPECS: &[ServiceTool] = &[
     ServiceTool::new(GET_DIRECTIONS, Effect::Read, Gate::Runs, route_line),
 ];
 
+/// Both tools here, for a turn that is offered them.
+pub(crate) fn tools(home: &str, zone: &str, tz: jiff::tz::TimeZone) -> Vec<PortableDynamicTool> {
+    vec![
+        search_places_tool(home.to_string()),
+        get_directions_tool_in(home.to_string(), zone.to_string(), tz),
+    ]
+}
+
 /// `search_places`, as a tool.
 ///
 /// `home` is the profile's location, read once by `agent::build` -- which

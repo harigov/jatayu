@@ -24,7 +24,7 @@ use crate::agent::service_tools::{Gate, ServiceTool};
 use jatayu_core::agent::tools::Effect;
 use std::sync::Arc;
 
-use jatayu_core::agent::tools::Domain;
+use jatayu_core::agent::tools::{Domain, KitSet};
 use jatayu_core::notice::{
     Away, Channel, Notice, NoticeState, Reply, SOURCES, StandingRequest, Until, Urgency,
 };
@@ -167,6 +167,26 @@ pub fn tools(here: Here) -> Vec<PortableDynamicTool> {
         .filter(|name| helpers || !HELPER_TOOLS.contains(name))
         .map(|name| tool(here.clone(), name))
         .collect()
+}
+
+/// Add to `offered` those of the turn's tools that its kits reach, and say
+/// which they were, for [`guidance`].
+pub(crate) fn offer(
+    here: Here,
+    joined: KitSet,
+    offered: &mut Vec<PortableDynamicTool>,
+) -> Vec<&'static str> {
+    let mut names = Vec::new();
+    for tool in tools(here) {
+        if !joined.offers_name(tool.name()) {
+            continue;
+        }
+        if let Some(name) = ALL.iter().copied().find(|name| *name == tool.name()) {
+            names.push(name);
+        }
+        offered.push(tool);
+    }
+    names
 }
 
 /// What the preamble says about notices and helpers, for the tools in
