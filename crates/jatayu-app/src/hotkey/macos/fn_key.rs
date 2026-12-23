@@ -8,13 +8,16 @@
 //! which is what pasting already needs.
 //!
 //! The monitors are up only while Fn is somebody's shortcut. Of every key but
-//! Fn they are told that one went down, and [`fn_watch`] is told only that:
-//! which key it was is never read.
+//! Fn they are told that one went down, and [`Watch`] is told only that:
+//! which key it was is not kept, or looked at for anything but being Fn.
+//!
+//! All of it happens on the main thread, so that a press and the release after
+//! it are carried out in the order they came.
 
 use std::cell::RefCell;
 use std::ptr::NonNull;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
@@ -23,12 +26,18 @@ use objc2::{class, msg_send};
 use tauri::AppHandle;
 
 use super::super::fn_watch::{GRACE, Input, Output, Watch};
-use super::super::{Binding, activate};
+use super::super::{Binding, activate, take_back};
 
-/// `NSEventTypeKeyDown` and `NSEventTypeFlagsChanged`, and the masks for them.
+/// `NSEventTypeKeyDown`, `NSEventTypeFlagsChanged` and
+/// `NSEventTypeSystemDefined`, and the mask for the three.
 const KEY_DOWN: usize = 10;
 const FLAGS_CHANGED: usize = 12;
-const MASK: u64 = (1 << KEY_DOWN) | (1 << FLAGS_CHANGED);
+const SYSTEM_DEFINED: usize = 14;
+const MASK: u64 = (1 << KEY_DOWN) | (1 << FLAGS_CHANGED) | (1 << SYSTEM_DEFINED);
+
+/// `NX_SUBTYPE_AUX_CONTROL_BUTTONS`: the system-defined events that are the
+/// volume, brightness and media keys. The others are not keys.
+const MEDIA_KEYS: i16 = 8;
 
 /// `kVK_Function`.
 const FN_KEY_CODE: u16 = 63;
@@ -37,8 +46,9 @@ const FN_FLAG: usize = 1 << 23;
 /// Shift, Control, Option and Command, of `NSEventModifierFlags`.
 const OTHER_FLAGS: usize = (1 << 17) | (1 << 18) | (1 << 19) | (1 << 20);
 
-/// How often to ask whether Accessibility has been allowed yet.
-const ASK_AGAIN: Duration = Duration::from_secs(2);
+/// How often to ask whether Accessibility is allowed: until it is, and then in
+/// case it is taken away and given again, which leaves the monitors deaf.
+const ASK_AGAIN: Duration = Duration::from_secs(3);
 
 /// Who has Fn, and what it has done.
 struct Claim {
@@ -64,6 +74,7 @@ thread_local! {
 /// Make Fn `binding`'s, asking for Accessibility if it has not been allowed.
 /// Listening begins at once, or as soon as it is.
 pub fn claim(app: &AppHandle, binding: Binding) {
+    let mut allowed = ax::trusted(true);
     let id = {
         let mut inner = INNER.lock().expect("fn key lock");
         if inner.claim.as_ref().is_some_and(|c| c.binding == binding) {
@@ -74,18 +85,21 @@ pub fn claim(app: &AppHandle, binding: Binding) {
         inner.claim = Some(Claim { app: app.clone(), binding, watch: Watch::default(), id });
         id
     };
-    let app = app.clone();
-    if ax::trusted(true) {
-        listen(&app, id);
-        return;
+    if allowed {
+        listen(app, id);
     }
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        while claimed_as(id) {
-            if ax::trusted(false) {
-                listen(&app, id);
+        loop {
+            tokio::time::sleep(ASK_AGAIN).await;
+            if !claimed_as(id) {
                 return;
             }
-            tokio::time::sleep(ASK_AGAIN).await;
+            let now = ax::trusted(false);
+            if now && !allowed {
+                listen(&app, id);
+            }
+            allowed = now;
         }
     });
 }
@@ -168,22 +182,32 @@ fn remove_monitors() {
 }
 
 /// A key went down or the modifiers changed, here or in another application.
+/// On the main thread, as everything that reaches [`tell`] is.
 fn heard(event: &AnyObject) {
-    // SAFETY: an NSEvent answers these for every event, and `keyCode` for the
-    // two kinds the monitors ask for.
+    // SAFETY: an NSEvent answers these for every event.
     let (kind, flags): (usize, usize) =
         unsafe { (msg_send![event, type], msg_send![event, modifierFlags]) };
-    let input = if kind == KEY_DOWN {
-        Input::Other
-    } else {
-        // SAFETY: as above.
-        let code: u16 = unsafe { msg_send![event, keyCode] };
-        match (code == FN_KEY_CODE, flags & FN_FLAG != 0) {
-            (true, true) => Input::Down { alone: flags & OTHER_FLAGS == 0 },
-            (true, false) => Input::Up,
-            // Another modifier, going down or up.
-            (false, _) => Input::Other,
+    let input = match kind {
+        KEY_DOWN => Input::Other,
+        FLAGS_CHANGED => {
+            // SAFETY: a flags-changed event has the key code of its modifier.
+            let code: u16 = unsafe { msg_send![event, keyCode] };
+            match (code == FN_KEY_CODE, flags & FN_FLAG != 0) {
+                (true, true) => Input::Down { alone: flags & OTHER_FLAGS == 0 },
+                (true, false) => Input::Up,
+                // Another modifier, going down or up.
+                (false, _) => Input::Other,
+            }
         }
+        SYSTEM_DEFINED => {
+            // SAFETY: a system-defined event has a subtype, a `short`.
+            let subtype: i16 = unsafe { msg_send![event, subtype] };
+            if subtype != MEDIA_KEYS {
+                return;
+            }
+            Input::Other
+        }
+        _ => return,
     };
     tell(input, None);
 }
@@ -195,22 +219,25 @@ fn tell(input: Input, only: Option<u64>) {
         let Some(claim) = inner.claim.as_mut().filter(|c| only.is_none_or(|id| c.id == id)) else {
             return;
         };
-        (claim.watch.hear(input), claim.app.clone(), claim.binding, claim.id)
+        let output = claim.watch.hear(input, Instant::now());
+        (output, claim.app.clone(), claim.binding, claim.id)
     };
+    let edge = |pressed, at| activate(&app, binding, pressed, None, None, at);
     match output {
         Output::Nothing => {}
         Output::Wait(press) => {
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(GRACE).await;
-                tell(Input::Waited(press), Some(id));
+                let _ = app.run_on_main_thread(move || tell(Input::Waited(press), Some(id)));
             });
         }
-        Output::Press => activate(&app, binding, true, None, None),
-        Output::Release => activate(&app, binding, false, None, None),
-        Output::Tap => {
-            activate(&app, binding, true, None, None);
-            activate(&app, binding, false, None, None);
+        Output::Press { since } => edge(true, since),
+        Output::Release => edge(false, Instant::now()),
+        Output::Tap { since } => {
+            edge(true, since);
+            edge(false, Instant::now());
         }
+        Output::TakeBack { since } => take_back(&app, binding, since),
     }
 }
 

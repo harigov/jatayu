@@ -407,6 +407,28 @@ const liveCard = {
 ok('a recording with its level is live', m.isLive(liveCard))
 ok('a stopped one is not', !m.isLive({ ...liveCard, meter: false }))
 ok('nor voice typing, which has a level too', !m.isLive({ ...liveCard, owner: 'voice' }))
+// Voice typing comes up small, and whole once it has failed.
+const typingCard = (tone) => ({ id: 'voice-typing', owner: 'voiceTyping', tone })
+ok('a dictation comes up small', m.startsSmall(typingCard('listening')))
+ok('and stays small while it is written up', m.startsSmall(typingCard('working')))
+ok('one that failed does not', !m.startsSmall(typingCard('trouble')))
+ok('nor does any other card', !m.startsSmall({ owner: 'recording', tone: 'listening' }))
+const well = [typingCard('working')]
+check(
+  'what the person chose stands while it goes well',
+  m.keepFolds({ 'voice-typing': false, gone: true }, [typingCard('listening')], well),
+  { 'voice-typing': false },
+)
+check(
+  'and a dictation made small opens when it fails',
+  m.keepFolds({ 'voice-typing': true }, well, [typingCard('trouble')]),
+  {},
+)
+check(
+  'a failed one folded by hand stays folded',
+  m.keepFolds({ 'voice-typing': true }, [typingCard('trouble')], [typingCard('trouble')]),
+  { 'voice-typing': true },
+)
 check('a live card’s mute is its microphone', m.liveActions(liveCard).mic?.id, 'mute')
 check(
   'and the rest stay along the foot, primary rightmost',

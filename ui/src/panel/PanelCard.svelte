@@ -27,6 +27,10 @@
   // and one row of controls, marks alone, with the level and the microphone
   // at its left. Folded, it is not a card but a capsule at the right -- the
   // dot, the clock, the level, Stop and the way back -- as a recorder's is.
+  //
+  // Voice typing comes up as a capsule too (`startsSmall`), a little larger:
+  // Cancel, the level or what is being done, Stop, and the button that opens
+  // the card with the words as they are heard.
   import { onMount } from 'svelte'
   import Logo from '../components/Logo.svelte'
   import Symbol from '../components/Symbol.svelte'
@@ -63,6 +67,7 @@
     silence,
     splitBlocks,
     splitCount,
+    startsSmall,
     sticksToBottom,
     toneColour,
     toneMark,
@@ -156,8 +161,11 @@
   const muted = $derived(isMuted(card))
   /** The button that ends it, on the small one too. */
   const stop = $derived(actions.find((a) => a.primary) ?? null)
-  /** A live card folded: not a card at all but a capsule, as a recorder's is. */
-  const mini = $derived(live && folded)
+  /** Voice typing, going well: it comes up small. */
+  const dictation = $derived(startsSmall(card))
+  const cancel = $derived(actions.find((a) => a.id === 'cancel') ?? null)
+  /** A live card or a dictation folded: not a card at all but a capsule, as a recorder's is. */
+  const mini = $derived((live || dictation) && folded)
   const expiry = $derived(expiryView(card.expires))
   const stick = $derived(sticksToBottom(parts.body))
   /** A message with its question lifted out: about eight lines of it, then it scrolls. */
@@ -258,6 +266,7 @@
   class="card"
   class:live
   class:mini
+  class:dictation
   class:asks={card.owner === 'ask'}
   class:folded
   class:held={(expiry?.held ?? false) || holding}
@@ -285,7 +294,60 @@
     </span>
   {/snippet}
 
-  {#if mini}
+  {#if mini && dictation}
+    <div
+      class="capsule"
+      data-grip
+      title="{card.body ? `${card.title} · ${card.body}` : card.title} · drag to move"
+    >
+      {#if cancel}
+        <button
+          type="button"
+          class="capsule-cancel"
+          aria-label={cancel.label}
+          title={cancel.label}
+          disabled={locked}
+          onclick={() => onpress(cancel)}
+        >
+          <Glyph name="close" size={12} weight={2} />
+        </button>
+      {/if}
+      {#if card.meter}
+        <LevelMeter levels={levels ?? QUIET} small />
+      {:else}
+        <span class="doing" role="status">
+          {#if card.busy}
+            <span class="pc-spinner busy" aria-hidden="true"></span>
+          {:else if mark === 'check'}
+            <Glyph name="tick" size={13} weight={2.25} />
+          {/if}
+          {card.title}
+        </span>
+      {/if}
+      {#if stop}
+        <button
+          type="button"
+          class="capsule-stop"
+          aria-label={stop.label}
+          title={stop.label}
+          disabled={locked}
+          onclick={() => onpress(stop)}
+        >
+          <span class="square" aria-hidden="true"></span>
+        </button>
+      {/if}
+      <button
+        type="button"
+        class="fold"
+        aria-expanded="false"
+        aria-label="Expand"
+        title="Expand"
+        onclick={onfold}
+      >
+        <Glyph name="chevron" size={13} weight={1.8} />
+      </button>
+    </div>
+  {:else if mini}
     <!-- The capsule: the dot, the clock and the level, the microphone and
          Stop, and the button that brings the card back. Moved by its body. -->
     <div class="capsule" data-grip title="{card.title} · drag to move">
@@ -346,8 +408,12 @@
           type="button"
           class="fold"
           aria-expanded={!folded}
-          aria-label={live ? 'Make it small' : folded ? 'Unfold the card' : 'Fold the card'}
-          title={live ? 'Make it small' : folded ? 'Unfold' : 'Fold'}
+          aria-label={live || dictation
+            ? 'Make it small'
+            : folded
+              ? 'Unfold the card'
+              : 'Fold the card'}
+          title={live || dictation ? 'Make it small' : folded ? 'Unfold' : 'Fold'}
           onclick={onfold}
         >
           <Glyph name="chevron" size={14} weight={2} />
@@ -906,6 +972,83 @@
   /* Pointing down: there is more to see. */
   .capsule .fold :global(svg) {
     transform: rotate(90deg);
+  }
+
+  /* A dictation's: larger, since it is up for seconds and is what tells the
+     person they are heard. */
+  .mini.dictation {
+    padding: 4px;
+  }
+
+  .dictation .capsule {
+    height: 26px;
+    gap: 8px;
+    padding-left: 0;
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .dictation .capsule :global(.meter) {
+    height: 18px;
+  }
+
+  .dictation .doing {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    color: var(--fg);
+  }
+
+  .dictation .doing > :global(svg) {
+    color: var(--tone);
+  }
+
+  /* With nothing to cancel, the words begin where its button would. */
+  .dictation .doing:first-child {
+    padding-left: 8px;
+  }
+
+  .capsule-cancel {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--fg) 8%, transparent);
+    color: var(--fg-muted);
+    cursor: pointer;
+  }
+
+  .capsule-cancel:hover {
+    background: color-mix(in oklab, var(--fg) 14%, transparent);
+    color: var(--fg);
+  }
+
+  .capsule-cancel:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .dictation .capsule-stop {
+    width: 26px;
+    height: 26px;
+  }
+
+  .dictation .capsule-stop .square {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+  }
+
+  .dictation .capsule .fold {
+    width: 24px;
+    height: 24px;
+    margin-left: -4px;
   }
 
   .lead {

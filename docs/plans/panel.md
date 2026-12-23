@@ -472,7 +472,8 @@ through the generic blocks -- the page has no per-owner code.
   end / mute / open with icons.
 * **Voice typing** (`voicetyping`): `kind: voiceTyping`. `activity`
   (listening/working/done/failed) + a `conversation` of one `heard` turn; on
-  failure a `quote` with the text and Copy.
+  failure a `quote` with the text and Copy. Drawn as a capsule until expanded,
+  except on failure ([voice-typing.md](voice-typing.md), "The card, small").
 
 ## Opening things in the main window
 

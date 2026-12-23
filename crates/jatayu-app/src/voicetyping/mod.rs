@@ -393,6 +393,8 @@ enum Msg {
 /// failed.
 struct Session {
     seq: u64,
+    /// When the press that began it came.
+    began: Instant,
     /// How the key works for this dictation, as it was when it began.
     mode: KeyMode,
     phase: Phase,
@@ -621,12 +623,18 @@ impl Session {
 /// The dictation key went down (`pressed`) or came up. `token` is the
 /// activation token the desktop sent with it, on Wayland: what lets the paste
 /// window take the keyboard for the moment a paste needs it. `stamp` is when the
-/// desktop says it happened, where it says.
-pub fn key(app: &AppHandle, pressed: bool, token: Option<String>, stamp: Option<Duration>) {
+/// desktop says it happened, where it says, and `now` when it did by this
+/// process's clock.
+pub fn key(
+    app: &AppHandle,
+    pressed: bool,
+    token: Option<String>,
+    stamp: Option<Duration>,
+    now: Instant,
+) {
     // Read before the lock: the hotkeys take a lock of their own.
     let releases = app.state::<Hotkeys>().reports_releases();
     let repeats = key_repeats();
-    let now = Instant::now();
     // A desktop that stamps nothing may send zero.
     let stamp = stamp.filter(|s| !s.is_zero());
     let dictation = app.state::<VoiceTyping>();
@@ -645,6 +653,23 @@ pub fn key(app: &AppHandle, pressed: bool, token: Option<String>, stamp: Option<
         inner.token = token;
     }
     carry_out(app, &dictation, inner, act, now, releases);
+}
+
+/// The press at `at` was half of a combination, not the key: forget it, and the
+/// dictation if it began one. One it finished stays finished, and is typed.
+// Only a Mac has Fn; compiled everywhere so that it is checked everywhere.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn take_back(app: &AppHandle, at: Instant) {
+    let begun = {
+        let mut inner = locked(app);
+        inner.down = None;
+        inner.edges += 1;
+        inner.session.as_ref().is_some_and(|s| s.began == at && s.phase <= Phase::Listening)
+    };
+    if begun {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { cancel(&app).await });
+    }
 }
 
 /// A key held in hold mode, let go modifier first, says nothing of being let
@@ -723,6 +748,7 @@ fn carry_out(
             let (inbox, messages) = unbounded_channel();
             inner.session = Some(Session {
                 seq,
+                began: now,
                 mode: config.mode,
                 phase: Phase::Starting,
                 hands_free: !held,

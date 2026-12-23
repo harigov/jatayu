@@ -44,6 +44,7 @@
     isLocked,
     keepByCard,
     keepCards,
+    keepFolds,
     moreLabel,
     nextExpiry,
     pickTheme,
@@ -56,6 +57,7 @@
     settlePresses,
     signature,
     silence,
+    startsSmall,
     stillClosed,
     tryCopy,
     visible,
@@ -101,7 +103,7 @@
   let stack = $state<Panel[]>([])
   /** The meter's bars, by card. */
   let levels = $state<Record<string, number[]>>({})
-  /** The cards whose folded blocks have been opened ("More"), and those folded to their head. */
+  /** The cards whose folded blocks have been opened ("More"), and those the person folded or unfolded. */
   let expanded = $state<Record<string, boolean>>({})
   let folded = $state<Record<string, boolean>>({})
   /** The buttons pressed lately, by card; the boxes ticked and items decided, by card and name. */
@@ -165,7 +167,11 @@
   /** The cards held: the one under the pointer, the one typed in, those with words waiting. */
   const wanted = $derived([hovered, typing, ...writingIn(drafts)])
 
+  /** Whether a card is folded: as the person left it, or as it comes up. */
+  const isFolded = (card: Panel) => folded[card.id] ?? startsSmall(card)
+
   function take(next: Panel[]) {
+    folded = keepFolds(folded, stack, next)
     stack = next
     now = performance.now()
     levels = keepCards(
@@ -173,7 +179,6 @@
       next.filter((card) => card.meter),
     )
     expanded = keepCards(expanded, next)
-    folded = keepCards(folded, next)
     presses = settlePresses(presses, next, now)
     checks = settleChecks(checks, next, now)
     decisions = settleDecisions(decisions, next, now)
@@ -783,7 +788,7 @@
           {card}
           levels={levels[card.id]}
           open={expanded[card.id] ?? false}
-          folded={folded[card.id] ?? false}
+          folded={isFolded(card)}
           locked={isLocked(presses[card.id], card, now)}
           holding={wanted.includes(card.id)}
           budget={blocksBudget(
@@ -813,7 +818,7 @@
           onmode={(input: PanelInput, mode: string) => (modes[inputKey(card.id, input.id)] = mode)}
           onsubmit={(input: PanelInput, text: string) => void submit(card, input, text)}
           ontoggle={() => (expanded[card.id] = !(expanded[card.id] ?? false))}
-          onfold={() => (folded[card.id] = !(folded[card.id] ?? false))}
+          onfold={() => (folded[card.id] = !isFolded(card))}
           onclose={() => close(card)}
           onopen={(input: PanelInput, mode: string) => void openBox(card, input, mode)}
         />

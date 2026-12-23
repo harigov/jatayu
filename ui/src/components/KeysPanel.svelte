@@ -433,7 +433,7 @@
         {#key refusals}
           <ChoiceRow
             label="How the voice typing key works"
-            hint="Hold to talk types when you let go. A quick tap listens hands-free."
+            hint="Held, it types when you let go. A quick tap is hands-free."
             value={voiceTyping.mode}
             options={VOICE_TYPING_MODES}
             disabled={voiceTypingBusy}
@@ -493,7 +493,7 @@
           {#key refusals}
             <ChoiceRow
               label="How the voice assistant key works"
-              hint="Hold to talk mutes when you let go. A quick tap listens hands-free."
+              hint="Held, it mutes when you let go. A quick tap is hands-free."
               value={talk.mode}
               options={TALK_MODES}
               disabled={talkBusy}

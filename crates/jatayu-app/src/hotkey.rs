@@ -47,6 +47,7 @@
 //! the way in. Nothing else depends on a key being claimed.
 
 use std::sync::Mutex;
+use std::time::Instant;
 
 use jatayu_service::error::{CommandError, CommandResult};
 use serde::Serialize;
@@ -68,6 +69,7 @@ mod other;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 use other as platform;
 #[cfg(any(test, target_os = "macos"))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod fn_watch;
 
 /// The event the interface listens for. Its other half is `onPalette` in
@@ -469,7 +471,7 @@ impl Hotkeys {
                         if !pressed && !binding.hears_release() {
                             return;
                         }
-                        activate(&handle, binding, pressed, None, None);
+                        activate(&handle, binding, pressed, None, None, Instant::now());
                     });
                 if let Err(e) = outcome {
                     tracing::info!(
@@ -486,13 +488,15 @@ impl Hotkeys {
 
 /// A key was pressed, or let go. `token` is the activation token a portal
 /// sent with it: proof the person asked, which is what lets a window take
-/// focus on Wayland. `stamp` is when a portal says it happened.
+/// focus on Wayland. `stamp` is when a portal says it happened, and `at` when it
+/// did by this process's clock.
 fn activate(
     app: &AppHandle,
     binding: Binding,
     pressed: bool,
     token: Option<String>,
     stamp: Option<std::time::Duration>,
+    at: Instant,
 ) {
     // Through the portal a key switched off is still bound -- see `apply` --
     // and its presses and releases are dropped here.
@@ -511,8 +515,21 @@ fn activate(
             }
         }
         Binding::Writing => crate::writing::trigger(app, token),
-        Binding::VoiceTyping => crate::voicetyping::key(app, pressed, token, stamp),
-        Binding::Talk => crate::talk::key(app, pressed, token, stamp),
+        Binding::VoiceTyping => crate::voicetyping::key(app, pressed, token, stamp, at),
+        Binding::Talk => crate::talk::key(app, pressed, token, stamp, at),
+    }
+}
+
+/// The press at `at` was not one after all: it was half of a combination, with
+/// Fn. Undo what it began.
+// Only a Mac has Fn; compiled everywhere so that it is checked everywhere.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn take_back(app: &AppHandle, binding: Binding, at: Instant) {
+    match binding {
+        // Over and done with at the press, and never Fn's.
+        Binding::Palette | Binding::Writing => {}
+        Binding::VoiceTyping => crate::voicetyping::take_back(app, at),
+        Binding::Talk => crate::talk::take_back(app, at),
     }
 }
 

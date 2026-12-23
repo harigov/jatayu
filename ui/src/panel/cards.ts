@@ -539,6 +539,34 @@ export function isLive(card: Pick<Panel, 'owner' | 'meter'>): boolean {
 }
 
 /**
+ * Whether a card comes up small: voice typing, a capsule with the level and
+ * the buttons that end it, until the person opens it. Somebody dictating looks
+ * at the field they are typing into, not at the panel. One that failed is the
+ * whole card: why, and the words to copy, are what it is for.
+ */
+export function startsSmall(card: Pick<Panel, 'owner' | 'tone'>): boolean {
+  return card.owner === 'voiceTyping' && card.tone !== 'trouble'
+}
+
+/**
+ * What the person folded or opened, less what no longer stands: a small card
+ * that has just failed opens, whatever was chosen for it while it was well.
+ */
+export function keepFolds(
+  folds: Record<string, boolean>,
+  before: readonly Panel[],
+  next: readonly Panel[],
+): Record<string, boolean> {
+  const failed = (id: string) => {
+    const was = before.find((card) => card.id === id)
+    const is = next.find((card) => card.id === id)
+    return was !== undefined && is !== undefined && startsSmall(was) && !startsSmall(is)
+  }
+  const kept = keepCards(folds, next)
+  return Object.fromEntries(Object.entries(kept).filter(([id]) => !failed(id)))
+}
+
+/**
  * A live card's buttons: its microphone button (`mute`), drawn beside the
  * level it silences, and the rest along the foot, in the order drawn. Every
  * other card keeps all its buttons in the foot.

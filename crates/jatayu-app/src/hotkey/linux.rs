@@ -214,7 +214,7 @@ pub fn install(
                     "talk" => Binding::Talk,
                     _ => return,
                 };
-                activate(&handle, binding, pressed, token, Some(stamp));
+                activate(&handle, binding, pressed, token, Some(stamp), std::time::Instant::now());
             }
         };
         let portal = crate::portal::Shortcuts::connect(parent, on_activate).await;

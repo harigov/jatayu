@@ -63,6 +63,26 @@ of quiet. Anything being read aloud
 stops first. The record takes up to 20,000 characters, far more than three
 minutes of speech.
 
+## Figures, units and marks
+
+The write-up types what somebody would have typed: "twenty three degrees
+celsius" is 23 °C, "two hundred and fifty dollars" is $250, "half past three
+p m" is 3:30 pm. Small counts in prose stay words, nothing is converted or
+rounded, and a unit nobody named is not guessed. "Comma" and "full stop" said
+as punctuation become the mark; "the trial period ends Friday" keeps its word.
+All of it is `DICTATION_SYSTEM`'s, so with the write-up off the transcript is
+typed as the speech model heard it.
+
+## The card, small
+
+Since December 2026 the card comes up as a capsule: Cancel, the level (then
+what is being done), Stop, and a button that expands it into the whole card
+with the words as they are heard. Somebody dictating looks at the field, not
+at the panel. It is the capsule a recording folds into, a little larger, and
+the page's own doing (`startsSmall` in `ui/src/panel/cards.ts`): the shell
+sends the same card as before. Each dictation starts small. One that could not
+be typed is drawn whole, because why, and the words to copy, are the point.
+
 ## Pause to finish
 
 Asked for on Nov 23 2026: stopping talking should be enough. While listening
@@ -93,7 +113,8 @@ Fn on a Mac is a modifier, which the system registers no hotkey for. The
 keyboard's events are watched for it while it is the shortcut
 (`hotkey/macos/fn_key.rs`), which needs the Accessibility access pasting
 already does. Fn with another key is that combination and not a press, so a
-press counts once Fn has been down alone for 150 ms (`hotkey/fn_watch.rs`).
+press counts once Fn has been down alone for 150 ms, and another key within
+a second of it takes it back (`hotkey/fn_watch.rs`).
 
 Fn on Linux and Windows is not offered. Most keyboards never report it.
 Where one does, GNOME 50's shell would take `XF86Fn` as a shortcut, but GTK
