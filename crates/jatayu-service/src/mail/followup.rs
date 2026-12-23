@@ -105,7 +105,7 @@
 //!
 //! The pass runs unattended, and a person whose Inbox has no list at the top
 //! cannot tell "nothing is waiting" from "nothing ever looked". [`status`] is
-//! what Settings → Mail sorting draws: whether follow-ups can run and on which
+//! what Settings → Mail draws: whether follow-ups can run and on which
 //! model, and for every mail account whether it may be looked at and what the
 //! pass has done for it since the app started -- see [`Tally`] -- including
 //! how many threads were left for a later look because the share or the budget
@@ -306,7 +306,7 @@ pub fn options(table: &[(&str, &str)]) -> Vec<ChoiceOption> {
         .collect()
 }
 
-/// Which model answers, as Settings → Mail sorting is told: the same two
+/// Which model answers, as Settings → Mail is told: the same two
 /// names as [`Judge`]'s variants.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -339,7 +339,7 @@ impl Judge {
     /// Why this model cannot answer now, as a sentence -- `None` when it can.
     /// Only a decision model on this computer can be unready: not downloaded,
     /// or failing to load. As sorting does, a pass that finds it so asks
-    /// nobody anything, and Settings → Mail sorting says why.
+    /// nobody anything, and Settings → Mail says why.
     pub(crate) fn not_ready(&self) -> Option<String> {
         let Judge::Decision(decision) = self else { return None };
         decision_not_ready(decision)
@@ -683,7 +683,7 @@ pub(crate) async fn follow_up_tick(
         return;
     }
     // As sorting does: a model on this computer that cannot answer yet would
-    // say so for every account. Settings → Mail sorting says why.
+    // say so for every account. Settings → Mail says why.
     if judge.not_ready().is_some() {
         return;
     }
@@ -873,7 +873,7 @@ impl Tally {
 }
 
 /// Whether follow-ups can run, on what, and how far each account has got --
-/// what Settings → Mail sorting draws. Mirrors the TS `FollowUpStatus`.
+/// what Settings → Mail draws. Mirrors the TS `FollowUpStatus`.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FollowUpStatus {
@@ -921,7 +921,7 @@ pub struct FollowUpAccountStatus {
     pub error: Option<String>,
 }
 
-/// What Settings → Mail sorting says of follow-ups: which model answers
+/// What Settings → Mail says of follow-ups: which model answers
 /// ([`pick_judge`]), why nothing runs if it does not, and for every mail
 /// account whether it may be looked at and what the pass has done for it.
 /// A local read, for inside [`blocking`] -- or for anywhere that already is.
@@ -939,10 +939,7 @@ pub fn status(
         _ => None,
     };
     let blocked = if !sorting.follow_up.on {
-        Some(
-            "Follow-ups are switched off. Turn them on under Settings \u{2192} Mail sorting."
-                .to_string(),
-        )
+        Some("Follow-ups are switched off. Turn them on under Settings \u{2192} Mail.".to_string())
     } else {
         match &judge {
             Err(why) => Some(why.clone()),
@@ -1368,7 +1365,7 @@ pub(crate) async fn waits_on_reply(
 
 /// The decision model, as a [`Judge`], when it may be asked about `account`'s
 /// mail and can answer now: not while one on this computer cannot yet, which
-/// Settings → Mail sorting says why. Never the Small model: what asks this --
+/// Settings → Mail says why. Never the Small model: what asks this --
 /// announcing a stranger, offering replies -- has always gone by the decision
 /// model alone, and with none goes on as it did before there was a question.
 fn usable_decision(vault: &Vault, account: &Account) -> Option<Judge> {

@@ -134,7 +134,7 @@ pub enum Command {
         /// rather than waiting for a client to type a password.
         ///
         /// Only works where the desktop app has been told to keep one --
-        /// Settings, Vault, "open this vault without a password". A headless
+        /// Settings, Security, "open this vault without a password". A headless
         /// machine with no keychain says so and carries on locked.
         #[arg(long)]
         keychain: bool,
@@ -174,7 +174,7 @@ pub enum Command {
     /// open.
     ///
     /// The listener this talks to is a separate switch, off by default --
-    /// Settings, Vault, "Let an AI agent use this vault". With it off there
+    /// Settings, Connections, "Other agents". With it off there
     /// is nothing on the other end of this pipe, which is reported as a
     /// JSON-RPC error on stdout rather than by this process dying with no
     /// explanation the calling agent can show anybody.

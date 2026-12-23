@@ -10,6 +10,6 @@ pub(super) fn invitation(_cli: &Cli, options: &PairOptions<'_>) -> Result<Value>
     let PairOptions { desktop, host, .. } = options;
     let _ = (desktop, host);
     Err(Error::Unsupported(
-        "`jatayu pair` needs a Unix system; add a device from Settings, Vault, Sharing instead",
+        "`jatayu pair` needs a Unix system; add a device from Settings, Devices, instead",
     ))
 }

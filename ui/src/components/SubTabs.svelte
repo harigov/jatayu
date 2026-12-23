@@ -42,6 +42,25 @@
     }
   })
 
+  // Which edge has more past it, faded: tabs that happen to end just at the
+  // edge would otherwise look like all of them.
+  let before = $state(false)
+  let after = $state(false)
+  function measure() {
+    if (!list) return
+    const past = list.scrollWidth - list.clientWidth
+    before = list.scrollLeft > 4
+    after = past - list.scrollLeft > 4
+  }
+  $effect(() => {
+    void tabs
+    if (!phone.on || !list) return
+    measure()
+    const seen = new ResizeObserver(measure)
+    seen.observe(list)
+    return () => seen.disconnect()
+  })
+
   function onkeydown(e: KeyboardEvent) {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
     const at = Math.max(
@@ -59,6 +78,9 @@
 
 <div
   class="filters subtabs"
+  class:before
+  class:after
+  onscroll={measure}
   role="tablist"
   aria-label={label}
   bind:this={list}
@@ -103,6 +125,30 @@
     overscroll-behavior-x: contain;
     scrollbar-width: none;
     margin-bottom: var(--sp-4);
+  }
+  :global([data-phone]) .subtabs:is(.before, .after) {
+    --from: 0px;
+    --to: 0px;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--from),
+      #000 calc(100% - var(--to)),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--from),
+      #000 calc(100% - var(--to)),
+      transparent
+    );
+  }
+  :global([data-phone]) .subtabs.before {
+    --from: 28px;
+  }
+  :global([data-phone]) .subtabs.after {
+    --to: 28px;
   }
   :global([data-phone]) .subtabs::-webkit-scrollbar {
     display: none;

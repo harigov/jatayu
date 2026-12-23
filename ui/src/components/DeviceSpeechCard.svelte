@@ -49,6 +49,9 @@
   } from '../lib/deviceSpeech'
   import { errorMessage, handle, isLocked } from '../lib/errors'
   import { models } from '../lib/models.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
   let {
     kind,
@@ -97,7 +100,10 @@
     else void models.refreshVoice().catch(() => {})
   })
 
-  /** Save `choice`. A refusal is shown here and the select goes back to what
+  /** How many saves were refused, to draw the menu again at what is saved. */
+  let refused = $state(0)
+
+  /** Save `choice`. A refusal is shown here and the menu goes back to what
    *  is saved. */
   async function put(choice: DeviceSpeech, back?: HTMLSelectElement) {
     saving = true
@@ -107,19 +113,16 @@
     } catch (e) {
       if (isLocked(e)) await handle(e)
       else error = errorMessage(e)
-      if (back) back.value = value
+      if (back) back.value = builtinVoice ?? ''
+      else refused += 1
     } finally {
       saving = false
     }
   }
 
-  function pick(e: Event & { currentTarget: HTMLSelectElement }) {
+  function pick(next: string) {
     if (!view) return
-    const next = e.currentTarget.value
-    void put(
-      kind === 'speech' ? pickSpeech(view.choice, next) : pickVoice(view.choice, next),
-      e.currentTarget,
-    )
+    void put(kind === 'speech' ? pickSpeech(view.choice, next) : pickVoice(view.choice, next))
   }
 
   function pickBuiltin(e: Event & { currentTarget: HTMLSelectElement }) {
@@ -159,39 +162,43 @@
 </script>
 
 {#if view && show}
-  <section class="card" aria-labelledby="device-{kind}">
-    <div class="head">
-      <span class="eyebrow" id="device-{kind}">On this {device}</span>
-    </div>
-    <p class="hint">
-      {kind === 'speech'
-        ? `What this ${device} uses to turn speech into text, if not what is chosen above.`
-        : `What this ${device} uses to speak, if not what is chosen above.`}
-    </p>
-
-    <label class="setting">
-      <span class="sr-only">{kind === 'speech' ? 'Speech' : 'Voice'} on this {device}</span>
-      <select {value} disabled={saving} onchange={pick}>
-        {#each options as o (o.value)}
-          <option value={o.value} disabled={o.disabled}>{o.label}</option>
-        {/each}
-      </select>
-    </label>
+  <SettingsSection
+    title="On this {device}"
+    info={mobileShell
+      ? `Used when you talk to Jatayu on this ${device}.`
+      : view.remote
+        ? `Used when you talk to Jatayu, dictate or listen on this ${device}.`
+        : `Meeting notes, dictation, voice mode and Listen on this ${device} use it.`}
+  >
+    {#key refused}
+      <ChoiceRow
+        label="{kind === 'speech' ? 'Speech' : 'Voice'} on this {device}"
+        hint={value === 'builtin' && kind === 'speech'
+          ? `Nothing leaves this ${device}.`
+          : `What it uses, if not what is chosen above.`}
+        {value}
+        {options}
+        disabled={saving}
+        onchange={pick}
+      />
+    {/key}
     {#if unavailable && view.ownSpeech}
-      <p class="hint">{unavailable}</p>
+      <p class="set-pad">{unavailable}</p>
     {/if}
 
     {#if value !== SAME}
       {#if kind === 'speech'}
-        {#if value === 'builtin'}
-          <p class="hint">Nothing leaves this {device}.</p>
-        {/if}
         {@render kit?.()}
       {:else}
         {#if synth?.type === 'builtin'}
-          <label class="setting">
-            <span>Voice</span>
-            <select value={builtinVoice ?? ''} disabled={saving} onchange={pickBuiltin}>
+          <SettingRow label="Voice" for="device-voice" hint="Nothing leaves this {device}.">
+            <select
+              id="device-voice"
+              class="field set-select"
+              value={builtinVoice ?? ''}
+              disabled={saving}
+              onchange={pickBuiltin}
+            >
               <option value="">This {device}'s usual voice</option>
               {#each groups as g (g.language)}
                 <optgroup label={g.language}>
@@ -201,12 +208,12 @@
                 </optgroup>
               {/each}
             </select>
-          </label>
-          <p class="hint">Nothing leaves this {device}.</p>
+          </SettingRow>
         {/if}
-        <label class="setting">
-          <span>Speed · {Number(speed.toFixed(2))}×</span>
+        <SettingRow label="Speed" for="device-speed">
+          <span class="set-value">{Number(speed.toFixed(2))}×</span>
           <input
+            id="device-speed"
             type="range"
             min="0.5"
             max="2"
@@ -216,89 +223,26 @@
             oninput={(e) => (speed = Number(e.currentTarget.value))}
             onchange={setSpeed}
           />
-        </label>
-        <div class="row">
-          <button class="btn" disabled={trying || saving} onclick={() => void tryIt()}>
+        </SettingRow>
+        <SettingRow label="Hear it">
+          <button
+            class="btn btn-sm btn-outline"
+            disabled={trying || saving}
+            onclick={() => void tryIt()}
+          >
             {trying ? 'Playing…' : 'Try it'}
           </button>
-          {#if tried}<span class="hint" role="status">{tried}</span>{/if}
-        </div>
+        </SettingRow>
+        {#if tried}<p class="set-pad" role="status">{tried}</p>{/if}
       {/if}
     {/if}
-
-    <p class="hint">
-      {mobileShell
-        ? `Used when you talk to Jatayu on this ${device}.`
-        : view.remote
-          ? `Used when you talk to Jatayu, dictate or listen on this ${device}.`
-          : `Meeting notes, dictation, voice mode and Listen on this ${device} use it.`}
-    </p>
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-  </section>
+    {#if error}<p class="set-pad set-problem" role="alert">{error}</p>{/if}
+  </SettingsSection>
 {/if}
 
 <style>
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .card {
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-  }
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-    overflow-wrap: anywhere;
-  }
-  .setting {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .setting > span:not(.sr-only) {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  select {
-    width: 100%;
-    min-width: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
-  }
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
-  }
   input[type='range'] {
-    width: 100%;
-    padding: 0;
+    width: min(14rem, 40vw);
     accent-color: var(--accent);
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    min-width: 0;
   }
 </style>

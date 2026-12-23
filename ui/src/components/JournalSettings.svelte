@@ -1243,6 +1243,9 @@
 <style>
   .wide {
     width: min(560px, calc(100vw - var(--sp-8)));
+    /* In the middle of the window: hung from a fifth of the way down, as a
+       short sheet is, one this tall ends below the window's foot. */
+    top: max(var(--sp-5), calc((100vh - 760px) / 2));
     max-height: min(760px, calc(100vh - var(--sp-10)));
     display: flex;
     flex-direction: column;

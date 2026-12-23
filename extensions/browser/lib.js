@@ -114,7 +114,7 @@
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   }
 
-  // Read what Settings → Screen time → Connect a browser handed out.
+  // Read what Settings → Connections → Browser handed out.
   //
   // Answers `{endpoint, token, device, loopback}` with the endpoint's
   // trailing slashes gone, or throws an Error whose message can be shown

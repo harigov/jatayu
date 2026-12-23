@@ -27,6 +27,9 @@
   import { health } from '../lib/health.svelte'
   import { dateFormat, humanBytes, plural } from '../lib/format'
   import { app } from '../lib/state.svelte'
+  import Advanced from './settings/Advanced.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
   const status = $derived(health.importStatus)
   const running = $derived(status?.state === 'running')
@@ -100,66 +103,44 @@
   }
 </script>
 
-<section class="import" aria-labelledby="import-head">
-  <span class="eyebrow" id="import-head">Import an Apple Health export</span>
-
-  <p class="hint">
-    Do this once to bring in your history. After that, the iPhone connection keeps things up to
-    date. Everything in the export comes across: readings, workouts, and any clinical records, such
-    as lab results your providers shared with Health. A reading already here is skipped, so
-    importing the same file twice is safe.
-  </p>
-
-  <details class="how">
-    <summary>How to make the export on your iPhone</summary>
-    <ol>
-      <li>Open the Health app and tap your picture at the top right.</li>
-      <li>
-        Scroll down and tap <b>Export All Health Data</b>, then <b>Export</b>. A large history can
-        take several minutes to prepare.
-      </li>
-      <li>
-        Send the file somewhere you can reach from this computer: AirDrop, Files, a cloud drive. It
-        is called <code>export.zip</code>.
-      </li>
-      <li>
-        {#if uploading}
-          Get it onto the computer you are using now, then press the button below and choose it. It
-          is uploaded to the vault, imported, and put in the trash in Files.
+<SettingsSection
+  title="Import an Apple Health export"
+  info="Do this once for your history; the iPhone connection keeps it up to date after. Readings, workouts and clinical records, such as lab results, all come across. Importing twice is safe: readings already here are skipped."
+>
+  <SettingRow
+    label="Apple’s export.zip"
+    hint={uploading
+      ? 'Uploaded to the vault, imported, then put in the trash in Files.'
+      : 'Your history from the Health app on an iPhone.'}
+  >
+    <div class="set-buttons">
+      <button class="btn btn-outline" disabled={starting || running} onclick={() => void start()}>
+        {#if running}
+          Importing…
+        {:else if uploading}
+          {starting ? 'Uploading…' : 'Upload export.zip…'}
         {:else}
-          Get it onto this computer, then press the button below and choose it.
+          {starting ? 'Choosing…' : 'Choose export.zip…'}
         {/if}
-      </li>
-    </ol>
-  </details>
-
-  <div class="row">
-    <button class="btn btn-outline" disabled={starting || running} onclick={() => void start()}>
+      </button>
+      <input
+        class="hidden"
+        type="file"
+        accept=".zip,application/zip"
+        tabindex="-1"
+        aria-hidden="true"
+        bind:this={chooser}
+        onchange={(e) => void onUpload(e)}
+      />
       {#if running}
-        Importing…
-      {:else if uploading}
-        {starting ? 'Uploading…' : 'Upload export.zip…'}
-      {:else}
-        {starting ? 'Choosing…' : 'Choose export.zip…'}
+        <button class="btn" onclick={() => void health.cancelImport()}>Cancel</button>
       {/if}
-    </button>
-    <input
-      class="hidden"
-      type="file"
-      accept=".zip,application/zip"
-      tabindex="-1"
-      aria-hidden="true"
-      bind:this={chooser}
-      onchange={(e) => void onUpload(e)}
-    />
-    {#if running}
-      <button class="btn" onclick={() => void health.cancelImport()}>Cancel</button>
-    {/if}
-  </div>
+    </div>
+  </SettingRow>
 
   {#if status && status.state !== 'idle'}
-    {#if running}
-      <div class="progress">
+    <div class="set-pad result">
+      {#if running}
         <div
           class="bar"
           role="progressbar"
@@ -174,7 +155,7 @@
             style:width={percent === null ? undefined : `${percent}%`}
           ></div>
         </div>
-        <p class="hint" role="status">
+        <p role="status">
           {#if percent !== null}
             Reading {status.fileName || 'the export'}: {percent}% ({humanBytes(status.read)} of {humanBytes(
               status.total,
@@ -184,142 +165,138 @@
           {/if}
           You can keep using the app.
         </p>
-      </div>
-    {:else if status.state === 'failed'}
-      <p class="error" role="alert">
-        The import stopped: {status.error || 'it could not be read.'}
-      </p>
-    {:else if status.state === 'cancelled'}
-      <p class="hint" role="status">
-        Cancelled. What was read before it stopped is kept, and importing the same file again adds
-        only what is missing.
-      </p>
-    {:else if status.state === 'done'}
-      <p class="done" role="status">
-        Imported{status.fileName ? ` ${status.fileName}` : ''}{span ? `, covering ${span}` : ''}.
-      </p>
-    {/if}
+      {:else if status.state === 'failed'}
+        <p class="set-problem" role="alert">
+          The import stopped: {status.error || 'it could not be read.'}
+        </p>
+      {:else if status.state === 'cancelled'}
+        <p role="status">
+          Cancelled. What was read before it stopped is kept, and importing the same file again adds
+          only what is missing.
+        </p>
+      {:else if status.state === 'done'}
+        <p class="done" role="status">
+          Imported{status.fileName ? ` ${status.fileName}` : ''}{span ? `, covering ${span}` : ''}.
+        </p>
+      {/if}
 
-    {#if report}
-      <dl class="report" aria-label={running ? 'So far' : 'What came in'}>
-        <div>
-          <dt>Readings added</dt>
-          <dd>{report.samplesAdded.toLocaleString()}</dd>
-        </div>
-        <div>
-          <dt>Already here</dt>
-          <dd>{report.samplesDuplicate.toLocaleString()}</dd>
-        </div>
-        {#if report.samplesRejected > 0}
+      {#if report}
+        <dl class="report" aria-label={running ? 'So far' : 'What came in'}>
           <div>
-            <dt>Not usable</dt>
-            <dd>{report.samplesRejected.toLocaleString()}</dd>
+            <dt>Readings added</dt>
+            <dd>{report.samplesAdded.toLocaleString()}</dd>
           </div>
-        {/if}
-        <div>
-          <dt>Workouts</dt>
-          <dd>
-            {report.workoutsAdded.toLocaleString()}
-            {#if report.workoutsUpdated > 0}
-              <span class="more">+ {report.workoutsUpdated.toLocaleString()} updated</span>
-            {/if}
-          </dd>
-        </div>
-        {#if report.dosesAdded > 0 || report.dosesUnmatched > 0}
           <div>
-            <dt>Doses</dt>
+            <dt>Already here</dt>
+            <dd>{report.samplesDuplicate.toLocaleString()}</dd>
+          </div>
+          {#if report.samplesRejected > 0}
+            <div>
+              <dt>Not usable</dt>
+              <dd>{report.samplesRejected.toLocaleString()}</dd>
+            </div>
+          {/if}
+          <div>
+            <dt>Workouts</dt>
             <dd>
-              {report.dosesAdded.toLocaleString()}
-              {#if report.dosesUnmatched > 0}
-                <span class="more"
-                  >{report.dosesUnmatched.toLocaleString()} not on your medication list</span
-                >
+              {report.workoutsAdded.toLocaleString()}
+              {#if report.workoutsUpdated > 0}
+                <span class="more">+ {report.workoutsUpdated.toLocaleString()} updated</span>
               {/if}
             </dd>
           </div>
-        {/if}
-        {#if report.documentsAdded > 0}
-          <div>
-            <dt>Documents</dt>
-            <dd>
-              {report.documentsAdded.toLocaleString()}
-              <span class="more">lab results waiting for you under Records</span>
-            </dd>
-          </div>
-        {/if}
-      </dl>
-    {/if}
+          {#if report.dosesAdded > 0 || report.dosesUnmatched > 0}
+            <div>
+              <dt>Doses</dt>
+              <dd>
+                {report.dosesAdded.toLocaleString()}
+                {#if report.dosesUnmatched > 0}
+                  <span class="more"
+                    >{report.dosesUnmatched.toLocaleString()} not on your medication list</span
+                  >
+                {/if}
+              </dd>
+            </div>
+          {/if}
+          {#if report.documentsAdded > 0}
+            <div>
+              <dt>Documents</dt>
+              <dd>
+                {report.documentsAdded.toLocaleString()}
+                <span class="more">lab results waiting for you under Records</span>
+              </dd>
+            </div>
+          {/if}
+        </dl>
+      {/if}
+    </div>
 
     {#if skipped.length > 0}
-      <details class="skipped">
-        <summary>
-          {plural(skipped.length, 'kind')} of record skipped ({skippedTotal.toLocaleString()} in all)
-        </summary>
-        <p class="hint">
+      <Advanced
+        label="{plural(
+          skipped.length,
+          'kind',
+        )} of record skipped ({skippedTotal.toLocaleString()} in all)"
+      >
+        <p class="set-pad">
           Jatayu doesn’t know these yet, so they were counted and left out, not lost: they are still
           in the export file.
         </p>
-        <ul>
+        <ul class="set-list skipped">
           {#each skipped as [name, count] (name)}
             <li>
-              <span class="skip-name" title={name}>{typeName(name) || name}</span>
+              <span class="set-item" title={name}>{typeName(name) || name}</span>
               <span class="skip-count">{count.toLocaleString()}</span>
             </li>
           {/each}
         </ul>
-      </details>
+      </Advanced>
     {/if}
   {/if}
-</section>
+
+  <Advanced label="How to make the export on your iPhone">
+    <ol class="set-pad how">
+      <li>Open the Health app and tap your picture at the top right.</li>
+      <li>
+        Scroll down and tap <b>Export All Health Data</b>, then <b>Export</b>. A large history can
+        take several minutes to prepare.
+      </li>
+      <li>
+        Send the file somewhere you can reach from this computer: AirDrop, Files, a cloud drive. It
+        is called <code>export.zip</code>.
+      </li>
+      <li>
+        {#if uploading}
+          Get it onto the computer you are using now, then press the button above and choose it.
+        {:else}
+          Get it onto this computer, then press the button above and choose it.
+        {/if}
+      </li>
+    </ol>
+  </Advanced>
+</SettingsSection>
 
 <style>
-  .import {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
+  .result > * + * {
+    margin-top: var(--sp-3);
   }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
+  p {
+    margin-block: 0;
     overflow-wrap: anywhere;
   }
-  .error {
-    margin: 0;
-  }
   .done {
-    margin: 0;
-    font-size: var(--text-base);
     font-weight: 550;
+    color: var(--fg);
   }
   .hidden {
     display: none;
   }
-  .row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
+  .how {
+    margin: 0;
+    padding-left: calc(var(--set-inset, var(--sp-4)) + 1.4em);
   }
-
-  .how summary,
-  .skipped summary {
-    cursor: pointer;
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--accent);
-  }
-  .how ol {
-    margin: var(--sp-2) 0 0;
-    padding-left: 1.4em;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-muted);
+  .how li + li {
+    margin-top: var(--sp-1);
   }
   .how b {
     font-weight: 600;
@@ -333,11 +310,6 @@
     font-size: var(--text-xs);
   }
 
-  .progress {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-  }
   .bar {
     height: 6px;
     border-radius: 3px;
@@ -368,7 +340,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-3) var(--sp-6);
-    margin: 0;
+    margin-bottom: 0;
   }
   .report div {
     display: flex;
@@ -383,6 +355,7 @@
     margin: 0;
     font-size: var(--text-md);
     font-weight: 600;
+    color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
   .more {
@@ -391,28 +364,9 @@
     color: var(--fg-subtle);
   }
 
-  .skipped ul {
-    margin: var(--sp-2) 0 0;
-    padding: 0;
-    list-style: none;
+  .skipped {
     max-height: 16em;
     overflow-y: auto;
-  }
-  .skipped li {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    padding: var(--sp-1) 0;
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
-    font-size: var(--text-sm);
-  }
-  .skipped .hint {
-    margin-top: var(--sp-2);
-  }
-  .skip-name {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    color: var(--fg-muted);
   }
   .skip-count {
     flex: none;
@@ -420,19 +374,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* A phone: the two disclosures are a finger tall, and the button that
-     chooses the export (with Cancel beside it while it runs) takes the
-     width. */
-  :global([data-phone]) .how summary,
-  :global([data-phone]) .skipped summary {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-  }
-  :global([data-phone]) .row .btn {
+  :global([data-phone]) .set-buttons .btn {
     flex: 1 1 10em;
-  }
-  :global([data-phone]) .skipped li {
-    padding-block: var(--sp-2);
   }
 </style>

@@ -893,7 +893,7 @@ pub struct ModelSettings {
     /// as for [`speech`](Self::speech).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "known")]
     pub voice_mode: Option<LLMConfig>,
-    /// What sorts mail into the categories under Settings → Mail sorting, in
+    /// What sorts mail into the categories under Settings → Mail, in
     /// place of Small. `None` leaves sorting on Small, as before there was
     /// one. See [`DecisionConfig`]. One this build cannot read -- a way of
     /// reaching a model added later -- reads as `None`: see [`known`].

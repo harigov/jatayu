@@ -1,7 +1,7 @@
 //! The wake word: calling the assistant by name instead of pressing the talk
 //! key.
 //!
-//! Switched on in Settings → AI features, the microphone is listened to
+//! Switched on in Settings → Keyboard & voice, the microphone is listened to
 //! whenever nothing else needs it, and "Jatayu, type I won't be available
 //! tomorrow" -- the wake word, [`NAME`], followed by a request -- begins a
 //! conversation exactly as the talk key does ([`crate::talk`]): the card in the corner, the answer spoken, typing

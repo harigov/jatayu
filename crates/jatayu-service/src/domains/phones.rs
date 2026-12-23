@@ -2,7 +2,7 @@
 //! calls that ring them -- see [`crate::push`].
 //!
 //! Scoped `Agent`, as the notices are: these are how the router and the
-//! assistant reach the person. Settings → Notices lists the phones; the web
+//! assistant reach the person. Settings → Notifications lists the phones; the web
 //! app on a phone adds itself when its person turns notifications on, and
 //! takes itself off when they turn them off there. The phone app does the
 //! same with its address at Apple or Google ([`add_app_phone`]), which the

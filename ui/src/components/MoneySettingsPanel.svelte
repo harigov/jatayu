@@ -28,11 +28,19 @@
   import { stocks } from '../lib/stocks.svelte'
   import type { PlaidEnvironment } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
-  import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import SecretRow from './settings/SecretRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
   /** Where Plaid lists an account's keys. A constant: nothing here opens an address from data. */
   const DASHBOARD = 'https://dashboard.plaid.com/developers/keys'
+
+  const ENVIRONMENTS: { value: PlaidEnvironment; label: string }[] = [
+    { value: 'production', label: 'Production' },
+    { value: 'sandbox', label: 'Sandbox' },
+  ]
 
   let clientId = $state('')
   let secret = $state('')
@@ -52,7 +60,6 @@
   }
 
   onDestroy(() => {
-    pricesKey = ''
     if (noticeTimer) clearTimeout(noticeTimer)
     // Belt and braces: the field is component state and goes with the
     // component, but there is no reason to leave it to the collector.
@@ -99,25 +106,19 @@
 
   // ── The prices key ─────────────────────────────────────────────────
 
-  let pricesKey = $state('')
-  let savingPrices = $state(false)
   let removingPrices = $state(false)
   let pricesNotice = $state<{ text: string; bad: boolean } | null>(null)
 
   void stocks.ensure()
 
-  async function savePrices() {
-    const typed = pricesKey.trim()
-    if (!typed || savingPrices) return
-    savingPrices = true
+  async function savePrices(key: string) {
     pricesNotice = null
-    const ok = await stocks.saveKey(typed)
-    // Whatever happened, the key does not stay in the field.
-    pricesKey = ''
+    const ok = await stocks.saveKey(key)
     pricesNotice = ok
       ? { text: 'Saved.', bad: false }
       : { text: stocks.error ?? 'The key was not saved.', bad: true }
-    savingPrices = false
+    // Taken or not, the key does not stay in the box.
+    return true
   }
 
   async function removePrices() {
@@ -157,184 +158,157 @@
   }
 </script>
 
-<div class="panes">
-  <p class="hint lead">
-    Banks are connected through <b>Plaid</b>, the service many budgeting apps use to read accounts
-    and transactions from a bank. Jatayu uses keys from your own Plaid account, so your bank data
-    goes from Plaid to this vault and nowhere else. Plaid's free personal-use plan covers ten bank
-    sign-ins. Connecting is read-only: nothing here can move money.
-  </p>
-
-  <section class="card" aria-labelledby="plaid-head">
-    <div class="head">
-      <span class="eyebrow" id="plaid-head">Plaid keys</span>
-      <button class="link" onclick={() => void openExternal(DASHBOARD)}>
-        Plaid's dashboard <Icon name="link" size={13} />
-      </button>
-    </div>
-
-    {#if setup === null}
-      <Loading />
-    {:else if setup.configured}
-      <div class="stored">
-        <span>
-          <Icon name="lock" size={14} />
-          Keys are set for
-          {setup.environment === 'sandbox' ? 'the sandbox' : 'production'}{setup.clientIdHint
-            ? `, client id …${setup.clientIdHint}`
-            : ''}.
-        </span>
-        <button class="link danger" onclick={() => (confirming = true)}>Remove keys</button>
-      </div>
-    {:else}
-      <p class="hint">
-        No keys yet. In Plaid's dashboard, under Developers → Keys, copy the client id and the
-        secret for the environment you want.
-      </p>
-    {/if}
-
-    <form
-      class="form"
-      onsubmit={(e) => {
-        e.preventDefault()
-        void save()
-      }}
+<SettingsSection
+  title="Bank links"
+  note="Bank data goes from Plaid to this vault and nowhere else. Free for ten sign-ins."
+  info="Plaid is the service many budgeting apps use to read accounts and transactions from a bank. Jatayu uses keys from your own Plaid account. Connecting is read-only: nothing here can move money."
+>
+  {#if setup === null}
+    <div class="set-pad"><Loading /></div>
+  {:else if setup.configured}
+    <SettingRow
+      label="Plaid keys"
+      hint="Set for {setup.environment === 'sandbox'
+        ? 'the sandbox'
+        : 'production'}{setup.clientIdHint ? `, client id …${setup.clientIdHint}` : ''}."
     >
-      <label class="setting">
-        <span>Client id</span>
-        <input
-          bind:value={clientId}
-          placeholder={setup?.configured ? 'Replace the client id' : 'From Plaid’s dashboard'}
-          spellcheck="false"
-          autocomplete="off"
-        />
-      </label>
-      <label class="setting">
-        <span>Secret</span>
-        <input
-          type="password"
-          bind:value={secret}
-          placeholder={setup?.configured ? 'Replace the secret' : 'The secret for this environment'}
-          spellcheck="false"
-          autocomplete="new-password"
-        />
-      </label>
-      <!-- Not drawn until the saved keys have answered: before then it showed
-           Production and flipped to Sandbox a moment later. -->
-      {#if setup !== null}
-        <label class="setting">
-          <span>Environment</span>
-          <select bind:value={environment}>
-            <option value="production">Production — your real banks</option>
-            <option value="sandbox">Sandbox — Plaid's test banks</option>
-          </select>
-        </label>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline btn-ghost-danger"
+        onclick={() => (confirming = true)}
+      >
+        Remove keys
+      </button>
+    </SettingRow>
+  {:else}
+    <p class="set-pad">
+      No keys yet. In Plaid’s dashboard, under Developers → Keys, copy the client id and the secret
+      for the environment you want.
+    </p>
+  {/if}
+  <div class="set-pad">
+    <button type="button" class="set-textlink" onclick={() => void openExternal(DASHBOARD)}>
+      Plaid’s dashboard
+    </button>
+  </div>
+
+  <!-- The two keys and their environment are one thing to save, so they are
+       one form of their own rather than rows that save themselves. -->
+  <form
+    class="set-rows"
+    onsubmit={(e) => {
+      e.preventDefault()
+      void save()
+    }}
+  >
+    <SettingRow label="Client id" for="plaid-client" stack>
+      <input
+        id="plaid-client"
+        class="field"
+        bind:value={clientId}
+        placeholder={setup?.configured ? 'Replace the client id' : 'From Plaid’s dashboard'}
+        spellcheck="false"
+        autocomplete="off"
+      />
+    </SettingRow>
+    <SettingRow
+      label="Secret"
+      for="plaid-secret"
+      info="Sealed in the vault, so unreadable while it is locked. Sent only to Plaid, never to the assistant or an export. Each bank’s own sign-in token is sealed the same way."
+      stack
+    >
+      <input
+        id="plaid-secret"
+        class="field"
+        type="password"
+        bind:value={secret}
+        placeholder={setup?.configured ? 'Replace the secret' : 'The secret for this environment'}
+        spellcheck="false"
+        autocomplete="new-password"
+      />
+    </SettingRow>
+    <!-- Not drawn until the saved keys have answered: before then it showed
+         Production and flipped to Sandbox a moment later. -->
+    {#if setup !== null}
+      <ChoiceRow
+        label="Environment"
+        hint="Production is your real banks. Sandbox is Plaid’s test banks."
+        info="Each environment has its own secret. A bank stays with the environment it was connected in, so switching does not move existing connections."
+        value={environment}
+        options={ENVIRONMENTS}
+        onchange={(next: PlaidEnvironment) => (environment = next)}
+      />
+    {/if}
+    <div class="set-pad set-buttons end">
+      {#if notice}
+        <span class="said" class:bad={notice.bad} role="status">{notice.text}</span>
       {/if}
-      <p class="hint">
-        Each environment has its own secret. A bank stays with the environment it was connected in,
-        so switching does not move existing connections.
-      </p>
-      <div class="save save-row">
-        {#if notice}
-          <span class="notice" class:bad={notice.bad} role="status">{notice.text}</span>
-        {/if}
-        <button class="btn btn-primary" type="submit" disabled={!canSave}>
-          {saving ? 'Saving…' : 'Save keys'}
-        </button>
-      </div>
-    </form>
-  </section>
-
-  <section class="card" aria-labelledby="prices-head">
-    <div class="head">
-      <span class="eyebrow" id="prices-head">Stock prices key</span>
-      <button class="link" onclick={() => void openExternal(PRICES_SIGNUP)}>
-        Get a free key <Icon name="link" size={13} />
+      <button class="btn btn-primary" type="submit" disabled={!canSave}>
+        {saving ? 'Saving…' : 'Save keys'}
       </button>
     </div>
+  </form>
+</SettingsSection>
 
-    <p class="hint">
-      The tickers you follow and what you search for go to Twelve Data with your key, and a followed
-      company's public number goes to the US Securities and Exchange Commission; how many shares you
-      own, what you paid and your alerts are never sent.
-    </p>
+<SettingsSection
+  title="Stock prices"
+  note="Tickers and searches go to Twelve Data; a company’s public number goes to the SEC."
+  info="Followed tickers and what you search for go to Twelve Data with your key. How many shares you own, what you paid and your alerts are never sent."
+>
+  <SecretRow
+    label="Twelve Data key"
+    info="Sealed in the vault, so unreadable while it is locked. Sent only to Twelve Data, never to the assistant or an export."
+    stored={!!stocks.setup?.configured}
+    storedNote={stocks.setup?.keyHint ? `Ends in ${stocks.setup.keyHint}` : null}
+    link={{ label: 'Get a free key', onclick: () => openExternal(PRICES_SIGNUP) }}
+    placeholder="From Twelve Data"
+    onsave={savePrices}
+    onremove={() => (removingPrices = true)}
+  />
+  {#if pricesNotice}
+    <p class="set-pad said" class:bad={pricesNotice.bad} role="status">{pricesNotice.text}</p>
+  {/if}
+</SettingsSection>
 
-    {#if stocks.setup?.configured}
-      <div class="stored">
-        <span>
-          <Icon name="lock" size={14} />
-          A key is set{stocks.setup.keyHint ? `, ending …${stocks.setup.keyHint}` : ''}.
-        </span>
-        <button class="link danger" onclick={() => (removingPrices = true)}>Remove key</button>
-      </div>
-    {/if}
-
-    <form
-      class="form"
-      onsubmit={(e) => {
-        e.preventDefault()
-        void savePrices()
-      }}
+<SettingsSection
+  title="Company results"
+  note="Your email goes to the SEC with each request for results, and to nobody else."
+>
+  {#if contact}
+    <SettingRow label="Contact" hint={contact}>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline btn-ghost-danger"
+        disabled={savingContact}
+        onclick={() => void saveContact('')}
+      >
+        Remove
+      </button>
+    </SettingRow>
+  {/if}
+  <form
+    class="set-rows"
+    onsubmit={(e) => {
+      e.preventDefault()
+      if (typedContact.trim()) void saveContact(typedContact)
+    }}
+  >
+    <SettingRow
+      label="Email address"
+      for="sec-contact"
+      hint="Optional, but without it the SEC may refuse."
+      info="The SEC publishes company results and asks who is fetching them."
+      stack
     >
-      <label class="setting">
-        <span>Key</span>
+      <div class="set-inline">
         <input
-          type="password"
-          bind:value={pricesKey}
-          placeholder={stocks.setup?.configured ? 'Replace the key' : 'From Twelve Data'}
+          id="sec-contact"
+          class="field"
+          type="email"
+          bind:value={typedContact}
           spellcheck="false"
-          autocomplete="new-password"
+          autocomplete="email"
         />
-      </label>
-      <!-- Not `.save`: that row is pinned to the foot of the pane, and the
-           Plaid keys' already is. -->
-      <div class="save-row">
-        {#if pricesNotice}
-          <span class="notice" class:bad={pricesNotice.bad} role="status">{pricesNotice.text}</span>
-        {/if}
-        <button class="btn btn-primary" type="submit" disabled={savingPrices || !pricesKey.trim()}>
-          {savingPrices ? 'Saving…' : 'Save key'}
-        </button>
-      </div>
-    </form>
-  </section>
-
-  <section class="card" aria-labelledby="contact-head">
-    <div class="head">
-      <span class="eyebrow" id="contact-head">Contact for company results</span>
-    </div>
-
-    <p class="hint">
-      The SEC publishes company results and asks who is fetching them. An email address here is sent
-      to the SEC with each request, and to nobody else. Optional, but without it the SEC may refuse.
-    </p>
-
-    {#if contact}
-      <div class="stored">
-        <span>{contact}</span>
-        <button class="link danger" disabled={savingContact} onclick={() => void saveContact('')}>
-          Remove
-        </button>
-      </div>
-    {/if}
-
-    <form
-      class="form"
-      onsubmit={(e) => {
-        e.preventDefault()
-        if (typedContact.trim()) void saveContact(typedContact)
-      }}
-    >
-      <label class="setting">
-        <span>Email address</span>
-        <input type="email" bind:value={typedContact} spellcheck="false" autocomplete="email" />
-      </label>
-      <div class="save-row">
-        {#if contactNotice}
-          <span class="notice" class:bad={contactNotice.bad} role="status"
-            >{contactNotice.text}</span
-          >
-        {/if}
         <button
           class="btn btn-primary"
           type="submit"
@@ -343,15 +317,12 @@
           {savingContact ? 'Saving…' : 'Save'}
         </button>
       </div>
-    </form>
-  </section>
-
-  <p class="hint">
-    The keys are sealed in the vault with everything else, so they are unreadable while it is
-    locked, and each is only ever sent to the service it belongs to — never to the assistant or an
-    export. Each bank's own sign-in token is sealed the same way.
-  </p>
-</div>
+    </SettingRow>
+    {#if contactNotice}
+      <p class="set-pad said" class:bad={contactNotice.bad} role="status">{contactNotice.text}</p>
+    {/if}
+  </form>
+</SettingsSection>
 
 {#if removingPrices}
   <ConfirmDialog
@@ -374,120 +345,13 @@
 {/if}
 
 <style>
-  /* The same card, field and stored-key shapes as Settings → Models, which
-     is where somebody has already typed a key into this app once. */
-  .panes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-6);
-    min-width: 0;
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-  }
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-    overflow-wrap: anywhere;
-  }
-  .hint.lead {
-    color: var(--fg-muted);
-  }
-  .hint b {
-    font-weight: 600;
-    color: var(--fg);
-  }
-
-  .form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .setting {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .setting > span {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  input,
-  select {
-    width: 100%;
-    min-width: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
-    user-select: text;
-  }
-  input:focus,
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
-  }
-
-  .stored {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-3);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-    font-size: var(--text-sm);
-    min-width: 0;
-  }
-  .stored span {
-    display: flex;
+  .said {
     flex: 1;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--sp-1) var(--sp-2);
     min-width: 0;
-    line-height: var(--leading-normal);
+    font-size: var(--text-sm);
     color: var(--fg-muted);
   }
-  .link {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    color: var(--accent);
-    font-size: var(--text-sm);
-    font-weight: 550;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-  .link.danger {
-    color: var(--danger);
-  }
-
-  .notice.bad {
+  .said.bad {
     color: var(--danger);
   }
 </style>

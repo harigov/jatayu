@@ -103,7 +103,7 @@ export function offerLine(push: boolean, needsKey: boolean): string {
   const what = 'Questions, results and reminders reach you here'
   if (!push) return `${what} while Jatayu is running.`
   if (needsKey)
-    return `${what}. To get them with the app closed too, add your Apple push key in Settings → Notices.`
+    return `${what}. To get them with the app closed too, add your Apple push key in Settings → Notifications.`
   return `${what}, even when the app is closed.`
 }
 

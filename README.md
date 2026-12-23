@@ -185,7 +185,7 @@ gh attestation verify <file> --repo <owner>/<repo>   # the repository the releas
 **Browser extension.** Releases also carry the browser extension for Chrome
 (and Edge or Brave), Firefox and Safari.
 [`extensions/browser/README.md`](extensions/browser/README.md) says how to load
-each one. Connect it from Settings → Screen time → Connect a browser.
+each one. Connect it from Settings → Connections → Browser.
 
 ## First run
 
@@ -388,7 +388,7 @@ out.
 | Setup | How | Listens on | Who can read the data |
 |---|---|---|---|
 | One desktop | Install and set up | loopback only | this computer |
-| Desktop shared with your devices | Settings → Vault → Share on the network | `7397`, TLS | the desktop, which holds the key. Clients hold a device token and no data |
+| Desktop shared with your devices | Settings → Devices → Share on your network | `7397`, TLS | the desktop, which holds the key. Clients hold a device token and no data |
 | Headless server, one vault | `jatayu serve` | `7397`, TLS | the server, while the vault is unlocked |
 | Household server | `jatayu serve --multi-user --root DIR` (Unix only) | `7397`, TLS | each vault is sealed under its owner's key and opened only when that person signs in |
 
@@ -586,9 +586,9 @@ Run `jatayu users` and `jatayu admin` as the same account, with the same
 On a fresh install, choose **Connect to an existing one** on the first screen
 and paste the link, or scan the QR code on a phone. A desktop that already has
 its own vault: open the command palette and choose **Use a vault on another
-computer** (it opens Settings → Vault). **Stop using the other computer**
+computer** (it opens Settings → Devices). **Stop using the other computer**
 switches back. A desktop sharing its vault adds another computer from
-Settings → Vault → Share on the network → *Add a phone or computer*.
+Settings → Devices → Share on your network → *Add a phone or computer*.
 
 **To pair another device**, run `jatayu pair` on the machine holding the vault,
 as the same account. It asks whatever is serving the vault (the desktop app
@@ -626,7 +626,7 @@ you.
    (once per tailnet).
 2. On the serving machine, run `sudo tailscale set --operator=$USER` (once per
    machine).
-3. On a desktop, turn on Settings → Vault → **Open in a browser**. On a
+3. On a desktop, turn on Settings → Devices → **Open in a browser**. On a
    headless server, build the interface
    (`npm --prefix ui ci && npm --prefix ui run build`) and run
    `jatayu --vault DIR serve --web --web-ui ui/dist`.
@@ -789,14 +789,14 @@ the computer. They ring for a call from a routine or a job, show
 notifications, and open the assistant in the conversation that answers.
 Notifications and calls go through a [push relay](docs/relay.md). A build
 without one can use a key of your own from Apple, entered in Settings →
-Notices → How you're reached; [docs/mobile.md](docs/mobile.md) says how to
+Notifications; [docs/mobile.md](docs/mobile.md) says how to
 make one. What goes through the relay is encrypted to your phone. You choose
 there whether notifications show the message or only that there is one. Event
 reminders, and task reminders that go to your phone, are kept by the iPhone
 itself for three days ahead, so they come with your computer off.
 
 When no phone app can be reached, a notice goes to the app's own conversation,
-and by email from the mail account chosen in Settings → Notices → Email when
+and by email from the mail account chosen in Settings → Notifications → Sources when
 one is set. A call rings the phone app; if nobody answers, the result goes as
 a notification when possible, and by email when one is set. A call needs a
 speech model and a voice.
@@ -804,7 +804,7 @@ speech model and a voice.
 ### MCP: agents in, and connections out
 
 **Letting an agent use the vault.** The MCP server is off by default. Turn it
-on in Settings → Vault ("Let an AI agent use this vault"). It serves
+on in Settings → Connections → Other agents. It serves
 Streamable HTTP at `http://127.0.0.1:7398/mcp` and refuses a browser `Origin`
 that is not local. The panel shows the token once:
 

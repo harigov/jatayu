@@ -1,4 +1,4 @@
-//! Settings → Mail sorting: the categories a decision model sorts mail
+//! Settings → Mail: the categories a decision model sorts mail
 //! into, and asking it to sort mail older than it reaches unasked.
 //!
 //! See [`jatayu_core::mail::sorting`] for the categories and

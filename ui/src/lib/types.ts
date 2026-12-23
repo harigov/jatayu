@@ -3582,7 +3582,7 @@ export interface SortCategory {
   settings?: CategorySettings
 }
 
-/** Settings → Mail sorting -- `jatayu_core::mail::MailSorting`. */
+/** Settings → Mail -- `jatayu_core::mail::MailSorting`. */
 export interface MailSorting {
   categories: SortCategory[]
   /** How many days back mail is sorted without being asked. */
@@ -3602,7 +3602,7 @@ export interface InviteSettings {
   archiveAnswered: boolean
 }
 
-/** Settings → Mail sorting, "Follow-ups" -- `jatayu_core::mail::FollowUpSettings`. */
+/** Settings → Mail, "Follow-ups" -- `jatayu_core::mail::FollowUpSettings`. */
 export interface FollowUpSettings {
   on: boolean
   /** How many days back threads are looked at (2-60, 14 to start). */

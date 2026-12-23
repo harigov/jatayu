@@ -3,6 +3,10 @@
   import { isoDate } from '../lib/time'
   import type { DeviceInfo } from '../lib/types'
 
+  /** The name `jatayu_server::mcp` gives every token it issues. It is what
+   *  tells an agent's token from a paired device in the one list. */
+  export const MCP_DEVICE_NAME = 'MCP client'
+
   /**
    * What a paired device's row says under its name.
    *
@@ -22,9 +26,15 @@
   // Serving this vault to other computers.
   //
   // The switch, the link somebody carries to the other machine, and the list of
-  // what has been let in. It is in the Vault tab rather than General because it
-  // is a property of the vault and not of this desktop: another machine opening
-  // the same Postgres vault has its own answer to all of it.
+  // what has been let in. It is in Settings → Devices and in onboarding's
+  // devices step, which only draw it on a computer that can serve the vault.
+  // It is a property of the vault and not of this desktop: another machine
+  // opening the same Postgres vault has its own answer to all of it.
+  //
+  // Tokens issued to other agents are rows in the same paired list. They are
+  // listed and revoked under Connections → Other agents (`McpPanel`), so they
+  // are left out here -- unless this build has no such tab, when this is the
+  // only place left to revoke one.
   //
   // The trade is stated on screen, not in a document. A hosted Postgres vault
   // sees ciphertext; a server sees plaintext, because it is the thing holding
@@ -34,7 +44,11 @@
   import { notify } from '../lib/notify.svelte'
   import type { ShareStatus } from '../lib/types'
   import Icon from './Icon.svelte'
-  import RemoteNote from './RemoteNote.svelte'
+  import Advanced from './settings/Advanced.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import FactRow from './settings/FactRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
 
   let share = $state<ShareStatus | null>(null)
   let busy = $state(false)
@@ -81,137 +95,124 @@
     copied = true
     setTimeout(() => (copied = false), 2000)
   }
+
+  /** Whether Connections has its Other agents tab; `ConnectionsPanel` asks the same. */
+  let agentsElsewhere = $state(true)
+  api.mcpStatus().catch(() => (agentsElsewhere = false))
+  const paired = $derived(
+    (share?.devices ?? []).filter((d) => !agentsElsewhere || d.name !== MCP_DEVICE_NAME),
+  )
 </script>
 
 {#if share && !app.remote}
-  <section>
-    <span class="eyebrow">Share on the network</span>
-
-    <label class="check-row">
-      <input type="checkbox" checked={share.sharing} disabled={busy} onchange={toggle} />
-      <span>
-        <b>Let other computers use this vault</b>
-        <small>
-          Jatayu on another machine connects to this one instead of opening a vault of its own.
-          Nothing is copied there.
-        </small>
-      </span>
-    </label>
-
-    {#if !share.sharing && share.addresses.length > 0}
-      <label class="field-row">
-        <span>Answer on</span>
-        <select bind:value={address} disabled={busy}>
-          <option value="">Every network on this computer</option>
-          {#each share.addresses as a (a)}
-            <option value={a}>{a}</option>
-          {/each}
-        </select>
-      </label>
-    {/if}
+  <SettingsSection title="Share on your network">
+    <SwitchRow
+      label="Let other computers use this vault"
+      hint="This computer holds the key, so it can read the vault. Nothing is copied to others."
+      info="Jatayu on another machine connects to this one instead of opening a vault of its own. A Postgres server only ever sees ciphertext. Traffic is encrypted with a certificate the other computer pins when it pairs."
+      checked={share.sharing}
+      disabled={busy}
+      onchange={toggle}
+    />
 
     {#if share.sharing}
-      <p class="hint">
-        Answering on <code>{share.address}</code>.
+      <FactRow label="Answering on">
+        <code>{share.address}</code>
         {#if share.listeners > 0}
-          {share.listeners}
-          {share.listeners === 1 ? 'computer is' : 'computers are'} connected.
+          · {share.listeners}
+          {share.listeners === 1 ? 'computer is' : 'computers are'} connected
         {/if}
-      </p>
+      </FactRow>
 
       {#if share.invitation}
-        <div class="invite">
+        <div class="set-pad invite">
           <!-- eslint-disable-next-line svelte/no-at-html-tags -->
           <div class="qr">{@html share.invitation.qrSvg}</div>
           <div class="invite-what">
-            <p class="hint">
+            <p>
               Paste this into Jatayu on the other computer, or scan it, and enter this vault's
               password there. It works once, for five minutes.
             </p>
-            <code class="link">{share.invitation.url}</code>
-            <div class="row">
-              <button class="btn" onclick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button>
-              <button class="btn" disabled={busy} onclick={() => run(api.cancelPairing)}>
+            <code class="address">{share.invitation.url}</code>
+            <div class="set-buttons">
+              <button class="btn btn-sm btn-outline" onclick={copyLink}>
+                {copied ? 'Copied' : 'Copy link'}
+              </button>
+              <button class="btn btn-sm" disabled={busy} onclick={() => run(api.cancelPairing)}>
                 Cancel
               </button>
             </div>
           </div>
         </div>
       {:else}
-        <div>
-          <button class="btn" disabled={busy} onclick={() => run(api.newPairingCode)}>
-            <Icon name="share" /> Add a phone or computer…
-          </button>
-          <button class="btn" disabled={busy} onclick={() => run(api.shareInviteDesktop)}>
-            <Icon name="monitor" /> Pair another desktop…
-          </button>
+        <div class="set-pad pair">
+          <div class="set-buttons">
+            <button class="btn btn-outline" disabled={busy} onclick={() => run(api.newPairingCode)}>
+              <Icon name="share" /> Add a phone or computer…
+            </button>
+            <button
+              class="btn btn-outline"
+              disabled={busy}
+              onclick={() => run(api.shareInviteDesktop)}
+            >
+              <Icon name="monitor" /> Pair another desktop…
+            </button>
+          </div>
+          <p>
+            A desktop paired this way becomes a desk of yours: the assistant can use its screen and
+            keys while you sit at it.
+          </p>
         </div>
-        <p class="hint">
-          A desktop paired this way becomes a desk of yours: the assistant can use its screen and
-          keys while you sit at it.
-        </p>
       {/if}
 
-      <label class="check-row">
-        <input
-          type="checkbox"
-          checked={share.allowRemoteUnlock}
+      <SwitchRow
+        label="Let a connected computer unlock this vault"
+        hint="Off, the password has to be typed on this machine."
+        info="Turn it off for a laptop you leave at home and unlock in the morning."
+        checked={share.allowRemoteUnlock}
+        disabled={busy}
+        onchange={(on: boolean) => run(() => api.setRemoteUnlock(on))}
+      />
+    {:else if share.addresses.length > 0}
+      <Advanced>
+        <ChoiceRow
+          label="Answer on"
+          value={address}
+          options={[
+            { value: '', label: 'Every network on this computer' },
+            ...share.addresses.map((a) => ({ value: a, label: a })),
+          ]}
           disabled={busy}
-          onchange={(e) => run(() => api.setRemoteUnlock(e.currentTarget.checked))}
+          onchange={(a: string) => (address = a)}
         />
-        <span>
-          <b>Let a connected computer unlock this vault</b>
-          <small>
-            With this off, the password has to be typed on this machine. Turn it off for a laptop
-            you leave at home and unlock in the morning.
-          </small>
-        </span>
-      </label>
+      </Advanced>
     {/if}
+  </SettingsSection>
 
-    {#if share.devices.length > 0}
-      <div class="devices">
-        <span class="eyebrow">Computers that have paired</span>
-        {#each share.devices as device (device.id)}
-          <div class="device" class:stale={device.expired}>
+  {#if paired.length > 0}
+    <SettingsSection title="Paired devices">
+      <ul class="set-list" aria-label="Paired devices">
+        {#each paired as device (device.id)}
+          <li class:stale={device.expired}>
             <Icon name="monitor" />
-            <span class="what">
+            <span class="set-item">
               <b>{device.name}</b>
               {#if device.desktop}<span class="desk-tag">desk</span>{/if}
-              <small>
-                {lastUsed(device)}
-              </small>
+              <small>{lastUsed(device)}</small>
             </span>
             <button
-              class="btn danger"
+              class="btn btn-sm btn-ghost-danger"
               disabled={busy}
+              aria-label="Revoke {device.name}"
               onclick={() => run(() => api.revokeDevice(device.id))}
             >
               Revoke
             </button>
-          </div>
+          </li>
         {/each}
-      </div>
-    {/if}
-
-    <p class="caveat">
-      A computer serving a vault can read it, because it is the one holding the key. That is a
-      different trade from keeping a vault on a Postgres server, which only ever sees ciphertext.
-      What crosses the network is encrypted with a certificate the other computer pins when it
-      pairs.
-    </p>
-  </section>
-{:else if app.remote || !app.can('serveOthers')}
-  <!-- A window onto a server's vault: serving is the server's own. A phone
-       that keeps its own vault serves nobody. -->
-  <section>
-    <span class="eyebrow">Share on the network</span>
-    {#if app.remote}
-      <RemoteNote what="Sharing this vault" />
-    {:else}
-      <p class="hint">A phone does not share its vault on the network.</p>
-    {/if}
-  </section>
+      </ul>
+    </SettingsSection>
+  {/if}
 {/if}
 
 <style>
@@ -224,46 +225,14 @@
     color: var(--fg-muted);
   }
 
-  /* This is the first section drawn in the Vault tab after the password
-     section `SettingsView` itself draws, and that file's own
-     `section + section` rule -- which spaces every other pair of sections in
-     that tab -- only reaches literal sibling `<section>` tags written in
-     that file, not a child component's. Without this, the two touched. */
-  section {
-    margin-top: var(--sp-6);
-    /* And SettingsView's own column, which its scoped `section` rule does
-       not reach into a child component to give. Without it the eyebrow ran
-       on into the switch beside it. */
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-
-  .field-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: var(--text-sm);
-  }
-
-  .field-row select {
-    flex: 1;
-    padding: 0.35rem 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-    color: inherit;
-    font: inherit;
+  p {
+    margin: 0;
   }
 
   .invite {
     display: flex;
-    gap: 0.9rem;
+    gap: var(--sp-4);
     align-items: flex-start;
-    padding: 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
   }
 
   .qr {
@@ -280,82 +249,40 @@
     display: block;
   }
 
-  .invite-what {
+  .invite-what,
+  .pair {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: var(--sp-2);
     min-width: 0;
   }
 
-  .link {
+  .address {
     display: block;
     overflow-wrap: anywhere;
     font-size: var(--text-xs);
-    color: var(--fg-muted);
     background: var(--bg-sunken);
     padding: 0.35rem 0.45rem;
     border-radius: 4px;
+    user-select: text;
   }
 
-  .devices {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
+  small {
+    display: block;
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
   }
 
-  .device {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.45rem 0.55rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-
-  .device.stale {
+  .stale .set-item {
     opacity: 0.65;
   }
 
-  .device .what {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
+  /* Onboarding pulls the panel's sections up under its own heading; the
+     second still needs to stand clear of the first. */
+  :global(section.set-section + section.set-section[data-section='Paired devices']) {
+    margin-top: var(--sp-8);
   }
 
-  .device small {
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
-
-  .caveat {
-    margin: 0;
-    padding-top: 0.6rem;
-    border-top: 1px solid var(--border);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    line-height: 1.55;
-  }
-
-  .btn.danger:hover:not(:disabled) {
-    color: var(--danger);
-  }
-
-  .row {
-    display: flex;
-    gap: 0.4rem;
-  }
-
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-    overflow-wrap: anywhere;
-  }
-
-  /* On a phone: the code over what it says, the buttons a finger's size,
-     and a switch's row tall enough to press. */
   :global([data-phone]) .invite {
     flex-direction: column;
     align-items: stretch;
@@ -365,22 +292,5 @@
     width: min(220px, 100%);
     height: auto;
     aspect-ratio: 1;
-  }
-  :global([data-phone]) .row {
-    flex-wrap: wrap;
-  }
-  :global([data-phone]) .check-row {
-    min-height: 44px;
-  }
-  :global([data-phone]) .check-row input {
-    width: 20px;
-    height: 20px;
-    margin-top: 1px;
-  }
-  :global([data-phone]) .field-row select {
-    min-height: 44px;
-  }
-  :global([data-phone]) .device {
-    flex-wrap: wrap;
   }
 </style>

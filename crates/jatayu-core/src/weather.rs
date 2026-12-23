@@ -28,7 +28,7 @@
 //! to a second host, `air-quality-api.open-meteo.com`, for what is in the air
 //! there; see [`crate::air_quality`]'s own doc. Nothing else leaves at all: no
 //! identifier, no history, and the place is the one the person named or the
-//! one they typed into Settings → About You as roughly where they live.
+//! one they typed into Settings → About you as roughly where they live.
 //!
 //! # Matching a place
 //!

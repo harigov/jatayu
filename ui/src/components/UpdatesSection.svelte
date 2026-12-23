@@ -1,11 +1,18 @@
 <script lang="ts">
-  // Settings → General → Updates: which version this is, whether there is a
-  // newer one, and becoming it. Only where the app can look for one: the
-  // desktop app, in a build that has the key releases are signed with.
+  // Settings → General: which version this is, whether there is a newer one,
+  // and becoming it. Only where the app can look for one: the desktop app, in
+  // a build that has the key releases are signed with.
+  //
+  // Drawn in two places on the page. An offer goes above everything, since the
+  // top bar's "Update" opens General for it; the rest are rows of About.
 
   import { relativeTime } from '../lib/format'
   import { updates } from '../lib/updates.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
   import UpdateOffer from './UpdateOffer.svelte'
+
+  let { part }: { part: 'offer' | 'rows' } = $props()
 
   updates.start()
 
@@ -16,21 +23,19 @@
 </script>
 
 {#if status?.supported}
-  <section>
-    <h3 class="eyebrow">Updates</h3>
-
-    <UpdateOffer />
-
+  {#if part === 'offer'}
+    {#if offer}
+      <div class="set-card set-notice">
+        <div class="set-pad">
+          <UpdateOffer />
+          {#if error}<p class="set-problem" role="alert">{error}</p>{/if}
+        </div>
+      </div>
+    {/if}
+  {:else}
     {#if !progress}
-      <div class="row">
-        <button
-          class="btn btn-outline"
-          disabled={updates.checking}
-          onclick={() => void updates.check()}
-        >
-          {updates.checking ? 'Checking…' : 'Check for updates'}
-        </button>
-        <small role="status">
+      <SettingRow label="Version">
+        <span class="set-value" role="status">
           {#if offer}
             {#if status.checkedAt}Checked {relativeTime(status.checkedAt)}.{/if}
           {:else if status.checkedAt}
@@ -38,52 +43,26 @@
           {:else}
             You have Jatayu {status.current}.
           {/if}
-        </small>
-      </div>
+        </span>
+        <button
+          type="button"
+          class="btn btn-outline"
+          disabled={updates.checking}
+          onclick={() => void updates.check()}
+        >
+          {updates.checking ? 'Checking…' : 'Check for updates'}
+        </button>
+      </SettingRow>
     {/if}
-
-    {#if error}<p class="notice" role="alert">{error}</p>{/if}
-
-    <label class="check-row">
-      <input
-        type="checkbox"
-        checked={status.check}
-        onchange={(e) => void updates.setCheck(e.currentTarget.checked)}
-      />
-      <span>
-        <b>Look for new versions</b>
-        <small>
-          Once a day, Jatayu asks GitHub for the newest release and tells you once if there is a new
-          one. Nothing about you or your vault is sent, and nothing is downloaded until you say so.
-        </small>
-      </span>
-    </label>
-  </section>
+    {#if error && !offer}
+      <p class="set-pad set-problem" role="alert">{error}</p>
+    {/if}
+    <SwitchRow
+      label="Look for new versions"
+      hint="Asks GitHub once a day. Nothing about you or your vault is sent."
+      info="Jatayu tells you once if there is a new one. Nothing is downloaded until you say so."
+      checked={status.check}
+      onchange={(on: boolean) => updates.setCheck(on)}
+    />
+  {/if}
 {/if}
-
-<style>
-  /* The rhythm of the General tab's own sections; see `PanelSettingsSection`.
-     First on the page, so the space is below. */
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-    margin: 0 0 var(--sp-6);
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2) var(--sp-3);
-  }
-  small {
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-  }
-  .notice {
-    font-size: var(--text-sm);
-    color: var(--danger);
-  }
-</style>

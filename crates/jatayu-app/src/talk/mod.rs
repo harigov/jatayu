@@ -1,7 +1,7 @@
 //! Talking to the assistant from anywhere: press the talk key, ask, hear the
 //! answer.
 //!
-//! Voice mode without the window. The talk key (Settings → AI features →
+//! Voice mode without the window. The talk key (Settings → Keyboard & voice →
 //! Voice assistant) opens a spoken conversation wherever the person is; the
 //! panel in the corner of the screen ([`crate::panel`]) shows it -- listening,
 //! what was heard, the assistant thinking and answering, a question that
@@ -1063,7 +1063,8 @@ pub fn on_panel_action(app: &AppHandle, action: &str, text: Option<String>) {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 let assistant = Some("assistant".to_string());
-                let shown = crate::windows::show_in_main(app, assistant, None, None, None).await;
+                let shown =
+                    crate::windows::show_in_main(app, assistant, None, None, None, None).await;
                 if let Err(e) = shown {
                     tracing::debug!(error = %e, "the assistant could not be shown from the talk card");
                 }

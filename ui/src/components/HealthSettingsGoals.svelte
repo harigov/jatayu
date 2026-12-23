@@ -11,18 +11,21 @@
   // left, kept inside what makes sense, and shown back as understood.
 
   import { health } from '../lib/health.svelte'
-  import { clampTo, fromDisplay, toDisplay, typedNumber, unitFor } from '../lib/health'
+  import { clampTo, fromDisplay, toDisplay, unitFor } from '../lib/health'
   import type { ActivityGoals, Metric, NutritionTargets, TrainingSettings } from '../lib/types'
   import Loading from './Loading.svelte'
+  import ChoiceRow from './settings/ChoiceRow.svelte'
+  import NumberRow from './settings/NumberRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
 
   const settings = $derived(health.settings)
 
   /** A value for an input: converted for the shown unit, to one decimal at
-   *  most, with no thousands separators (a field is not a label). */
-  function shown(value: number | null | undefined, metric?: Metric): string {
-    if (value === null || value === undefined || !settings) return ''
+   *  most. */
+  function shown(value: number | null | undefined, metric?: Metric): number | null {
+    if (value === null || value === undefined || !settings) return null
     const v = metric ? toDisplay(metric, value, settings.units) : value
-    return String(Math.round(v * 10) / 10)
+    return Math.round(v * 10) / 10
   }
 
   function unitOf(field: { unit: string; metric?: Metric }): string {
@@ -51,19 +54,14 @@
     { key: 'sleepHours', label: 'Sleep', unit: 'hours', min: 3, max: 14 },
   ]
 
-  function saveGoal(g: GoalField, input: HTMLInputElement) {
+  function saveGoal(g: GoalField, n: number | null) {
     const current = health.settings
-    if (!current) return
-    const old = current.goals[g.key]
-    const n = typedNumber(input.value)
-    if (n === null) {
-      input.value = shown(old, g.metric)
-      return
-    }
+    if (!current || n === null) return
     const canonical = clampTo(g.metric ? fromDisplay(g.metric, n, current.units) : n, g.min, g.max)
     const next = g.key === 'sleepHours' ? Math.round(canonical * 2) / 2 : Math.round(canonical)
-    input.value = shown(next, g.metric)
-    if (next !== old) health.patchSettings({ goals: { ...current.goals, [g.key]: next } })
+    if (next !== current.goals[g.key]) {
+      health.patchSettings({ goals: { ...current.goals, [g.key]: next } })
+    }
   }
 
   // ── nutrition targets ─────────────────────────────────────────────────
@@ -87,24 +85,15 @@
     { key: 'carbsPerMealG', label: 'Carbohydrate per meal', unit: 'g', min: 5, max: 500 },
   ]
 
-  function saveTarget(t: TargetField, input: HTMLInputElement) {
+  function saveTarget(t: TargetField, n: number | null) {
     const current = health.settings
     if (!current) return
     const old = current.nutrition[t.key] ?? null
-    const n = typedNumber(input.value)
     // Empty means no target: a day is not measured against anything.
-    if (input.value.trim() === '') {
-      input.value = ''
-      if (old !== null) health.patchSettings({ nutrition: { ...current.nutrition, [t.key]: null } })
-      return
-    }
-    if (n === null) {
-      input.value = shown(old, t.metric)
-      return
-    }
-    const canonical = clampTo(t.metric ? fromDisplay(t.metric, n, current.units) : n, t.min, t.max)
-    const next = Math.round(canonical)
-    input.value = shown(next, t.metric)
+    const next =
+      n === null
+        ? null
+        : Math.round(clampTo(t.metric ? fromDisplay(t.metric, n, current.units) : n, t.min, t.max))
     if (next !== old) health.patchSettings({ nutrition: { ...current.nutrition, [t.key]: next } })
   }
 
@@ -130,45 +119,26 @@
 
   let trainingProblem = $state<string | null>(null)
 
-  /** A whole number inside `min`..`max`, or `null` when the field is empty or
-   *  not a number (the caller then puts the old value back). */
-  function wholeNumber(input: HTMLInputElement, min: number, max: number): number | null {
-    const n = typedNumber(input.value)
-    return n === null ? null : Math.round(clampTo(n, min, max))
-  }
-
-  function saveSets(which: 'weeklySetsLow' | 'weeklySetsHigh', input: HTMLInputElement) {
+  function saveSets(which: 'weeklySetsLow' | 'weeklySetsHigh', next: number | null) {
     const current = health.settings
-    if (!current) return
+    if (!current || next === null) return
     trainingProblem = null
-    const old = current.training[which]
-    const next = wholeNumber(input, 0, MAX_SETS)
-    if (next === null) {
-      input.value = String(old)
-      return
-    }
     const low = which === 'weeklySetsLow' ? next : current.training.weeklySetsLow
     const high = which === 'weeklySetsHigh' ? next : current.training.weeklySetsHigh
     if (high < low) {
       trainingProblem = 'The top of the range has to be at least the bottom.'
-      input.value = String(old)
       return
     }
-    input.value = String(next)
-    if (next !== old) health.patchSettings({ training: { ...current.training, [which]: next } })
+    if (next !== current.training[which]) {
+      health.patchSettings({ training: { ...current.training, [which]: next } })
+    }
   }
 
-  function saveRest(input: HTMLInputElement) {
+  function saveRest(next: number | null) {
     const current = health.settings
-    if (!current) return
+    if (!current || next === null) return
     trainingProblem = null
     const old: TrainingSettings['restSeconds'] = current.training.restSeconds
-    const next = wholeNumber(input, REST_MIN, REST_MAX)
-    if (next === null) {
-      input.value = String(old)
-      return
-    }
-    input.value = String(next)
     if (next !== old) health.patchSettings({ training: { ...current.training, restSeconds: next } })
   }
 </script>
@@ -176,110 +146,76 @@
 {#if !settings}
   <Loading />
 {:else}
-  <div class="stack hs-tab">
-    <section aria-labelledby="hs-goals">
-      <span class="eyebrow" id="hs-goals">Activity goals</span>
-      <p class="hint">
-        Your own daily goals, for the meters on Today and Activity. Nothing here is a
-        recommendation.
-      </p>
-      {#each GOALS as g (g.key)}
-        <label class="row-setting">
-          <span><b>{g.label}</b></span>
-          <span class="with-unit">
-            <input
-              type="number"
-              step="any"
-              value={shown(settings.goals[g.key], g.metric)}
-              onchange={(e) => saveGoal(g, e.currentTarget)}
-            />
-            {unitOf(g)}
-          </span>
-        </label>
-      {/each}
-    </section>
+  <SettingsSection
+    title="Activity goals"
+    note="For the meters on Today and Activity. Nothing here is a recommendation."
+  >
+    {#each GOALS as g (g.key)}
+      <NumberRow
+        label={g.label}
+        value={shown(settings.goals[g.key], g.metric)}
+        step="any"
+        unit={unitOf(g)}
+        onchange={(n: number | null) => saveGoal(g, n)}
+      />
+    {/each}
+  </SettingsSection>
 
-    <section aria-labelledby="hs-nutrition">
-      <span class="eyebrow" id="hs-nutrition">Nutrition targets</span>
-      <p class="hint">
-        What a day of eating is measured against. Leave one empty to have no target for it.
-      </p>
-      {#each TARGETS as t (t.key)}
-        <label class="row-setting">
-          <span><b>{t.label}</b></span>
-          <span class="with-unit">
-            <input
-              type="number"
-              step="any"
-              placeholder="None"
-              value={shown(settings.nutrition[t.key], t.metric)}
-              onchange={(e) => saveTarget(t, e.currentTarget)}
-            />
-            {unitOf(t)}
-          </span>
-        </label>
-      {/each}
-      <label class="setting">
-        <span>Daily nutrient figures</span>
-        <select
-          value={settings.nutrition.dailyValues === 'label' ? 'label' : ''}
-          onchange={(e) => setDailyValues(e.currentTarget.value)}
-        >
-          <option value="">Automatic (from sex and age)</option>
-          <option value="label">Food label Daily Values</option>
-        </select>
-      </label>
-    </section>
+  <SettingsSection
+    title="Nutrition targets"
+    note="What a day of eating is measured against. Leave one empty for no target."
+  >
+    {#each TARGETS as t (t.key)}
+      <NumberRow
+        label={t.label}
+        value={shown(settings.nutrition[t.key], t.metric)}
+        step="any"
+        clearable
+        placeholder="None"
+        unit={unitOf(t)}
+        onchange={(n: number | null) => saveTarget(t, n)}
+      />
+    {/each}
+    <ChoiceRow
+      label="Daily nutrient figures"
+      value={settings.nutrition.dailyValues === 'label' ? 'label' : ''}
+      options={[
+        { value: '', label: 'Automatic (from sex and age)' },
+        { value: 'label', label: 'Food label Daily Values' },
+      ]}
+      onchange={setDailyValues}
+    />
+  </SettingsSection>
 
-    <section aria-labelledby="hs-training">
-      <span class="eyebrow" id="hs-training">Training targets</span>
-      <p class="hint">
-        The band of working sets a week you aim for on each muscle, drawn on Training and on the
-        body, and how long the rest timer runs between sets. Nothing here is a recommendation.
-      </p>
-      <label class="row-setting">
-        <span><b>Fewest sets a week, per muscle</b></span>
-        <span class="with-unit">
-          <input
-            type="number"
-            min="0"
-            max={MAX_SETS}
-            step="1"
-            value={settings.training.weeklySetsLow}
-            onchange={(e) => saveSets('weeklySetsLow', e.currentTarget)}
-          />
-          sets
-        </span>
-      </label>
-      <label class="row-setting">
-        <span><b>Most sets a week, per muscle</b></span>
-        <span class="with-unit">
-          <input
-            type="number"
-            min="0"
-            max={MAX_SETS}
-            step="1"
-            value={settings.training.weeklySetsHigh}
-            onchange={(e) => saveSets('weeklySetsHigh', e.currentTarget)}
-          />
-          sets
-        </span>
-      </label>
-      <label class="row-setting">
-        <span><b>Rest between sets</b></span>
-        <span class="with-unit">
-          <input
-            type="number"
-            min={REST_MIN}
-            max={REST_MAX}
-            step="1"
-            value={settings.training.restSeconds}
-            onchange={(e) => saveRest(e.currentTarget)}
-          />
-          seconds
-        </span>
-      </label>
-      {#if trainingProblem}<p class="error" role="alert">{trainingProblem}</p>{/if}
-    </section>
-  </div>
+  <SettingsSection
+    title="Training targets"
+    note="Nothing here is a recommendation."
+    info="The band of working sets a week you aim for on each muscle, drawn on Training and on the body, and how long the rest timer runs between sets."
+  >
+    <NumberRow
+      label="Fewest sets a week, per muscle"
+      value={settings.training.weeklySetsLow}
+      min={0}
+      max={MAX_SETS}
+      unit="sets"
+      onchange={(n: number | null) => saveSets('weeklySetsLow', n)}
+    />
+    <NumberRow
+      label="Most sets a week, per muscle"
+      value={settings.training.weeklySetsHigh}
+      min={0}
+      max={MAX_SETS}
+      unit="sets"
+      onchange={(n: number | null) => saveSets('weeklySetsHigh', n)}
+    />
+    <NumberRow
+      label="Rest between sets"
+      value={settings.training.restSeconds}
+      min={REST_MIN}
+      max={REST_MAX}
+      unit="seconds"
+      onchange={saveRest}
+    />
+    {#if trainingProblem}<p class="set-pad set-problem" role="alert">{trainingProblem}</p>{/if}
+  </SettingsSection>
 {/if}

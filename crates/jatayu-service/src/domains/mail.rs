@@ -1562,7 +1562,7 @@ pub(crate) fn respond_to_invite_for_tool(
 
 /// The three kinds of caller `mail_actions_by_origin` can be asked about --
 /// deliberately not `Origin::Person`, which is not "an agent" and has no row
-/// in Settings → Sharing or the assistant's own settings to be listed under.
+/// in Settings → Activity to be listed under.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AgentOriginKind {
@@ -1674,7 +1674,7 @@ fn subject_of(vault: &Vault, op: &Op) -> (Option<ThreadId>, Option<String>) {
 }
 
 /// What each connected MCP client, or the assistant, has done with mail --
-/// `docs/plans/mail.md`'s risk table: "Settings → Sharing lists what each
+/// `docs/plans/mail.md`'s risk table: "Settings → Activity lists what each
 /// MCP client did through `origin`." Reads
 /// [`MailStore::ops_by_origin`](jatayu_core::store::mail::MailStore::ops_by_origin)
 /// for the one `kind` asked about, newest first, and resolves each op's own

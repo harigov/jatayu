@@ -36,7 +36,7 @@ export function noticeTags(n: Pick<Notice, 'id' | 'key'>): string[] {
   return n.key ? [...tags, n.key] : tags
 }
 
-/** The part of Settings → Notices that opens on one notice. */
+/** The part of Settings → Activity that opens on one notice. */
 export const NOTICE_PART = 'notice:'
 
 /** The part that opens Notices at `id`. */

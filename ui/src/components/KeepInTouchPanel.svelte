@@ -4,21 +4,27 @@
   // How often each circle wants a catch-up, how many people a week to be
   // reminded of, how far ahead of a birthday or a festival, and whether the
   // journal is read for who you talked to. People themselves are cards on the
-  // Contacts shelf; this is only the rules. See docs/plans/keep-in-touch.md.
+  // Contacts shelf; this is only the rules. Each is saved as it is changed.
+  // See docs/plans/keep-in-touch.md.
 
   import { onDestroy } from 'svelte'
   import { api } from '../lib/api'
   import { friendlyDate, plural } from '../lib/format'
   import { app, handle } from '../lib/state.svelte'
   import Loading from './Loading.svelte'
+  import ActionRow from './settings/ActionRow.svelte'
+  import NumberRow from './settings/NumberRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
+  import SwitchRow from './settings/SwitchRow.svelte'
   import type { KeepInTouchSettings, KeepInTouchStatus, PassReport } from '../lib/types'
 
   let status = $state<KeepInTouchStatus | null>(null)
   let draft = $state<KeepInTouchSettings | null>(null)
-  let saving = $state(false)
   let running = $state(false)
   let notice = $state<string | null>(null)
   let failed = $state(false)
+  /** A change that was not kept, said at the top, where the rows are. */
+  let saveProblem = $state<string | null>(null)
 
   async function load() {
     try {
@@ -26,7 +32,8 @@
       // cloned.
       const fresh = await api.keepInTouch()
       status = fresh
-      draft = structuredClone(fresh.settings)
+      // Not over a change made while this was on its way.
+      if (pending === 0) draft = structuredClone(fresh.settings)
     } catch (e) {
       await handle(e)
     }
@@ -47,18 +54,28 @@
     if (noticeTimer) clearTimeout(noticeTimer)
   })
 
-  async function save() {
-    if (!draft) return
-    saving = true
-    try {
-      await api.saveKeepInTouch($state.snapshot(draft))
-      await load()
-      say('Saved.')
-    } catch (e) {
-      say(e instanceof Error ? e.message : String(e), true)
-    } finally {
-      saving = false
-    }
+  /** How many changes are still to be saved. */
+  let pending = $state(0)
+  let queue: Promise<void> = Promise.resolve()
+
+  /** Save one change. One at a time, so that quick clicks cannot cross, and
+   *  read back after the last so what is drawn is what was kept. */
+  function change(apply: (settings: KeepInTouchSettings) => void): Promise<void> {
+    if (!draft) return queue
+    apply(draft)
+    const sent = $state.snapshot(draft)
+    pending += 1
+    saveProblem = null
+    queue = queue.then(async () => {
+      try {
+        await api.saveKeepInTouch(sent)
+      } catch (e) {
+        saveProblem = e instanceof Error ? e.message : String(e)
+      }
+      pending -= 1
+      if (pending === 0) await load()
+    })
+    return queue
   }
 
   async function runNow() {
@@ -87,173 +104,90 @@
     const said = did.charAt(0).toUpperCase() + did.slice(1) + '.'
     return r.journalProblem ? `${said} The journal was not read: ${r.journalProblem}.` : said
   }
-
-  const dirty = $derived(
-    !!draft && !!status && JSON.stringify(draft) !== JSON.stringify(status.settings),
-  )
 </script>
 
 {#if !draft || !status}
   <Loading centred />
 {:else}
-  <div class="panes">
-    <label class="check-row">
-      <input type="checkbox" bind:checked={draft.enabled} />
-      <span>
-        <b>Keep in touch</b>
-        <small>
-          Logs who you were in touch with, proposes a task when somebody is overdue a catch-up, and
-          reminds you of their birthdays and the festivals they celebrate. People are the cards on
-          the Library's Contacts shelf.
-        </small>
-      </span>
-    </label>
+  {#if saveProblem}
+    <p class="set-problem set-notice" role="alert">{saveProblem}</p>
+  {/if}
 
-    <section>
-      <span class="eyebrow">How often</span>
-      <p class="hint">
-        Put somebody in a circle on their card, or give them a number of days of their own. Anyone
-        with neither is never suggested.
-      </p>
-      <div class="circles">
-        {#each draft.circles as circle, i (i)}
-          <label class="circle">
-            <span>{circle.name}</span>
-            <span class="every">
-              every
-              <input
-                type="number"
-                min="1"
-                max="3650"
-                bind:value={circle.everyDays}
-                aria-label="{circle.name}: every how many days"
-              />
-              days
-            </span>
-          </label>
-        {/each}
-      </div>
-    </section>
+  <SettingsSection title="Catch-ups">
+    <SwitchRow
+      label="Keep in touch"
+      hint="Proposes a task when somebody is overdue, and reminds you of birthdays and festivals."
+      info="Logs who you were in touch with. People are the cards on the Library's Contacts shelf."
+      checked={draft.enabled}
+      onchange={(on: boolean) => change((s) => (s.enabled = on))}
+    />
+  </SettingsSection>
 
-    <section>
-      <span class="eyebrow">Reminders</span>
-      <label class="circle">
-        <span>People suggested a week, at most</span>
-        <input type="number" min="0" max="50" bind:value={draft.perWeek} />
-      </label>
-      <label class="circle">
-        <span>Days ahead of a birthday or festival</span>
-        <input type="number" min="0" max="6" bind:value={draft.leadDays} />
-      </label>
-      <p class="hint">
-        Each suggestion is a task to accept or decline, gone after a week if you do neither.
-        Festivals come from all-day events on your calendars, so subscribe to a holiday calendar in
-        the Calendar app and say on each card what they celebrate.
-      </p>
-    </section>
+  <SettingsSection
+    title="How often"
+    note="Only people with a circle, or a number of days, on their card are suggested."
+  >
+    {#each draft.circles as circle, i (i)}
+      <NumberRow
+        label="{circle.name}, every"
+        unit="days"
+        min={1}
+        max={3650}
+        value={circle.everyDays}
+        onchange={(days: number | null) =>
+          change((s) => {
+            const c = s.circles[i]
+            if (c && days !== null) c.everyDays = days
+          })}
+      />
+    {/each}
+  </SettingsSection>
 
-    <section>
-      <span class="eyebrow">Your journal</span>
-      <label class="check-row">
-        <input type="checkbox" bind:checked={draft.readJournal} />
-        <span>
-          <b>Read the journal for who you talked to</b>
-          <small>
-            Once a night, each new entry is sent to the small model, or the medium one if there is
-            no small one, to ask who you were in touch with. Needs the assistant switched on. A name
-            that could be two people, or somebody not on the shelf yet, is asked about rather than
-            guessed.
-          </small>
-        </span>
-      </label>
-      <p class="hint">
-        Mail you send to somebody's address, and small meetings they are invited to, are logged too,
-        without asking any model.
-      </p>
-    </section>
+  <SettingsSection
+    title="Reminders"
+    info="Each suggestion is a task to accept or decline, gone after a week if you do neither. Festivals come from all-day calendar events: subscribe to a holiday calendar, and say on each card what they celebrate."
+  >
+    <NumberRow
+      label="People suggested a week, at most"
+      min={0}
+      max={50}
+      value={draft.perWeek}
+      onchange={(n: number | null) => n !== null && change((s) => (s.perWeek = n))}
+    />
+    <NumberRow
+      label="Days ahead of a birthday or festival"
+      min={0}
+      max={6}
+      value={draft.leadDays}
+      onchange={(n: number | null) => n !== null && change((s) => (s.leadDays = n))}
+    />
+  </SettingsSection>
 
+  <SettingsSection title="Your journal">
+    <SwitchRow
+      label="Read the journal for who you talked to"
+      hint="Once a night, each new entry is sent to the small or medium model."
+      info="Needs the assistant on. A name that could be two people, or somebody not on the shelf, is asked about. Mail you send and small meetings are logged too, without any model."
+      checked={draft.readJournal}
+      onchange={(on: boolean) => change((s) => (s.readJournal = on))}
+    />
+  </SettingsSection>
+
+  <SettingsSection title="Last check">
     {#if status.lastRun || status.lastReport}
-      <section>
-        <span class="eyebrow">Last check</span>
-        <p class="hint">
-          {#if status.lastRun}{friendlyDate(status.lastRun)}:{/if}
-          {status.lastReport ? describe(status.lastReport) : ''}
-        </p>
-      </section>
+      <p class="set-pad">
+        {#if status.lastRun}{friendlyDate(status.lastRun)}:{/if}
+        {status.lastReport ? describe(status.lastReport) : ''}
+      </p>
     {/if}
-  </div>
-
-  <div class="save save-row">
-    {#if notice}<span class="notice" class:err={failed} role="status">{notice}</span>{/if}
-    <button
-      class="btn"
-      disabled={running || !status.settings.enabled || dirty || !app.supportsLibrary}
-      title={dirty ? 'Save first' : 'Read today and the last fortnight now, rather than tonight'}
-      onclick={() => void runNow()}
-    >
-      {running ? 'Checking…' : 'Check now'}
-    </button>
-    <button class="btn btn-primary" disabled={saving || !dirty} onclick={() => void save()}>
-      {saving ? 'Saving…' : 'Save'}
-    </button>
-  </div>
+    <ActionRow
+      label="Check today and the last fortnight"
+      hint="Now, rather than tonight."
+      button={running ? 'Checking…' : 'Check now'}
+      busy={running}
+      disabled={!status.settings.enabled || pending > 0 || !app.supportsLibrary}
+      onclick={runNow}
+    />
+    {#if notice}<p class="set-pad" class:set-problem={failed} role="status">{notice}</p>{/if}
+  </SettingsSection>
 {/if}
-
-<style>
-  .panes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-6);
-    min-width: 0;
-  }
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-    overflow-wrap: anywhere;
-  }
-  .circles {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-  }
-  .circle {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    font-size: var(--text-base);
-  }
-  .every {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-  input[type='number'] {
-    width: 5.5rem;
-    padding: var(--sp-1) var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    text-align: right;
-  }
-  input[type='number']:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
-  }
-  .notice.err {
-    color: var(--danger);
-  }
-</style>

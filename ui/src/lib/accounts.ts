@@ -75,29 +75,13 @@ export const DEFAULT_MAIL_AI: MailAi = {
   writing: false,
 }
 
-/** The four Superhuman-layer switches, in the order the settings section
+/** The four Superhuman-layer switches, in the order Settings → AI features
  *  draws them. */
-export const MAIL_AI_SWITCHES: { key: keyof MailAi; label: string; hint: string }[] = [
-  {
-    key: 'categorize',
-    label: 'Categorise',
-    hint: 'Sort new mail into Priority, Important, Other, Newsletters and Notifications, or into your own categories under Settings → Mail sorting. Reads who it is from and to, the subject, and the start of the message. Also says which recent threads need your reply or a nudge, on the same model, which reads the start of your own last message too.',
-  },
-  {
-    key: 'autoDraft',
-    label: 'Draft ahead',
-    hint: 'Write a reply in your voice, waiting for you when you open a thread that looks like it wants one.',
-  },
-  {
-    key: 'summaries',
-    label: 'Summarise',
-    hint: 'Offer a short summary of a long thread, on request.',
-  },
-  {
-    key: 'writing',
-    label: 'Writing help',
-    hint: 'Suggest three replies when you open a thread, write a draft from a few words, and polish what you wrote, all in your own voice, with your calendar for suggesting times. It also learns how you reply: about once a day, once you have sent a few replies, the medium model reads your recent ones beside the messages they answered and keeps short notes on how you write. Settings → Mail writing is how you steer it, and where learning is switched off.',
-  },
+export const MAIL_AI_SWITCHES: { key: keyof MailAi; label: string }[] = [
+  { key: 'categorize', label: 'Categorise' },
+  { key: 'autoDraft', label: 'Draft ahead' },
+  { key: 'summaries', label: 'Summarise' },
+  { key: 'writing', label: 'Writing help' },
 ]
 
 /**

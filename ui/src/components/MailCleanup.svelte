@@ -176,7 +176,7 @@
 
   const period = $derived(PERIODS.find((p) => p.days === days) ?? PERIODS[1]!)
   const mailAccounts = $derived(accounts.list.filter((a) => a.services.mail))
-  /** The person's own categories, as Settings → Mail sorting lists them. */
+  /** The person's own categories, as Settings → Mail lists them. */
   const ownCategories = $derived(sorting.sorting?.categories ?? [])
   // Read afresh rather than from whenever Mail first loaded it: whether a
   // decision model is on, which the note below says, may have changed
@@ -682,7 +682,7 @@
     }
     const reach = view.sorting.windowDays
     if (!older && days !== null && days <= reach) return ''
-    return `Only mail sorted so far is counted: the last ${plural(reach, 'day')}, and older mail you asked to sort in Settings → Mail sorting.`
+    return `Only mail sorted so far is counted: the last ${plural(reach, 'day')}, and older mail you asked to sort in Settings → Mail.`
   })
 </script>
 

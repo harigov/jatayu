@@ -23,6 +23,7 @@
   import { boldParts } from '../lib/health'
   import { focusOnMount } from '../lib/focus'
   import type { ConnectChoice, ConnectorInfo, HealthSource, SignInFields } from '../lib/types'
+  import PickRow from './settings/PickRow.svelte'
 
   interface Props {
     /** The connector being signed in to. */
@@ -112,11 +113,9 @@
 
 {#if form}
   <section class="setup" aria-labelledby="connect-head-{id}">
-    <div class="head">
-      <span class="eyebrow" id="connect-head-{id}">
-        {source ? `Sign in again for ${source.name}` : `Connect ${info.name}`}
-      </span>
-    </div>
+    <h4 id="connect-head-{id}">
+      {source ? `Sign in again for ${source.name}` : `Connect ${info.name}`}
+    </h4>
 
     <p class="lead">{form.lead}</p>
 
@@ -161,17 +160,20 @@
         <fieldset class="who" disabled={working}>
           <legend>{form.choose}</legend>
           {#each choices as c (c.id)}
-            <label class="choice">
-              <input type="radio" name="connect-choice-{id}" value={c.id} bind:group={chosen} />
-              {c.label}
-            </label>
+            <PickRow
+              group="connect-choice-{id}"
+              label={c.label}
+              picked={chosen === c.id}
+              disabled={working}
+              onpick={() => (chosen = c.id)}
+            />
           {/each}
         </fieldset>
       {/if}
 
       <p class="error" role="status">{health.connectError}</p>
 
-      <div class="row">
+      <div class="set-buttons">
         <button
           class="btn btn-primary"
           type="submit"
@@ -246,9 +248,7 @@
     min-width: 0;
   }
   .who {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
+    --set-inset: 0px;
     margin: 0;
     padding: 0;
     border: 0;
@@ -256,22 +256,14 @@
   }
   .who legend {
     padding: 0;
-    margin-bottom: var(--sp-2);
     font-size: var(--text-sm);
     color: var(--fg-muted);
   }
-  .choice {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    font-size: var(--text-sm);
+  h4 {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: 650;
     color: var(--fg);
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
   }
 
   /* A phone: the disclosure and the radios are a finger tall. */
@@ -283,10 +275,7 @@
     align-items: center;
     min-height: 44px;
   }
-  :global([data-phone]) .choice {
-    min-height: 44px;
-  }
-  :global([data-phone]) .row .btn {
+  :global([data-phone]) .set-buttons .btn {
     flex: 1 1 8em;
   }
 </style>

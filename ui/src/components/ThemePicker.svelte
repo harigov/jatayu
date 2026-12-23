@@ -116,10 +116,6 @@
     {@render card(t.id, t.name, t.glass)}
   {/each}
 </div>
-<p class="hint">
-  Match desktop follows the system between Paper and Ink. Glass themes float the sidebar and the
-  page as frosted cards over a coloured backdrop.
-</p>
 
 <style>
   .picker {

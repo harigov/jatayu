@@ -475,6 +475,8 @@ export interface ShowInMain {
   settings: string | null
   /** The part of that tab to open at -- see `panels.openSettings`. */
   part?: string | null
+  /** The section there to scroll to, by its title. */
+  heading?: string | null
   /**
    * One thing to open in its app -- a thread from a mail card on the panel,
    * the note its notes card is about. `kind` is the shell's word for it
@@ -1419,7 +1421,7 @@ export const api = {
 
   // ── Opening this vault in a browser ────────────────────────────────
   //
-  // The desktop half of web access: the switch in Settings -> Vault. The
+  // The desktop half of web access: the switch in Settings -> Devices. The
   // browser half is `web.ts`. See `docs/plans/web-access.md`.
 
   webStatus: () => invoke<WebStatus>('web_status'),
@@ -2120,12 +2122,14 @@ export const api = {
     section?: Section
     settings?: string
     part?: string | null
+    heading?: string | null
     open?: OpenItem
   }) =>
     invoke<void>('show_in_main', {
       section: asked.section ?? null,
       settings: asked.settings ?? null,
       part: asked.part ?? null,
+      heading: asked.heading ?? null,
       open: asked.open ?? null,
     }),
   /**
@@ -2735,7 +2739,7 @@ export const api = {
   /**
    * What one kind of agent has done with mail -- newest first, resolved
    * into an address and a subject rather than the bare ids `Op` itself
-   * carries. What Settings → Sharing draws for each connected MCP client,
+   * carries. What Settings → Activity draws for each connected MCP client,
    * and the assistant's own settings draw for itself. `cursor` is the
    * previous page's own last `opId`; omit it for the first page.
    */

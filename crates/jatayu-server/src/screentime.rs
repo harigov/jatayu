@@ -228,7 +228,7 @@ pub(crate) fn authenticate(registry: &Arc<Registry>, headers: &HeaderMap) -> Com
         headers,
         Scope::Heartbeats,
         "this token may not send screen-time heartbeats; issue one for a collector in \
-         Settings → Screen time",
+         Settings → Connections",
     )
 }
 
@@ -246,7 +246,7 @@ pub(crate) fn authenticate_for(
 }
 
 const HEARTBEATS_REFUSAL: &str = "this token may not send screen-time heartbeats; issue one for a \
-     collector in Settings → Screen time";
+     collector in Settings → Connections";
 
 /// Read a batch, at most [`MAX_BODY_BYTES`] of it. Only ever called once
 /// the token has checked out.

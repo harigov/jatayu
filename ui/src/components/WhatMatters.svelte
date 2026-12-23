@@ -5,10 +5,12 @@
   // Both write as they are changed, each with its own control, and that is
   // deliberate: a sentence typed into a box that waits for a distant Save is a
   // sentence that does not get said. So this is not part of the profile's
-  // draft, and About you gives it a tab with no Save of its own.
+  // draft, and About you gives it a tab with no Save.
 
   import { assistantDay } from '../lib/assistant-day.svelte'
   import Loading from './Loading.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
+  import SettingsSection from './settings/SettingsSection.svelte'
   import { friendlyDate, longDate } from '../lib/format'
 
   /** When a priority was said, as part of a sentence: "today", "on Monday", "on 3 November". */
@@ -105,16 +107,23 @@
     <Loading centred />
   {/if}
 {:else}
-  <section>
-    <h3 class="eyebrow">What matters now</h3>
-    <p class="hint">
-      In your own words, and expected to change. The assistant asks when they have gone stale, and
-      notices when what you are doing has moved away from them. Saved as you leave each box.
-    </p>
+  <SettingsSection
+    title="What matters now"
+    note="In your own words, and expected to change. Saved as you leave each box."
+    info="The assistant asks when they have gone stale, and notices when what you are doing has moved away from them."
+  >
     {#each HORIZONS as h (h.id)}
       {@const p = view.priorities[h.id]}
-      <div class="priority">
-        <label class="field-label" for="priority-{h.id}">{h.label}</label>
+      <SettingRow
+        label={h.label}
+        for="priority-{h.id}"
+        hint={p
+          ? p.fresh
+            ? `Said ${saidWhen(p.setOn)}.`
+            : `Said ${saidWhen(p.setOn)}, left over: is it still true?`
+          : null}
+        stack
+      >
         <input
           id="priority-{h.id}"
           class="field"
@@ -129,33 +138,23 @@
             e.currentTarget.blur()
           }}
         />
-        {#if p}
-          <p class="hint">
-            {#if p.fresh}
-              Said {saidWhen(p.setOn)}.
-            {:else}
-              Said {saidWhen(p.setOn)}, left over: is it still true?
-            {/if}
-          </p>
-        {/if}
-      </div>
+      </SettingRow>
     {/each}
-    {#if priorityError}<p class="error" role="alert">{priorityError}</p>{/if}
-  </section>
+    {#if priorityError}<p class="set-pad set-problem" role="alert">{priorityError}</p>{/if}
+  </SettingsSection>
 
-  <section>
-    <h3 class="eyebrow">Days it leaves you be</h3>
-    <p class="hint">
-      Away, ill, on holiday: habits are not expected on these days, they drop out of streaks, and
-      the assistant lets you be. Saved as you add or remove one.
-    </p>
+  <SettingsSection
+    title="Days off"
+    note="Away, ill or on holiday: habits are not expected, and the assistant lets you be."
+    info="These days drop out of streaks. Saved as you add or remove one."
+  >
     {#if view.pauses.length > 0}
-      <ul class="pauses">
+      <ul class="set-list" aria-label="Days off">
         {#each view.pauses as p, i (p.from + p.to + (p.why ?? ''))}
           <li>
-            <span class="pause-text">
-              <b>{span(p)}</b>
-              {#if p.why}<span class="dim"> — {p.why}</span>{/if}
+            <span class="set-item">
+              {span(p)}
+              {#if p.why}<small>{p.why}</small>{/if}
             </span>
             <button
               class="btn btn-sm btn-ghost-danger"
@@ -169,101 +168,59 @@
         {/each}
       </ul>
     {:else}
-      <p class="hint">None.</p>
+      <p class="set-pad set-empty">None.</p>
     {/if}
 
-    <div class="add" role="group" aria-label="Add a pause">
-      <label class="field-label" for="pause-from">From</label>
-      <input id="pause-from" class="field" type="date" bind:value={from} />
-      <label class="field-label" for="pause-to">To (inclusive)</label>
-      <input id="pause-to" class="field" type="date" bind:value={to} min={from} />
-      <label class="field-label" for="pause-why">Why</label>
-      <input
-        id="pause-why"
-        class="field"
-        bind:value={why}
-        placeholder="Holiday"
-        maxlength="100"
-        onkeydown={(e) => {
-          if (e.key !== 'Enter' || e.isComposing) return
-          e.preventDefault()
-          void addPause()
-        }}
-      />
+    <div class="set-pad add" role="group" aria-label="Add a pause">
+      <label>From <input class="field" type="date" bind:value={from} /></label>
+      <label>To (inclusive) <input class="field" type="date" bind:value={to} min={from} /></label>
+      <label class="why">
+        Why
+        <input
+          class="field"
+          bind:value={why}
+          placeholder="Holiday"
+          maxlength="100"
+          onkeydown={(e) => {
+            if (e.key !== 'Enter' || e.isComposing) return
+            e.preventDefault()
+            void addPause()
+          }}
+        />
+      </label>
       <button
-        class="btn btn-sm btn-outline"
+        class="btn btn-outline"
         disabled={!addable || pausing}
         onclick={() => void addPause()}
       >
         Add
       </button>
     </div>
-    {#if pauseError}<p class="error" role="alert">{pauseError}</p>{/if}
-  </section>
+    {#if pauseError}<p class="set-pad set-problem" role="alert">{pauseError}</p>{/if}
+  </SettingsSection>
 {/if}
 
 <style>
-  /* Matches About you's own sections, so the tab reads as one page. */
-  section {
-    display: grid;
-    gap: var(--sp-2);
-    padding: var(--sp-4) 0;
-    border-bottom: 1px solid var(--border);
-    min-width: 0;
-  }
-  .hint {
-    margin: 0;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    overflow-wrap: anywhere;
-  }
-  .priority {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    min-width: 0;
-  }
-  .priority .field-label {
-    margin-bottom: 0;
-  }
-  .pauses {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .pauses li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-2);
-    min-width: 0;
-    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-  }
-  .dim {
-    color: var(--fg-muted);
-  }
-  .pause-text {
-    min-width: 0;
+  small {
+    display: block;
     font-size: var(--text-sm);
-    overflow-wrap: anywhere;
+    color: var(--fg-subtle);
   }
   .add {
     display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--sp-3);
+  }
+  .add label {
+    display: flex;
+    flex: 1 1 9rem;
     flex-direction: column;
     gap: var(--sp-1);
-    align-items: stretch;
+    font-size: var(--text-sm);
+    font-weight: 550;
   }
-  .add .field-label {
-    margin: var(--sp-1) 0 0;
-  }
-  .add .btn {
-    align-self: flex-start;
-    margin-top: var(--sp-2);
+  .add .why {
+    flex-basis: 12rem;
   }
 </style>

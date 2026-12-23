@@ -55,8 +55,8 @@
            the computer that holds it. -->
       <p class="reassure">
         Nothing has changed on this phone or on your computer. Check that the computer is on, that
-        Jatayu is running there with Share on the network switched on, and that both are on the same
-        network or tailnet.
+        Jatayu is running there with Share on your network switched on, and that both are on the
+        same network or tailnet.
       </p>
     {:else}
       <p class="reassure">

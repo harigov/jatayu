@@ -195,7 +195,7 @@ const phoneOnly =
 const toCard =
   (text) =>
   async ({ page, settle }) => {
-    await page.locator('.card', { hasText: text }).first().scrollIntoViewIfNeeded()
+    await page.locator('li.set-card', { hasText: text }).first().scrollIntoViewIfNeeded()
     await settle()
   }
 
@@ -485,7 +485,10 @@ export default {
     // Health's settings: the sources connected and the history to import.
     { name: 'settings', run: openSettings },
     { name: 'settings-rename', run: steps(openSettings, tapButton(/^Rename /)) },
-    { name: 'settings-import', run: steps(openSettings, scrollTo('#import-head')) },
+    {
+      name: 'settings-import',
+      run: steps(openSettings, scrollTo('[data-section="Import an Apple Health export"]')),
+    },
     { name: 'settings-bottom', run: steps(openSettings, scrollEnd) },
 
     // The phone's own health store as a source. `settings` above is an
@@ -503,7 +506,7 @@ export default {
       run: steps(
         connectAndroid,
         phoneOnly(async ({ page, settle }) => {
-          const card = page.locator('.card', { hasText: 'This phone' }).first()
+          const card = page.locator('li.set-card', { hasText: 'This phone' }).first()
           await press(card.getByRole('button', { name: 'Pause', exact: true }))
           await settle()
         }, toCard('This phone')),
@@ -514,7 +517,7 @@ export default {
       run: steps(
         connectAndroid,
         phoneOnly(async ({ page, settle }) => {
-          const card = page.locator('.card', { hasText: 'This phone' }).first()
+          const card = page.locator('li.set-card', { hasText: 'This phone' }).first()
           await press(card.getByRole('button', { name: 'Delete…' }))
           await settle()
         }),

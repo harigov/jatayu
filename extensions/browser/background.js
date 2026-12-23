@@ -231,9 +231,9 @@ async function call(config, method, path, body) {
 function explain(config, res) {
   switch (res.status) {
     case 401:
-      return "The app no longer accepts this connection code. Make a new one in Settings → Screen time and connect again.";
+      return "The app no longer accepts this connection code. Make a new one in Settings → Connections → Browser and connect again.";
     case 403:
-      return "This connection code is not allowed to send screen time. Make a new one in Settings → Screen time.";
+      return "This connection code is not allowed to send screen time. Make a new one in Settings → Connections → Browser.";
     case 409:
       return "Jatayu is locked. What was seen is kept and sent once it is unlocked.";
     case 413:

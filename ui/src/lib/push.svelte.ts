@@ -1,5 +1,5 @@
 // Notifications on this phone (or browser), from the web app: its service
-// worker, its push subscription, and the phones Settings → Notices lists.
+// worker, its push subscription, and the phones Settings → Notifications lists.
 //
 // The server half is `jatayu_service::push`; `public/sw.js` is the worker
 // that shows what arrives. Turning notifications on here is:
