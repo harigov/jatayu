@@ -164,6 +164,36 @@ pause in them longer than an interval and 400 ms is taken as the key let go
 when the last repeat came. A hold let go that way before the first repeat is
 a tap, and listens on until the next press.
 
+### A different key
+
+The portal files each key under an id, and GNOME answers an id it knows with
+the key it already has, whatever key is suggested. It keeps the binding for its
+own settings to change, but shows an application's keys only on that
+application's page, and the entry Jatayu's are filed under is hidden from the
+list of them, so there was nowhere to change one. Version 1 of the portal, which
+is GNOME 50's, has no `ConfigureShortcuts` to open that dialog with either.
+
+So on GNOME a key is chosen in Settings here, for all four
+(`hotkey/linux.rs`, `choose`). The new key is asked for under a new id
+(`voice-typing.1`, then `.2`), which GNOME has not seen, so it shows its dialog
+again with the new key filled in. The number and the key are kept in
+`~/.config/jatayu/desktop-keys.json` once the person has agreed. What a private
+headless GNOME 50 showed, and what follows from it:
+
+- GNOME remembers only the last set it was asked for, so the old id and its key
+  are gone once the new one is added.
+- A cancelled dialog changes nothing, and the old set is had again without one.
+- The old session is closed first. With both open, the keys that had not
+  changed were dead once the old one closed.
+- Two ids on one key are both accepted, and only the first is ever pressed. So a
+  key another of the four has, going by what GNOME says is bound, is refused
+  here.
+- A name GNOME does not know is taken as no key: F16 has to be offered as
+  `XF86Launch7`. F13 and F19 to F24 have no name of their own and are refused.
+
+Only on GNOME. KDE shows the keys in its settings, and Hyprland has people bind
+the ids themselves, which a new id would break.
+
 The card is the panel's: drawn on Wayland by the X11 child, which never takes
 the keyboard, so the field keeps it while somebody talks and can see its
 caret. (The pill it replaced was a webview window GNOME handed the keyboard on

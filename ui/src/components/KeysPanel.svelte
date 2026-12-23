@@ -16,7 +16,7 @@
   import { takesPart } from '../lib/settings-part.svelte'
   import { shownTab } from '../lib/subtabs'
   import type {
-    HotkeyStatus,
+    KeyStatus,
     TalkSettings,
     VoiceTypingKeyMode,
     VoiceTypingSettings,
@@ -44,7 +44,8 @@
    * to say means the desktop refused it, which is the ordinary answer on a
    * Wayland session with no portal.
    */
-  let hotkey = $state<HotkeyStatus | null>(null)
+  let hotkey = $state<KeyStatus | null>(null)
+  let hotkeyKey = $state('')
   let hotkeyNotice = $state<string | null>(null)
   /** Has claiming it ever worked? A refusal leaves the switch stuck off. */
   let hotkeyAvailable = $state(true)
@@ -77,7 +78,7 @@
     writingBusy = true
     try {
       writing = await api.setWritingSettings(enabled, shortcut)
-      writingKey = writing.shortcut
+      writingKey = boxed(writing.key, writing.shortcut)
       if (writing.enabled && !writing.key.registered && writing.key.problem) {
         writingNotice = writing.key.problem
       }
@@ -108,6 +109,11 @@
     return talking && platform === 'macos'
       ? `Like ${example}, or one key on its own: Fn, or F9.`
       : `Like ${example}, or an F-key on its own.`
+  }
+
+  /** What the box starts with: the key in force, where the desktop says which that is. */
+  function boxed(key: KeyStatus, chosen: string): string {
+    return key.desktopManaged && key.registered ? key.shortcut : chosen
   }
 
   /** What the (i) adds about a key to hold, by desktop. */
@@ -169,7 +175,7 @@
         clean,
         finishAfterPause,
       )
-      voiceTypingKey = voiceTyping.shortcut
+      voiceTypingKey = boxed(voiceTyping.key, voiceTyping.shortcut)
       if (voiceTyping.enabled && !voiceTyping.key.registered && voiceTyping.key.problem) {
         voiceTypingNotice = voiceTyping.key.problem
       }
@@ -231,7 +237,7 @@
     talkBusy = true
     try {
       talk = await api.setTalkSettings(enabled, shortcut, mode, keepReady, continueMinutes)
-      talkKey = talk.shortcut
+      talkKey = boxed(talk.key, talk.shortcut)
     } catch (e) {
       talkNotice = errorMessage(e)
       refusals += 1
@@ -292,33 +298,43 @@
 
   // ── Loading, and the tabs ──────────────────────────────────────────────
 
+  /** The four keys: at first, and again when the desktop's dialog may have changed any of them. */
+  async function loadKeys() {
+    await Promise.all([
+      api
+        .hotkeyStatus()
+        .then((s) => {
+          hotkey = s
+          hotkeyKey = boxed(s, 'Ctrl+Shift+Space')
+        })
+        .catch(() => (hotkey = null)),
+      api
+        .writingSettings()
+        .then((s) => {
+          writing = s
+          writingKey = boxed(s.key, s.shortcut)
+        })
+        .catch(() => (writing = null)),
+      api
+        .voiceTypingSettings()
+        .then((s) => {
+          voiceTyping = s
+          voiceTypingKey = boxed(s.key, s.shortcut)
+        })
+        .catch(() => (voiceTyping = null)),
+      api
+        .talkSettings()
+        .then((s) => {
+          talk = s
+          talkKey = boxed(s.key, s.shortcut)
+        })
+        .catch(() => (talk = null)),
+    ])
+  }
+
   // A phone has none of these commands, so it is not asked.
   if (!mobileShell) {
-    void api
-      .hotkeyStatus()
-      .then((s) => (hotkey = s))
-      .catch(() => (hotkey = null))
-    void api
-      .writingSettings()
-      .then((s) => {
-        writing = s
-        writingKey = s.shortcut
-      })
-      .catch(() => (writing = null))
-    void api
-      .voiceTypingSettings()
-      .then((s) => {
-        voiceTyping = s
-        voiceTypingKey = s.shortcut
-      })
-      .catch(() => (voiceTyping = null))
-    void api
-      .talkSettings()
-      .then((s) => {
-        talk = s
-        talkKey = s.shortcut
-      })
-      .catch(() => (talk = null))
+    void loadKeys()
     void api
       .wakeSettings()
       .then((s) => (wake = s))
@@ -381,6 +397,19 @@
           onchange={setHotkey}
         />
         {@render problem(hotkeyNotice)}
+        {#if hotkey.on && hotkey.asksDesktop}
+          <KeysShortcutRow
+            name="Command palette shortcut"
+            binding="palette"
+            keyStatus={hotkey}
+            current={hotkey.shortcut}
+            bind:draft={hotkeyKey}
+            placeholder="Ctrl+Shift+Space"
+            hint={shortcutHint('Ctrl+Shift+Space', false)}
+            busy={false}
+            onchosen={loadKeys}
+          />
+        {/if}
       {/if}
       <ActionRow
         label="Keys inside Jatayu"
@@ -406,6 +435,7 @@
         {#if writing.enabled}
           <KeysShortcutRow
             name="Writing help shortcut"
+            binding="writing"
             keyStatus={writing.key}
             current={writing.shortcut}
             bind:draft={writingKey}
@@ -413,6 +443,7 @@
             hint={shortcutHint('Ctrl+Alt+Space', false)}
             busy={writingBusy}
             onuse={() => saveWriting(true, writingKey)}
+            onchosen={loadKeys}
           />
         {/if}
         {@render problem(writingNotice)}
@@ -443,6 +474,7 @@
         {/key}
         <KeysShortcutRow
           name="Voice typing shortcut"
+          binding="voiceTyping"
           keyStatus={voiceTyping.key}
           current={voiceTyping.shortcut}
           bind:draft={voiceTypingKey}
@@ -451,6 +483,7 @@
           info={talkingKeyInfo()}
           busy={voiceTypingBusy}
           onuse={() => saveVoiceTyping(true, voiceTypingKey)}
+          onchosen={loadKeys}
         />
         {#key refusals}
           <ChoiceRow
@@ -503,6 +536,7 @@
           {/key}
           <KeysShortcutRow
             name="Voice assistant shortcut"
+            binding="talk"
             keyStatus={talk.key}
             current={talk.shortcut}
             bind:draft={talkKey}
@@ -511,6 +545,7 @@
             info={talkingKeyInfo()}
             busy={talkBusy}
             onuse={() => saveTalk(true, talkKey)}
+            onchosen={loadKeys}
           />
           <SwitchRow
             label="Keep ready"

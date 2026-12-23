@@ -41,8 +41,9 @@ use ashpd::desktop::remote_desktop::{DeviceType, KeyState, RemoteDesktop, Select
 use ashpd::desktop::{PersistMode, Session};
 use ashpd::enumflags2::BitFlags;
 use futures_util::{FutureExt, StreamExt};
+use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 use tokio::net::unix::pipe;
-use tokio::sync::{Mutex, OnceCell, mpsc, watch};
+use tokio::sync::{Mutex, OnceCell, mpsc, oneshot, watch};
 
 /// Register this process under the first application id that has a desktop
 /// file. Once per process, before any other portal call: the registry
@@ -84,10 +85,19 @@ fn app_ids() -> Vec<String> {
 /// it does, and the trigger offered as a default.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wanted {
-    pub id: &'static str,
+    pub id: String,
     pub description: &'static str,
     /// In the XDG shortcuts format: `CTRL+ALT+space`.
-    pub preferred: String,
+    pub preferred: Option<String>,
+}
+
+/// Something to ask the desktop for.
+struct Request {
+    keys: Vec<Wanted>,
+    /// The keys it has now, to be had again if these are refused.
+    before: Option<Vec<Wanted>>,
+    /// Who is waiting to hear whether these were refused.
+    tell: Option<oneshot::Sender<Result<(), String>>>,
 }
 
 /// What the desktop said it bound, by id: the trigger as it describes it --
@@ -97,7 +107,7 @@ pub type Bound = Vec<(String, String)>;
 /// A portal session holding this process's global keys, kept for the life of
 /// the process: the keys only work while it is open.
 pub struct Shortcuts {
-    wanted: mpsc::UnboundedSender<Vec<Wanted>>,
+    wanted: mpsc::UnboundedSender<Request>,
     bound: watch::Receiver<Option<Result<Bound, String>>>,
     /// Whether the desktop says when a key is let go, as well as pressed.
     releases: bool,
@@ -169,7 +179,19 @@ impl Shortcuts {
 
     /// Claim exactly these keys, giving back any others.
     pub fn want(&self, keys: Vec<Wanted>) {
-        let _ = self.wanted.send(keys);
+        let _ = self.wanted.send(Request { keys, before: None, tell: None });
+    }
+
+    /// Claim `keys` in place of `before`, which are claimed again if the
+    /// person says no. The answer comes once they have given theirs.
+    pub fn change(
+        &self,
+        keys: Vec<Wanted>,
+        before: Option<Vec<Wanted>>,
+    ) -> oneshot::Receiver<Result<(), String>> {
+        let (tell, told) = oneshot::channel();
+        let _ = self.wanted.send(Request { keys, before, tell: Some(tell) });
+        told
     }
 
     /// What was last bound, or why it was not. `None` while the first
@@ -208,7 +230,7 @@ struct Signals {
 async fn run(
     portal: GlobalShortcuts,
     parent: Option<ashpd::WindowIdentifier>,
-    mut wanted: mpsc::UnboundedReceiver<Vec<Wanted>>,
+    mut wanted: mpsc::UnboundedReceiver<Request>,
     bound: watch::Sender<Option<Result<Bound, String>>>,
     signals: Signals,
     on_activate: OnActivate,
@@ -218,12 +240,13 @@ async fn run(
     loop {
         tokio::select! {
             next = wanted.recv() => {
-                let Some(mut keys) = next else { break };
+                let Some(mut request) = next else { break };
                 // A burst of changes -- the palette switched off and writing
                 // help on, at startup -- is one rebinding, not two dialogs.
                 while let Ok(newer) = wanted.try_recv() {
-                    keys = newer;
+                    request = newer;
                 }
+                let Request { keys, before, tell } = request;
                 // A session binds once, so a different set of keys is a new
                 // session; the old one gives its keys back as it closes.
                 if let Some(old) = session.take() {
@@ -233,7 +256,15 @@ async fn run(
                     let _ = bound.send(Some(Ok(Vec::new())));
                     continue;
                 }
-                match bind(&portal, &keys, parent.as_ref()).await {
+                let mut answer = bind(&portal, &keys, parent.as_ref()).await;
+                let refused = answer.as_ref().err().cloned();
+                // Agreed to before, so had again without a dialog: GNOME
+                // forgets nothing when its dialog is cancelled.
+                if let (Some(e), Some(before)) = (&refused, &before) {
+                    tracing::info!(error = %e, "the desktop kept the keys it had");
+                    answer = bind(&portal, before, parent.as_ref()).await;
+                }
+                match answer {
                     Ok((s, b)) => {
                         session = Some(s);
                         let _ = bound.send(Some(Ok(b)));
@@ -242,6 +273,9 @@ async fn run(
                         tracing::info!(error = %e, "the desktop did not bind the keys");
                         let _ = bound.send(Some(Err(e)));
                     }
+                }
+                if let Some(tell) = tell {
+                    let _ = tell.send(refused.map_or(Ok(()), Err));
                 }
             }
             Some(a) = activated.next() => {
@@ -289,13 +323,21 @@ async fn bind(
     let session = portal.create_session(Default::default()).await.map_err(|e| e.to_string())?;
     let shortcuts: Vec<NewShortcut> = keys
         .iter()
-        .map(|k| NewShortcut::new(k.id, k.description).preferred_trigger(k.preferred.as_str()))
+        .map(|k| {
+            NewShortcut::new(k.id.as_str(), k.description).preferred_trigger(k.preferred.as_deref())
+        })
         .collect();
     let answered = portal
         .bind_shortcuts(&session, &shortcuts, parent, Default::default())
         .await
-        .and_then(|r| r.response())
-        .map_err(|e| e.to_string())?;
+        .and_then(|r| r.response());
+    let answered = match answered {
+        Ok(answered) => answered,
+        Err(e) => {
+            let _ = session.close().await;
+            return Err(e.to_string());
+        }
+    };
     let bound = answered
         .shortcuts()
         .iter()
@@ -346,33 +388,94 @@ impl ParentHandle {
     }
 }
 
-/// A Tauri-style accelerator -- `Ctrl+Alt+Space` -- in the XDG shortcuts
-/// format a portal is offered it in: `CTRL+ALT+space`.
-pub fn xdg_trigger(accelerator: &str) -> String {
-    accelerator
-        .split('+')
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-        .map(|part| match part.to_ascii_lowercase().as_str() {
-            "ctrl" | "control" | "cmdorctrl" | "commandorcontrol" => "CTRL".to_string(),
-            "alt" | "option" => "ALT".to_string(),
-            "shift" => "SHIFT".to_string(),
-            "super" | "meta" | "cmd" | "command" | "logo" => "LOGO".to_string(),
-            "space" => "space".to_string(),
-            "enter" | "return" => "Return".to_string(),
-            "esc" | "escape" => "Escape".to_string(),
-            "tab" => "Tab".to_string(),
-            key if key.len() == 1 => key.to_string(),
-            key => {
-                // F1..F24 and the like keep their keysym spelling.
-                let mut c = key.chars();
-                c.next()
-                    .map(|f| f.to_ascii_uppercase().to_string() + c.as_str())
-                    .unwrap_or_default()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("+")
+/// A shortcut in the XDG shortcuts format a portal is offered it in:
+/// `CTRL+ALT+space`. `None` for a key Linux's keyboard layouts have no name
+/// of its own for, which GNOME would take as no key at all.
+pub fn xdg_trigger(shortcut: &Shortcut) -> Option<String> {
+    let key = keysym(shortcut.key)?;
+    let mut parts: Vec<&str> = [
+        (Modifiers::CONTROL, "CTRL"),
+        (Modifiers::ALT, "ALT"),
+        (Modifiers::SHIFT, "SHIFT"),
+        (Modifiers::SUPER, "LOGO"),
+    ]
+    .into_iter()
+    .filter(|(modifier, _)| shortcut.mods.contains(*modifier))
+    .map(|(_, name)| name)
+    .collect();
+    parts.push(&key);
+    Some(parts.join("+"))
+}
+
+/// What the keyboard layouts call a key. F14 to F18 have the names of extra
+/// launch keys; F13 opens GNOME's settings, and F19 on are the microphone's,
+/// the touchpad's or nobody's.
+fn keysym(key: Code) -> Option<String> {
+    let name = key.to_string();
+    if let Some(letter) = name.strip_prefix("Key") {
+        return Some(letter.to_ascii_lowercase());
+    }
+    if let Some(digit) = name.strip_prefix("Digit") {
+        return Some(digit.to_string());
+    }
+    if let Some(number) = name.strip_prefix('F').and_then(|n| n.parse::<u8>().ok()) {
+        return match number {
+            1..=12 => Some(name),
+            14..=18 => Some(format!("XF86Launch{}", number - 9)),
+            _ => None,
+        };
+    }
+    let keysym = match name.as_str() {
+        "Space" => "space",
+        "Enter" => "Return",
+        "Tab" => "Tab",
+        "Escape" => "Escape",
+        "Backspace" => "BackSpace",
+        "Delete" => "Delete",
+        "Insert" => "Insert",
+        "Home" => "Home",
+        "End" => "End",
+        "PageUp" => "Page_Up",
+        "PageDown" => "Page_Down",
+        "ArrowUp" => "Up",
+        "ArrowDown" => "Down",
+        "ArrowLeft" => "Left",
+        "ArrowRight" => "Right",
+        "Pause" => "Pause",
+        "PrintScreen" => "Print",
+        "ScrollLock" => "Scroll_Lock",
+        "Backquote" => "grave",
+        "Backslash" => "backslash",
+        "BracketLeft" => "bracketleft",
+        "BracketRight" => "bracketright",
+        "Comma" => "comma",
+        "Equal" => "equal",
+        "Minus" => "minus",
+        "Period" => "period",
+        "Quote" => "apostrophe",
+        "Semicolon" => "semicolon",
+        "Slash" => "slash",
+        _ => return None,
+    };
+    Some(keysym.to_string())
+}
+
+/// Whether the key a desktop describes -- "Press <Control><Alt>space" -- is
+/// the one an XDG trigger names, in whatever order either has the modifiers.
+pub fn is_trigger(description: &str, trigger: &str) -> bool {
+    let parts = |readable: String| {
+        let mut parts: Vec<String> =
+            readable.split('+').map(|p| p.trim().to_ascii_lowercase()).collect();
+        parts.sort();
+        parts
+    };
+    let described = match trigger.rsplit_once('+') {
+        Some((modifiers, key)) => {
+            modifiers.split('+').map(|m| format!("<{m}>")).collect::<String>() + key
+        }
+        None => trigger.to_string(),
+    };
+    parts(readable_trigger(description)) == parts(readable_trigger(&described))
 }
 
 /// "Press <Control><Alt>space" -- how GNOME describes a trigger -- as a
@@ -394,7 +497,8 @@ pub fn readable_trigger(description: &str) -> String {
         });
         tail = &tail[start + end + 1..];
     }
-    let key = match tail.trim() {
+    let key = tail.trim();
+    let key = match key.strip_prefix("XF86").unwrap_or(key) {
         // F14 to F18 as Linux's keyboard layouts name them, and nothing else is.
         "Launch5" => "F14",
         "Launch6" => "F15",
@@ -1244,9 +1348,30 @@ mod tests {
 
     #[test]
     fn accelerators_become_xdg_triggers() {
-        assert_eq!(xdg_trigger("Ctrl+Alt+Space"), "CTRL+ALT+space");
-        assert_eq!(xdg_trigger("CommandOrControl+Shift+K"), "CTRL+SHIFT+k");
-        assert_eq!(xdg_trigger("Super+F9"), "LOGO+F9");
+        for (accelerator, trigger) in [
+            ("Ctrl+Alt+Space", Some("CTRL+ALT+space")),
+            ("CommandOrControl+Shift+K", Some("CTRL+SHIFT+k")),
+            ("Super+F9", Some("LOGO+F9")),
+            ("Ctrl+5", Some("CTRL+5")),
+            ("Ctrl+Alt+PageUp", Some("CTRL+ALT+Page_Up")),
+            ("Ctrl+,", Some("CTRL+comma")),
+            ("F16", Some("XF86Launch7")),
+            ("F13", None),
+            ("F19", None),
+        ] {
+            let shortcut: Shortcut = accelerator.parse().expect(accelerator);
+            assert_eq!(xdg_trigger(&shortcut).as_deref(), trigger, "{accelerator}");
+        }
+    }
+
+    #[test]
+    fn a_described_key_is_known_for_the_one_asked_for() {
+        assert!(is_trigger("Press <Shift><Control>space", "CTRL+SHIFT+space"));
+        assert!(is_trigger("Press Launch7", "XF86Launch7"));
+        assert!(is_trigger("Press <Alt><Super>Page_Up", "ALT+LOGO+Page_Up"));
+        assert!(!is_trigger("Press <Control>space", "CTRL+SHIFT+space"));
+        assert!(!is_trigger("Press F9", "XF86Launch7"));
+        assert!(!is_trigger("", "F9"));
     }
 
     #[test]

@@ -4035,7 +4035,9 @@ A desktop refusing the key is an **ordinary answer rather than an error**:
 Wayland has no protocol for an application to claim a global key without the
 compositor's portal, and not every compositor implements one. Settings says
 whether it was granted and points at the tray instead. Nothing about the
-bar depends on it.
+bar depends on it. The desktop keeps such a key, so a different one is chosen in
+its settings; on GNOME, which has no page to show it on, it is typed in Settings
+here and confirmed in GNOME's dialog.
 
 The honest limit: it raises the *window*. A bar in a window of its own,
 appearing over whatever is in front without taking focus from it, is the

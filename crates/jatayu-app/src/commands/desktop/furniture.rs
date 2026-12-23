@@ -4,10 +4,10 @@
 use jatayu_service::error::{CommandError, CommandResult};
 use jatayu_service::service::blocking;
 use jatayu_service::shellview::BadgeSources;
-use serde::Serialize;
 use tauri::{Manager, State};
 
 use crate::badge::Badge;
+use crate::hotkey::{Binding, KeyStatus};
 use crate::state::AppState;
 use crate::tray::{Tray, TrayItem};
 
@@ -60,29 +60,30 @@ pub async fn ready_to_close(
 /// the desktop rather than a failure -- the settings pane says so and offers
 /// the tray instead.
 #[tauri::command]
-pub async fn hotkey_status(app: tauri::AppHandle) -> CommandResult<HotkeyStatus> {
-    let status =
-        app.state::<crate::hotkey::Hotkeys>().status(&app, crate::hotkey::Binding::Palette);
-    Ok(HotkeyStatus { registered: status.registered, shortcut: status.shortcut })
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HotkeyStatus {
-    pub registered: bool,
-    /// How to write it on screen -- the desktop's own answer where it keeps
-    /// the binding.
-    pub shortcut: String,
+pub async fn hotkey_status(app: tauri::AppHandle) -> CommandResult<KeyStatus> {
+    Ok(app.state::<crate::hotkey::Hotkeys>().status(&app, Binding::Palette))
 }
 
 /// Claim the palette's key, or give it back.
 #[tauri::command]
-pub async fn set_hotkey(app: tauri::AppHandle, on: bool) -> CommandResult<HotkeyStatus> {
+pub async fn set_hotkey(app: tauri::AppHandle, on: bool) -> CommandResult<KeyStatus> {
     let hotkeys = app.state::<crate::hotkey::Hotkeys>();
     let answer = hotkeys.answer();
     hotkeys.set_palette(&app, on)?;
     answer.await;
     hotkey_status(app).await
+}
+
+/// Ask the desktop that keeps the OS-wide keys for a different one, where
+/// [`KeyStatus::asks_desktop`] says it can be. Answers once the person has
+/// confirmed it, or not, in the desktop's dialog.
+#[tauri::command]
+pub async fn choose_shortcut(
+    app: tauri::AppHandle,
+    binding: Binding,
+    shortcut: String,
+) -> CommandResult<KeyStatus> {
+    crate::hotkey::choose(&app, binding, &shortcut).await
 }
 
 // ---- the tray -----------------------------------------------------------
