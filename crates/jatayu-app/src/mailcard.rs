@@ -61,9 +61,7 @@
 //! holds ([`card`]), so what a card says at each step is tested without an
 //! app; the steps themselves are the calls between.
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use jatayu_core::mail::compose::{find_signature, quote_start};
@@ -79,18 +77,17 @@ use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::panel::held::Cards;
 use crate::panel::settings::Route;
+use crate::panel::words::{EXPIRE, clip, expiry, sentence};
 use crate::panel::{
-    self, Action, Block, EventCard, Expiry, Input, Kind, MailCard, Mode, Owner, Panel, Person,
-    Rsvp, Suggestion, Tone,
+    self, Action, Block, EventCard, Input, Kind, MailCard, Mode, Owner, Panel, Person, Rsvp,
+    Suggestion, Tone,
 };
 use crate::state::AppState;
 
 /// Who the service is told is calling: the panel's own window.
 const CALLER: &str = "panel";
-
-/// What the hub tells this module when a card's time is up.
-const EXPIRE: &str = "expire";
 
 /// How long a reply waits before it goes, for Undo: the service's own default
 /// window, asked for by name so that a server with another default still
@@ -203,21 +200,7 @@ impl Held {
 /// Every mail card that is up, by card id. A static rather than state the app
 /// manages: this module is the only one that reads it, and the cards are the
 /// process's, whichever vault is open.
-static CARDS: LazyLock<Mutex<HashMap<String, Held>>> = LazyLock::new(Mutex::default);
-
-fn cards() -> MutexGuard<'static, HashMap<String, Held>> {
-    CARDS.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// How many times the vault has locked. Read when a card is offered and
-/// again, under [`CARDS`]' lock, just before it goes up: in between the
-/// window is asked whether it is in front, a wait on the main thread, and a
-/// lock in the meantime must not be followed by a card naming who wrote and
-/// what they said. A count, not a look at the vault, because a window on
-/// another computer's vault has no vault here to look at; the lock reaches
-/// [`on_locked`] all the same. Bumped under the same lock, so either the card
-/// is refused or it is up before [`on_locked`] takes everything down.
-static LOCKS: AtomicU64 = AtomicU64::new(0);
+static CARDS: LazyLock<Cards<Held>> = LazyLock::new(|| Cards::new(Owner::Mail));
 
 fn card_id(message_id: &str) -> String {
     format!("mail:{message_id}")
@@ -240,7 +223,7 @@ pub fn offer(app: &AppHandle, notification: &Notification) -> bool {
     if settings.mail != Route::Panel {
         return false;
     }
-    let locks = LOCKS.load(Ordering::SeqCst);
+    let locks = CARDS.epoch();
     let (app, notification, mail) = (app.clone(), notification.clone(), (**mail).clone());
     tauri::async_runtime::spawn_blocking(move || {
         if window_in_front(&app) || crate::events::desktop_quiet() {
@@ -271,14 +254,10 @@ pub fn on_panel_action(app: &AppHandle, id: &str, action: &str, text: Option<Str
 }
 
 /// The vault locked: take every mail card down, and any being put up stays
-/// down (see [`LOCKS`]). What was being sent stays queued; the cards only
+/// down (see [`Cards`]). What was being sent stays queued; the cards only
 /// name what the vault holds.
 pub fn on_locked(app: &AppHandle) {
-    let mut cards = cards();
-    LOCKS.fetch_add(1, Ordering::SeqCst);
-    cards.clear();
-    drop(cards);
-    panel::dismiss_owner(app, Owner::Mail);
+    CARDS.on_locked(app);
 }
 
 /// The notification a card stands in for, on to the window as `events.rs`
@@ -311,50 +290,24 @@ fn put_up(
 ) {
     let id = card_id(&notice.message_id);
     let held = Held::new(notice.clone(), notification, seconds);
-    {
-        let mut cards = cards();
-        if LOCKS.load(Ordering::SeqCst) != locks {
-            return;
-        }
-        // Announced again while its card is still up: the card as it is --
-        // a reply half way out included -- is the one to keep.
-        if cards.contains_key(&id) && panel::get(app, &id).is_some() {
-            return;
-        }
-        let drawn = card(&held, Timestamp::now(), &TimeZone::system());
-        cards.insert(id.clone(), held);
-        panel::show(app, drawn);
+    // Announced again while its card is still up: the card as it is -- a
+    // reply half way out included -- is the one to keep.
+    let draw = |held: &Held| card(held, Timestamp::now(), &TimeZone::system());
+    if !CARDS.put_up(app, id.clone(), held, locks, true, draw) {
+        return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move { add_what_is_known(&app, &id, &notice).await });
 }
 
-/// Change the card `id` as this module holds it, and draw it again. False if
-/// it is no longer up -- it went by itself, the person took it down, the vault
-/// locked -- and then it is forgotten and `edit` is not run.
-///
-/// The card is drawn under this module's lock, so two changes are drawn in
-/// the order they were made; [`panel::update`] never waits, and its closure
-/// takes no lock of this module's.
+/// Change the card `id` as this module holds it, and draw it again. See
+/// [`Cards::change`].
 fn change(app: &AppHandle, id: &str, edit: impl FnOnce(&mut Held)) -> bool {
-    let mut cards = cards();
-    let Some(held) = cards.get_mut(id) else { return false };
-    if panel::get(app, id).is_none() {
-        cards.remove(id);
-        return false;
-    }
-    edit(held);
-    let drawn = card(held, Timestamp::now(), &TimeZone::system());
-    if !panel::update(app, id, move |shown| *shown = drawn) {
-        cards.remove(id);
-        return false;
-    }
-    true
+    CARDS.change(app, id, edit, |held| card(held, Timestamp::now(), &TimeZone::system()))
 }
 
 fn take_down(app: &AppHandle, id: &str) {
-    cards().remove(id);
-    panel::dismiss(app, id);
+    CARDS.remove(app, id);
 }
 
 /// The card's time ran out: down it goes. If the person never did anything
@@ -363,8 +316,7 @@ fn take_down(app: &AppHandle, id: &str) {
 /// announced where announcements are kept: the desktop's list, or a toast if
 /// they are at the window by now.
 fn expire(app: &AppHandle, id: &str) {
-    let held = cards().remove(id);
-    panel::dismiss(app, id);
+    let held = CARDS.remove(app, id);
     if let Some(held) = held.filter(untouched) {
         hand_on(app, held.notification);
     }
@@ -681,7 +633,8 @@ fn thread_op(app: &AppHandle, id: &str, command: &'static str) {
 /// held waits in it as a draft. Not while a reply is on its way: taking the
 /// card down then would take its Undo, and any word of it failing, with it.
 fn open(app: &AppHandle, id: &str) {
-    let thread = cards()
+    let thread = CARDS
+        .lock()
         .get(id)
         .filter(|held| may_open(&held.stage))
         .map(|held| held.notice.thread_id.clone());
@@ -954,10 +907,6 @@ fn invite_card(held: &Held, invite: &InviteNotice, now: Timestamp, zone: &TimeZo
     panel
 }
 
-fn expiry(after_ms: u64) -> Expiry {
-    Expiry { after_ms, action: EXPIRE.into(), remaining_ms: 0, held: false }
-}
-
 fn mail_block(held: &Held, now: Timestamp, zone: &TimeZone) -> MailCard {
     let notice = &held.notice;
     let address = notice.from_address.trim();
@@ -1200,25 +1149,6 @@ fn first_name(name: &str) -> String {
         _ => name,
     };
     given.split_whitespace().next().unwrap_or(given).to_string()
-}
-
-/// `text` cut to `most` characters, with an ellipsis where it was cut.
-fn clip(text: &str, most: usize) -> String {
-    if text.chars().count() <= most {
-        return text.to_string();
-    }
-    let cut: String = text.chars().take(most).collect();
-    format!("{}\u{2026}", cut.trim_end())
-}
-
-/// A service's error as a card says it: a sentence, capitalised.
-fn sentence(message: &str) -> String {
-    let message = message.trim();
-    let mut chars = message.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => "Something went wrong".into(),
-    }
 }
 
 /// What the card needs of the person's accounts.

@@ -116,7 +116,9 @@
 pub mod child;
 mod clocks;
 mod contract;
+pub(crate) mod held;
 mod hub;
+mod owners;
 // What is only so where the panel has a child process is one file per system.
 #[cfg(target_os = "linux")]
 mod linux;
@@ -129,6 +131,7 @@ use none as platform;
 pub mod place;
 pub mod settings;
 pub mod window;
+pub(crate) mod words;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Sender, channel};
@@ -418,15 +421,7 @@ pub fn on_action(app: &AppHandle, id: &str, action: &str, copied: bool, text: Op
         tracing::warn!(id, action, "an answer while the assistant was using the mouse was ignored");
         return;
     }
-    match owner {
-        Owner::Meeting => crate::offers::on_panel_action(app, id, action),
-        Owner::VoiceTyping => crate::voicetyping::on_panel_action(app, action, copied),
-        Owner::Talk => crate::talk::on_panel_action(app, action, text),
-        Owner::Mail => crate::mailcard::on_panel_action(app, id, action, text),
-        Owner::Notes => crate::notescard::on_panel_action(app, id, action, text),
-        Owner::Recording => crate::recordcard::on_panel_action(app, id, action, text),
-        Owner::Ask => crate::askcard::on_panel_action(app, id, action, text),
-    }
+    owner.pressed(app, id, action, copied, text);
 }
 
 /// The person is reading the card `id` -- the pointer is on it, or they are

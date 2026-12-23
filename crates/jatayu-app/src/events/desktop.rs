@@ -101,11 +101,11 @@ impl WindowSink {
         // So do the panel's cards that show what the vault holds: a message
         // and its first words, a meeting's notes and its action items, the
         // assistant's questions (which go unanswered).
+        // Each owner of a card says for itself: see `panel/owners.rs`.
         if locked {
-            crate::offers::on_locked(&self.app);
-            crate::mailcard::on_locked(&self.app);
-            crate::notescard::on_locked(&self.app);
-            crate::askcard::on_locked(&self.app);
+            for owner in crate::panel::Owner::ALL {
+                owner.locked(&self.app);
+            }
         }
     }
 
