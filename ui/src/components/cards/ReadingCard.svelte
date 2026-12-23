@@ -1,0 +1,162 @@
+<script lang="ts">
+  // The Feed's unread, and the few stories to open first.
+
+  import { plural, relativeTime } from '../../lib/format'
+  import { overview } from '../../lib/overview/overview.svelte'
+  import { app } from '../../lib/state.svelte'
+  import { feed } from '../../lib/feed/feed.svelte'
+  import { folderUnread, topStories } from '../../lib/feed/feed'
+  import type { Widget } from '../../lib/boards/dashboard'
+  import type { Story } from '../../lib/types'
+  import RankTable from '../ui/RankTable.svelte'
+  import StatTile from '../ui/StatTile.svelte'
+  import { rowsInRank } from '../../lib/cards/rows'
+
+  const { widget }: { widget: Widget } = $props()
+
+  /** Rows a ranked card draws: a short list half-width, a longer one across. */
+  const rankRows = $derived(rowsInRank(widget.size))
+
+  // ── Reading ──────────────────────────────────────────────────────────
+  //
+  // The Feed's unread, read from the sources and the newest twenty unread
+  // stories the Overview fetched when the card went on the page. The counts are
+  // the sidebar's own; the three stories are picked from the twenty -- Hacker
+  // News by points, everything else newest first -- see `topStories`.
+
+  const readingTotal = $derived(overview.newsSources.reduce((n, s) => n + s.unread, 0))
+
+  const readingFolders = $derived(folderUnread(overview.newsSources))
+
+  /** A folder table says nothing when everything is unfiled: it would be the total again. */
+  const showFolders = $derived(
+    readingFolders.length > 1 || (readingFolders.length === 1 && readingFolders[0]!.name !== ''),
+  )
+
+  const readingTop = $derived(topStories(overview.newsStories, overview.newsSources))
+
+  const readingWaiting = $derived(
+    !app.supportsNews
+      ? 'The Feed isn’t available on this device.'
+      : overview.loading
+        ? 'Looking at what is unread…'
+        : 'Nothing followed yet.',
+  )
+
+  const folderRows = $derived(
+    readingFolders.map((f) => ({
+      id: f.name || 'unfiled',
+      name: f.label,
+      value: f.unread,
+      cells: [f.unread.toLocaleString()],
+      onpick: () => void openFeedFolder(f.name),
+      pickLabel: `Open ${f.label} in the Feed`,
+    })),
+  )
+
+  /** What goes beside a story's title: its points on Hacker News, else how long ago. */
+  function readingMeta(story: Story): string {
+    return story.score !== null && story.score !== undefined
+      ? `▲ ${story.score.toLocaleString()}`
+      : relativeTime(story.publishedAt)
+  }
+
+  async function openFeedFolder(name: string) {
+    if (!(await app.goTo('feed'))) return
+    await feed.select({ kind: 'folder', name })
+  }
+
+  /** Open the Feed on a story. The view starts its store as it mounts. */
+  async function openStory(id: string) {
+    if (!(await app.goTo('feed'))) return
+    await feed.open(id)
+  }
+</script>
+
+<!-- ── Reading ───────────────────────────────────────────────────── -->
+{#if overview.newsSources.length === 0}
+  <p class="dim">{readingWaiting}</p>
+{:else}
+  <StatTile
+    value={readingTotal.toLocaleString()}
+    note={readingTotal > 0
+      ? `unread in ${plural(overview.newsSources.length, 'source')}`
+      : 'unread — you are all caught up'}
+  />
+  {#if showFolders}
+    <RankTable
+      head="Folder"
+      columns={['Unread']}
+      rows={folderRows}
+      limit={rankRows}
+      empty="Nothing unread."
+    />
+  {/if}
+  {#if readingTop.length > 0}
+    <ul class="plain top-stories">
+      {#each readingTop as story (story.id)}
+        <li>
+          <button class="notelink" onclick={() => void openStory(story.id)}>
+            <span class="nname">{story.title || 'Untitled'}</span>
+            <span class="dim">{readingMeta(story)}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/if}
+
+<style>
+  .dim {
+    margin: 0;
+    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  .plain {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .notelink {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-3);
+    width: 100%;
+    padding: var(--sp-1) var(--sp-2);
+    margin: 0 calc(var(--sp-2) * -1);
+    border-radius: var(--radius-sm);
+    text-align: left;
+    color: var(--fg-muted);
+    font-size: var(--text-base);
+  }
+  .notelink:hover {
+    background: var(--bg-hover);
+  }
+  /* The stories under the folder table, set apart from it the way a footnote
+     is from a figure. */
+  .top-stories {
+    margin-top: var(--sp-3);
+  }
+  .nname {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg);
+  }
+
+  /* A phone: a pointer's target is not a fingertip's. */
+  :global([data-phone]) .notelink {
+    min-height: 40px;
+  }
+  :global([data-phone]) .notelink:not(.mail-row) {
+    align-items: center;
+  }
+</style>
