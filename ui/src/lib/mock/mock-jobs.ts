@@ -54,6 +54,7 @@ import type {
   NoteId,
 } from '../types'
 import { VaultError } from '../types'
+import { str, strArray } from './mock-db'
 
 // ── What the rest of the mock lends this file ───────────────────────────
 
@@ -1446,4 +1447,61 @@ async function respond(job: Job): Promise<void> {
   job.answered = true
   emit('conversation', 'updated', conversation)
   emit('job', 'updated', job.id)
+}
+
+export const MOCK_JOB_COMMANDS: ReadonlySet<string> = new Set([
+  'list_jobs',
+  'get_job',
+  'unseen_jobs',
+  'start_research',
+  'cancel_job',
+  'delete_job',
+  'mark_jobs_seen',
+  'answer_job',
+])
+
+/** Answers the commands above, as the service would. */
+export async function mockJobCommands(
+  cmd: string,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  switch (cmd) {
+    // ── Background jobs ──────────────────────────────────────────────────
+    //
+    // The queue, the script that walks a job through its life, and the
+    // events it raises are in `mock-jobs.ts`; these are the doors into it.
+
+    case 'list_jobs':
+      return mockListJobs(args.query ?? {})
+
+    case 'get_job':
+      return mockGetJob(str(args.id))
+
+    case 'unseen_jobs':
+      return mockUnseenJobs()
+
+    case 'start_research':
+      return mockStartResearch(
+        str(args.question),
+        str(args.brief),
+        str(args.conversationId) || null,
+      )
+
+    case 'cancel_job':
+      return mockCancelJob(str(args.id))
+
+    case 'delete_job':
+      mockDeleteJob(str(args.id))
+      return undefined
+
+    case 'mark_jobs_seen':
+      mockMarkJobsSeen(strArray(args.ids))
+      return undefined
+
+    case 'answer_job':
+      await mockAnswerJob(str(args.id))
+      return undefined
+    default:
+      throw new VaultError('unknown', `no mock for command ${cmd}`)
+  }
 }

@@ -143,18 +143,7 @@ import { sitesCover } from '../assistant/agent'
 import { noteOrigin } from '../notes/note-list'
 import type { DeviceSpeech, DeviceSpeechView } from '../types'
 import { imageEndpointOf, speechEndpointOf, voiceEndpointOf } from '../accounts/accounts'
-import {
-  mockAnswerJob,
-  mockCancelJob,
-  mockDeleteJob,
-  mockGetJob,
-  mockJobsInit,
-  mockListJobs,
-  mockMarkJobsSeen,
-  mockOnChange,
-  mockStartResearch,
-  mockUnseenJobs,
-} from './mock-jobs'
+import { mockJobsInit, mockOnChange, mockStartResearch } from './mock-jobs'
 import { mockSetItemLookup, mockFeedFile } from './mock-feed'
 import {
   FINISHED_POINTS,
@@ -3667,50 +3656,6 @@ export const mockInvoke = async <T>(
     case 'unseen_runs':
       requireUnlocked()
       return runs.filter((r) => !r.seen).length as T
-
-    // ── Background jobs ──────────────────────────────────────────────────
-    //
-    // The queue, the script that walks a job through its life, and the
-    // events it raises are in `mock-jobs.ts`; these are the doors into it.
-
-    case 'list_jobs':
-      requireUnlocked()
-      return mockListJobs(args.query ?? {}) as T
-
-    case 'get_job':
-      requireUnlocked()
-      return mockGetJob(str(args.id)) as T
-
-    case 'unseen_jobs':
-      requireUnlocked()
-      return mockUnseenJobs() as T
-
-    case 'start_research':
-      requireUnlocked()
-      return mockStartResearch(
-        str(args.question),
-        str(args.brief),
-        str(args.conversationId) || null,
-      ) as T
-
-    case 'cancel_job':
-      requireUnlocked()
-      return mockCancelJob(str(args.id)) as T
-
-    case 'delete_job':
-      requireUnlocked()
-      mockDeleteJob(str(args.id))
-      return undefined as T
-
-    case 'mark_jobs_seen':
-      requireUnlocked()
-      mockMarkJobsSeen(strArray(args.ids))
-      return undefined as T
-
-    case 'answer_job':
-      requireUnlocked()
-      await mockAnswerJob(str(args.id))
-      return undefined as T
 
     case 'list_proposals': {
       requireUnlocked()
