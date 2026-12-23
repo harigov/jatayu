@@ -333,7 +333,7 @@ practice.endSession()
   assert.equal(body.phase, 'open')
   assert.deepEqual(body.turns[1].facts, [2])
   assert.ok(body.facts[2].revealed && body.facts[2].body.text)
-  assert.equal(body.turns[3].text, 'Nobody knows.')
+  assert.equal(body.turns[3].text, 'The case does not say.')
 
   // What does not arrive keeps nothing and loses nothing.
   practice.drafts[id] = 'Will this fail?'

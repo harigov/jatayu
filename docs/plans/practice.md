@@ -2,7 +2,7 @@
 
 Written 22 December 2026 as a proposal, reviewed twice by Fable 5.2 and twice by
 Gemini Neon (section 9), revised against the code, and built the same day as it is
-written here. Not yet tried with the real models: see the end of section 7.
+written here. Tried the same evening with Claude in place of the models: section 10.
 Sections 1 and 2 are why; 3 to 6 are the contract; 7 is the work.
 
 ## 1. What it is
@@ -154,7 +154,7 @@ an import, so the session limits hold.
 
 **Doing a case.**
 - *Decide*: ask questions for as many days as you like, then give an answer. If it is not
-  in the file, nobody knows.
+  in the file, you are told that the case does not say.
 - *Talk*: the model plays the counterpart. *End and mark* finishes it.
 - *Teach it back*: the counterpart is a curious beginner with one wrong idea. They ask
   "but why?" and never correct you.
@@ -222,7 +222,7 @@ Ask about this · Edit · Drop
 You are the CTO of …       │ You   What's the runway?
                            │       Nine months, at today's burn.
 What you've learned        │ You   Who else is bidding?
-· Nine months of runway    │       Nobody knows.
+· Nine months of runway    │       The case does not say.
                            │ [ Ask…                     🎤 ]
                            │              [ Give my answer ]
 ```
@@ -317,3 +317,30 @@ Not planned: MIDI, notation, ear training, poker odds, audio lessons, shared dec
 - *A topic is its own record.* Fable agreed; Neon preferred one settings record for
   all topics. Topics are named, deleted and pointed at one by one, like goals.
 - *An app rather than only an Overview card.* Neon first said no app, then agreed.
+
+## 10. What a first trial showed
+
+The evening it was built, one of each kind was asked for and played through the app's own
+service on a throwaway vault, with Claude Opus as Large and Sonnet as Medium: five cards,
+a chapter of a book, a round on Postgres, a decision, a hard conversation and a lesson on
+the dominant seventh. The answers were written by the assistant, right and wrong on
+purpose. Not yet tried by a person, nor with DeepSeek or GLM.
+
+**It works.** 23 answers were marked as decided beforehand in 20, and one step lower in
+the other 3, as the prompt asks. A mark took two seconds, a finished case about twenty.
+The people in the cases gave things up only when asked well.
+
+**What it changed:**
+- A question the case has no answer to was told "Nobody knows", which is itself a fact,
+  and an absurd one about who has been trained. It is now told that the case does not say.
+- The other person's description, which is read before starting, said how to handle them.
+- A new case is told who the person was in the earlier ones and not only their titles:
+  nearly every one had been the manager of something small.
+- A wrong statement was answered correctly but stayed wrong on the card. It is put right,
+  unless the person has worded it, and what it had said is kept with it.
+- One lapse no longer undoes a skill that was shown elsewhere in the same conversation.
+
+**What to know:** of 25 written answers one gave a remedy that does not work (locking a
+parent row at REPEATABLE READ; tried on a real Postgres), and one reply afterwards came
+to the wrong conclusion. A card can be wrong, which is why it can be argued with. Saying
+what you do in a topic's aim sets its cases there.

@@ -30,7 +30,10 @@ pub const MAX_TURNS: usize = 240;
 /// good explanation makes.
 pub const MAX_JUDGED: usize = MAX_SKILLS;
 /// What somebody is told when nothing in the case answers their question.
-pub const NOBODY_KNOWS: &str = "Nobody knows.";
+///
+/// About the case and not about its world: "nobody knows" would itself be a
+/// fact, and one that is often absurd -- somebody knows who has been trained.
+pub const CASE_IS_SILENT: &str = "The case does not say.";
 
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -347,7 +350,7 @@ impl PracticeCase {
         let reply = reply.trim();
         let text = match (self.mode, turned.is_empty()) {
             (CaseMode::Decide, false) => String::new(),
-            (CaseMode::Decide, true) if reply.is_empty() => NOBODY_KNOWS.to_string(),
+            (CaseMode::Decide, true) if reply.is_empty() => CASE_IS_SILENT.to_string(),
             _ if reply.is_empty() => {
                 return Err(Error::Invalid("there was no answer to that".into()));
             }
@@ -564,7 +567,7 @@ mod tests {
         assert_eq!((case.turns[1].text.as_str(), case.turns[1].facts.as_slice()), ("", &[0][..]));
         assert_eq!([case.facts[0].revealed, case.facts[1].revealed], [true, false]);
         case.exchange("Who is the buyer's CFO?", "", &[], NOW).unwrap();
-        assert_eq!(case.turns[3].text, NOBODY_KNOWS);
+        assert_eq!(case.turns[3].text, CASE_IS_SILENT);
     }
 
     #[test]

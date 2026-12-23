@@ -39,14 +39,18 @@ write \"according to the passage\" or \"in this example\".
 point.
 
 answer -- a strong answer to that question, in two to four sentences, as a knowledgeable friend \
-would say it. Correct and specific. If the statement is wrong or out of date, answer correctly \
-and say what the source had said.
+would say it. Correct and specific. If the statement is wrong or out of date, answer correctly and \
+say what it had said.
 
 mistakes -- up to three things people actually get wrong here, each in a few words. Leave it empty \
 rather than invent one.
 
 statement -- the thing itself in one or two sentences, only if what you were given is a long \
 passage or unclear; otherwise empty. Keep their words where you can.
+
+corrected -- only when what the statement says is plainly wrong or out of date: the statement put \
+right, with nothing else in it changed. Never for its wording, or for what it leaves out. Empty for \
+almost every card.
 
 picture -- only when a diagram, a chart or an animation would explain what words explain badly: \
 the parts of a system and how they connect, a trade-off, something that changes over time. Then \
@@ -63,8 +67,9 @@ The case has to be worth an hour of a thoughtful person's time:
 - A real decision with a cost whichever way it goes. Two choices that sensible people would \
 defend, neither of them foolish.
 - Concrete: a named place, amounts, dates, people with reasons of their own. Nothing generic.
-- Set where they work or live, as far as you can tell from what you are given, and different from \
-the cases they have already had.
+- Set where they work or live, as far as you can tell from what you are given.
+- Unlike the cases they have already had: another kind of decision, another position to make it \
+from and, when you are not told what they do, another line of work.
 
 role -- who they are in it, in a few words, starting \"You are\".
 
@@ -96,15 +101,16 @@ from what you write, so write a person and not a type.
 - Something is at stake for both of them, and neither is a villain. The other person has a reason \
 that makes sense from where they stand.
 - It could go well or badly depending on what is said, not on luck.
-- Set where they work or live, as far as you can tell from what you are given, and different from \
-the ones they have already had.
+- Set where they work or live, as far as you can tell from what you are given.
+- Unlike the ones they have already had: another difficulty, with another kind of person.
 
 role -- who they are in it, starting \"You are\".
 brief -- 80 to 180 words, second person: what has happened, who they are about to talk to, and \
 what they need to come away with. Say nothing about what the other person is holding back.
 counterpart -- name; who: what the person practising already knows of them and how they come \
-across; wants: what they are really after; hides: what they will say only if it is drawn out of \
-them, and what would draw it out.
+across, which is read before they begin, so nothing in it about what is being held back, how they \
+will react or how to handle them; wants: what they are really after; hides: what they will say only \
+if it is drawn out of them, what would draw it out, and what makes them close up.
 guide -- 150 to 300 words: what a strong conversation does here and in what order, where it usually \
 goes wrong, and what the other person needed to hear.
 judgedOn -- if you are told their skills, leave this empty. Otherwise three to five skills this \
@@ -243,6 +249,7 @@ pub fn card(subject: &Subject, card: &PracticeCard) -> Prompt {
             json!({
                 "statement": string("The thing in one or two sentences, or empty to keep it as it is."),
                 "questions": { "type": "array", "maxItems": 3, "items": question_schema() },
+                "corrected": string("The statement put right, only if it is wrong. Otherwise empty."),
                 "picture": string("What a picture would show, or empty."),
             }),
             &["questions"],
@@ -250,7 +257,7 @@ pub fn card(subject: &Subject, card: &PracticeCard) -> Prompt {
     }
 }
 
-/// `earlier` are the titles of the cases there have already been, and
+/// `earlier` are the cases there have already been, a line each, and
 /// `untested` the skills the last ones never called for.
 pub fn case(
     subject: &Subject,
@@ -269,9 +276,9 @@ pub fn case(
     }
     if !earlier.is_empty() {
         // Any of them may have come out of a book.
-        let titles: Vec<String> = earlier.iter().map(|title| one_line(title)).collect();
+        let cases: Vec<String> = earlier.iter().map(|case| one_line(case)).collect();
         user.push('\n');
-        user.push_str(&fence("the cases they have already had", &titles.join("\n")));
+        user.push_str(&fence("the cases they have already had", &cases.join("\n")));
     }
     let system = match case.mode {
         CaseMode::Decide => DECIDE,
@@ -403,8 +410,8 @@ one only if its subject is what they asked about: somebody who asks a vague ques
 handed the answer to a sharp one. Never choose one because it would help them.
 
 reply -- only when no fact answers them. If the brief or a fact already told answers it, say so in \
-a sentence. If the question could mean two things, ask which. Otherwise write exactly: Nobody \
-knows. Never make anything up, never say what facts there are, never advise them, and never say \
+a sentence. If the question could mean two things, ask which. Otherwise write exactly: The case \
+does not say. Never make anything up, never say what facts there are, never advise them, and never say \
 what they should ask.";
 
 const PLAY_TALK: &str = "\
@@ -570,8 +577,9 @@ so be exact, fair and brief. You have the case, everything there was to find out
 everything they said.
 
 marks -- one for each thing it is judged on, in the order given, with `on` copied exactly:
-- shown: \"shown\" when something they said shows it; \"notShown\" when the case called for it and it \
-is not there; \"notTested\" when the case never really called for it, which is no fault of theirs.
+- shown: \"shown\" when something they said shows it, and one lapse elsewhere does not undo that: name \
+the lapse in stronger; \"notShown\" when the case called for it and it is not there; \"notTested\" \
+when the case never really called for it, which is no fault of theirs.
 - quote: the words of theirs that show it, or the ones where it was missed, copied exactly from \
 what they said and never from anybody else. Empty when there are none; never put words together \
 yourself.
