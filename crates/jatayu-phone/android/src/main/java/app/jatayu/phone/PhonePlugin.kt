@@ -95,6 +95,7 @@ import java.lang.reflect.InvocationTargetException
  * | `backgroundBusy` | work to keep going behind the app, or ended | `{}` |
  * | `appForeground` | whether the app is in front | `{foreground}` |
  * | `scheduleNotifications` | the notifications to show at their times ([Alarms]) | `{}` |
+ * | `watchPlayer`, `playerLoad`, `playerArtwork`, `playerPlay`, `playerPause`, `playerSeek`, `playerSpeed`, `playerVolume`, `playerHasNext`, `playerSkipLengths`, `playerHold`, `playerUnload`, `playerBytes` | the phone's own audio player ([AudioPlayer], `jatayu-phone/src/player.rs`) | `{}` |
  *
  * No JavaScript calls it; the app shell does, from Rust. Commands arrive on
  * the main thread; anything slow (reading events, every Health Connect
@@ -1171,6 +1172,59 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  // ----- The audio player --------------------------------------------------------
+
+  @Command
+  fun watchPlayer(invoke: Invoke) = playerDo(invoke) {
+    it.watch(invoke.parseArgs(WatchArgs::class.java).handler)
+  }
+
+  @Command
+  fun playerLoad(invoke: Invoke) = playerDo(invoke) { it.load(args(invoke)) }
+
+  @Command
+  fun playerArtwork(invoke: Invoke) = playerDo(invoke) { it.artwork(args(invoke)) }
+
+  @Command
+  fun playerPlay(invoke: Invoke) = playerDo(invoke) { it.play() }
+
+  @Command
+  fun playerPause(invoke: Invoke) = playerDo(invoke) { it.pause() }
+
+  @Command
+  fun playerSeek(invoke: Invoke) = playerDo(invoke) { it.seek(args(invoke)) }
+
+  @Command
+  fun playerSpeed(invoke: Invoke) = playerDo(invoke) { it.speed(args(invoke)) }
+
+  @Command
+  fun playerVolume(invoke: Invoke) = playerDo(invoke) { it.volume(args(invoke)) }
+
+  @Command
+  fun playerHasNext(invoke: Invoke) = playerDo(invoke) { it.hasNext(args(invoke)) }
+
+  @Command
+  fun playerSkipLengths(invoke: Invoke) = playerDo(invoke) { it.skipLengths(args(invoke)) }
+
+  @Command
+  fun playerHold(invoke: Invoke) = playerDo(invoke) { it.hold(args(invoke)) }
+
+  @Command
+  fun playerUnload(invoke: Invoke) = playerDo(invoke) { it.unload() }
+
+  @Command
+  fun playerBytes(invoke: Invoke) = playerDo(invoke) { it.bytes(args(invoke)) }
+
+  /** Do `work` on the player, here on the main thread, where it lives. */
+  private fun playerDo(invoke: Invoke, work: (AudioPlayer) -> Unit) {
+    try {
+      work(AudioPlayer.of(context))
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("The audio player failed: ${describe(e)}")
+    }
+  }
+
   // ----- The custom keyboard -----------------------------------------------------
 
   @Command
@@ -1287,10 +1341,10 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
 }
 
 /**
- * `watchOpened`'s, `watchLive`'s, `watchCalls`' and `watchBackground`'s
- * arguments: the Rust channel every tap, press, call event or background event
- * is sent through. Read by reflection, so `@InvokeArg` keeps it whole in a
- * minified build; without it R8 renamed the class and dropped its
+ * `watchOpened`'s, `watchLive`'s, `watchCalls`', `watchBackground`'s and
+ * `watchPlayer`'s arguments: the Rust channel every tap, press, call event,
+ * background event or word from the player is sent through. Read by
+ * reflection, so `@InvokeArg` keeps it whole in a minified build; without it R8 renamed the class and dropped its
  * constructor, and every watch failed to start in a release build.
  */
 @InvokeArg

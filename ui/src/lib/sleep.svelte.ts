@@ -16,6 +16,9 @@
 // here. An iPhone does not let a page set a media element's volume, so there
 // it simply stops.
 //
+// The phone's own player plays on while this page is asleep, so it is given
+// the timer (`set`) and stops itself; what fades and pauses here does not.
+//
 // Nothing is kept: a timer is for tonight, and goes with the lock.
 
 import { SEP, type MenuItem } from './menu'
@@ -33,6 +36,11 @@ export interface Sleeper {
   pause(): void
   /** Turn the sound to `level` of what it was set to (1 is as set). */
   fade?(level: number): void
+  /**
+   * The timer was set or turned off: the instant it stops at, or the end of
+   * what is playing. For what has to keep it itself.
+   */
+  set?(at: number | null, atEnd: boolean): void
 }
 
 /** "23:41" or "1:05:00" for what is left. */
@@ -102,6 +110,7 @@ class SleepTimer {
     this.now = Date.now()
     this.endsAt = this.now + m * 60_000
     this.#start()
+    this.#hand()
   }
 
   /** Stop when what is playing now ends. */
@@ -110,6 +119,7 @@ class SleepTimer {
     this.endsAt = null
     this.atEnd = true
     this.#stop()
+    this.#hand()
   }
 
   cancel(): void {
@@ -117,6 +127,27 @@ class SleepTimer {
     this.endsAt = null
     this.atEnd = false
     this.asking = false
+    this.#stop()
+    this.#hand()
+  }
+
+  /**
+   * Show a timer the player that keeps it itself was running already, from
+   * before this page was loaded.
+   */
+  adopt(at: number | null, atEnd: boolean): void {
+    this.now = Date.now()
+    this.endsAt = at
+    this.atEnd = atEnd
+    if (at === null) this.#stop()
+    else this.#start()
+  }
+
+  /** The player that keeps the timer itself has stopped the sound: it is over. */
+  slept(): void {
+    this.#restore()
+    this.endsAt = null
+    this.atEnd = false
     this.#stop()
   }
 
@@ -176,6 +207,10 @@ class SleepTimer {
       })
     }
     return items
+  }
+
+  #hand(): void {
+    for (const s of this.#sleepers) s.set?.(this.endsAt, this.atEnd)
   }
 
   #start(): void {

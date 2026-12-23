@@ -128,6 +128,7 @@ async fn on_event(app: &AppHandle, event: BackgroundEvent) {
         }
         BackgroundEvent::Foreground => {
             IN_FRONT.store(true, Ordering::Relaxed);
+            super::player::came_to_front();
             if let Some(service) = local(app) {
                 // Catch up on what came due while the app was closed.
                 service.wake_scheduler();

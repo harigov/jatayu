@@ -2,8 +2,9 @@
 <!--
   Merged into the app's manifest. Everything the phone's own half needs:
   reading app usage, the focus guard (a foreground service, a boot receiver
-  and the screen it covers an app with), reading Health Connect, and the
-  foreground service that keeps sound going with the screen off.
+  and the screen it covers an app with), reading Health Connect, the
+  foreground service that keeps sound going with the screen off, and the
+  audio player's.
   See docs/plans/phone.md.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -38,7 +39,8 @@
          service that holds the microphone and the speaker (AudioService).
          The types are declared here and asked for only as needed; the
          wake lock keeps the connection to the computer going meanwhile,
-         for no longer than three hours. -->
+         for no longer than three hours. The audio player (PlayerService)
+         uses the media playback type and the wake lock too. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -135,6 +137,27 @@
             android:name="app.jatayu.phone.AudioService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" />
+
+        <!-- The audio player's media session (podcasts and recordings).
+             Exported, as Media3 asks, for the system's controls and headsets
+             to reach it. -->
+        <service
+            android:name="app.jatayu.phone.PlayerService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!-- A headset's Play after that service has stopped. -->
+        <receiver
+            android:name="app.jatayu.phone.PlayerButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name="app.jatayu.phone.SignInService"

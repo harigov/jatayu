@@ -37,6 +37,8 @@
 //!   that keeps the microphone and the speaker while a conversation, a
 //!   reading or a dictation goes on. An iPhone does it with a background
 //!   mode and its audio session, which need nothing from here.
+//! - `player`: **the phone's own audio player**, for podcasts and recordings:
+//!   what plays with the phone locked and answers the headphones.
 //! - `live`: **a conversation shown live** outside the app: a Live Activity
 //!   in the Dynamic Island and on the Lock Screen (iPhone), a Live Update in
 //!   the status bar and its ongoing notification (Android). Its state, never
@@ -80,6 +82,7 @@ mod lock;
 mod native;
 mod notify;
 mod pages;
+mod player;
 mod scan;
 mod speech;
 mod status;
@@ -96,6 +99,7 @@ pub use live::{LivePhase, LivePress, LiveVoice};
 pub use lock::{LockAnswer, LockMethod, LockOutcome, LockStatus};
 pub use notify::{Later, NotifyPermission, NotifyStatus, Post, PushKeys, PushToken};
 pub use pages::{DrawPage, DrawnPage, PrintPage};
+pub use player::{MAX_READ, PlayerBytes, PlayerEvent, PlayerFailure, PlayerLoad};
 pub use speech::{SpeechAvailability, SpeechSegment, SpeechStatus, SpeechVoice, SpokenSamples};
 pub use status::{NativeStatus, Permission, Platform};
 pub use usage::{UsageRead, UsageRun};

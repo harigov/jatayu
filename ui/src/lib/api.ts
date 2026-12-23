@@ -978,6 +978,9 @@ const PHONE_SHELL_COMMANDS = new Set([
   // A call this phone rang for and answered natively (CallKit, or Android's
   // ringing notification), which the page may have missed while it loaded.
   'phone_take_call',
+  // The phone's own audio player. See docs/plans/native-player.md.
+  'player_order',
+  'player_snapshot',
   // Face ID, a fingerprint or the passcode before the app shows anything.
   // See docs/plans/app-lock.md.
   'app_lock_status',

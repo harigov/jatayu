@@ -13,7 +13,9 @@
 // With "Skip ads by themselves" on (Settings → Feed, `skipAds`), an ad is
 // stepped over as it begins -- once: an ad somebody went back into on purpose
 // plays -- and `skipped` holds it for a few seconds so the player can offer to
-// go back.
+// go back. A player that runs itself (the phone's own) does the stepping, since
+// this page may be asleep: it is told which ads to step over, and says when it
+// has.
 //
 // The rules themselves -- which topic, which ad, the scrubber's stretches,
 // the state -- are pure and live in `topics.ts`, where they are tested.
@@ -45,7 +47,7 @@ import {
   type StateInputs,
   type TopicsState,
 } from './topics'
-import type { AdBreak, Consumption, EpisodeTopics, Story, StoryId, Topic } from './types'
+import type { AdBreak, Consumption, EpisodeTopics, Span, Story, StoryId, Topic } from './types'
 import { upnext } from './upnext.svelte'
 
 export type { Segment, TopicsState } from './topics'
@@ -62,7 +64,7 @@ const SKIPPED_SHOWN_MS = 8_000
 const EARLY_READS = 2
 
 /** What an ad is known by within one episode: where it is. */
-function adKey(ad: AdBreak): string {
+function adKey(ad: Span): string {
   return `${ad.startMs}-${ad.endMs}`
 }
 
@@ -126,6 +128,7 @@ class Topics {
   constructor() {
     // An episode's topics say what somebody listens to: they go with the key.
     app.onLock(() => this.#reset())
+    player.onSteppedOver((span) => this.#steppedOver(span))
     // A transcript or a finding of this episode is over: what it made is on
     // the story now -- the topics, or a transcript to find them in. A
     // transcript of an episode being listened to is followed by the finding
@@ -172,6 +175,15 @@ class Topics {
         const on = settings?.skipAds === true && settings.topics !== false
         const at = player.positionMs
         untrack(() => this.#adMoment(ad, playing, on, at))
+      })
+      // The ads a player that runs itself is to step over.
+      $effect(() => {
+        void player.current
+        void player.runsItself
+        void this.ads
+        void this.#episode
+        void upnext.settings
+        untrack(() => this.#handSkips())
       })
       // The lock screen's Skip ad, where the browser has one, while an ad plays.
       $effect(() => {
@@ -236,6 +248,8 @@ class Topics {
     // Gone back to on purpose: it plays, now and if it is reached again.
     this.#done.add(adKey(ad))
     this.#unskip()
+    // Told before the jump back, or it would step over the ad again.
+    this.#handSkips()
     player.seek(ad.startMs)
   }
 
@@ -394,12 +408,40 @@ class Topics {
   #adMoment(ad: AdBreak | null, playing: boolean, on: boolean, at: number): void {
     const before = this.#lastAt
     this.#lastAt = at
-    if (!ad || !playing || !on) return
+    // A player that runs itself steps over them by itself.
+    if (!ad || !playing || !on || player.runsItself) return
     const key = adKey(ad)
     if (this.#done.has(key)) return
     if (before === null || before >= ad.startMs || at - before > ENTER_MS) return
     this.#done.add(key)
     player.jumpOver({ startMs: ad.startMs, endMs: ad.endMs })
+    this.#offerBack(ad)
+  }
+
+  /** The player that runs itself stepped over `span`: not again, and offer the way back. */
+  #steppedOver(span: Span): void {
+    const ad = this.ads.find((a) => a.startMs === span.startMs && a.endMs === span.endMs) ?? span
+    this.#done.add(adKey(ad))
+    this.#handSkips()
+    this.#offerBack(ad)
+  }
+
+  /** Tell the player that runs itself which ads to step over: none when the setting is off. */
+  #handSkips(): void {
+    if (!player.runsItself) return
+    // Not read yet: one it moved on to by itself was given its ads beforehand,
+    // and they stand until the story says otherwise.
+    const what = player.current?.what
+    const story = what?.type === 'story' ? what.id : null
+    if (story !== this.#story || (story !== null && this.#episode === null)) return
+    const settings = upnext.settings
+    const on = settings?.skipAds === true && settings.topics !== false
+    const ads = on ? this.ads.filter((ad) => !this.#done.has(adKey(ad))) : []
+    player.planSkips(ads.map(({ startMs, endMs }) => ({ startMs, endMs })))
+  }
+
+  /** Say for a few seconds that `ad` was stepped over. */
+  #offerBack(ad: AdBreak): void {
     this.#unskip()
     this.skipped = ad
     this.#skippedTimer = setTimeout(() => {
@@ -418,12 +460,7 @@ class Topics {
   #offerSkipAction(on: boolean): void {
     if (on === this.#skipAction) return
     this.#skipAction = on
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
-    try {
-      navigator.mediaSession.setActionHandler('skipad', on ? () => this.skipAd() : null)
-    } catch {
-      // A lock screen with no Skip ad: the player's own button is still there.
-    }
+    player.offerSkipAd(on ? () => this.skipAd() : null)
   }
 
   // ── forgetting ───────────────────────────────────────────────────────
