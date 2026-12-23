@@ -57,6 +57,7 @@ import { guardedRefresh } from './store/refresh'
 import { addDays, localeWeekStart, todayIso } from './time'
 import type {
   BrowserConnection,
+  BrowserExtensionFolder,
   ScreenApp,
   ScreenAppRow,
   ScreenCategory,
@@ -183,6 +184,9 @@ class ScreenTimeState {
    * would do nothing.
    */
   statusError = $state<string | null>(null)
+  /** The folder a browser loads the extension from, or `null`: not asked
+   *  yet, or this shell keeps none. */
+  extensionFolder = $state<BrowserExtensionFolder | null>(null)
   /** "Start the next thing" (`c`) asked for a new category: the categories
    *  pane opens and its form takes this as the cue to focus. Cleared by
    *  whoever acts on it. */
@@ -432,6 +436,7 @@ class ScreenTimeState {
     this.settings = null
     this.status = null
     this.statusError = null
+    this.extensionFolder = null
     this.busy = false
     this.wantsNewCategory = false
   }
@@ -904,6 +909,40 @@ class ScreenTimeState {
     } finally {
       this.busy = this.#loads > 0
       void this.refreshStatus()
+    }
+  }
+
+  /** Ask what the extension's folder holds. A failure leaves nothing to
+   *  draw, and is not worth a notice. */
+  async loadExtensionFolder(): Promise<void> {
+    try {
+      this.extensionFolder = await api.browserExtensionFolder()
+    } catch (e) {
+      this.extensionFolder = null
+      if (isLocked(e)) return quietly(e)
+    }
+  }
+
+  /** Put this app's version of the extension in its folder. Answers whether
+   *  it did. */
+  async installExtension(): Promise<boolean> {
+    try {
+      this.extensionFolder = await api.browserExtensionInstall()
+      return true
+    } catch (e) {
+      await handle(e)
+      // The folder may not be what it was: something was put in it.
+      await this.loadExtensionFolder()
+      return false
+    }
+  }
+
+  /** Open the extension's folder in the file manager. */
+  async revealExtensionFolder(): Promise<void> {
+    try {
+      await api.browserExtensionReveal()
+    } catch (e) {
+      await handle(e)
     }
   }
 

@@ -40,6 +40,8 @@
     $("device").textContent = status.device || "named by the app";
     $("browser").textContent =
       status.browser + ', sent as "' + status.collector + '"';
+    const { version, version_name: name } = ext.runtime.getManifest();
+    $("version").textContent = "version " + (name || version);
     $("last-sent").textContent = status.lastSent
       ? ago(status.lastSent) +
         (status.lastAccepted ? ", " + plural(status.lastAccepted, "run") : "")

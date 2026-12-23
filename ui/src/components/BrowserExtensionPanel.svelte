@@ -11,6 +11,9 @@
   // state, and gone when the tab closes: it carries a token that can add
   // screen time to this vault, and there is no asking for it again -- only
   // connecting the browser afresh.
+  //
+  // Chromium browsers load the extension from a folder the app keeps up to
+  // date (docs/plans/extension-updates.md). Firefox is updated by hand.
 
   import { onDestroy } from 'svelte'
   import { relativeTime } from '../lib/format'
@@ -21,11 +24,13 @@
   import ActionRow from './settings/ActionRow.svelte'
   import ChoiceRow from './settings/ChoiceRow.svelte'
   import FactRow from './settings/FactRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
   import SettingsSection from './settings/SettingsSection.svelte'
   import SwitchRow from './settings/SwitchRow.svelte'
 
   // Where this computer stands, asked whenever the tab opens.
   void screentime.refreshStatus()
+  void screentime.loadExtensionFolder()
 
   const status = $derived(screentime.status)
   /** The GNOME Shell extension reports here too, and is not a browser. */
@@ -46,6 +51,35 @@
   let connection = $state<BrowserConnection | null>(null)
   let copied = $state(false)
   let copiedTimer: ReturnType<typeof setTimeout> | null = null
+
+  const folder = $derived(screentime.extensionFolder)
+  /** The folder's own name, which is what a browser's file picker shows. */
+  const folderName = $derived(folder?.path.split(/[\\/]/).pop() ?? '')
+  const inFolder = $derived(
+    folder?.state === 'current' || folder?.state === 'older' || folder?.state === 'newer',
+  )
+  let installing = $state(false)
+  /** The extension was put in the folder while this tab was open. */
+  let fetched = $state(false)
+  const steps = $derived(
+    browser !== 'firefox' &&
+      inFolder &&
+      (fetched || (folder?.state === 'current' && !clients.some((c) => c.collector === browser))),
+  )
+  const extensionsPage = $derived(
+    `${browser === 'edge' || browser === 'brave' ? browser : 'chrome'}://extensions`,
+  )
+
+  /** Get the extension, or bring the folder up to date. */
+  async function install() {
+    const first = !inFolder
+    installing = true
+    try {
+      if ((await screentime.installExtension()) && first) fetched = true
+    } finally {
+      installing = false
+    }
+  }
 
   async function connect() {
     connecting = true
@@ -103,6 +137,67 @@
       disabled={connecting}
       onchange={(b: string) => (browser = b)}
     />
+    {#if browser === 'firefox'}
+      <FactRow label="Extension">
+        A zip on the release page, updated by hand. Firefox has no automatic update yet.
+      </FactRow>
+    {:else if folder?.state === 'none'}
+      <ActionRow
+        label="Extension"
+        hint="Goes in a folder in your home folder, then updates itself with Jatayu."
+        button="Get the extension"
+        busy={installing}
+        primary
+        onclick={install}
+      />
+    {:else if folder?.state === 'taken'}
+      <ActionRow
+        label="Extension"
+        hint="“{folderName}” in your home folder has other things in it. Move it."
+        button="Try again"
+        busy={installing}
+        onclick={install}
+      />
+    {:else if folder}
+      <SettingRow
+        label="Extension"
+        hint={!folder.version
+          ? `Part of it is missing. Jatayu has version ${folder.offered}.`
+          : folder.state === 'older'
+            ? `Version ${folder.version}. Jatayu has ${folder.offered}.`
+            : `Version ${folder.version}`}
+        stack
+      >
+        <div class="folder">
+          <code>{folder.path}</code>
+          <div class="set-inline">
+            {#if folder.state === 'older'}
+              <button type="button" class="btn btn-primary" disabled={installing} onclick={install}>
+                {#if installing}<span class="spinner"></span>{/if}
+                Update
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="btn btn-outline"
+              onclick={() => void screentime.revealExtensionFolder()}
+            >
+              Show folder
+            </button>
+          </div>
+        </div>
+      </SettingRow>
+    {/if}
+    {#if steps}
+      <div class="set-pad">
+        <ol aria-label="Add the extension to your browser">
+          <li>Open <code>{extensionsPage}</code>, turn on Developer mode and leave it on.</li>
+          <li>Choose Load unpacked and pick the folder “{folderName}”.</li>
+          <li>Remove any older Jatayu extension.</li>
+          <li>Connect it with a connection code, below.</li>
+        </ol>
+      </div>
+    {/if}
     <SwitchRow
       label="Save links and pages to Jatayu"
       hint="The extension can add a link to your Library or a page to your notes."
@@ -129,12 +224,7 @@
 
     {#if connection}
       <div class="set-pad code">
-        <p>
-          Add the Jatayu browser extension to your browser — it is in the <code
-            >extensions/browser</code
-          >
-          folder of the app — then open its options and paste this code. You will only see the code once.
-        </p>
+        <p>Open the extension’s options and paste this code. The code is shown only once.</p>
         <div class="set-inline">
           <input
             class="field code-text"
@@ -175,6 +265,19 @@
 <style>
   p {
     margin: 0;
+  }
+  ol {
+    margin: 0;
+    padding-left: var(--sp-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+  .folder {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-2);
   }
   code {
     font-size: var(--text-xs);

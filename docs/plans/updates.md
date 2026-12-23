@@ -41,6 +41,9 @@ and `UpdatePill.svelte` (the top bar). The release's half is
 | Windows `.exe`, `.msi` | the installer, started as the app ends, which starts the app again |
 | built from source | nothing: the offer links to the release's page |
 
+The browser extension in Chrome and its relatives follows the app
+([extension-updates.md](extension-updates.md)).
+
 Phones have TestFlight, and a server is updated by whoever runs it. A desktop
 whose vault is on a server checks the protocol number when it connects, and
 says which of the two is older.

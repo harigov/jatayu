@@ -24,15 +24,31 @@ Plain JavaScript, no build step, no dependencies. The design is in
 
 ## Install
 
-Each Jatayu release has the extension as downloads: a zip for Chrome, a zip
-for Firefox, and (when it was built) a Safari app.
+For Chrome and its relatives the desktop app has the extension and keeps it up
+to date. Each release also has it as downloads: a zip for Chrome, a zip for
+Firefox, and (when it was built) a Safari app.
 
 ### Chrome, Chromium, Edge, Brave
 
-1. Unzip `jatayu-extension-chrome-<version>.zip` into a folder you will keep.
+1. In Jatayu, open **Settings → Connections → Browser** and choose **Get the
+   extension**. It puts a folder, `Jatayu browser extension`, in your home
+   folder.
 2. Open `chrome://extensions` (`edge://extensions`, `brave://extensions`).
-3. Turn on **Developer mode**.
-4. Choose **Load unpacked** and pick the unzipped folder.
+3. Turn on **Developer mode**, and leave it on: the browser switches off
+   extensions like this one without it.
+4. Choose **Load unpacked** and pick that folder.
+5. If you had an older copy from a zip, remove it.
+
+From then on it updates with the app. A newer version of the app refreshes the
+folder a minute after it starts, and the extension reloads itself soon after,
+keeping its connection. It waits while its panel is open; the panel then has an
+**Update** button. If a new version asks the browser for more, Jatayu tells
+you, because the browser does not. The design is in
+`docs/plans/extension-updates.md`.
+
+On a computer without the app, unzip `jatayu-extension-chrome-<version>.zip`
+into a folder you will keep and load that. To update it, replace the folder's
+contents with the new version's: the extension notices those too.
 
 To run it from a checkout instead, run `node scripts/package-extension.mjs`
 and load its `chrome` folder; the `extensions/browser` folder is the source,
@@ -286,6 +302,7 @@ into things. So:
 | `pagelib.js`                                | Pure: the bodies of the save and ask calls and their caps, the NDJSON reader, the safe reply renderer. |
 | `clip.js`                                   | Menus, shortcuts, reading the page, the save calls, the toolbar mark, opening the assistant.           |
 | `drawer.js`                                 | Background: whether the toolbar button opens the assistant or the menu.                                |
+| `update.js`                                 | Background: becoming the newer version the app has put in the folder.                                  |
 | `sidepanel.html`, `.js`, `.css`             | The assistant.                                                                                         |
 | `actlib.js`                                 | Pure: what is refused, asked about, or done in a page.                                                 |
 | `tabs.js`                                   | Drives one tab for one turn: judge, ask, act, wait, look.                                              |

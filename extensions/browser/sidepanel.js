@@ -29,6 +29,7 @@
 (function () {
   const { ext, ask } = globalThis.ScreenTimeUi;
   const P = globalThis.JatayuPage;
+  const U = globalThis.JatayuUpdate;
   const $ = (id) => document.getElementById(id);
 
   // Opened as a window of its own (Safari has no side panel).
@@ -744,7 +745,20 @@
     $("send").hidden = on;
     $("stop").hidden = !on;
     showAct();
+    void offerUpdate();
     if (!on) $("elsewhere").hidden = true;
+  }
+
+  // The app has put a newer version in this extension's folder (update.js). It
+  // waits for the drawer to close, which can be days, so the drawer offers it.
+  async function offerUpdate() {
+    let ready;
+    try {
+      ready = (await sessionArea.get(U.READY))[U.READY];
+    } catch (_) {
+      ready = null;
+    }
+    $("update").hidden = !ready || !!running;
   }
 
   function remember() {
@@ -772,7 +786,7 @@
     running = turn;
     setRunning(true);
     try {
-      return await converse(turn, prompt, typed);
+      return await U.busy(() => converse(turn, prompt, typed));
     } finally {
       endTurn(turn);
       // A new conversation may have replaced this turn already.
@@ -1217,6 +1231,15 @@
     $("prompt").focus();
   });
 
+  $("update-now").addEventListener("click", () => {
+    $("update-now").disabled = true;
+    // Done, it takes this page with it, so only a no is heard.
+    ask("updateNow").catch((e) => {
+      $("update-now").disabled = false;
+      toast(e.message);
+    });
+  });
+
   $("open-options").addEventListener("click", () => {
     ext.runtime.openOptionsPage();
   });
@@ -1333,6 +1356,7 @@
 
   ext.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.config) void loadConfig();
+    if (area === "session" && changes[U.READY]) void offerUpdate();
   });
 
   // Where the browser can close the drawer from its button, the background
@@ -1384,6 +1408,7 @@
       // A fresh conversation, then.
     }
     await loadConfig();
+    void offerUpdate();
     await refreshPage();
     watchTabs();
     if (!$("chat").hidden) $("prompt").focus();

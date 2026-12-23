@@ -481,6 +481,10 @@ details.folded[open] summary {
   padding: 0.15rem 0.7rem;
 }
 
+#update span {
+  white-space: normal;
+}
+
 .composer {
   padding: 0.3rem 0.6rem 0.6rem;
 }

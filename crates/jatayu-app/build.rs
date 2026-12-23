@@ -217,6 +217,10 @@ const APP_COMMANDS: &[&str] = &[
     "screentime_set_device",
     "screentime_install_gnome_extension",
     "screentime_connect_browser",
+    // The browser extension's folder.
+    "browser_extension_folder",
+    "browser_extension_install",
+    "browser_extension_reveal",
     // Health: an Apple export.
     "health_import_apple",
 ];
@@ -291,7 +295,41 @@ fn link_clang_runtime() {
     }
 }
 
+/// Write `browser_extension.rs` for `src/browserext.rs` to include: the browser
+/// extension's files by name, its manifest aside. The same files that
+/// `listRuntime` in `scripts/package-extension.mjs` packs; a test in
+/// `browserext.rs` compares the two.
+fn list_browser_extension() -> std::io::Result<()> {
+    // Asked as it runs: a build directory can serve more than one checkout.
+    let here = std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
+    let root = std::path::Path::new(&here).join("../../extensions/browser");
+    println!("cargo:rerun-if-changed={}", root.display());
+    let mut files = Vec::new();
+    for (folder, prefix) in [(root.clone(), ""), (root.join("icons"), "icons/")] {
+        for entry in std::fs::read_dir(folder)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let page = [".js", ".html", ".css"].iter().any(|end| name.ends_with(end));
+            if entry.file_type()?.is_file() && (page || !prefix.is_empty()) {
+                files.push((format!("{prefix}{name}"), entry.path()));
+            }
+        }
+    }
+    files.sort();
+    let mut list = String::from("const FILES: &[(&str, &[u8])] = &[\n");
+    for (name, path) in files {
+        list += &format!("    ({name:?}, include_bytes!({path:?})),\n");
+    }
+    list += "];\n";
+    let out = std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR");
+    std::fs::write(std::path::Path::new(&out).join("browser_extension.rs"), list)
+}
+
 fn main() {
+    if let Err(error) = list_browser_extension() {
+        println!("the browser extension's files could not be listed: {error}");
+        std::process::exit(1);
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         link_clang_runtime();
     }

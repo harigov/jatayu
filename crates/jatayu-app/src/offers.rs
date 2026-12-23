@@ -2317,6 +2317,12 @@ pub fn on_notice_action(app: &AppHandle, key: &str, action: &str) {
             }
             return;
         }
+        _ if key == crate::browserext::NOTICE_KEY => {
+            if let Err(e) = crate::windows::show_settings(app, "connections") {
+                tracing::warn!(error = %e.message, "could not show Settings");
+            }
+            return;
+        }
         // "default", and anything a daemon invents: a click on the body.
         _ => {
             crate::tray::raise_window(app);

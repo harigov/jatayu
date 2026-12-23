@@ -36,6 +36,7 @@ import type {
   TxnPatch,
   TxnQuery,
   BrowserConnection,
+  BrowserExtensionFolder,
   ScreenApp,
   ScreenAppId,
   ScreenCategory,
@@ -3615,6 +3616,13 @@ export const api = {
       clip: features.clip,
       ask: features.ask,
     }),
+  // The extension's Chrome build, kept in a folder in the home folder for the
+  // browser to load. See docs/plans/extension-updates.md.
+  browserExtensionFolder: () => invoke<BrowserExtensionFolder>('browser_extension_folder'),
+  /** Put this app's version in the folder. */
+  browserExtensionInstall: () => invoke<BrowserExtensionFolder>('browser_extension_install'),
+  /** Open the folder in the file manager. */
+  browserExtensionReveal: () => invoke<void>('browser_extension_reveal'),
 
   // ── The phone's own half ───────────────────────────────────────────
   //

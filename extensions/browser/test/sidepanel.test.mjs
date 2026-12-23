@@ -52,6 +52,8 @@ function fakes() {
     front: { id: 1, windowId: 7, url: "https://shop.example/", title: "Shop" },
     first: null,
     save: () => ({ ok: true, title: "Shop" }),
+    ready: window.readyAtOpen, // storage.session's updateReady
+    listeners: [], // of storage.onChanged
   };
   window.fake = fake;
 
@@ -66,6 +68,14 @@ function fakes() {
   const event = () => ({ addListener() {} });
   window.chrome = {
     storage: {
+      // Only the offer of an update is told apart from what `local` holds.
+      session: {
+        get: async (key) =>
+          key === "updateReady"
+            ? { updateReady: fake.ready }
+            : window.chrome.storage.local.get(key),
+        set: async (what) => window.chrome.storage.local.set(what),
+      },
       local: {
         get: async (key) => ({
           // What a drawer before this one left.
@@ -79,7 +89,7 @@ function fakes() {
         set: async (what) => void fake.sent.push(["stored", what]),
         remove: async () => {},
       },
-      onChanged: event(),
+      onChanged: { addListener: (fn) => fake.listeners.push(fn) },
     },
     tabs: {
       query: async () => [{ ...fake.front }],
@@ -169,9 +179,10 @@ const DRIVER = `globalThis.JatayuTab = {
   },
 };`;
 
-async function drawer(leftBehind) {
+async function drawer(leftBehind, ready) {
   const page = await browser.newPage();
   await page.addInitScript((left) => (window.leftBehind = left), leftBehind);
+  await page.addInitScript((offer) => (window.readyAtOpen = offer), ready);
   await page.route(`${ORIGIN}/**`, (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
     const file = at(`../${name}`);
@@ -701,3 +712,68 @@ test(
     }
   },
 );
+
+const NEWER = { version: "1.0.0.14", name: "1.0.0-alpha.14" };
+
+// What the background writes to storage.session, and the drawer hears of it.
+const offerChanges = (page, offer) =>
+  page.evaluate((offer) => {
+    fake.ready = offer;
+    for (const fn of fake.listeners) fn({ updateReady: {} }, "session");
+  }, offer);
+
+test("a newer version waiting is offered", { skip }, async () => {
+  const page = await drawer(undefined, NEWER);
+  await page.waitForSelector("#update", { state: "visible" });
+  await page.close();
+});
+
+test("an offer that comes and goes is followed", { skip }, async () => {
+  const page = await drawer();
+  assert.ok(await page.isHidden("#update"));
+  await offerChanges(page, NEWER);
+  await page.waitForSelector("#update", { state: "visible" });
+  await offerChanges(page, null);
+  await page.waitForSelector("#update", { state: "hidden" });
+  await page.close();
+});
+
+test("Update is not offered while a reply runs", { skip }, async () => {
+  const page = await drawer(undefined, NEWER);
+  await page.waitForSelector("#update", { state: "visible" });
+  await say(page, "go");
+  await page.waitForSelector("#update", { state: "hidden" });
+  // Nor when the offer is written again meanwhile.
+  await offerChanges(page, NEWER);
+  await page.waitForTimeout(100);
+  assert.ok(await page.isHidden("#update"));
+  await page.evaluate(() => {
+    fake.line({ type: "finished" });
+    fake.end();
+  });
+  await page.waitForSelector("#update", { state: "visible" });
+  await page.close();
+});
+
+test("Update asks for it, and a no is said", { skip }, async () => {
+  const page = await drawer(undefined, NEWER);
+  await page.evaluate(() => {
+    fake.save = () =>
+      new Promise((resolve) => {
+        fake.refuse = () =>
+          resolve({ ok: false, error: "Jatayu is still working." });
+      });
+  });
+  await page.click("#update-now");
+  await page.waitForFunction(() => fake.refuse);
+  assert.deepEqual(await page.evaluate(() => fake.saves), [
+    { type: "updateNow" },
+  ]);
+  assert.ok(await page.isDisabled("#update-now"));
+  await page.evaluate(() => fake.refuse());
+  await page.waitForSelector("#toast", { state: "visible" });
+  assert.equal(await page.textContent("#toast"), "Jatayu is still working.");
+  assert.ok(await page.isEnabled("#update-now"));
+  assert.ok(await page.isVisible("#update"));
+  await page.close();
+});

@@ -63,6 +63,9 @@ mod files;
 mod frame;
 #[cfg(target_os = "linux")]
 mod gnome;
+// The browser extension's folder, kept up to date. See `browserext`.
+#[cfg(desktop)]
+mod browserext;
 // The assistant's questions on the panel. See `askcard`.
 #[cfg(desktop)]
 mod askcard;

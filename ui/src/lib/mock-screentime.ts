@@ -41,6 +41,7 @@ import { MAX_APPS, cleanApp } from './site-limits'
 import { addDays, daysApart, isoDate, startOfDay, todayIso } from './time'
 import type {
   BrowserConnection,
+  BrowserExtensionFolder,
   IngestReport,
   ScreenApp,
   ScreenAppRow,
@@ -1448,6 +1449,19 @@ const shell = {
   /** When tracking was last turned off, for `lastSent`. */
   stoppedAt: 0,
   connections: 0,
+  /** Whether the browser extension has been put in its folder. */
+  extension: false,
+}
+
+const EXTENSION_VERSION = '1.0.0-alpha.13'
+
+function extensionFolder(): BrowserExtensionFolder {
+  return {
+    path: '/home/you/Jatayu browser extension',
+    state: shell.extension ? 'current' : 'none',
+    version: shell.extension ? EXTENSION_VERSION : null,
+    offered: EXTENSION_VERSION,
+  }
 }
 
 function shellStatus(): ScreenTimeStatus {
@@ -1545,13 +1559,16 @@ export const MOCK_SCREENTIME_COMMANDS: ReadonlySet<string> = new Set([
   'delete_screen_time',
 ])
 
-/** The shell's `screentime_*` commands: this computer's, answered locked or not. */
+/** The shell's `screentime_*` and `browser_extension_*` commands: this computer's, answered locked or not. */
 export const MOCK_SCREENTIME_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'screentime_status',
   'screentime_set_tracking',
   'screentime_set_device',
   'screentime_install_gnome_extension',
   'screentime_connect_browser',
+  'browser_extension_folder',
+  'browser_extension_install',
+  'browser_extension_reveal',
 ])
 
 export function mockScreenTime(cmd: string, args: Record<string, unknown>): unknown {
@@ -1621,6 +1638,13 @@ export function mockScreenTime(cmd: string, args: Record<string, unknown>): unkn
       return shellStatus()
     case 'screentime_connect_browser':
       return connectBrowser(str(args.browser), args.clip !== false, args.ask === true)
+    case 'browser_extension_folder':
+      return extensionFolder()
+    case 'browser_extension_install':
+      shell.extension = true
+      return extensionFolder()
+    case 'browser_extension_reveal':
+      return undefined
   }
   throw new VaultError('unknown', `no mock for command ${cmd}`)
 }

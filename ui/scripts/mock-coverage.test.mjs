@@ -104,6 +104,9 @@ for (const cmd of [
   'screentime_set_device',
   'screentime_install_gnome_extension',
   'screentime_connect_browser',
+  'browser_extension_folder',
+  'browser_extension_install',
+  'browser_extension_reveal',
   'health_import_apple',
 ]) {
   const domain = mockDomainFor(cmd)

@@ -109,6 +109,12 @@
       // A new version of the app: this is the page that installs it.
       if (key === 'app-version')
         return { label: 'See the update', run: () => panels.openSettings('general') }
+      // An update to the browser extension asks for something new.
+      if (key === 'browser-extension')
+        return {
+          label: 'See the extension',
+          run: () => panels.openSettings('connections', 'browser'),
+        }
       // This copy is too old for the computer it is connected to, which can
       // be heard on the lock screen, where there are no Settings to open.
       if (key === 'remote:outdated') return { label: 'Update…', run: () => (updates.needed = true) }

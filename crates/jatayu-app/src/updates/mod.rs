@@ -37,7 +37,7 @@ use std::time::{Duration, Instant};
 use jatayu_core::Vault;
 use jatayu_service::backup;
 use jatayu_service::error::{CommandError, CommandResult, codes};
-use jatayu_service::events::{Level, Notification};
+use jatayu_service::events::{EventSink, Level, Notification};
 use jatayu_service::http;
 use jatayu_service::service::Service;
 use jiff::{SignedDuration, Timestamp};
@@ -293,18 +293,19 @@ fn tell(app: &AppHandle) {
     if !is_news(&version, &settings, &seen) {
         return;
     }
-    let state = app.state::<AppState>();
-    // A vault on another computer keeps its own notices; this one is about
-    // this computer, and goes no further than its window.
-    let sink = match state.local_service() {
-        Some(service) => service.events(),
-        None => match state.sink() {
-            Some(sink) => sink,
-            None => return,
-        },
-    };
+    let Some(sink) = notices(app) else { return };
     sink.notify(notice(&version, &app.package_info().version.to_string()));
     note_told(&version);
+}
+
+/// Where a notice about this computer goes. A vault on another computer keeps
+/// its own notices, and this one goes no further than its window.
+pub fn notices(app: &AppHandle) -> Option<Arc<dyn EventSink>> {
+    let state = app.state::<AppState>();
+    match state.local_service() {
+        Some(service) => Some(service.events()),
+        None => state.sink(),
+    }
 }
 
 /// Whether a notice about `version` would say something new and welcome.
