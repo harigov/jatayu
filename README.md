@@ -1080,8 +1080,9 @@ change what they describe, regenerate them and commit the result:
 
 | File | Regenerate with | Checked by |
 |---|---|---|
-| `crates/jatayu-service/surface.json` (the command surface) and `ui/src/lib/generated/` (`commands.ts`, `api.ts` and `positional.json`) | `make fix`, or `UPDATE_SURFACE=1 cargo test -p jatayu-service --test surface` then `npm --prefix ui run gen:api` | `make test`; `make lint` fails if the client is stale |
-| `crates/jatayu-service/mcp.json`, `wire_names.json`, `change_events.json` | `UPDATE_SURFACE=1 cargo test -p jatayu-service` (all four snapshots) | `make test` |
+| `crates/jatayu-service/surface.json` (the command surface) and `ui/src/lib/generated/` (`commands.ts`, `api.ts` and `positional.json`) | `make fix`, or `UPDATE_SURFACE=1 cargo test -p jatayu-service --test surface` then `npm --prefix ui run gen:api` | `make test`; `make lint` and CI fail if the client is stale |
+| `crates/jatayu-service/mcp.json`, `wire_names.json`, `change_events.json` | `UPDATE_SURFACE=1 cargo test -p jatayu-service` (every snapshot of that crate) | `make test` |
+| `crates/jatayu-service/tests/offered_tools.txt` (the tools each kind of turn is offered, in order) | `UPDATE_SURFACE=1 cargo test -p jatayu-service --lib offered` | `make test` |
 | `crates/jatayu-core/schema/record-schema.json` | `UPDATE_SCHEMA=1 cargo test -p jatayu-core --features schema --test schema` | by hand only; CI runs the UI side, `node ui/scripts/check-types-drift.mjs` |
 | `tests/fixtures/schema-golden.json` in the SQLite and Postgres stores | `UPDATE_SCHEMA_GOLDEN=1` (Postgres needs `JATAYU_TEST_DATABASE_URL`) | `make test` |
 | `crates/jatayu-vault/tests/fixtures/frozen/` | only for a new record kind: see `tests/fixture_writer.rs` | `make test` |

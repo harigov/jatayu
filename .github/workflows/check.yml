@@ -358,6 +358,20 @@ jobs:
       - name: Format, lint, typecheck and test
         run: npm --prefix ui run check
 
+      # The client is generated from the command table's snapshot, which the
+      # Rust tests hold to the table: together they catch a command whose
+      # generated half was edited or never regenerated.
+      - name: The generated client is current
+        run: |
+          set -euo pipefail
+          npm --prefix ui run gen:api
+          git diff --exit-code -- ui/src/lib/generated
+
+      # What ships, built as it ships: it fails if the mock backend would be
+      # in it (`ui/scripts/no-mock.mjs`).
+      - name: Release build
+        run: npm --prefix ui run build
+
       # The browser extension has no packages to install: plain JavaScript and
       # Node's own test runner. The second command builds all three browsers'
       # packages into a temporary directory and checks that every file their
