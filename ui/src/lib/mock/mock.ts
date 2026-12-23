@@ -33,8 +33,6 @@ import type {
   Attachment,
   Memory,
   MemoryOrigin,
-  ModelSettings,
-  ModelSlot,
   Skill,
   LibrarySkillEntry,
 } from '../types'
@@ -42,7 +40,7 @@ import { addDays } from '../time'
 import { DIGEST_MARKER } from '../assistant/dream'
 import { sitesCover } from '../assistant/agent'
 import type { DeviceSpeech, DeviceSpeechView } from '../types'
-import { imageEndpointOf, speechEndpointOf, voiceEndpointOf } from '../accounts/accounts'
+import { speechEndpointOf } from '../accounts/accounts'
 import { mockJobsInit, mockOnChange, mockStartResearch } from './mock-jobs'
 import { mockSetItemLookup, mockFeedFile } from './mock-feed'
 import { bindAssistantOn } from './mock-assistant-day'
@@ -56,11 +54,6 @@ import { mockFreshVault } from './mock-setup'
 import { isMockFilesCommand, mockFilesInvoke, mockMadePicture } from './mock-files'
 import { mockFollowUps } from './mock-mail'
 import {
-  mockBenchmarkDecisionModel,
-  mockCancelSpeechModelDownload,
-  mockDeleteSpeechModel,
-  mockDecisionModels,
-  mockDownloadSpeechModel,
   mockMeetingsInit,
   mockMeetingsSeedNotes,
   mockOnMeetingCountdown,
@@ -113,11 +106,6 @@ import {
   agentSettings,
   modelSettings,
   modelKeys,
-  mockDecisionEndpoint,
-  mockModelEndpoints,
-  mockEndpoint,
-  mockAllEndpoints,
-  modelSettingsView,
   conversations,
   memories,
   skillLibrary,
@@ -125,7 +113,6 @@ import {
   DREAM_CONVERSATION,
   mockTrustSite,
   sleep,
-  setModelSettings,
   takeId,
 } from './mock-db'
 import { COVERS } from './mock-library'
@@ -323,49 +310,6 @@ function mockSpeech(): MockSpeech {
   return { speech, hasKey: endpoint != null && modelKeys.has(endpoint) }
 }
 mockMeetingsReadSpeechFrom(mockSpeech)
-
-/** The endpoint the card named by `args.tier` points at -- what its key is filed under. */
-function modelSlotEndpoint(args: Record<string, unknown>): string {
-  const tier = args.tier as ModelSlot
-  if (tier === 'decision') {
-    if (!modelSettings.decision) {
-      throw new VaultError('invalid', 'no decision model is configured')
-    }
-    const endpoint = mockDecisionEndpoint(modelSettings.decision)
-    if (!endpoint) throw new VaultError('invalid', 'a decision model on this computer needs no key')
-    return endpoint
-  }
-  if (tier === 'speech') {
-    const speech = modelSettings.speech
-    if (!speech) {
-      throw new VaultError('invalid', 'no speech model is configured; set one in Settings → Models')
-    }
-    const endpoint = speechEndpointOf(speech.transcriber)
-    if (!endpoint) throw new VaultError('invalid', 'a speech model on this computer needs no key')
-    return endpoint
-  }
-  if (tier === 'voice') {
-    const voice = modelSettings.voice
-    if (!voice) {
-      throw new VaultError('invalid', 'no voice is configured; set one in Settings → Models')
-    }
-    const endpoint = voiceEndpointOf(voice.synthesiser)
-    if (!endpoint) throw new VaultError('invalid', 'a voice on this computer needs no key')
-    return endpoint
-  }
-  if (tier === 'image') {
-    const image = modelSettings.image
-    if (!image) {
-      throw new VaultError('invalid', 'no image model is configured; set one in Settings → Models')
-    }
-    const endpoint = imageEndpointOf(image.generator)
-    if (!endpoint) throw new VaultError('invalid', 'an image model on this computer needs no key')
-    return endpoint
-  }
-  const config = modelSettings[tier]
-  if (!config) throw new VaultError('invalid', `no ${tier} model is configured`)
-  return mockEndpoint(config.baseUrl)
-}
 const agentMessages: AgentMessage[] = []
 attachMockMemories(memories)
 
@@ -1002,67 +946,6 @@ export const mockInvoke = async <T>(
         (args.stats as GlanceStat[] | undefined) ?? [],
         (args.weekStart as string | null | undefined) ?? null,
       ) as T
-
-    case 'model_settings':
-      requireUnlocked()
-      return modelSettingsView() as T
-
-    case 'save_model_settings': {
-      requireUnlocked()
-      const before = modelSettingsView().acknowledgement
-      const beforeEndpoints = mockModelEndpoints()
-      setModelSettings(structuredClone(args.settings as ModelSettings))
-      modelSettings.voiceMode ??= null
-      modelSettings.decision ??= null
-      modelSettings.speech ??= null
-      modelSettings.voice ??= null
-      // As the real one: a key no card points at any more is forgotten --
-      // the speech card counts.
-      const inUse = new Set(mockAllEndpoints())
-      for (const endpoint of [...modelKeys]) if (!inUse.has(endpoint)) modelKeys.delete(endpoint)
-      // And clears every account's mail acknowledgement when the endpoints
-      // mail may go to change -- unless they only got fewer, when one given
-      // for the old list moves to the new one. See `Vault::save_model_settings`.
-      const after = modelSettingsView().acknowledgement
-      if (after !== before) {
-        const fewer = mockModelEndpoints().every((e) => beforeEndpoints.includes(e))
-        for (const account of accounts) {
-          const kept = fewer && account.assistantProviderAcknowledged === before
-          account.assistantProviderAcknowledged = kept ? after : null
-        }
-      }
-      return modelSettingsView() as T
-    }
-
-    case 'set_model_key':
-      requireUnlocked()
-      if (!str(args.key).trim()) throw new VaultError('invalid', 'an API key cannot be blank')
-      modelKeys.add(modelSlotEndpoint(args))
-      return modelSettingsView() as T
-
-    case 'clear_model_key':
-      requireUnlocked()
-      modelKeys.delete(modelSlotEndpoint(args))
-      return modelSettingsView() as T
-
-    case 'decision_models':
-      requireUnlocked()
-      return mockDecisionModels() as T
-    case 'download_decision_model':
-      requireUnlocked()
-      mockDownloadSpeechModel(str(args.id))
-      return undefined as T
-    case 'cancel_decision_model_download':
-      requireUnlocked()
-      mockCancelSpeechModelDownload(str(args.id))
-      return undefined as T
-    case 'delete_decision_model':
-      requireUnlocked()
-      mockDeleteSpeechModel(str(args.id))
-      return undefined as T
-    case 'benchmark_decision_model':
-      requireUnlocked()
-      return (await mockBenchmarkDecisionModel(str(args.id))) as T
 
     case 'list_conversations': {
       requireUnlocked()
