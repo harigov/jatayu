@@ -20,6 +20,17 @@
 //! row counted: what other people said in them, and any part of them already
 //! archived. So the row's count says how much of the Inbox is theirs, and the
 //! buttons and what they report afterwards count conversations.
+//!
+//! # What a row says beyond its count
+//!
+//! Which of several hundred senders to clear out is decided by what the
+//! person did with their mail: whether they ever read it, ever answered it,
+//! asked to be taken off the list. An Inbox cannot say that, since what was
+//! read is usually what was archived, so each row can carry a
+//! [`SenderHistory`] counted over every folder. That count reads the whole
+//! account, so a caller may draw the rows first and ask for it after; until it
+//! is known, nothing here claims it. [`fill_in`] puts the two together and
+//! weighs the signs of spam ([`super::spam`]).
 
 use std::collections::{HashMap, HashSet};
 
@@ -28,7 +39,63 @@ use serde::Serialize;
 
 use crate::id::{AccountId, MailMessageId, ThreadId};
 use crate::insights::Me;
+use crate::mail::spam::{Familiar, SpamSign, UNSUBSCRIBE_GRACE, likely_spam, spam_signs};
 use crate::mail::{Message, UnsubscribeVia};
+
+/// One sender's mail in every folder, however old: what an Inbox cannot say.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SenderHistory {
+    /// Messages they ever sent that are still stored, Trash and Spam included.
+    pub received: u32,
+    /// How many of `received` were read.
+    pub read: u32,
+    /// Whether the person wrote in any conversation this sender did.
+    pub answered: bool,
+    /// Their first message.
+    pub first: Timestamp,
+    /// Whether any of it is in Spam.
+    pub in_spam: bool,
+    /// When the person last asked to be taken off their list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsubscribed_at: Option<Timestamp>,
+}
+
+impl SenderHistory {
+    /// One message's worth, to add others to.
+    pub fn of(message: &Message) -> Self {
+        Self {
+            received: 1,
+            read: u32::from(!message.flags.unread()),
+            answered: false,
+            first: message.date,
+            in_spam: false,
+            unsubscribed_at: message.unsubscribe.as_ref().and_then(|header| header.asked_at),
+        }
+    }
+
+    /// What a row alone says, for a sender nothing else is known of.
+    pub fn from_row(sender: &InboxSender) -> Self {
+        Self {
+            received: sender.messages,
+            read: sender.messages - sender.unread,
+            answered: false,
+            first: sender.oldest,
+            in_spam: false,
+            unsubscribed_at: sender.unsubscribed_at,
+        }
+    }
+
+    /// `self` with what another count of the same sender's other mail found.
+    pub fn add(&mut self, other: &SenderHistory) {
+        self.received = self.received.saturating_add(other.received);
+        self.read = self.read.saturating_add(other.read);
+        self.answered |= other.answered;
+        self.first = self.first.min(other.first);
+        self.in_spam |= other.in_spam;
+        self.unsubscribed_at = self.unsubscribed_at.max(other.unsubscribed_at);
+    }
+}
 
 /// One sender, as Quick Cleanup lists them: how much of what is in the Inbox
 /// is theirs, and the threads an archive or a trash of "everything from
@@ -55,6 +122,10 @@ pub struct InboxSender {
     pub accounts: Vec<AccountId>,
     /// Their newest counted message.
     pub latest: Timestamp,
+    /// Their oldest counted message.
+    pub oldest: Timestamp,
+    /// How much space the counted messages take, in bytes.
+    pub bytes: u64,
     /// The id of that newest counted message -- where an unsubscribe looks
     /// for their `List-Unsubscribe` header first.
     pub newest: MailMessageId,
@@ -65,9 +136,40 @@ pub struct InboxSender {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unsubscribe: Option<UnsubscribeVia>,
     /// When this person last asked to be taken off their list, from any
-    /// counted message: so a row can say so rather than offer it as new.
+    /// counted message, or any message at all once `history` is known: so a
+    /// row can say so rather than offer it as new.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unsubscribed_at: Option<Timestamp>,
+    /// Whether their newest message passed the receiving server's checks --
+    /// see [`Message::authenticated`]. Told as a [`SpamSign`], not by itself.
+    #[serde(skip)]
+    pub authenticated: Option<bool>,
+    /// What [`fill_in`] adds from here down.
+    ///
+    /// The organisation's domain, when blocking everybody at it is possible:
+    /// not a public mail provider, and not the person's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
+    /// Whether their domain is one mail rarely comes from -- see
+    /// [`super::spam`].
+    pub unusual_domain: bool,
+    /// Whether the person ever wrote to them, or in a conversation with them,
+    /// or keeps them in Contacts.
+    pub answered: bool,
+    /// Whether they wrote again well after being asked to stop.
+    pub ignored_unsubscribe: bool,
+    /// Whether the person blocked them, or everybody at their domain. Their
+    /// new mail goes to Trash; what was kept from before may still be here.
+    pub blocked: bool,
+    /// Their mail in every folder. `None` until it has been counted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history: Option<SenderHistory>,
+    /// What gives them away as spam, heaviest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub spam_signs: Vec<SpamSign>,
+    /// Whether `spam_signs` is enough to pick them out unasked. Never before
+    /// `history` is known.
+    pub likely_spam: bool,
 }
 
 impl InboxSender {
@@ -138,9 +240,20 @@ pub fn inbox_senders(
                 threads: Vec::new(),
                 accounts: Vec::new(),
                 latest: message.date,
+                oldest: message.date,
+                bytes: 0,
                 newest: message.id,
                 unsubscribe: None,
                 unsubscribed_at: None,
+                authenticated: message.authenticated,
+                domain: None,
+                unusual_domain: false,
+                answered: false,
+                ignored_unsubscribe: false,
+                blocked: false,
+                history: None,
+                spam_signs: Vec::new(),
+                likely_spam: false,
             },
             named: false,
             threads: HashSet::new(),
@@ -148,6 +261,9 @@ pub fn inbox_senders(
         let sender = &mut tally.sender;
         sender.messages += 1;
         sender.unread += u32::from(message.flags.unread());
+        // Newest first, so the last one seen is the oldest.
+        sender.oldest = message.date;
+        sender.bytes = sender.bytes.saturating_add(message.size);
         let name = message.from.name.trim();
         if !tally.named && !name.is_empty() {
             sender.name = name.to_string();
@@ -176,6 +292,48 @@ pub fn inbox_senders(
     });
     senders.truncate(limit);
     senders
+}
+
+/// What the person decided about a sender in the Screener.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Decided {
+    pub allowed: bool,
+    pub blocked: bool,
+}
+
+/// Fill in what a counted row says about its sender beyond the count.
+///
+/// `history` is their mail in every folder as last counted, or `None` when
+/// that has not been done; the row's own messages are added to what it says
+/// where they are newer than that count, so mail read or answered a minute ago
+/// is never called unread.
+pub fn fill_in(
+    sender: &mut InboxSender,
+    history: Option<SenderHistory>,
+    familiar: &Familiar,
+    domain: Option<String>,
+    decided: Decided,
+) {
+    let read_here = sender.messages - sender.unread;
+    sender.history = history.map(|counted| SenderHistory {
+        received: counted.received.max(sender.messages),
+        read: counted.read.max(read_here),
+        first: counted.first.min(sender.oldest),
+        ..counted
+    });
+    if let Some(history) = &sender.history {
+        sender.unsubscribed_at = sender.unsubscribed_at.max(history.unsubscribed_at);
+    }
+    sender.answered = familiar.answered(&sender.email)
+        || sender.history.as_ref().is_some_and(|history| history.answered);
+    sender.ignored_unsubscribe = sender
+        .unsubscribed_at
+        .is_some_and(|asked| sender.latest.duration_since(asked) > UNSUBSCRIBE_GRACE);
+    sender.unusual_domain = familiar.unusual_domain(&sender.email);
+    sender.domain = domain.filter(|domain| !familiar.own_organisations.contains(domain));
+    sender.blocked = decided.blocked;
+    sender.spam_signs = spam_signs(sender, familiar, decided.allowed);
+    sender.likely_spam = sender.history.is_some() && likely_spam(&sender.spam_signs);
 }
 
 #[cfg(test)]
@@ -372,5 +530,90 @@ mod tests {
         for query in ["instagram", "noti instagram", "github-notifications"] {
             assert!(!github.matches(query), "{query:?}");
         }
+    }
+
+    fn filled(sender: &InboxSender, history: Option<SenderHistory>) -> InboxSender {
+        let familiar =
+            Familiar::new(["me@example.com"], ["ana@acme.com"], HashSet::new(), &[], &[]);
+        let mut sender = sender.clone();
+        let domain = crate::vouch::sender_domain(&sender.email);
+        fill_in(&mut sender, history, &familiar, domain, Decided::default());
+        sender
+    }
+
+    fn history(received: u32, read: u32) -> SenderHistory {
+        SenderHistory {
+            received,
+            read,
+            answered: false,
+            first: at(-1_000),
+            in_spam: false,
+            unsubscribed_at: None,
+        }
+    }
+
+    #[test]
+    fn nobody_is_likely_spam_before_all_of_their_mail_was_counted() {
+        let account = AccountId::new();
+        let mail = [inbox_mail(account, person("Deals", "win@deals.top"), at(1))];
+        let row = &inbox_senders(&mail, &me(), since(), 10)[0];
+
+        let early = filled(row, None);
+        assert!(early.unusual_domain, "known from the address alone");
+        assert!(!early.likely_spam, "nothing yet says it was never read");
+
+        let never_read = filled(row, Some(history(4, 0)));
+        assert_eq!(never_read.spam_signs, [SpamSign::UnusualDomain, SpamSign::NeverRead]);
+        assert!(never_read.likely_spam);
+        assert_eq!(never_read.domain.as_deref(), Some("deals.top"));
+
+        assert!(!filled(row, Some(history(4, 1))).likely_spam, "read once, archived since");
+        let answered = SenderHistory { answered: true, ..history(4, 0) };
+        let answered = filled(row, Some(answered));
+        assert!(answered.answered && answered.spam_signs.is_empty(), "{answered:?}");
+    }
+
+    #[test]
+    fn what_was_read_since_the_count_is_read() {
+        let account = AccountId::new();
+        let mut seen = inbox_mail(account, person("Deals", "win@deals.top"), at(2));
+        seen.flags.seen = true;
+        let mail = [seen, inbox_mail(account, person("Deals", "win@deals.top"), at(1))];
+        let row = &inbox_senders(&mail, &me(), since(), 10)[0];
+
+        let now = filled(row, Some(history(1, 0)));
+        let counted = now.history.as_ref().unwrap();
+        assert_eq!((counted.received, counted.read), (2, 1));
+        assert!(!now.likely_spam);
+    }
+
+    #[test]
+    fn writing_well_after_being_asked_to_stop_is_ignoring_it() {
+        let account = AccountId::new();
+        let mail = [inbox_mail(account, person("Shop", "news@shop.com"), at(0))];
+        let row = &inbox_senders(&mail, &me(), since(), 10)[0];
+        // Asked from a message long archived, so only the history knows.
+        let asked = |days: i64| SenderHistory {
+            unsubscribed_at: Some(since() - SignedDuration::from_hours(24 * days)),
+            ..history(9, 5)
+        };
+
+        let soon = filled(row, Some(asked(2)));
+        assert!(soon.unsubscribed_at.is_some() && !soon.ignored_unsubscribe, "on its way already");
+        let ignored = filled(row, Some(asked(4)));
+        assert!(ignored.ignored_unsubscribe && ignored.likely_spam);
+        assert_eq!(ignored.spam_signs, [SpamSign::IgnoredUnsubscribe], "read before, and .com");
+    }
+
+    #[test]
+    fn a_row_adds_up_its_space_and_knows_its_oldest() {
+        let account = AccountId::new();
+        let mut big = inbox_mail(account, person("Ana", "ana@acme.com"), at(5));
+        big.size = 3_000_000_000;
+        let mut old = inbox_mail(account, person("Ana", "ana@acme.com"), at(1));
+        old.size = 3_000_000_000;
+        let row = &inbox_senders(&[big, old], &me(), since(), 10)[0];
+        assert_eq!((row.bytes, row.oldest, row.latest), (6_000_000_000, at(1), at(5)));
+        assert!(filled(row, None).answered, "written to, known without the history");
     }
 }

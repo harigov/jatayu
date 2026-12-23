@@ -255,6 +255,7 @@ async fn new_mail_from_a_faded_sender_is_held_while_they_wait() {
         None,
         true,
         true,
+        true,
         false,
         false,
         start,

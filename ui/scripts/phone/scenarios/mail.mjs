@@ -722,6 +722,38 @@ const scenarios = [
     },
   },
   {
+    // Two ticked, half way down: their buttons stay at the top.
+    name: 'cleanup-selected',
+    run: async ({ page, settle }) => {
+      await moreRow(page, 'Quick cleanup')
+      await settle(900)
+      const ticks = page.locator('.cleanup-sheet .sender input[type=checkbox]')
+      await ticks.nth(4).click()
+      await ticks.nth(6).click()
+      await settle()
+    },
+  },
+  {
+    name: 'cleanup-spam',
+    run: async ({ page, settle }) => {
+      await moreRow(page, 'Quick cleanup')
+      await settle(900)
+      await page.getByRole('button', { name: /likely spam$/ }).click()
+      await settle()
+    },
+  },
+  {
+    // Blocked, with the Undo at the foot, over the dialog.
+    name: 'cleanup-undo',
+    run: async ({ page, settle }) => {
+      await moreRow(page, 'Quick cleanup')
+      await settle(900)
+      await page.getByRole('button', { name: /likely spam$/ }).click()
+      await page.locator('.cleanup-sheet .deeds').getByRole('button', { name: 'Block' }).click()
+      await settle(600)
+    },
+  },
+  {
     name: 'cleanup-back',
     run: async ({ page, settle }) => {
       await moreRow(page, 'Quick cleanup')

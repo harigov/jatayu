@@ -13,12 +13,14 @@
 #[allow(dead_code)]
 mod support;
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use jatayu_core::account::{Account, Provider};
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, PackId, ThreadId};
 use jatayu_core::mail::{
-    Address, Category, CategorySource, ListUnsubscribe, Mailbox, MailboxRole, Message, MessageFlags,
+    Address, Category, CategorySource, ListUnsubscribe, Mailbox, MailboxRole, Message,
+    MessageFlags, OpKind, Origin,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
@@ -372,6 +374,75 @@ async fn inbox_senders_lists_past_fifty_when_asked() {
     assert_eq!(emails(&default).len(), 20, "twenty when the limit is left out");
 }
 
+/// The row of `email` in an `inbox_senders` answer.
+fn row<'a>(senders: &'a Value, email: &str) -> &'a Value {
+    let mut rows = senders.as_array().unwrap().iter();
+    rows.find(|s| s["email"] == email).unwrap_or_else(|| panic!("no {email} in {senders}"))
+}
+
+#[tokio::test]
+async fn inbox_senders_say_who_was_never_read_never_answered_and_likely_spam() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc, "me@example.com");
+    let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
+    let archive = seed_mailbox(&svc, account, "Archive", MailboxRole::Archive);
+    let spam = seed_mailbox(&svc, account, "Spam", MailboxRole::Spam);
+    let home = seed_account(&svc, "me@home.example");
+    let home_archive = seed_mailbox(&svc, home, "Archive", MailboxRole::Archive);
+
+    // Never read, at a domain nobody expects mail from.
+    seed(&svc, account, inbox, 1, "win@deals.top", 2);
+    // The same, but one was read long ago and archived, in another account.
+    seed(&svc, account, inbox, 2, "shop@market.top", 2);
+    seed(&svc, home, home_archive, 1, "Shop+news@market.top", 300);
+    let read = MessageFlags { seen: true, ..MessageFlags::default() };
+    svc.get().unwrap().update_message_flags(home_archive, 1, read).unwrap();
+    // The same, but answered.
+    let answered = seed(&svc, account, inbox, 3, "rui@friends.top", 4);
+    seed_into(&svc, answered, account, archive, 3, "me@example.com", 3, None);
+    // An ordinary domain, never read, with more of it in Spam.
+    seed(&svc, account, inbox, 4, "offers@store.com", 2);
+    seed(&svc, account, spam, 4, "offers@store.com", 3);
+    // Ordinary and never read, which is not enough on its own.
+    seed(&svc, account, inbox, 5, "weekly@paper.com", 2);
+
+    let early = call(&svc, "inbox_senders", json!({})).await;
+    for sender in early.as_array().unwrap() {
+        assert!(sender.get("history").is_none(), "not counted unless asked: {sender}");
+        assert_eq!(sender["likelySpam"], false, "{sender}");
+    }
+    assert_eq!(row(&early, "win@deals.top")["unusualDomain"], true, "the address says that");
+
+    let senders = call(&svc, "inbox_senders", json!({ "history": true })).await;
+    let likely: Vec<&str> = senders
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["likelySpam"] == true)
+        .map(|s| s["email"].as_str().unwrap())
+        .collect();
+    assert_eq!(HashSet::from_iter(likely), HashSet::from(["win@deals.top", "offers@store.com"]));
+    let win = row(&senders, "win@deals.top");
+    assert_eq!(win["spamSigns"], json!(["unusualDomain", "neverRead"]));
+    assert_eq!(win["domain"], "deals.top");
+    assert_eq!((&win["history"]["received"], &win["history"]["read"]), (&json!(1), &json!(0)));
+    let shop = row(&senders, "shop@market.top");
+    assert_eq!((&shop["history"]["received"], &shop["history"]["read"]), (&json!(2), &json!(1)));
+    let rui = row(&senders, "rui@friends.top");
+    assert_eq!((&rui["answered"], &rui["history"]["answered"]), (&json!(true), &json!(true)));
+    assert!(rui.get("spamSigns").is_none(), "{rui}");
+    assert_eq!(row(&senders, "offers@store.com")["spamSigns"], json!(["inSpam", "neverRead"]));
+
+    // Counted now, so the next look has it without asking.
+    let warm = call(&svc, "inbox_senders", json!({})).await;
+    assert_eq!(row(&warm, "win@deals.top")["likelySpam"], true);
+
+    call(&svc, "block_senders", json!({ "domains": ["market.top"] })).await;
+    let after = call(&svc, "inbox_senders", json!({})).await;
+    assert_eq!(row(&after, "shop@market.top")["blocked"], true);
+    assert_eq!(row(&after, "win@deals.top")["blocked"], false);
+}
+
 #[tokio::test]
 async fn sender_mail_finds_every_folder_but_spam_and_trash_and_keeps_replies_and_stars() {
     let (svc, _dir) = service();
@@ -418,6 +489,19 @@ async fn sender_mail_finds_every_folder_but_spam_and_trash_and_keeps_replies_and
     assert_eq!(threads, [inbox_thread.to_string(), archive_thread.to_string()]);
     assert!(!threads.contains(&replied.to_string().as_str()), "a reply keeps the thread");
     assert!(!threads.contains(&starred.to_string().as_str()), "a star keeps the thread");
+    assert_eq!(
+        row["inbox"],
+        json!([inbox_thread, replied, starred]),
+        "archiving their mail means all of it in the Inbox"
+    );
+    vault.apply_thread_ops(&[starred], OpKind::Archive, Origin::Person).unwrap();
+    let after = call(
+        &svc,
+        "sender_mail",
+        json!({ "senders": [{ "account": account, "email": "news@example.com" }] }),
+    )
+    .await;
+    assert_eq!(after[0]["inbox"], json!([inbox_thread, replied]), "on its way out already");
 
     // A sender with no mail is still one answer, with nothing to move.
     let none = call(

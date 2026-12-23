@@ -431,6 +431,10 @@ export const ICONS = {
     '<path d="m4 7 8 6 8-6"/>' +
     '<path d="m17 16 4 4"/><path d="m21 16-4 4"/>',
 
+  // Lucide's "ban", on the same 8.5-radius circle as `check`: blocking a
+  // sender -- nothing of theirs gets in again.
+  ban: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>',
+
   // ── Feed ───────────────────────────────────────────────────────────────
 
   // Lucide's "rss": two arcs spreading from a dot, the mark every feed reader

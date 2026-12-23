@@ -95,6 +95,8 @@ interface Point {
 /** Is this something being typed into? */
 function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
+  // A row's tick is an input too, and there is nothing to paste into one.
+  if (target instanceof HTMLInputElement && target.type === 'checkbox') return false
   return target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
 }
 

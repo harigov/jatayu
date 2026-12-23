@@ -22,6 +22,7 @@ import { api, callCommand } from './api'
 import { inShell } from './platform'
 import type {
   AccountId,
+  BlockSendersArgs,
   AttachmentPreview,
   CategoryTabCount,
   PreviewCounts,
@@ -46,12 +47,14 @@ import type {
   MailMessageId,
   MailSyncProgress,
   Op,
+  OpId,
   RemoteImageAllowances,
   Vouched,
   SearchMailResult,
   ThreadDetail,
   ThreadFilter,
   ThreadId,
+  UndoneMoves,
   ThreadPage,
   ImproveMode,
   NeedsReply,
@@ -218,8 +221,15 @@ export const markReadMany = (ids: ThreadId[]): Promise<Op[]> => api.markRead(ids
 export const markUnreadMany = (ids: ThreadId[]): Promise<Op[]> => api.markUnread(ids)
 export const starMany = (ids: ThreadId[]): Promise<Op[]> => api.star(ids)
 export const unstarMany = (ids: ThreadId[]): Promise<Op[]> => api.unstar(ids)
-export const archiveMany = (ids: ThreadId[]): Promise<Op[]> => api.archive(ids)
-export const trashMany = (ids: ThreadId[]): Promise<Op[]> => api.trash(ids)
+export const archiveMany = (ids: ThreadId[], undoSeconds?: number): Promise<Op[]> =>
+  api.archive(ids, undoSeconds)
+export const trashMany = (ids: ThreadId[], undoSeconds?: number): Promise<Op[]> =>
+  api.trash(ids, undoSeconds)
+export const markSpamMany = (ids: ThreadId[], undoSeconds?: number): Promise<Op[]> =>
+  api.markSpam(ids, undoSeconds)
+export const notSpamMany = (ids: ThreadId[]): Promise<Op[]> => api.notSpam(ids)
+/** Take back an archive, trash or spam mark made with `undoSeconds`. */
+export const undoMoves = (ops: OpId[]): Promise<UndoneMoves> => api.undoMoves(ops)
 export const deleteForeverMany = (ids: ThreadId[], from: MailboxId[]): Promise<Op[]> =>
   api.deleteForever(ids, from)
 export const emptyMailbox = (mailbox: MailboxId): Promise<number> => api.emptyMailbox(mailbox)
@@ -478,3 +488,8 @@ export const screener = (): Promise<ScreenerView> => api.screener()
 export const screenerCount = (): Promise<number> => api.screenerCount()
 export const setScreener = (args: SetScreenerArgs): Promise<void> => api.setScreener(args)
 export const screenSender = (args: ScreenSenderArgs): Promise<void> => api.screenSender(args)
+/** Send these senders' new mail to Trash from now on (to Spam when
+ *  `who.spam`), Screener or not, and what the Screener was holding from them: its moves are the answer. */
+export const blockSenders = (who: BlockSendersArgs, undoSeconds?: number): Promise<Op[]> =>
+  api.blockSenders(who, undoSeconds)
+export const unblockSenders = (who: BlockSendersArgs): Promise<void> => api.unblockSenders(who)

@@ -11,8 +11,8 @@ use jatayu_core::id::{AccountId, MailboxId, ThreadId};
 use jatayu_core::keepintouch::FACT_EMAIL;
 use jatayu_core::mail::screener::{JudgeFacts, Judgement, WaitReason, WaitingSender};
 use jatayu_core::mail::{
-    Category, FadedExemptions, MailSorting, Message, OpKind, Origin, Screener, SenderKey, Verdict,
-    faded_candidates, judge, mailbox_key, organisation,
+    Category, FadedExemptions, MailSorting, Mailbox, MailboxRole, Message, OpKind, Origin,
+    Screener, SenderKey, Verdict, faded_candidates, judge, mailbox_key, organisation,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -55,17 +55,7 @@ impl ScreenerFacts {
                 written_organisations.insert(org);
             }
         }
-        let mut contacts = HashSet::new();
-        for item in vault.contacts().unwrap_or_default() {
-            if let Some(field) = item.facts.get(FACT_EMAIL) {
-                for address in field.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
-                    let address = address.trim();
-                    if !address.is_empty() {
-                        contacts.insert(mailbox_key(address));
-                    }
-                }
-            }
-        }
+        let contacts = contact_addresses(vault);
         Ok(Self { written_addresses, written_organisations, contacts })
     }
 
@@ -106,6 +96,18 @@ impl ScreenerFacts {
         };
         judge(sender, &facts)
     }
+}
+
+/// Every address on the Contacts shelf, as mailbox keys. One contact can
+/// have several.
+pub fn contact_addresses(vault: &Vault) -> HashSet<String> {
+    let mut addresses = HashSet::new();
+    for item in vault.contacts().unwrap_or_default() {
+        let Some(field) = item.facts.get(FACT_EMAIL) else { continue };
+        let split = field.split(|c: char| c.is_whitespace() || c == ',' || c == ';');
+        addresses.extend(split.filter(|a| !a.is_empty()).map(mailbox_key));
+    }
+    addresses
 }
 
 /// A stable fingerprint of the Screener's public-domain lists, so a cache of
@@ -269,9 +271,16 @@ pub enum ScreenAction {
 
 /// Whether `message` should be screened at ingest, and how.
 ///
-/// Only Inbox mail that arrived after the Screener was switched on, from
-/// somebody other than the person, whose rules category does not work like
-/// Notification. A thread already held stays held.
+/// Mail from somebody the person blocked goes to Trash whether or not the
+/// Screener is on and whatever kind of mail it is; what the rest of its
+/// thread says about that is asked once it is stored, by [`blocked_thread`].
+/// `mailbox_known` is false on the fill that brings an account's history in:
+/// blocking somebody is about what they send from then on, so there only mail
+/// from after the block goes.
+///
+/// Otherwise only Inbox mail that arrived after the Screener was switched on,
+/// from somebody other than the person, whose rules category does not work
+/// like Notification. A thread already held stays held.
 #[allow(clippy::too_many_arguments)]
 pub fn screen_ingest(
     account: &Account,
@@ -281,16 +290,23 @@ pub fn screen_ingest(
     rules_category: Option<Category>,
     in_inbox: bool,
     is_new: bool,
+    mailbox_known: bool,
     already_held: bool,
     wrote_in_thread: bool,
     now: Timestamp,
 ) -> ScreenAction {
-    if !screener.on || !is_new || !in_inbox {
+    let blocked = screener.blocked_since(&message.from.email, now);
+    if !(screener.on || blocked.is_some()) || !is_new || !in_inbox {
         return ScreenAction::Pass;
     }
     let own = own_mailboxes(account);
     if is_own(&message.from.email, &own) {
         return ScreenAction::Pass;
+    }
+    if let Some(at) = blocked {
+        let arrived = mailbox_known || message.date >= at;
+        let theirs = arrived && !is_draft(message) && !message.flags.deleted;
+        return if theirs { ScreenAction::Trash } else { ScreenAction::Pass };
     }
     if already_held {
         return ScreenAction::Hold;
@@ -323,6 +339,59 @@ pub fn screen_ingest(
         Judgement::Hold => ScreenAction::Hold,
         Judgement::Trash => ScreenAction::Trash,
     }
+}
+
+/// Where new mail from a blocked sender goes, given the conversation it
+/// arrived in, since a move takes a conversation whole. `None` leaves it
+/// where it is: somebody else wrote there too, or the person starred it. One
+/// the person wrote in themselves is archived rather than binned, so blocking
+/// somebody never deletes the person's own words; anything else goes to
+/// Trash, or to Spam when that is what the person said the sender's mail is.
+///
+/// Asked after the message is stored with the rest of its batch, which can
+/// hold somebody else's reply to the same conversation.
+pub fn blocked_thread(
+    vault: &Vault,
+    thread: ThreadId,
+    own: &HashSet<String>,
+    now: Timestamp,
+) -> jatayu_core::Result<Option<OpKind>> {
+    let screener = vault.screener()?;
+    let (thread, messages) = vault.thread(thread)?;
+    let (mut wrote, mut spam) = (false, false);
+    for message in messages.iter().filter(|m| !is_draft(m)) {
+        if is_own(&message.from.email, own) {
+            wrote = true;
+            continue;
+        }
+        match screener.decided(&message.from.email, now) {
+            Some(decision) if decision.verdict == Verdict::Block => spam |= decision.spam,
+            _ => return Ok(None),
+        }
+    }
+    if thread.starred {
+        return Ok(None);
+    }
+    Ok(Some(match (wrote, spam) {
+        (true, _) => OpKind::Archive,
+        (false, true) => to_spam(&vault.mailboxes(thread.account_id)?),
+        (false, false) => OpKind::Trash,
+    }))
+}
+
+/// Moving a conversation to Spam, in the account whose `mailboxes` these are:
+/// its Spam folder, which is also how a mail provider is told what it let
+/// through -- or Trash, in an account that has no Spam folder.
+pub(crate) fn to_spam(mailboxes: &[Mailbox]) -> OpKind {
+    mailboxes
+        .iter()
+        .find(|m| m.role == MailboxRole::Spam)
+        .map_or(OpKind::Trash, |spam| OpKind::Move { to: spam.id })
+}
+
+/// Whether `message` is a draft -- by flag, or by Gmail's `\Draft` label.
+pub(crate) fn is_draft(message: &Message) -> bool {
+    message.flags.draft || message.labels.iter().any(|label| label == "\\Draft")
 }
 
 /// The most senders waiting in the Screener at once. The Screener is one
@@ -483,8 +552,16 @@ pub fn record_decision(
     now: Timestamp,
 ) -> jatayu_core::Result<()> {
     vault.update_screener(|screener| {
+        if verdict == Verdict::Block {
+            return screener.block(&[key], false, now);
+        }
         screener.decisions.retain(|d| d.key != key);
-        screener.decisions.push(jatayu_core::mail::ScreenDecision { key, verdict, at: now });
+        screener.decisions.push(jatayu_core::mail::ScreenDecision {
+            key,
+            verdict,
+            at: now,
+            spam: false,
+        });
     })
 }
 

@@ -680,6 +680,40 @@
 
   let removeAllAsk = $state<{ senders: SenderRef[]; withUnsubscribe: boolean } | null>(null)
 
+  /** Rows that go wherever a conversation can be moved: marking it as
+   *  spam -- or, in Spam, saying it is not -- and blocking whoever sent it,
+   *  or all of them. Spam is these conversations; a block is their next mail
+   *  too. Not in Sent or Drafts, which are the person's own. */
+  function unwantedItems(
+    ids: ThreadId[],
+    senders: { ref: SenderRef; name: string }[],
+  ): (MenuItem | false)[] {
+    if (!unsubscribable) return []
+    const spam = mail.emptiableRole === 'spam'
+    return [
+      spam
+        ? { label: 'Not spam', icon: 'inbox', run: () => void mail.notSpamMany(ids) }
+        : { label: 'Mark as spam', icon: 'alert', run: () => void mail.spamMany(ids) },
+      blockItem(senders),
+    ]
+  }
+
+  function blockItem(senders: { ref: SenderRef; name: string }[]): MenuItem | false {
+    if (senders.length === 0) return false
+    const names = new Map(senders.map((s) => [s.ref.email.toLowerCase(), s.name || s.ref.email]))
+    const who = names.size === 1 ? [...names.values()][0]! : plural(names.size, 'sender')
+    return {
+      label: `Block ${who}`,
+      icon: 'ban',
+      run: () =>
+        void mail.blockSenders(
+          { addresses: [...names.keys()], domains: [] },
+          senders.map((s) => s.ref),
+          who,
+        ),
+    }
+  }
+
   function openRemoveAll(senders: SenderRef[], withUnsubscribe: boolean) {
     if (senders.length === 0) return
     removeAllAsk = { senders, withUnsubscribe }
@@ -714,13 +748,20 @@
   /** The "Remove all" rows for one message's sender, for the open thread's
    *  sender menu. Empty when it is one of the account's own addresses. */
   function senderRemoveItems(message: MailMessageDetail): MenuItem[] {
-    if (accounts.ownAddresses(message.accountId).has(message.from.email.toLowerCase())) return []
-    return removeAllItems([
-      {
-        ref: { account: message.accountId, email: message.from.email },
-        name: message.from.name || message.from.email,
-      },
-    ]).filter((item): item is MenuItem => !!item)
+    if (isOwn(message)) return []
+    const sender = senderOf(message)
+    return tidyMenu([blockItem([sender]), ...removeAllItems([sender])])
+  }
+
+  function isOwn(message: MailMessageDetail): boolean {
+    return accounts.ownAddresses(message.accountId).has(message.from.email.toLowerCase())
+  }
+
+  function senderOf(message: MailMessageDetail): { ref: SenderRef; name: string } {
+    return {
+      ref: { account: message.accountId, email: message.from.email },
+      name: message.from.name || message.from.email,
+    }
   }
 
   /** A row's date column. Snoozed rows have no heading to name the day, and say
@@ -733,6 +774,14 @@
   function rowMenu(t: Thread): MenuItem[] {
     const vip = vipSenderFor(t)
     const removeWho = removeSenderFor(t)
+    const sender = removeWho
+      ? [
+          {
+            ref: { account: t.accountId, email: removeWho.email },
+            name: removeWho.name || removeWho.email,
+          },
+        ]
+      : []
     return tidyMenu([
       { label: 'Open', icon: 'inbox', run: () => void mail.openThreadById(t.id) },
       // No Ctrl-click on a phone: a long press picks the first, and a tap
@@ -782,17 +831,10 @@
         icon: 'mail-x',
         run: () => (mail.wantsUnsubscribe = [t.id]),
       },
-      ...removeAllItems(
-        removeWho
-          ? [
-              {
-                ref: { account: t.accountId, email: removeWho.email },
-                name: removeWho.name || removeWho.email,
-              },
-            ]
-          : [],
-      ),
-      { label: 'Archive', icon: 'layers', run: () => void mail.archive(t.id) },
+      { label: 'Archive', icon: 'archive', run: () => void mail.archive(t.id) },
+      ...unwantedItems([t.id], sender),
+      SEP,
+      ...removeAllItems(sender),
       ...deleteItems([t.id]),
     ])
   }
@@ -1016,8 +1058,10 @@
         icon: 'mail-x',
         run: () => (mail.wantsUnsubscribe = ids),
       },
+      { label: 'Archive', icon: 'archive', run: () => void mail.archiveMany(ids) },
+      ...unwantedItems(ids, pickedRemoveSenders),
+      SEP,
       ...removeAllItems(pickedRemoveSenders),
-      { label: 'Archive', icon: 'layers', run: () => void mail.archiveMany(ids) },
       ...deleteItems(ids),
     ])
   }
@@ -1467,6 +1511,7 @@
   function threadMenu(open: ThreadDetail, newest: MailMessageDetail | undefined): MenuItem[] {
     const priority = open.thread.category === 'priority'
     const offer = mail.openOffer
+    const theirs = [...open.messages].reverse().find((m) => !isOwn(m))
     return tidyMenu([
       newest && {
         label: 'Reply all',
@@ -1491,6 +1536,7 @@
         icon: 'mail-x',
         run: () => unsubscribeOpen(open.thread.id, offer),
       },
+      ...unwantedItems([open.thread.id], theirs ? [senderOf(theirs)] : []),
       SEP,
       ...bridgeItems(open, newest),
       SEP,

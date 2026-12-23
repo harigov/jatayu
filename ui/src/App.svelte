@@ -73,7 +73,7 @@
   import { startCallsAndNotifications } from './lib/calls.svelte'
   import { push } from './lib/push.svelte'
   import { phoneNotify } from './lib/phone-notify.svelte'
-  import MailSendUndo from './components/MailSendUndo.svelte'
+  import MailUndo from './components/MailUndo.svelte'
   import ContextMenu from './components/ContextMenu.svelte'
   import Tooltips from './components/Tooltips.svelte'
   import ChoiceDialog from './components/ChoiceDialog.svelte'
@@ -564,7 +564,7 @@
 <IncomingCall />
 <!-- Beside the toasts for the same reason: it is a fact about a message that
      is going out, which outlives leaving the Mail app. -->
-<MailSendUndo />
+<MailUndo />
 <!-- Also outside the screen switch, and mounted once: there is one context
      menu in the window, and every list opens it through the store. -->
 <ContextMenu />

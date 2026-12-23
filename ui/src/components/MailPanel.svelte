@@ -10,7 +10,7 @@
   // what an unsubscribe left over) live here too, so a card works the same
   // wherever it sits.
 
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import type { Board } from '../lib/board.svelte'
   import type { Widget } from '../lib/dashboard'
   import { dateFormat, plural, relativeTime } from '../lib/format'
@@ -27,7 +27,10 @@
   import * as mailApi from '../lib/mail-api'
   import { accounts } from '../lib/accounts.svelte'
   import { mail } from '../lib/mail.svelte'
+  import type { MenuItem } from '../lib/menu'
+  import { menu } from '../lib/menu.svelte'
   import { notify } from '../lib/notify.svelte'
+  import { senderMenu } from '../lib/senders'
   import { sorting } from '../lib/sorting.svelte'
   import { app, handle } from '../lib/state.svelte'
   import { needsAttention, summarize, unsubscribeLabel } from '../lib/unsubscribe'
@@ -38,11 +41,13 @@
     PreviewCounts,
     MailRecommendation,
     SenderRef,
+    SortCategory,
     ThreadId,
     UnsubscribeOutcome,
     UnsubscribeVia,
   } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import MailRemoveAll from './MailRemoveAll.svelte'
   import StatTile from './StatTile.svelte'
@@ -61,7 +66,7 @@
   const data = $derived(mailHome.data)
   const counts = $derived(data?.counts ?? null)
   const days = $derived(data?.days ?? [])
-  const noisy = $derived(data?.noisy ?? [])
+  const noisy = $derived(mailHome.noisy)
   /** Addresses that show up in more than one account's rows: those rows
    *  name their account too. */
   const sharedSenders = $derived.by(() => {
@@ -88,6 +93,7 @@
     email: string
     name: string
     via: UnsubscribeVia | null
+    sender: NoisySender
   } | null>(null)
   let leftOver = $state.raw<readonly UnsubscribeOutcome[] | null>(null)
   let pendingSetting = $state<{
@@ -102,6 +108,21 @@
   // for its own figures; on Mail's page the home has usually loaded already.
   onMount(() => {
     void mailHome.ensureFresh()
+    // What the noisy senders' "Move to category" lists.
+    if (widget.type === 'mailNoisy' && !sorting.sorting) void sorting.refresh()
+  })
+
+  // Mail moved, or a sender blocked, from anywhere in this window -- the
+  // list, Quick cleanup, an Undo -- can change every card here.
+  // An Undo is read for at once: a noisy sender's row comes back with it.
+  let acted = untrack(() => mail.acted)
+  let undone = untrack(() => mail.undone)
+  $effect(() => {
+    if (mail.acted === acted) return
+    const wait = mail.undone === undone ? undefined : 0
+    acted = mail.acted
+    undone = mail.undone
+    untrack(() => mailHome.refreshSoon(wait))
   })
 
   function dayTotal(day: HomeDay): number {
@@ -272,6 +293,7 @@
       email: sender.email,
       name: sender.name || sender.email,
       via: sender.unsubscribe ?? null,
+      sender,
     }
   }
 
@@ -279,13 +301,19 @@
     const ask = unsubscribeAsk
     if (!ask) return
     unsubscribeAsk = null
-    await runUnsubscribe(ask.account, ask.email, ask.name)
+    // Asked, by whichever way: dealt with, unless they go on writing.
+    await mailHome.dealWith(ask.sender, () => runUnsubscribe(ask.account, ask.email, ask.name), {
+      putAway: true,
+    })
   }
 
-  async function runUnsubscribe(account: AccountId, email: string, name: string) {
+  /** Answers whether they were asked. */
+  async function runUnsubscribe(account: AccountId, email: string, name: string): Promise<boolean> {
+    let asked = false
     await runBusy(`unsub:${email}`, async () => {
       const outcomes = await mailHome.unsubscribeSender(account, email, name)
       if (outcomes.length === 0) return
+      asked = true
       const said = summarize(outcomes)
       const opts = said.body
         ? { key: 'mail-unsubscribe', body: said.body }
@@ -294,22 +322,73 @@
       else notify.warn(said.title, opts)
       if (needsAttention(outcomes)) leftOver = outcomes
     })
+    return asked
   }
 
   async function sendUnsubscribe(o: UnsubscribeOutcome): Promise<UnsubscribeOutcome | null> {
     return mailHome.sendUnsubscribeEmail(o)
   }
 
-  async function screenOut(sender: NoisySender) {
-    await runBusy(`screen:${sender.account}:${sender.email}`, async () => {
-      await mailApi.screenSender({
-        account: sender.account,
-        email: sender.email,
-        verdict: 'block',
+  // ── What can be done with a noisy sender ────────────────────────────
+  //
+  // Every one of them takes the row off at once and brings up the next. What
+  // moves their mail can be undone from the pill, and the row comes back.
+
+  function nameOf(sender: NoisySender): string {
+    return sender.name || sender.email
+  }
+
+  function archiveFrom(sender: NoisySender) {
+    void mailHome.dealWith(sender, (ids) => mail.archiveThreads(ids, `from ${nameOf(sender)}`))
+  }
+
+  function trashFrom(sender: NoisySender) {
+    void mailHome.dealWith(sender, (ids) => mail.trashThreads(ids, `from ${nameOf(sender)}`))
+  }
+
+  function block(sender: NoisySender, spam: boolean) {
+    const refs = [{ account: sender.account, email: sender.email }]
+    const who = { addresses: [sender.email], domains: [], spam }
+    void mailHome.dealWith(sender, () => mail.blockSenders(who, refs, nameOf(sender)))
+  }
+
+  function markReadFrom(sender: NoisySender) {
+    const read = async (ids: ThreadId[]) => {
+      if (!(await mail.markThreadsRead(ids))) return false
+      notify.success(`Marked ${plural(ids.length, 'conversation')} from ${nameOf(sender)} read`)
+      return true
+    }
+    void mailHome.dealWith(sender, read, { putAway: true })
+  }
+
+  function fileFrom(sender: NoisySender, category: SortCategory) {
+    const file = async (ids: ThreadId[]) => {
+      // Any of theirs names them: all of their mail is filed, and what comes.
+      if (!(await mail.fileThreads(ids.slice(0, 20), category.id, 'sender'))) return false
+      notify.success(`Moved ${nameOf(sender)} to ${category.name || 'that category'}`, {
+        body: 'Their new mail goes there too.',
       })
-      notify.success(`Screened out ${sender.name || sender.email}`)
-      await mail.refresh()
-      await mailHome.refresh({ quiet: true })
+      return true
+    }
+    void mailHome.dealWith(sender, file, { putAway: true })
+  }
+
+  function noisyMenu(sender: NoisySender): MenuItem[] {
+    return senderMenu({
+      who: nameOf(sender),
+      show: () => showSender(sender),
+      markRead: () => markReadFrom(sender),
+      categories: (sorting.sorting?.categories ?? []).map((c) => ({
+        label: c.name || 'Unnamed category',
+        run: () => fileFrom(sender, c),
+      })),
+      putAway: () => void mailHome.dealWith(sender, async () => true, { putAway: true }),
+      unsubscribe: sender.unsubscribe ? () => askUnsubscribe(sender) : null,
+      archive: () => archiveFrom(sender),
+      spam: () => block(sender, true),
+      block: () => block(sender, false),
+      removeAll: () => openRemoveAll(sender),
+      trash: () => trashFrom(sender),
     })
   }
 
@@ -457,10 +536,10 @@
   {:else}
     <ul class="sender-rows">
       {#each noisy as sender (`${sender.account}:${sender.email}`)}
-        <li>
+        <li oncontextmenu={(e) => menu.show(e, noisyMenu(sender))}>
           <button class="row-main" title={showTitle('mail')} onclick={() => showSender(sender)}>
             <span class="what">
-              <b>{sender.name || sender.email}</b>
+              <b>{nameOf(sender)}</b>
               {#if sender.name && sender.name !== sender.email}
                 <small>{sender.email}</small>
               {/if}
@@ -472,11 +551,6 @@
             </span>
           </button>
           <span class="acts">
-            <button
-              class="btn btn-sm btn-outline"
-              disabled={busy !== null}
-              onclick={() => openRemoveAll(sender)}>Remove all…</button
-            >
             {#if sender.unsubscribe}
               <button
                 class="btn btn-sm btn-outline"
@@ -484,11 +558,21 @@
                 onclick={() => askUnsubscribe(sender)}>Unsubscribe…</button
               >
             {/if}
-            <button
-              class="btn btn-sm btn-outline"
-              disabled={busy !== null}
-              onclick={() => void screenOut(sender)}>Screen out</button
-            >
+            <span class="icons">
+              <IconButton icon="archive" label="Archive" onclick={() => archiveFrom(sender)} />
+              <IconButton
+                icon="ban"
+                label="Block {nameOf(sender)}"
+                onclick={() => block(sender, false)}
+              />
+              <IconButton icon="trash" label="Trash" danger onclick={() => trashFrom(sender)} />
+              <IconButton
+                icon="more"
+                label="More"
+                menu
+                onclick={(e: MouseEvent) => menu.show(e, noisyMenu(sender))}
+              />
+            </span>
           </span>
         </li>
       {/each}
@@ -754,6 +838,10 @@
     align-items: center;
     flex-wrap: wrap;
     gap: var(--sp-2);
+  }
+  .icons {
+    display: flex;
+    align-items: center;
   }
   .rec-text {
     flex: 1 1 180px;

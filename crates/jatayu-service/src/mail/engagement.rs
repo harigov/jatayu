@@ -18,11 +18,12 @@ use jatayu_core::id::{AccountId, MailMessageId, MailboxId, ThreadId};
 use jatayu_core::mail::engagement::{
     self, FadedExemptions, SenderReading, WINDOW_DAYS, WalkMessage,
 };
-use jatayu_core::mail::{Category, MailboxRole, Message};
+use jatayu_core::mail::{Category, MailboxRole};
 use jiff::{SignedDuration, Timestamp};
 
 use crate::error::CommandResult;
 use crate::mail::address::{is_own, own_mailboxes};
+use crate::mail::screener::is_draft;
 use crate::service::{Service, blocking};
 
 /// How long one account's readings stand before they are walked again.
@@ -122,14 +123,7 @@ pub fn base_exemptions(vault: &Vault) -> jatayu_core::Result<FadedExemptions> {
             exemptions.written_to.insert(crate::arrivals::mailbox_key(&contact.address));
         }
     }
-    for item in vault.contacts().unwrap_or_default() {
-        let Some(field) = item.facts.get(jatayu_core::keepintouch::FACT_EMAIL) else { continue };
-        for address in field.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
-            if !address.is_empty() {
-                exemptions.contacts.insert(crate::arrivals::mailbox_key(address));
-            }
-        }
-    }
+    exemptions.contacts = crate::mail::screener::contact_addresses(vault);
     if vault.supports_accounts() {
         for account in vault.accounts()? {
             for address in std::iter::once(&account.address)
@@ -142,10 +136,6 @@ pub fn base_exemptions(vault: &Vault) -> jatayu_core::Result<FadedExemptions> {
         }
     }
     Ok(exemptions)
-}
-
-fn is_draft(message: &Message) -> bool {
-    message.flags.draft || message.labels.iter().any(|label| label == "\\Draft")
 }
 
 /// One account's ninety-day walk, with Trash and drafts left out and the

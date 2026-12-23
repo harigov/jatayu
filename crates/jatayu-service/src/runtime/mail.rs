@@ -159,6 +159,9 @@ pub(crate) struct MailRuntime {
     /// hours -- what the Screener's weekly look and the mail home read. See
     /// [`crate::mail::engagement`].
     sender_readings: crate::mail::engagement::EngagementCache,
+    /// What the person did with each sender's mail, over all of it -- what
+    /// Quick cleanup reads. See [`crate::mail::senders`].
+    sender_histories: crate::mail::senders::HistoryCache,
 }
 
 /// [`MailRuntime::new_mail`].
@@ -173,6 +176,11 @@ impl MailRuntime {
     /// See [`MailRuntime::sender_readings`]'s field.
     pub(crate) fn sender_readings(&self) -> &crate::mail::engagement::EngagementCache {
         &self.sender_readings
+    }
+
+    /// See [`MailRuntime::sender_histories`]'s field.
+    pub(crate) fn sender_histories(&self) -> &crate::mail::senders::HistoryCache {
+        &self.sender_histories
     }
 
     /// Re-seed both token buckets to `now`.
@@ -236,6 +244,7 @@ impl MailRuntime {
             sorting_now: Mutex::new(HashSet::new()),
             screener_facts: Mutex::new(None),
             sender_readings: crate::mail::engagement::EngagementCache::new(),
+            sender_histories: crate::mail::senders::HistoryCache::default(),
         }
     }
 
@@ -731,6 +740,7 @@ impl MailRuntime {
     /// test that pins it.
     pub(crate) fn on_lock(&self) {
         self.sender_readings.clear();
+        self.sender_histories.clear();
         self.forget_notify();
         self.forget_draft_debounce();
         self.forget_rate_limits();

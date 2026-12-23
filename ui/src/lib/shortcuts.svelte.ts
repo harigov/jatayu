@@ -76,6 +76,7 @@ import { assistant } from './assistant.svelte'
 import { app, type Section } from './state.svelte'
 import { addDays, todayIso } from './time'
 import { todo } from './todo.svelte'
+import { undo } from './undo.svelte'
 import { voice } from './voice.svelte'
 
 /**
@@ -498,9 +499,12 @@ function pressKeys(
  *  the key a Mac labels "delete". */
 const DELETE_KEYS = ['#', 'Delete', 'Backspace']
 
-/** What the last thing done can be undone with, while it is still offered: a
- *  message on its way out, or the newest toast with an Undo on it. */
+/** What the last thing done can be undone with, while it is still offered:
+ *  mail just moved or a message on its way out, whichever came later, or the
+ *  newest toast with an Undo on it. */
 function undoable(): (() => void) | null {
+  const moved = undo.latest
+  if (moved && moved.since > (mail.sendingUndo?.since ?? 0)) return () => void undo.take()
   if (mail.sendingUndo) return () => void mail.undoSend()
   const toast = [...notify.toasts].reverse().find((t) => t.action?.label === 'Undo')
   return toast ? () => notify.act(toast) : null

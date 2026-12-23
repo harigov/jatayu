@@ -7,9 +7,16 @@
 import { registerApply } from './live-apply'
 import * as mailApi from './mail-api'
 import { mail } from './mail.svelte'
+import { notify } from './notify.svelte'
 import { sortScreenerWaiting } from './screener'
 import { app, errorMessage, handle, isLocked, quietly } from './state.svelte'
-import type { ScreenerView, ScreenerWaiting, ScreenSenderVerdict, SetScreenerArgs } from './types'
+import type {
+  BlockedSender,
+  ScreenerView,
+  ScreenerWaiting,
+  ScreenSenderVerdict,
+  SetScreenerArgs,
+} from './types'
 
 /** The options `screen_sender` takes beside the verdict. */
 interface ScreenOptions {
@@ -218,6 +225,38 @@ class ScreenerState {
 
   unsubscribeAndTrash(sender: ScreenerWaiting): Promise<boolean> {
     return this.decide(sender, 'block', { removeAll: true, unsubscribe: true })
+  }
+
+  /** Stop blocking somebody: their next mail comes to the Inbox, or to the
+   *  Screener. What is in Trash or Spam already stays there. */
+  async unblock({ kind, value, spam }: BlockedSender): Promise<boolean> {
+    const before = this.view
+    if (before) {
+      const left = before.blocked.filter((b) => b.kind !== kind || b.value !== value)
+      this.view = { ...before, blocked: left }
+    }
+    const who =
+      kind === 'domain' ? { addresses: [], domains: [value] } : { addresses: [value], domains: [] }
+    try {
+      await mailApi.unblockSenders(who)
+    } catch (e) {
+      this.view = before
+      await handle(e)
+      return false
+    }
+    notify.success(`Unblocked ${value}`, {
+      key: 'mail-unblock',
+      action: {
+        label: 'Undo',
+        run: () =>
+          void mailApi
+            .blockSenders({ ...who, spam })
+            .then(() => this.refresh())
+            .catch(handle),
+      },
+    })
+    await this.refresh()
+    return true
   }
 
   /** Change the Screener's settings, only the fields given. */

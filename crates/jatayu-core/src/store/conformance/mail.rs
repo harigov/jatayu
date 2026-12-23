@@ -3954,6 +3954,7 @@ fn screener_record_and_holds_round_trip(store: &dyn JournalStore) {
             key: SenderKey::Address("a@b.com".into()),
             verdict: Verdict::Allow { category: None },
             at: now,
+            spam: false,
         }],
         waiting: vec![WaitingSender {
             account,

@@ -43,7 +43,7 @@ use jatayu_core::store::mail::{
 use jatayu_mail::{compose, invite, mime};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 #[derive(Deserialize)]
@@ -311,14 +311,44 @@ fn attachments_of(body: &Body) -> Vec<MailAttachment> {
 // ---- batch thread actions ------------------------------------------------
 
 /// What every plain "do this to a batch of threads" command takes --
-/// `mark_read`, `mark_unread`, `star`, `unstar`, `archive`, `trash` and
-/// `unsnooze`. `move_to_mailbox`, `label`, `unlabel` and `snooze` reuse the
-/// same `threads` field inside their own, slightly larger argument structs
-/// below.
+/// `mark_read`, `mark_unread`, `star`, `unstar`, `unsnooze` and `not_spam`.
+/// `move_to_mailbox`, `label`, `unlabel` and `snooze` reuse the same
+/// `threads` field inside their own, slightly larger argument structs below.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadIds {
     pub threads: Vec<ThreadId>,
+}
+
+/// `archive`'s and `trash`'s arguments.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeaveInbox {
+    pub threads: Vec<ThreadId>,
+    /// Tell the server no sooner than this many seconds from now, 5 to 30 as
+    /// a send's window is, so that `undo_moves` can take it back exactly
+    /// until then. At once when absent. The threads leave the Inbox here
+    /// straight away either way.
+    #[serde(default)]
+    pub undo_seconds: Option<u32>,
+}
+
+/// `undo_moves`' arguments: the ops `archive`, `trash`, `mark_spam` or
+/// `block_senders` answered with.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UndoMoves {
+    pub ops: Vec<OpId>,
+}
+
+/// What `undo_moves` did.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UndoneMoves {
+    /// Back where they were, and the server never heard of it.
+    pub undone: Vec<ThreadId>,
+    /// Already moved on the server, or about to be: these need moving back.
+    pub late: Vec<ThreadId>,
 }
 
 #[derive(Deserialize)]
@@ -368,10 +398,22 @@ async fn batch_op(
     threads: Vec<ThreadId>,
     kind: OpKind,
 ) -> CommandResult<Vec<Op>> {
+    batch_op_at(svc, threads, kind, None).await
+}
+
+/// [`batch_op`], telling the server no sooner than `undo_seconds` from now.
+pub(crate) async fn batch_op_at(
+    svc: Arc<Service>,
+    threads: Vec<ThreadId>,
+    kind: OpKind,
+    undo_seconds: Option<u32>,
+) -> CommandResult<Vec<Op>> {
     let origin = Origin::Person;
     svc.check_mail_rate_limit(&origin, "person")?;
     let vault = svc.require()?;
-    let ops = blocking(move || Ok(vault.apply_thread_ops(&threads, kind, origin)?)).await?;
+    let not_before = undo_seconds.map(|s| svc.now() + undo_send_delay(Some(s)));
+    let ops = blocking(move || Ok(vault.apply_thread_ops_at(&threads, kind, origin, not_before)?))
+        .await?;
     // `Service::notify_mail_write` per account, not a bare `notify_outbox`:
     // see its own doc for why every mutating mail write, this one and the
     // assistant's and MCP's alike, goes through the one place that also
@@ -398,12 +440,113 @@ async fn unstar(svc: Arc<Service>, _ctx: Ctx, args: ThreadIds) -> CommandResult<
     batch_op(svc, args.threads, OpKind::Unstar).await
 }
 
-async fn archive(svc: Arc<Service>, _ctx: Ctx, args: ThreadIds) -> CommandResult<Vec<Op>> {
-    batch_op(svc, args.threads, OpKind::Archive).await
+async fn archive(svc: Arc<Service>, _ctx: Ctx, args: LeaveInbox) -> CommandResult<Vec<Op>> {
+    batch_op_at(svc, args.threads, OpKind::Archive, args.undo_seconds).await
 }
 
-async fn trash(svc: Arc<Service>, _ctx: Ctx, args: ThreadIds) -> CommandResult<Vec<Op>> {
-    batch_op(svc, args.threads, OpKind::Trash).await
+async fn trash(svc: Arc<Service>, _ctx: Ctx, args: LeaveInbox) -> CommandResult<Vec<Op>> {
+    batch_op_at(svc, args.threads, OpKind::Trash, args.undo_seconds).await
+}
+
+/// Move `threads` to their account's Spam folder, or to Trash in an account
+/// that has none. The move is what tells a mail provider it let spam through;
+/// who sent it is not blocked here -- see `block_senders`, whose `spam` is for
+/// that.
+pub(crate) async fn spam_at(
+    svc: Arc<Service>,
+    threads: Vec<ThreadId>,
+    undo_seconds: Option<u32>,
+) -> CommandResult<Vec<Op>> {
+    let vault = svc.require()?;
+    // Everything is looked up before anything moves: a thread that is gone
+    // refuses the whole press, as it does for `trash`.
+    let groups = blocking(move || {
+        let found: BTreeMap<ThreadId, AccountId> =
+            vault.mail_threads(&threads)?.into_iter().map(|t| (t.id, t.account_id)).collect();
+        let mut groups: BTreeMap<AccountId, Vec<ThreadId>> = BTreeMap::new();
+        for thread in threads {
+            let account = found.get(&thread).ok_or_else(|| {
+                CommandError::new(codes::NOT_FOUND, "that conversation is no longer here")
+            })?;
+            groups.entry(*account).or_default().push(thread);
+        }
+        groups
+            .into_iter()
+            .map(|(account, threads)| {
+                Ok((crate::mail::screener::to_spam(&vault.mailboxes(account)?), threads))
+            })
+            .collect::<CommandResult<Vec<_>>>()
+    })
+    .await?;
+    let mut ops = Vec::new();
+    for (kind, threads) in groups {
+        ops.extend(batch_op_at(svc.clone(), threads, kind, undo_seconds).await?);
+    }
+    Ok(ops)
+}
+
+async fn mark_spam(svc: Arc<Service>, _ctx: Ctx, args: LeaveInbox) -> CommandResult<Vec<Op>> {
+    spam_at(svc, args.threads, args.undo_seconds).await
+}
+
+/// The other way round: back to the Inbox, and whoever wrote these is not
+/// blocked any more, or their next mail would go the same way.
+async fn not_spam(svc: Arc<Service>, _ctx: Ctx, args: ThreadIds) -> CommandResult<Vec<Op>> {
+    let vault = svc.require()?;
+    let now = svc.now();
+    let (groups, unblocked) = blocking(move || {
+        let mut senders = BTreeSet::new();
+        let mut groups: BTreeMap<MailboxId, Vec<ThreadId>> = BTreeMap::new();
+        for id in args.threads {
+            let (thread, messages) = vault.thread(id)?;
+            let own = crate::mail::address::own_mailboxes(&vault.account(thread.account_id)?);
+            let inbox = super::mailcleanup::inbox_of(&vault.mailboxes(thread.account_id)?)
+                .ok_or_else(|| CommandError::new(codes::INVALID, "this account has no Inbox"))?;
+            groups.entry(inbox).or_default().push(id);
+            senders.extend(
+                messages
+                    .iter()
+                    .filter(|m| !crate::mail::address::is_own(&m.from.email, &own))
+                    .map(|m| m.from.email.clone()),
+            );
+        }
+        let screener = vault.screener()?;
+        let blocked = senders.iter().any(|email| screener.blocks(email, now));
+        if blocked {
+            vault.update_screener(|screener| {
+                for email in &senders {
+                    screener.not_spam(email, now);
+                }
+            })?;
+        }
+        Ok((groups, blocked))
+    })
+    .await?;
+    if unblocked {
+        svc.events().changed(Change::new(Kind::Settings, crate::events::Op::Updated));
+    }
+    let mut ops = Vec::new();
+    for (inbox, threads) in groups {
+        ops.extend(batch_op(svc.clone(), threads, OpKind::Move { to: inbox }).await?);
+    }
+    Ok(ops)
+}
+
+/// Take back an archive or trash the server has not been told of -- see
+/// [`Vault::cancel_thread_moves`].
+async fn undo_moves(svc: Arc<Service>, _ctx: Ctx, args: UndoMoves) -> CommandResult<UndoneMoves> {
+    let vault = svc.require()?;
+    let (undone, late, accounts) = blocking(move || {
+        let (undone, late) = vault.cancel_thread_moves(&args.ops)?;
+        let accounts: BTreeSet<AccountId> =
+            vault.mail_threads(&undone)?.into_iter().map(|t| t.account_id).collect();
+        Ok((undone, late, accounts))
+    })
+    .await?;
+    for account in accounts {
+        svc.notify_mail_write(account);
+    }
+    Ok(UndoneMoves { undone, late })
 }
 
 async fn move_to_mailbox(
@@ -2705,18 +2848,43 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "archive", scope: Mail, effect: Write,
         change: Thread/Updated,
-        ids: |a: &ThreadIds| a.threads.iter().map(|t| t.to_string()).collect(),
-        args: ThreadIds, returns: "Op[]",
-        signature: &[("threads", "ThreadId[]", true)],
+        ids: |a: &LeaveInbox| a.threads.iter().map(|t| t.to_string()).collect(),
+        args: LeaveInbox, returns: "Op[]",
+        signature: &[("threads", "ThreadId[]", true), ("undoSeconds", "number | null", false)],
         run: archive,
     },
     command! {
         name: "trash", scope: Mail, effect: Write,
         change: Thread/Updated,
+        ids: |a: &LeaveInbox| a.threads.iter().map(|t| t.to_string()).collect(),
+        args: LeaveInbox, returns: "Op[]",
+        signature: &[("threads", "ThreadId[]", true), ("undoSeconds", "number | null", false)],
+        run: trash,
+    },
+    command! {
+        name: "mark_spam", scope: Mail, effect: Write,
+        change: Thread/Updated,
+        ids: |a: &LeaveInbox| a.threads.iter().map(|t| t.to_string()).collect(),
+        args: LeaveInbox, returns: "Op[]",
+        signature: &[("threads", "ThreadId[]", true), ("undoSeconds", "number | null", false)],
+        run: mark_spam,
+    },
+    command! {
+        name: "not_spam", scope: Mail, effect: Write,
+        change: Thread/Updated,
         ids: |a: &ThreadIds| a.threads.iter().map(|t| t.to_string()).collect(),
         args: ThreadIds, returns: "Op[]",
         signature: &[("threads", "ThreadId[]", true)],
-        run: trash,
+        run: not_spam,
+    },
+    // The threads are named by their ops, so the change has no ids: "reload
+    // the list and the counts".
+    command! {
+        name: "undo_moves", scope: Mail, effect: Write,
+        change: Thread/Updated,
+        args: UndoMoves, returns: "UndoneMoves",
+        signature: &[("ops", "OpId[]", true)],
+        run: undo_moves,
     },
     command! {
         name: "delete_forever", scope: Mail, effect: Write,

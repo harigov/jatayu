@@ -46,6 +46,7 @@ pub mod rate_limit;
 pub mod records;
 pub mod screener;
 pub mod sorting;
+pub mod spam;
 pub mod tidy;
 pub mod unsubscribe;
 pub mod voice;
@@ -79,6 +80,7 @@ pub use sorting::{
     CategoryNotify, CategorySettings, InviteSettings, MailSorting, SortCategory, SortMark,
     SortedAs, SortedBy,
 };
+pub use spam::{Familiar, SpamSign};
 pub use tidy::{TidyAction, TidyRun};
 pub use unsubscribe::{ListUnsubscribe, UnsubscribeVia};
 pub use writing::{MailWriting, SendCheck};

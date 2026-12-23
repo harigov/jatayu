@@ -972,7 +972,8 @@ struct Ingested {
     news: usize,
 }
 
-/// Apply the Screener's holds and Trash moves to a batch just stored.
+/// Apply the Screener's holds, and its moves of blocked senders' mail, to a
+/// batch just stored.
 fn apply_screened(
     ctx: &SyncContext<'_>,
     screened: &[(ThreadId, crate::mail::screener::ScreenAction, String, String)],
@@ -984,7 +985,12 @@ fn apply_screened(
         .mailboxes(ctx.account_id)
         .ok()
         .and_then(|mailboxes| crate::domains::mailcleanup::inbox_of(&mailboxes));
-    let mut trash = Vec::new();
+    let own = ctx
+        .vault
+        .account(ctx.account_id)
+        .map(|account| crate::mail::address::own_mailboxes(&account))
+        .unwrap_or_default();
+    let mut moves: Vec<(OpKind, Vec<ThreadId>)> = Vec::new();
     for (thread, action, email, name) in screened {
         match action {
             ScreenAction::Pass => {}
@@ -1003,17 +1009,28 @@ fn apply_screened(
                     tracing::warn!(error = %e, %thread, "could not hold a thread in the Screener");
                 }
             }
-            ScreenAction::Trash => trash.push(*thread),
+            ScreenAction::Trash => {
+                match crate::mail::screener::blocked_thread(ctx.vault, *thread, &own, now) {
+                    Ok(Some(kind)) => match moves.iter_mut().find(|(k, _)| *k == kind) {
+                        Some((_, threads)) => threads.push(*thread),
+                        None => moves.push((kind, vec![*thread])),
+                    },
+                    Ok(None) => {}
+                    Err(e) => {
+                        tracing::warn!(error = %e, %thread, "could not read a blocked sender's thread");
+                    }
+                }
+            }
         }
     }
-    if !trash.is_empty()
-        && let Err(e) = ctx.vault.apply_thread_ops(
-            &trash,
-            OpKind::Trash,
-            Origin::Rule { rule: crate::mail::screener::SCREENER_RULE.into() },
-        )
-    {
-        tracing::warn!(error = %e, "could not move screened mail to Trash");
+    for (kind, mut threads) in moves {
+        // Two new messages in one conversation are one move of it.
+        threads.sort_unstable();
+        threads.dedup();
+        let origin = Origin::Rule { rule: crate::mail::screener::SCREENER_RULE.into() };
+        if let Err(e) = ctx.vault.apply_thread_ops(&threads, kind, origin) {
+            tracing::warn!(error = %e, "could not move a blocked sender's mail out of the Inbox");
+        }
     }
 }
 
@@ -1111,9 +1128,12 @@ async fn ingest_new<S: MailSession>(
                 planned_sorts.push(plan);
             }
             // The Screener: new Inbox mail from somebody unknown, after it was
-            // switched on, and not machine mail a category already placed.
+            // switched on, and not machine mail a category already placed. On
+            // or off, mail from anybody the person blocked.
+            let now = jiff::Timestamp::now();
+            let screens = screener.on || screener.blocks(&resolved.message.from.email, now);
             let screen_action = match &account {
-                Some(account) if screener.on => {
+                Some(account) if screens => {
                     let thread = resolved.message.thread_id;
                     let already_held = ctx.vault.is_screener_held(thread).unwrap_or(false);
                     let wrote_in_thread = ctx.vault.thread(thread).is_ok_and(|(_, messages)| {
@@ -1131,9 +1151,10 @@ async fn ingest_new<S: MailSession>(
                         resolved.message.category,
                         crate::arrivals::in_inbox(mailbox.row.role, &resolved.message.labels),
                         resolved.is_new,
+                        mode.mailbox_known,
                         already_held,
                         wrote_in_thread,
-                        jiff::Timestamp::now(),
+                        now,
                     )
                 }
                 _ => crate::mail::screener::ScreenAction::Pass,

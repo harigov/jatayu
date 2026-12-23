@@ -24,7 +24,7 @@
 
   import { onDestroy } from 'svelte'
   import { accounts } from '../lib/accounts.svelte'
-  import { longDate, plural } from '../lib/format'
+  import { friendlyDate, longDate, plural } from '../lib/format'
   import { settingsParts } from '../lib/settings-map'
   import { takesPart } from '../lib/settings-part.svelte'
   import { app } from '../lib/state.svelte'
@@ -49,6 +49,7 @@
   import { mail } from '../lib/mail.svelte'
   import { cleanPublicDomain } from '../lib/screener'
   import { screener } from '../lib/screener.svelte'
+  import { isoDate } from '../lib/time'
   import { sorting } from '../lib/sorting.svelte'
   import type {
     CategorySettings,
@@ -138,6 +139,9 @@
   let newPublicDomain = $state('')
   let newOrganisationDomain = $state('')
   let screenerNotice = $state<string | null>(null)
+  /** Blocked senders listed before "Show all". */
+  const BLOCKED_SHOWN = 20
+  let allBlocked = $state(false)
 
   let noticeTimer: ReturnType<typeof setTimeout> | null = null
   function confirm(message: string) {
@@ -928,6 +932,44 @@
         </Advanced>
       {/if}
     </SettingsSection>
+    {#if screener.view}
+      {@const blocked = screener.view.blocked ?? []}
+      <SettingsSection
+        title="Blocked senders"
+        note="Their mail goes to Trash or Spam as it arrives, with the Screener on or off."
+      >
+        {#if blocked.length > 0}
+          <ul class="set-list" aria-label="Blocked senders">
+            {#each allBlocked ? blocked : blocked.slice(0, BLOCKED_SHOWN) as b (`${b.kind}:${b.value}`)}
+              <li>
+                <span class="set-item">
+                  {b.kind === 'domain' ? `Everyone at ${b.value}` : b.value}
+                  <small class="set-hint when">
+                    {b.spam ? 'Spam' : 'Trash'}, since {friendlyDate(isoDate(new Date(b.at)))}
+                  </small>
+                </span>
+                <button
+                  class="btn btn-sm btn-outline"
+                  aria-label="Unblock {b.value}"
+                  onclick={() => void screener.unblock(b)}>Unblock</button
+                >
+              </li>
+            {/each}
+          </ul>
+          {#if blocked.length > BLOCKED_SHOWN && !allBlocked}
+            <div class="set-pad">
+              <button class="btn btn-sm btn-outline" onclick={() => (allBlocked = true)}>
+                Show all {blocked.length.toLocaleString()}
+              </button>
+            </div>
+          {/if}
+        {:else}
+          <p class="set-pad">
+            Nobody is blocked. Block a sender from the menu on their mail, or in Quick cleanup.
+          </p>
+        {/if}
+      </SettingsSection>
+    {/if}
   {:else}
     <SettingsSection title="Older mail" note={sortingOn}>
       <ChoiceRow
@@ -1025,6 +1067,9 @@
   }
   .builtin {
     overflow-wrap: anywhere;
+  }
+  .when {
+    display: block;
   }
   /* A problem belongs to the number above it, not on a line of its own. */
   p.set-problem[id] {

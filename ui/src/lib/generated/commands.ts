@@ -314,6 +314,7 @@ import type {
   NutritionDay,
   OnScreen,
   Op,
+  OpId,
   OpenRouterAccount,
   OpenRouterBegun,
   OpenRouterConnected,
@@ -502,6 +503,7 @@ import type {
   TxnPage,
   TxnPatch,
   TxnQuery,
+  UndoneMoves,
   UnreadBadge,
   UnreadTarget,
   UnsubscribeOffer,
@@ -641,7 +643,7 @@ export interface Commands {
   }
   applyMetadata: { args: { id: ItemId; result: SearchResult; overwrite: boolean }; result: Item }
   applyMoneyRules: { args: { ruleId?: MoneyRuleId | null }; result: number }
-  archive: { args: { threads: ThreadId[] }; result: Op[] }
+  archive: { args: { threads: ThreadId[]; undoSeconds?: number | null }; result: Op[] }
   askAboutPracticeCard: {
     args: {
       id: PracticeItemId
@@ -703,6 +705,15 @@ export interface Commands {
   }
   benchmarkDecisionModel: { args: { id: string }; result: DecisionBenchmark }
   benchmarkSpeechModel: { args: { id: string }; result: ModelBenchmark }
+  blockSenders: {
+    args: {
+      addresses?: string[]
+      domains?: string[]
+      spam?: boolean | null
+      undoSeconds?: number | null
+    }
+    result: Op[]
+  }
   boards: { args: Record<string, never>; result: Boards }
   briefs: { args: { kind?: BriefKind | null; limit?: number | null }; result: RoutineRun[] }
   calendarProviders: { args: Record<string, never>; result: ProviderInfo[] }
@@ -1054,6 +1065,7 @@ export interface Commands {
       sortedAs?: string | null
       query?: string | null
       olderThanDays?: number | null
+      history?: boolean | null
     }
     result: InboxSender[]
   }
@@ -1226,6 +1238,7 @@ export interface Commands {
   markProposalsSeen: { args: { ids?: ProposalId[] }; result: void }
   markRead: { args: { threads: ThreadId[] }; result: Op[] }
   markRunsSeen: { args: { ids?: RoutineRunId[] }; result: void }
+  markSpam: { args: { threads: ThreadId[]; undoSeconds?: number | null }; result: Op[] }
   markStoriesRead: { args: { ids: StoryId[]; read: boolean }; result: void }
   markSubscription: {
     args: { key: string; verdict?: SubscriptionVerdict | null; on?: string | null }
@@ -1311,6 +1324,7 @@ export interface Commands {
   newTemplate: { args: { uses?: TemplateUse[] }; result: Template }
   newTracker: { args: { name: string; kind: TrackerKind }; result: Tracker }
   newsletterSenders: { args: { days?: number | null }; result: NewsletterSender[] }
+  notSpam: { args: { threads: ThreadId[] }; result: Op[] }
   noteTags: { args: Record<string, never>; result: NoteTag[] }
   noticeSettings: { args: Record<string, never>; result: NoticeSettings }
   noticeSources: { args: Record<string, never>; result: NoticeSource[] }
@@ -1771,14 +1785,16 @@ export interface Commands {
   transcribeEpisode: { args: { id: StoryId }; result: void }
   transcribeFile: { args: { id: FileId }; result: void }
   transcriptNote: { args: { id: TranscriptId }; result: NoteId | null }
-  trash: { args: { threads: ThreadId[] }; result: Op[] }
+  trash: { args: { threads: ThreadId[]; undoSeconds?: number | null }; result: Op[] }
   trashFiles: { args: { ids: string[] }; result: FileEntry[] }
   trashFolder: { args: { path: string }; result: number }
   traySummary: { args: { meeting?: boolean }; result: TraySummary }
   trustEloquence: { args: { trusted: boolean }; result: EloquenceCheckView }
   trustSite: { args: { site: string }; result: AgentSettings }
   tryPracticeCaseAgain: { args: { id: PracticeItemId }; result: PracticeItem }
+  unblockSenders: { args: { addresses?: string[]; domains?: string[] }; result: void }
   undoChange: { args: { id: ChangeId }; result: AssistantChange }
+  undoMoves: { args: { ops: OpId[] }; result: UndoneMoves }
   undoSend: { args: { draftId: DraftId }; result: Draft }
   undoTidy: { args: { run: string }; result: void }
   unlabel: { args: { threads: ThreadId[]; label: string }; result: Op[] }
@@ -1874,6 +1890,7 @@ export const COMMAND_NAMES = {
   beginUpload: 'begin_upload',
   benchmarkDecisionModel: 'benchmark_decision_model',
   benchmarkSpeechModel: 'benchmark_speech_model',
+  blockSenders: 'block_senders',
   boards: 'boards',
   briefs: 'briefs',
   calendarProviders: 'calendar_providers',
@@ -2219,6 +2236,7 @@ export const COMMAND_NAMES = {
   markProposalsSeen: 'mark_proposals_seen',
   markRead: 'mark_read',
   markRunsSeen: 'mark_runs_seen',
+  markSpam: 'mark_spam',
   markStoriesRead: 'mark_stories_read',
   markSubscription: 'mark_subscription',
   markUnread: 'mark_unread',
@@ -2275,6 +2293,7 @@ export const COMMAND_NAMES = {
   newTemplate: 'new_template',
   newTracker: 'new_tracker',
   newsletterSenders: 'newsletter_senders',
+  notSpam: 'not_spam',
   noteTags: 'note_tags',
   noticeSettings: 'notice_settings',
   noticeSources: 'notice_sources',
@@ -2575,7 +2594,9 @@ export const COMMAND_NAMES = {
   trustEloquence: 'trust_eloquence',
   trustSite: 'trust_site',
   tryPracticeCaseAgain: 'try_practice_case_again',
+  unblockSenders: 'unblock_senders',
   undoChange: 'undo_change',
+  undoMoves: 'undo_moves',
   undoSend: 'undo_send',
   undoTidy: 'undo_tidy',
   unlabel: 'unlabel',
@@ -2675,6 +2696,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'begin_upload',
   'benchmark_decision_model',
   'benchmark_speech_model',
+  'block_senders',
   'boards',
   'briefs',
   'calendar_providers',
@@ -3020,6 +3042,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'mark_proposals_seen',
   'mark_read',
   'mark_runs_seen',
+  'mark_spam',
   'mark_stories_read',
   'mark_subscription',
   'mark_unread',
@@ -3076,6 +3099,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'new_template',
   'new_tracker',
   'newsletter_senders',
+  'not_spam',
   'note_tags',
   'notice_settings',
   'notice_sources',
@@ -3375,7 +3399,9 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'trust_eloquence',
   'trust_site',
   'try_practice_case_again',
+  'unblock_senders',
   'undo_change',
+  'undo_moves',
   'undo_send',
   'undo_tidy',
   'unlabel',
@@ -3457,6 +3483,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'begin_oauth_sign_in',
   'begin_recording',
   'begin_upload',
+  'block_senders',
   'cancel_apple_import',
   'cancel_backup',
   'cancel_bank_link',
@@ -3624,6 +3651,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'mark_proposals_seen',
   'mark_read',
   'mark_runs_seen',
+  'mark_spam',
   'mark_stories_read',
   'mark_subscription',
   'mark_unread',
@@ -3637,6 +3665,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'name_speaker',
   'new_draft',
   'new_practice_case',
+  'not_spam',
   'openrouter_connect_finish',
   'openrouter_use_everywhere',
   'poll_auto_lock',
@@ -3835,7 +3864,9 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'trust_eloquence',
   'trust_site',
   'try_practice_case_again',
+  'unblock_senders',
   'undo_change',
+  'undo_moves',
   'undo_send',
   'undo_tidy',
   'unlabel',
@@ -3889,6 +3920,7 @@ export const CHANGE_KINDS = {
   attach_oauth_sign_in: 'account',
   await_connection_sign_in: 'settings',
   begin_recording: 'recording',
+  block_senders: 'settings',
   cancel_apple_import: 'healthSample',
   cancel_decision_model_download: 'settings',
   cancel_image_model_download: 'settings',
@@ -4033,6 +4065,7 @@ export const CHANGE_KINDS = {
   mark_proposals_seen: 'proposal',
   mark_read: 'thread',
   mark_runs_seen: 'routineRun',
+  mark_spam: 'thread',
   mark_stories_read: 'story',
   mark_subscription: 'subscription',
   mark_unread: 'thread',
@@ -4046,6 +4079,7 @@ export const CHANGE_KINDS = {
   name_speaker: 'transcript',
   new_draft: 'draft',
   new_practice_case: 'practiceItem',
+  not_spam: 'thread',
   openrouter_connect_finish: 'settings',
   openrouter_use_everywhere: 'settings',
   rate_eloquence: 'transcript',
@@ -4219,7 +4253,9 @@ export const CHANGE_KINDS = {
   trust_eloquence: 'settings',
   trust_site: 'settings',
   try_practice_case_again: 'practiceItem',
+  unblock_senders: 'settings',
   undo_change: 'change',
+  undo_moves: 'thread',
   undo_send: 'draft',
   undo_tidy: 'thread',
   unlabel: 'thread',
