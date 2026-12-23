@@ -608,7 +608,7 @@ impl RemoteClient {
     /// shape: `jatayu-server`'s route answers a given `(message_id,
     /// token)` pair identically no matter which shape asked for it, so
     /// there is nothing for this client to preserve by choosing one over
-    /// the other. See `routes.rs`'s `get_mail_image_legacy` for why the
+    /// the other. See `routes/mail.rs`'s `get_mail_image_legacy` for why the
     /// server still keeps the older route at all.
     ///
     /// Kept in memory once fetched -- see the module doc for what is and is

@@ -25,7 +25,7 @@ import type { Frame } from '../ui/themes'
  * - `url` (real mode): the `jatayu://mail/body/{id}` address to
  *   `fetch()` -- never assign it straight to `iframe.src`. Fetching it is
  *   what lets the caller read the `X-Mail-Images-Hidden` response header
- *   `jatayu-app/src/protocol.rs` and `jatayu-server/src/routes.rs`
+ *   `jatayu-app/src/protocol.rs` and `jatayu-server/src/routes/mail.rs`
  *   both set, which is how "images hidden — show / always show from this
  *   sender" is driven without parsing the document. Once fetched, assign
  *   the *text* to `iframe.srcdoc`.

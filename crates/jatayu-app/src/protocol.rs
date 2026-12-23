@@ -24,7 +24,7 @@
 //! adapter it is for attachments: no rendering logic of its own, only
 //! routing, headers, and the choice between a local vault and a remote one.
 //! See that module's docs for what each answers and why; see
-//! `jatayu-server/src/routes.rs` for the HTTP shape a remote vault
+//! `jatayu-server/src/routes/` for the HTTP shape a remote vault
 //! answers the identical three requests with.
 //!
 //! [`parse_mail_route`] also answers `mail/img/{token}?m={msg}` -- the
@@ -603,7 +603,7 @@ async fn serve_mail_remote(
 }
 
 /// The `mail/body` response every path builds identically -- see
-/// `jatayu-server/src/routes.rs`'s `get_mail_body` for the HTTP twin of
+/// `jatayu-server/src/routes/mail.rs`'s `get_mail_body` for the HTTP twin of
 /// this exact set of headers.
 ///
 /// # Why this carries CORS headers at all
@@ -820,7 +820,7 @@ async fn serve_news_remote(
 }
 
 /// The `news/body` response both paths build identically -- see
-/// `jatayu-server/src/routes.rs`'s `get_news_body` for the HTTP twin.
+/// `jatayu-server/src/routes/news.rs`'s `get_news_body` for the HTTP twin.
 ///
 /// [`respond_body`]'s, with the Feed's own header. It carries CORS headers for
 /// the reason that function's doc gives: the interface's `fetch()` of this

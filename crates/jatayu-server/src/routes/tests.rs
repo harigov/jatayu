@@ -294,7 +294,7 @@ mod mail_route_tests {
     /// The image address's first shape -- the message id in `?m=`, not the
     /// path -- still resolves: a body sanitised before that shape existed
     /// is sealed in the vault exactly as it was, and this route is what
-    /// keeps its remote images working. See `routes.rs`'s own docs on
+    /// keeps its remote images working. See `routes/mail.rs`'s docs on
     /// `get_mail_image_legacy`.
     #[tokio::test]
     async fn the_old_query_parameter_shaped_image_route_still_resolves() {

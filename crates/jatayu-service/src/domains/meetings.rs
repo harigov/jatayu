@@ -678,7 +678,7 @@ fn max_chunk_pcm_base64_len() -> usize {
 /// `pcm` is decoded here, off the async runtime -- a 30 s chunk is up to
 /// about 960 KB raw, 1.3 MB as the base64 this arrived over, comfortably
 /// under both the server's `MAX_JSON_BYTES` (32 MB, `jatayu-server`'s
-/// `routes.rs`) and the in-process path, which has no limit at all.
+/// `routes/mod.rs`) and the in-process path, which has no limit at all.
 async fn append_recording_chunk(
     svc: Arc<Service>,
     _ctx: Ctx,

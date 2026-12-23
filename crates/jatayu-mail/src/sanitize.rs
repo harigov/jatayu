@@ -1423,7 +1423,7 @@ mod tests {
     #[test]
     fn a_remote_images_address_carries_the_message_id_in_its_path() {
         // The shape `jatayu-app/src/protocol.rs` and
-        // `jatayu-server/src/routes.rs` both parse without a `?m=` query
+        // `jatayu-server/src/routes/mail.rs` both parse without a `?m=` query
         // parameter -- see `Shared::proxy`'s own docs for why the message id
         // moved into the path.
         let out = sanitize(r#"<img src="https://cdn.example.com/a.png">"#, &rewrite());
