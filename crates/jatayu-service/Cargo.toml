@@ -38,6 +38,9 @@ source-libre = ["dep:jatayu-source-libre"]
 
 [dependencies]
 jatayu-os.workspace = true
+# Errors, the caller, events, the supervisor and the HTTP client, re-exported
+# from this crate's root.
+jatayu-service-base.workspace = true
 jatayu-core.workspace = true
 # The contract sources are written to, and the sources this build carries
 # (see the `source-*` features).
@@ -374,6 +377,8 @@ cc = { version = "1", optional = true }
 
 [dev-dependencies]
 base64 = "0.22"
+# A test's own server speaks http, to `http::keyed_client` too.
+jatayu-service-base = { workspace = true, features = ["test-http"] }
 # `FakeNet` and the conformance checks every source this build carries must
 # pass (`health::connectors`'s tests, `tests/sources.rs`).
 jatayu-sources = { workspace = true, features = ["testing"] }

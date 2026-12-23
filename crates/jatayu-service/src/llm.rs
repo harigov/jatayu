@@ -11,6 +11,7 @@
 //! matter of one arm in [`client`], rather than two builders in two files
 //! that have to be found and changed together.
 
+pub use crate::http::OPENROUTER_OUT_OF_CREDIT;
 use bytes::Bytes;
 use futures::StreamExt;
 use jatayu_core::llm::openrouter;
@@ -905,10 +906,6 @@ pub fn configure<T>(mut builder: AgentBuilder<T>, model: &LLMModelConfig) -> Age
     }
     builder
 }
-
-/// What a `402` from OpenRouter means to the person it is for.
-pub const OPENROUTER_OUT_OF_CREDIT: &str = "Your OpenRouter credit has run out. \
-     Add credit at openrouter.ai/settings/credits.";
 
 /// Turn a provider's error into something worth showing a person.
 ///

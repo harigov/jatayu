@@ -3083,7 +3083,7 @@ export interface ShellNotification {
 
 /**
  * The structured half of a `ShellNotification`. Mirrors `NoticeCard` in
- * `crates/jatayu-service/src/events.rs`: tagged by `type`, the variant's
+ * `crates/jatayu-service-base/src/events.rs`: tagged by `type`, the variant's
  * own fields beside it.
  */
 export type NoticeCard =

@@ -26,11 +26,12 @@
 //!
 //! [`Ctx::proved_at`] records when this caller last demonstrated the vault
 //! password. Nothing consults it yet. A command marked
-//! [`sensitive`](crate::command::Command::sensitive) -- revealing a stored
+//! `jatayu_service::command::Command::sensitive` -- revealing a stored
 //! password, exporting a vault -- is where it will be consulted, and the
 //! field is here so that the day it is, no client needs a new protocol.
 
 use crate::error::{CommandError, CommandResult, codes};
+use jatayu_core::agent::tools;
 use serde::{Deserialize, Serialize};
 
 /// How long a paired desktop's password proof lets it make owner-only edits
@@ -426,7 +427,7 @@ pub struct Ctx {
     pub proved_at: Option<jiff::Timestamp>,
     /// The caller's own id for a write, so a retry that reaches a server
     /// which already applied it is answered from the record rather than
-    /// applied twice. See [`crate::idempotency`].
+    /// applied twice. See `jatayu_service::idempotency`.
     pub request_id: Option<String>,
     /// Which window of the calling device made this call -- `"local"` for
     /// its main window, `"window:app-todo"` for an app's own window -- as the
@@ -478,10 +479,7 @@ impl Ctx {
     pub fn access(&self) -> jatayu_core::measure::Access {
         use jatayu_core::agent::tools::Domain;
         jatayu_core::measure::Access::withholding(
-            Domain::ALL
-                .iter()
-                .copied()
-                .filter(|domain| !self.holds(crate::domains::meta::scope_of(*domain))),
+            Domain::ALL.iter().copied().filter(|domain| !self.holds(scope_of(*domain))),
         )
     }
 
@@ -605,6 +603,53 @@ impl Ctx {
                 format!("this connection is not allowed to reach {}", scope.as_str()),
             ))
         }
+    }
+}
+
+/// The scope a tool's domain is gated behind.
+///
+/// `Domain` and `Scope` are nearly the same enum, because a tool's domain
+/// *is* the resource a scope names -- but they are declared in different
+/// crates, for different readers, so the mapping is written out here rather
+/// than derived. Exhaustive and without a wildcard arm, for the reason
+/// `Domain::sensitivity` in `tools.rs` gives for doing the same: a domain
+/// added to that enum without a line in this match must fail to compile
+/// rather than silently inherit whatever scope the wildcard would have
+/// picked.
+///
+/// Routines map to [`Scope::Agent`] rather than a scope of their own, because
+/// the command table already agrees: every command in `domains::routines`
+/// -- the same standing work these tools reach -- is declared `scope: Agent`.
+/// A routine tool and the command that lists it stay reachable under the
+/// same scope rather than gaining a second one for the same resource.
+pub fn scope_of(domain: tools::Domain) -> Scope {
+    match domain {
+        tools::Domain::Journals => Scope::Journals,
+        tools::Domain::Notes => Scope::Notes,
+        tools::Domain::Tasks => Scope::Tasks,
+        tools::Domain::Calendars => Scope::Calendars,
+        tools::Domain::Library => Scope::Library,
+        tools::Domain::Trackers => Scope::Trackers,
+        tools::Domain::Purpose => Scope::Purpose,
+        tools::Domain::Routines => Scope::Agent,
+        // The same standing reason: its background work is its own.
+        tools::Domain::Jobs => Scope::Agent,
+        tools::Domain::Agent => Scope::Agent,
+        // Mail's own scope, not a domain-shaped one of its own reasoning:
+        // see `Scope::Mail`'s doc for why a client that could read mail
+        // through the ordinary command surface must ask for it by name,
+        // never inherit it from a broader grant.
+        tools::Domain::Mail => Scope::Mail,
+        // Its own scope, for the reason `Scope::Meetings`'s own doc gives:
+        // a transcript is every word several people said, and a client
+        // that reads a diary has no business inheriting a way to read one.
+        tools::Domain::Meetings => Scope::Meetings,
+        tools::Domain::News => Scope::News,
+        tools::Domain::Money => Scope::Money,
+        tools::Domain::ScreenTime => Scope::ScreenTime,
+        tools::Domain::Files => Scope::Files,
+        tools::Domain::Health => Scope::Health,
+        tools::Domain::Practice => Scope::Practice,
     }
 }
 

@@ -58,8 +58,8 @@
 //! `TIMED_OUT`, `RATE_LIMITED`, `PROVIDER`); the second is about a *local*
 //! vault write failing (`LOCKED`, `IO`, `BACKEND`). Neither set is a subset
 //! of the other, and each says `false` for every code the other says `true`
-//! for -- `tests::pipeline_and_outbox_classifiers_disagree_by_design` checks
-//! this directly, against both functions, rather than trusting their
+//! for -- `pipeline_and_outbox_classifiers_disagree_by_design`, in
+//! `jatayu_service::meeting::pipeline::retry`'s tests, checks this directly, against both functions, rather than trusting their
 //! separate pinning tests to stay in agreement by accident. Unioning them
 //! would make a locked vault (worth retrying) look permanent to the
 //! pipeline, or a refused API key (never worth retrying) look transient to
@@ -69,7 +69,7 @@
 //! sniffs a rendered error message for a handful of substrings, because the
 //! assistant call it guards (`meeting::pipeline::adapters::AssistantSummariser`)
 //! turns whatever the model client failed with into prose
-//! (`crate::llm::friendly`) before minting a `CommandError`, and by then the
+//! (`jatayu_service::llm::friendly`) before minting a `CommandError`, and by then the
 //! specific transport failure this classifier looks for is text, not a
 //! `code` worth comparing against `is_transient`'s. It stays exactly what
 //! it is: one extra retry, no backoff at all, and no relation to a
@@ -87,9 +87,8 @@ use std::time::Duration;
 /// The type is `pub` so `jatayu-app`'s remote reconnect loop can build one
 /// too (see this module's own doc, "A fifth schedule, outside this crate");
 /// only [`exponential`](Self::exponential) and [`delay_for`](Self::delay_for)
-/// go with it, because that is all that caller needs -- `from_fn` and
-/// `gives_up_after` stay `pub(crate)` until something outside this crate
-/// actually needs them too.
+/// go with it, because that is all that caller needs. `from_fn` and
+/// `gives_up_after` are `pub` for `jatayu_service`, whose loops these are.
 #[derive(Clone)]
 pub struct RetryPolicy {
     delay: Arc<dyn Fn(u32) -> Duration + Send + Sync>,
@@ -141,7 +140,7 @@ impl RetryPolicy {
     /// re-deriving it. [`outbox_table`] uses this to wrap
     /// `jatayu_core::mail::backoff_for_attempt` without copying its
     /// numbers here.
-    pub(crate) fn from_fn(
+    pub fn from_fn(
         delay: impl Fn(u32) -> Duration + Send + Sync + 'static,
         max_attempts: Option<u32>,
     ) -> Self {
@@ -154,17 +153,16 @@ impl RetryPolicy {
 
     /// Whether attempt number `attempt` (1-indexed, counting the one that
     /// just failed) is the last one this policy allows.
-    pub(crate) fn gives_up_after(&self, attempt: u32) -> bool {
+    pub fn gives_up_after(&self, attempt: u32) -> bool {
         self.max_attempts.is_some_and(|max| attempt >= max)
     }
 
     /// The total attempts this policy allows before giving up, counting the
     /// first. Only used from tests today -- production code asks
     /// [`gives_up_after`](Self::gives_up_after) instead, which is the
-    /// question a retry loop actually has -- so this stays test-only rather
-    /// than sitting unread in every other build.
-    #[cfg(test)]
-    pub(crate) fn max_attempts(&self) -> Option<u32> {
+    /// question a retry loop actually has -- and `pub` in every build because
+    /// those tests are another crate's.
+    pub fn max_attempts(&self) -> Option<u32> {
         self.max_attempts
     }
 }
@@ -240,46 +238,5 @@ mod tests {
             RetryPolicy::exponential(Duration::from_secs(1), Duration::from_secs(1), false, None);
         assert!(!unbounded.gives_up_after(1_000_000));
         assert_eq!(unbounded.max_attempts(), None);
-    }
-
-    /// Phase 9.3's step three, checked directly rather than trusted from
-    /// each classifier's own pinning test: `meeting::pipeline::retry::
-    /// is_transient` and `outbox::is_transient_local_failure` must
-    /// disagree on every code either of them names, which is exactly the
-    /// module doc's evidence for keeping them separate instead of unioning
-    /// them into "one `is_transient`". If this test ever starts failing
-    /// because the two have started *agreeing*, that is grounds to revisit
-    /// the decision -- but that revisit is a deliberate choice to make,
-    /// not a refactor to sleepwalk into.
-    #[test]
-    fn pipeline_and_outbox_classifiers_disagree_by_design() {
-        use crate::error::codes;
-
-        let pipeline_transient_codes =
-            [codes::NETWORK, codes::TIMED_OUT, codes::RATE_LIMITED, codes::PROVIDER];
-        let outbox_transient_codes = [codes::LOCKED, codes::IO, codes::BACKEND];
-
-        for code in pipeline_transient_codes {
-            assert!(
-                crate::meeting::pipeline::retry::is_transient(code),
-                "{code} must be transient to the pipeline"
-            );
-            assert!(
-                !crate::mail::outbox::is_transient_local_failure(code),
-                "{code} must NOT be a transient local failure to the outbox -- \
-                 that is the disagreement that keeps these two separate"
-            );
-        }
-        for code in outbox_transient_codes {
-            assert!(
-                crate::mail::outbox::is_transient_local_failure(code),
-                "{code} must be a transient local failure to the outbox"
-            );
-            assert!(
-                !crate::meeting::pipeline::retry::is_transient(code),
-                "{code} must NOT be transient to the pipeline -- \
-                 that is the disagreement that keeps these two separate"
-            );
-        }
     }
 }

@@ -34,7 +34,7 @@ const TRANSIENT_RETRY_CAP: Duration = Duration::from_secs(4 * 60);
 /// either of them names (see its own pinning test) -- one is about a
 /// provider or the network, the other about local vault storage, and
 /// unioning them would make each wrong for the other's domain. See
-/// `retry::tests::pipeline_and_outbox_classifiers_disagree_by_design` for
+/// `tests::pipeline_and_outbox_classifiers_disagree_by_design` for
 /// the decision, checked directly against both functions.
 pub(crate) fn is_transient(code: &str) -> bool {
     matches!(code, codes::NETWORK | codes::TIMED_OUT | codes::RATE_LIMITED | codes::PROVIDER)
@@ -230,5 +230,46 @@ mod tests {
             1,
             "a permanent error fails on the very first attempt"
         );
+    }
+
+    /// Phase 9.3's step three, checked directly rather than trusted from
+    /// each classifier's own pinning test: `meeting::pipeline::retry::
+    /// is_transient` and `outbox::is_transient_local_failure` must
+    /// disagree on every code either of them names, which is exactly the
+    /// module doc's evidence for keeping them separate instead of unioning
+    /// them into "one `is_transient`". If this test ever starts failing
+    /// because the two have started *agreeing*, that is grounds to revisit
+    /// the decision -- but that revisit is a deliberate choice to make,
+    /// not a refactor to sleepwalk into.
+    #[test]
+    fn pipeline_and_outbox_classifiers_disagree_by_design() {
+        use crate::error::codes;
+
+        let pipeline_transient_codes =
+            [codes::NETWORK, codes::TIMED_OUT, codes::RATE_LIMITED, codes::PROVIDER];
+        let outbox_transient_codes = [codes::LOCKED, codes::IO, codes::BACKEND];
+
+        for code in pipeline_transient_codes {
+            assert!(
+                crate::meeting::pipeline::retry::is_transient(code),
+                "{code} must be transient to the pipeline"
+            );
+            assert!(
+                !crate::mail::outbox::is_transient_local_failure(code),
+                "{code} must NOT be a transient local failure to the outbox -- \
+                 that is the disagreement that keeps these two separate"
+            );
+        }
+        for code in outbox_transient_codes {
+            assert!(
+                crate::mail::outbox::is_transient_local_failure(code),
+                "{code} must be a transient local failure to the outbox"
+            );
+            assert!(
+                !crate::meeting::pipeline::retry::is_transient(code),
+                "{code} must NOT be transient to the pipeline -- \
+                 that is the disagreement that keeps these two separate"
+            );
+        }
     }
 }

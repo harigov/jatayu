@@ -2,17 +2,17 @@
 //! needs to get right.
 //!
 //! Six features in Jatayu send an ordinary web request through this
-//! module's clients: refreshing a subscribed calendar ([`crate::feeds`]);
+//! module's clients: refreshing a subscribed calendar (`jatayu_service::feeds`);
 //! syncing a calendar an account already has, over Google's or Microsoft's
-//! own API rather than CalDAV ([`crate::accountcal::google`],
-//! [`crate::accountcal::graph`]); looking up what a book is called
-//! ([`crate::websearch`]); fetching a remote image a message asked to load
-//! ([`crate::mail::view::remote_image`]); once a call ends, sending a chunk
+//! own API rather than CalDAV (`jatayu_service::accountcal::google`,
+//! `jatayu_service::accountcal::graph`); looking up what a book is called
+//! (`jatayu_service::websearch`); fetching a remote image a message asked to load
+//! (`jatayu_service::mail::view::remote_image`); once a call ends, sending a chunk
 //! of speech to whichever remote transcriber the person configured
-//! ([`crate::speech::transcribe::openai`],
-//! [`crate::speech::transcribe::gemini`]); and, when a person asks to leave a
+//! (`jatayu_service::speech::transcribe::openai`,
+//! `jatayu_service::speech::transcribe::gemini`); and, when a person asks to leave a
 //! mailing list that offers it, the one-click unsubscribe its mail named
-//! ([`crate::mail::unsubscribe`]). Sharing the client is not about
+//! (`jatayu_service::mail::unsubscribe`). Sharing the client is not about
 //! connection pooling; it is about the settings below being decided once. A
 //! second `Client::builder()` elsewhere in the tree would be a second
 //! timeout, a second redirect policy and a second chance to forget the size
@@ -20,14 +20,14 @@
 //! months later.
 //!
 //! Two other things in this application open a socket on purpose rather than
-//! coming through here. [`crate::local::files`] downloads a model archive
+//! coming through here. `jatayu_service::local::files` downloads a model archive
 //! that can run to hundreds of megabytes over its own client, on its own
 //! long timeout, because this one's thirty-second budget would abort a real
 //! download before it finished -- see that module's doc for why its caution
-//! belongs there and not here. [`crate::llm::client`] talks to whichever
+//! belongs there and not here. `jatayu_service::llm::client` talks to whichever
 //! model the assistant or the quick tier is configured against, over `rig`'s
 //! own client rather than this one, for the streaming and tool-calling shape
-//! chat needs; [`crate::accountcal::caldav`] likewise keeps its own
+//! chat needs; `jatayu_service::accountcal::caldav` likewise keeps its own
 //! WebDAV-verb client. Mail's IMAP and SMTP connections are not HTTP at all
 //! and never come near this module.
 //!
@@ -41,9 +41,9 @@
 //! internet ([`public_client`], [`unsubscribe_client`]), with its own check
 //! of a literal address and a generic `User-Agent` on top, rather than
 //! trusting the far end the way a calendar subscription, an account sync or
-//! a transcription request is. See [`crate::feeds::fetch`],
-//! [`crate::websearch::get`], [`crate::mail::view::remote_image`] and
-//! [`crate::mail::unsubscribe`].
+//! a transcription request is. See `jatayu_service::feeds::fetch`,
+//! `jatayu_service::websearch::get`, `jatayu_service::mail::view::remote_image` and
+//! `jatayu_service::mail::unsubscribe`.
 //!
 //! # What this is allowed to talk to
 //!
@@ -51,25 +51,25 @@
 //! account they signed into; the search endpoint behind a button they
 //! pressed; an image address a message named -- fetched only once its
 //! sender is trusted or the person asks, and only after
-//! [`crate::mail::view`]'s own checks; the https address a list's
+//! `jatayu_service::mail::view`'s own checks; the https address a list's
 //! `List-Unsubscribe` header named for a one-click POST, only when the
 //! person presses Unsubscribe, carrying nothing but RFC 8058's one fixed
 //! line, and never a GET of any page -- and, if they chose a remote
 //! transcriber over a local one, that transcriber's endpoint: OpenAI's,
 //! Google's, or a base URL the person typed in for a compatible server of
 //! their own. What travels there is speech only -- VAD cuts silence out
-//! locally before anything is sent, per [`crate::speech::transcribe`]'s own
+//! locally before anything is sent, per `jatayu_service::speech::transcribe`'s own
 //! doc -- and never a voiceprint, which this application does not transmit
 //! to anybody. Once a phone has turned the web app's notifications on, the
 //! push service of that phone's browser -- Apple's, Google's, Mozilla's or
 //! Microsoft's, and only those hosts -- is sent a notification sealed for
-//! that browser alone ([`crate::push`]). Once a person has saved an Apple
+//! that browser alone (`jatayu_service::push`). Once a person has saved an Apple
 //! push key of their own, the phone app's notifications go to Apple's push
 //! service as well -- `api.push.apple.com`, and `api.sandbox.push.apple.com`
 //! for a development build of the app, and only those two hosts -- through
 //! [`public_client`], over HTTP/2 (which reqwest negotiates over TLS), with
 //! the title and body in the clear and a token signed by that key, and
-//! never a ringing call's secret ([`crate::push::apns`]). The desktop app
+//! never a ringing call's secret (`jatayu_service::push::apns`). The desktop app
 //! asks GitHub once
 //! a day for the newest release, unless told not to, saying nothing about the
 //! person or the vault; that and the download go through a client of its own,
@@ -118,6 +118,10 @@ pub const BROWSER_USER_AGENT: &str = concat!(
     env!("CARGO_PKG_REPOSITORY"),
     ")"
 );
+
+/// What a `402` from OpenRouter means to the person it is for.
+pub const OPENROUTER_OUT_OF_CREDIT: &str = "Your OpenRouter credit has run out. \
+     Add credit at openrouter.ai/settings/credits.";
 
 /// The code for a request that failed in transport: [`codes::UNREACHABLE`]
 /// when it never reached the server -- no connection, or no answer in time --
@@ -279,7 +283,7 @@ pub fn person_client() -> CommandResult<&'static reqwest::Client> {
 /// ([`jatayu_core::is_private_network_host`] -- `localhost`, one-label
 /// names, `.local`, `.lan`, a tailnet's `.ts.net`). Textual, so a public name
 /// pointing inward is not caught here; see [`refuse_private_host`].
-pub(crate) fn names_private_host(host: &str) -> bool {
+pub fn names_private_host(host: &str) -> bool {
     let host = host.trim();
     // On a household server the administrator lists what people may reach.
     if jatayu_core::host::is_home_host(host) {
@@ -351,7 +355,7 @@ fn numeric_ipv4(host: &str) -> Option<Option<std::net::Ipv4Addr>> {
 /// that come back. Always `Ok` on a personal installation, where the
 /// network is the person's. A name that merely *resolves* inward is not
 /// caught: the connectors resolve it themselves.
-pub(crate) fn refuse_private_host(host: &str) -> CommandResult<()> {
+pub fn refuse_private_host(host: &str) -> CommandResult<()> {
     if jatayu_core::host::is_multi_user() && names_private_host(host) {
         return Err(CommandError::new(
             codes::INVALID,
@@ -370,7 +374,7 @@ pub(crate) fn refuse_private_host(host: &str) -> CommandResult<()> {
 /// unsubscribe page this must never make. https only, as a one-click link
 /// always is, and no `Referer` (there is no page it came from); no cookie
 /// store is built in, so none is kept or sent either. See
-/// [`crate::mail::unsubscribe`].
+/// `jatayu_service::mail::unsubscribe`.
 pub fn unsubscribe_client() -> CommandResult<&'static reqwest::Client> {
     static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     CLIENT
@@ -405,8 +409,10 @@ pub fn keyed_client() -> CommandResult<&'static reqwest::Client> {
                 .timeout(FETCH_TIMEOUT)
                 .connect_timeout(CONNECT_TIMEOUT)
                 .redirect(reqwest::redirect::Policy::none())
-                // Only a test's own server, on this machine, speaks http.
-                .https_only(!cfg!(test))
+                // Only a test's own server, on this machine, speaks http. The
+                // feature is for the tests of the crates above this one, which
+                // see this crate built without `cfg(test)`.
+                .https_only(!cfg!(any(test, feature = "test-http")))
                 .user_agent(USER_AGENT)
                 .build()
                 .map_err(|e| e.to_string())
@@ -417,7 +423,7 @@ pub fn keyed_client() -> CommandResult<&'static reqwest::Client> {
 
 /// Which schemes a redirect hop may move to, for [`public_redirect_policy`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RedirectSchemes {
+pub enum RedirectSchemes {
     /// `http` or `https` -- [`public_client`]'s rule.
     HttpOrHttps,
     /// `https` only -- an OAuth exchange with a server on the internet.
@@ -430,20 +436,14 @@ pub(crate) enum RedirectSchemes {
 /// The one redirect rule for every client that must stay on the open
 /// internet: [`public_client`]'s, and the MCP connections' OAuth client.
 /// The refusals' wording is what `reqwest` reports as the error's source.
-pub(crate) fn public_redirect_policy(
-    max: usize,
-    schemes: RedirectSchemes,
-) -> reqwest::redirect::Policy {
+pub fn public_redirect_policy(max: usize, schemes: RedirectSchemes) -> reqwest::redirect::Policy {
     redirect_policy(max, schemes, false)
 }
 
 /// [`public_redirect_policy`] for what a person configured: a hop to a
 /// literal address the administrator listed as the home network is let
 /// through. Every other private literal is still refused.
-pub(crate) fn home_redirect_policy(
-    max: usize,
-    schemes: RedirectSchemes,
-) -> reqwest::redirect::Policy {
+pub fn home_redirect_policy(max: usize, schemes: RedirectSchemes) -> reqwest::redirect::Policy {
     redirect_policy(max, schemes, true)
 }
 
@@ -478,14 +478,14 @@ fn redirect_policy(
 /// The address `host` names by itself, when it is a numeric one: `127.0.0.1`,
 /// `::1` and `[::1]` (as `Url::host_str` spells an IPv6 host) parse; a name
 /// does not, and is left to [`PublicOnly`] to resolve.
-pub(crate) fn literal_ip(host: &str) -> Option<IpAddr> {
+pub fn literal_ip(host: &str) -> Option<IpAddr> {
     host.trim_start_matches('[').trim_end_matches(']').parse().ok()
 }
 
 /// Whether `url`'s host is a numeric address on this computer or a private
 /// network ([`is_forbidden_address`], loopback included) -- the one case a
 /// resolver never sees, because nothing is resolved.
-pub(crate) fn names_forbidden_literal(url: &reqwest::Url) -> bool {
+pub fn names_forbidden_literal(url: &reqwest::Url) -> bool {
     url.host_str().and_then(literal_ip).is_some_and(|ip| is_forbidden_address(ip, false))
 }
 
@@ -497,7 +497,7 @@ pub(crate) fn names_forbidden_literal(url: &reqwest::Url) -> bool {
 ///
 /// The one such resolver: every client that must stay on the open internet
 /// installs this one, with no proxy (a proxy resolves names itself).
-pub(crate) struct PublicOnly;
+pub struct PublicOnly;
 
 impl reqwest::dns::Resolve for PublicOnly {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
@@ -520,10 +520,10 @@ impl reqwest::dns::Resolve for PublicOnly {
 /// listed *name* is kept, so a name on the home network resolves to its
 /// private address. For what a person configured on a household server (see
 /// [`client`]); never for an address a stranger chose.
-pub(crate) struct PublicOrHome;
+pub struct PublicOrHome;
 
 /// Whether a resolver answering `ip` for `name` may keep it.
-pub(crate) fn public_or_home_keeps(name: &str, ip: IpAddr) -> bool {
+pub fn public_or_home_keeps(name: &str, ip: IpAddr) -> bool {
     !is_forbidden_address(ip, false)
         || jatayu_core::host::is_home_address(ip)
         || jatayu_core::host::is_home_host(name)
@@ -624,7 +624,7 @@ pub fn status_error(host: &str, status: reqwest::StatusCode, service: &str) -> C
         401 | 403 => CommandError::new(codes::FORBIDDEN, format!("the {service} key was refused")),
         // Out of credit, which only the person can fix, and only there.
         402 if host == "openrouter.ai" || host.ends_with(".openrouter.ai") => {
-            CommandError::new(codes::FORBIDDEN, crate::llm::OPENROUTER_OUT_OF_CREDIT)
+            CommandError::new(codes::FORBIDDEN, OPENROUTER_OUT_OF_CREDIT)
         }
         429 => CommandError::new(
             codes::RATE_LIMITED,
@@ -692,7 +692,7 @@ pub fn strip_url(message: &str) -> String {
 /// same as `ipv4_mapped` already did, rather than blocked outright -- a
 /// NAT64 gateway naming a public address must still be reachable, only the
 /// address it actually names has to be checked, the same as any other one.
-pub(crate) fn is_forbidden_address(ip: IpAddr, allow_loopback: bool) -> bool {
+pub fn is_forbidden_address(ip: IpAddr, allow_loopback: bool) -> bool {
     match ip {
         IpAddr::V4(v4) => {
             let o = v4.octets();

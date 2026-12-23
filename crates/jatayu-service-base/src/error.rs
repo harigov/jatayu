@@ -8,6 +8,7 @@
 //! than flattening everything a network can do into `unknown`.
 
 use jatayu_core::Error;
+use jatayu_sources::{ConnectorError, ErrorKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +27,20 @@ impl From<Error> for CommandError {
 impl CommandError {
     pub fn new(code: &str, message: impl Into<String>) -> Self {
         Self { code: code.into(), message: message.into() }
+    }
+}
+
+/// Here rather than beside the connectors, where it is used, because neither
+/// type is that crate's own.
+impl From<ConnectorError> for CommandError {
+    fn from(e: ConnectorError) -> Self {
+        let code = match e.kind {
+            ErrorKind::NeedsPerson | ErrorKind::Refused => codes::INVALID,
+            ErrorKind::Limited { .. } => codes::RATE_LIMITED,
+            ErrorKind::Unavailable { .. } | ErrorKind::Unreachable => codes::UNREACHABLE,
+            ErrorKind::Failed => codes::NETWORK,
+        };
+        CommandError::new(code, e.words)
     }
 }
 
@@ -97,7 +112,7 @@ pub fn require_models_admin(ctx: &crate::ctx::Ctx) -> CommandResult<()> {
 /// others were arriving as a bare 500 for want of a line in that match. This
 /// is the list both sides now read from: every code [`jatayu_core::Error`]
 /// produces, by its own [`Error::code`](jatayu_core::Error::code), and
-/// every code this crate mints of its own. The literals inside this crate
+/// every code the service mints of its own. The literals in the service
 /// still exist -- a constant does not stop meaning what it says -- but they
 /// now spell the same word as `ALL`, so a new one is a compile error in the
 /// status map's test rather than a silent 500.
@@ -125,7 +140,7 @@ pub mod codes {
     /// is a sentence for a person, with the date it starts again.
     pub const QUOTA_REACHED: &str = "quota_reached";
 
-    // ---- minted by this crate ---------------------------------------------
+    // ---- minted by the service ----------------------------------------------
     pub const AGENT: &str = "agent";
     pub const BUSY: &str = "busy";
     pub const CONFIRM_REQUIRED: &str = "confirm_required";
@@ -139,7 +154,7 @@ pub mod codes {
     /// A request that never reached its server: no connection, or no answer in
     /// time. [`NETWORK`] is a server that answered and failed. What tells a
     /// machine that is offline from a server that is down -- see
-    /// `crate::trouble`. Shown the same way.
+    /// `jatayu_service::trouble`. Shown the same way.
     pub const UNREACHABLE: &str = "unreachable";
     pub const NOT_AN_IMAGE: &str = "not_an_image";
     /// `weather` (the command) was asked with no place and the profile has
@@ -150,7 +165,7 @@ pub mod codes {
     pub const NO_LOCATION: &str = "no_location";
     pub const PANIC: &str = "panic";
     pub const QUICK: &str = "quick";
-    /// [`Service::check_mail_rate_limit`](crate::service::Service::check_mail_rate_limit)
+    /// `jatayu_service::service::Service::check_mail_rate_limit`
     /// refused: this caller has enqueued too many mail ops this turn, or
     /// this minute.
     pub const RATE_LIMITED: &str = "rate_limited";
@@ -234,7 +249,7 @@ pub mod codes {
 }
 
 /// What a [`ToolContext::mail_rate_limit`](jatayu_core::agent::tools::ToolContext::mail_rate_limit)
-/// hook maps [`Service::check_mail_rate_limit`](crate::service::Service::check_mail_rate_limit)'s
+/// hook maps `jatayu_service::service::Service::check_mail_rate_limit`'s
 /// own [`CommandResult`] into -- the one place both `agent.rs` and
 /// `domains::meta::run_tool` build that closure, so the mapping is written
 /// once. [`codes::RATE_LIMITED`] survives the trip as

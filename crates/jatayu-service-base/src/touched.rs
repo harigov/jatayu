@@ -5,7 +5,7 @@
 //!
 //! # Why a task-local, given `spawn_blocking`
 //!
-//! [`crate::service::blocking`] is "every command that touches storage goes
+//! `jatayu_service::service::blocking` is "every command that touches storage goes
 //! through here", on its own doc, and it dispatches onto
 //! `tokio::task::spawn_blocking`'s pool -- a different OS thread on every
 //! call, never the one polling the `async fn` that awaited it. A single
@@ -16,7 +16,7 @@
 //! [`scope`] opens a `tokio::task_local!` around the whole command, which
 //! -- unlike a thread-local -- travels with the *task*, not the thread: it
 //! is still reachable after an `.await` resumes on a different worker.
-//! [`merge`] is what [`crate::service::blocking`] calls with what
+//! [`merge`] is what `jatayu_service::service::blocking` calls with what
 //! `jatayu_core::vault::touched::collect` gathered on the blocking-pool
 //! thread, and it runs back on the async task's own side of that `.await`,
 //! which is the one place this module ever touches the task-local directly.
@@ -60,7 +60,7 @@ where
 /// (see the module doc on why only `blocking`'s own callers are covered so
 /// far) calls `blocking` exactly as before and nobody outside it is any the
 /// wiser.
-pub(crate) fn merge(touched: Vec<(RecordKind, String)>) {
+pub fn merge(touched: Vec<(RecordKind, String)>) {
     if touched.is_empty() {
         return;
     }

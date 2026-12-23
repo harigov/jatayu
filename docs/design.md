@@ -369,7 +369,7 @@ The network. This application has no telemetry, no crash reporter and no
 analytics. The desktop app asks GitHub once a day whether there is a newer
 release, which can be turned off ([updates](plans/updates.md)). Two features from the very first version open a
 socket — refreshing a subscribed calendar, and looking up what a book is
-called — and both do it through one client in `crates/jatayu-service/src/http.rs`,
+called — and both do it through one client in `crates/jatayu-service-base/src/http.rs`,
 so the timeout, the redirect limit and the size cap are decided once. Every
 feature that has since joined that client — a calendar account's own sync,
 a remote image, sending a call's speech to a transcriber you configured — is

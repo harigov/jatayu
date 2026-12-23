@@ -2586,8 +2586,8 @@ THE SOFTWARE.
 
 ## 42. image
 
-`crates/jatayu-service/src/covers.rs` reads a cover -- JPEG, PNG, WebP,
-GIF or BMP -- and shrinks it to the size a cover is drawn at with `image`
+`crates/jatayu-service-base/src/imaging.rs` reads a picture -- JPEG, PNG,
+WebP, GIF or BMP -- and shrinks it to the size a cover is drawn at with `image`
 (https://github.com/image-rs/image), dual-licensed MIT or Apache-2.0, used
 here under MIT. Reproduced below.
 
@@ -2615,8 +2615,8 @@ SOFTWARE.
 
 ## 43. jpeg-encoder
 
-`crates/jatayu-service/src/covers.rs` encodes every stored cover as a JPEG
-with `jpeg-encoder` (https://github.com/vstroebel/jpeg-encoder), licensed
+`crates/jatayu-service-base/src/imaging.rs` encodes every stored cover as a
+JPEG with `jpeg-encoder` (https://github.com/vstroebel/jpeg-encoder), licensed
 "(MIT OR Apache-2.0) AND IJG", used here under MIT and the IJG terms.
 
 This software is based in part on the work of the Independent JPEG Group:

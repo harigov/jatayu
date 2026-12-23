@@ -4340,6 +4340,7 @@ dependencies = [
  "jatayu-mail",
  "jatayu-mailindex",
  "jatayu-os",
+ "jatayu-service-base",
  "jatayu-source-libre",
  "jatayu-sources",
  "jatayu-transfer",
@@ -4387,6 +4388,24 @@ dependencies = [
  "uuid",
  "xn",
  "zip",
+]
+
+[[package]]
+name = "jatayu-service-base"
+version = "1.0.0-alpha.13"
+dependencies = [
+ "futures",
+ "image",
+ "jatayu-core",
+ "jatayu-sources",
+ "jiff",
+ "jpeg-encoder",
+ "rand 0.9.5",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

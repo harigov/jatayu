@@ -124,7 +124,7 @@ pub struct Notification {
 }
 
 /// A call ringing the person's phone, as an open app draws it: see
-/// `crate::push::calls`.
+/// `jatayu_service::push::calls`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ring {
@@ -450,7 +450,7 @@ pub enum Kind {
     Settings,
     /// The assistant's book: the person's priorities and pauses, the
     /// picture, each time it reached them. Never with an id. See
-    /// `crate::agent::proactive`.
+    /// `jatayu_service::agent::proactive`.
     AssistantBook,
     /// One of [`crate::supervisor::Supervisor`]'s long-lived keyed tasks --
     /// today nothing but the tests, since phase 0 registers no factories;
@@ -730,10 +730,10 @@ impl TryFrom<RecordKind> for Kind {
 /// `Kind` is coarser than `RecordKind` in exactly the two places
 /// `TryFrom<RecordKind> for Kind`'s own doc names: a mail message and an
 /// `Op` both surface as `Kind::Thread`, and the assistant's own message
-/// surfaces as `Kind::Conversation`. Shared by [`command::assert_declared_matches_touched`](crate::command)
+/// surfaces as `Kind::Conversation`. Shared by `jatayu_service::command::assert_declared_matches_touched`
 /// and [`emit_touched`], so the two cannot answer this question
 /// differently from each other.
-pub(crate) fn kind_covers(kind: Kind, record: RecordKind) -> bool {
+pub fn kind_covers(kind: Kind, record: RecordKind) -> bool {
     match kind {
         Kind::Thread => {
             matches!(record, RecordKind::Thread | RecordKind::MailMessage | RecordKind::Op)
@@ -884,14 +884,14 @@ pub trait EventSink: Send + Sync {
         let _ = offer;
     }
 
-    /// A meeting's brief is ready -- see [`crate::meeting::brief`]. The
+    /// A meeting's brief is ready -- see `jatayu_service::meeting::brief`. The
     /// desktop shell puts it on the meeting card; nothing else listens.
     fn meeting_brief(&self, brief: jatayu_core::meeting::brief::MeetingBrief) {
         let _ = brief;
     }
 
     /// A call to the person is ringing their phone, or has stopped ringing
-    /// -- see `crate::push::calls`. An open app shows an Answer / Decline
+    /// -- see `jatayu_service::push::calls`. An open app shows an Answer / Decline
     /// card while it rings; a sink that hands on to others passes it on.
     fn ring(&self, ring: Ring) {
         let _ = ring;
@@ -901,7 +901,7 @@ pub trait EventSink: Send + Sync {
     /// sink is that router's own wrapper: a shell that hands back the sink
     /// it read from `Service::events` must not have it wrapped a second
     /// time, which would record every notification twice (see
-    /// `crate::notices::NoticeRouter::wrap`). A sink that hands on to
+    /// `jatayu_service::notices::NoticeRouter::wrap`). A sink that hands on to
     /// others answers `None`: what it wraps is not what it is.
     fn notice_router(&self) -> Option<usize> {
         None

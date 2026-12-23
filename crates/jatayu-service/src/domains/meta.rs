@@ -29,7 +29,7 @@
 //! [`Scope::Any`]: crate::ctx::Scope::Any
 
 use crate::command;
-use crate::ctx::{Caller, Ctx, Scope};
+use crate::ctx::{Caller, Ctx};
 use crate::error::{CommandError, CommandResult, codes, mail_rate_limit_error};
 use crate::events::{Change, Kind, Op};
 use crate::service::{PROTOCOL, Service, blocking};
@@ -213,52 +213,7 @@ pub struct RunTool {
     pub caller: Option<WireCaller>,
 }
 
-/// The scope a tool's domain is gated behind.
-///
-/// `Domain` and `Scope` are nearly the same enum, because a tool's domain
-/// *is* the resource a scope names -- but they are declared in different
-/// crates, for different readers, so the mapping is written out here rather
-/// than derived. Exhaustive and without a wildcard arm, for the reason
-/// `Domain::sensitivity` in `tools.rs` gives for doing the same: a domain
-/// added to that enum without a line in this match must fail to compile
-/// rather than silently inherit whatever scope the wildcard would have
-/// picked.
-///
-/// Routines map to [`Scope::Agent`] rather than a scope of their own, because
-/// the command table already agrees: every command in `domains::routines`
-/// -- the same standing work these tools reach -- is declared `scope: Agent`.
-/// A routine tool and the command that lists it stay reachable under the
-/// same scope rather than gaining a second one for the same resource.
-pub fn scope_of(domain: tools::Domain) -> Scope {
-    match domain {
-        tools::Domain::Journals => Scope::Journals,
-        tools::Domain::Notes => Scope::Notes,
-        tools::Domain::Tasks => Scope::Tasks,
-        tools::Domain::Calendars => Scope::Calendars,
-        tools::Domain::Library => Scope::Library,
-        tools::Domain::Trackers => Scope::Trackers,
-        tools::Domain::Purpose => Scope::Purpose,
-        tools::Domain::Routines => Scope::Agent,
-        // The same standing reason: its background work is its own.
-        tools::Domain::Jobs => Scope::Agent,
-        tools::Domain::Agent => Scope::Agent,
-        // Mail's own scope, not a domain-shaped one of its own reasoning:
-        // see `Scope::Mail`'s doc for why a client that could read mail
-        // through the ordinary command surface must ask for it by name,
-        // never inherit it from a broader grant.
-        tools::Domain::Mail => Scope::Mail,
-        // Its own scope, for the reason `Scope::Meetings`'s own doc gives:
-        // a transcript is every word several people said, and a client
-        // that reads a diary has no business inheriting a way to read one.
-        tools::Domain::Meetings => Scope::Meetings,
-        tools::Domain::News => Scope::News,
-        tools::Domain::Money => Scope::Money,
-        tools::Domain::ScreenTime => Scope::ScreenTime,
-        tools::Domain::Files => Scope::Files,
-        tools::Domain::Health => Scope::Health,
-        tools::Domain::Practice => Scope::Practice,
-    }
-}
+pub use crate::ctx::scope_of;
 
 /// A label for a person, from the name a model reads.
 ///
@@ -675,6 +630,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ctx::Scope;
 
     #[test]
     fn a_title_is_the_name_read_aloud() {

@@ -1,6 +1,6 @@
 //! Long-lived tasks, kept alive.
 //!
-//! [`scheduler`](crate::scheduler) is one loop that wakes once a minute and
+//! `scheduler` is one loop that wakes once a minute and
 //! decides, each time, whether there is a routine to run. Nothing about it
 //! holds a connection open, and nothing about it is keyed to anything --
 //! there is exactly one scheduler for the whole vault, for ever, and it is
@@ -100,7 +100,7 @@ use tokio::task::JoinHandle;
 /// cleanly should do most of that closing *after* it notices the signal but
 /// before it awaits anything slow -- flush what is already in memory first,
 /// finish the network round trip second.
-pub(crate) const STOP_GRACE: Duration = Duration::from_secs(5);
+pub const STOP_GRACE: Duration = Duration::from_secs(5);
 
 /// The smallest gap between a failed attempt and the next one.
 const BACKOFF_BASE: Duration = Duration::from_secs(1);
