@@ -52,6 +52,8 @@ import { notify } from '../ui/notify.svelte'
 import { phoneSync } from '../phone/phonesync.svelte'
 import { app, errorMessage, handle, isLocked, quietly } from '../state.svelte'
 import { latest } from '../store/latest'
+import { Freshness } from '../store/freshness'
+import { Writes } from '../store/writes'
 import { optimisticRemove } from '../store/optimistic-remove'
 import { guardedRefresh } from '../store/refresh'
 import { addDays, localeWeekStart, todayIso } from '../time'
@@ -104,14 +106,6 @@ const SCREEN_ACCENT = 'var(--app-screentime)'
  * seconds.
  */
 const LIVE_EVERY_MS = 60_000
-
-/**
- * How long a full read stays good enough to draw again on the way back into
- * the app, unasked. A change made elsewhere meanwhile marks the store stale
- * (`live.svelte.ts`, `spansArrived`), so this only has to cover writes
- * nothing announces.
- */
-const FRESH_MS = 60_000
 
 /**
  * Which pane was last open, the range the summary covers, and the devices
@@ -196,10 +190,14 @@ class ScreenTimeState {
    * Set when a change arrived while Screen time was off screen, or changes
    * may have been missed: the next `start` reads in full. See `markStale`.
    */
-  stale = false
-  /** When the last full read began, and on what day. See `start`. */
-  #loadedAt = 0
-  #loadedOn = ''
+  /** When the last full read began. See `start`. */
+  #fresh = new Freshness()
+  get stale() {
+    return this.#fresh.stale
+  }
+  set stale(value: boolean) {
+    this.#fresh.stale = value
+  }
 
   /** Which load is the current one, per thing loaded. */
   #basicsGen = latest()
@@ -214,7 +212,7 @@ class ScreenTimeState {
    *  are read on every render. */
   #weekStart = localeWeekStart()
   /** Writes sent and not yet answered, so the close handshake can wait. */
-  #writes = new Set<Promise<unknown>>()
+  #writes = new Writes()
   #listeners: ((why: 'edited' | 'spans') => void)[] = []
 
   constructor() {
@@ -312,16 +310,12 @@ class ScreenTimeState {
   async start(): Promise<void> {
     if (!app.supportsScreenTime) return
     const now = Date.now()
-    const today = todayIso()
-    if (this.loaded && !this.stale && now - this.#loadedAt < FRESH_MS && this.#loadedOn === today) {
-      return
-    }
+    if (this.loaded && this.#fresh.current()) return
     this.stale = false
     await Promise.all([this.reload(), this.refreshStatus()])
     if (app.screen === 'main') {
       this.loaded = true
-      this.#loadedAt = now
-      this.#loadedOn = today
+      this.#fresh.landed(now)
     }
   }
 
@@ -331,7 +325,7 @@ class ScreenTimeState {
    * has.
    */
   markStale(): void {
-    this.stale = true
+    this.#fresh.markStale()
     this.#tell('edited')
   }
 
@@ -422,9 +416,7 @@ class ScreenTimeState {
     this.#loads = 0
     this.#liveAt = 0
     this.loaded = false
-    this.stale = false
-    this.#loadedAt = 0
-    this.#loadedOn = ''
+    this.#fresh.reset()
     this.anchor = todayIso()
     this.timelineDate = todayIso()
     this.category = null
@@ -442,8 +434,8 @@ class ScreenTimeState {
   }
 
   /** Wait for anything outstanding. Part of the close handshake. */
-  async flush(): Promise<void> {
-    await Promise.allSettled([...this.#writes])
+  flush(): Promise<void> {
+    return this.#writes.flush()
   }
 
   /**
@@ -985,12 +977,10 @@ class ScreenTimeState {
 
   /** Keep a write in view until it settles. See `flush`. */
   #track<T>(write: Promise<T>): Promise<T> {
-    this.#writes.add(write)
-    const done = () => this.#writes.delete(write)
-    void write.then(() => {
-      done()
-      this.#tell('edited')
-    }, done)
+    void this.#writes.track(write).then(
+      () => this.#tell('edited'),
+      () => {},
+    )
     return write
   }
 

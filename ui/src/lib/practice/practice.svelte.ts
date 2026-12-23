@@ -26,6 +26,8 @@ import type { Showing } from '../shell/onscreen'
 import { caseOf, cardOf, gapsOf, kept, nextGap, type PracticePlace } from './practice'
 import { app, errorMessage, handle, isLocked, quietly } from '../state.svelte'
 import { latest } from '../store/latest'
+import { Freshness } from '../store/freshness'
+import { Writes } from '../store/writes'
 import { todayIso } from '../time'
 import type {
   FileId,
@@ -50,9 +52,6 @@ import { VaultError } from '../types'
 
 /** What Practice tints the window with: the theme's own Practice hue. */
 const PRACTICE_ACCENT = 'var(--app-practice)'
-
-/** How long a full read stays good enough to draw again on the way back in. */
-const FRESH_MS = 60_000
 
 /**
  * One answer being given: to a card in a session, or to a question of a round.
@@ -169,15 +168,19 @@ class PracticeState {
   question = $state.raw<PracticeAsk | null>(null)
 
   /** A change arrived while Practice was off screen. See `markStale`. */
-  stale = false
-  #loadedAt = 0
-  #loadedOn = ''
+  #fresh = new Freshness()
+  get stale() {
+    return this.#fresh.stale
+  }
+  set stale(value: boolean) {
+    this.#fresh.stale = value
+  }
   #homeGen = latest()
   #rowsGen = latest()
   #itemGen = latest()
   /** Retired by the lock, so that no answer lands after it. */
   #sessionGen = latest()
-  #writes = new Set<Promise<unknown>>()
+  #writes = new Writes()
 
   constructor() {
     // Registered once, here: see `money.svelte.ts`.
@@ -234,22 +237,18 @@ class PracticeState {
   async start(): Promise<void> {
     if (!app.supportsPractice) return
     const now = Date.now()
-    const today = todayIso()
-    if (this.loaded && !this.stale && now - this.#loadedAt < FRESH_MS && this.#loadedOn === today) {
-      return
-    }
+    if (this.loaded && this.#fresh.current()) return
     this.stale = false
     await this.reload()
     if (app.screen === 'main') {
       this.loaded = true
-      this.#loadedAt = now
-      this.#loadedOn = today
+      this.#fresh.landed(now)
     }
   }
 
   /** What the live router calls while Practice is off screen. */
   markStale(): void {
-    this.stale = true
+    this.#fresh.markStale()
   }
 
   /** Forget everything: the vault locked or changed. */
@@ -274,9 +273,7 @@ class PracticeState {
     this.problem = null
     this.loading = false
     this.loaded = false
-    this.stale = false
-    this.#loadedAt = 0
-    this.#loadedOn = ''
+    this.#fresh.reset()
   }
 
   /** Read again what is on the screen. */
@@ -285,15 +282,8 @@ class PracticeState {
     await Promise.all([this.#loadHome(), this.#loadRows(), this.#loadItem()])
   }
 
-  async flush(): Promise<void> {
-    await Promise.allSettled([...this.#writes])
-  }
-
-  #track<T>(write: Promise<T>): Promise<T> {
-    this.#writes.add(write)
-    const done = () => this.#writes.delete(write)
-    void write.then(done, done)
-    return write
+  flush(): Promise<void> {
+    return this.#writes.flush()
   }
 
   async #loadHome(): Promise<void> {
@@ -450,7 +440,7 @@ class PracticeState {
    *  null when it could not be. */
   async saveTopic(topic: PracticeTopic): Promise<PracticeTopic | null> {
     return this.#act(async () => {
-      const saved = await this.#track(api.savePracticeTopic(topic))
+      const saved = await this.#writes.track(api.savePracticeTopic(topic))
       await this.#loadHome()
       return saved
     })
@@ -473,7 +463,7 @@ class PracticeState {
       `The topic goes to the Trash${cards} and its cases. They can be put back together.`,
       'Delete',
       async () => {
-        await this.#track(api.deletePracticeTopic(topic.id))
+        await this.#writes.track(api.deletePracticeTopic(topic.id))
         const cards = this.session?.cards.filter((c) => c.item.topicId === topic.id) ?? []
         this.#dropFromSession(cards.map((c) => c.item.id))
         this.goHome()
@@ -491,7 +481,7 @@ class PracticeState {
   async keep(text: string, source: PracticeSource | null): Promise<boolean> {
     if (!text.trim()) return false
     try {
-      const item = await this.#track(api.keepPracticeCard({ ...kept(text), source }))
+      const item = await this.#writes.track(api.keepPracticeCard({ ...kept(text), source }))
       notify.success('Kept in Practice', {
         action: { label: 'Edit', run: () => void this.#editKept(item.id) },
       })
@@ -612,7 +602,7 @@ class PracticeState {
     if (!grade || answering.saving) return
     answering.saving = true
     const item = await this.#act(() =>
-      this.#track(
+      this.#writes.track(
         api.answerPracticeCard({
           id: card.item.id,
           rung: card.question.rung,
@@ -845,7 +835,7 @@ class PracticeState {
   /** A write that changes the lists. */
   async #changed(run: () => Promise<unknown>): Promise<boolean> {
     const done = await this.#act(async () => {
-      await this.#track(run())
+      await this.#writes.track(run())
       return true
     })
     if (!done) return false
@@ -855,7 +845,7 @@ class PracticeState {
 
   /** A write that answers with the item as it now is. */
   async #onItem(id: PracticeItemId, run: () => Promise<PracticeItem>): Promise<boolean> {
-    const item = await this.#act(() => this.#track(run()))
+    const item = await this.#act(() => this.#writes.track(run()))
     if (!item) return false
     this.#land(id, item)
     return true
@@ -870,7 +860,7 @@ class PracticeState {
 
   /** Something new that has a page of its own: go to it. */
   async #begin(run: () => Promise<PracticeItem>): Promise<boolean> {
-    const item = await this.#act(() => this.#track(run()))
+    const item = await this.#act(() => this.#writes.track(run()))
     if (!item) return false
     this.sheet = null
     this.openItem(item.id)

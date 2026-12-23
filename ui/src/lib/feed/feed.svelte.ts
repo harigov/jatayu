@@ -60,6 +60,8 @@ import { readingPage, withReading } from './reading'
 import { reading } from './reading.svelte'
 import { app, errorMessage, handle, isLocked, quietly } from '../state.svelte'
 import { debounce } from '../store/debounce'
+import { readRecently } from '../store/freshness'
+import { Writes } from '../store/writes'
 import { latest } from '../store/latest'
 import { optimisticRemove } from '../store/optimistic-remove'
 import { guardedRefresh } from '../store/refresh'
@@ -101,9 +103,6 @@ const FORME_LIMIT = 200
 const FORME_EVERY_MS = 10_000
 /** The most the service will return at once, which bounds how much a reload covers. */
 const MOST = 500
-/** How long the list read on one visit is shown as it is on the next. */
-const FRESH_MS = 60_000
-
 /** What the Feed tints the window with: the app's own colour from the theme, so it follows the palette. */
 const FEED_ACCENT = 'var(--app-feed)'
 
@@ -419,7 +418,7 @@ class FeedState {
   /** Refreshes in flight. A folder's menu starts one per source at once. */
   #refreshes = 0
   /** Writes sent and not yet answered, so the close handshake can wait for them. */
-  #writes = new Set<Promise<unknown>>()
+  #writes = new Writes()
   /** The bar's search narrows what is loaded; this loads more of it. See `setQuery`. */
   #queryDebounce = debounce(() => void this.#fillForQuery(), 220)
 
@@ -518,12 +517,7 @@ class FeedState {
    */
   #current(): boolean {
     const read = Math.min(this.#listedAt, this.#sourcesAt)
-    return (
-      !this.stale &&
-      read > 0 &&
-      Date.now() - read < FRESH_MS &&
-      new Date(read).toDateString() === new Date().toDateString()
-    )
+    return !this.stale && readRecently(read)
   }
 
   /**
@@ -598,16 +592,8 @@ class FeedState {
    * answered, and a window that closed without waiting for it would lose a
    * "mark all read" the person has already seen happen.
    */
-  async flush(): Promise<void> {
-    await Promise.allSettled([...this.#writes])
-  }
-
-  /** Keep a write in view until it settles. See `flush`. */
-  #track<T>(write: Promise<T>): Promise<T> {
-    this.#writes.add(write)
-    const done = () => this.#writes.delete(write)
-    void write.then(done, done)
-    return write
+  flush(): Promise<void> {
+    return this.#writes.flush()
   }
 
   // ── navigation ───────────────────────────────────────────────────────
@@ -727,7 +713,7 @@ class FeedState {
   /** Lean towards or away from a source ("More from this show"). */
   async setLean(source: NewsSourceId, lean: -1 | 0 | 1): Promise<void> {
     try {
-      upnext.settings = await this.#track(api.setSourceLean(source, lean))
+      upnext.settings = await this.#writes.track(api.setSourceLean(source, lean))
     } catch (e) {
       await handle(e)
       return
@@ -886,7 +872,7 @@ class FeedState {
       this.#bump(story.sourceId, read ? -1 : 1)
     }
     try {
-      await this.#track(api.markStoriesRead(ids, read))
+      await this.#writes.track(api.markStoriesRead(ids, read))
       void this.#loadSources(true)
     } catch (e) {
       await handle(e, () => this.#reloadAll())
@@ -927,15 +913,15 @@ class FeedState {
     try {
       if (this.filter === 'saved' || this.filter === 'progress' || this.query.trim() !== '') {
         ids = unread.map((s) => s.id)
-        await this.#track(api.markStoriesRead(ids, true))
+        await this.#writes.track(api.markStoriesRead(ids, true))
       } else {
         const upTo = unread
           .map((s) => s.publishedAt)
           .reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a))
-        ids = await this.#track(api.markAllStoriesRead(this.#scopeSourceIds(), upTo))
+        ids = await this.#writes.track(api.markAllStoriesRead(this.#scopeSourceIds(), upTo))
         const mail = unread.filter((s) => s.mailMessage).map((s) => s.id)
         if (mail.length > 0) {
-          await this.#track(api.markStoriesRead(mail, true))
+          await this.#writes.track(api.markStoriesRead(mail, true))
           ids = [...ids, ...mail]
         }
       }
@@ -964,7 +950,7 @@ class FeedState {
   /** Put back what `markAllRead` marked: exactly those, and nothing read before. */
   async #undoRead(ids: StoryId[]): Promise<void> {
     try {
-      await this.#track(api.markStoriesRead(ids, false))
+      await this.#writes.track(api.markStoriesRead(ids, false))
     } catch (e) {
       await handle(e)
     }
@@ -979,7 +965,7 @@ class FeedState {
     // way an opened story is left in Unread: it settles on the next load.
     this.#patch(id, { saved })
     try {
-      await this.#track(api.saveStories([id], saved))
+      await this.#writes.track(api.saveStories([id], saved))
     } catch (e) {
       await handle(e, async () => {
         this.#patch(id, { saved: !saved })
@@ -1119,7 +1105,7 @@ class FeedState {
 
   async saveSource(source: NewsSource): Promise<void> {
     try {
-      await this.#track(api.saveNewsSource($state.snapshot(source)))
+      await this.#writes.track(api.saveNewsSource($state.snapshot(source)))
       await this.#loadSources(true)
       // A source moved into or out of the folder on screen changes the list.
       // Or a source that changed kind: under a chip, All is only the stories of one.
@@ -1134,7 +1120,7 @@ class FeedState {
   async deleteSource(id: NewsSourceId): Promise<void> {
     await optimisticRemove({
       optimistic: () => this.#dropSources([id]),
-      call: () => this.#track(api.deleteNewsSource(id)),
+      call: () => this.#writes.track(api.deleteNewsSource(id)),
       onSuccess: () => void this.#reloadAll(),
       rollback: () => this.#reloadAll(),
     })
@@ -1160,7 +1146,7 @@ class FeedState {
     this.#dropSources(wanted)
     let outcomes: UnsubscribeOutcome[]
     try {
-      outcomes = await this.#track(api.unsubscribeNewsSources(wanted))
+      outcomes = await this.#writes.track(api.unsubscribeNewsSources(wanted))
     } catch (e) {
       await handle(e, () => this.#reloadAll())
       return []
@@ -1191,7 +1177,7 @@ class FeedState {
     }
     let outcomes: UnsubscribeOutcome[]
     try {
-      outcomes = await this.#track(api.unsubscribeNewsSources([source.source.id]))
+      outcomes = await this.#writes.track(api.unsubscribeNewsSources([source.source.id]))
     } catch (e) {
       await handle(e, () => this.#reloadAll())
       return null
@@ -1240,7 +1226,7 @@ class FeedState {
     this.#dropSources(wanted)
     let report: NotNewslettersReport
     try {
-      report = await this.#track(api.markNotNewsletters(wanted, category))
+      report = await this.#writes.track(api.markNotNewsletters(wanted, category))
     } catch (e) {
       await handle(e, () => this.#reloadAll())
       return -1
@@ -1338,7 +1324,7 @@ class FeedState {
           if (next && opts.advance !== false) void this.open(next)
         }
       },
-      call: () => this.#track(api.deleteStories([...gone])),
+      call: () => this.#writes.track(api.deleteStories([...gone])),
       onSuccess: () => void this.#loadSources(true),
       rollback: () => this.#reloadAll(),
     })
@@ -1397,7 +1383,7 @@ class FeedState {
     }
     let report: { deleted: number }
     try {
-      report = await this.#track(
+      report = await this.#writes.track(
         api.clearNewsStories(target.sources === 'all' ? [] : target.sources, true),
       )
     } catch (e) {
@@ -1419,7 +1405,7 @@ class FeedState {
     if (wanted.length === 0) return
     this.#dropSources(wanted)
     try {
-      await this.#track(api.deleteNewsSources(wanted))
+      await this.#writes.track(api.deleteNewsSources(wanted))
     } catch (e) {
       await handle(e, () => this.#reloadAll())
       return
@@ -1724,7 +1710,7 @@ class FeedState {
   /** Add a source and ask for its first stories, without leaving the sheet. */
   async #follow(input: NewSource): Promise<NewsSource | null> {
     try {
-      const added = await this.#track(api.addNewsSource(input))
+      const added = await this.#writes.track(api.addNewsSource(input))
       await this.#loadSources(true)
       // A reload that was already on its way may have answered first, without
       // the new source; the sheet marks a hit followed by finding it here.

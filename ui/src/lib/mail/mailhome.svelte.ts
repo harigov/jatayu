@@ -9,7 +9,8 @@ import { NOISY_SHOWN, noisyId } from './mailhome'
 import { notify } from '../ui/notify.svelte'
 import { screener } from './screener.svelte'
 import { sorting } from './sorting.svelte'
-import { app, errorMessage, handle, isLocked, quietly } from '../state.svelte'
+import { app, handle } from '../state.svelte'
+import { CardRead } from '../store/card-read.svelte'
 import type {
   AccountId,
   MailHome,
@@ -21,93 +22,43 @@ import type {
 } from '../types'
 
 class MailHomeState {
-  data = $state.raw<MailHome | null>(null)
-  loading = $state(false)
-  error = $state<string | null>(null)
-  #generation = 0
-  #askedFrom: ThreadId[] = []
-  #soon: ReturnType<typeof setTimeout> | null = null
-
-  constructor() {
-    app.onLock(() => {
-      this.data = null
-      this.loading = false
-      this.error = null
-      this.#askedFrom = []
-      this.#readAt = 0
-      this.#dealtWith = new Map()
-      this.#generation += 1
-      if (this.#soon) clearTimeout(this.#soon)
-      this.#soon = null
-    })
-  }
-
-  /** A quiet reload once the mail underneath settles: a batch archived or
-   *  unread counts landing one after another cost one `mail_home`, which
-   *  reads a fortnight of mail. */
-  refreshSoon(delay = 1500) {
-    if (this.#soon) clearTimeout(this.#soon)
-    this.#soon = setTimeout(() => {
-      this.#soon = null
-      void this.refresh({ quiet: true })
-    }, delay)
-  }
-
-  /** The first quiet read in flight, which another quiet ask shares while
-   *  nothing has been read yet: every card on a page asks as it mounts, and
-   *  that is one read, not one a card. Once something is here, a read after
-   *  a write is a read of its own, so it cannot hand back an answer from
-   *  before the write. */
-  #quietRead: Promise<void> | null = null
-
-  refresh(opts: { quiet?: boolean } = {}): Promise<void> {
-    if (!opts.quiet || this.data) return this.#read(opts)
-    this.#quietRead ??= this.#read(opts).finally(() => (this.#quietRead = null))
-    return this.#quietRead
-  }
-
-  /** When the last read succeeded, for `ensureFresh`. */
-  #readAt = 0
-
-  /** What a card asks for as it mounts: nothing within a minute of the last
-   *  read, a quiet read otherwise. Every card on a page asks at once, and
-   *  they share one read, data or no data, so an Overview that is left
-   *  open and come back to does not show figures from hours ago. */
-  #fresh: Promise<void> | null = null
-
-  ensureFresh(): Promise<void> {
-    if (Date.now() - this.#readAt < 60_000) return Promise.resolve()
-    this.#fresh ??= this.#read({ quiet: true }).finally(() => (this.#fresh = null))
-    return this.#fresh
-  }
-
-  async #read(opts: { quiet?: boolean }) {
-    if (!app.supportsMail) return
-    const generation = ++this.#generation
-    // Whatever one was waiting to pick up, this one does.
-    if (this.#soon) clearTimeout(this.#soon)
-    this.#soon = null
-    if (!opts.quiet && !this.data) this.loading = true
-    try {
-      const next = await mailApi.mailHome(null)
-      if (generation !== this.#generation) return
-      this.data = next
-      this.#readAt = Date.now()
-      this.error = null
+  #card = new CardRead<MailHome>({
+    supported: () => app.supportsMail,
+    read: () => mailApi.mailHome(null),
+    coversWaiting: true,
+    landed: () => {
       // This reading knows of everything done before it was asked for.
       const under = [...this.#dealtWith].filter(([, done]) => !done)
       if (under.length < this.#dealtWith.size) this.#dealtWith = new Map(under)
-    } catch (e) {
-      if (generation !== this.#generation) return
-      if (!isLocked(e)) {
-        this.error = errorMessage(e)
-        if (!opts.quiet) await handle(e)
-      } else {
-        await quietly(e)
-      }
-    } finally {
-      if (generation === this.#generation) this.loading = false
-    }
+    },
+  })
+  #askedFrom: ThreadId[] = []
+
+  constructor() {
+    app.onLock(() => {
+      this.#card.reset()
+      this.#askedFrom = []
+      this.#dealtWith = new Map()
+    })
+  }
+
+  get data() {
+    return this.#card.data
+  }
+  get loading() {
+    return this.#card.loading
+  }
+  get error() {
+    return this.#card.error
+  }
+  refreshSoon(delay?: number) {
+    this.#card.refreshSoon(delay)
+  }
+  refresh(opts?: { quiet?: boolean }): Promise<void> {
+    return this.#card.refresh(opts)
+  }
+  ensureFresh(): Promise<void> {
+    return this.#card.ensureFresh()
   }
 
   // ── The noisy senders ──────────────────────────────────────────────
@@ -159,9 +110,9 @@ class MailHomeState {
   }
 
   async dismiss(id: string) {
-    const before = this.data
+    const before = this.#card.data
     if (before) {
-      this.data = {
+      this.#card.data = {
         ...before,
         recommendations: before.recommendations.filter((r) => r.id !== id),
       }
@@ -169,7 +120,7 @@ class MailHomeState {
     try {
       await mailApi.dismissMailRecommendation(id)
     } catch (e) {
-      if (before) this.data = before
+      if (before) this.#card.data = before
       await handle(e)
       return
     }

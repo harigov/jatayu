@@ -26,6 +26,7 @@ import { pref } from '../prefs'
 import { app, errorMessage, handle, isLocked, quietly } from '../state.svelte'
 import { debounce } from '../store/debounce'
 import { FocusRequest } from '../store/focus-request'
+import { Freshness } from '../store/freshness'
 import { latest } from '../store/latest'
 import { optimisticPatch } from '../store/optimistic-patch'
 import { optimisticRemove } from '../store/optimistic-remove'
@@ -85,9 +86,6 @@ const viewPref = pref<View | null>(
   null,
 )
 const captureShelfPref = pref<KindId | null>('jatayu.library.capture', (raw) => raw, null)
-
-/** How long a shelf read on one visit is shown as it is on the next. */
-const FRESH_MS = 60_000
 
 /** Whoever is most overdue first, in the backend's order; everyone else after,
  *  in the order the shelf was read in. */
@@ -211,46 +209,36 @@ class LibraryState {
    *
    * Mounting the view again -- which happens on every switch back to this
    * app -- keeps what is drawn when it was read a moment ago and nothing has
-   * changed since (see `#current`), and otherwise reads it again over what is
+   * changed since (see `store/freshness.ts`), and otherwise reads it again over what is
    * there, so the grid does not blank out on the way in. The shelves are
    * awaited only the first time: they are what seeds an empty library, and
    * the Contacts shelf has to be known before its people are asked for.
    */
   async start() {
-    if (!app.supportsLibrary || this.#current()) return
+    if (!app.supportsLibrary || this.#fresh.current()) return
     this.stale = false
     if (this.kinds.length === 0) await this.refreshKinds()
     else void this.refreshKinds()
     await this.refresh()
   }
 
+  /** When the shelf on screen was last read whole, and whether a change has
+   *  arrived since. */
+  #fresh = new Freshness()
+
   /** Set when a change arrived while this app was not on screen and the
    *  live router skipped the reload: the next start() reloads in full. */
-  stale = false
+  get stale() {
+    return this.#fresh.stale
+  }
+  set stale(value: boolean) {
+    this.#fresh.stale = value
+  }
 
   /** What the live router calls instead of reloading an app nobody is
    *  looking at. */
   markStale(): void {
-    this.stale = true
-  }
-
-  /** When the shelf on screen was last read whole. */
-  #readAt = 0
-
-  /**
-   * Is what is drawn recent enough to show again as it is?
-   *
-   * Read in the last minute, today, and with no change heard of since. The
-   * minute is for whatever writes without saying so; the day is for the
-   * Contacts shelf, whose "due in" lines are counted from today.
-   */
-  #current(): boolean {
-    return (
-      !this.stale &&
-      this.#readAt > 0 &&
-      Date.now() - this.#readAt < FRESH_MS &&
-      new Date(this.#readAt).toDateString() === new Date().toDateString()
-    )
+    this.#fresh.markStale()
   }
 
   /**
@@ -267,8 +255,7 @@ class LibraryState {
     // Nothing loaded before the lock may land after it: those rows are the
     // decrypted contents this reset exists to drop.
     this.#generation.next()
-    this.#readAt = 0
-    this.stale = false
+    this.#fresh.reset()
     this.#served = new Map()
     this.#kindsServed = null
     this.kinds = []
@@ -542,7 +529,7 @@ class LibraryState {
           this.items = next
         }
         this.stats = stats
-        this.#readAt = asked
+        this.#fresh.landed(asked)
         // A selection that has scrolled out of the filter is dropped rather
         // than left pointing at a card nobody can see.
         if (this.selected && !items.some((i) => i.id === this.selected)) {

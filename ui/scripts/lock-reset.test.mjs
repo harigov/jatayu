@@ -24,6 +24,8 @@ const EXCEPT = {
   'feed/reading.svelte.ts Reading': 'puts the default reading settings back: kept on this device',
   'money/moneyhome.svelte.ts SharedReads':
     'not a store: each store holding one resets it from its own onLock',
+  'store/card-read.svelte.ts CardRead':
+    'not a store: each store holding one resets it from its own onLock',
   'admin/admin.svelte.ts AdminState':
     'holds what the server told its administrator, not the vault; emptied when the connection changes',
   'settings/transfer.svelte.ts Transfer':

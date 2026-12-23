@@ -54,6 +54,8 @@ import { openExternal } from '../shell/open-external'
 import { pref } from '../prefs'
 import { app, errorMessage, handle, isLocked, quietly } from '../state.svelte'
 import { debounce } from '../store/debounce'
+import { Freshness } from '../store/freshness'
+import { Writes } from '../store/writes'
 import { latest } from '../store/latest'
 import { optimisticRemove } from '../store/optimistic-remove'
 import { guardedRefresh } from '../store/refresh'
@@ -147,13 +149,6 @@ const MAX_IMPORT_CHARS = 5 * 1024 * 1024
  * that a window left open on a sign-in nobody finished stops asking.
  */
 const LINK_GIVE_UP_MS = 31 * 60_000
-
-/**
- * How long a full read stays good enough to draw again on the way back into
- * the app, unasked. A change made elsewhere meanwhile marks the store stale
- * (`live.svelte.ts`), so this only has to cover writes nothing announces.
- */
-const FRESH_MS = 60_000
 
 /**
  * Which pane was last open, remembered on this device: chrome, not a fact
@@ -250,10 +245,14 @@ class MoneyState {
    * Set when a change arrived while Money was off screen, or changes may
    * have been missed: the next `start` reads in full. See `markStale`.
    */
-  stale = false
-  /** When the last full read began, and on what day. See `start`. */
-  #loadedAt = 0
-  #loadedOn = ''
+  /** When the last full read began. See `start`. */
+  #fresh = new Freshness()
+  get stale() {
+    return this.#fresh.stale
+  }
+  set stale(value: boolean) {
+    this.#fresh.stale = value
+  }
 
   /** Which load is the current one, per thing loaded. See `feed.svelte.ts`'s `#load`. */
   #basicsGen = latest()
@@ -274,7 +273,7 @@ class MoneyState {
   /** The row a Shift-click extends from. */
   #anchor: TxnId | null = null
   /** Writes sent and not yet answered, so the close handshake can wait for them. */
-  #writes = new Set<Promise<unknown>>()
+  #writes = new Writes()
   /** The bar's search, once typing pauses. */
   #queryDebounce = debounce(() => void this.#onQuery(), 250)
 
@@ -300,16 +299,12 @@ class MoneyState {
   async start(): Promise<void> {
     if (!app.supportsMoney) return
     const now = Date.now()
-    const today = todayIso()
-    if (this.loaded && !this.stale && now - this.#loadedAt < FRESH_MS && this.#loadedOn === today) {
-      return
-    }
+    if (this.loaded && this.#fresh.current()) return
     this.stale = false
     await Promise.all([this.reload(), this.loadPlaid()])
     if (app.screen === 'main') {
       this.loaded = true
-      this.#loadedAt = now
-      this.#loadedOn = today
+      this.#fresh.landed(now)
     }
   }
 
@@ -318,7 +313,7 @@ class MoneyState {
    * screen: the next `start` reads in full rather than drawing what it has.
    */
   markStale(): void {
-    this.stale = true
+    this.#fresh.markStale()
   }
 
   /**
@@ -378,9 +373,7 @@ class MoneyState {
     this.linkError = null
     this.syncing = false
     this.loaded = false
-    this.stale = false
-    this.#loadedAt = 0
-    this.#loadedOn = ''
+    this.#fresh.reset()
     this.note = null
     this.adding = false
     this.linkOpened = true
@@ -407,16 +400,8 @@ class MoneyState {
    * is a recategorisation sent and not yet answered, which a window that
    * closed without waiting for it would lose.
    */
-  async flush(): Promise<void> {
-    await Promise.allSettled([...this.#writes])
-  }
-
-  /** Keep a write in view until it settles. See `flush`. */
-  #track<T>(write: Promise<T>): Promise<T> {
-    this.#writes.add(write)
-    const done = () => this.#writes.delete(write)
-    void write.then(done, done)
-    return write
+  flush(): Promise<void> {
+    return this.#writes.flush()
   }
 
   // ── navigation ───────────────────────────────────────────────────────
@@ -675,7 +660,7 @@ class MoneyState {
   async addManual(txn: NewTxn): Promise<Txn | null> {
     if (!app.supportsMoney) return null
     try {
-      const added = await this.#track(api.addManualTransaction(txn))
+      const added = await this.#writes.track(api.addManualTransaction(txn))
       this.adding = false
       // Typed into another month than the one on screen, it would seem to
       // have gone nowhere; say where it went.
@@ -729,7 +714,7 @@ class MoneyState {
           }
         }
       },
-      call: () => this.#track(api.deleteTransactions(ids)),
+      call: () => this.#writes.track(api.deleteTransactions(ids)),
       onSuccess: () => (done = true),
       rollback: () => this.#reloadMonth(),
     })
@@ -823,7 +808,7 @@ class MoneyState {
     const summary = this.links.find((l) => l.link.id === plain.id)
     if (summary) summary.link = plain
     try {
-      await this.#track(api.saveBankLink(plain))
+      await this.#writes.track(api.saveBankLink(plain))
       await this.#loadBasics(true)
     } catch (e) {
       await handle(e, () => this.#loadBasics(true))
@@ -860,7 +845,7 @@ class MoneyState {
         this.accounts = this.accounts.filter((a) => !theirs.has(a.id))
         if (this.accountFilter && theirs.has(this.accountFilter)) this.accountFilter = null
       },
-      call: () => this.#track(api.deleteBankLink(id, keepHistory)),
+      call: () => this.#writes.track(api.deleteBankLink(id, keepHistory)),
       onSuccess: () => (done = true),
       rollback: () => this.reload(),
     })
@@ -873,7 +858,7 @@ class MoneyState {
     const hiding = at >= 0 && this.accounts[at]!.hidden !== plain.hidden
     if (at >= 0) this.accounts[at] = plain
     try {
-      await this.#track(api.saveBankAccount(plain))
+      await this.#writes.track(api.saveBankAccount(plain))
       // Hiding takes an account out of the list and every report; anything
       // else is the sidebar's alone.
       if (hiding) await this.reload()
@@ -890,7 +875,7 @@ class MoneyState {
   ): Promise<BankAccount | null> {
     if (!app.supportsMoney) return null
     try {
-      const made = await this.#track(
+      const made = await this.#writes.track(
         api.createManualAccount(name.trim(), kind, currency.trim().toUpperCase()),
       )
       await this.#loadBasics(true)
@@ -928,7 +913,7 @@ class MoneyState {
         this.accounts = this.accounts.filter((a) => a.id !== id)
         if (this.accountFilter === id) this.accountFilter = null
       },
-      call: () => this.#track(api.deleteBankAccount(id)),
+      call: () => this.#writes.track(api.deleteBankAccount(id)),
       onSuccess: () => (done = true),
       rollback: () => this.reload(),
     })
@@ -959,7 +944,7 @@ class MoneyState {
   ): Promise<MoneyImportReport | null> {
     if (!app.supportsMoney || !(await this.#importable(content))) return null
     try {
-      const report = await this.#track(
+      const report = await this.#writes.track(
         api.importTransactions(
           accountId,
           content,
@@ -1007,7 +992,7 @@ class MoneyState {
         this.categories = this.categories.filter((c) => c.id !== id)
         if (this.categoryFilter === id) this.categoryFilter = null
       },
-      call: () => this.#track(api.deleteMoneyCategory(id)),
+      call: () => this.#writes.track(api.deleteMoneyCategory(id)),
       onSuccess: () => (done = true),
       rollback: () => this.reload(),
     })
@@ -1069,7 +1054,7 @@ class MoneyState {
     if (at >= 0) this.categories[at] = category
     else this.categories = [...this.categories, category]
     try {
-      await this.#track(api.saveMoneyCategory(category))
+      await this.#writes.track(api.saveMoneyCategory(category))
       await Promise.all([this.#loadBasics(true), this.#loadSummary(true)])
       return true
     } catch (e) {
@@ -1085,7 +1070,7 @@ class MoneyState {
     if (at >= 0) this.rules[at] = plain
     else this.rules = [...this.rules, plain]
     try {
-      await this.#track(api.saveMoneyRule(plain))
+      await this.#writes.track(api.saveMoneyRule(plain))
       await this.#loadBasics(true)
     } catch (e) {
       await handle(e, () => this.#loadBasics(true))
@@ -1128,7 +1113,7 @@ class MoneyState {
       optimistic: () => {
         this.rules = this.rules.filter((r) => r.id !== id)
       },
-      call: () => this.#track(api.deleteMoneyRule(id)),
+      call: () => this.#writes.track(api.deleteMoneyRule(id)),
       onSuccess: () => {
         notify.info('Rule deleted', {
           key: 'money-rule-deleted',
@@ -1145,7 +1130,7 @@ class MoneyState {
   async applyRules(rule: MoneyRuleId | null = null): Promise<number> {
     if (!app.supportsMoney) return 0
     try {
-      const changed = await this.#track(api.applyMoneyRules(rule))
+      const changed = await this.#writes.track(api.applyMoneyRules(rule))
       this.note =
         changed === 0 ? 'Nothing new to sort.' : `Sorted ${plural(changed, 'transaction')}.`
       await this.#reloadMonth()
@@ -1177,9 +1162,9 @@ class MoneyState {
     }
     if (!made.text) return
     try {
-      await this.#track(api.saveMoneyRule(made))
-      await this.#track(api.updateTransactions([txn.id], { category }))
-      const more = await this.#track(api.applyMoneyRules(made.id))
+      await this.#writes.track(api.saveMoneyRule(made))
+      await this.#writes.track(api.updateTransactions([txn.id], { category }))
+      const more = await this.#writes.track(api.applyMoneyRules(made.id))
       this.note =
         more > 0
           ? `Saved the rule, and sorted ${plural(more, 'more transaction')}.`
@@ -1219,7 +1204,7 @@ class MoneyState {
   ): Promise<boolean> {
     if (!app.supportsMoney) return false
     try {
-      const setup = await this.#track(
+      const setup = await this.#writes.track(
         api.savePlaidCredentials(clientId.trim(), secret.trim(), environment),
       )
       this.#plaidGen.next()
@@ -1239,7 +1224,7 @@ class MoneyState {
   async clearPlaid(): Promise<void> {
     if (!app.supportsMoney) return
     try {
-      await this.#track(api.clearPlaidCredentials())
+      await this.#writes.track(api.clearPlaidCredentials())
       await this.loadPlaid()
     } catch (e) {
       await handle(e)
@@ -1621,7 +1606,7 @@ class MoneyState {
     totals: boolean,
   ): Promise<void> {
     try {
-      await this.#track(api.updateTransactions(ids, patch))
+      await this.#writes.track(api.updateTransactions(ids, patch))
       if (totals) void this.#loadSummary(true)
     } catch (e) {
       await handle(e, async () => {
