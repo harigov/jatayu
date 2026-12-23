@@ -97,6 +97,7 @@ import type {
   UnsubscribeVia,
 } from '../types'
 import { VaultError } from '../types'
+import { str, strArray, seedItem, items, articleShelf } from './mock-db'
 
 const HOUR = 3_600_000
 
@@ -3484,4 +3485,306 @@ export function mockSuggestNewsCategories(ids: NewsSourceId[]): NewsCategorySugg
       votes: [{ category: 'newsletter', count: sampled }],
     }
   })
+}
+
+export const MOCK_FEED_COMMANDS: ReadonlySet<string> = new Set([
+  'list_news_sources',
+  'discover_feeds',
+  'add_news_source',
+  'save_news_source',
+  'delete_news_source',
+  'unsubscribe_news_sources',
+  'delete_news_sources',
+  'suggest_news_categories',
+  'delete_stories',
+  'clear_news_stories',
+  'mark_not_newsletters',
+  'list_stories',
+  'get_story',
+  'mark_stories_read',
+  'mark_all_stories_read',
+  'save_stories',
+  'refresh_news',
+  'fetch_full_article',
+  'import_opml',
+  'export_opml',
+  'newsletter_senders',
+  'mock_story_body',
+  'search_podcasts',
+  'top_podcasts',
+  'podcast_genres',
+  'search_feeds',
+  'download_episode',
+  'cancel_download',
+  'remove_episode_download',
+  'list_downloads',
+  'list_queue',
+  'add_to_queue',
+  'remove_from_queue',
+  'move_in_queue',
+  'record_progress',
+  'get_consumption',
+  'list_consumed',
+  'forget_consumption',
+  'transcribe_episode',
+  'transcribe_file',
+  'write_article',
+  'find_topics',
+  'summarize_story',
+  'render_story_audio',
+  'listening_work',
+  'feed_settings',
+  'save_feed_settings',
+  'recommended',
+  'ranking_status',
+  'rerank',
+  'in_progress',
+  'stories_for_me',
+  'suggest_criteria',
+  'answer_suggestion',
+  'set_source_lean',
+  'add_story_to_library',
+])
+
+/** Answers the commands above, as the service would. */
+export function mockFeedCommands(cmd: string, args: Record<string, unknown>): unknown {
+  switch (cmd) {
+    // ── The Feed -- docs/plans/feed.md ─────────────────────────────────
+    //
+    // `mock-feed.ts` holds the sources and stories and does the work; these
+    // only narrow what arrived over the bridge, as the mail cases above do.
+    // A story's body is not a command in the real build -- it is fetched from
+    // `jatayu://news/body/{id}`, which a browser tab cannot answer -- so
+    // `mock_story_body` is the mock's own stand-in, called by name from
+    // `feed.svelte.ts` and never generated into the surface.
+
+    case 'list_news_sources':
+      return mockListNewsSources()
+
+    case 'discover_feeds':
+      return mockDiscoverFeeds(str(args.url))
+
+    case 'add_news_source':
+      return mockAddNewsSource(args.source as NewSource)
+
+    case 'save_news_source':
+      mockSaveNewsSource(args.source as NewsSource)
+      return undefined
+
+    case 'delete_news_source':
+      mockDeleteNewsSource(str(args.id))
+      return undefined
+
+    case 'unsubscribe_news_sources':
+      return mockUnsubscribeNewsSources(strArray(args.ids))
+
+    case 'delete_news_sources':
+      mockDeleteNewsSources(strArray(args.ids))
+      return undefined
+
+    case 'suggest_news_categories':
+      return mockSuggestNewsCategories(strArray(args.ids))
+
+    case 'delete_stories':
+      return mockDeleteStories(strArray(args.ids))
+
+    case 'clear_news_stories':
+      return mockClearNewsStories(
+        Array.isArray(args.sources) ? strArray(args.sources) : undefined,
+        args.keepSaved === true,
+      )
+
+    case 'mark_not_newsletters':
+      return mockMarkNotNewsletters(
+        strArray(args.ids),
+        typeof args.category === 'string' ? (args.category as MailCategory) : null,
+      )
+
+    case 'list_stories':
+      return mockListStories((args.query as StoryQuery | undefined) ?? {})
+
+    case 'get_story':
+      return mockGetStory(str(args.id))
+
+    case 'mark_stories_read':
+      mockMarkStoriesRead(strArray(args.ids), Boolean(args.read))
+      return undefined
+
+    case 'mark_all_stories_read':
+      return mockMarkAllStoriesRead(strArray(args.sources), str(args.upTo))
+
+    case 'save_stories':
+      mockSaveStories(strArray(args.ids), Boolean(args.saved))
+      return undefined
+
+    case 'refresh_news':
+      return mockRefreshNews(typeof args.source === 'string' ? args.source : null)
+
+    case 'fetch_full_article':
+      return mockFetchFullArticle(str(args.id))
+
+    case 'import_opml':
+      return mockImportOpml(str(args.xml))
+
+    case 'export_opml':
+      return mockExportOpml()
+
+    case 'newsletter_senders':
+      return mockNewsletterSenders(typeof args.days === 'number' ? args.days : 90)
+
+    case 'mock_story_body':
+      // `part` is the route's `?part=`: one document of the pane, or the body.
+      return mockStoryBody(
+        str(args.id),
+        typeof args.part === 'string' ? (args.part as StoryPart) : null,
+      )
+
+    // ── Podcasts, Up Next, and what was read and heard ──────────────────
+    //
+    // `docs/plans/podcasts.md`. `mock-feed.ts` keeps all of it: the
+    // directory, the downloads (which move along each time they are asked
+    // for, not on a clock), Up Next, Recommended and the record of what was
+    // heard. Same shape as the cases above.
+
+    case 'search_podcasts':
+      return mockSearchPodcasts(str(args.query), args.limit as number | null | undefined)
+
+    case 'top_podcasts':
+      return mockTopPodcasts(
+        args.genre as number | null | undefined,
+        args.limit as number | null | undefined,
+      )
+
+    case 'podcast_genres':
+      return mockPodcastGenres()
+
+    case 'search_feeds':
+      return mockSearchFeeds(str(args.query), args.limit as number | null | undefined)
+
+    case 'download_episode':
+      mockDownloadEpisode(str(args.id))
+      return undefined
+
+    case 'cancel_download':
+      mockCancelDownload(str(args.id))
+      return undefined
+
+    case 'remove_episode_download':
+      mockRemoveEpisodeDownload(str(args.id))
+      return undefined
+
+    case 'list_downloads':
+      return mockListDownloads()
+
+    case 'list_queue':
+      return mockListQueue()
+
+    case 'add_to_queue':
+      return mockAddToQueue(args.what as ContentRef, args.place as QueuePlace | undefined)
+
+    case 'remove_from_queue':
+      mockRemoveFromQueue(strArray(args.ids))
+      return undefined
+
+    case 'move_in_queue':
+      mockMoveInQueue(str(args.id), typeof args.before === 'string' ? args.before : null)
+      return undefined
+
+    case 'record_progress':
+      return mockRecordProgress(args.progress as ProgressReport)
+
+    case 'get_consumption':
+      return mockGetConsumption(args.what as ContentRef)
+
+    case 'list_consumed':
+      return mockListConsumed((args.query as ConsumedQuery | undefined) ?? {})
+
+    case 'forget_consumption':
+      mockForgetConsumption(str(args.id))
+      return undefined
+
+    // Background work: written down, written up, read aloud. Each answers at
+    // once and the list of work is what moves, a step each time it is asked for.
+    case 'transcribe_episode':
+      mockTranscribeEpisode(str(args.id))
+      return undefined
+
+    case 'transcribe_file':
+      mockTranscribeFile(str(args.id))
+      return undefined
+
+    case 'write_article':
+      mockWriteArticle(str(args.id))
+      return undefined
+
+    case 'find_topics':
+      mockFindTopics(str(args.id))
+      return undefined
+
+    case 'summarize_story':
+      mockSummarizeStory(str(args.id))
+      return undefined
+
+    case 'render_story_audio':
+      mockRenderStoryAudio(str(args.id))
+      return undefined
+
+    case 'listening_work':
+      return mockListeningWork()
+
+    case 'feed_settings':
+      return mockFeedSettings()
+
+    case 'save_feed_settings':
+      return mockSaveFeedSettings(args.settings as FeedSettings)
+
+    case 'recommended':
+      return mockRecommended(args.limit as number | null | undefined)
+
+    case 'ranking_status':
+      return mockRankingStatus()
+
+    case 'rerank':
+      mockRerank()
+      return undefined
+
+    // What is partway through, For me, and what the Feed learns about taste:
+    // `docs/plans/feed-in-progress.md`. `mock-feed.ts` keeps all of it.
+    case 'in_progress':
+      return mockInProgress(args.limit as number | null | undefined)
+
+    case 'stories_for_me':
+      return mockStoriesForMe(args.query as StoryQuery, args.limit as number | null | undefined)
+
+    case 'suggest_criteria':
+      return mockSuggestCriteria()
+
+    case 'answer_suggestion':
+      return mockAnswerSuggestion(str(args.id), args.accept === true)
+
+    case 'set_source_lean':
+      return mockSetSourceLean(str(args.source), Number(args.lean))
+
+    // An Articles item on the library's shelf, made the way the library's
+    // own `add_item` makes one. The mock library has no Articles shelf until
+    // somebody sends a story to it, so the first one creates it.
+    case 'add_story_to_library': {
+      const fromStory = mockStoryForLibrary(str(args.id))
+      const shelf = articleShelf()
+      const item = seedItem({
+        kindId: shelf.id,
+        title: fromStory.title,
+        creator: fromStory.author,
+        summary: fromStory.summary,
+        facts: { url: fromStory.url },
+        links: fromStory.url ? [{ label: 'Article', url: fromStory.url }] : [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      })
+      items.unshift(item)
+      return item.id
+    }
+    default:
+      throw new VaultError('unknown', `no mock for command ${cmd}`)
+  }
 }

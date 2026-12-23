@@ -45,8 +45,6 @@ import type {
   MeetingActivity,
   MailProviderInfo,
   MailSyncProgress,
-  NewSource,
-  NewsSource,
   EventQuery,
   Goal,
   GoalTarget,
@@ -99,8 +97,6 @@ import type {
   Reading,
   ReadingQuery,
   SearchHit,
-  StoryPart,
-  StoryQuery,
   Task,
   TaskQuery,
   TaskStats,
@@ -116,11 +112,6 @@ import type {
   WebSearchInfo,
   OnScreen,
   Shown,
-  ConsumedQuery,
-  ContentRef,
-  FeedSettings,
-  ProgressReport,
-  QueuePlace,
   PanelSettings,
   UpdateStatus,
 } from '../types'
@@ -152,7 +143,7 @@ import { WEEKDAYS, expandDays, weekdayOf } from '../calendar/recurrence'
 import { DIGEST_MARKER, ordinal } from '../assistant/dream'
 import { sitesCover } from '../assistant/agent'
 import { noteOrigin } from '../notes/note-list'
-import type { DeviceSpeech, DeviceSpeechView, MailCategory } from '../types'
+import type { DeviceSpeech, DeviceSpeechView } from '../types'
 import { imageEndpointOf, speechEndpointOf, voiceEndpointOf } from '../accounts/accounts'
 import {
   mockAnswerJob,
@@ -166,66 +157,7 @@ import {
   mockStartResearch,
   mockUnseenJobs,
 } from './mock-jobs'
-import {
-  mockAddNewsSource,
-  mockAddToQueue,
-  mockCancelDownload,
-  mockDeleteNewsSource,
-  mockClearNewsStories,
-  mockDeleteNewsSources,
-  mockDeleteStories,
-  mockMarkNotNewsletters,
-  mockSuggestNewsCategories,
-  mockUnsubscribeNewsSources,
-  mockDiscoverFeeds,
-  mockDownloadEpisode,
-  mockExportOpml,
-  mockFeedSettings,
-  mockFetchFullArticle,
-  mockForgetConsumption,
-  mockGetConsumption,
-  mockGetStory,
-  mockImportOpml,
-  mockListConsumed,
-  mockListDownloads,
-  mockListNewsSources,
-  mockListQueue,
-  mockListStories,
-  mockMarkAllStoriesRead,
-  mockMarkStoriesRead,
-  mockMoveInQueue,
-  mockNewsletterSenders,
-  mockPodcastGenres,
-  mockRankingStatus,
-  mockRecommended,
-  mockRecordProgress,
-  mockRefreshNews,
-  mockRemoveEpisodeDownload,
-  mockRemoveFromQueue,
-  mockRerank,
-  mockInProgress,
-  mockStoriesForMe,
-  mockSuggestCriteria,
-  mockAnswerSuggestion,
-  mockSetSourceLean,
-  mockSaveFeedSettings,
-  mockSaveNewsSource,
-  mockSaveStories,
-  mockSearchFeeds,
-  mockSearchPodcasts,
-  mockSetItemLookup,
-  mockStoryBody,
-  mockStoryForLibrary,
-  mockSummarizeStory,
-  mockTopPodcasts,
-  mockTranscribeEpisode,
-  mockTranscribeFile,
-  mockWriteArticle,
-  mockFindTopics,
-  mockRenderStoryAudio,
-  mockListeningWork,
-  mockFeedFile,
-} from './mock-feed'
+import { mockSetItemLookup, mockFeedFile } from './mock-feed'
 import {
   FINISHED_POINTS,
   HABIT_LIMIT,
@@ -6389,254 +6321,6 @@ export const mockInvoke = async <T>(
         }
       }
       return undefined as T
-    }
-
-    // ── The Feed -- docs/plans/feed.md ─────────────────────────────────
-    //
-    // `mock-feed.ts` holds the sources and stories and does the work; these
-    // only narrow what arrived over the bridge, as the mail cases above do.
-    // A story's body is not a command in the real build -- it is fetched from
-    // `jatayu://news/body/{id}`, which a browser tab cannot answer -- so
-    // `mock_story_body` is the mock's own stand-in, called by name from
-    // `feed.svelte.ts` and never generated into the surface.
-
-    case 'list_news_sources':
-      requireUnlocked()
-      return mockListNewsSources() as T
-    case 'discover_feeds':
-      requireUnlocked()
-      return mockDiscoverFeeds(str(args.url)) as T
-    case 'add_news_source':
-      requireUnlocked()
-      return mockAddNewsSource(args.source as NewSource) as T
-    case 'save_news_source':
-      requireUnlocked()
-      mockSaveNewsSource(args.source as NewsSource)
-      return undefined as T
-    case 'delete_news_source':
-      requireUnlocked()
-      mockDeleteNewsSource(str(args.id))
-      return undefined as T
-    case 'unsubscribe_news_sources':
-      requireUnlocked()
-      return mockUnsubscribeNewsSources(strArray(args.ids)) as T
-    case 'delete_news_sources':
-      requireUnlocked()
-      mockDeleteNewsSources(strArray(args.ids))
-      return undefined as T
-    case 'suggest_news_categories':
-      requireUnlocked()
-      return mockSuggestNewsCategories(strArray(args.ids)) as T
-    case 'delete_stories':
-      requireUnlocked()
-      return mockDeleteStories(strArray(args.ids)) as T
-    case 'clear_news_stories':
-      requireUnlocked()
-      return mockClearNewsStories(
-        Array.isArray(args.sources) ? strArray(args.sources) : undefined,
-        args.keepSaved === true,
-      ) as T
-    case 'mark_not_newsletters':
-      requireUnlocked()
-      return mockMarkNotNewsletters(
-        strArray(args.ids),
-        typeof args.category === 'string' ? (args.category as MailCategory) : null,
-      ) as T
-    case 'list_stories':
-      requireUnlocked()
-      return mockListStories((args.query as StoryQuery | undefined) ?? {}) as T
-    case 'get_story':
-      requireUnlocked()
-      return mockGetStory(str(args.id)) as T
-    case 'mark_stories_read':
-      requireUnlocked()
-      mockMarkStoriesRead(strArray(args.ids), Boolean(args.read))
-      return undefined as T
-    case 'mark_all_stories_read':
-      requireUnlocked()
-      return mockMarkAllStoriesRead(strArray(args.sources), str(args.upTo)) as T
-    case 'save_stories':
-      requireUnlocked()
-      mockSaveStories(strArray(args.ids), Boolean(args.saved))
-      return undefined as T
-    case 'refresh_news':
-      requireUnlocked()
-      return mockRefreshNews(typeof args.source === 'string' ? args.source : null) as T
-    case 'fetch_full_article':
-      requireUnlocked()
-      return mockFetchFullArticle(str(args.id)) as T
-    case 'import_opml':
-      requireUnlocked()
-      return mockImportOpml(str(args.xml)) as T
-    case 'export_opml':
-      requireUnlocked()
-      return mockExportOpml() as T
-    case 'newsletter_senders':
-      requireUnlocked()
-      return mockNewsletterSenders(typeof args.days === 'number' ? args.days : 90) as T
-    case 'mock_story_body':
-      requireUnlocked()
-      // `part` is the route's `?part=`: one document of the pane, or the body.
-      return mockStoryBody(
-        str(args.id),
-        typeof args.part === 'string' ? (args.part as StoryPart) : null,
-      ) as T
-
-    // ── Podcasts, Up Next, and what was read and heard ──────────────────
-    //
-    // `docs/plans/podcasts.md`. `mock-feed.ts` keeps all of it: the
-    // directory, the downloads (which move along each time they are asked
-    // for, not on a clock), Up Next, Recommended and the record of what was
-    // heard. Same shape as the cases above.
-
-    case 'search_podcasts':
-      requireUnlocked()
-      return mockSearchPodcasts(str(args.query), args.limit as number | null | undefined) as T
-    case 'top_podcasts':
-      requireUnlocked()
-      return mockTopPodcasts(
-        args.genre as number | null | undefined,
-        args.limit as number | null | undefined,
-      ) as T
-    case 'podcast_genres':
-      requireUnlocked()
-      return mockPodcastGenres() as T
-    case 'search_feeds':
-      requireUnlocked()
-      return mockSearchFeeds(str(args.query), args.limit as number | null | undefined) as T
-
-    case 'download_episode':
-      requireUnlocked()
-      mockDownloadEpisode(str(args.id))
-      return undefined as T
-    case 'cancel_download':
-      requireUnlocked()
-      mockCancelDownload(str(args.id))
-      return undefined as T
-    case 'remove_episode_download':
-      requireUnlocked()
-      mockRemoveEpisodeDownload(str(args.id))
-      return undefined as T
-    case 'list_downloads':
-      requireUnlocked()
-      return mockListDownloads() as T
-
-    case 'list_queue':
-      requireUnlocked()
-      return mockListQueue() as T
-    case 'add_to_queue':
-      requireUnlocked()
-      return mockAddToQueue(args.what as ContentRef, args.place as QueuePlace | undefined) as T
-    case 'remove_from_queue':
-      requireUnlocked()
-      mockRemoveFromQueue(strArray(args.ids))
-      return undefined as T
-    case 'move_in_queue':
-      requireUnlocked()
-      mockMoveInQueue(str(args.id), typeof args.before === 'string' ? args.before : null)
-      return undefined as T
-
-    case 'record_progress':
-      requireUnlocked()
-      return mockRecordProgress(args.progress as ProgressReport) as T
-    case 'get_consumption':
-      requireUnlocked()
-      return mockGetConsumption(args.what as ContentRef) as T
-    case 'list_consumed':
-      requireUnlocked()
-      return mockListConsumed((args.query as ConsumedQuery | undefined) ?? {}) as T
-    case 'forget_consumption':
-      requireUnlocked()
-      mockForgetConsumption(str(args.id))
-      return undefined as T
-
-    // Background work: written down, written up, read aloud. Each answers at
-    // once and the list of work is what moves, a step each time it is asked for.
-    case 'transcribe_episode':
-      requireUnlocked()
-      mockTranscribeEpisode(str(args.id))
-      return undefined as T
-    case 'transcribe_file':
-      requireUnlocked()
-      mockTranscribeFile(str(args.id))
-      return undefined as T
-    case 'write_article':
-      requireUnlocked()
-      mockWriteArticle(str(args.id))
-      return undefined as T
-    case 'find_topics':
-      requireUnlocked()
-      mockFindTopics(str(args.id))
-      return undefined as T
-    case 'summarize_story':
-      requireUnlocked()
-      mockSummarizeStory(str(args.id))
-      return undefined as T
-    case 'render_story_audio':
-      requireUnlocked()
-      mockRenderStoryAudio(str(args.id))
-      return undefined as T
-    case 'listening_work':
-      requireUnlocked()
-      return mockListeningWork() as T
-
-    case 'feed_settings':
-      requireUnlocked()
-      return mockFeedSettings() as T
-    case 'save_feed_settings':
-      requireUnlocked()
-      return mockSaveFeedSettings(args.settings as FeedSettings) as T
-    case 'recommended':
-      requireUnlocked()
-      return mockRecommended(args.limit as number | null | undefined) as T
-    case 'ranking_status':
-      requireUnlocked()
-      return mockRankingStatus() as T
-    case 'rerank':
-      requireUnlocked()
-      mockRerank()
-      return undefined as T
-
-    // What is partway through, For me, and what the Feed learns about taste:
-    // `docs/plans/feed-in-progress.md`. `mock-feed.ts` keeps all of it.
-    case 'in_progress':
-      requireUnlocked()
-      return mockInProgress(args.limit as number | null | undefined) as T
-    case 'stories_for_me':
-      requireUnlocked()
-      return mockStoriesForMe(
-        args.query as StoryQuery,
-        args.limit as number | null | undefined,
-      ) as T
-    case 'suggest_criteria':
-      requireUnlocked()
-      return mockSuggestCriteria() as T
-    case 'answer_suggestion':
-      requireUnlocked()
-      return mockAnswerSuggestion(str(args.id), args.accept === true) as T
-    case 'set_source_lean':
-      requireUnlocked()
-      return mockSetSourceLean(str(args.source), Number(args.lean)) as T
-
-    // An Articles item on the library's shelf, made the way the library's
-    // own `add_item` makes one. The mock library has no Articles shelf until
-    // somebody sends a story to it, so the first one creates it.
-    case 'add_story_to_library': {
-      requireUnlocked()
-      const fromStory = mockStoryForLibrary(str(args.id))
-      const shelf = articleShelf()
-      const item = seedItem({
-        kindId: shelf.id,
-        title: fromStory.title,
-        creator: fromStory.author,
-        summary: fromStory.summary,
-        facts: { url: fromStory.url },
-        links: fromStory.url ? [{ label: 'Article', url: fromStory.url }] : [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      })
-      items.unshift(item)
-      return item.id as T
     }
 
     case 'voice_models':
