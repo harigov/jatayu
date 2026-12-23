@@ -4341,6 +4341,7 @@ dependencies = [
  "jatayu-mailindex",
  "jatayu-os",
  "jatayu-service-base",
+ "jatayu-service-engines",
  "jatayu-service-infer",
  "jatayu-source-libre",
  "jatayu-sources",
@@ -4407,6 +4408,25 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "jatayu-service-engines"
+version = "1.0.0-alpha.13"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "futures",
+ "http",
+ "jatayu-core",
+ "jatayu-service-base",
+ "reqwest",
+ "rig-agent",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

@@ -77,7 +77,6 @@ pub mod interview;
 pub mod jobs;
 pub mod keepintouch;
 pub mod listen;
-pub mod llm;
 pub mod local;
 pub mod mail;
 pub mod maps;
@@ -89,7 +88,6 @@ pub mod notices;
 pub mod pictures;
 pub mod practice;
 pub mod push;
-pub mod quick;
 pub(crate) mod reach;
 pub(crate) mod reminders;
 pub(crate) mod runtime;
@@ -97,11 +95,9 @@ pub mod scheduler;
 pub(crate) mod scratch;
 pub mod service;
 pub mod shellview;
-pub mod sights;
 pub mod signin;
 pub mod speech;
 pub mod tab;
-pub(crate) mod textstream;
 pub(crate) mod token_cache;
 pub(crate) mod transfers;
 pub(crate) mod trouble;
@@ -118,6 +114,9 @@ pub(crate) mod writing_layout;
 // under the paths it has always had here.
 pub(crate) use jatayu_service_base::touched;
 pub use jatayu_service_base::{ctx, error, events, http, retry, supervisor};
+// How a model is talked to is another (`jatayu-service-engines`).
+pub(crate) use jatayu_service_engines::textstream;
+pub use jatayu_service_engines::{llm, quick, sights};
 
 pub use command::{Command, Signature};
 pub use ctx::{Caller, Ctx, Scope};

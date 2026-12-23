@@ -1,7 +1,7 @@
 //! One place that turns a vault's stored connection into a client rig can
 //! drive.
 //!
-//! [`crate::agent`] and [`crate::quick`] each open a connection to the model
+//! `jatayu_service::agent` and [`crate::quick`] each open a connection to the model
 //! a person configured, and until this existed each did it by hand: both
 //! called `openai::CompletionsClient::builder()` directly without ever
 //! reading [`Provider`], both wrote out the same `if let` dance to apply a

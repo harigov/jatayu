@@ -7,7 +7,7 @@
 //! name to decide what to do; it is handed a
 //! [`Prompt`](jatayu_core::quick::Prompt) and posts it.
 //!
-//! Same split as [`crate::agent`], [`crate::feeds`] and [`crate::websearch`],
+//! Same split as `jatayu_service::agent`, `jatayu_service::feeds` and `jatayu_service::websearch`,
 //! and the payoff is the one that matters for a feature that runs in a
 //! capture box: "the quick model put the author in the year field" is a unit
 //! test in the core, offline, with no API key.
@@ -17,7 +17,7 @@
 //! [`rig_agent::extractor::Extractor`] wants one Rust type per answer with
 //! `JsonSchema` derived, resolved at compile time. The schemas here are
 //! values built at runtime from [`ASKS`](jatayu_core::quick::ASKS), for the
-//! same reason [`crate::agent`] registers dynamic tools rather than typed
+//! same reason `jatayu_service::agent` registers dynamic tools rather than typed
 //! ones: the catalogue is data, and an ask added to it must not require a
 //! match arm in this file. So this does by hand what `Extractor` does
 //! internally — one tool called `submit` carrying the ask's schema, tool
@@ -283,7 +283,7 @@ pub async fn run_prompt_with_pictures(
     model: &LLMModelConfig,
     system: &str,
     text: &str,
-    pictures: &[crate::pictures::Prepared],
+    pictures: &[jatayu_service_base::imaging::Prepared],
     schema: Value,
     within: Duration,
 ) -> CommandResult<Value> {
@@ -348,7 +348,10 @@ pub async fn run_prompt_with_pictures(
 }
 
 /// `text`, then each picture, as the one message a model is asked.
-fn message_with_pictures(text: &str, pictures: &[crate::pictures::Prepared]) -> Message {
+fn message_with_pictures(
+    text: &str,
+    pictures: &[jatayu_service_base::imaging::Prepared],
+) -> Message {
     use base64::Engine as _;
     let mut content = vec![UserContent::text(text)];
     for picture in pictures {
@@ -406,7 +409,7 @@ mod tests {
 
     #[test]
     fn a_message_carries_its_words_then_each_picture() {
-        use crate::pictures::Prepared;
+        use jatayu_service_base::imaging::Prepared;
         let pictures = [
             Prepared { bytes: vec![1, 2, 3], mime: "image/jpeg", width: 1, height: 1 },
             Prepared { bytes: vec![4, 5], mime: "image/png", width: 1, height: 1 },

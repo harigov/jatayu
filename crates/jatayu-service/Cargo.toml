@@ -43,6 +43,9 @@ jatayu-os.workspace = true
 jatayu-service-base.workspace = true
 # The engine workers' protocol and pool, re-exported as `infer`.
 jatayu-service-infer.workspace = true
+# How a model is talked to (`llm`, `quick`, `textstream`, `sights`),
+# re-exported under the same names.
+jatayu-service-engines.workspace = true
 jatayu-core.workspace = true
 # The contract sources are written to, and the sources this build carries
 # (see the `source-*` features).
@@ -130,8 +133,8 @@ ogg = { version = "0.9", optional = true }
 # An attached text file read in the encoding it was written in -- see
 # `mailpreview::decode`. Already in the tree under reqwest.
 encoding_rs = "0.8"
-# The body of a request rig hands its HTTP client, which `llm::CacheMarks`
-# rewrites to mark prompt-cache breakpoints. Already in the tree under rig.
+# The bytes of an upload, a download and an archive's part. Already in the
+# tree under rig and reqwest.
 bytes = "1"
 rig-agent = "0.42"
 # A cover made the size it is drawn at: decoded, shrunk and re-encoded as a
