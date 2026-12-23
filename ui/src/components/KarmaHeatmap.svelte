@@ -211,14 +211,14 @@
     align-self: center;
     padding-right: var(--sp-1);
     color: var(--fg-faint);
-    font-size: 10px;
+    font-size: var(--text-2xs);
     line-height: 1;
   }
 
   .month {
     overflow: visible;
     color: var(--fg-faint);
-    font-size: 10px;
+    font-size: var(--text-2xs);
     line-height: 16px;
     white-space: nowrap;
   }

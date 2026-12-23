@@ -136,13 +136,7 @@
 {/snippet}
 
 {#if readonly}
-  <div
-    class="rating"
-    class:muted
-    role="img"
-    aria-label={ratingTitle(value)}
-    title={ratingTitle(value)}
-  >
+  <div class="rating" class:muted role="img" aria-label={ratingTitle(value)}>
     <svg
       class="stars"
       width={rowWidth}
@@ -179,7 +173,7 @@
     aria-valuemin={0}
     aria-valuemax={MAX_STARS}
     aria-valuetext={ratingTitle(value)}
-    title="{ratingTitle(value)} — click to set, Backspace to clear"
+    title="{ratingTitle(value)} — click to set"
     tabindex="0"
     onkeydown={onKeydown}
     onmouseleave={() => (hovered = null)}

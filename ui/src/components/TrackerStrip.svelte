@@ -26,6 +26,7 @@
   import { todayIso } from '../lib/time'
   import { timeOfDay, toLocalTimeValue } from '../lib/format'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import TrackerIcon from './TrackerIcon.svelte'
   import LogReading from './LogReading.svelte'
 
@@ -277,12 +278,7 @@
                 {tracker.kind === 'dose' ? 'How much did you take?' : 'How much?'}
               </p>
               <div class="amount">
-                <button
-                  class="step"
-                  aria-label="Less"
-                  title="Less"
-                  onclick={() => step(tracker, -1)}
-                >
+                <button class="step" aria-label="Less" onclick={() => step(tracker, -1)}>
                   <Icon name="minus" size={15} />
                 </button>
                 <label class="field">
@@ -300,12 +296,7 @@
                   />
                   {#if tracker.unit}<span class="unit">{tracker.unit}</span>{/if}
                 </label>
-                <button
-                  class="step"
-                  aria-label="More"
-                  title="More"
-                  onclick={() => step(tracker, 1)}
-                >
+                <button class="step" aria-label="More" onclick={() => step(tracker, 1)}>
                   <Icon name="plus" size={15} />
                 </button>
                 <button class="add" onclick={() => commit(tracker, timed ? clockValue(null) : null)}
@@ -345,14 +336,13 @@
                       >
                     {/if}
                     <span class="amt">{formatValue(tracker, r.value)}</span>
-                    <button
-                      class="drop"
-                      aria-label="Remove this reading"
-                      title="Remove this reading"
+                    <IconButton
+                      size="small"
+                      icon="close"
+                      label="Remove this reading"
+                      danger
                       onclick={() => void tracking.remove(r)}
-                    >
-                      <Icon name="close" size={12} weight={1.8} />
-                    </button>
+                    />
                   </li>
                 {/each}
               </ul>
@@ -372,7 +362,7 @@
         class="add"
         aria-haspopup="dialog"
         aria-expanded={logging}
-        title="Record something else"
+        aria-label="Record something else"
         onclick={() => (logging = !logging)}
       >
         <Icon name="plus" size={15} />
@@ -680,19 +670,6 @@
     color: var(--fg);
   }
 
-  .drop {
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    border-radius: var(--radius-pill);
-    color: var(--fg-faint);
-  }
-  .drop:hover {
-    color: var(--danger);
-    background: var(--bg-hover);
-  }
-
   /* ── A phone ────────────────────────────────────────────────────────
      The chips and the plus are a finger tall. A panel is a sheet over the
      screen, over a scrim, along the foot of it above the bar of apps (and
@@ -716,7 +693,7 @@
   :global([data-phone]) .panel.flip,
   :global([data-phone]) .panel.up {
     position: fixed;
-    z-index: 66;
+    z-index: 68;
     top: auto;
     right: calc(var(--sp-3) + var(--safe-right));
     bottom: calc(var(--bottombar-h) + var(--safe-bottom) + var(--sp-3));
@@ -761,9 +738,5 @@
   }
   :global([data-phone]) .log li {
     min-height: 44px;
-  }
-  :global([data-phone]) .drop {
-    width: 40px;
-    height: 40px;
   }
 </style>

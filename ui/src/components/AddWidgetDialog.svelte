@@ -23,9 +23,9 @@
     type Widget,
     type WidgetType,
   } from '../lib/dashboard'
-  import { focusOnMount, trapFocus } from '../lib/focus'
   import { widgetShown } from '../lib/overview.svelte'
   import Icon from './Icon.svelte'
+  import Sheet from './Sheet.svelte'
 
   const {
     section,
@@ -70,29 +70,11 @@
   )
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key === 'Escape') onclose()
-  }}
-/>
-
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="scrim" onclick={onclose}></div>
-<div class="sheet picker" role="dialog" aria-modal="true" aria-label={title} use:trapFocus>
-  <header>
-    <div>
-      <h2>{title}</h2>
-      <p class="lead">
-        Pick a card, then choose where on the page it goes. The page is the same on all your
-        devices.
-      </p>
-    </div>
-    <button class="close" aria-label="Close" title="Close" use:focusOnMount onclick={onclose}>
-      <Icon name="close" size={14} />
-    </button>
-  </header>
-
-  <div class="scroll groups">
+<Sheet {title} size="large" {onclose}>
+  <p class="lead">
+    Pick a card, then choose where on the page it goes. The page is the same on all your devices.
+  </p>
+  <div class="groups">
     {#each byGroup as section (section.group)}
       <section>
         <h3 class="eyebrow">{section.group}</h3>
@@ -120,58 +102,13 @@
       </section>
     {/each}
   </div>
-</div>
+</Sheet>
 
 <style>
-  /* Wider and taller than a confirmation: this is a catalogue of some forty
-     cards, and a 420px sheet would make it a column of rows again. */
-  .picker {
-    top: 8%;
-    display: flex;
-    flex-direction: column;
-    width: min(820px, calc(100vw - var(--sp-8)));
-    max-height: 84vh;
-    padding: 0;
-  }
-
-  header {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-3);
-    padding: var(--sp-4) var(--sp-4) var(--sp-3);
-    border-bottom: 1px solid var(--border);
-  }
-  header > div {
-    flex: 1;
-  }
-  h2 {
-    margin: 0;
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
   .lead {
-    margin: var(--sp-1) 0 0;
+    margin: 0;
     color: var(--fg-subtle);
     font-size: var(--text-sm);
-  }
-  .close {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-subtle);
-  }
-  .close:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-
-  .groups {
-    flex: 1;
-    min-height: 0;
-    padding: var(--sp-2) var(--sp-4) var(--sp-4);
   }
   h3 {
     margin: var(--sp-4) 0 var(--sp-2);
@@ -240,15 +177,7 @@
     font-weight: 600;
   }
 
-  /* A phone: nearly the whole screen between the top and the bar of apps,
-     one tile to a row, and a close button a finger can find. */
-  :global([data-phone]) .picker {
-    top: calc(var(--safe-top) + var(--sp-3));
-    width: calc(100vw - var(--sp-4) - var(--safe-left) - var(--safe-right));
-    max-height: calc(
-      100dvh - var(--safe-top) - var(--bottombar-h) - var(--safe-bottom) - var(--sp-5)
-    );
-  }
+  /* A phone: one tile to a row. */
   :global([data-phone]) .tiles {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -256,13 +185,5 @@
      says nothing. */
   :global([data-phone]) .meta .size {
     display: none;
-  }
-  :global([data-phone]) .close {
-    width: 40px;
-    height: 40px;
-    margin: calc(var(--sp-1) * -1) calc(var(--sp-1) * -1) 0 0;
-  }
-  :global([data-phone]) header {
-    padding: var(--sp-3) var(--sp-4) var(--sp-3);
   }
 </style>

@@ -30,6 +30,7 @@
   import { looksLikeEmail } from '../lib/guests'
   import GuestsField from './GuestsField.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import RepeatField from './RepeatField.svelte'
   import type {
     Attendee,
@@ -277,9 +278,7 @@
         {cal?.name ?? 'Event'}
       {/if}
     </span>
-    <button class="x" title="Close without saving" aria-label="Close" onclick={() => oncancel()}>
-      <Icon name="close" size={15} />
-    </button>
+    <IconButton class="shut" icon="close" label="Close" size="small" onclick={() => oncancel()} />
     {#if askingScope}
       <!-- The second half of pressing Save, up here under the button that was
            pressed, wherever the form is scrolled to. -->
@@ -500,19 +499,6 @@
     border-radius: 50%;
     background: var(--c);
   }
-  .x {
-    width: 24px;
-    height: 24px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .x:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-
   .titlefield {
     width: 100%;
     border: none;
@@ -678,7 +664,7 @@
     flex-wrap: wrap;
     justify-content: flex-start;
   }
-  :global([data-phone]) .x {
+  :global([data-phone]) .phead :global(.icon-button.shut) {
     display: none;
   }
   :global([data-phone]) .phead.asking {
@@ -717,10 +703,10 @@
   :global([data-phone]) .timefield input,
   :global([data-phone]) .pick {
     height: 44px;
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .notes {
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .check {
     min-height: 44px;

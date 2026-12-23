@@ -870,11 +870,7 @@ class HealthState {
   /** One window back (-1) or forward (+1) -- on Today, one day. */
   step(delta: -1 | 1): void {
     const today = todayIso()
-    if (this.view === 'today') {
-      if (delta > 0 && this.date >= today) return
-      this.setDate(addDays(this.date, delta))
-      return
-    }
+    if (this.view === 'today') return this.stepDay(delta)
     if (!HEALTH_RANGE_VIEWS.includes(this.view)) return
     if (delta > 0 && this.atPresent) return
     const next = stepAnchor(this.range, this.anchor, delta)
@@ -882,6 +878,13 @@ class HealthState {
     // weekday next week.
     this.anchor = next > today ? today : next
     void this.#loadPane(true)
+  }
+
+  /** The day before or after: the dashboard's, and the meals'. Nutrition has
+   *  both, a day of meals and a stretch in its chart's own card, and it is the
+   *  day that its bar and the keys step. */
+  stepDay(delta: -1 | 1): void {
+    this.setDate(addDays(this.date, delta))
   }
 
   goToday(): void {

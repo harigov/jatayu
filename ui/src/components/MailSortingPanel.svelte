@@ -63,6 +63,8 @@
   } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
+  import InfoTip from './settings/InfoTip.svelte'
   import Loading from './Loading.svelte'
   import MailPictures from './MailPictures.svelte'
   import SubTabs from './SubTabs.svelte'
@@ -562,31 +564,29 @@
                   Settings
                 </button>
                 <div class="actions">
-                  <button
-                    class="icon-btn up"
-                    aria-label="Move {name} up"
+                  <IconButton
+                    icon="chevron"
+                    label="Move {name} up"
+                    class="up"
                     disabled={i === 0}
                     onclick={() => move(i, -1)}
-                  >
-                    <Icon name="chevron" size={14} />
-                  </button>
-                  <button
-                    class="icon-btn down"
-                    aria-label="Move {name} down"
+                  />
+                  <IconButton
+                    icon="chevron"
+                    label="Move {name} down"
+                    class="down"
                     disabled={i === draft.categories.length - 1}
                     onclick={() => move(i, 1)}
-                  >
-                    <Icon name="chevron" size={14} />
-                  </button>
-                  <button
-                    class="icon-btn"
-                    aria-label="Remove {name}"
+                  />
+                  <!-- Why it cannot go, where a finger can ask too. -->
+                  {#if problem}<InfoTip text={problem} label="Why {name} stays" />{/if}
+                  <IconButton
+                    icon="trash"
+                    label="Remove {name}"
+                    danger
                     disabled={problem !== null}
-                    title={problem ?? undefined}
                     onclick={() => remove(category)}
-                  >
-                    <Icon name="trash" size={14} />
-                  </button>
+                  />
                 </div>
               </div>
             </div>
@@ -849,7 +849,7 @@
             Addresses at these domains never count as an organisation. The built-in list can be
             corrected here.
           </p>
-          <Advanced label="Built-in list ({domains.builtIn.length})">
+          <Advanced label="Built-in list, {plural(domains.builtIn.length, 'domain')}">
             <p class="set-pad builtin">{domains.builtIn.join(', ')}</p>
           </Advanced>
           <div>
@@ -1016,26 +1016,11 @@
     display: flex;
     gap: var(--sp-1);
   }
-  .icon-btn {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius);
-    color: var(--fg-muted);
-  }
-  .icon-btn:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .icon-btn:disabled {
-    opacity: 0.35;
-  }
   /* The chevron points right; the pair is turned to up and down. */
-  .icon-btn.up :global(svg) {
+  .actions :global(.icon-button.up > svg) {
     transform: rotate(-90deg);
   }
-  .icon-btn.down :global(svg) {
+  .actions :global(.icon-button.down > svg) {
     transform: rotate(90deg);
   }
   .builtin {
@@ -1049,7 +1034,7 @@
   }
 
   /* A phone: each button a finger wide. */
-  :global([data-phone]) .icon-btn {
+  :global([data-phone]) .actions :global(.icon-button) {
     width: 44px;
     height: 44px;
   }

@@ -263,13 +263,13 @@
           value={current}
           onchange={(e) => (picked = e.currentTarget.value)}
         >
-          {#if inbox.length > 0}<option value="inbox">Not yet filed ({inbox.length})</option>{/if}
+          {#if inbox.length > 0}<option value="inbox">Not yet filed · {inbox.length}</option>{/if}
           {#each rows as r (r.topic.id)}
             <option value={r.topic.id}>
-              {' '.repeat(r.depth)}{r.topic.name} ({counts.get(r.topic.id) ?? 0})
+              {' '.repeat(r.depth)}{r.topic.name} · {counts.get(r.topic.id) ?? 0}
             </option>
           {/each}
-          {#if struck.length > 0}<option value="struck">Struck out ({struck.length})</option>{/if}
+          {#if struck.length > 0}<option value="struck">Struck out · {struck.length}</option>{/if}
         </select>
         <button class="btn btn-sm btn-outline newtopic" onclick={() => beginMake(null)}
           >New topic</button

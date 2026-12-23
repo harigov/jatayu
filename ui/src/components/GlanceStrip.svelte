@@ -139,7 +139,6 @@
             class:good={reading.tone === 'good'}
             class:zero={reading.value === '0' && reading.tone === null}
             onclick={() => void go(stat)}
-            title="{reading.title}. {HINT}"
             aria-label="{reading.title}. {HINT}"
           >
             <Icon name={kind.icon} size={14} weight={1.7} />

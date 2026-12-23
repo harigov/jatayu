@@ -107,7 +107,6 @@
               style="--plumage: {plumage.base}"
               aria-pressed={look.plumage === plumage.id}
               aria-label={plumage.label}
-              title={plumage.label}
               onclick={() => pick(plumage.id)}
             ></button>
           {/each}

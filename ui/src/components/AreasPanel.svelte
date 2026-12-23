@@ -28,6 +28,7 @@
   import type { AreaInfo } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import SettingsSection from './settings/SettingsSection.svelte'
 
   let creating = $state(false)
@@ -180,14 +181,13 @@
               <span class="count">
                 {area.open > 0 ? `${area.open} open` : plural(area.goals, 'goal')}
               </span>
-              <button
-                class="more"
-                title="What can be done to this area"
-                aria-label="More, for {area.name}"
-                onclick={(e) => menu.show(e, areaMenu(area))}
-              >
-                <Icon name="more" size={15} />
-              </button>
+              <IconButton
+                size="small"
+                icon="more"
+                label="More, for {area.name}"
+                menu
+                onclick={(e: MouseEvent) => menu.show(e, areaMenu(area))}
+              />
             </div>
           {/if}
         </li>
@@ -232,14 +232,13 @@
             <span class="dot" style="background: {area.color}"></span>
             <span class="glyph">{area.icon}</span>
             <span class="name">{area.name}</span>
-            <button
-              class="more"
-              title="What can be done to this area"
-              aria-label="More, for {area.name}"
-              onclick={(e) => menu.show(e, areaMenu(area))}
-            >
-              <Icon name="more" size={15} />
-            </button>
+            <IconButton
+              size="small"
+              icon="more"
+              label="More, for {area.name}"
+              menu
+              onclick={(e: MouseEvent) => menu.show(e, areaMenu(area))}
+            />
           </div>
         </li>
       {/each}
@@ -262,6 +261,9 @@
 {/if}
 
 <style>
+  .icon-field {
+    max-width: 8rem;
+  }
   .set-pad p {
     margin: 0 0 var(--sp-2);
   }
@@ -321,30 +323,9 @@
 
   /* The same menu the right-click raises, for anybody who does not know
      there is one. */
-  .more {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .icon-field {
-    max-width: 8rem;
-  }
-  .more:hover {
-    background: var(--bg-active);
-    color: var(--fg);
-  }
-
   /* A phone: a row and its menu button a finger tall. */
   :global([data-phone]) .area {
     height: 48px;
     padding-right: 0;
-  }
-  :global([data-phone]) .more {
-    width: 44px;
-    height: 44px;
   }
 </style>

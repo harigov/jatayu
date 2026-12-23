@@ -72,7 +72,6 @@
       class:ring={running}
       class:failed
       style:--pct={pct ?? 0}
-      title={primaryLabel}
       aria-label={primaryLabel}
       aria-busy={running}
       onclick={primary}

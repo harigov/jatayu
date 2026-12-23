@@ -34,7 +34,7 @@
   import type { BodyRegion, EntryKind, HealthEntry, Instrument, Side } from '../lib/types'
   import ColumnChart from './ColumnChart.svelte'
   import HealthBody from './HealthBody.svelte'
-  import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
 
   const ACCENT = 'var(--app-health, var(--accent))'
@@ -546,7 +546,7 @@
         <div class="card-head">
           <h2 class="eyebrow" id="mind-checkins">Check-ins</h2>
           <button
-            class="switch"
+            class="checkins-switch"
             role="switch"
             aria-checked={checkinsOn}
             aria-label="Two-week check-ins"
@@ -705,14 +705,13 @@
                         {score} / {info.maxScore} · {checkinBand(info.instrument, score)}
                       </span>
                       <span class="disclaimer">{CHECKIN_DISCLAIMER}</span>
-                      <button
-                        class="icon-btn"
-                        aria-label="Delete {info.label} from {formatDay(entry.at)}"
-                        title="Delete"
+                      <IconButton
+                        icon="trash"
+                        size="small"
+                        danger
+                        label="Delete {info.label} from {formatDay(entry.at)}"
                         onclick={() => health.deleteHealthEntry(entry)}
-                      >
-                        <Icon name="trash" size={13} />
-                      </button>
+                      />
                     </li>
                   {/each}
                 </ul>
@@ -747,14 +746,13 @@
                   {/if}
                 </span>
                 <span class="quiet">{formatDay(entry.at)}</span>
-                <button
-                  class="icon-btn"
-                  aria-label="Delete {entry.kind.type === 'injury' ? entry.kind.name : 'pain'}"
-                  title="Delete"
+                <IconButton
+                  icon="trash"
+                  size="small"
+                  danger
+                  label="Delete {entry.kind.type === 'injury' ? entry.kind.name : 'pain'}"
                   onclick={() => health.deleteHealthEntry(entry)}
-                >
-                  <Icon name="trash" size={13} />
-                </button>
+                />
               </li>
             {/each}
           </ul>
@@ -961,7 +959,7 @@
   .inline-form.wrap {
     align-items: flex-end;
   }
-  .switch {
+  .checkins-switch {
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
@@ -1152,18 +1150,6 @@
     flex: 1;
     min-width: 140px;
     color: var(--fg);
-  }
-  .icon-btn {
-    border: 0;
-    background: transparent;
-    color: var(--fg-subtle);
-    padding: 4px;
-    border-radius: 6px;
-    cursor: pointer;
-  }
-  .icon-btn:hover {
-    background: var(--bg-hover);
-    color: var(--danger);
   }
   .small-btn {
     min-height: 32px;

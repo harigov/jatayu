@@ -43,7 +43,7 @@ const {
 const { ACTIONS, GROUPS } = shortcutsModule
 const { app } = stateModule
 const { tray } = trayModule
-const { APPS, APP_ORDER, hasSidebar } = appsModule
+const { APPS, APP_ORDER, BAR_ORDER, hasSidebar } = appsModule
 
 // A vault with every domain on, so every app's tray row and "Go to" binding
 // is offered -- the state `canShow` needs to say yes to everything.
@@ -216,28 +216,36 @@ const actionShape = (a) => ({
   quick: a.quick === true,
 })
 
-// The "Go to" rows plus "the next app", in the order they have always
-// been declared -- deliberately not `APP_ORDER`, since the app bar's own
-// order starts at the journal rather than the overview. See `apps.ts`'s own
-// note on why they stay hand-written.
+// Every app has its `g` letter, and the bar's order has the digits.
+const go = (id, keys, label) => ({ id, keys, label, group: 'Go to', tray: false, quick: false })
 const EXPECTED_GO_TO = [
-  { id: null, keys: 'g j', label: 'Journal', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g n', label: 'Notes', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g t', label: 'Todo', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g c', label: 'Calendar', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g l', label: 'Library', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g m', label: 'Mail', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g f', label: 'Feed', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g b', label: 'Money', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g h', label: 'Screen time', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g e', label: 'Files', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g p', label: 'Health', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g q', label: 'Practice', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g o', label: 'Overview', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'g a', label: 'Assistant', group: 'Go to', tray: false, quick: false },
-  { id: null, keys: 'mod+j', label: 'The next app', group: 'Go to', tray: false, quick: false },
+  go('go:overview', 'g o', 'Overview'),
+  go('go:notes', 'g n', 'Notes'),
+  go('go:todo', 'g t', 'Todo'),
+  go('go:calendar', 'g c', 'Calendar'),
+  go('go:library', 'g l', 'Library'),
+  go('go:mail', 'g m', 'Mail'),
+  go('go:feed', 'g f', 'Feed'),
+  go('go:money', 'g b', 'Money'),
+  go('go:screentime', 'g h', 'Screen time'),
+  go('go:files', 'g e', 'Files'),
+  go('go:health', 'g p', 'Health'),
+  go('go:practice', 'g q', 'Practice'),
+  go('go:journal', 'g j', 'Journal'),
+  go('go:assistant', 'g a', 'Assistant'),
+  go('go:back', 'mod+[', 'Back to the app before'),
+  go('go:forward', 'mod+]', 'Forward again'),
+  go(null, 'mod+j', 'The next app'),
 ]
-assert.deepEqual(ACTIONS.filter((a) => a.group === 'Go to').map(actionShape), EXPECTED_GO_TO)
+app.status = FULL_STATUS
+const goTo = ACTIONS.filter((a) => a.group === 'Go to')
+const byNumber = goTo.filter((a) => /^mod\+\d$/.test(a.keys))
+assert.deepEqual(goTo.filter((a) => !byNumber.includes(a)).map(actionShape), EXPECTED_GO_TO)
+assert.deepEqual(
+  byNumber.map((a) => a.label),
+  BAR_ORDER.slice(0, 9).map((section) => APPS[section].label),
+  'Ctrl/Cmd 1 to 9 must follow the bar',
+)
 
 // Every tray row, in table order, id/key/label/group intact. Only what is
 // worth starting from outside the window, and one lock: a menu with every

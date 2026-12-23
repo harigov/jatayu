@@ -19,15 +19,16 @@
   // Plaid with, so instead of a button that can only fail, it says where the
   // keys go and takes you there.
   //
-  // Escape while waiting cancels the sign-in, the same as the button. The
+  // Escape while waiting cancels the sign-in, the same as the button, but a
+  // press outside the sheet does nothing: a stray one must not. The
   // sheet is modal because a half-finished link is not something to leave
   // running unnoticed behind other work.
 
   import { money } from '../lib/money.svelte'
   import { panels } from '../lib/panels.svelte'
-  import { focusOnMount, trapFocus } from '../lib/focus'
-  import { closesOnBack } from '../lib/phone.svelte'
+  import { focusOnMount } from '../lib/focus'
   import Icon from './Icon.svelte'
+  import Sheet from './Sheet.svelte'
   import SignInLink from './SignInLink.svelte'
 
   const { inline = false }: { inline?: boolean } = $props()
@@ -63,28 +64,17 @@
     void money.cancelLink()
   }
 
-  // Back puts it away, on a phone: it cancels a sign-in as Escape does.
-  closesOnBack(
-    () => showing,
-    () => {
-      if (linking) cancel()
-      else close()
-    },
-  )
+  /** Escape, the close button and a phone's back: they cancel a sign-in. */
+  function dismiss() {
+    if (linking) cancel()
+    else close()
+  }
 
   function openSettings() {
     if (money.linkError !== null) money.linkError = null
     panels.openSettings('money')
   }
-
-  function onkeydown(e: KeyboardEvent) {
-    if (!showing || e.key !== 'Escape' || e.defaultPrevented) return
-    if (linking) cancel()
-    else close()
-  }
 </script>
-
-<svelte:window {onkeydown} />
 
 {#if inline}
   {#if keysMissing}
@@ -101,11 +91,12 @@
     </div>
   {/if}
 {:else if showing}
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="scrim" onclick={() => !linking && close()}></div>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label={title} use:trapFocus>
-    <h2>{title}</h2>
-
+  <Sheet
+    {title}
+    onclose={dismiss}
+    scrimCloses={!linking}
+    onsubmit={() => keysMissing && !linking && openSettings()}
+  >
     {#if linking}
       <div class="waiting" role="status">
         <span class="spinner" aria-hidden="true"></span>
@@ -134,39 +125,32 @@
       {:else}
         <p class="error">The sign-in page could not be opened.</p>
       {/if}
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button class="btn" use:focusOnMount onclick={cancel}>Cancel</button>
-      </div>
     {:else if keysMissing}
       <p class="hint">
         Banks are connected through Plaid, with keys from your own Plaid account. None are set yet:
         add your client id and secret under Settings → Money, then connect again.
       </p>
-      <div class="sheet-row">
-        <span class="spacer"></span>
+    {:else if error}
+      <p class="error">{error}</p>
+    {/if}
+
+    {#snippet footer()}
+      <span class="spacer"></span>
+      {#if linking}
+        <button class="btn" use:focusOnMount onclick={cancel}>Cancel</button>
+      {:else if keysMissing}
         <button class="btn" onclick={close}>Close</button>
         <button class="btn btn-primary" use:focusOnMount onclick={openSettings}>
           Open Settings → Money
         </button>
-      </div>
-    {:else if error}
-      <p class="error">{error}</p>
-      <div class="sheet-row">
-        <span class="spacer"></span>
+      {:else}
         <button class="btn" use:focusOnMount onclick={close}>Close</button>
-      </div>
-    {/if}
-  </div>
+      {/if}
+    {/snippet}
+  </Sheet>
 {/if}
 
 <style>
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-3);
-  }
   .hint {
     margin: 0 0 var(--sp-2);
   }

@@ -1316,10 +1316,10 @@
   :global([data-phone]) .timefield input,
   :global([data-phone]) .pick {
     height: 44px;
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .notes {
-    font-size: 16px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .small {
     height: 40px;

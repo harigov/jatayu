@@ -61,7 +61,9 @@
   import { topics } from '../lib/topics.svelte'
   import { upnext } from '../lib/upnext.svelte'
   import { voice } from '../lib/voice.svelte'
+  import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import Scrubber from './Scrubber.svelte'
   import SubTabs from './SubTabs.svelte'
@@ -448,9 +450,13 @@
   {#if phone.on}
     <!-- The way out first, where a thumb and the keyboard both find it. -->
     <header class="head">
-      <button class="tool" aria-label="Close the player" title="Close" onclick={close}>
-        <span class="down"><Icon name="chevron" size={22} weight={1.8} /></span>
-      </button>
+      <IconButton
+        icon="chevron"
+        label="Close the player"
+        size="large"
+        class="away"
+        onclick={close}
+      />
       <h2 class="caption">
         {#if current?.source}
           <span class="sr-only">Now playing:</span> {current.source}
@@ -459,26 +465,22 @@
         {/if}
       </h2>
       {#if current}
-        <button
-          class="tool"
+        <IconButton
+          icon="more"
+          label="More"
+          size="large"
+          menu
           data-menu-trigger
-          aria-haspopup="menu"
-          aria-label="More"
-          title="More"
           onclick={moreMenu}
-        >
-          <Icon name="more" size={22} />
-        </button>
+        />
       {:else}
-        <span class="tool" aria-hidden="true"></span>
+        <span aria-hidden="true"></span>
       {/if}
     </header>
   {:else}
     <header class="head">
       <h2 class="pane-title">{current ? 'Now playing' : 'Player'}</h2>
-      <button class="tool" aria-label="Close the player" title="Close (Esc)" onclick={close}>
-        <Icon name="close" size={16} />
-      </button>
+      <IconButton icon="close" label="Close the player" onclick={close} />
     </header>
   {/if}
 
@@ -505,7 +507,6 @@
           {#if shownTopic}
             <button
               class="topic"
-              title="Show the topics"
               aria-label="{shownTopic.title}: show the topics"
               onclick={showTopics}
             >
@@ -556,30 +557,19 @@
 
       <div class="transport" class:busy={player.buffering} class:topical>
         {#if topical}
-          <button
-            class="step"
-            aria-label="Previous topic"
-            title="Previous topic"
-            onclick={() => topics.previous()}
-          >
+          <button class="step" aria-label="Previous topic" onclick={() => topics.previous()}>
             <svg viewBox="0 0 24 24" class="draw" aria-hidden="true">
               <path d="M19 5.5v13L9 12Z" /><path d="M5 5v14" />
             </svg>
           </button>
         {/if}
-        <button
-          class="skip"
-          aria-label={backLabel}
-          title={backLabel}
-          onclick={() => player.skip(-back)}
-        >
+        <button class="skip" aria-label={backLabel} onclick={() => player.skip(-back)}>
           <Icon name="skip-back" size={phone.on ? 34 : 26} weight={phone.on ? 1.6 : 1.4} />
           {#if !player.reading}<span class="secs" aria-hidden="true">{back}</span>{/if}
         </button>
         <button
           class="play"
           aria-label={player.playing ? 'Pause' : 'Play'}
-          title={player.playing ? 'Pause' : 'Play'}
           aria-busy={player.buffering}
           onclick={() => player.toggle()}
         >
@@ -590,12 +580,7 @@
             filled
           />
         </button>
-        <button
-          class="skip"
-          aria-label={forwardLabel}
-          title={forwardLabel}
-          onclick={() => player.skip(forward)}
-        >
+        <button class="skip" aria-label={forwardLabel} onclick={() => player.skip(forward)}>
           <Icon name="skip-forward" size={phone.on ? 34 : 26} weight={phone.on ? 1.6 : 1.4} />
           {#if !player.reading}<span class="secs" aria-hidden="true">{forward}</span>{/if}
         </button>
@@ -603,7 +588,6 @@
           <button
             class="step"
             aria-label="Next topic"
-            title="Next topic"
             disabled={topics.index >= topics.list.length - 1}
             onclick={() => topics.next()}
           >
@@ -622,7 +606,6 @@
             data-menu-trigger
             aria-haspopup="menu"
             aria-label="Speed {player.speed}×, change"
-            title="Speed"
             onclick={speedMenu}
           >
             <span class="sign speed">{player.speed}×</span>
@@ -680,18 +663,13 @@
             {/each}
           </div>
           <div class="volume">
-            <button
-              class="tool"
-              aria-label={player.muted ? 'Unmute' : 'Mute'}
-              aria-pressed={player.muted}
-              title={player.muted ? 'Unmute' : 'Mute'}
+            <IconButton
+              icon={player.muted || player.volume === 0 ? 'volume-off' : 'volume'}
+              label={player.muted ? 'Unmute' : 'Mute'}
+              on={player.muted}
+              size="small"
               onclick={() => player.toggleMute()}
-            >
-              <Icon
-                name={player.muted || player.volume === 0 ? 'volume-off' : 'volume'}
-                size={17}
-              />
-            </button>
+            />
             <input
               class="level"
               type="range"
@@ -787,10 +765,11 @@
           {#if upnext.loading}
             <Loading label="Loading Up Next" />
           {:else}
-            <p class="hint empty">
-              Nothing is queued. Add episodes, articles and files from the Feed, the Library or
-              Files.
-            </p>
+            <EmptyState lead="Nothing is queued." centred={false}>
+              {#snippet note()}
+                Add episodes, articles and files from the Feed, the Library or Files.
+              {/snippet}
+            </EmptyState>
           {/if}
         {:else}
           <ul class="rows scroll">
@@ -815,7 +794,6 @@
                 <span class="grip" aria-hidden="true"><Icon name="grip" size={14} /></span>
                 <button
                   class="main"
-                  title="{verb(item)} {entry.title}"
                   aria-label="{verb(item)} {entry.title}"
                   onclick={() => void player.playItem(item)}
                 >
@@ -847,52 +825,46 @@
                   </span>
                 </button>
                 {#if download?.failed && item.story}
-                  <button
-                    class="icon-btn"
-                    aria-label="Try the download again"
-                    title="Try the download again"
+                  <IconButton
+                    icon="refresh"
+                    label="Try the download again"
+                    size="small"
                     onclick={() => void upnext.download(item.story!.id)}
-                  >
-                    <Icon name="refresh" size={14} />
-                  </button>
+                  />
                 {/if}
-                <button
-                  class="icon-btn more phone-only"
+                <IconButton
+                  icon="more"
+                  label="More for {entry.title}"
+                  class="more phone-only"
+                  menu
                   data-menu-trigger
-                  aria-label="More for {entry.title}"
-                  aria-haspopup="menu"
                   aria-expanded={menu.at !== null}
-                  onclick={(e) => (menu.at ? menu.close() : menu.show(e, rowMenu(item, i)))}
-                >
-                  <Icon name="more" size={18} />
-                </button>
+                  onclick={(e: MouseEvent) =>
+                    menu.at ? menu.close() : menu.show(e, rowMenu(item, i))}
+                />
                 <div class="actions">
-                  <button
-                    class="icon-btn up"
-                    aria-label="Move {entry.title} up"
-                    title="Move up"
+                  <IconButton
+                    icon="chevron"
+                    label="Move {entry.title} up"
+                    size="small"
+                    class="move-up"
                     disabled={i === 0}
                     onclick={() => moveUp(i)}
-                  >
-                    <Icon name="chevron" size={14} />
-                  </button>
-                  <button
-                    class="icon-btn down"
-                    aria-label="Move {entry.title} down"
-                    title="Move down"
+                  />
+                  <IconButton
+                    icon="chevron"
+                    label="Move {entry.title} down"
+                    size="small"
+                    class="move-down"
                     disabled={i === upnext.items.length - 1}
                     onclick={() => moveDown(i)}
-                  >
-                    <Icon name="chevron" size={14} />
-                  </button>
-                  <button
-                    class="icon-btn"
-                    aria-label="Remove {entry.title} from Up Next"
-                    title="Remove from Up Next"
+                  />
+                  <IconButton
+                    icon="close"
+                    label="Remove {entry.title} from Up Next"
+                    size="small"
                     onclick={() => void upnext.remove(entry.id)}
-                  >
-                    <Icon name="close" size={14} />
-                  </button>
+                  />
                 </div>
               </li>
             {/each}
@@ -908,7 +880,6 @@
   {#if agent.supported && !phone.on}
     <button
       class="ask-float"
-      title="Ask the assistant about what is playing"
       aria-label="Ask the assistant about what is playing"
       onclick={() => void chatAbout()}
     >
@@ -954,23 +925,6 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-  }
-
-  .tool {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-pill);
-    color: var(--fg-muted);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .tool:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   /* The film is drawn over this. 16:9 by its width, and no taller than a
@@ -1175,7 +1129,7 @@
     display: grid;
     place-items: center;
     padding-top: 1px;
-    font-size: 9px;
+    font-size: var(--text-2xs);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
@@ -1344,11 +1298,6 @@
     color: var(--fg-faint);
     font-variant-numeric: tabular-nums;
   }
-  .empty {
-    margin: 0;
-    padding: var(--sp-2) var(--sp-4) var(--sp-4);
-  }
-
   .rows {
     flex: 1;
     min-height: 0;
@@ -1491,27 +1440,11 @@
     display: flex;
     gap: 0;
   }
-  .icon-btn {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .icon-btn:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .icon-btn:disabled {
-    opacity: 0.3;
-  }
   /* The chevron points right; these turn it up and down. */
-  .icon-btn.up :global(svg) {
+  .actions :global(.move-up svg) {
     transform: rotate(-90deg);
   }
-  .icon-btn.down :global(svg) {
+  .actions :global(.move-down svg) {
     transform: rotate(90deg);
   }
 
@@ -1556,12 +1489,15 @@
     min-height: 52px;
     padding: var(--sp-1) var(--sp-3);
   }
-  :global([data-phone]) .tool {
+  :global([data-phone]) .head :global(.icon-button) {
     width: 44px;
     height: 44px;
   }
-  .down {
-    display: grid;
+  :global([data-phone]) .head :global(.icon-button svg) {
+    width: 22px;
+    height: 22px;
+  }
+  .head :global(.away svg) {
     rotate: 90deg;
   }
   .caption {
@@ -1668,7 +1604,6 @@
   }
   :global([data-phone]) .secs {
     padding-top: 2px;
-    font-size: 11px;
   }
   :global([data-phone]) .play {
     width: 72px;
@@ -1722,15 +1657,6 @@
     min-height: 56px;
     padding: var(--sp-1) 0 var(--sp-1) var(--sp-4);
   }
-  :global([data-phone]) .icon-btn {
-    width: 44px;
-    height: 44px;
-  }
-  :global([data-phone]) .row .icon-btn.more {
-    opacity: 1;
-    color: var(--fg-subtle);
-  }
-
   /* On its side there are three or four hundred pixels of height: the
      artwork goes beside the rest, staying put while it scrolls, so the
      controls are on the first screen; a film takes the left and the rest

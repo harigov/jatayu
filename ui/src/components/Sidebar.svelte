@@ -232,12 +232,7 @@
 
           <div class="side-head">
             <span class="eyebrow">Journals</span>
-            <button
-              class="side-add"
-              title="New journal"
-              aria-label="New journal"
-              onclick={() => (creating = true)}
-            >
+            <button class="side-add" aria-label="New journal" onclick={() => (creating = true)}>
               <Icon name="plus" size={15} />
             </button>
           </div>
@@ -258,12 +253,7 @@
                 <span class="side-text">{j.name}</span>
                 <span class="side-dot" style:--dot={j.color} aria-hidden="true"></span>
               </button>
-              <button
-                class="cog"
-                title="{j.name} settings"
-                aria-label="{j.name} settings"
-                onclick={() => (settingsFor = j)}
-              >
+              <button class="cog" aria-label="{j.name} settings" onclick={() => (settingsFor = j)}>
                 <Icon name="settings" size={13} />
               </button>
             </div>

@@ -31,8 +31,7 @@
   }
 </script>
 
-<Sheet label="Choose a due date" sheetClass="small" {onclose}>
-  <h2>Due on…</h2>
+<Sheet title="Set a due date" {onclose} onsubmit={choose}>
   {#if task}<p class="of">{task.title}</p>{/if}
   <div class="custom">
     <input
@@ -48,21 +47,16 @@
       }}
     />
   </div>
-  <div class="sheet-row">
+  {#snippet footer()}
     <span class="spacer"></span>
-    <button class="btn btn-outline" onclick={onclose}>Cancel</button>
-    <button class="btn" disabled={!date || !task} onclick={choose}>Set date</button>
-  </div>
+    <button class="btn" onclick={onclose}>Cancel</button>
+    <button class="btn btn-primary" disabled={!date || !task} onclick={choose}>Set date</button>
+  {/snippet}
 </Sheet>
 
 <style>
-  h2 {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-  }
   .of {
-    margin: var(--sp-1) 0 0;
+    margin: 0;
     font-size: var(--text-sm);
     color: var(--fg-muted);
     overflow: hidden;

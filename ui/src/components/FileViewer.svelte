@@ -46,6 +46,7 @@
   import { upnext } from '../lib/upnext.svelte'
   import FileInspector from './FileInspector.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import PdfView from './PdfView.svelte'
 
@@ -401,30 +402,28 @@
      under the thumb. -->
 {#snippet controls()}
   {#if files.length > 1}
-    <button
-      class="tool back"
-      aria-label="Previous"
-      title="Previous (←)"
+    <IconButton
+      icon="chevron"
+      label="Previous"
+      shortcut="viewer:previous"
+      class="back"
       disabled={position <= 0}
       onclick={() => go(-1)}
-    >
-      <Icon name="chevron" size={17} />
-    </button>
-    <button
-      class="tool"
-      aria-label="Next"
-      title="Next (→)"
+    />
+    <IconButton
+      icon="chevron"
+      label="Next"
+      shortcut="viewer:next"
       disabled={position >= files.length - 1}
       onclick={() => go(1)}
-    >
-      <Icon name="chevron" size={17} />
-    </button>
+    />
   {/if}
   {#if readable}
     <button
       class="tool labelled"
       aria-label="Read"
-      title="Read it, with its contents beside it and the assistant (R)"
+      data-shortcut="viewer:read"
+      title="Read with its contents and the assistant beside it"
       onclick={read}
     >
       <Icon name="book" size={16} />
@@ -432,48 +431,35 @@
     </button>
   {/if}
   {#if queueable}
-    <button
-      class="tool"
-      class:on={queued}
-      aria-label={queued ? 'Remove from Up Next' : 'Add to Up Next'}
-      aria-pressed={queued}
-      title={queued ? 'In Up Next: remove it' : 'Add to Up Next'}
+    <IconButton
+      icon="queue-add"
+      label={queued ? 'Remove from Up Next' : 'Add to Up Next'}
+      on={queued}
       onclick={toggleQueued}
-    >
-      <Icon name="queue-add" size={16} />
-    </button>
+    />
   {/if}
   {#if current}
-    <button
-      class="tool"
-      class:on={current.favourite}
-      aria-label={current.favourite ? 'Remove from favourites' : 'Add to favourites'}
-      aria-pressed={current.favourite}
-      title="Favourite"
+    <IconButton
+      icon="star"
+      label={current.favourite ? 'Remove from favourites' : 'Add to favourites'}
+      on={current.favourite}
+      filled={current.favourite}
       onclick={() => void store.toggleFavourite(current.id)}
-    >
-      <Icon name="star" size={16} filled={current.favourite} />
-    </button>
+    />
   {/if}
-  <button
-    class="tool"
-    class:on={info}
-    aria-label="Information"
-    aria-pressed={info}
-    title="Information (I)"
+  <IconButton
+    icon="info"
+    label="Information"
+    shortcut="viewer:info"
+    on={info}
     onclick={() => (info = !info)}
-  >
-    <Icon name="info" size={16} />
-  </button>
+  />
   {#if store.canPickNatively && current}
-    <button
-      class="tool"
-      aria-label="Open in another program"
-      title="Open in another program"
+    <IconButton
+      icon="share"
+      label="Open in another program"
       onclick={() => void store.openExternally(current.id)}
-    >
-      <Icon name="share" size={16} />
-    </button>
+    />
   {/if}
   <!-- Saving a copy is a computer's: the phone shell has nowhere to put one. -->
   {#if current && !mobileShell}
@@ -502,9 +488,7 @@
        this; the bar is still somewhere to drag the window by. -->
   <header class="bar" data-tauri-drag-region>
     {#if phone.on}
-      <button class="tool back" aria-label="Close" onclick={onclose}>
-        <Icon name="chevron" size={20} weight={2} />
-      </button>
+      <IconButton icon="chevron" label="Close" size="large" class="back" onclick={onclose} />
     {/if}
     <div class="what" data-tauri-drag-region>
       <span class="file" title={name} data-tauri-drag-region>{name}</span>
@@ -512,9 +496,7 @@
     </div>
     {#if !phone.on}
       {@render controls()}
-      <button class="tool" aria-label="Close" title="Close (Esc)" onclick={onclose}>
-        <Icon name="close" size={17} />
-      </button>
+      <IconButton icon="close" label="Close" onclick={onclose} />
     {/if}
   </header>
 
@@ -600,7 +582,7 @@
               <button
                 class="btn btn-primary"
                 aria-label={playing ? 'Pause' : 'Play'}
-                title="Play or pause (Space)"
+                data-shortcut="viewer:play"
                 onclick={playOrPause}
               >
                 <Icon name={playing ? 'pause' : 'play'} size={15} filled />
@@ -727,25 +709,31 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    min-width: 34px;
     height: 34px;
-    padding: 0 8px;
+    padding: 0 14px 0 10px;
     border-radius: var(--radius-pill);
     color: inherit;
   }
-  .tool:hover:not(:disabled) {
+  .tool:hover {
     background: rgb(255 255 255 / 0.12);
   }
-  .tool:disabled {
-    opacity: 0.4;
+  /* The icon buttons on the dark: the viewer's own ink and washes, not the
+     theme's. */
+  .bar :global(.icon-button),
+  .dock :global(.icon-button) {
+    color: inherit;
   }
-  .tool.on {
+  .bar :global(.icon-button:hover:not(:disabled)),
+  .dock :global(.icon-button:hover:not(:disabled)) {
+    background: rgb(255 255 255 / 0.12);
+    color: inherit;
+  }
+  .bar :global(.icon-button.on),
+  .dock :global(.icon-button.on) {
     background: rgb(255 255 255 / 0.16);
   }
-  .tool.labelled {
-    padding: 0 14px 0 10px;
-  }
-  .back :global(.icon) {
+  .bar :global(.back .icon),
+  .dock :global(.back .icon) {
     transform: scaleX(-1);
   }
 
@@ -973,8 +961,6 @@
     min-width: 44px;
     height: 44px;
   }
-  /* A chevron pointing the way back, not on; the dock's own previous button
-     is turned over by the same rule. */
   :global([data-phone]) .stage {
     padding: 0;
   }
@@ -1002,11 +988,15 @@
     border-top: 1px solid rgb(255 255 255 / 0.12);
   }
   /* As many as eight across the smallest screen, so they share it. */
-  :global([data-phone]) .dock .tool {
+  :global([data-phone]) .dock .tool,
+  :global([data-phone]) .dock :global(.icon-button) {
     flex: 1 1 0;
+    width: auto;
     min-width: 40px;
     max-width: 64px;
+    height: 44px;
     padding: 0;
+    border-radius: var(--radius-pill);
   }
   .dock .lbl {
     display: none;

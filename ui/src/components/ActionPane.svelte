@@ -10,8 +10,9 @@
   import { app } from '../lib/state.svelte'
   import { menu } from '../lib/menu.svelte'
   import { tidyMenu, type MenuItem } from '../lib/menu'
+  import { offer } from '../lib/offers'
   import { phone } from '../lib/phone.svelte'
-  import type { TopBarAction } from '../lib/topbar'
+  import { shortcutOf, type TopBarAction } from '../lib/topbar'
   import Icon from './Icon.svelte'
 
   let { spec, label }: { spec: ActionPaneSpec; label: string } = $props()
@@ -25,6 +26,9 @@
   $effect(() => {
     if (!covered) return actionPanes.out()
   })
+
+  // For the keys that press them, the ones behind the ⋯ included.
+  $effect(() => offer(() => [spec.main, spec.listen, spec.voice, ...spec.actions]))
 
   function raise(e: MouseEvent, items: () => MenuItem[]) {
     if (menu.at) return menu.close()
@@ -43,11 +47,11 @@
     class:busy={action.busy}
     class:danger={action.danger}
     data-action={action.id}
+    data-shortcut={shortcutOf(action, app.section)}
     disabled={action.disabled}
     aria-label={action.label}
     aria-pressed={action.on}
     aria-haspopup={action.menu ? 'menu' : undefined}
-    title={action.label}
     onclick={(e) => press(e, action)}
   >
     <Icon name={action.icon ?? 'more'} size={20} filled={action.on && action.icon === 'star'} />
@@ -72,7 +76,7 @@
         <button
           class="slot back"
           aria-label={spec.back.label}
-          title={spec.back.label}
+          data-shortcut={spec.back.shortcut ?? `${app.section}:back`}
           onclick={() => void spec.back?.run()}
         >
           <Icon name="chevron" size={18} />
@@ -100,7 +104,6 @@
             class="variants"
             aria-haspopup="menu"
             aria-label="Other ways to {(spec.main?.label ?? 'do it').toLowerCase()}"
-            title="Other ways"
             onclick={(e) => raise(e, spec.variants!)}
           >
             <Icon name="chevron" size={12} />
@@ -116,7 +119,12 @@
       {/each}
       <span class="gap"></span>
       {@render slot(
-        { id: 'more', label: 'More', icon: 'more', menu: () => paneMenu(spec, fitted.rest) },
+        {
+          id: 'more',
+          label: 'More',
+          icon: 'more',
+          menu: () => paneMenu(spec, fitted.rest, app.section),
+        },
         '',
       )}
     </div>

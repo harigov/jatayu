@@ -11,7 +11,7 @@ import { api, callCommand, hasShell, isMock, isWeb, mobileShell, newRequestId } 
 import { appLock } from './applock.svelte'
 import { details, inTheHand, tellShellTheme } from './phone.svelte'
 import { signOut } from './web'
-import { APP_ORDER, APPS, type Section } from './apps'
+import { APP_ORDER, APPS, BAR_ORDER, type Section } from './apps'
 import { pinned } from './appwindow'
 import { AUTOSAVE_MS } from './autosave'
 import {
@@ -1023,6 +1023,33 @@ class AppState {
     return !pinned && this.setup != null && !this.setup.finished
   }
 
+  /** The apps opened, oldest first, and where in them this one is. */
+  #trail: Section[] = []
+  #trailAt = 0
+
+  /** The app `by` steps along the ones visited, if this vault still has it. */
+  visited(by: -1 | 1): Section | null {
+    const section = this.#trail[this.#trailAt + by]
+    return section && this.canShow(section) ? section : null
+  }
+
+  /** Back to the app before, and forward again: Ctrl/Cmd [ and ]. */
+  revisit(by: -1 | 1) {
+    const section = this.visited(by)
+    if (!section) return
+    this.#trailAt += by
+    this.setSection(section)
+  }
+
+  /** Remember a move to `section`. Going back and then somewhere else drops
+   *  what was ahead, as it does in a browser. */
+  #follow(section: Section) {
+    if (this.#trail.length === 0) this.#trail = [this.section]
+    if (this.#trail[this.#trailAt] === section) return
+    this.#trail = [...this.#trail.slice(0, this.#trailAt + 1), section].slice(-50)
+    this.#trailAt = this.#trail.length - 1
+  }
+
   setSection(section: Section) {
     if (!this.canShow(section)) return
     this.#choosing++
@@ -1033,6 +1060,7 @@ class AppState {
       if (section !== pinned) void api.showInMain({ section }).catch(() => {})
       return
     }
+    this.#follow(section)
     this.section = section
     sectionPref.set(section)
     // Choosing an app is how Settings is left, the same as the close button
@@ -1078,7 +1106,8 @@ class AppState {
   }
 
   /**
-   * Move to the next app the open vault can offer. What Ctrl/Cmd J does.
+   * Move to the next app the open vault can offer, down the bar and then
+   * the Assistant at its foot. What Ctrl/Cmd J does.
    *
    * A cycle rather than a toggle, now that there are more than two, and it
    * skips what the backend does not carry -- so on a vault whose backend
@@ -1087,7 +1116,7 @@ class AppState {
    */
   nextSection() {
     if (pinned) return
-    const available = APP_ORDER.filter((s) => this.canShow(s))
+    const available = [...BAR_ORDER, 'assistant' as const].filter((s) => this.canShow(s))
     if (available.length < 2) return
     const at = available.indexOf(this.section)
     this.setSection(available[(at + 1) % available.length]!)

@@ -29,6 +29,7 @@
   import HealthWorkoutLogger from './HealthWorkoutLogger.svelte'
   import HealthWorkoutSummary from './HealthWorkoutSummary.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
 
   const ACCENT = 'var(--app-health, var(--accent))'
@@ -292,14 +293,13 @@
                   </span>
                   <span class="routine-start">Start</span>
                 </button>
-                <button
-                  class="icon-btn danger"
-                  aria-label="Delete routine {routine.name}"
-                  title="Delete routine"
+                <IconButton
+                  icon="trash"
+                  size="small"
+                  danger
+                  label="Delete routine {routine.name}"
                   onclick={() => health.deleteRoutine(routine)}
-                >
-                  <Icon name="trash" size={14} />
-                </button>
+                />
               </li>
             {/each}
           </ul>
@@ -603,20 +603,6 @@
     font-size: var(--text-sm);
     font-weight: 600;
   }
-  .icon-btn {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-subtle);
-  }
-  .icon-btn.danger:hover {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
-  }
-
   :global([data-phone]) .page {
     gap: var(--sp-3);
   }
@@ -630,9 +616,5 @@
   :global([data-phone]) .session-row,
   :global([data-phone]) .record-row {
     min-height: 44px;
-  }
-  :global([data-phone]) .icon-btn {
-    width: 40px;
-    height: 40px;
   }
 </style>

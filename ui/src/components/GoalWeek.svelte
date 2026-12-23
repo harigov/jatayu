@@ -75,7 +75,7 @@
 </script>
 
 {#if worth}
-  <h3>This week</h3>
+  <h3 class="eyebrow">This week</h3>
   {#if loading && !progress}
     <Loading />
   {:else if failed && !progress}
@@ -88,7 +88,7 @@
   {/if}
 
   {#if latest}
-    <h3>
+    <h3 class="eyebrow">
       Last review · {friendlyDate(latest.on)}
       <span class="pill {latest.forecast}">{FORECAST_LABELS[latest.forecast]}</span>
     </h3>
@@ -122,11 +122,6 @@
     align-items: center;
     gap: var(--sp-2);
     margin: var(--sp-5) 0 var(--sp-2);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
   }
   .small {
     margin: 0;

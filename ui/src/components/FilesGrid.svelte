@@ -28,6 +28,7 @@
     folderMenu,
     formatDuration,
     pick,
+    removeSelection,
     renameField,
     rowsOf,
     showFileMenu,
@@ -195,13 +196,13 @@
     else if (files.selection[0]) files.open(files.selection[0])
   }
 
-  function removeSelection() {
-    const ids = [...files.selection]
-    if (ids.length === 0) return
-    if (files.view === 'trash') files.deleteForever(ids)
-    else if (files.view === 'missing') files.forgetMissing(ids)
-    else void files.trash(ids)
-  }
+  $effect(() =>
+    filesUi.bindStep((by) => {
+      step(by > 0 ? 'ArrowRight' : 'ArrowLeft', false)
+      // With the keyboard here the cursor shows, and Enter opens what it is on.
+      scroller?.focus({ preventScroll: true })
+    }),
+  )
 
   // ── Mouse ──────────────────────────────────────────────────────────
 

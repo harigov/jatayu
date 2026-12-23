@@ -14,6 +14,7 @@
 
   import { NOTHING_TAKEN, exhausted, remaining, take, type Taken } from '../lib/suggestions'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
 
   let {
     items = [],
@@ -74,14 +75,13 @@
           {item.label}
         </button>
       {/each}
-      <button
-        class="close"
+      <IconButton
+        class="dismiss-all"
+        size="small"
+        icon="close"
+        label="Dismiss these suggestions"
         onclick={ondismiss}
-        aria-label="Dismiss these suggestions"
-        title="Dismiss these suggestions"
-      >
-        <Icon name="close" size={12} />
-      </button>
+      />
     {/if}
   </div>
 {/if}
@@ -122,18 +122,8 @@
     background: color-mix(in oklab, var(--accent) 16%, transparent);
   }
 
-  .close {
-    display: inline-flex;
-    padding: 3px;
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: none;
-    color: var(--fg-faint);
-    cursor: pointer;
-  }
-
-  .close:hover {
-    background: var(--bg-hover);
-    color: var(--fg-muted);
+  /* No taller than the chips it follows. */
+  .suggestions :global(.dismiss-all) {
+    margin-block: -2px;
   }
 </style>

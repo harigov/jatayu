@@ -19,6 +19,7 @@
   import { voice } from '../../lib/voice.svelte'
   import FileViewer from '../FileViewer.svelte'
   import InfographicFrame from '../InfographicFrame.svelte'
+  import Loading from '../Loading.svelte'
 
   let {
     content,
@@ -153,7 +154,7 @@
     {#if file === null || broken.includes(m.fileId)}
       <p class="missing">{m.alt || 'A file that cannot be shown here.'}</p>
     {:else if !file}
-      <p class="missing" role="status">Loading…</p>
+      <Loading />
     {:else if m.kind === 'picture'}
       <button
         type="button"

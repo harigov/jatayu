@@ -88,6 +88,10 @@
     onclose()
   }
 
+  /** Whichever form is shown, so Ctrl/Cmd Enter and the foot can send it. */
+  let form = $state<HTMLFormElement | null>(null)
+  const id = $props.id()
+
   function save(e: SubmitEvent) {
     e.preventDefault()
     if (!ready) return
@@ -131,158 +135,153 @@
   }
 </script>
 
-<Sheet label={item ? 'Edit card' : 'New card'} {onclose} sheetClass="wide practice-sheet" fit>
-  <div class="sheet-scroll">
-    {#if pieces}
-      <form class="practice-form" onsubmit={split}>
-        <h2>Split into several cards</h2>
-        <p class="hint">
-          Each is asked on its own, from the start. This card goes to the Trash once they are made.
-        </p>
-        {#each pieces as _, i (i)}
-          <div class="piece">
-            <textarea class="field" rows="2" aria-label="Card {i + 1}" bind:value={pieces[i]}
-            ></textarea>
-            {#if pieces.length > 2}
-              <button type="button" class="btn btn-sm" onclick={() => pieces!.splice(i, 1)}>
-                Remove
-              </button>
-            {/if}
-          </div>
-        {/each}
-        {#if pieces.length < MOST}
-          <button type="button" class="btn btn-sm add" onclick={() => pieces!.push('')}>
-            Add a card
-          </button>
-        {/if}
-        {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
-        <div class="sheet-row">
-          <button
-            type="button"
-            class="btn"
-            onclick={() => (splitting ? onclose() : (pieces = null))}
-          >
-            Cancel
-          </button>
-          <button class="btn btn-primary" disabled={busy || filled < 2}>Split</button>
-        </div>
-      </form>
-    {:else}
-      <form class="practice-form" onsubmit={save}>
-        <h2>{item ? 'Edit card' : 'New card'}</h2>
-        {#if item && gaveUp(item)}
-          <p class="error">{item.failure}</p>
-          <button
-            type="button"
-            class="btn btn-sm add"
-            disabled={busy}
-            onclick={() => void run('saved', () => practice.retry(item.id))}
-          >
-            Try again
-          </button>
-        {:else if item?.work === 'prepare'}
-          <p class="hint" role="status">Its questions are still to be written.</p>
-        {/if}
-
-        <label>
-          <span class="field-label">What to remember</span>
-          <textarea class="field" rows="3" placeholder="One idea" bind:value={statement}></textarea>
-        </label>
-
-        {#if item}
-          {#each questions as q, i (q.rung)}
-            <fieldset>
-              <legend class="eyebrow">{RUNG_LABELS[q.rung]}</legend>
-              <label>
-                <span class="field-label">Question</span>
-                <textarea class="field" rows="2" bind:value={questions[i]!.asked}></textarea>
-              </label>
-              <label>
-                <span class="field-label">A strong answer</span>
-                <textarea class="field" rows="3" bind:value={questions[i]!.answered}></textarea>
-              </label>
-            </fieldset>
-          {/each}
-        {:else}
-          <label>
-            <span class="field-label">A question of your own, if you have one</span>
-            <textarea class="field" rows="2" bind:value={ask}></textarea>
-          </label>
-          <label>
-            <span class="field-label">Its answer</span>
-            <textarea class="field" rows="2" bind:value={answer}></textarea>
-          </label>
-          {#if halfAsked}
-            <p class="hint">A question of your own needs its answer, and the other way round.</p>
-          {/if}
-        {/if}
-
-        <label>
-          <span class="field-label">Topic</span>
-          <select class="field" bind:value={topic}>
-            <option value="">No topic</option>
-            {#each practice.topics as t (t.id)}
-              <option value={t.id}>{t.name}</option>
-            {/each}
-          </select>
-        </label>
-
-        {#if card?.passage}
-          <div>
-            <span class="field-label">Kept from these words</span>
-            <blockquote>{card.passage}</blockquote>
-          </div>
-        {/if}
-        {#if card?.source}
-          <p class="hint"><PracticeSourceLink source={card.source} plain={unsaved} /></p>
-        {/if}
-
-        {#if history.length > 0}
-          <details>
-            <summary class="field-label">How it has gone</summary>
-            <ul>
-              {#each history as review, i (i)}
-                <li>
-                  {friendlyDate(review.on)} · {RUNG_LABELS[review.rung]} · {gradeLabel(
-                    review.grade,
-                  )}
-                  {#if review.said}<span class="said">{review.said}</span>{/if}
-                </li>
-              {/each}
-            </ul>
-          </details>
-        {/if}
-
-        {#if item}
-          <label class="check-row">
-            <input type="checkbox" bind:checked={restart} />
-            <span>
-              <b>Ask it afresh</b>
-              <small>As if it had never been asked, with its misses forgotten.</small>
-            </span>
-          </label>
-        {/if}
-
-        {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
-        <div class="sheet-row">
-          {#if item}
-            <button
-              type="button"
-              class="btn split"
-              onclick={() => (pieces = halves(statement.trim()))}
-            >
-              Split…
+<Sheet
+  title={pieces ? 'Split into several cards' : item ? 'Edit card' : 'New card'}
+  size="medium"
+  sheetClass="practice-sheet"
+  {onclose}
+  onsubmit={() => form?.requestSubmit()}
+>
+  {#if pieces}
+    <form {id} class="practice-form" bind:this={form} onsubmit={split}>
+      <p class="hint">
+        Each is asked on its own, from the start. This card goes to the Trash once they are made.
+      </p>
+      {#each pieces as _, i (i)}
+        <div class="piece">
+          <textarea class="field" rows="2" aria-label="Card {i + 1}" bind:value={pieces[i]}
+          ></textarea>
+          {#if pieces.length > 2}
+            <button type="button" class="btn btn-sm" onclick={() => pieces!.splice(i, 1)}>
+              Remove
             </button>
           {/if}
-          <span class="spacer"></span>
-          <button type="button" class="btn" onclick={onclose}>Cancel</button>
-          <button class="btn btn-primary" disabled={busy || !ready}>
-            {item ? 'Save' : 'Add'}
-          </button>
         </div>
-      </form>
+      {/each}
+      {#if pieces.length < MOST}
+        <button type="button" class="btn btn-sm add" onclick={() => pieces!.push('')}>
+          Add a card
+        </button>
+      {/if}
+      {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
+    </form>
+  {:else}
+    <form {id} class="practice-form" bind:this={form} onsubmit={save}>
+      {#if item && gaveUp(item)}
+        <p class="error">{item.failure}</p>
+        <button
+          type="button"
+          class="btn btn-sm add"
+          disabled={busy}
+          onclick={() => void run('saved', () => practice.retry(item.id))}
+        >
+          Try again
+        </button>
+      {:else if item?.work === 'prepare'}
+        <p class="hint" role="status">Its questions are still to be written.</p>
+      {/if}
+
+      <label>
+        <span class="field-label">What to remember</span>
+        <textarea class="field" rows="3" placeholder="One idea" bind:value={statement}></textarea>
+      </label>
+
+      {#if item}
+        {#each questions as q, i (q.rung)}
+          <fieldset>
+            <legend class="eyebrow">{RUNG_LABELS[q.rung]}</legend>
+            <label>
+              <span class="field-label">Question</span>
+              <textarea class="field" rows="2" bind:value={questions[i]!.asked}></textarea>
+            </label>
+            <label>
+              <span class="field-label">A strong answer</span>
+              <textarea class="field" rows="3" bind:value={questions[i]!.answered}></textarea>
+            </label>
+          </fieldset>
+        {/each}
+      {:else}
+        <label>
+          <span class="field-label">A question of your own, if you have one</span>
+          <textarea class="field" rows="2" bind:value={ask}></textarea>
+        </label>
+        <label>
+          <span class="field-label">Its answer</span>
+          <textarea class="field" rows="2" bind:value={answer}></textarea>
+        </label>
+        {#if halfAsked}
+          <p class="hint">A question of your own needs its answer, and the other way round.</p>
+        {/if}
+      {/if}
+
+      <label>
+        <span class="field-label">Topic</span>
+        <select class="field" bind:value={topic}>
+          <option value="">No topic</option>
+          {#each practice.topics as t (t.id)}
+            <option value={t.id}>{t.name}</option>
+          {/each}
+        </select>
+      </label>
+
+      {#if card?.passage}
+        <div>
+          <span class="field-label">Kept from these words</span>
+          <blockquote>{card.passage}</blockquote>
+        </div>
+      {/if}
+      {#if card?.source}
+        <p class="hint"><PracticeSourceLink source={card.source} plain={unsaved} /></p>
+      {/if}
+
+      {#if history.length > 0}
+        <details>
+          <summary class="field-label">How it has gone</summary>
+          <ul>
+            {#each history as review, i (i)}
+              <li>
+                {friendlyDate(review.on)} · {RUNG_LABELS[review.rung]} · {gradeLabel(review.grade)}
+                {#if review.said}<span class="said">{review.said}</span>{/if}
+              </li>
+            {/each}
+          </ul>
+        </details>
+      {/if}
+
+      {#if item}
+        <label class="check-row">
+          <input type="checkbox" bind:checked={restart} />
+          <span>
+            <b>Ask it afresh</b>
+            <small>As if it had never been asked, with its misses forgotten.</small>
+          </span>
+        </label>
+      {/if}
+
+      {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
+    </form>
+  {/if}
+
+  {#snippet footer()}
+    {#if pieces}
+      <span class="spacer"></span>
+      <button type="button" class="btn" onclick={() => (splitting ? onclose() : (pieces = null))}>
+        Cancel
+      </button>
+      <button class="btn btn-primary" form={id} disabled={busy || filled < 2}>Split</button>
+    {:else}
+      {#if item}
+        <button type="button" class="btn" onclick={() => (pieces = halves(statement.trim()))}>
+          Split…
+        </button>
+      {/if}
+      <span class="spacer"></span>
+      <button type="button" class="btn" onclick={onclose}>Cancel</button>
+      <button class="btn btn-primary" form={id} disabled={busy || !ready}>
+        {item ? 'Save' : 'Add'}
+      </button>
     {/if}
-  </div>
+  {/snippet}
 </Sheet>
 
 <style>

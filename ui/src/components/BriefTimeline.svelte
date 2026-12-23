@@ -425,7 +425,7 @@
 
   .compact .item {
     padding: 0 5px 0 7px;
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
 
   .name {
@@ -531,7 +531,7 @@
     white-space: nowrap;
   }
   .compact .tick {
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
 
   /* ── Legend ───────────────────────────────────────────────────────── */

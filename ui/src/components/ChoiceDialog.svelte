@@ -26,7 +26,7 @@
   // (`Sheet` does that, and Escape).
 </script>
 
-<Sheet label={title} role="alertdialog" fit onclose={oncancel}>
+<Sheet label={title} role="alertdialog" onclose={oncancel}>
   <h2 class="sheet-title">{title}</h2>
   {#if detail}<p class="hint">{detail}</p>{/if}
   <!-- The answers stacked, widest reach last, so the three read as a

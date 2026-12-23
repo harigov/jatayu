@@ -70,6 +70,7 @@
     Weekday,
   } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import SubTabs from './SubTabs.svelte'
   import ActionRow from './settings/ActionRow.svelte'
@@ -490,7 +491,6 @@
                   <button
                     class="day"
                     class:on={picked}
-                    title={d.name}
                     aria-label={d.name}
                     aria-pressed={picked}
                     disabled={!canDrop(d.value)}
@@ -589,22 +589,20 @@
                   </label>
                   {#if included}
                     <div class="actions">
-                      <button
-                        class="icon-btn"
-                        aria-label="Move {title} up"
+                      <IconButton
+                        icon="chevron"
+                        label="Move {title} up"
+                        class="up"
                         disabled={at === 0}
                         onclick={() => setSections(moveSection(spec.sections, s, -1))}
-                      >
-                        <Icon name="chevron" size={14} />
-                      </button>
-                      <button
-                        class="icon-btn down"
-                        aria-label="Move {title} down"
+                      />
+                      <IconButton
+                        icon="chevron"
+                        label="Move {title} down"
+                        class="down"
                         disabled={at === spec.sections.length - 1}
                         onclick={() => setSections(moveSection(spec.sections, s, 1))}
-                      >
-                        <Icon name="chevron" size={14} />
-                      </button>
+                      />
                     </div>
                   {/if}
                   {#if s === 'weather' && included}
@@ -858,26 +856,11 @@
     display: flex;
     gap: var(--sp-1);
   }
-  .icon-btn {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius);
-    color: var(--fg-muted);
-  }
-  .icon-btn:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .icon-btn:disabled {
-    opacity: 0.35;
-  }
-  /* The chevron points up; the second one is turned over. */
-  .icon-btn :global(svg) {
+  /* The chevron points right; one is turned to point up, the other down. */
+  .actions :global(.icon-button.up > svg) {
     transform: rotate(-90deg);
   }
-  .icon-btn.down :global(svg) {
+  .actions :global(.icon-button.down > svg) {
     transform: rotate(90deg);
   }
 
@@ -894,7 +877,7 @@
     min-width: 0;
     height: 44px;
   }
-  :global([data-phone]) .icon-btn {
+  :global([data-phone]) .actions :global(.icon-button) {
     width: 44px;
     height: 44px;
   }

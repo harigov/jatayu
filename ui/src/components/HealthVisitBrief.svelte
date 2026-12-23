@@ -17,11 +17,11 @@
   import { onDestroy } from 'svelte'
   import { health } from '../lib/health.svelte'
   import { renderMarkdown } from '../lib/markdown'
-  import { focusOnMount, trapFocus } from '../lib/focus'
+  import { focusOnMount } from '../lib/focus'
   import { longDate } from '../lib/format'
-  import { closesOnBack, phone } from '../lib/phone.svelte'
   import { addMonths, todayIso } from '../lib/time'
   import type { ConditionId, VisitBrief } from '../lib/types'
+  import Sheet from './Sheet.svelte'
 
   interface Props {
     /** The condition it is about; every condition when absent. */
@@ -30,12 +30,6 @@
   }
 
   const { conditionId, onclose }: Props = $props()
-
-  // Back, on a phone, closes the sheet as Close does.
-  closesOnBack(
-    () => phone.on,
-    () => onclose(),
-  )
 
   /** The last visit's date, from a visit note filed for this condition (or
    *  for none in particular), if there is one. Read once, when the dialog
@@ -137,103 +131,75 @@
   }
 </script>
 
-<svelte:window
-  onkeydown={(e: KeyboardEvent) => {
-    if (e.key === 'Escape' && !health.question) onclose()
-  }}
-/>
+{#snippet actions()}
+  <button class="btn btn-outline" onclick={() => void copy()}>
+    {copied ? 'Copied' : 'Copy as Markdown'}
+  </button>
+  <button class="btn btn-outline" onclick={print}>Print</button>
+{/snippet}
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="scrim" onclick={onclose}></div>
-<div
-  class="sheet wide"
-  role="dialog"
-  aria-modal="true"
-  aria-label="Prepare for a visit"
-  use:trapFocus
+<Sheet
+  title="Prepare for a visit"
+  size="large"
+  {onclose}
+  onsubmit={() => void generate()}
+  footer={brief ? actions : undefined}
 >
-  <div class="sheet-scroll">
-    <h2 class="title">Prepare for a visit</h2>
-    <p class="hint">
-      A summary of what this app holds, for you to read and bring along. It is written from your own
-      readings, tests and medicines — nothing in it is added by a model.
-    </p>
+  <p class="hint">
+    A summary of what this app holds, for you to read and bring along. It is written from your own
+    readings, tests and medicines — nothing in it is added by a model.
+  </p>
 
-    <form
-      class="ask"
-      onsubmit={(e) => {
-        e.preventDefault()
-        void generate()
-      }}
-    >
-      <div class="ask-field">
-        <label class="field-label" for="brief-since">Since</label>
-        <input
-          id="brief-since"
-          class="field"
-          type="date"
-          max={todayIso()}
-          bind:value={since}
-          use:focusOnMount
-        />
-      </div>
-      <button class="btn btn-primary" type="submit" disabled={busy || !since}>
-        {busy ? 'Writing…' : brief ? 'Write it again' : 'Write the summary'}
-      </button>
-    </form>
-    <p class="hint small">
-      {#if lastVisit && since === lastVisit}
-        From your last visit note, {longDate(lastVisit)}.
-      {:else if !lastVisit}
-        Three months back, until you file a visit note under Records.
-      {/if}
-    </p>
-
-    {#if failed}
-      <p class="error" role="alert">The summary could not be written. Try again.</p>
+  <form
+    class="ask"
+    onsubmit={(e) => {
+      e.preventDefault()
+      void generate()
+    }}
+  >
+    <div class="ask-field">
+      <label class="field-label" for="brief-since">Since</label>
+      <input
+        id="brief-since"
+        class="field"
+        type="date"
+        max={todayIso()}
+        bind:value={since}
+        use:focusOnMount
+      />
+    </div>
+    <button class="btn btn-primary" type="submit" disabled={busy || !since}>
+      {busy ? 'Writing…' : brief ? 'Write it again' : 'Write the summary'}
+    </button>
+  </form>
+  <p class="hint small">
+    {#if lastVisit && since === lastVisit}
+      From your last visit note, {longDate(lastVisit)}.
+    {:else if !lastVisit}
+      Three months back, until you file a visit note under Records.
     {/if}
+  </p>
 
-    {#if brief}
-      <article class="brief md" aria-label="The summary">
-        <!-- Safe by construction: `renderMarkdown` HTML-escapes its input
-             before any pattern runs, so every tag that comes back was written
-             by that module (see `lib/markdown.ts`). -->
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        {@html renderMarkdown(brief.markdown)}
-      </article>
-    {/if}
+  {#if failed}
+    <p class="error" role="alert">The summary could not be written. Try again.</p>
+  {/if}
 
-    <p class="hint small">
-      Targets are yours to set with your clinician. This is not medical advice.
-    </p>
-  </div>
+  {#if brief}
+    <article class="brief md" aria-label="The summary">
+      <!-- Safe by construction: `renderMarkdown` HTML-escapes its input
+           before any pattern runs, so every tag that comes back was written
+           by that module (see `lib/markdown.ts`). -->
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+      {@html renderMarkdown(brief.markdown)}
+    </article>
+  {/if}
 
-  <div class="sheet-row">
-    {#if brief}
-      <button class="btn btn-outline" onclick={() => void copy()}>
-        {copied ? 'Copied' : 'Copy as Markdown'}
-      </button>
-      <button class="btn btn-outline" onclick={print}>Print</button>
-    {/if}
-    <span class="spacer"></span>
-    <button class="btn" onclick={onclose}>Close</button>
-  </div>
-</div>
+  <p class="hint small">
+    Targets are yours to set with your clinician. This is not medical advice.
+  </p>
+</Sheet>
 
 <style>
-  .sheet.wide {
-    top: 6%;
-    width: min(720px, calc(100vw - var(--sp-8)));
-    max-height: 88vh;
-  }
-
-  .title {
-    font-size: var(--text-md);
-    font-weight: 620;
-    letter-spacing: -0.008em;
-    margin-bottom: var(--sp-2);
-  }
-
   .ask {
     display: flex;
     align-items: flex-end;
@@ -327,16 +293,8 @@
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
-     A sheet as wide as the screen under the status bar. The date and its
-     button stack, a table in the summary scrolls inside its own box rather
-     than pushing the sheet wider, and the buttons wrap. */
-  :global([data-phone]) .sheet.wide {
-    top: calc(var(--safe-top) + var(--sp-3));
-    width: calc(100vw - var(--sp-6) - var(--safe-left) - var(--safe-right));
-    max-height: calc(
-      100dvh - var(--safe-top) - var(--sp-3) - var(--bottombar-h) - var(--safe-bottom) - var(--sp-3)
-    );
-  }
+     The date and its button stack, and a table in the summary scrolls inside
+     its own box rather than pushing the sheet wider. */
   :global([data-phone]) .ask {
     flex-direction: column;
     align-items: stretch;
@@ -352,8 +310,5 @@
     display: block;
     max-width: 100%;
     overflow-x: auto;
-  }
-  :global([data-phone]) .sheet-row {
-    flex-wrap: wrap;
   }
 </style>

@@ -5,6 +5,7 @@
   import { library } from '../lib/library.svelte'
   import { menu } from '../lib/menu.svelte'
   import { tidyMenu, type MenuItem } from '../lib/menu'
+  import { phone } from '../lib/phone.svelte'
   import { onOffPref } from '../lib/prefs'
   import { app } from '../lib/state.svelte'
   import { looksThingsUp, web, type LiveOutcome } from '../lib/websearch'
@@ -12,6 +13,7 @@
   import Cover from './Cover.svelte'
   import FilePicker from './FilePicker.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Rating from './Rating.svelte'
 
   let {
@@ -245,7 +247,6 @@
       <button
         class="lead pick"
         data-menu-trigger
-        title="Adding to {kind.name} — click to change"
         aria-label="Adding to {kind.name}. Change the shelf."
         aria-haspopup="menu"
         aria-expanded={menu.at !== null}
@@ -278,34 +279,33 @@
     />
 
     {#if looksThingsUp(kind)}
-      <button
-        class="toggle"
-        class:on={enrich}
-        title={enrich
-          ? 'Looking up covers and details online. Click to stop.'
-          : 'Adding exactly what you type. Click to look things up online.'}
-        aria-pressed={enrich}
+      <IconButton
+        icon="sparkle"
+        label="Look up details online"
+        size={phone.on ? 'medium' : 'small'}
+        on={enrich}
+        filled={enrich}
         onclick={() => setEnrich(!enrich)}
-      >
-        <Icon name="sparkle" size={14} filled={enrich} />
-      </button>
+      />
     {/if}
 
     {#if files.supported}
-      <button
-        class="from-file"
-        title="From a file in Files…"
-        aria-label="Add from a file in Files"
+      <IconButton
+        icon="file"
+        label="Add from a file in Files"
+        size={phone.on ? 'medium' : 'small'}
         disabled={busy}
         onclick={() => (picking = true)}
-      >
-        <Icon name="file" size={14} />
-      </button>
+      />
     {/if}
 
-    <button class="go" disabled={!draft.trim() || busy} onclick={addTyped} title="Add (Enter)">
-      <Icon name="plus" size={15} />
-    </button>
+    <IconButton
+      icon="plus"
+      label="Add"
+      size={phone.on ? 'medium' : 'small'}
+      disabled={!draft.trim() || busy}
+      onclick={addTyped}
+    />
   </div>
 
   {#if picking}
@@ -433,32 +433,10 @@
     color: var(--fg-faint);
   }
 
-  .toggle,
-  .from-file,
-  .go {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    flex: none;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .toggle:hover,
-  .from-file:not(:disabled):hover,
-  .go:not(:disabled):hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .toggle.on {
+  /* The line takes the colour of the journal it is drawn in, and so does the
+     toggle on it. */
+  .line :global(.icon-button.on) {
     color: var(--journal-accent, var(--accent));
-  }
-  .go:disabled,
-  .from-file:disabled {
-    opacity: 0.35;
   }
 
   .results {
@@ -536,12 +514,6 @@
   :global([data-phone]) .pick {
     height: 40px;
     padding: 0 6px;
-  }
-  :global([data-phone]) .toggle,
-  :global([data-phone]) .from-file,
-  :global([data-phone]) .go {
-    width: 40px;
-    height: 40px;
   }
   /* The line is the ring: the shared field's own, around the text alone,
      was a box in a box. */

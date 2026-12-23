@@ -33,6 +33,7 @@
   } from '../lib/site-limits'
   import type { ScreenItem, SiteLimit } from '../lib/types'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import ChoiceRow from './settings/ChoiceRow.svelte'
   import SettingRow from './settings/SettingRow.svelte'
   import SettingsSection from './settings/SettingsSection.svelte'
@@ -379,14 +380,13 @@
               {#each draft.apps as id (id)}
                 <li class="chip" title={id}>
                   <span class="chip-name">{nameOf(id)}</span>
-                  <button
-                    type="button"
+                  <IconButton
+                    icon="close"
+                    label="Take {nameOf(id)} off this limit"
+                    size="small"
                     class="chip-x"
-                    aria-label="Take {nameOf(id)} off this limit"
                     onclick={() => removeApp(id)}
-                  >
-                    <Icon name="close" size={12} />
-                  </button>
+                  />
                 </li>
               {/each}
             </ul>
@@ -686,18 +686,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .chip-x {
-    flex: none;
-    display: grid;
-    place-items: center;
+  .chip :global(.chip-x) {
     width: 20px;
     height: 20px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .chip-x:hover {
-    background: var(--bg-sunken);
-    color: var(--fg);
   }
   .found {
     display: flex;
@@ -767,7 +758,7 @@
     min-height: 36px;
     padding-left: var(--sp-3);
   }
-  :global([data-phone]) .chip-x {
+  :global([data-phone]) .chip :global(.chip-x) {
     width: 32px;
     height: 32px;
   }

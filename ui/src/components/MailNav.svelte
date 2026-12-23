@@ -539,17 +539,11 @@
       <span class="side-icon"><Symbol name={row.icon} size={17} /></span>
       <span class="side-text">{row.label}</span>
       {#if waiting > 0}
-        <span
-          class="needs-reply"
-          title="{waiting} waiting on you"
-          aria-label="{waiting} waiting on you">{waiting}</span
-        >
+        <span class="needs-reply" aria-label="{waiting} waiting on you">{waiting}</span>
       {/if}
       {#if row.waiting && row.waiting > 0}
-        <span
-          class="needs-reply"
-          title="{row.waiting} waiting in the Screener"
-          aria-label="{row.waiting} waiting in the Screener">{row.waiting}</span
+        <span class="needs-reply" aria-label="{row.waiting} waiting in the Screener"
+          >{row.waiting}</span
         >
       {/if}
       {#if row.role === 'drafts' && pendingSends > 0}
@@ -589,7 +583,6 @@
       <span class="eyebrow">All accounts</span>
       <button
         class="side-add sync-now"
-        title="Sync every account"
         aria-label="Sync every account"
         onclick={() => void mail.syncAll(mailAccounts.map((a) => a.id))}
       >
@@ -652,7 +645,6 @@
         <span class="eyebrow">{account.displayName || account.address}</span>
         <button
           class="side-add sync-now"
-          title="Sync now"
           aria-label="Sync now"
           onclick={() => void mail.syncNow(account.id)}
         >

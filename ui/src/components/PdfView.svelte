@@ -31,7 +31,7 @@
   } from 'pdfjs-dist/legacy/build/pdf.mjs'
   import { MAX_SELECTION_QUOTE } from '../lib/types'
   import { PDF_ZOOMS as ZOOMS } from '../lib/documents'
-  import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
 
   interface Props {
@@ -520,20 +520,11 @@
   </div>
   {#if pdf && controls}
     <div class="controls">
-      <button
-        aria-label="Zoom out"
-        title="Zoom out"
-        onclick={() => step(-1)}
-        disabled={zoom <= 0.5}
-      >
-        <Icon name="minus" size={15} />
-      </button>
+      <IconButton icon="minus" label="Zoom out" disabled={zoom <= 0.5} onclick={() => step(-1)} />
       <button class="zoom" title="Fit to the window" onclick={fit}>
         {Math.round(zoom * 100)}%
       </button>
-      <button aria-label="Zoom in" title="Zoom in" onclick={() => step(1)} disabled={zoom >= 3}>
-        <Icon name="plus" size={15} />
-      </button>
+      <IconButton icon="plus" label="Zoom in" disabled={zoom >= 3} onclick={() => step(1)} />
       <span class="count">{current} of {shapes.length}</span>
     </div>
   {/if}
@@ -596,17 +587,18 @@
   .controls button {
     display: grid;
     place-items: center;
-    min-width: 30px;
     height: 30px;
     padding: 0 6px;
     border-radius: var(--radius-pill);
     color: inherit;
   }
-  .controls button:hover:not(:disabled) {
+  .controls button:hover,
+  .controls :global(.icon-button:hover:not(:disabled)) {
     background: rgb(255 255 255 / 0.12);
+    color: inherit;
   }
-  .controls button:disabled {
-    opacity: 0.4;
+  .controls :global(.icon-button) {
+    color: inherit;
   }
   .zoom {
     min-width: 52px;

@@ -493,7 +493,7 @@
               <button
                 class="quick-btn"
                 disabled={scanning}
-                title="Your quick model reads this note and offers a title, tasks and tags. Nothing changes until you accept."
+                title="Your quick model offers a title, tasks and tags. Nothing changes until you accept."
                 onclick={() => void readTheNote()}
               >
                 <Icon name="sparkle" size={12} />
@@ -856,7 +856,7 @@
     display: block;
     resize: none;
     overflow: hidden;
-    font-size: max(16px, var(--text-page-title));
+    font-size: max(var(--text-md), var(--text-page-title));
   }
   :global([data-phone]) .status {
     height: auto;

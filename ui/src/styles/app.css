@@ -658,6 +658,7 @@ textarea.field {
 .barbtn {
   display: grid;
   justify-items: center;
+  align-content: center;
   gap: 4px;
   width: 66px;
   padding: 9px 2px 8px;
@@ -817,6 +818,78 @@ textarea.field {
   flex: 1;
 }
 
+/* The three sizes a dialog comes in, and the parts `Sheet` draws when it is
+   given a `title`: a heading with the way out beside it, a middle that
+   scrolls, and a foot that does not. docs/plans/consistency.md, "Dialogs". */
+.sheet.medium,
+.sheet.large {
+  top: 50%;
+  translate: -50% -50%;
+}
+.sheet.medium {
+  width: min(560px, calc(100vw - var(--sp-8)));
+}
+.sheet.large {
+  width: min(760px, calc(100vw - var(--sp-8)));
+}
+.sheet.framed {
+  display: flex;
+  flex-direction: column;
+  max-height: min(760px, calc(100dvh - var(--sp-10)));
+  padding: 0;
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+  padding: var(--sp-3) var(--sp-3) var(--sp-2) var(--sp-5);
+}
+.sheet-head > h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+  letter-spacing: -0.008em;
+  line-height: var(--leading-tight);
+}
+.sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-2) var(--sp-5) var(--sp-5);
+}
+/* A short form whose picker opens past its edge, rather than inside a
+   scrollbar. Only for one that fits any window it can be opened in. */
+.sheet.spills > .sheet-body {
+  overflow: visible;
+}
+.sheet-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  flex: none;
+  padding: var(--sp-3) var(--sp-5);
+  border-top: 1px solid var(--border);
+}
+/* What removes something stands at the far end from what saves. */
+.sheet-foot > .spacer {
+  flex: 1;
+}
+[data-phone] .sheet-head {
+  padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-4);
+}
+[data-phone] .sheet-body {
+  padding: var(--sp-2) var(--sp-4) var(--sp-4);
+}
+[data-phone] .sheet-foot {
+  padding: var(--sp-3) var(--sp-4);
+}
+[data-phone] .sheet-foot .btn {
+  min-height: 44px;
+}
+
 /* A sheet too tall for the window scrolls this, the whole of its content,
    rather than scrolling itself: a sheet is frosted, and the blurring layer
    behind it would scroll away with the first screenful. The sheet becomes
@@ -855,6 +928,86 @@ textarea.field {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* A button that is only an icon. `IconButton` draws it, with its name, its
+   tooltip and its key; the class is here so the two or three places that must
+   write the button themselves (a link shaped like one) look the same. */
+.icon-button {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--fg-subtle);
+  transition:
+    background var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+.icon-button.small {
+  width: 28px;
+  height: 28px;
+}
+.icon-button.large {
+  width: 36px;
+  height: 36px;
+  color: var(--fg-muted);
+}
+.icon-button:hover:not(:disabled),
+.icon-button[aria-expanded='true'] {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.icon-button:focus-visible {
+  border-radius: 50%;
+}
+.icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.icon-button.on {
+  color: var(--accent);
+}
+.icon-button.danger:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+.icon-button.busy > svg {
+  animation: ky-spin 0.9s linear infinite;
+}
+/* A finger's worth: a small one keeps its place in the row and answers to a
+   press just outside it. */
+[data-phone] .icon-button {
+  width: 40px;
+  height: 40px;
+}
+[data-phone] .icon-button.small {
+  width: 32px;
+  height: 32px;
+}
+[data-phone] .icon-button.small::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+/* A key to press. `Kbd` splits a shortcut into these. */
+kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  color: var(--fg-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  white-space: nowrap;
 }
 
 /* A checkbox with a label and, under it, a line saying what it does:
@@ -1155,21 +1308,52 @@ textarea.field {
 }
 
 /* A sheet on a phone: over the bar of apps and the sidebar's drawer, which
-   its scrim dims too, as wide as the screen allows, hanging from the top
-   under the status bar, and never reaching past the top of the bar -- a sheet
-   centred in the whole window sent its buttons under it. (With the keyboard
-   up the bar steps aside, and the page, and with it the room, is shorter.) */
+   its scrim dims too, as wide as the screen allows and hanging from the top
+   under the status bar -- centred, it jumped each time the keyboard came up.
+   It may reach down over the bar, which is dimmed behind it, as far as the
+   gesture bar; with the keyboard up the page, and with it the room, is
+   shorter by itself. */
+/* A picker that hangs as a sheet of its own is at the sheet's height, 68. */
 [data-phone] .scrim {
-  z-index: 65;
+  z-index: 67;
 }
 [data-phone] .sheet {
-  z-index: 66;
+  --sheet-top: calc(var(--safe-top) + max(8dvh, var(--sp-4)));
+  z-index: 68;
   width: calc(100vw - var(--sp-6) - var(--safe-left) - var(--safe-right));
-  top: calc(var(--safe-top) + max(8dvh, var(--sp-4)));
-  max-height: calc(
-    100dvh - var(--safe-top) - max(8dvh, var(--sp-4)) - var(--bottombar-h) - var(--safe-bottom) -
-      var(--sp-3)
-  );
+  top: var(--sheet-top);
+  max-height: calc(100dvh - var(--sheet-top) - var(--safe-bottom) - var(--sp-3));
+}
+/* A form takes all the room there is, and hangs like the rest. Said of the
+   two sizes a desktop centres and not of every sheet, or it would move the
+   ones with a place of their own (`BottomBar`'s More). */
+[data-phone] .sheet:is(.medium, .large) {
+  --sheet-top: calc(var(--safe-top) + var(--sp-3));
+  translate: -50% 0;
+}
+/* A question asked over a sheet, or over anything: above it, whichever of the
+   two comes later in the page. */
+.scrim.asks {
+  z-index: 62;
+}
+.sheet.asks {
+  z-index: 63;
+}
+[data-phone] .scrim.asks {
+  z-index: 69;
+}
+[data-phone] .sheet.asks {
+  z-index: 70;
+}
+/* Two answers side by side, each a finger wide; a long label wraps rather
+   than pushing the other off the sheet. */
+[data-phone] .sheet-row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+[data-phone] .sheet-row .btn {
+  min-height: 44px;
+  white-space: normal;
 }
 
 /* The sidebar's add buttons, at a finger's size. */

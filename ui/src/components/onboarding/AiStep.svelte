@@ -996,7 +996,7 @@
     padding: 0 var(--sp-4);
   }
   :global([data-phone]) .step :global(input.field) {
-    font-size: 16px;
+    font-size: var(--text-md);
     min-height: 44px;
     width: 100%;
     max-width: 100%;

@@ -204,176 +204,171 @@
   const title = $derived(stock ? `Change ${titleOf(stock)}` : 'Add a stock')
 </script>
 
-<Sheet label={title} sheetClass="stock-sheet" {onclose}>
-  <div class="sheet-scroll">
-    <h2>{title}</h2>
-
-    {#if !chosen}
-      <form
-        onsubmit={(e) => {
-          e.preventDefault()
-          if (matches[0]) pick(matches[0])
-          else pickTyped()
-        }}
-      >
-        <label class="field-label" for="stock-search">Company, fund or ticker</label>
-        <input
-          id="stock-search"
-          class="field"
-          bind:value={query}
-          oninput={typing}
-          placeholder="Apple, or AAPL"
-          autocomplete="off"
-          spellcheck="false"
-          use:focusOnMount
-        />
-      </form>
-      <p class="hint" role="status">
-        {#if searching}
-          Searching…
-        {:else if query.trim() && matches.length === 0}
-          Nothing found. You can still use a ticker you know.
-        {/if}
-      </p>
-      <ul class="matches">
-        {#each matches as m (`${m.symbol}:${m.exchange}`)}
-          <li>
-            <button type="button" onclick={() => pick(m)}>
-              <b>{m.symbol}</b>
-              <span class="name">{m.name}</span>
-              <span class="where"
-                >{[m.exchangeName || m.exchange, m.currency].filter(Boolean).join(' · ')}</span
-              >
-            </button>
-          </li>
-        {/each}
-      </ul>
-      {#if typed}
-        <button type="button" class="btn btn-sm btn-outline" onclick={pickTyped}>
-          Use “{typed}” as the ticker
-        </button>
+<Sheet
+  {title}
+  size="medium"
+  {onclose}
+  onsubmit={() => {
+    if (chosen) void save()
+  }}
+>
+  {#if !chosen}
+    <form
+      onsubmit={(e) => {
+        e.preventDefault()
+        if (matches[0]) pick(matches[0])
+        else pickTyped()
+      }}
+    >
+      <label class="field-label" for="stock-search">Company, fund or ticker</label>
+      <input
+        id="stock-search"
+        class="field"
+        bind:value={query}
+        oninput={typing}
+        placeholder="Apple, or AAPL"
+        autocomplete="off"
+        spellcheck="false"
+        use:focusOnMount
+      />
+    </form>
+    <p class="hint" role="status">
+      {#if searching}
+        Searching…
+      {:else if query.trim() && matches.length === 0}
+        Nothing found. You can still use a ticker you know.
       {/if}
-      <div class="sheet-row">
-        <span class="spacer"></span>
-        <button type="button" class="btn" onclick={onclose}>Cancel</button>
-      </div>
-    {:else}
-      <form
-        class="form"
-        onsubmit={(e) => {
-          e.preventDefault()
-          void save()
-        }}
-      >
-        <div class="picked">
-          <span>
-            <b>{chosen.symbol}</b>
-            {chosen.name}
-          </span>
-          {#if !from}
-            <button type="button" class="btn btn-sm btn-outline" onclick={() => (chosen = null)}>
-              Change
-            </button>
-          {/if}
-        </div>
-
-        <fieldset>
-          <legend>What you own</legend>
-          <p class="hint">Leave empty to only follow its price.</p>
-          <label>
-            <span class="field-label">Shares</span>
-            <input class="field" bind:value={shares} inputmode="decimal" autocomplete="off" />
-          </label>
-          <div class="seg-group" role="radiogroup" aria-label="What you paid is">
-            {#each PAID_AS as { value, label } (value)}
-              <button
-                type="button"
-                class="seg-opt"
-                class:on={paidAs === value}
-                role="radio"
-                aria-checked={paidAs === value}
-                onclick={() => {
-                  // A figure typed for the one is not the other.
-                  if (paidAs !== value) paid = ''
-                  paidAs = value
-                }}>{label}</button
-              >
-            {/each}
-          </div>
-          <label>
-            <span class="field-label">
-              {paidAs === 'total' ? 'What they cost altogether' : 'What one share cost'}
-            </span>
-            <input class="field" bind:value={paid} inputmode="decimal" autocomplete="off" />
-          </label>
-          {#if paidHint}<p class="hint">{paidHint}</p>{/if}
-          {#if !chosen.currency}
-            <label>
-              <span class="field-label">The stock’s currency</span>
-              <input class="field" bind:value={typedCurrency} maxlength="3" autocomplete="off" />
-            </label>
-          {/if}
-          <label>
-            <span class="field-label">Held since</span>
-            <input class="field" type="date" bind:value={heldSince} max={todayIso()} />
-          </label>
-          <label>
-            <span class="field-label">Already counted in</span>
-            <select class="field" bind:value={heldIn}>
-              <option value="">No account</option>
-              {#each accounts as a (a.id)}
-                <option value={a.id}>{a.name}{a.mask ? ` ··${a.mask}` : ''}</option>
-              {/each}
-            </select>
-          </label>
-          <p class="hint">
-            Pick the account whose balance already includes these shares, so your net worth does not
-            count them twice.
-          </p>
-        </fieldset>
-
-        <fieldset>
-          <legend>Tell me when the price</legend>
-          <label>
-            <span class="field-label">Rises to</span>
-            <input class="field" bind:value={above} inputmode="decimal" autocomplete="off" />
-          </label>
-          <label>
-            <span class="field-label">Falls to</span>
-            <input class="field" bind:value={below} inputmode="decimal" autocomplete="off" />
-          </label>
-        </fieldset>
-
-        <label class="check-row">
-          <input type="checkbox" bind:checked={follow} />
-          <span>
-            <b>Follow results</b>
-            <small>Quarterly results arrive in the Feed, for companies that file in the US.</small>
-          </span>
-        </label>
-
-        {#if error}<p class="error" role="alert">{error}</p>{/if}
-        <div class="sheet-row">
-          <span class="spacer"></span>
-          <button type="button" class="btn" onclick={onclose}>Cancel</button>
-          <button type="submit" class="btn btn-primary" disabled={saving}>
-            {saving ? 'Saving…' : from ? 'Save' : 'Add'}
+    </p>
+    <ul class="matches">
+      {#each matches as m (`${m.symbol}:${m.exchange}`)}
+        <li>
+          <button type="button" onclick={() => pick(m)}>
+            <b>{m.symbol}</b>
+            <span class="name">{m.name}</span>
+            <span class="where"
+              >{[m.exchangeName || m.exchange, m.currency].filter(Boolean).join(' · ')}</span
+            >
           </button>
-        </div>
-      </form>
+        </li>
+      {/each}
+    </ul>
+    {#if typed}
+      <button type="button" class="btn btn-sm btn-outline" onclick={pickTyped}>
+        Use “{typed}” as the ticker
+      </button>
     {/if}
-  </div>
+  {:else}
+    <form
+      id="stock-form"
+      class="form"
+      onsubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+    >
+      <div class="picked">
+        <span>
+          <b>{chosen.symbol}</b>
+          {chosen.name}
+        </span>
+        {#if !from}
+          <button type="button" class="btn btn-sm btn-outline" onclick={() => (chosen = null)}>
+            Change
+          </button>
+        {/if}
+      </div>
+
+      <fieldset>
+        <legend>What you own</legend>
+        <p class="hint">Leave empty to only follow its price.</p>
+        <label>
+          <span class="field-label">Shares</span>
+          <input class="field" bind:value={shares} inputmode="decimal" autocomplete="off" />
+        </label>
+        <div class="seg-group" role="radiogroup" aria-label="What you paid is">
+          {#each PAID_AS as { value, label } (value)}
+            <button
+              type="button"
+              class="seg-opt"
+              class:on={paidAs === value}
+              role="radio"
+              aria-checked={paidAs === value}
+              onclick={() => {
+                // A figure typed for the one is not the other.
+                if (paidAs !== value) paid = ''
+                paidAs = value
+              }}>{label}</button
+            >
+          {/each}
+        </div>
+        <label>
+          <span class="field-label">
+            {paidAs === 'total' ? 'What they cost altogether' : 'What one share cost'}
+          </span>
+          <input class="field" bind:value={paid} inputmode="decimal" autocomplete="off" />
+        </label>
+        {#if paidHint}<p class="hint">{paidHint}</p>{/if}
+        {#if !chosen.currency}
+          <label>
+            <span class="field-label">The stock’s currency</span>
+            <input class="field" bind:value={typedCurrency} maxlength="3" autocomplete="off" />
+          </label>
+        {/if}
+        <label>
+          <span class="field-label">Held since</span>
+          <input class="field" type="date" bind:value={heldSince} max={todayIso()} />
+        </label>
+        <label>
+          <span class="field-label">Already counted in</span>
+          <select class="field" bind:value={heldIn}>
+            <option value="">No account</option>
+            {#each accounts as a (a.id)}
+              <option value={a.id}>{a.name}{a.mask ? ` ··${a.mask}` : ''}</option>
+            {/each}
+          </select>
+        </label>
+        <p class="hint">
+          Pick the account whose balance already includes these shares, so your net worth does not
+          count them twice.
+        </p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Tell me when the price</legend>
+        <label>
+          <span class="field-label">Rises to</span>
+          <input class="field" bind:value={above} inputmode="decimal" autocomplete="off" />
+        </label>
+        <label>
+          <span class="field-label">Falls to</span>
+          <input class="field" bind:value={below} inputmode="decimal" autocomplete="off" />
+        </label>
+      </fieldset>
+
+      <label class="check-row">
+        <input type="checkbox" bind:checked={follow} />
+        <span>
+          <b>Follow results</b>
+          <small>Quarterly results arrive in the Feed, for companies that file in the US.</small>
+        </span>
+      </label>
+
+      {#if error}<p class="error" role="alert">{error}</p>{/if}
+    </form>
+  {/if}
+
+  {#snippet footer()}
+    <span class="spacer"></span>
+    <button class="btn" onclick={onclose}>Cancel</button>
+    {#if chosen}
+      <button type="submit" form="stock-form" class="btn btn-primary" disabled={saving}>
+        {saving ? 'Saving…' : from ? 'Save' : 'Add'}
+      </button>
+    {/if}
+  {/snippet}
 </Sheet>
 
 <style>
-  :global(:root:not([data-phone]) .sheet.stock-sheet) {
-    top: 8%;
-    max-height: 84vh;
-  }
-  h2 {
-    margin: 0 0 var(--sp-3);
-    font-size: var(--text-md);
-  }
   .form,
   fieldset {
     display: flex;

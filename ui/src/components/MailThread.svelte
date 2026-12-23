@@ -70,6 +70,7 @@
   } from '../lib/types'
   import AttachmentViewer from './AttachmentViewer.svelte'
   import Icon from './Icon.svelte'
+  import IconButton from './IconButton.svelte'
   import Loading from './Loading.svelte'
   import MailQuickReplies from './MailQuickReplies.svelte'
 
@@ -634,47 +635,40 @@
                newest, and a reply to something said further up is written
                to that, quoting it. Its Listen and a menu of the answers,
                beside a pointer and on a phone alike. -->
-          <button
-            class="act"
-            class:on={copied === `all:${message.id}`}
-            title="Copy all email addresses"
-            aria-label="Copy all email addresses"
+          <IconButton
+            icon={copied === `all:${message.id}` ? 'check' : 'copy'}
+            label="Copy all email addresses"
+            size="small"
+            class={copied === `all:${message.id}` ? 'act on' : 'act'}
             onclick={() => void copyText(`all:${message.id}`, messageEmails(message).join(', '))}
-          >
-            <Icon name={copied === `all:${message.id}` ? 'check' : 'copy'} size={17} />
-          </button>
+          />
           {#if listening.available}
             {@const now = reading(message)}
-            <button
+            <IconButton
+              icon={now ? 'stop' : 'play'}
+              label={now ? 'Stop reading aloud' : 'Listen to this message'}
+              size="small"
               class="act"
-              class:on={now}
-              title={now ? 'Stop reading aloud' : 'Listen to this message'}
-              aria-label={now ? 'Stop reading aloud' : 'Listen to this message'}
-              aria-pressed={now}
+              on={now}
               onclick={() => toggleListen(message)}
-            >
-              <Icon name={now ? 'stop' : 'play'} size={18} />
-            </button>
+            />
           {/if}
-          <button
+          <IconButton
+            icon="more"
+            label="Answer this message"
+            size="small"
             class="act"
-            title="Answer this message"
-            aria-label="Answer this message"
-            aria-haspopup="menu"
-            onclick={(e) => menu.show(e, answerMenu(message))}
-          >
-            <Icon name="more" size={18} />
-          </button>
-          <button
-            class="more"
-            class:shown={detailsOpen.has(message.id)}
-            aria-label="Who this was sent to"
-            title="Who this was sent to"
+            menu
+            onclick={(e: MouseEvent) => menu.show(e, answerMenu(message))}
+          />
+          <IconButton
+            icon="chevron"
+            label="Who this was sent to"
+            size="small"
+            class={detailsOpen.has(message.id) ? 'more shown' : 'more'}
             aria-expanded={detailsOpen.has(message.id)}
             onclick={() => (detailsOpen = flip(detailsOpen, message.id))}
-          >
-            <Icon name="chevron" size={13} />
-          </button>
+          />
         {/if}
       </div>
 
@@ -762,9 +756,6 @@
                 aria-label={historyOpen.has(message.id)
                   ? 'Hide the earlier messages quoted here'
                   : 'Show the earlier messages quoted here'}
-                title={historyOpen.has(message.id)
-                  ? 'Hide the earlier messages quoted here'
-                  : 'Show the earlier messages quoted here'}
                 onclick={() => (historyOpen = flip(historyOpen, message.id))}>•••</button
               >
             {/if}
@@ -797,7 +788,6 @@
                       class="chip-save"
                       disabled={isFetching}
                       aria-label="Save {a.filename || 'this attachment'}"
-                      title="Save {a.filename || 'this attachment'}"
                       onclick={() => void save(message, a)}
                     >
                       <Icon name="download" size={13} />
@@ -946,7 +936,6 @@
       class="address"
       class:on={copied === `${messageId}:${field}:${i}`}
       aria-label={`Copy ${a.email}`}
-      title={`Copy ${a.email}`}
       onclick={() => void copyText(`${messageId}:${field}:${i}`, a.email)}
       >{formatAddresses([a])}</button
     >
@@ -1112,43 +1101,16 @@
   }
 
   /* Listen and the answers to this one message, beside its date. */
-  .act {
-    flex: none;
+  .head :global(.icon-button.act) {
     margin-top: 4px;
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
   }
-  .act:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  /* The one being read aloud now. */
-  .act.on {
-    color: var(--journal-accent, var(--accent));
-  }
-
   /* Out of the way until someone wants the full addresses. */
-  .more {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
+  .head :global(.icon-button.more) {
     margin: 4px var(--sp-3) 0 var(--sp-1);
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
     transform: rotate(90deg);
     transition: transform var(--fast);
   }
-  .more:hover {
-    background: var(--bg-hover);
-    color: var(--fg-muted);
-  }
-  .more.shown {
+  .head :global(.icon-button.more.shown) {
     transform: rotate(-90deg);
   }
 
@@ -1234,7 +1196,7 @@
   }
   /* Each choice wraps whole or not at all -- "Always from / sender" broken
      over two lines read as two different offers. */
-  .images-bar > * {
+  .images-bar > :global(*) {
     white-space: nowrap;
   }
   .sep {
@@ -1491,17 +1453,16 @@
   :global([data-phone]) .message.open .to {
     grid-area: to;
   }
-  :global([data-phone]) .act,
-  :global([data-phone]) .more {
+  :global([data-phone]) .head :global(.icon-button.act),
+  :global([data-phone]) .head :global(.icon-button.more) {
     width: 40px;
     height: 40px;
     margin: 0;
-    border-radius: 50%;
   }
-  :global([data-phone]) .message.open .act {
+  :global([data-phone]) .message.open .head :global(.icon-button.act) {
     margin-top: 2px;
   }
-  :global([data-phone]) .more {
+  :global([data-phone]) .head :global(.icon-button.more) {
     margin: 2px var(--sp-1) 0 0;
   }
   :global([data-phone]) .message.open .body {

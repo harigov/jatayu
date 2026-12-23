@@ -10,6 +10,7 @@
   import Icon from './Icon.svelte'
   import PurposePicker from './PurposePicker.svelte'
   import { dismissable } from '../lib/dismiss'
+  import { phone } from '../lib/phone.svelte'
   import { purpose as store } from '../lib/purpose.svelte'
   import type { Purpose } from '../lib/types'
 
@@ -28,6 +29,38 @@
 
   const label = $derived(store.describe(value))
   const set = $derived(!!value && label.areaId !== null)
+
+  /**
+   * Keeps the open picker on the screen. A phone hangs it from the top as a
+   * sheet, on `<body>`: left in a page that scrolls, the rows past its foot
+   * counted as part of the page, under the bar of apps. (In a dialog it stays,
+   * where the focus is held.) Elsewhere it hangs from the field, turned to the
+   * left or upwards where there is no room the other way.
+   */
+  function place(node: HTMLElement): { destroy: () => void } | void {
+    if (phone.on) {
+      if (node.closest('.sheet')) return
+      document.body.append(node)
+      return { destroy: () => node.remove() }
+    }
+    const field = node.parentElement?.getBoundingClientRect()
+    if (!field) return
+    const port = node.closest('.scroll')?.getBoundingClientRect()
+    const below =
+      Math.min(window.innerHeight, port?.bottom ?? window.innerHeight) - field.bottom - 12
+    const above = field.top - Math.max(0, port?.top ?? 0) - 12
+    // The picker's full height: its rows at their tallest, and the line under.
+    const up = below < 370 && above > below
+    if (up) {
+      node.style.top = 'auto'
+      node.style.bottom = 'calc(100% + 4px)'
+    }
+    node.style.maxHeight = `${Math.max(160, up ? above : below)}px`
+    if (field.left + node.offsetWidth > window.innerWidth - 8) {
+      node.style.left = 'auto'
+      node.style.right = '0'
+    }
+  }
 </script>
 
 <div class="purposefield">
@@ -51,6 +84,7 @@
   {#if open}
     <div
       class="pop"
+      use:place
       use:dismissable={{ onaway: () => (open = false), within: '.purposefield .value' }}
     >
       <PurposePicker {value} {onchange} {areasOnly} onclose={() => (open = false)} />
@@ -116,6 +150,15 @@
     border-radius: var(--radius);
     background: var(--float);
     box-shadow: var(--shadow-lg);
+    display: flex;
+    flex-direction: column;
+  }
+  /* The rows give way, and scroll, where the height is short. */
+  .pop :global(.picker) {
+    min-height: 0;
+  }
+  .pop :global(.rows) {
+    min-height: 0;
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
@@ -129,12 +172,10 @@
   }
   :global([data-phone]) .pop {
     position: fixed;
-    z-index: 66;
+    z-index: 68;
     left: var(--sp-3);
     right: var(--sp-3);
     top: calc(var(--safe-top) + max(8dvh, var(--sp-4)));
-    display: flex;
-    flex-direction: column;
     max-height: calc(
       100dvh - var(--safe-top) - max(8dvh, var(--sp-4)) - var(--bottombar-h) - var(--safe-bottom) -
         var(--sp-3)
