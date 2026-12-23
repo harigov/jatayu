@@ -59,12 +59,12 @@
   // side: it shows the list, a tap on a row shows that page over the whole
   // screen with a way back in the top bar, and back -- the button, Android's --
   // shows the list again. Opened *at* a page -- a link in another app's empty
-  // state, "Turn it on" in Screen time -- it starts on that page, so the
+  // state, "Turn it on" in Screen time -- it starts on that page, and the
   // list is what the plain way in (the bar's Settings, `panels.openSettings()`
-  // with no tab, which is General) lands on. A page asked for while this is
+  // with no tab) lands on. A page asked for while this is
   // open, by a link from one page to another, is shown the same way. On a
   // desktop the flag is kept and ignored.
-  let pageOpen = $state(phone.on && panels.settings !== 'general')
+  let pageOpen = $state(phone.on && !panels.settingsPlain)
   let asked = panels.settings
   $effect(() => {
     const t = panels.settings

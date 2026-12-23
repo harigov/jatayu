@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings → Data: leaving with your writing, and coming back with it.
+  // Settings → Import & export: leaving with your writing, and coming back with it.
   //
   // The page is deliberately two halves, and they are not symmetrical. Export is one press away: it is a read, it cannot
   // lose anything, and asking somebody to confirm a copy of their own diary

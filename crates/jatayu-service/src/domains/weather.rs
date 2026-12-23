@@ -11,7 +11,7 @@
 //! neither a named place nor one in the profile gets
 //! [`codes::NO_LOCATION`] rather than the tool's own prose refusal --
 //! the interface turns that code into a button ("Set your location in
-//! Settings → About You"), and a code is what a button can match on, not a
+//! Settings → About you"), and a code is what a button can match on, not a
 //! sentence written for a model to paraphrase.
 //!
 //! Results are cached for a few minutes per place -- see

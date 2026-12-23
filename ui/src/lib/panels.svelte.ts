@@ -37,6 +37,8 @@ class Panels {
   settingsPart = $state<string | null>(null)
   /** The title of a section to scroll to once the page is drawn, or `null`. */
   settingsSection = $state<string | null>(null)
+  /** Opened with no page named: a phone starts on the list of them. */
+  settingsPlain = $state(false)
   /** The keyboard shortcut sheet. */
   shortcuts = $state(false)
   /**
@@ -50,12 +52,8 @@ class Panels {
 
   /** Open Settings at `tab`, on the tab of it called `part` and scrolled to
    *  the section titled `section`. An old name lands where it is now. */
-  openSettings(
-    tab: SettingsTarget = 'general',
-    part: string | null = null,
-    section: string | null = null,
-  ) {
-    const at = settingsPlace(tab, part)
+  openSettings(tab?: SettingsTarget, part: string | null = null, section: string | null = null) {
+    const at = settingsPlace(tab ?? 'general', part)
     // A window of one app has no Settings of its own: the main window comes
     // forward with them open. See `appwindow.ts`.
     if (pinned) {
@@ -64,6 +62,7 @@ class Panels {
     }
     this.shortcuts = false
     this.palette = false
+    this.settingsPlain = tab === undefined
     this.settingsPart = at.part
     this.settingsSection = section
     this.settings = at.tab

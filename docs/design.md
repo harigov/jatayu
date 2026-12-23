@@ -2145,7 +2145,7 @@ The assistant knew the date and nothing else — not the hour, which decides
 half of what anybody asks an assistant, and not one thing about the person it
 was working for.
 
-**Settings → About You** is a name, a birthday, a gender, roughly where you
+**Settings → About you** is a name, a birthday, a gender, roughly where you
 live, and a paragraph in your own words. It is read into every conversation and
 every run. The age is worked out here rather than left to the model, which is
 usually right and is occasionally a year out for no reason worth finding out.

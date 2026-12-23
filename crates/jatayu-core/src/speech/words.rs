@@ -25,9 +25,9 @@
 //! work they write about. A meeting's words come from its invite instead:
 //! see [`for_meeting`].
 //!
-//! The person's own list (Settings → Meetings, "Names and words to spell right") is
-//! told everywhere: they wrote it because those words come out wrong. Talking to
-//! the assistant or writing by voice, recent turns also add their unusual words
+//! The person's own list (Settings → Models → Speech, "Names and words to spell
+//! right") is told everywhere: they wrote it because those words come out wrong.
+//! Talking to the assistant or writing by voice, recent turns also add their unusual words
 //! -- a name, acronym or code just said -- so a word that is not in the vault
 //! yet is heard right the next time it comes up.
 //!

@@ -22,6 +22,13 @@ async function openSettings({ page, settle }) {
   await settle()
 }
 
+/** An app's sidebar, when it is away: a desktop starts with it out. */
+async function showSidebar({ page, settle }) {
+  const show = page.locator('button[aria-label="Show the sidebar"]')
+  if ((await show.count()) > 0) await press(show.first())
+  await settle()
+}
+
 /** A page of Settings by the name on its row. */
 async function openPage(ctx, label) {
   await openSettings(ctx)
@@ -138,7 +145,7 @@ onPage('connections-add', 'Connections', async ({ page, settle }) => {
   await settle()
 })
 onPage('connections-detail', 'Connections', async ({ page, settle }) => {
-  await press(page.locator('.conn .rows button').first())
+  await press(page.locator('.conn .set-link').first())
   await settle()
 })
 onPage('routines-new', 'Routines', async ({ page, settle }) => {
@@ -169,12 +176,7 @@ scenarios.push(
     name: 'journal-settings',
     section: 'journal',
     run: async ({ page, settle }) => {
-      await press(
-        page.locator(
-          'button[aria-label="Show the sidebar"], button[aria-label="Hide the sidebar"]',
-        ),
-      )
-      await settle()
+      await showSidebar({ page, settle })
       await press(page.locator('button.cog').first())
       await settle()
     },
@@ -184,12 +186,7 @@ scenarios.push(
     name: 'feed-source-settings',
     section: 'feed',
     run: async ({ page, settle }) => {
-      await press(
-        page.locator(
-          'button[aria-label="Show the sidebar"], button[aria-label="Hide the sidebar"]',
-        ),
-      )
-      await settle()
+      await showSidebar({ page, settle })
       const row = await page.evaluate(() => {
         const rows = [...document.querySelectorAll('nav button, nav [role=button]')]
         const el = rows.find(
@@ -197,7 +194,7 @@ scenarios.push(
             e.textContent.trim().length > 2 &&
             e.getAttribute('class')?.includes('side-row') &&
             e.querySelector('img, svg, .side-icon') &&
-            !/All|Up Next|Recommended|History|Add|Find|Directory/i.test(e.textContent),
+            !/All|Up Next|In progress|Recommended|History|Add|Find|Directory/i.test(e.textContent),
         )
         if (!el) return null
         el.setAttribute('data-probe-row', '1')

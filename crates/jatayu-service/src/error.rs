@@ -145,7 +145,7 @@ pub mod codes {
     /// `weather` (the command) was asked with no place and the profile has
     /// none either. Its own code, distinct from [`INVALID`], because the
     /// interface turns this one into a button -- "Set your location in
-    /// Settings → About You" -- rather than a sentence; see
+    /// Settings → About you" -- rather than a sentence; see
     /// `domains::weather`'s own doc.
     pub const NO_LOCATION: &str = "no_location";
     pub const PANIC: &str = "panic";
