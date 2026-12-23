@@ -56,6 +56,7 @@ import { MOCK_CALENDAR_COMMANDS, mockCalendar } from './mock-calendar'
 import { MOCK_LIBRARY_COMMANDS, MOCK_LIBRARY_SHELL_COMMANDS, mockLibrary } from './mock-library'
 import { MOCK_GOAL_COMMANDS, mockGoals } from './mock-goals'
 import { MOCK_QUICK_COMMANDS, mockQuick } from './mock-quick'
+import { MOCK_JOURNAL_COMMANDS, mockJournals } from './mock-journals'
 
 /** One file's worth of the mock: the commands it answers, and how. */
 export interface MockDomain {
@@ -115,6 +116,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_LIBRARY_COMMANDS, MOCK_LIBRARY_SHELL_COMMANDS, mockLibrary),
   domain(MOCK_GOAL_COMMANDS, NONE, mockGoals),
   domain(MOCK_QUICK_COMMANDS, NONE, mockQuick),
+  domain(MOCK_JOURNAL_COMMANDS, NONE, mockJournals),
 ]
 
 /** The domain that answers `cmd`, if one does. */
