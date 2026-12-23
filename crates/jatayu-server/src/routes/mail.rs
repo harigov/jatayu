@@ -16,11 +16,9 @@ use super::*;
 // contents are written by strangers -- see `ctx::Scope::Mail`'s own docs.
 
 pub(super) async fn get_mail_body(
-    State((server, transport)): Ctxt,
     Path(id): Path<String>,
-    headers: HeaderMap,
+    Media(Authed { ctx, rt, .. }): Media,
 ) -> Answer<Response> {
-    let Authed { ctx, rt, .. } = authenticate_media(&server, transport, &headers).await?;
     ctx.require(Scope::Mail)?;
     let id =
         MailMessageId::parse(&id).map_err(|_| CommandError::new("invalid", "not a message id"))?;
@@ -49,11 +47,10 @@ pub(super) async fn get_mail_body(
 }
 
 pub(super) async fn get_mail_part(
-    State((server, transport)): Ctxt,
+    State((_, transport)): Ctxt,
     Path((message_id, identifier)): Path<(String, String)>,
-    headers: HeaderMap,
+    Media(Authed { ctx, rt, .. }): Media,
 ) -> Answer<Response> {
-    let Authed { ctx, rt, .. } = authenticate_media(&server, transport, &headers).await?;
     ctx.require(Scope::Mail)?;
     let message_id = MailMessageId::parse(&message_id)
         .map_err(|_| CommandError::new("invalid", "not a message id"))?;
@@ -71,11 +68,10 @@ pub(super) async fn get_mail_part(
 /// The message id comes first, matching `/v1/mail/part/{message_id}/{identifier}`'s
 /// own order, so both routes share one shape.
 pub(super) async fn get_mail_image(
-    State((server, transport)): Ctxt,
     Path((message_id, token)): Path<(String, String)>,
-    headers: HeaderMap,
+    Media(authed): Media,
 ) -> Answer<Response> {
-    mail_image_response(&server, transport, &headers, &message_id, &token).await
+    mail_image_response(authed, &message_id, &token).await
 }
 
 #[derive(Deserialize)]
@@ -95,24 +91,20 @@ pub(super) struct MailImageQuery {
 /// synced before this change. See `crates/jatayu-app/src/protocol.rs`'s
 /// identical fallback for the desktop transport.
 pub(super) async fn get_mail_image_legacy(
-    State((server, transport)): Ctxt,
     Path(token): Path<String>,
-    headers: HeaderMap,
     Query(q): Query<MailImageQuery>,
+    Media(authed): Media,
 ) -> Answer<Response> {
-    mail_image_response(&server, transport, &headers, &q.m, &token).await
+    mail_image_response(authed, &q.m, &token).await
 }
 
 /// What both `get_mail_image` and `get_mail_image_legacy` do once they have
 /// a message id and a token, whichever shape of address it arrived in.
 async fn mail_image_response(
-    server: &Arc<Server>,
-    transport: Transport,
-    headers: &HeaderMap,
+    Authed { ctx, rt, .. }: Authed,
     message_id: &str,
     token: &str,
 ) -> Answer<Response> {
-    let Authed { ctx, rt, .. } = authenticate_media(server, transport, headers).await?;
     ctx.require(Scope::Mail)?;
     let message_id = MailMessageId::parse(message_id)
         .map_err(|_| CommandError::new("invalid", "not a message id"))?;

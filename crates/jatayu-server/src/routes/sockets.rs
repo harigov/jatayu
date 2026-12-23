@@ -14,9 +14,8 @@ pub(super) async fn voice(
     State((server, transport)): Ctxt,
     headers: HeaderMap,
     upgrade: axum::extract::ws::WebSocketUpgrade,
+    Api(Authed { ctx, rt, .. }): Api,
 ) -> Answer<Response> {
-    check_protocol(&headers)?;
-    let Authed { ctx, rt, .. } = authenticate(&server, transport, &headers).await?;
     ctx.require(Scope::Agent)?;
     let service = rt.service.clone();
     // A paired desktop is as much a device as a phone is: revoking either
@@ -36,9 +35,8 @@ pub(super) async fn dictation(
     State((server, transport)): Ctxt,
     headers: HeaderMap,
     upgrade: axum::extract::ws::WebSocketUpgrade,
+    Api(Authed { ctx, rt, .. }): Api,
 ) -> Answer<Response> {
-    check_protocol(&headers)?;
-    let Authed { ctx, rt, .. } = authenticate(&server, transport, &headers).await?;
     if !ctx.holds(Scope::Agent) {
         ctx.require(Scope::Keyboard)?;
     }
@@ -58,9 +56,8 @@ pub(super) async fn listen(
     State((server, transport)): Ctxt,
     headers: HeaderMap,
     upgrade: axum::extract::ws::WebSocketUpgrade,
+    Api(Authed { ctx, rt, .. }): Api,
 ) -> Answer<Response> {
-    check_protocol(&headers)?;
-    let Authed { ctx, rt, .. } = authenticate(&server, transport, &headers).await?;
     let service = rt.service.clone();
     let holder = Holder::of(transport, &ctx, &headers);
     Ok(upgrade.on_upgrade(move |socket| async move {
@@ -79,9 +76,9 @@ pub(super) async fn listen_audio(
     State((server, transport)): Ctxt,
     headers: HeaderMap,
     Query(q): Query<crate::listen_stream::AudioQuery>,
+    Media(Authed { ctx, rt, .. }): Media,
 ) -> Answer<Response> {
     use crate::listen_stream as stream;
-    let Authed { ctx, rt, .. } = authenticate_media(&server, transport, &headers).await?;
     let source = stream::source_of(&q)?;
     ctx.require(stream::scope_of(&source))?;
     let name = stream::stream_name(q.stream.as_deref()).unwrap_or_else(|| "unnamed".to_string());
@@ -107,12 +104,10 @@ pub(super) async fn listen_audio(
 /// listener is, which paces the stream. A media route, as the audio is: the
 /// report is kept in memory with the stream and writes nothing.
 pub(super) async fn listen_timeline(
-    State((server, transport)): Ctxt,
-    headers: HeaderMap,
     Query(q): Query<crate::listen_stream::TimelineQuery>,
+    Media(Authed { rt, .. }): Media,
 ) -> Answer<Response> {
     use crate::listen_stream as stream;
-    let Authed { rt, .. } = authenticate_media(&server, transport, &headers).await?;
     let name = stream::stream_name(Some(&q.stream))
         .ok_or_else(|| CommandError::new("invalid", "not a stream's name"))?;
     let line = stream::timeline(&rt.id.to_string(), &name, q.at, q.playing.unwrap_or(0) == 1)
@@ -134,12 +129,10 @@ pub(super) async fn listen_timeline(
 /// because answering "open this page" or "type this" is what it is to be at
 /// a desk, and a paired device only is when the owner said so at pairing.
 pub(super) async fn desk_socket(
-    State((server, transport)): Ctxt,
-    headers: HeaderMap,
+    State((server, _)): Ctxt,
     upgrade: axum::extract::ws::WebSocketUpgrade,
+    Api(Authed { ctx, rt, .. }): Api,
 ) -> Answer<Response> {
-    check_protocol(&headers)?;
-    let Authed { ctx, rt, .. } = authenticate(&server, transport, &headers).await?;
     let Caller::Desktop(id) = ctx.caller.clone() else {
         return Err(CommandError::new(
             jatayu_service::error::codes::FORBIDDEN,

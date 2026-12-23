@@ -96,6 +96,7 @@ pub(super) async fn keyboard_token(
     headers: HeaderMap,
     Json(body): Json<KeyboardTokenRequest>,
 ) -> Answer<Json<KeyboardToken>> {
+    // Not [`Api`]: a body that is not the JSON this takes is refused first.
     check_protocol(&headers)?;
     let Authed { ctx, .. } = authenticate(&server, transport, &headers).await?;
     if transport == Transport::Web {
@@ -130,10 +131,8 @@ pub(super) async fn keyboard_token(
 /// computer as well as on the phone. The same full-token caller may do it.
 pub(super) async fn keyboard_token_revoke(
     State((server, transport)): Ctxt,
-    headers: HeaderMap,
+    Api(Authed { ctx, .. }): Api,
 ) -> Answer<Json<KeyboardTokenRevoked>> {
-    check_protocol(&headers)?;
-    let Authed { ctx, .. } = authenticate(&server, transport, &headers).await?;
     if transport == Transport::Web {
         return Err(CommandError::new(
             jatayu_service::error::codes::FORBIDDEN,

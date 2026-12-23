@@ -9,10 +9,9 @@ pub(super) async fn call(
     State((server, transport)): Ctxt,
     Path(name): Path<String>,
     headers: HeaderMap,
+    Api(Authed { mut ctx, rt, user }): Api,
     body: axum::body::Body,
 ) -> Answer<Response> {
-    check_protocol(&headers)?;
-    let Authed { mut ctx, rt, user } = authenticate(&server, transport, &headers).await?;
     ctx.request_id = request_id(&headers);
     let body = read_body(body, MAX_JSON_BYTES).await?;
 
@@ -295,13 +294,10 @@ pub(super) fn is_a_guess(name: &str, code: &str) -> bool {
 /// value and sometimes with a stream would oblige every client to look at the
 /// content type before it knew how to read the body.
 pub(super) async fn stream(
-    State((server, transport)): Ctxt,
     Path(name): Path<String>,
-    headers: HeaderMap,
+    Api(Authed { ctx, rt, .. }): Api,
     body: axum::body::Body,
 ) -> Answer<Response> {
-    check_protocol(&headers)?;
-    let Authed { ctx, rt, .. } = authenticate(&server, transport, &headers).await?;
     if name != "send_message" {
         return Err(CommandError::new(
             "unknown_command",

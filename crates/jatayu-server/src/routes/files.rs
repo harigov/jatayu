@@ -145,12 +145,9 @@ pub(super) struct FileVersion {
 /// a command: a paired device holding no `Files` scope may not read the folder
 /// through the one route that does not go through [`call`].
 async fn open_file(
-    server: &Arc<Server>,
-    transport: Transport,
-    headers: &HeaderMap,
+    Authed { ctx, rt, .. }: Authed,
     id: &str,
 ) -> Answer<(FileId, Arc<jatayu_core::Vault>)> {
-    let Authed { ctx, rt, .. } = authenticate_media(server, transport, headers).await?;
     ctx.require(Scope::Files)?;
     let id = FileId::parse(id).map_err(|_| CommandError::new("invalid", "not a file address"))?;
 
@@ -176,12 +173,13 @@ async fn open_file(
 
 /// Serve part of a file, honouring `Range`.
 pub(super) async fn get_file(
-    State((server, transport)): Ctxt,
+    State((_, transport)): Ctxt,
     Path(id): Path<String>,
     headers: HeaderMap,
     Query(q): Query<FileVersion>,
+    Media(authed): Media,
 ) -> Answer<Response> {
-    let (id, vault) = open_file(&server, transport, &headers, &id).await?;
+    let (id, vault) = open_file(authed, &id).await?;
     let range = header_str(&headers, "range");
     let version = q.v;
     let FileSlice { mime, plan, bytes, current } = jatayu_service::blocking(move || {
@@ -214,12 +212,12 @@ pub(super) async fn get_file(
 /// under [`FILE_PAGE_POLICY`]. Anything else is not found, so this is no way
 /// to read a file that is not a page.
 pub(super) async fn get_file_page(
-    State((server, transport)): Ctxt,
+    State((_, transport)): Ctxt,
     Path(id): Path<String>,
-    headers: HeaderMap,
     Query(q): Query<FileVersion>,
+    Media(authed): Media,
 ) -> Answer<Response> {
-    let (id, vault) = open_file(&server, transport, &headers, &id).await?;
+    let (id, vault) = open_file(authed, &id).await?;
     let version = q.v;
     let FileSlice { bytes, current, .. } = jatayu_service::blocking(move || {
         if !vault.file(id)?.mime.eq_ignore_ascii_case("text/html") {
@@ -261,14 +259,11 @@ pub(super) struct UploadOffset {
 /// `domains::files::upload_chunk`, which decides what an offset that is not
 /// where the upload has got to means. Bytes, not JSON, so it is not a command.
 pub(super) async fn upload_file_chunk(
-    State((server, transport)): Ctxt,
     Path(upload): Path<String>,
     Query(q): Query<UploadOffset>,
-    headers: HeaderMap,
+    Api(Authed { ctx, rt, .. }): Api,
     body: axum::body::Body,
 ) -> Answer<Json<u64>> {
-    check_protocol(&headers)?;
-    let Authed { ctx, rt, .. } = authenticate(&server, transport, &headers).await?;
     ctx.require(Scope::Files)?;
     let offset = q
         .offset

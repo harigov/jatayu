@@ -19,12 +19,10 @@ pub(super) struct NewsPart {
 }
 
 pub(super) async fn get_news_body(
-    State((server, transport)): Ctxt,
     Path(story): Path<String>,
-    headers: HeaderMap,
     Query(q): Query<NewsPart>,
+    Media(Authed { ctx, rt, .. }): Media,
 ) -> Answer<Response> {
-    let Authed { ctx, rt, .. } = authenticate_media(&server, transport, &headers).await?;
     ctx.require(Scope::News)?;
     let story =
         StoryId::parse(&story).map_err(|_| CommandError::new("invalid", "not a story id"))?;
@@ -71,11 +69,9 @@ pub(super) async fn get_news_body(
 /// vault when it was fetched before and from the public internet when it was
 /// not -- never from a private address.
 pub(super) async fn get_news_image(
-    State((server, transport)): Ctxt,
     Path((story, token)): Path<(String, String)>,
-    headers: HeaderMap,
+    Media(Authed { ctx, rt, .. }): Media,
 ) -> Answer<Response> {
-    let Authed { ctx, rt, .. } = authenticate_media(&server, transport, &headers).await?;
     ctx.require(Scope::News)?;
     let story =
         StoryId::parse(&story).map_err(|_| CommandError::new("invalid", "not a story id"))?;

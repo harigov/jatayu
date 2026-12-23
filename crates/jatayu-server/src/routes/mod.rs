@@ -65,7 +65,8 @@ mod pairing;
 mod sockets;
 
 use blobs::{get_blob, put_blob};
-use caller::{Source, authenticate, authenticate_media, check_protocol, refuse_write_only};
+pub(crate) use caller::socket_ctx;
+use caller::{Api, Media, Source, authenticate, check_protocol, refuse_write_only};
 use command::{call, stream};
 #[cfg(test)]
 use command::{derives_a_key, is_a_guess};
@@ -740,11 +741,8 @@ fn vault_cache_control(transport: Transport, desktop: &'static str) -> &'static 
 /// -- and any other token's stream is filtered by its scopes (see
 /// `crate::sse::is_for`).
 async fn events(
-    State((server, transport)): Ctxt,
-    headers: HeaderMap,
+    Api(Authed { ctx, rt, .. }): Api,
 ) -> Answer<Sse<impl Stream<Item = Result<Event, std::convert::Infallible>> + use<>>> {
-    check_protocol(&headers)?;
-    let Authed { ctx, rt, .. } = authenticate(&server, transport, &headers).await?;
     refuse_write_only(&ctx)?;
     let me = ctx.caller.origin().unwrap_or("").to_string();
     Ok(rt.broadcaster.stream_until(me, ctx.scopes, rt.stop.subscribe()))

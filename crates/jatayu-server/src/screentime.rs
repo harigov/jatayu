@@ -88,7 +88,7 @@ use jatayu_core::screentime::{
     CollectorConfig, Heartbeat, HeartbeatBatch, IngestReport, SiteLimit,
 };
 use jatayu_service::error::codes;
-use jatayu_service::{Caller, CommandError, CommandResult, Ctx, Scope};
+use jatayu_service::{CommandError, CommandResult, Ctx, Scope};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -300,15 +300,7 @@ pub(crate) async fn shared_caller(
                 .host
                 .sole()
                 .ok_or_else(|| CommandError::new("unauthorized", "no vault is served here"))?;
-            let ctx = Ctx {
-                caller: Caller::Socket,
-                scopes: vec![Scope::All],
-                proved_at: None,
-                request_id: None,
-                window: None,
-                user: None,
-            };
-            Ok((ctx, rt))
+            Ok((crate::routes::socket_ctx(), rt))
         }
         Transport::Network => {
             let token = bearer(headers, Leniency::Trimmed).ok_or_else(|| {

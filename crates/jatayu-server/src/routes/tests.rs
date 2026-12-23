@@ -622,6 +622,66 @@ mod refusal_tests {
         assert_ne!(status, StatusCode::PAYLOAD_TOO_LARGE, "{answer}");
     }
 
+    /// The order a request is looked at in: what is wrong with its address,
+    /// or with a body read into a type, then the protocol it speaks, then who
+    /// is asking. An extractor moved ahead of another changes which of these a
+    /// person is told, so the order is written down here.
+    #[tokio::test]
+    async fn what_is_refused_first_does_not_change() {
+        let (server, _dir) = server(true);
+        let protocol = PROTOCOL.to_string();
+        let ask = async |method: &str, path: &str, said: Option<&str>, body: &str| {
+            let mut request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("content-type", "application/json");
+            if let Some(said) = said {
+                request = request.header("x-jatayu-protocol", said);
+            }
+            let app = router(server.clone(), Transport::Network);
+            let request = request.body(axum::body::Body::from(body.to_string())).unwrap();
+            app.oneshot(request).await.unwrap().status()
+        };
+        let said = Some(protocol.as_str());
+
+        // Addresses and bodies that cannot be read, with no token and with no
+        // protocol either.
+        for (method, path, body) in [
+            ("GET", "/v1/mail/img/token", ""),
+            ("GET", "/v1/listen/audio?from=x", ""),
+            ("GET", "/v1/listen/timeline", ""),
+            ("GET", "/v1/blob/abc?w=1&w=2", ""),
+            ("GET", "/v1/files/file/abc?v=1&v=2", ""),
+            ("POST", "/v1/files/upload/abc?offset=1&offset=2", ""),
+            ("GET", "/v1/news/body/%FF", ""),
+            ("POST", "/v1/keyboard/token", "{"),
+            ("GET", "/v1/voice", ""),
+            ("GET", "/v1/desk", ""),
+        ] {
+            for said in [None, said] {
+                let status = ask(method, path, said, body).await;
+                assert_eq!(status, StatusCode::BAD_REQUEST, "{method} {path} {said:?}");
+            }
+        }
+
+        // One that can be read is asked its protocol before its token.
+        for (method, path, body) in [
+            ("POST", "/v1/call/list_journals", "{}"),
+            ("GET", "/v1/events", ""),
+            ("GET", "/v1/blob/abc", ""),
+            ("GET", "/v1/mail/body/abc", ""),
+            ("POST", "/v1/keyboard/token", "{}"),
+            ("DELETE", "/v1/keyboard/token", ""),
+        ] {
+            for silent_or_old in [None, Some("1")] {
+                let status = ask(method, path, silent_or_old, body).await;
+                assert_eq!(status, StatusCode::UPGRADE_REQUIRED, "{method} {path}");
+            }
+            let status = ask(method, path, said, body).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
+        }
+    }
+
     #[tokio::test]
     async fn an_mcp_token_is_refused_on_this_listener() {
         let (server, _dir) = server(true);

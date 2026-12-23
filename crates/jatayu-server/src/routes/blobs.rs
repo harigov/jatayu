@@ -5,12 +5,9 @@ use super::*;
 // ---- attachments ---------------------------------------------------------
 
 pub(super) async fn put_blob(
-    State((server, transport)): Ctxt,
-    headers: HeaderMap,
+    Api(Authed { ctx, rt, .. }): Api,
     body: axum::body::Body,
 ) -> Answer<Json<String>> {
-    check_protocol(&headers)?;
-    let Authed { ctx, rt, .. } = authenticate(&server, transport, &headers).await?;
     let bytes = read_body(body, Service::MAX_ATTACHMENT_BYTES).await?;
     Ok(Json(rt.service.put_blob(&ctx, bytes).await?))
 }
@@ -29,12 +26,12 @@ pub(super) struct BlobQuery {
 /// module, so a video seeks over a network exactly as it seeks off a disk: two
 /// chunks decrypted rather than a whole file downloaded.
 pub(super) async fn get_blob(
-    State((server, transport)): Ctxt,
+    State((_, transport)): Ctxt,
     Path(id): Path<String>,
     headers: HeaderMap,
     Query(q): Query<BlobQuery>,
+    Media(Authed { ctx, rt, .. }): Media,
 ) -> Answer<Response> {
-    let Authed { ctx, rt, .. } = authenticate_media(&server, transport, &headers).await?;
     // A write-only token -- a collector's heartbeats, a phone's health push
     // -- reads nothing, and the blob store holds every sealed file and what
     // a connector sent for a clinical document as well as pictures. It is

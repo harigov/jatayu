@@ -55,6 +55,58 @@ pub(super) fn check_protocol(headers: &HeaderMap) -> Result<(), Failure> {
     }
 }
 
+/// The caller of an app route: the protocol header first, then the token.
+///
+/// In a handler's signature it comes after `Path`, `Query` and a socket's
+/// upgrade, and before a raw body: those are read in the order they are
+/// written, and an address that cannot be read is answered before anybody is
+/// asked who they are (`what_is_refused_first_does_not_change`). A route with
+/// a body read into a type cannot use it, because that body is read after
+/// every extractor here; it calls the two checks itself.
+///
+/// Scopes are not checked here: each handler says which it asks for.
+pub(super) struct Api(pub(super) Authed);
+
+impl FromRequestParts<(Arc<Server>, Transport)> for Api {
+    type Rejection = Failure;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        (server, transport): &(Arc<Server>, Transport),
+    ) -> Result<Self, Self::Rejection> {
+        check_protocol(&parts.headers)?;
+        authenticate(server, *transport, &parts.headers).await.map(Api)
+    }
+}
+
+/// The caller of a route that answers media, as [`authenticate_media`] finds
+/// them. Placed in a signature as [`Api`] is.
+pub(super) struct Media(pub(super) Authed);
+
+impl FromRequestParts<(Arc<Server>, Transport)> for Media {
+    type Rejection = Failure;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        (server, transport): &(Arc<Server>, Transport),
+    ) -> Result<Self, Self::Rejection> {
+        authenticate_media(server, *transport, &parts.headers).await.map(Media)
+    }
+}
+
+/// What a call over the local socket runs as: the person themselves, holding
+/// everything, since the operating system already said who is on the other end.
+pub(crate) fn socket_ctx() -> Ctx {
+    Ctx {
+        caller: Caller::Socket,
+        scopes: vec![Scope::All],
+        proved_at: None,
+        request_id: None,
+        window: None,
+        user: None,
+    }
+}
+
 /// Who is calling.
 ///
 /// Over the socket, nobody had to prove anything: the peer is a process
@@ -94,18 +146,7 @@ pub(super) async fn authenticate(
                 .host
                 .sole()
                 .ok_or_else(|| CommandError::new("internal", "this server has nobody's vault"))?;
-            Ok(Authed {
-                user: None,
-                ctx: Ctx {
-                    caller: Caller::Socket,
-                    scopes: vec![Scope::All],
-                    proved_at: None,
-                    request_id: None,
-                    window: None,
-                    user: None,
-                },
-                rt,
-            })
+            Ok(Authed { user: None, ctx: socket_ctx(), rt })
         }
         Transport::Network => {
             let token = bearer(headers, Leniency::Exact).ok_or_else(|| {
