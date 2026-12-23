@@ -918,20 +918,23 @@ pub trait JournalStore: Send + Sync {
     /// application's, not one domain's. One singleton with two sealed
     /// halves, so a run writing [`put_backup_status`](Self::put_backup_status)
     /// and a person saving settings never overwrite one another.
-    fn backup_settings(&self) -> Result<Option<crate::backup::BackupSettings>> {
+    fn backup_settings(&self) -> Result<Option<crate::backup::settings::BackupSettings>> {
         Ok(None)
     }
 
-    fn put_backup_settings(&self, settings: &crate::backup::BackupSettings) -> Result<()> {
+    fn put_backup_settings(
+        &self,
+        settings: &crate::backup::settings::BackupSettings,
+    ) -> Result<()> {
         let _ = settings;
         Err(Error::Unsupported("storing backup settings"))
     }
 
-    fn backup_status(&self) -> Result<Option<crate::backup::BackupStatus>> {
+    fn backup_status(&self) -> Result<Option<crate::backup::settings::BackupStatus>> {
         Ok(None)
     }
 
-    fn put_backup_status(&self, status: &crate::backup::BackupStatus) -> Result<()> {
+    fn put_backup_status(&self, status: &crate::backup::settings::BackupStatus) -> Result<()> {
         let _ = status;
         Err(Error::Unsupported("storing backup settings"))
     }
@@ -1089,7 +1092,7 @@ pub trait JournalStore: Send + Sync {
     }
 
     /// What a backup needs from this store, as a job to run *outside* the
-    /// vault's lock -- see [`crate::backup::BackupJob`].
+    /// vault's lock -- see [`crate::backup::settings::BackupJob`].
     ///
     /// The job copies every database this store keeps into the staging
     /// directory it is given, consistently and on a connection of its own,
@@ -1102,7 +1105,7 @@ pub trait JournalStore: Send + Sync {
     ///
     /// The default refuses, as [`snapshot`](Self::snapshot) does: a database
     /// on a server is backed up by whoever runs the server.
-    fn backup_job(&self) -> Result<crate::backup::BackupJob> {
+    fn backup_job(&self) -> Result<crate::backup::settings::BackupJob> {
         Err(Error::Unsupported("backing up this storage backend"))
     }
 
@@ -1453,7 +1456,7 @@ pub trait StoreFactory: Send + Sync {
     fn at_rest_backup_job(
         &self,
         root: &std::path::Path,
-    ) -> Result<Option<crate::backup::BackupJob>> {
+    ) -> Result<Option<crate::backup::settings::BackupJob>> {
         let _ = root;
         Ok(None)
     }
