@@ -530,7 +530,7 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
         return Ok(window);
     }
     let builder =
-        crate::overlay::popup_builder(app, LABEL, "panel.html", "Jatayu", (WIDTH, asked()))
+        crate::overlay::popup_builder(app, &crate::overlay::PANEL, "Jatayu", (WIDTH, asked()))
             .always_on_top(true)
             // A card that is not seen is no use on another desktop or Space.
             .visible_on_all_workspaces(true)

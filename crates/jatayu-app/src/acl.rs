@@ -32,6 +32,7 @@ use jatayu_service::command;
 use serde_json::Value;
 
 use crate::guard::narrow_window_calls;
+use crate::overlay::POPUPS;
 
 const BUILD_RS: &str = include_str!("../build.rs");
 const DESKTOP_RS: &str = include_str!("desktop.rs");
@@ -48,13 +49,21 @@ const VOICE_TYPING_PAGE: &str = include_str!("../../../ui/src/voicetyping/VoiceT
 /// components that call that file.
 const PANEL_PAGE: &str = include_str!("../../../ui/src/panel/panel.ts");
 
-/// The narrow windows: label, capability file, and the page that runs in it.
-fn narrow_windows() -> [(&'static str, &'static str, &'static str); 3] {
-    [
-        (crate::writing::LABEL, WRITING_CAPABILITY, WRITING_PAGE),
-        (crate::voicetyping::pill::LABEL, VOICE_TYPING_CAPABILITY, VOICE_TYPING_PAGE),
-        (crate::panel::window::LABEL, PANEL_CAPABILITY, PANEL_PAGE),
-    ]
+/// The narrow windows, which are the floating ones: label, capability file,
+/// and the page that runs in it.
+fn narrow_windows() -> Vec<(&'static str, &'static str, &'static str)> {
+    POPUPS
+        .iter()
+        .map(|popup| {
+            let (capability, page) = match popup.label {
+                crate::writing::LABEL => (WRITING_CAPABILITY, WRITING_PAGE),
+                crate::voicetyping::pill::LABEL => (VOICE_TYPING_CAPABILITY, VOICE_TYPING_PAGE),
+                crate::panel::window::LABEL => (PANEL_CAPABILITY, PANEL_PAGE),
+                other => panic!("{other} has no capability file and page named here"),
+            };
+            (popup.label, capability, page)
+        })
+        .collect()
 }
 
 /// The permission Tauri generates for a command.

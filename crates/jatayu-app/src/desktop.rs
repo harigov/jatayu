@@ -11,7 +11,7 @@ use crate::{MAIN_WINDOW, talk};
 use crate::{
     askcard, browserext, clipboard, commands, desk, device_speech, dictation, events, files, frame,
     health, hotkey, listen, meeting, microphone, micwatch, mirror, navigation, notice, oauth_catch,
-    offers, panel, player, protocol, remote, screentime, transfer, tray, updates, voice,
+    offers, overlay, panel, player, protocol, remote, screentime, transfer, tray, updates, voice,
     voicetyping, wake, windows, writing,
 };
 
@@ -156,7 +156,7 @@ fn desktop_window_event(window: &tauri::Window, event: &WindowEvent) {
     // Writing help's popup is not the application: closing it is
     // dismissing it, and it goes when the main window does, or a
     // hidden popup would keep the process alive with no way back.
-    if [writing::LABEL, voicetyping::pill::LABEL, panel::window::LABEL].contains(&window.label()) {
+    if overlay::is_popup(window.label()) {
         if let WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
             // The panel is taken down through what keeps it in step with
@@ -176,7 +176,7 @@ fn desktop_window_event(window: &tauri::Window, event: &WindowEvent) {
         return;
     }
     if let WindowEvent::Destroyed = event {
-        for label in [writing::LABEL, voicetyping::pill::LABEL, panel::window::LABEL] {
+        for overlay::Popup { label, .. } in overlay::POPUPS {
             if let Some(popup) = window.app_handle().get_webview_window(label) {
                 let _ = popup.destroy();
             }
