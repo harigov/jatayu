@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import vm from "node:vm";
 
 const require = createRequire(import.meta.url);
+require("../pagelib.js");
 const T = require("../tabs.js");
 
 let verdict;
@@ -631,6 +632,20 @@ test("the page agent goes in after actlib.js", async () => {
   assert.ok(b.injected.length);
   for (const [, ...files] of b.injected) {
     assert.deepEqual(files, ["actlib.js", "pageagent.js"]);
+  }
+});
+
+test("a copy in a folder injects that folder's files", async (t) => {
+  t.after(() => delete globalThis.location);
+  globalThis.location = { pathname: "/1.0.0.13-3fa9c2d1/sidepanel.html" };
+  const b = browser();
+  await driver(b).d.run("tab_click", { element: "e1" });
+  assert.ok(b.injected.length);
+  for (const [, ...files] of b.injected) {
+    assert.deepEqual(files, [
+      "1.0.0.13-3fa9c2d1/actlib.js",
+      "1.0.0.13-3fa9c2d1/pageagent.js",
+    ]);
   }
 });
 

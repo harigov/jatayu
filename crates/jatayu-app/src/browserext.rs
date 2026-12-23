@@ -6,10 +6,10 @@
 //! reloads itself (`extensions/browser/update.js`). Why it is done this way,
 //! and what is promised about the folder: `docs/plans/extension-updates.md`.
 
-use std::borrow::Cow;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use jatayu_core::fsutil;
@@ -18,6 +18,7 @@ use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::events::{Level, Notification};
 use serde::Serialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
@@ -27,8 +28,6 @@ include!(concat!(env!("OUT_DIR"), "/browser_extension.rs"));
 /// The manifest as it is written, for every browser.
 const SOURCE: &str = include_str!("../../../extensions/browser/manifest.json");
 const MANIFEST: &str = "manifest.json";
-/// Where a version is written before it is moved into place.
-const STAGED: &str = ".new";
 /// In the home folder and not hidden: a browser installed as a snap cannot
 /// read a hidden folder there. Not in `~/Jatayu`, whose contents are Files.
 const FOLDER: &str = "Jatayu browser extension";
@@ -66,7 +65,7 @@ enum State {
 
 /// The manifest Chrome takes. `manifestFor` in `scripts/package-extension.mjs`
 /// makes the same one for the release's zip.
-fn manifest() -> Value {
+fn chrome() -> Value {
     let mut manifest: Value =
         serde_json::from_str(SOURCE).expect("extensions/browser/manifest.json is JSON");
     manifest["background"] = json!({ "service_worker": manifest["background"]["service_worker"] });
@@ -77,14 +76,53 @@ fn manifest() -> Value {
     manifest
 }
 
-/// Every file, the manifest last: a version is there once its manifest is.
-fn shipped() -> Vec<(&'static str, Cow<'static, [u8]>)> {
-    let manifest = format!("{:#}\n", manifest()).into_bytes();
-    FILES
-        .iter()
-        .map(|(name, bytes)| (*name, Cow::Borrowed(*bytes)))
-        .chain([(MANIFEST, Cow::Owned(manifest))])
-        .collect()
+/// The folder inside ours that this version's files are in: its number, and
+/// eight digits of what is in it. A running extension reads its own files
+/// from the disk, so a version never gets another one's place, whatever its
+/// number says.
+static EDITION: LazyLock<String> = LazyLock::new(|| {
+    let mut hash = Sha256::new();
+    for (name, bytes) in FILES.iter().copied().chain([(MANIFEST, SOURCE.as_bytes())]) {
+        hash.update((name.len() as u64).to_le_bytes());
+        hash.update(name);
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    }
+    let digits: String = hash.finalize().iter().take(4).map(|b| format!("{b:02x}")).collect();
+    format!("{}-{digits}", chrome()["version"].as_str().unwrap_or("0"))
+});
+
+/// Whether `name` is one [`EDITION`] makes.
+fn is_edition(name: &str) -> bool {
+    name.rsplit_once('-').is_some_and(|(version, digits)| {
+        digits.len() == 8
+            && digits.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            && version.split('.').all(|part| part.parse::<u32>().is_ok())
+    })
+}
+
+/// The manifest as it goes in the folder: Chrome's, with every file it names
+/// in this version's folder.
+fn manifest() -> Value {
+    fn place(value: &mut Value) {
+        match value {
+            Value::String(name) if FILES.iter().any(|(file, _)| file == name) => {
+                *name = format!("{}/{name}", *EDITION);
+            }
+            Value::Array(values) => values.iter_mut().for_each(place),
+            Value::Object(values) => values.values_mut().for_each(place),
+            _ => {}
+        }
+    }
+    let mut manifest = chrome();
+    place(&mut manifest);
+    manifest
+}
+
+/// The version's folder a manifest points at.
+fn edition_of(manifest: &Value) -> Option<&str> {
+    let (folder, _) = manifest["background"]["service_worker"].as_str()?.split_once('/')?;
+    is_edition(folder).then_some(folder)
 }
 
 fn folder() -> CommandResult<PathBuf> {
@@ -115,13 +153,12 @@ fn find(dir: &Path) -> Found {
         return if same { Found::Ours(Some(there)) } else { Found::Other };
     }
     // No manifest to go by: the first one may have been cut off.
-    let shipped = shipped();
-    let known = |name: &str| {
-        name == STAGED || shipped.iter().any(|(file, _)| file.split('/').next() == Some(name))
-    };
     let mut empty = true;
     for entry in entries {
         empty = false;
+        let known = |name: &str| {
+            is_edition(name) || name == MANIFEST || name.starts_with(".manifest.json.")
+        };
         if !entry.is_ok_and(|entry| entry.file_name().to_str().is_some_and(known)) {
             return Found::Other;
         }
@@ -134,16 +171,23 @@ fn numbers(manifest: &Value) -> Vec<u32> {
     version.split('.').map(|part| part.parse().unwrap_or(0)).collect()
 }
 
+fn holds(path: &Path, bytes: &[u8]) -> bool {
+    fs::read(path).is_ok_and(|on_disk| on_disk == bytes)
+}
+
 /// Where a folder of ours stands against this app's version.
 fn standing(dir: &Path, there: Option<&Value>) -> State {
-    if there.is_some_and(|there| numbers(there) > numbers(&manifest())) {
+    let ours = manifest();
+    if there.is_some_and(|there| numbers(there) > numbers(&ours)) {
         return State::Newer;
     }
     // By content, so that a version cut off half way is finished.
-    let same = |(name, bytes): &(&str, Cow<[u8]>)| {
-        fs::read(dir.join(name)).is_ok_and(|on_disk| on_disk == **bytes)
-    };
-    if shipped().iter().all(same) { State::Current } else { State::Older }
+    let files = dir.join(&*EDITION);
+    if there == Some(&ours) && FILES.iter().all(|(name, bytes)| holds(&files.join(name), bytes)) {
+        State::Current
+    } else {
+        State::Older
+    }
 }
 
 fn words(manifest: &Value) -> Option<String> {
@@ -165,40 +209,50 @@ fn describe(dir: &Path) -> ExtensionFolder {
     }
 }
 
-/// Put this app's version in `dir`. All of it is on the disk and read back
-/// before any of it is moved into place.
-fn write(dir: &Path) -> CommandResult<()> {
+/// Put this app's version in `dir`, where `there` is the manifest of the one
+/// it has. Answers what the extension may do that it could not before.
+///
+/// The files go into a folder of their own, and are read back before the
+/// manifest is made to point at them: until then the browser has the old
+/// version, whole, and after it the new one.
+fn put(dir: &Path, there: Option<&Value>) -> CommandResult<Vec<String>> {
     let failed = |path: &Path, e: std::io::Error| {
         CommandError::new(codes::IO, format!("{}: {e}", path.display()))
     };
-    let staged = dir.join(STAGED);
-    let put = || {
-        let shipped = shipped();
-        for (name, bytes) in &shipped {
-            let path = staged.join(name);
-            let parent = path.parent().unwrap_or(&staged);
-            fs::create_dir_all(parent).map_err(|e| failed(parent, e))?;
-            fsutil::write_atomic(&path, bytes, &fsutil::unique_tag())?;
-            if fs::read(&path).map_err(|e| failed(&path, e))? != **bytes {
-                return Err(CommandError::new(
-                    codes::IO,
-                    format!("{} did not keep what was written to it", path.display()),
-                ));
-            }
+    let files = dir.join(&*EDITION);
+    for (name, bytes) in FILES {
+        let path = files.join(name);
+        if holds(&path, bytes) {
+            continue;
         }
-        // A file that is no longer shipped stays: nothing loads it, and the
-        // version still running in the browser may.
-        for (name, _) in &shipped {
-            let path = dir.join(name);
-            let parent = path.parent().unwrap_or(dir);
-            fs::create_dir_all(parent).map_err(|e| failed(parent, e))?;
-            fs::rename(staged.join(name), &path).map_err(|e| failed(&path, e))?;
+        let parent = path.parent().unwrap_or(&files);
+        fs::create_dir_all(parent).map_err(|e| failed(parent, e))?;
+        fsutil::write_atomic(&path, bytes, &fsutil::unique_tag())?;
+        if !holds(&path, bytes) {
+            let what = format!("{} did not keep what was written to it", path.display());
+            return Err(CommandError::new(codes::IO, what));
         }
-        Ok(())
-    };
-    let done = put();
-    let _ = fs::remove_dir_all(&staged);
-    done
+    }
+    let ours = manifest();
+    let text = format!("{ours:#}\n");
+    fsutil::write_atomic(&dir.join(MANIFEST), text.as_bytes(), &fsutil::unique_tag())?;
+    // The version before this one stays, for browsers still running it.
+    let before = there.and_then(edition_of);
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str().filter(|name| is_edition(name)) else { continue };
+        // Not through a link, which would not be ours.
+        let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        if folder
+            && name != *EDITION
+            && Some(name) != before
+            && let Err(e) = fs::remove_dir_all(entry.path())
+        {
+            tracing::warn!(error = %e, name, "an old version of the extension stays");
+        }
+    }
+    tracing::info!(version = %ours["version"], "the browser extension was put in its folder");
+    Ok(there.map(|there| added(there, &ours)).unwrap_or_default())
 }
 
 /// What `new` may do that `old` could not.
@@ -224,16 +278,14 @@ fn added(old: &Value, new: &Value) -> Vec<String> {
 }
 
 /// Bring the folder up to this app's version if it is there, ours and older.
-/// Answers what the extension may do that it could not before.
+/// Answers as [`put`] does.
 fn refresh(dir: &Path) -> CommandResult<Vec<String>> {
-    let Found::Ours(there) = find(dir) else { return Ok(Vec::new()) };
-    if standing(dir, there.as_ref()) != State::Older {
-        return Ok(Vec::new());
+    match find(dir) {
+        Found::Ours(there) if standing(dir, there.as_ref()) == State::Older => {
+            put(dir, there.as_ref())
+        }
+        _ => Ok(Vec::new()),
     }
-    write(dir)?;
-    let ours = manifest();
-    tracing::info!(version = %ours["version"], "the browser extension's folder was updated");
-    Ok(there.map(|there| added(&there, &ours)).unwrap_or_default())
 }
 
 /// Bring the folder up to date, once the start is over with.
@@ -249,21 +301,25 @@ pub fn spawn(app: &AppHandle) {
         let added = loop {
             match blocking(|| refresh(&folder()?)).await {
                 Ok(added) => break added,
-                // On Windows, the browser reading a file as it is replaced.
+                // A full disk, or on Windows the browser reading the manifest.
                 Err(e) => tracing::warn!(error = %e.message, "the browser extension's folder"),
             }
             tokio::time::sleep(TRY_AGAIN).await;
         };
-        if !added.is_empty()
-            && let Some(sink) = crate::updates::notices(&app)
-        {
-            sink.notify(notice(&added));
-        }
+        tell(&app, &added);
     });
 }
 
 /// A browser asks nothing when an extension in a folder wants more, so the
 /// app says so.
+fn tell(app: &AppHandle, added: &[String]) {
+    if !added.is_empty()
+        && let Some(sink) = crate::updates::notices(app)
+    {
+        sink.notify(notice(added));
+    }
+}
+
 fn notice(added: &[String]) -> Notification {
     Notification::new(Level::Info, "The browser extension has new permissions")
         .body(format!(
@@ -282,19 +338,26 @@ pub async fn browser_extension_folder() -> CommandResult<ExtensionFolder> {
 /// Put this app's version in the folder, making it if need be, whatever
 /// version of ours is there.
 #[tauri::command]
-pub async fn browser_extension_install() -> CommandResult<ExtensionFolder> {
-    blocking(|| install(&folder()?)).await
+pub async fn browser_extension_install(app: AppHandle) -> CommandResult<ExtensionFolder> {
+    let (folder, added) = blocking(|| {
+        let dir = folder()?;
+        let added = install(&dir)?;
+        Ok((describe(&dir), added))
+    })
+    .await?;
+    tell(&app, &added);
+    Ok(folder)
 }
 
-fn install(dir: &Path) -> CommandResult<ExtensionFolder> {
-    if matches!(find(dir), Found::Other) {
-        return Err(CommandError::new(
+fn install(dir: &Path) -> CommandResult<Vec<String>> {
+    match find(dir) {
+        Found::Nothing => put(dir, None),
+        Found::Ours(there) => put(dir, there.as_ref()),
+        Found::Other => Err(CommandError::new(
             codes::CONFLICT,
             format!("{} has other things in it. Move it, then try again.", dir.display()),
-        ));
+        )),
     }
-    write(dir)?;
-    Ok(describe(dir))
 }
 
 #[tauri::command]
@@ -318,11 +381,23 @@ mod tests {
         (home, dir)
     }
 
-    /// Give the folder a manifest that differs from ours as `change` says.
-    fn change(dir: &Path, change: impl FnOnce(&mut Value)) {
-        let mut there = manifest();
+    /// Put an older version there: another number, other files, and a manifest
+    /// that differs from ours as `change` says.
+    fn older(dir: &Path, version: &str, change: impl FnOnce(&mut Value)) -> String {
+        let edition = format!("{version}-0123abcd");
+        fs::create_dir_all(dir.join(&edition)).unwrap();
+        fs::write(dir.join(&edition).join("background.js"), version).unwrap();
+        let mut there = chrome();
+        there["version"] = json!(version);
+        there["version_name"] = json!(format!("the {version}"));
+        there["background"]["service_worker"] = json!(format!("{edition}/background.js"));
         change(&mut there);
         fs::write(dir.join(MANIFEST), there.to_string()).unwrap();
+        edition
+    }
+
+    fn state(dir: &Path) -> State {
+        describe(dir).state
     }
 
     #[test]
@@ -330,30 +405,61 @@ mod tests {
         let (_home, dir) = home();
         assert_eq!(refresh(&dir).unwrap(), Vec::<String>::new());
         assert!(!dir.exists(), "a refresh does not make the folder");
-        assert_eq!(describe(&dir).state, State::None);
+        assert_eq!(state(&dir), State::None);
 
-        let put = install(&dir).unwrap();
+        assert_eq!(install(&dir).unwrap(), Vec::<String>::new(), "all of it is new");
+        let put = describe(&dir);
         assert_eq!(put.state, State::Current);
         assert_eq!(put.version.as_deref(), Some(env!("CARGO_PKG_VERSION")));
         assert_eq!(put.version, Some(put.offered));
-        for (name, bytes) in shipped() {
-            assert_eq!(fs::read(dir.join(name)).unwrap(), *bytes, "{name}");
+        // Every file the manifest names is where it says.
+        fn named(value: &Value, all: &mut Vec<String>) {
+            match value {
+                Value::String(text) if text.contains(&*EDITION) => all.push(text.clone()),
+                Value::Array(values) => values.iter().for_each(|v| named(v, all)),
+                Value::Object(values) => values.values().for_each(|v| named(v, all)),
+                _ => {}
+            }
         }
-        assert!(!dir.join(STAGED).exists());
+        let there: Value = serde_json::from_slice(&fs::read(dir.join(MANIFEST)).unwrap()).unwrap();
+        let mut files = Vec::new();
+        named(&there, &mut files);
+        assert!(files.len() >= 10, "{files:?}");
+        for file in files {
+            assert!(dir.join(&file).is_file(), "{file}");
+        }
+        assert_eq!(edition_of(&there), Some(&**EDITION));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2, "a manifest and a folder");
     }
 
     #[test]
-    fn an_older_one_is_brought_up_to_date() {
+    fn an_older_one_is_brought_up_to_date_beside_the_one_that_may_be_running() {
         let (_home, dir) = home();
-        install(&dir).unwrap();
-        change(&dir, |m| m["version"] = json!("0.9.9.7"));
-        fs::write(dir.join("background.js"), "old").unwrap();
-        fs::write(dir.join("gone.js"), "no longer shipped").unwrap();
-        assert_eq!(describe(&dir).state, State::Older);
+        let first = older(&dir, "0.9.9.7", |_| ());
+        let second = older(&dir, "0.9.9.10", |_| ());
+        fs::write(dir.join("notes.txt"), "the person's own").unwrap();
+        fs::create_dir(dir.join("backup-2026")).unwrap();
+        assert_eq!(state(&dir), State::Older);
+        assert_eq!(describe(&dir).version.as_deref(), Some("the 0.9.9.10"));
 
         assert_eq!(refresh(&dir).unwrap(), Vec::<String>::new());
-        assert_eq!(describe(&dir).state, State::Current);
-        assert!(dir.join("gone.js").exists(), "nothing is deleted");
+        assert_eq!(state(&dir), State::Current);
+        let kept = fs::read(dir.join(second).join("background.js")).unwrap();
+        assert_eq!(kept, b"0.9.9.10", "what a browser may be running is not touched");
+        assert!(!dir.join(first).exists(), "the one before that is gone");
+        assert!(dir.join("notes.txt").exists() && dir.join("backup-2026").exists());
+    }
+
+    #[test]
+    fn one_from_the_release_page_is_taken_over() {
+        let (_home, dir) = home();
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join(MANIFEST), chrome().to_string()).unwrap();
+        fs::write(dir.join("background.js"), "flat").unwrap();
+        assert_eq!(state(&dir), State::Older);
+        refresh(&dir).unwrap();
+        assert_eq!(state(&dir), State::Current);
+        assert_eq!(fs::read(dir.join("background.js")).unwrap(), b"flat");
     }
 
     #[test]
@@ -361,36 +467,34 @@ mod tests {
         let (_home, dir) = home();
         install(&dir).unwrap();
         // Our version by its number, and not by what is in it.
-        fs::write(dir.join("lib.js"), "").unwrap();
-        assert_eq!(describe(&dir).state, State::Older);
+        fs::write(dir.join(&*EDITION).join("lib.js"), "").unwrap();
+        assert_eq!(state(&dir), State::Older);
         refresh(&dir).unwrap();
-        assert_eq!(describe(&dir).state, State::Current);
+        assert_eq!(state(&dir), State::Current);
         // A manifest that is damaged, and one that never came.
         fs::write(dir.join(MANIFEST), "{ \"name\": \"Jat").unwrap();
+        assert_eq!(describe(&dir).version, None);
         refresh(&dir).unwrap();
-        assert_eq!(describe(&dir).state, State::Current);
+        assert_eq!(state(&dir), State::Current);
         fs::remove_file(dir.join(MANIFEST)).unwrap();
-        fs::create_dir(dir.join(STAGED)).unwrap();
+        fs::write(dir.join(".manifest.json.7-1.tmp"), "").unwrap();
         refresh(&dir).unwrap();
-        assert_eq!(describe(&dir).state, State::Current);
+        assert_eq!(state(&dir), State::Current);
     }
 
     #[test]
     fn a_newer_one_is_left_alone_until_the_button_is_pressed() {
         let (_home, dir) = home();
-        install(&dir).unwrap();
         // Ten is more than nine, which text would deny.
-        change(&dir, |m| {
-            let next = numbers(m).last().unwrap() + 100;
-            m["version"] = json!(format!("1.0.0.{next}"));
-            m["version_name"] = json!("later");
-        });
-        fs::write(dir.join("lib.js"), "later").unwrap();
-        assert_eq!(describe(&dir).state, State::Newer);
-        assert_eq!(describe(&dir).version.as_deref(), Some("later"));
+        let last = numbers(&chrome()).last().unwrap() + 100;
+        let later = older(&dir, &format!("1.0.0.{last}"), |_| ());
+        assert_eq!(state(&dir), State::Newer);
         refresh(&dir).unwrap();
-        assert_eq!(fs::read(dir.join("lib.js")).unwrap(), b"later");
-        assert_eq!(install(&dir).unwrap().state, State::Current);
+        assert_eq!(state(&dir), State::Newer);
+        assert!(!dir.join(&*EDITION).exists());
+        install(&dir).unwrap();
+        assert_eq!(state(&dir), State::Current);
+        assert!(dir.join(later).exists());
     }
 
     #[test]
@@ -404,7 +508,7 @@ mod tests {
             let (_home, dir) = home();
             fs::create_dir(&dir).unwrap();
             fs::write(dir.join(name), text).unwrap();
-            assert_eq!(describe(&dir).state, State::Taken, "{text}");
+            assert_eq!(state(&dir), State::Taken, "{text}");
             refresh(&dir).unwrap();
             assert_eq!(install(&dir).unwrap_err().code, codes::CONFLICT);
             assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), text);
@@ -413,35 +517,45 @@ mod tests {
         // An empty one may be used, and a file is not a folder.
         let (_home, dir) = home();
         fs::create_dir(&dir).unwrap();
-        assert_eq!(describe(&dir).state, State::None);
+        assert_eq!(state(&dir), State::None);
         fs::remove_dir(&dir).unwrap();
         fs::write(&dir, "a file").unwrap();
-        assert_eq!(describe(&dir).state, State::Taken);
+        assert_eq!(state(&dir), State::Taken);
     }
 
     #[test]
     fn a_version_that_cannot_be_written_leaves_the_old_one_whole() {
         let (_home, dir) = home();
-        install(&dir).unwrap();
-        change(&dir, |m| m["version"] = json!("0.9"));
-        fs::write(dir.join("actlib.js"), "old").unwrap();
-        // A file where the new version is to be written.
-        fs::write(dir.join(STAGED), "in the way").unwrap();
+        older(&dir, "0.9", |_| ());
+        let before = fs::read(dir.join(MANIFEST)).unwrap();
+        // A file where the new version's folder is to be.
+        fs::write(dir.join(&*EDITION), "in the way").unwrap();
         refresh(&dir).unwrap_err();
-        assert_eq!(fs::read_to_string(dir.join("actlib.js")).unwrap(), "old");
-        assert_eq!(describe(&dir).state, State::Older);
+        assert_eq!(fs::read(dir.join(MANIFEST)).unwrap(), before);
+        assert_eq!(state(&dir), State::Older);
+    }
+
+    #[test]
+    fn only_a_versions_folder_has_a_versions_name() {
+        assert!(is_edition(&EDITION), "{}", *EDITION);
+        assert!(is_edition("1.0.0.14-00ff12ab"));
+        for name in ["1.0.0.14", "backup-20261223", "1.0-00FF12AB", "-00ff12ab", "1.0-00ff12a"] {
+            assert!(!is_edition(name), "{name}");
+        }
     }
 
     #[test]
     fn new_permissions_are_named() {
         let (_home, dir) = home();
-        install(&dir).unwrap();
-        change(&dir, |m| {
-            m["version"] = json!("0.9");
+        let less = |m: &mut Value| {
             m["permissions"] = json!(["tabs", "idle", "storage", "alarms", "debugger"]);
             m["host_permissions"] = json!(["http://127.0.0.1/*"]);
-        });
+        };
+        older(&dir, "0.9", less);
         let added = refresh(&dir).unwrap();
+        // The button says so too: a refresh after it has nothing left to say.
+        older(&dir, "0.9", less);
+        assert_eq!(install(&dir).unwrap(), added);
         assert!(added.contains(&"sidePanel".to_string()), "{added:?}");
         assert!(added.contains(&"http://localhost/*".to_string()), "{added:?}");
         assert!(!added.contains(&"tabs".to_string()), "{added:?}");
@@ -481,22 +595,19 @@ mod tests {
                 }
             }
         }
-        let chrome = out.path().join("chrome");
+        let chrome_dir = out.path().join("chrome");
         let mut there = Vec::new();
-        names(&chrome, "", &mut there);
+        names(&chrome_dir, "", &mut there);
         there.sort();
-        let shipped = shipped();
-        let mut ours: Vec<_> = shipped.iter().map(|(name, _)| name.to_string()).collect();
+        let mut ours: Vec<_> = FILES.iter().map(|(name, _)| name.to_string()).collect();
+        ours.push(MANIFEST.to_string());
         ours.sort();
         assert_eq!(ours, there);
-        for (name, bytes) in &shipped {
-            let packed = fs::read(chrome.join(name)).unwrap();
-            if *name == MANIFEST {
-                let packed: Value = serde_json::from_slice(&packed).unwrap();
-                assert_eq!(manifest(), packed);
-            } else {
-                assert_eq!(packed, **bytes, "{name}");
-            }
+        for (name, bytes) in FILES {
+            assert_eq!(&fs::read(chrome_dir.join(name)).unwrap(), bytes, "{name}");
         }
+        let packed: Value =
+            serde_json::from_slice(&fs::read(chrome_dir.join(MANIFEST)).unwrap()).unwrap();
+        assert_eq!(chrome(), packed);
     }
 }

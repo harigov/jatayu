@@ -713,7 +713,7 @@ test(
   },
 );
 
-const NEWER = { version: "1.0.0.14", name: "1.0.0-alpha.14" };
+const NEWER = "1.0.0.14-77b0e5aa/background.js";
 
 // What the background writes to storage.session, and the drawer hears of it.
 const offerChanges = (page, offer) =>

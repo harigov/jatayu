@@ -53,6 +53,14 @@ test("the button opens the drawer only when asking is allowed", async () => {
   }
 });
 
+test("a copy in a folder sets that folder's menu", async (t) => {
+  t.after(() => delete globalThis.location);
+  globalThis.location = { pathname: "/1.0.0.13-3fa9c2d1/background.js" };
+  const { ext, calls } = fake({});
+  await D.start(ext);
+  assert.deepEqual(calls, [["popup", "1.0.0.13-3fa9c2d1/popup.html"]]);
+});
+
 test("the click listener is there at once, and changes are followed", async () => {
   const { ext, calls, store } = fake(asks);
   const ready = D.start(ext);

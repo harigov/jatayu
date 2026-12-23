@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
+require("../pagelib.js"); // enforce.js asks it where its pages are.
 const J = require("../limits.js");
 
 // 2026-11-30 is a Monday; 12-02 a Wednesday; 12-05 a Saturday.

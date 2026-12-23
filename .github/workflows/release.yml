@@ -148,6 +148,26 @@ jobs:
             exit 1
           fi
 
+          # The Windows installer and the browser extension go by this number,
+          # and neither is an update unless it rose. The words beside it can
+          # change without it ("-alpha.14"), so it is held to the last
+          # release's.
+          if [ "$RELEASE" != none ]; then
+            last=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName // empty')
+            if [ -n "$last" ]; then
+              gh api "repos/$GH_REPO/contents/crates/jatayu-app/tauri.conf.json?ref=$last" \
+                -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/last.json"
+              node -e '
+                const [was, is] = process.argv.slice(1).map((f) => require(f).bundle.windows.wix.version);
+                const [a, b] = [was, is].map((v) => v.split(".").map(Number));
+                const at = b.findIndex((n, i) => n !== (a[i] ?? 0));
+                if (at < 0 || b[at] < (a[at] ?? 0)) {
+                  console.error(`::error::bundle.windows.wix.version ${is} is not higher than the last release has, ${was}`);
+                  process.exit(1);
+                }' "$RUNNER_TEMP/last.json" "$PWD/crates/jatayu-app/tauri.conf.json"
+            fi
+          fi
+
           # macOS is built for Apple silicon only, which is what the runner
           # is. A universal binary would be two whole builds one after the
           # other on its three cores.

@@ -419,6 +419,33 @@ test("openAssistant uses the side panel, the sidebar, or a window", async () => 
   assert.match(calls[2][1].url, /^ext:\/\/sidepanel\.html/);
 });
 
+test("ownFile is beside the page or worker that asks", (t) => {
+  t.after(() => delete globalThis.location);
+  for (const [pathname, folder] of [
+    ["/1.0.0.13-3fa9c2d1/background.js", "1.0.0.13-3fa9c2d1/"],
+    ["/1.0.0.13-3fa9c2d1/sidepanel.html", "1.0.0.13-3fa9c2d1/"],
+    ["/background.js", ""],
+    [undefined, ""],
+  ]) {
+    globalThis.location = pathname && { pathname };
+    assert.equal(P.ownFile("popup.html"), `${folder}popup.html`);
+    assert.equal(P.ownFile(""), folder);
+  }
+  delete globalThis.location;
+  assert.equal(P.ownFile("popup.html"), "popup.html");
+});
+
+test("openAssistant's window is the running folder's", async (t) => {
+  t.after(() => delete globalThis.location);
+  globalThis.location = { pathname: "/1.0.0.13-3fa9c2d1/background.js" };
+  const urls = [];
+  await P.openAssistant({
+    runtime: { getURL: (p) => "ext://" + p },
+    windows: { create: async (a) => urls.push(a.url) },
+  });
+  assert.deepEqual(urls, ["ext://1.0.0.13-3fa9c2d1/sidepanel.html?window=1"]);
+});
+
 test("an address the app would refuse as too long is refused here, in words", () => {
   const long = "https://example.com/?q=" + "a".repeat(3000);
   assert.equal(P.safeHttpUrl(long), null);

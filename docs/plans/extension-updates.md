@@ -20,9 +20,9 @@ extension along.
 3. **The app refreshes the folder** a minute after it starts, when the folder
    is there and holds an older version.
 4. **The extension notices.** Every thirty seconds `update.js` compares the
-   version it is running with the one in `manifest.json` on the disk. When
-   they differ it reloads itself, which makes the browser read the folder
-   again. The connection, the options and the limits' counts are kept.
+   version it is running with the one `manifest.json` on the disk points at.
+   When they differ it reloads itself, which makes the browser read the
+   manifest again. The connection, the options and the limits' counts are kept.
 
 The folder is in plain sight, not under `~/.local/share` or the like: a browser
 installed as a snap cannot read hidden folders. It is beside `~/Jatayu` and not
@@ -31,19 +31,34 @@ inside, because that folder's contents are the vault's Files.
 ## The folder
 
 - Only the button makes it. A folder that was deleted is not put back.
+- Inside it, **each version has a folder of its own**, and `manifest.json`
+  points into the current one:
+
+  ```
+  Jatayu browser extension/
+    manifest.json            "service_worker": "1.0.0.14-3fa9c2d1/background.js"
+    1.0.0.13-0b77e1c4/       what a browser may still be running
+    1.0.0.14-3fa9c2d1/
+  ```
+
+  A running extension reads its pages and the files it puts in web pages from
+  the disk each time. Were they replaced under it, an old drawer would work with
+  a new page agent for as long as it stayed open. The eight digits are of the
+  contents, so nothing that differs ever takes another's place, whatever its
+  number says. In the extension, `JatayuPage.ownFile` gives the path of a file
+  beside the one that asks.
+- **Nothing is half written.** The files are written and read back first, and
+  the manifest last, in one step. Until then the browser has the old version,
+  whole. A refresh that fails is tried again ten minutes later, and one that was
+  cut off at the next start: files are compared by content.
+- The version before the current one stays, for browsers that have not reloaded.
+  Older ones are deleted: only folders with a name of that form, and nothing
+  else that is in there.
 - It is ours when the `name` in its `manifest.json` is, or, with no manifest to
-  read, when nothing in it has a name we do not ship. Anything else with that name is
-  left alone, and Settings says so.
+  read, when there is nothing in it but versions. Anything else with that name
+  is left alone, and Settings says so.
 - **A refresh never replaces a newer version**: two copies of the app on one
   computer would otherwise take turns. The button does as it is told.
-- **Nothing is half written.** Every file is written to `.new` inside the
-  folder and read back first; only then are they moved into place,
-  `manifest.json` last. So the version on the disk changes only when all the
-  rest is there. A refresh that fails is tried again ten minutes later, and one
-  that was cut off half way at the next start: files are compared by content,
-  not by version alone.
-- Files that are no longer shipped are left where they are. Nothing loads them,
-  and the version still running may.
 - An app that was built and not installed (`cargo run`, a test) does not
   refresh anything by itself.
 
@@ -63,19 +78,23 @@ A reload closes the extension's own pages and empties `storage.session`. So:
   reload takes and taken back: the screen time not sent yet, and which
   conversation each window's drawer was in. What the person typed is not
   written to the disk.
-- Tabs of the extension that were in the background are opened again.
+- The browser closes the extension's tabs, those it had put to sleep too. They
+  are opened again, at the same page of the new version.
+- A tab that names a version since deleted (the browser brought back an old
+  session) is sent to the same page of the running one.
 - One version is tried once. If the browser came back with the old one, the
   extension does not go round and round; the browser's next start reads the
   folder anyway.
-- It only happens in a copy loaded from a folder (`management.getSelf()` says
-  `development`). A copy from a store, or one put there by policy, is the
-  browser's to update.
+- It only happens in a copy that is in a version's folder, which is the app's
+  doing. The release's zip and a checkout have their files beside the manifest;
+  they are replaced and reloaded by hand, since nothing says when the last file
+  has arrived.
 
 ## New permissions
 
 A copy loaded from a folder is given whatever its manifest asks for, without
-the question a store update brings. So when a refresh adds a permission or a
-website, the app says which in a notice (source `versions`, key
+the question a store update brings. So when a refresh or the button adds a
+permission or a website, the app says which in a notice (source `versions`, key
 `browser-extension`).
 
 ## Version numbers
@@ -84,7 +103,8 @@ A browser takes one to four whole numbers and no suffix, so until now every
 alpha was `1.0.0`. The extension now has the number the Windows installer
 already has, `<version>.<n>` (`bundle.windows.wix.version`, 1.0.0.13 for
 1.0.0-alpha.13), which rises with every release. `version_name` keeps the words.
-The release's plan job fails when they disagree. The zips are named by it too.
+The release's plan job fails when they disagree, or when the number is not
+higher than the last release's. The zips are named by it too.
 
 ## What it trusts
 

@@ -44,7 +44,8 @@
     async function set() {
       const got = await ext.storage.local.get(["config", "button"]);
       const drawer = opensDrawer(got.config, got.button);
-      await ext.action.setPopup({ popup: drawer ? "" : "popup.html" });
+      const menu = root.JatayuPage.ownFile("popup.html");
+      await ext.action.setPopup({ popup: drawer ? "" : menu });
     }
 
     // One at a time, so that the last change is the one that stands.

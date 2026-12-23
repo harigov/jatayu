@@ -1129,8 +1129,8 @@ The plan job fails unless these agree with the version in
 - `[workspace.package]` in `Cargo.toml` (which also moves `Cargo.lock`) and
   `ui/package.json`;
 - in `tauri.conf.json`, `bundle.windows.wix.version` (must start with
-  `<version>.` and rise with every release) and Android `versionCode` (must
-  fall in that version's block of 1,000);
+  `<version>.` and be higher than the last release's) and Android
+  `versionCode` (must fall in that version's block of 1,000);
 - in `extensions/browser/manifest.json`, `version_name`, and `version`, which is
   the `wix.version` above (browsers take whole numbers only);
 - `version-name` in the GNOME extension's `metadata.json`.

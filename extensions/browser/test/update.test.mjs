@@ -7,19 +7,33 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
+require("../pagelib.js");
 const U = require("../update.js");
 
 const skip = globalThis.navigator?.locks ? false : "no navigator.locks";
-const RUNNING = "1.0.0.13";
-const NEWER = "1.0.0.14";
+const HOME = "chrome-extension://me/";
+const OLD = "1.0.0.13-3fa9c2d1";
+const NEW = "1.0.0.14-77b0e5aa";
+// A version is told by where its background is.
+const RUNNING = `${OLD}/background.js`;
+const NEWER = `${NEW}/background.js`;
 
 // What `manifest.json` on the disk holds: its text, or null when it is gone.
 let disk;
-const manifest = (version, extra) => JSON.stringify({ version, ...extra });
+const manifestOf = (worker, version = "1.0.0.14") => ({
+  version,
+  background: { service_worker: worker },
+});
+const manifest = (worker, version) =>
+  JSON.stringify(manifestOf(worker, version));
 const realFetch = globalThis.fetch;
 
+// Where the background that is asking is, as ownFile reads it.
+const at = (pathname) => (globalThis.location = { pathname });
+
 beforeEach(() => {
-  disk = manifest(NEWER, { version_name: "1.0.0-alpha.14" });
+  at(`/${RUNNING}`);
+  disk = manifest(NEWER);
   globalThis.fetch = async (url, options) => {
     assert.equal(url, "chrome-extension://me/manifest.json");
     assert.equal(options.cache, "no-store");
@@ -29,6 +43,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete globalThis.location;
   globalThis.fetch = realFetch;
 });
 
@@ -57,35 +72,39 @@ function area(initial) {
   };
 }
 
-function fake({ local, session, installType = "development" } = {}) {
+function fake({ local, session } = {}) {
   const seen = {
-    reloads: [], // what was on the disk and in memory at each
+    reloads: [], // what was in `local` at each
     created: [],
+    updated: [],
     contexts: [{ contextType: "BACKGROUND" }],
-    tabs: {},
+    tabs: [],
   };
   const ext = {
     runtime: {
-      getManifest: () => ({ version: RUNNING }),
-      getURL: (path) => "chrome-extension://me/" + path,
+      getManifest: () => manifestOf(RUNNING, "1.0.0.13"),
+      getURL: (path) => HOME + path,
       getContexts: async () => seen.contexts,
       reload: () => seen.reloads.push(structuredClone(ext.storage.local.store)),
     },
-    management: { getSelf: async () => ({ installType }) },
     storage: { local: area(local), session: area(session) },
     tabs: {
-      get: async (id) => {
-        if (!seen.tabs[id]) throw new Error("No tab");
-        return seen.tabs[id];
-      },
+      query: async () => structuredClone(seen.tabs),
       create: async (tab) => void seen.created.push(tab),
+      update: async (id, change) => {
+        seen.updated.push([id, change]);
+        Object.assign(
+          seen.tabs.find((tab) => tab.id === id),
+          change,
+        );
+      },
     },
   };
   return { ext, seen };
 }
 
 const page = (id, extra) => ({
-  url: `chrome-extension://me/options.html#${id}`,
+  url: `${HOME}${OLD}/options.html#${id}`,
   windowId: 7,
   index: id,
   pinned: false,
@@ -94,14 +113,12 @@ const page = (id, extra) => ({
 });
 
 function openTab(seen, id, extra) {
-  seen.tabs[id] = { id, title: "Jatayu", ...page(id, extra) };
-  seen.contexts.push({ contextType: "TAB", tabId: id });
+  seen.tabs.push({ id, title: "Jatayu", ...page(id, extra) });
 }
 
-const offer = { version: NEWER, name: "1.0.0-alpha.14" };
-
 test("the version that is running is left running", { skip }, async () => {
-  disk = manifest(RUNNING);
+  // The folder says which it is, whatever the number says.
+  disk = manifest(RUNNING, "1.0.0.99");
   const { ext, seen } = fake();
   await U.check(ext);
   assert.equal(seen.reloads.length, 0);
@@ -121,16 +138,31 @@ test("a newer one is reloaded for, once all is noted", { skip }, async () => {
   assert.deepEqual(ext.storage.session.store, {});
 });
 
-test("any other version counts, a lower one too", { skip }, async () => {
-  disk = manifest("1.0.0.2");
-  const { ext, seen } = fake();
-  await U.check(ext);
-  assert.equal(seen.reloads.length, 1);
-  assert.equal(seen.reloads[0].updateTried, "1.0.0.2");
+test("any other folder counts, whatever its number", { skip }, async () => {
+  for (const [folder, number] of [
+    ["1.0.0.13-ffffffff", "1.0.0.13"],
+    ["1.0.0.2-00000000", "1.0.0.2"],
+  ]) {
+    disk = manifest(`${folder}/background.js`, number);
+    const { ext, seen } = fake();
+    await U.check(ext);
+    assert.equal(seen.reloads.length, 1, folder);
+    assert.equal(seen.reloads[0].updateTried, `${folder}/background.js`);
+  }
 });
 
 test("a manifest that cannot be read does nothing", { skip }, async () => {
-  for (const text of [null, "", '{"version": "1.0.0.1', "{}", "null", "7"]) {
+  for (const text of [
+    null,
+    "",
+    '{"background": {"service_wor',
+    "{}",
+    "null",
+    "7",
+    '{"version": "1.0.0.14"}',
+    '{"background": {}}',
+    '{"background": {"service_worker": 7}}',
+  ]) {
     disk = text;
     const { ext, seen } = fake();
     await U.check(ext);
@@ -141,16 +173,28 @@ test("a manifest that cannot be read does nothing", { skip }, async () => {
   }
 });
 
-test("only a copy from a folder reloads itself", { skip }, async () => {
+test("a copy that lies flat never reloads", { skip }, async () => {
+  // From the zip or a checkout; and where there is no telling.
+  for (const location of [{ pathname: "/background.js" }, undefined]) {
+    globalThis.location = location;
+    const { ext, seen } = fake({ session: { updateReady: NEWER } });
+    openTab(seen, 1);
+    await U.check(ext);
+    await assert.rejects(U.updateNow(ext), /no newer version/);
+    assert.equal(seen.reloads.length, 0);
+    assert.deepEqual(seen.updated, []);
+    assert.deepEqual(ext.storage.local.store, {});
+    assert.deepEqual(ext.storage.session.sets, []);
+  }
+});
+
+test("a browser that cannot say what is open", { skip }, async () => {
   const cases = {
-    "from a store": fake({ installType: "normal" }),
     "no getContexts": fake(),
     "no session storage": fake(),
-    "no management": fake(),
   };
   delete cases["no getContexts"].ext.runtime.getContexts;
   delete cases["no session storage"].ext.storage.session;
-  delete cases["no management"].ext.management;
   for (const [name, { ext, seen }] of Object.entries(cases)) {
     await U.check(ext);
     await assert.rejects(U.updateNow(ext), /no newer version/, name);
@@ -165,6 +209,7 @@ test("a page in front is waited for, and offered", { skip }, async () => {
     drawer: (seen) => seen.contexts.push({ contextType: "SIDE_PANEL" }),
     menu: (seen) => seen.contexts.push({ contextType: "POPUP" }),
     "active tab": (seen) => openTab(seen, 1, { active: true }),
+    "something new": (seen) => seen.contexts.push({ contextType: "NEWKIND" }),
   };
   for (const [name, open] of Object.entries(inFront)) {
     const { ext, seen } = fake();
@@ -172,10 +217,11 @@ test("a page in front is waited for, and offered", { skip }, async () => {
     await U.check(ext);
     await U.check(ext);
     assert.equal(seen.reloads.length, 0, name);
-    assert.deepEqual(ext.storage.session.sets, [{ updateReady: offer }], name);
+    assert.deepEqual(ext.storage.session.sets, [{ updateReady: NEWER }], name);
     assert.deepEqual(ext.storage.local.store, {}, name);
 
     seen.contexts = [{ contextType: "BACKGROUND" }];
+    seen.tabs = [];
     await U.check(ext);
     assert.equal(seen.reloads.length, 1, name);
   }
@@ -185,20 +231,26 @@ test("a newer offer replaces the one before", { skip }, async () => {
   const { ext, seen } = fake();
   seen.contexts.push({ contextType: "SIDE_PANEL" });
   await U.check(ext);
-  disk = manifest("1.0.0.15");
+  disk = manifest("1.0.0.15-1/background.js");
   await U.check(ext);
-  assert.deepEqual(ext.storage.session.store.updateReady, {
-    version: "1.0.0.15",
-    name: "1.0.0.15",
-  });
+  assert.equal(
+    ext.storage.session.store.updateReady,
+    "1.0.0.15-1/background.js",
+  );
 });
 
 test("a tab in the background is carried over", { skip }, async () => {
   const { ext, seen } = fake();
   openTab(seen, 1);
-  openTab(seen, 2, { pinned: true });
-  // Gone between the two questions.
-  seen.contexts.push({ contextType: "TAB", tabId: 9 });
+  // Asleep, so that no context speaks for it.
+  openTab(seen, 2, { pinned: true, discarded: true });
+  // Not this extension's.
+  seen.tabs.push(
+    { id: 3, url: "https://shop.example/", active: true },
+    { id: 4, url: "chrome-extension://other/a.html", active: true },
+    { id: 5, active: true },
+  );
+  seen.contexts.push({ contextType: "TAB", tabId: 1 });
   await U.check(ext);
   assert.equal(seen.reloads.length, 1);
   assert.deepEqual(seen.reloads[0].carried.tabs, [
@@ -233,7 +285,7 @@ test("work under way is not cut short", { skip }, async () => {
   await assert.rejects(U.updateNow(ext), /still working/);
   assert.equal(seen.reloads.length, 0);
   assert.deepEqual(ext.storage.local.store, {});
-  assert.deepEqual(ext.storage.session.store, { updateReady: offer });
+  assert.deepEqual(ext.storage.session.store, { updateReady: NEWER });
 
   one.finish("saved");
   assert.equal(await one.done, "saved");
@@ -247,7 +299,7 @@ test("work under way is not cut short", { skip }, async () => {
 });
 
 test("Update reloads with the drawer open", { skip }, async () => {
-  const { ext, seen } = fake({ session: { updateReady: offer } });
+  const { ext, seen } = fake({ session: { updateReady: NEWER } });
   seen.contexts.push({ contextType: "SIDE_PANEL" });
   openTab(seen, 1, { active: true });
   assert.deepEqual(await U.updateNow(ext), { ok: true });
@@ -266,20 +318,20 @@ test("Update says so when there is nothing newer", { skip }, async () => {
 test("a version is tried once", { skip }, async () => {
   const { ext, seen } = fake({
     local: { updateTried: NEWER },
-    session: { updateReady: offer, state: 1 },
+    session: { updateReady: NEWER, state: 1 },
   });
   await U.check(ext);
   assert.equal(seen.reloads.length, 0);
   assert.deepEqual(ext.storage.session.store, { state: 1 });
   // The one after it has its own turn.
-  disk = manifest("1.0.0.15");
+  disk = manifest("1.0.0.15-1/background.js");
   await U.check(ext);
   assert.equal(seen.reloads.length, 1);
 });
 
 test("an offer is taken away with the newer version", { skip }, async () => {
   disk = manifest(RUNNING);
-  const { ext } = fake({ session: { updateReady: offer } });
+  const { ext } = fake({ session: { updateReady: NEWER } });
   await U.check(ext);
   assert.deepEqual(ext.storage.session.store, {});
 });
@@ -294,7 +346,7 @@ test("what is carried leaves out what was typed", { skip }, async () => {
       "conversation:window": { id: "c2", said: [], last: 0 },
       "conversation:8": { id: null, said: ["not sent yet"], last: 0 },
       live: { tab: 1 },
-      updateReady: offer,
+      updateReady: NEWER,
     },
   });
   await U.check(ext);
@@ -316,19 +368,52 @@ const left = (age) => ({
 });
 
 test("arriving puts back what was carried", { skip }, async () => {
+  // The old version carries, and the new one arrives.
   const before = fake({
     session: { state, "conversation:7": { id: "c1", said: ["x"], last: 4 } },
   });
   openTab(before.seen, 1);
   await U.check(before.ext);
   const { ext, seen } = fake({ local: before.seen.reloads[0] });
+  at(`/${NEWER}`);
+  ext.runtime.getManifest = () => manifestOf(NEWER);
   await U.arrive(ext);
   assert.deepEqual(ext.storage.session.store, {
     state,
     "conversation:7": { id: "c1", last: 4 },
   });
-  assert.deepEqual(seen.created, [page(1)]);
-  assert.ok(!("carried" in ext.storage.local.store));
+  assert.deepEqual(seen.created, [
+    { ...page(1), url: `${HOME}${NEW}/options.html#1` },
+  ]);
+  assert.deepEqual(ext.storage.local.store, {});
+});
+
+// The same tab, in the version these fakes run.
+const running = (tab) => ({ ...tab, url: tab.url.replace(OLD, NEW) });
+const asNew = () => at(`/${NEWER}`);
+
+test("tabs come back in the running version's folder", { skip }, async () => {
+  asNew();
+  const query = "?url=https%3A%2F%2Fa.example%2Fx%2Fy&why=limit#top";
+  const urls = [
+    `${HOME}${OLD}/blocked.html${query}`,
+    // From when the files lay flat.
+    `${HOME}options.html`,
+  ];
+  const { ext, seen } = fake({
+    local: {
+      carried: {
+        at: Date.now(),
+        session: {},
+        tabs: urls.map((url) => ({ ...page(1), url })),
+      },
+    },
+  });
+  await U.arrive(ext);
+  assert.deepEqual(
+    seen.created.map((tab) => tab.url),
+    [`${HOME}${NEW}/blocked.html${query}`, `${HOME}${NEW}/options.html`],
+  );
 });
 
 test("what this start wrote is not written over", { skip }, async () => {
@@ -340,11 +425,26 @@ test("what this start wrote is not written over", { skip }, async () => {
   });
 });
 
+test("a tab whose window has gone opens elsewhere", { skip }, async () => {
+  const { ext, seen } = fake({ local: left(0) });
+  const create = ext.tabs.create;
+  ext.tabs.create = async (tab) => {
+    if (tab.windowId !== undefined && tab.index === 1) {
+      throw new Error("No window with id: 7.");
+    }
+    return create(tab);
+  };
+  await U.arrive(ext);
+  const url = page(1).url;
+  assert.deepEqual(seen.created, [{ url, active: false }, page(2)]);
+  assert.ok(!("carried" in ext.storage.local.store));
+});
+
 test("a tab that cannot be opened stops nothing", { skip }, async () => {
   const { ext, seen } = fake({ local: left(0) });
   const create = ext.tabs.create;
   ext.tabs.create = async (tab) => {
-    if (tab.index === 1) throw new Error("No window with id: 7.");
+    if (tab.url.endsWith("#1")) throw new Error("No.");
     return create(tab);
   };
   await U.arrive(ext);
@@ -377,6 +477,36 @@ test("an ordinary start takes nothing back", { skip }, async () => {
   assert.deepEqual(ext.storage.local.store, { config: { token: "t" } });
   assert.deepEqual(ext.storage.session.sets, []);
   assert.deepEqual(seen.created, []);
+});
+
+test("a tab naming another folder is put right", { skip }, async () => {
+  disk = manifest(RUNNING);
+  const { ext, seen } = fake();
+  openTab(seen, 1, { url: `${HOME}1.0.0.12-0123abcd/blocked.html?why=a#b` });
+  openTab(seen, 2);
+  openTab(seen, 3, { url: `${HOME}options.html`, discarded: true });
+  openTab(seen, 6, { url: `${HOME}${OLD}/icons/icon.png` });
+  seen.tabs.push({ id: 4, url: "https://shop.example/options.html" });
+  seen.tabs.push({ id: 5, url: "chrome-extension://other/1/options.html" });
+  await U.check(ext);
+  assert.deepEqual(seen.updated, [
+    [1, { url: `${HOME}${OLD}/blocked.html?why=a#b` }],
+    [3, { url: `${HOME}${OLD}/options.html` }],
+  ]);
+  await U.check(ext);
+  assert.equal(seen.updated.length, 2);
+  assert.equal(seen.reloads.length, 0);
+});
+
+test("a tab that will not be put right", { skip }, async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const { ext, seen } = fake();
+  openTab(seen, 1, { url: `${HOME}options.html` });
+  ext.tabs.update = async () => {
+    throw new Error("Tabs cannot be edited right now.");
+  };
+  await U.check(ext);
+  assert.equal(seen.reloads.length, 1);
 });
 
 test("without Web Locks it keeps quiet", async () => {

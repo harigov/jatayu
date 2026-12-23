@@ -48,7 +48,8 @@ you, because the browser does not. The design is in
 
 On a computer without the app, unzip `jatayu-extension-chrome-<version>.zip`
 into a folder you will keep and load that. To update it, replace the folder's
-contents with the new version's: the extension notices those too.
+contents with the new version's and press the reload arrow on the extensions
+page.
 
 To run it from a checkout instead, run `node scripts/package-extension.mjs`
 and load its `chrome` folder; the `extensions/browser` folder is the source,
