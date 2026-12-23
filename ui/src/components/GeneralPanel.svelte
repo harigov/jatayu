@@ -86,7 +86,7 @@
       hint={tray.unavailable
         ? `This desktop session has no ${trayWord} for Jatayu to appear in.`
         : tray.showing
-          ? 'Closing the window keeps Jatayu running. Quit it from this menu.'
+          ? `Closing the window keeps Jatayu running. Quit it from the ${trayWord} menu.`
           : 'Start an entry, a task or an hour without coming back to the window.'}
       info={tray.showing && !tray.unavailable
         ? 'From there you can start an entry, a task or an hour without coming back to the window.'

@@ -7,6 +7,7 @@
   // Not for choices that each carry facts or buttons of their own -- a search
   // engine, a local model, a theme: those are cards to pick from.
 
+  import { tick } from 'svelte'
   import { drawsAsSegments } from '../../lib/settings-choice'
 
   let {
@@ -31,6 +32,16 @@
   const segments = $derived(drawsAsSegments(options.map((o) => o.label)))
   const at = $derived(options.findIndex((o) => o.value === value))
   let group = $state<HTMLDivElement | null>(null)
+
+  /** A menu shows what was picked by itself: once the change has been answered
+   *  it is put back to what is so, in case it was refused. */
+  async function picked(e: Event & { currentTarget: HTMLSelectElement }) {
+    const menu = e.currentTarget
+    const option = options[Number(menu.value)]
+    if (option) await onchange(option.value)
+    await tick()
+    menu.value = String(at)
+  }
 
   /** The arrows move the choice, as they do in any group of radio buttons. */
   function onkeydown(e: KeyboardEvent) {
@@ -89,10 +100,7 @@
     aria-describedby={describedby}
     {disabled}
     value={at}
-    onchange={(e) => {
-      const picked = options[Number(e.currentTarget.value)]
-      if (picked) onchange(picked.value)
-    }}
+    onchange={picked}
   >
     {#each options as o, i (i)}<option value={i} disabled={o.disabled}>{o.label}</option>{/each}
   </select>

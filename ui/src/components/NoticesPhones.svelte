@@ -66,6 +66,20 @@
     return !(phone.id === status?.phone && status !== null && switchedOn(status))
   }
 
+  // A menu keeps showing what was picked, so after a refused change the choice
+  // is drawn again from what is stored.
+  let redraw = $state(0)
+
+  async function setThisPreview(preview: PushPreview) {
+    await phoneNotify.setPreview(preview)
+    if (phoneNotify.error) redraw += 1
+  }
+
+  async function setPreview(id: string, preview: PushPreview) {
+    await push.setPreview(id, preview)
+    if (push.error) redraw += 1
+  }
+
   // ── The Apple push key form ──
   let replacing = $state(false)
   let keyText = $state('')
@@ -140,15 +154,19 @@
       />
     {/if}
     {#if status && status.supported && status.on}
-      <ChoiceRow
-        child
-        label="What notifications show"
-        hint={status.push ? 'Private ones are about mail, health, money and your accounts.' : null}
-        value={previewShown(status.preview, status.push)}
-        options={previewChoices(status.push)}
-        disabled={phoneNotify.busy}
-        onchange={(preview: PushPreview) => phoneNotify.setPreview(preview)}
-      />
+      {#key redraw}
+        <ChoiceRow
+          child
+          label="What notifications show"
+          hint={status.push
+            ? 'Private ones are about mail, health, money and your accounts.'
+            : null}
+          value={previewShown(status.preview, status.push)}
+          options={previewChoices(status.push)}
+          disabled={phoneNotify.busy}
+          onchange={setThisPreview}
+        />
+      {/key}
       {#if status.push}
         <SwitchRow
           child
@@ -210,12 +228,14 @@
           </span>
           <span class="set-buttons">
             {#if phone.kind === 'web' && phone.preview}
-              <Choice
-                label="What notifications show on {phone.label}"
-                value={phone.preview}
-                options={previewChoices(true)}
-                onchange={(preview: PushPreview) => push.setPreview(phone.id, preview)}
-              />
+              {#key redraw}
+                <Choice
+                  label="What notifications show on {phone.label}"
+                  value={phone.preview}
+                  options={previewChoices(true)}
+                  onchange={(preview: PushPreview) => setPreview(phone.id, preview)}
+                />
+              {/key}
             {/if}
             <button class="btn btn-sm btn-outline" onclick={() => void push.test(phone.id)}
               >Send a test</button

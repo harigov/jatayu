@@ -5,6 +5,7 @@
   // locks, what opens it without a password, the password and the recovery
   // code. A vault with no password has nothing to lock, and says so.
 
+  import { onDestroy } from 'svelte'
   import { api, isWeb, mobileShell } from '../lib/api'
   import { appLock, methodName } from '../lib/applock.svelte'
   import { focusOnMount } from '../lib/focus'
@@ -220,13 +221,31 @@
     !!status?.encrypted && (app.onSharedServer || !!status?.recoverySet),
   )
 
+  // Making a code ends the old one, and the new one is shown only here. Leaving
+  // the page, by the rail or a phone's back, must not lose it, whether it is on
+  // screen or still being made: it goes to the window's own recovery page.
+  let gone = false
+  function hold(code: string) {
+    app.showRecovery(code, async () => {
+      app.screen = app.status?.unlocked ? 'main' : 'locked'
+    })
+  }
+  onDestroy(() => {
+    gone = true
+    const code = recoveryShown
+    // Not when the whole window has gone elsewhere, as it does on locking.
+    if (code && app.screen === 'main') queueMicrotask(() => hold(code))
+  })
+
   async function confirmRecovery(e: Event) {
     e.preventDefault()
     const asked = recoveryAsk
     recoveryNotice = null
     try {
       if (asked === 'make') {
-        recoveryShown = (await api.setRecoveryCode(recoveryPassword)).code
+        const { code } = await api.setRecoveryCode(recoveryPassword)
+        if (gone) hold(code)
+        else recoveryShown = code
       } else if (asked === 'remove') {
         await api.clearRecoveryCode(recoveryPassword)
         recoveryNotice = 'The recovery code is removed.'

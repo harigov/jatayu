@@ -413,15 +413,7 @@
 </script>
 
 <div class="panes">
-  {#if (pane === 'routines' && app.supportsRoutines && !editing) || assistant.loading}
-    <header class="head">
-      {#if assistant.loading}<Loading />{/if}
-      <span class="spacer"></span>
-      {#if pane === 'routines' && app.supportsRoutines && !editing}
-        <button class="btn btn-primary" onclick={() => void assistant.draft()}>New routine</button>
-      {/if}
-    </header>
-  {/if}
+  {#if assistant.loading}<Loading />{/if}
 
   <div class="body">
     {#if pane === 'runs'}
@@ -456,74 +448,84 @@
             {/snippet}
           </EmptyState>
         {:else}
-          {#if jobs.jobs.length > 0}
-            <!-- Work it took away to do, beside what its routines did. Above
-               them because there is little of it and it is the part that is
-               still moving: a job or a watch is the one thing on this page
-               that can be going while it is read. -->
+          <!-- Work it took away to do, above what its routines did: there is
+               little of it and it is the part that is still moving. A job or a
+               watch is the one thing here that can be going while it is read. -->
+          <div>
             {#if watching.length > 0}
-              <p class="lead heading">Watching</p>
-              {#each watching as job (job.id)}
-                <JobCard {job} onremove={() => void jobs.remove(job.id)} />
-              {/each}
+              <SettingsSection title="Watching" plain>
+                <div class="cards">
+                  {#each watching as job (job.id)}
+                    <JobCard {job} onremove={() => void jobs.remove(job.id)} />
+                  {/each}
+                </div>
+              </SettingsSection>
             {/if}
             {#if otherJobs.length > 0}
-              <p class="lead heading">Background work</p>
-              {#each otherJobs as job (job.id)}
-                <JobCard {job} onremove={() => void jobs.remove(job.id)} />
-              {/each}
+              <SettingsSection title="Background work" plain>
+                <div class="cards">
+                  {#each otherJobs as job (job.id)}
+                    <JobCard {job} onremove={() => void jobs.remove(job.id)} />
+                  {/each}
+                </div>
+              </SettingsSection>
             {/if}
             {#if assistant.runs.length > 0}
-              <p class="lead heading">Routine runs</p>
+              <SettingsSection title="Routine runs" plain>
+                <div class="cards">
+                  {#each assistant.runs as run (run.id)}
+                    <article
+                      class="card"
+                      class:unseen={!run.seen}
+                      oncontextmenu={(e) => menu.show(e, runMenu(run))}
+                    >
+                      <header class="cardhead">
+                        <span class="name">{run.routineName}</span>
+                        <span class="pill {run.outcome}">{OUTCOME_WORDS[run.outcome]}</span>
+                        <span class="spacer"></span>
+                        <span class="dim">{relativeTime(run.startedAt)}</span>
+                      </header>
+
+                      {#if run.reason}
+                        <p class="reason">{run.reason}</p>
+                      {/if}
+
+                      {#if run.summary}
+                        <!-- Safe by construction, and checked: `renderMarkdown` escapes
+                           the text before it converts any of it, so every angle
+                           bracket that comes back was written by that module. The
+                           same argument the rail makes, with the same tests behind it
+                           in `scripts/markdown.test.mjs`. -->
+                        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                        <div class="said">{@html renderMarkdown(run.summary)}</div>
+                      {/if}
+
+                      {#if run.delivered?.length}
+                        {@const words = deliveredWords(run)}
+                        {#if words.ok}<p class="hint">{words.ok}</p>{/if}
+                        {#each words.failed as line, i (i)}
+                          <p class="reason">{line}</p>
+                        {/each}
+                      {/if}
+
+                      {#if run.conversationId}
+                        <footer class="cardfoot">
+                          <button class="link" onclick={() => void openRun(run)}>
+                            What it did, step by step
+                          </button>
+                          {#if run.steps > 0}
+                            <span class="dim"
+                              >· {run.steps} {run.steps === 1 ? 'step' : 'steps'}</span
+                            >
+                          {/if}
+                        </footer>
+                      {/if}
+                    </article>
+                  {/each}
+                </div>
+              </SettingsSection>
             {/if}
-          {/if}
-          {#each assistant.runs as run (run.id)}
-            <article
-              class="card"
-              class:unseen={!run.seen}
-              oncontextmenu={(e) => menu.show(e, runMenu(run))}
-            >
-              <header class="cardhead">
-                <span class="name">{run.routineName}</span>
-                <span class="pill {run.outcome}">{OUTCOME_WORDS[run.outcome]}</span>
-                <span class="spacer"></span>
-                <span class="dim">{relativeTime(run.startedAt)}</span>
-              </header>
-
-              {#if run.reason}
-                <p class="reason">{run.reason}</p>
-              {/if}
-
-              {#if run.summary}
-                <!-- Safe by construction, and checked: `renderMarkdown` escapes
-                   the text before it converts any of it, so every angle
-                   bracket that comes back was written by that module. The
-                   same argument the rail makes, with the same tests behind it
-                   in `scripts/markdown.test.mjs`. -->
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <div class="said">{@html renderMarkdown(run.summary)}</div>
-              {/if}
-
-              {#if run.delivered?.length}
-                {@const words = deliveredWords(run)}
-                {#if words.ok}<p class="hint">{words.ok}</p>{/if}
-                {#each words.failed as line, i (i)}
-                  <p class="reason">{line}</p>
-                {/each}
-              {/if}
-
-              {#if run.conversationId}
-                <footer class="cardfoot">
-                  <button class="link" onclick={() => void openRun(run)}>
-                    What it did, step by step
-                  </button>
-                  {#if run.steps > 0}
-                    <span class="dim">· {run.steps} {run.steps === 1 ? 'step' : 'steps'}</span>
-                  {/if}
-                </footer>
-              {/if}
-            </article>
-          {/each}
+          </div>
         {/if}
       {/if}
     {:else if pane === 'routines'}
@@ -694,27 +696,6 @@
             </button>
           </div>
         </div>
-      {:else if assistant.routines.length === 0}
-        <SettingsSection
-          title="Start from one"
-          note="A routine is a time and an instruction in your own words. Every word can be changed."
-        >
-          {#each assistant.templates as t (t.name)}
-            <button
-              class="set-row set-link template"
-              disabled={!t.available}
-              onclick={() => void assistant.draft(t)}
-            >
-              <span class="set-words">
-                <span class="set-name">{t.name}</span>
-                <span class="set-hint">{t.note}</span>
-                {#if !t.available}
-                  <span class="set-hint">Needs a calendar in this vault.</span>
-                {/if}
-              </span>
-            </button>
-          {/each}
-        </SettingsSection>
       {:else}
         {#snippet routineCard(routine: RoutineInfo)}
           {@const isDream = routine.kind?.type === 'dream'}
@@ -847,17 +828,50 @@
               </div>
             </SettingsSection>
           {/if}
-          {#if customRoutines.length > 0}
-            <SettingsSection
-              title="Your routines"
-              info="A routine is a time and an instruction in your own words, run on its own and logged."
-              plain
-            >
+          <SettingsSection
+            title="Your routines"
+            info="A routine is a time and an instruction in your own words, run on its own and logged."
+            plain
+          >
+            {#snippet aside()}
+              {#if app.supportsRoutines}
+                <button class="btn btn-sm btn-outline" onclick={() => void assistant.draft()}>
+                  New routine
+                </button>
+              {/if}
+            {/snippet}
+            {#if customRoutines.length > 0}
               <div class="cards">
                 {#each customRoutines as routine (routine.id)}
                   {@render routineCard(routine)}
                 {/each}
               </div>
+            {:else}
+              <div class="set-card">
+                <p class="set-pad set-empty">No routines of your own yet.</p>
+              </div>
+            {/if}
+          </SettingsSection>
+          {#if assistant.routines.length === 0}
+            <SettingsSection
+              title="Start from one"
+              note="A routine is a time and an instruction in your own words. Every word can be changed."
+            >
+              {#each assistant.templates as t (t.name)}
+                <button
+                  class="set-row set-link template"
+                  disabled={!t.available}
+                  onclick={() => void assistant.draft(t)}
+                >
+                  <span class="set-words">
+                    <span class="set-name">{t.name}</span>
+                    <span class="set-hint">{t.note}</span>
+                    {#if !t.available}
+                      <span class="set-hint">Needs a calendar in this vault.</span>
+                    {/if}
+                  </span>
+                </button>
+              {/each}
             </SettingsSection>
           {/if}
         </div>
@@ -922,12 +936,6 @@
     flex-direction: column;
     gap: var(--sp-3);
     min-width: 0;
-  }
-
-  .head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
   }
 
   .spacer {

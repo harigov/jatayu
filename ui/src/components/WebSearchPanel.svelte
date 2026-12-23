@@ -26,6 +26,7 @@
   import SearchEngineSettings from './SearchEngineSettings.svelte'
   import SubTabs from './SubTabs.svelte'
   import AssistantOff from './settings/AssistantOff.svelte'
+  import LinkRow from './settings/LinkRow.svelte'
   import ListEditor from './settings/ListEditor.svelte'
   import SettingsSection from './settings/SettingsSection.svelte'
   import SwitchRow from './settings/SwitchRow.svelte'
@@ -120,8 +121,8 @@
   <SettingsSection title="The web">
     <SwitchRow
       label="Let the assistant use the web"
-      hint="Searches, addresses and place names leave this computer when it does."
-      info="It can search, read pages, check the weather and find places. A search goes to your search engine, a page's address to that site, a forecast's place to Open-Meteo, and places and routes to OpenStreetMap and Transitous."
+      hint="Searches, addresses, places and meeting attendees' names leave this computer."
+      info="A search, with attendees' names when preparing a meeting, goes to your search engine, a page's address to that site, a forecast's place to Open-Meteo, and places and routes to OpenStreetMap and Transitous."
       checked={settings.web}
       onchange={(web: boolean) => agent.change({ web })}
     />
@@ -129,7 +130,7 @@
       {#if app.can('driveBrowser')}
         <SwitchRow
           child
-          label="Let it use a browser"
+          label="Let the assistant use a browser"
           hint="For sites that need a click or a form. It asks before typing anything."
           info="It works in a private copy of Chrome or Chromium that is signed in to nothing, is thrown away afterwards, and cannot reach this computer or your network. It never types passwords, codes or card details."
           checked={settings.browser ?? false}
@@ -138,7 +139,7 @@
       {/if}
       <SwitchRow
         child
-        label="Ask before opening an address it made up"
+        label="Ask before opening an address the assistant made up"
         hint="Off, a page it read could steer it into sending something out in an address."
         info="Searches never ask, nor do pages you or a search pointed it to. An address it put together itself does, when it carries what could be data or comes after reading mail or a page. Unattended work always stops there."
         checked={settings.confirmWeb ?? true}
@@ -178,6 +179,14 @@
       BUILT_IN_SEARCH_SITES,
     )}. Add your own, or one with the same name to replace it: an Amazon for amazon.in, say."
   >
+    {#if !(settings.desktop ?? true)}
+      <LinkRow
+        label="These do nothing yet"
+        hint="“Let it act on this computer” is off, under Assistant."
+        tab="assistant"
+        part="computer"
+      />
+    {/if}
     {#if own.length > 0}
       <ul class="set-list" aria-label="Site shortcuts">
         {#each own as site, at (site.name)}

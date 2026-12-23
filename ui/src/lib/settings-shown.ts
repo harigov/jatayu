@@ -30,10 +30,6 @@ export function settingsTabShown(tab: SettingsTab): boolean {
     case 'routines':
     case 'briefs':
       return agent.supported && app.supportsRoutines
-    // The keys are the computer's; on a phone, its own keyboard, which types
-    // through the computer that holds the vault.
-    case 'keys':
-      return !isWeb && !phoneVault()
     case 'accounts':
       return app.canShow('mail') || app.canShow('calendar')
     case 'sorting':

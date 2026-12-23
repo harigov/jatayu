@@ -46,7 +46,7 @@
   import Loading from './Loading.svelte'
   import SubTabs from './SubTabs.svelte'
   import ChoiceRow from './settings/ChoiceRow.svelte'
-  import NumberRow from './settings/NumberRow.svelte'
+  import SettingRow from './settings/SettingRow.svelte'
   import SaveBar from './settings/SaveBar.svelte'
   import SettingsSection from './settings/SettingsSection.svelte'
   import SwitchRow from './settings/SwitchRow.svelte'
@@ -138,7 +138,18 @@
     draft.podcasts.download =
       type === 'newest' ? { type, count: now.type === 'newest' ? now.count : 1 } : { type }
   }
-  function setDownloadCount(count: number | null) {
+  /** A whole number inside a range, or `null` for what is not one yet -- an
+   *  empty box on the way to being typed into. */
+  function whole(raw: string, least: number, most: number): number | null {
+    if (raw.trim() === '') return null
+    const n = Math.round(Number(raw))
+    return Number.isFinite(n) ? Math.min(most, Math.max(least, n)) : null
+  }
+
+  const uid = $props.id()
+
+  function setDownloadCount(raw: string) {
+    const count = whole(raw, 1, 99)
     if (draft && count !== null && draft.podcasts.download.type === 'newest') {
       draft.podcasts.download = { type: 'newest', count }
     }
@@ -154,11 +165,17 @@
           ? { type, count: now.type === 'newest' ? now.count : 5 }
           : { type }
   }
-  function setKeepNumber(n: number | null) {
-    if (!draft || n === null) return
+  function setKeepNumber(raw: string) {
+    if (!draft) return
     const keep = draft.podcasts.keep
-    if (keep.type === 'afterPlayed') draft.podcasts.keep = { type: 'afterPlayed', days: n }
-    else if (keep.type === 'newest') draft.podcasts.keep = { type: 'newest', count: n }
+    if (keep.type === 'afterPlayed') {
+      // The service keeps the window between a day and sixty.
+      const days = whole(raw, 1, 60)
+      if (days !== null) draft.podcasts.keep = { type: 'afterPlayed', days }
+    } else if (keep.type === 'newest') {
+      const count = whole(raw, 1, 99)
+      if (count !== null) draft.podcasts.keep = { type: 'newest', count }
+    }
   }
 
   // ── Recommended ──────────────────────────────────────────────────────
@@ -230,11 +247,8 @@
   }
   // ── Clean-up ─────────────────────────────────────────────────────────
 
-  function setDays(
-    kind: 'feeds' | 'newsletters',
-    field: 'readDays' | 'unreadDays',
-    days: number | null,
-  ) {
+  function setDays(kind: 'feeds' | 'newsletters', field: 'readDays' | 'unreadDays', raw: string) {
+    const days = whole(raw, 1, MAX_RETENTION_DAYS)
     if (draft && days !== null) draft.cleanup[kind][field] = days
   }
 
@@ -328,21 +342,52 @@
 
 <SubTabs {tabs} bind:value={() => sub, (v: string) => (picked = v)} label="Feed sections" />
 
+<!-- A number of the draft's. It is taken as it is typed, not on leaving the
+     box as a `NumberRow`'s is: Save would still be off under the finger. -->
+{#snippet num(
+  key: string,
+  label: string,
+  hint: string | null,
+  value: number | null,
+  most: number,
+  unit: string,
+  set: (raw: string) => void,
+  child: boolean,
+)}
+  {@const id = `${uid}-${key}`}
+  <SettingRow {label} {hint} for={id} hintId="{id}-hint" {child}>
+    <input
+      {id}
+      class="field set-number"
+      type="number"
+      inputmode="numeric"
+      aria-describedby={hint ? `${id}-hint` : undefined}
+      min="1"
+      max={most}
+      value={value ?? ''}
+      oninput={(e) => set(e.currentTarget.value)}
+      onchange={(e) => (e.currentTarget.value = String(value ?? ''))}
+    />
+    <span class="set-unit">{unit}</span>
+  </SettingRow>
+{/snippet}
+
 {#snippet days(
   label: string,
   hint: string | null,
   kind: 'feeds' | 'newsletters',
   field: 'readDays' | 'unreadDays',
 )}
-  <NumberRow
-    {label}
-    {hint}
-    value={draft?.cleanup[kind][field] ?? null}
-    min={1}
-    max={MAX_RETENTION_DAYS}
-    unit="days"
-    onchange={(n: number | null) => setDays(kind, field, n)}
-  />
+  {@render num(
+    `${kind}-${field}`,
+    label,
+    hint,
+    draft?.cleanup[kind][field] ?? null,
+    MAX_RETENTION_DAYS,
+    'days',
+    (raw) => setDays(kind, field, raw),
+    false,
+  )}
 {/snippet}
 
 {#if !draft}
@@ -364,15 +409,16 @@
         onchange={setDownload}
       />
       {#if d.podcasts.download.type === 'newest'}
-        <NumberRow
-          child
-          label="How many of the newest episodes"
-          value={d.podcasts.download.count}
-          min={1}
-          max={99}
-          unit="of each show"
-          onchange={setDownloadCount}
-        />
+        {@render num(
+          'download',
+          'How many of the newest episodes',
+          null,
+          d.podcasts.download.count,
+          99,
+          'of each show',
+          setDownloadCount,
+          true,
+        )}
       {/if}
       <ChoiceRow
         label="Keep a downloaded episode"
@@ -384,25 +430,27 @@
       />
       {#if d.podcasts.keep.type === 'afterPlayed'}
         <!-- The service keeps the window between a day and sixty. -->
-        <NumberRow
-          child
-          label="Days after it is played"
-          value={d.podcasts.keep.days}
-          min={1}
-          max={60}
-          unit={d.podcasts.keep.days === 1 ? 'day' : 'days'}
-          onchange={setKeepNumber}
-        />
+        {@render num(
+          'keep-days',
+          'Days after it is played',
+          null,
+          d.podcasts.keep.days,
+          60,
+          d.podcasts.keep.days === 1 ? 'day' : 'days',
+          setKeepNumber,
+          true,
+        )}
       {:else if d.podcasts.keep.type === 'newest'}
-        <NumberRow
-          child
-          label="How many episodes to keep"
-          value={d.podcasts.keep.count}
-          min={1}
-          max={99}
-          unit="of each show"
-          onchange={setKeepNumber}
-        />
+        {@render num(
+          'keep-count',
+          'How many episodes to keep',
+          null,
+          d.podcasts.keep.count,
+          99,
+          'of each show',
+          setKeepNumber,
+          true,
+        )}
       {/if}
     </SettingsSection>
 
@@ -455,18 +503,19 @@
           checked={d.ranking.goals}
           onchange={(on: boolean) => (d.ranking.goals = on)}
         />
-        <NumberRow
-          child
-          label="Look back"
-          hint="Only stories this recent are recommended and ranked."
-          value={d.ranking.windowDays}
-          min={1}
-          max={60}
-          unit={d.ranking.windowDays === 1 ? 'day' : 'days'}
-          onchange={(n: number | null) => {
+        {@render num(
+          'window',
+          'Look back',
+          'Only stories this recent are recommended and ranked.',
+          d.ranking.windowDays,
+          60,
+          d.ranking.windowDays === 1 ? 'day' : 'days',
+          (raw) => {
+            const n = whole(raw, 1, 60)
             if (n !== null) d.ranking.windowDays = n
-          }}
-        />
+          },
+          true,
+        )}
       {/if}
       <div class="set-row" role="status">
         <div class="set-words">
@@ -620,17 +669,19 @@
         onchange={setAutofill}
       />
       {#if d.autofill != null}
-        <NumberRow
-          child
-          label="At least"
-          value={d.autofill}
-          min={1}
-          max={50}
-          unit={d.autofill === 1 ? 'thing long' : 'things long'}
-          onchange={(n: number | null) => {
+        {@render num(
+          'autofill',
+          'At least',
+          null,
+          d.autofill,
+          50,
+          d.autofill === 1 ? 'thing long' : 'things long',
+          (raw) => {
+            const n = whole(raw, 1, 50)
             if (n !== null) d.autofill = n
-          }}
-        />
+          },
+          true,
+        )}
       {/if}
       <SwitchRow
         label="Play the next one when one ends"

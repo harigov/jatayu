@@ -283,7 +283,7 @@
             {#if confirming === limit.id}
               <button
                 type="button"
-                class="btn btn-sm btn-ghost-danger"
+                class="btn btn-sm btn-outline btn-ghost-danger"
                 onclick={() => remove(limit)}
               >
                 Delete it
@@ -301,7 +301,7 @@
               >
               <button
                 type="button"
-                class="btn btn-sm btn-ghost-danger"
+                class="btn btn-sm btn-outline btn-ghost-danger"
                 disabled={working !== null}
                 aria-label="Delete {limitTitle(limit, nameOf)}"
                 onclick={() => (confirming = limit.id)}>Delete</button

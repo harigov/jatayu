@@ -340,10 +340,14 @@
   let switching = $state(false)
   let saving = $state(false)
   let notice = $state<string | null>(null)
+  /** The brief whose Save was refused: the reason is said beside that button,
+   *  and every other failure beside the switch it came from. */
+  let unsaved = $state<BriefKind | null>(null)
 
   async function setOn(next: boolean) {
     switching = true
     notice = null
+    unsaved = null
     await briefs.setOn(kind, next)
     switching = false
   }
@@ -357,6 +361,7 @@
     if (!next) return
     saving = true
     notice = null
+    unsaved = null
     // What the scheduler may have written since the draft began -- a run's
     // `lastRunAt` above all, which written back stale would have the brief
     // made a second time -- is read fresh rather than taken from the draft.
@@ -375,7 +380,10 @@
       delivery: { ...plain.delivery, ask: false },
     })
     saving = false
-    if (!saved) return
+    if (!saved) {
+      unsaved = k
+      return
+    }
     // The reload inside `save` found this draft touched and left it; it is
     // what was saved now, so it is taken back from what the store holds.
     adopt(k, briefs.routineOf(k), true)
@@ -447,13 +455,19 @@
           button={making ? 'Making it…' : 'Make one now'}
           busy={making}
           disabled={dirty}
-          onclick={() => briefs.makeNow(kind)}
+          onclick={() => {
+            unsaved = null
+            void briefs.makeNow(kind)
+          }}
         />
         <LinkRow
           label="Open in Overview"
           hint="Every brief is kept in the Brief panel there."
           onclick={openInOverview}
         />
+        {#if briefs.error && !unsaved}
+          <p class="set-pad set-problem" role="alert">{briefs.error}</p>
+        {/if}
       </div>
 
       {#if on && draft && spec}
@@ -723,13 +737,16 @@
           section="Before a meeting"
         />
       </div>
-      {#if briefs.error}
-        <p class="set-problem" role="alert">{briefs.error}</p>
-      {/if}
     </div>
 
     {#if on}
-      <SaveBar {dirty} {saving} notice={dirty ? null : notice} onsave={save} />
+      <SaveBar
+        {dirty}
+        {saving}
+        notice={dirty ? null : notice}
+        problem={unsaved === kind ? briefs.error : null}
+        onsave={save}
+      />
     {/if}
   {/if}
 {/if}

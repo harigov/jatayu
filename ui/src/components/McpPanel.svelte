@@ -279,7 +279,7 @@
       {/if}
 
       <SwitchRow
-        label="Let it delete things"
+        label="Let the agent delete things"
         hint="Deletes are then approved in the client's own app, not here."
         info="Off by default, and then a tool that removes something is left out of the list rather than offered and refused. Claude Code and Claude Desktop both ask before running one."
         checked={mcp.allowDestructive}

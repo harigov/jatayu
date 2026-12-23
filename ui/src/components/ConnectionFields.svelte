@@ -157,6 +157,10 @@
         .map((name) => ({ key: nextKey++, name, value: '', saved: storedNames().includes(name) })),
     ),
   )
+  // Both boxes are opened once, by what was already filled in: tied to what is
+  // being typed, emptying the last field would close the box under the cursor.
+  const rowsOpen = untrack(() => rows.length > 0)
+  const cwdOpen = untrack(() => transport.type === 'stdio' && !!transport.cwd)
   /** Saved names taken out of the list, to be emptied when the patch is sent. */
   let removed = $state<string[]>([])
 
@@ -318,7 +322,7 @@
 {/if}
 
 {#if !http}
-  <Advanced open={transport.type === 'stdio' && !!transport.cwd}>
+  <Advanced open={cwdOpen}>
     <TextRow
       label="Working folder (optional)"
       value={transport.type === 'stdio' ? (transport.cwd ?? '') : ''}
@@ -328,7 +332,7 @@
   </Advanced>
 {/if}
 
-<Advanced label={http ? 'Headers' : 'Environment variables'} open={rows.length > 0}>
+<Advanced label={http ? 'Headers' : 'Environment variables'} open={rowsOpen}>
   <div class="set-pad named">
     <span>
       {#if http}

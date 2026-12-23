@@ -296,6 +296,7 @@
         label="Checks before sending"
         hint="Grammar at the moment you send is checked there, in Mail writing."
         tab="writing"
+        part="checks"
       />
       {#if settingsError}<p class="set-pad set-problem" role="alert">{settingsError}</p>{/if}
     {/if}

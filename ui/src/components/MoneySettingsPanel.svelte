@@ -160,8 +160,8 @@
 
 <SettingsSection
   title="Bank links"
-  note="Your own Plaid keys, free for ten bank sign-ins. Bank data goes only to this vault."
-  info="Plaid is the service many budgeting apps use to read accounts and transactions from a bank. Your bank data goes from Plaid to this vault and nowhere else. Connecting is read-only: nothing here can move money."
+  note="Bank data goes from Plaid to this vault and nowhere else. Free for ten sign-ins."
+  info="Plaid is the service many budgeting apps use to read accounts and transactions from a bank. Jatayu uses keys from your own Plaid account. Connecting is read-only: nothing here can move money."
 >
   {#if setup === null}
     <div class="set-pad"><Loading /></div>
@@ -172,7 +172,11 @@
         ? 'the sandbox'
         : 'production'}{setup.clientIdHint ? `, client id …${setup.clientIdHint}` : ''}."
     >
-      <button type="button" class="btn btn-sm btn-ghost-danger" onclick={() => (confirming = true)}>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline btn-ghost-danger"
+        onclick={() => (confirming = true)}
+      >
         Remove keys
       </button>
     </SettingRow>
@@ -274,7 +278,7 @@
     <SettingRow label="Contact" hint={contact}>
       <button
         type="button"
-        class="btn btn-sm btn-ghost-danger"
+        class="btn btn-sm btn-outline btn-ghost-danger"
         disabled={savingContact}
         onclick={() => void saveContact('')}
       >

@@ -74,6 +74,7 @@
   let savedLearn = $state(true)
   let loadError = $state<string | null>(null)
   let notice = $state<string | null>(null)
+  let problem = $state<string | null>(null)
   let saving = $state(false)
   const tabs = settingsParts('writing')
   let sub = $state('how')
@@ -217,11 +218,12 @@
   async function save() {
     if (!draft) return
     notice = null
+    problem = null
     // Typed in the box and not yet added is still meant: Save would lose it.
     addCheck()
     const sendChecks = draft.sendChecks.map((c) => ({ text: c.text.trim(), on: c.on }))
     if (sendChecks.some((c) => !c.text)) {
-      notice = 'A check before sending has no words. Write it, or remove it.'
+      problem = 'A check before sending has no words. Write it, or remove it.'
       return
     }
     saving = true
@@ -236,7 +238,7 @@
         notice = null
       }, 4000)
     } catch (e) {
-      notice = errorMessage(e)
+      problem = errorMessage(e)
     } finally {
       saving = false
     }
@@ -431,7 +433,7 @@
     </SettingsSection>
   {/if}
 
-  <SaveBar {dirty} {saving} {notice} onsave={save} />
+  <SaveBar {dirty} {saving} {notice} {problem} onsave={save} />
 {/if}
 
 {#if forgetting}

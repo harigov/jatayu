@@ -19,7 +19,7 @@
   // do over Notes or Mail. Escape is a row in `shortcuts.svelte.ts`'s table,
   // not a handler here; the search box takes its own first.
 
-  import { onMount, tick, untrack } from 'svelte'
+  import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { admin } from '../lib/admin.svelte'
   import { agent } from '../lib/agent.svelte'
   import { isWeb, mobileShell } from '../lib/api'
@@ -68,8 +68,10 @@
   let asked = panels.settings
   $effect(() => {
     const t = panels.settings
+    // A part or a section asked for is a page asked for, the last one too.
+    const within = panels.settingsPart ?? panels.settingsSection
     untrack(() => {
-      if (t === asked) return
+      if (t === asked && within === null) return
       asked = t
       if (t !== null) pageOpen = true
     })
@@ -155,7 +157,27 @@
   // ── Search ─────────────────────────────────────────────────────────────
 
   let query = $state('')
-  const found = $derived(searchSettings(query, settingsEntryShown).slice(0, 12))
+  const found = $derived(searchSettings(query, offered).slice(0, 12).map(placed))
+
+  /** A window onto a vault another computer serves, or a phone: Devices says so
+   *  where its sections would be. */
+  const servesNothing = $derived(isWeb || !!app.remote || !app.can('serveOthers'))
+
+  /** Whether this window has what `entry` names: `settingsEntryShown` answers
+   *  for the page, and this for the sections and tabs a page leaves out. */
+  function offered(entry: SettingsEntry): boolean {
+    if (!settingsEntryShown(entry)) return false
+    if (entry.at === 'Use another vault') return !servesNothing
+    if (entry.part === 'browser') return app.supportsScreenTime
+    return true
+  }
+
+  /** Where `entry` leads here. Letting an agent in has no tab in a window that
+   *  cannot, so it leads to what says why. */
+  function placed(entry: SettingsEntry): SettingsEntry {
+    if (entry.part !== 'agents' || !servesNothing) return entry
+    return { label: entry.label, tab: 'devices', at: 'Share on your network' }
+  }
 
   /** "Web search › Access": where a hit is. */
   function whereIs(entry: SettingsEntry): string {
@@ -175,7 +197,7 @@
       e.preventDefault()
       e.stopPropagation()
       query = ''
-    } else if (e.key === 'Enter' && found[0]) {
+    } else if (e.key === 'Enter' && !e.isComposing && found[0]) {
       e.preventDefault()
       goTo(found[0])
     }
@@ -191,29 +213,56 @@
     if (pane) pane.scrollTop = 0
   })
 
-  // Many pages read their settings before they draw them, so the section is
-  // waited for, a couple of seconds at the most.
+  let stopLanding: (() => void) | undefined
+  onDestroy(() => stopLanding?.())
+
   $effect(() => {
     const title = panels.settingsSection
     if (title === null || !pane) return
     const root = pane
-    const land = () => {
-      const at = root.querySelector(`[data-section="${CSS.escape(title)}"]`)
-      if (!at) return false
-      at.scrollIntoView({ block: 'start' })
-      at.classList.add('found')
-      setTimeout(() => at.classList.remove('found'), 1600)
-      return true
-    }
-    let tries = 0
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const look = () => {
-      if (land() || ++tries > 20) panels.settingsSection = null
-      else timer = setTimeout(look, 100)
-    }
-    void tick().then(look)
-    return () => clearTimeout(timer)
+    untrack(() => {
+      stopLanding?.()
+      stopLanding = landOn(root, title)
+      panels.settingsSection = null
+    })
   })
+
+  /**
+   * Scroll to the section titled `title`, and stay with it for a few seconds:
+   * many pages read their settings before they draw them, so it may not be
+   * there yet, and what loads above it later pushes it away. Anything the
+   * person does ends this. Answers how to end it.
+   */
+  function landOn(root: HTMLElement, title: string): () => void {
+    const inputs = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+    const until = Date.now() + 4000
+    let marked: Element | null = null
+    let over = false
+    const stop = () => {
+      over = true
+      clearInterval(timer)
+      for (const name of inputs) window.removeEventListener(name, stop, true)
+    }
+    const look = () => {
+      if (over) return
+      const at = root.querySelector(`[data-section="${CSS.escape(title)}"]`)
+      if (at) {
+        // The pane alone: `scrollIntoView` also shoves the window's own
+        // boxes up when the pane is still too short to reach.
+        root.scrollTop += at.getBoundingClientRect().top - root.getBoundingClientRect().top - 16
+        if (at !== marked) {
+          marked = at
+          at.classList.add('found')
+          setTimeout(() => at.classList.remove('found'), 1600)
+        }
+      }
+      if (Date.now() > until) stop()
+    }
+    const timer = setInterval(look, 100)
+    for (const name of inputs) window.addEventListener(name, stop, { capture: true, passive: true })
+    void tick().then(look)
+    return stop
+  }
 </script>
 
 <!-- This page's left column, the way `TodoNav` or `CalendarNav` is the todo

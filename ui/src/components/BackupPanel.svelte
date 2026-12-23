@@ -75,6 +75,8 @@
   let accessKeyId = $state('')
   let secretAccessKey = $state('')
   let notice = $state<string | null>(null)
+  /** Why the last save, or removing the keys, did not happen. */
+  let problem = $state<string | null>(null)
   let saving = $state(false)
   /** "Another S3-compatible service", open when one is already set. */
   let endpointOpen = $state(false)
@@ -131,6 +133,7 @@
     if (noticeTimer) clearTimeout(noticeTimer)
     noticeTimer = null
     notice = null
+    problem = null
   }
 
   const view = $derived(backup.view)
@@ -275,7 +278,7 @@
     const secret = secretAccessKey.trim()
     const withKey = usesStoredKey(settings.destination) && (id !== '' || secret !== '')
     if (withKey && (!id || !secret)) {
-      notice = 'An access key comes in two halves: paste both the key ID and its secret.'
+      problem = 'An access key comes in two halves: paste both the key ID and its secret.'
       return
     }
     saving = true
@@ -292,7 +295,7 @@
       if (backup.settings) seed(backup.settings)
       announce('Saved.')
     } catch (e) {
-      notice = sentence(errorMessage(e))
+      problem = sentence(errorMessage(e))
     } finally {
       saving = false
     }
@@ -303,7 +306,7 @@
     try {
       await backup.clearKeys()
     } catch (e) {
-      notice = sentence(errorMessage(e))
+      problem = sentence(errorMessage(e))
     }
   }
 
@@ -642,7 +645,7 @@
                   <SettingRow label="An access key is stored." child>
                     <button
                       type="button"
-                      class="btn btn-sm btn-ghost-danger"
+                      class="btn btn-sm btn-outline btn-ghost-danger"
                       onclick={() => void removeKeys()}>Remove</button
                     >
                   </SettingRow>
@@ -857,7 +860,7 @@
   {/if}
 
   {#if sub !== 'copies'}
-    <SaveBar {dirty} {saving} {notice} onsave={save} />
+    <SaveBar {dirty} {saving} {notice} {problem} onsave={save} />
   {/if}
 {/if}
 

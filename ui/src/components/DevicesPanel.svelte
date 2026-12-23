@@ -23,9 +23,10 @@
   <SettingsSection title="Share on your network">
     <div class="set-pad">
       {#if app.boot?.local && !app.can('serveOthers')}
-        This phone keeps your vault itself and does not share it with other devices.
+        This phone keeps your vault itself. It does not share it with other devices, browsers or
+        agents.
       {:else}
-        <RemoteNote what="Sharing" />
+        <RemoteNote what="Access for other devices, browsers and agents" />
       {/if}
     </div>
   </SettingsSection>

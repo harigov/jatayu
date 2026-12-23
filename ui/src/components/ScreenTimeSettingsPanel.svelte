@@ -30,7 +30,6 @@
   import Loading from './Loading.svelte'
   import SiteLimitsEditor from './SiteLimitsEditor.svelte'
   import SubTabs from './SubTabs.svelte'
-  import ActionRow from './settings/ActionRow.svelte'
   import Advanced from './settings/Advanced.svelte'
   import ChoiceRow from './settings/ChoiceRow.svelte'
   import LinkRow from './settings/LinkRow.svelte'
@@ -636,13 +635,14 @@
       onchange={(next: Span) => (span = next)}
     />
     <!-- `deleteRange` asks before it deletes anything. -->
-    <ActionRow
+    <SettingRow
       label="Delete screen time"
       hint="Everything recorded in that stretch, on every device."
-      button="Delete…"
-      danger
-      onclick={deleteSpan}
-    />
+    >
+      <button type="button" class="btn btn-outline btn-ghost-danger" onclick={deleteSpan}>
+        Delete…
+      </button>
+    </SettingRow>
   </SettingsSection>
 {/if}
 

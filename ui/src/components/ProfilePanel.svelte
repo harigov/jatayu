@@ -33,6 +33,7 @@
 
   let draft = $state<Profile | null>(null)
   let notice = $state<string | null>(null)
+  let problem = $state<string | null>(null)
   let saving = $state(false)
   let noticeTimer: ReturnType<typeof setTimeout> | null = null
   // What was last read or written, to tell whether the fields have a change
@@ -82,6 +83,7 @@
     if (noticeTimer) clearTimeout(noticeTimer)
     noticeTimer = null
     notice = null
+    problem = null
   }
 
   async function save() {
@@ -94,7 +96,7 @@
       notice = 'Saved.'
       noticeTimer = setTimeout(() => (notice = null), 2400)
     } catch (e) {
-      notice = e instanceof Error ? e.message : String(e)
+      problem = e instanceof Error ? e.message : String(e)
     } finally {
       saving = false
     }
@@ -170,7 +172,7 @@
       </SettingRow>
     </SettingsSection>
 
-    <SaveBar dirty={unsaved && !!app.status?.writable} {saving} {notice} onsave={save} />
+    <SaveBar dirty={unsaved && !!app.status?.writable} {saving} {notice} {problem} onsave={save} />
   {:else if shown === 'now'}
     <WhatMatters />
   {:else if shown === 'feedback'}

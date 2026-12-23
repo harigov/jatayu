@@ -51,6 +51,7 @@
 
   let draft = $state<MeetingSettings | null>(null)
   let notice = $state<string | null>(null)
+  let problem = $state<string | null>(null)
   let saving = $state(false)
   const tabs = settingsParts('meetings')
   let sub = $state('general')
@@ -79,6 +80,7 @@
   async function save() {
     if (!draft) return
     notice = null
+    problem = null
     saving = true
     try {
       // The words to spell right are Settings → Models → Speech's now. This
@@ -88,7 +90,7 @@
       draft = structuredClone($state.snapshot(meetings.view!.settings))
       say('Saved.')
     } catch (e) {
-      notice = e instanceof Error ? e.message : String(e)
+      problem = e instanceof Error ? e.message : String(e)
     } finally {
       saving = false
     }
@@ -452,7 +454,7 @@
     </SettingsSection>
   {/if}
 
-  <SaveBar {dirty} {saving} {notice} onsave={save} />
+  <SaveBar {dirty} {saving} {notice} {problem} onsave={save} />
 {/if}
 
 {#if pendingVoiceDelete}

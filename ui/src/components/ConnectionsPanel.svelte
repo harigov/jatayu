@@ -84,9 +84,20 @@
 
   /** Letting an agent in is for the computer that holds the vault, and a
    *  browser extension sends to one that records screen time. */
+  const serves = $derived(!isWeb && !app.remote && app.can('serveOthers'))
+  /** Some builds cannot listen for agents at all, and `McpPanel` then draws
+   *  nothing: no tab for them until the shell has said it can. */
+  let listens = $state(false)
+  $effect(() => {
+    if (!serves) return
+    void api
+      .mcpStatus()
+      .then(() => (listens = true))
+      .catch(() => (listens = false))
+  })
   const offered = $derived({
     services: true,
-    agents: !isWeb && !app.remote && app.can('serveOthers'),
+    agents: serves && listens,
     browser: !isWeb && !mobileShell && app.supportsScreenTime,
   } as Record<string, boolean>)
   const tabs = $derived(settingsParts('connections').filter((p) => offered[p.id]))

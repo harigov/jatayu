@@ -269,7 +269,7 @@
   color: var(--fg-faint);
 }
 .set-link > .set-value {
-  flex: 0 1 auto;
+  flex: none;
   max-width: 45%;
 }
 
@@ -408,6 +408,11 @@
 /* ── A phone ──────────────────────────────────────────────────────────── */
 [data-phone] .set-row {
   min-height: 52px;
+  gap: var(--sp-2) var(--sp-4);
+}
+/* A menu or a button stays beside a short name; a strip takes a line. */
+[data-phone] .set-row:not(.stack) > .set-words {
+  flex-basis: 9rem;
 }
 [data-phone] .set-row > .set-control:has(> .seg-group, > .set-select) {
   flex: 1 1 100%;

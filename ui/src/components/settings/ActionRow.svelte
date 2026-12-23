@@ -34,7 +34,7 @@
   <button
     type="button"
     class="btn"
-    class:btn-outline={!primary && !danger}
+    class:btn-outline={!primary || danger}
     class:btn-primary={primary && !danger}
     class:btn-ghost-danger={danger}
     disabled={disabled || busy}

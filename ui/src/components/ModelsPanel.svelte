@@ -165,7 +165,7 @@
       await settingsChangedBehindUs()
       say(said)
     } catch (e) {
-      notice = errorMessage(e)
+      problem = errorMessage(e)
     } finally {
       routerBusy = false
     }
@@ -183,7 +183,7 @@
   const routerEverywhere = () =>
     routerDo(async () => {
       await api.openrouterUseEverywhere()
-      return 'Every model now uses OpenRouter.'
+      return 'Large, Medium, Small and pictures now use OpenRouter.'
     })
 
   async function addCredit() {
@@ -239,6 +239,8 @@
   }
   let keys = $state<Record<ModelSlot, string>>({ ...NO_KEYS })
   let notice = $state<string | null>(null)
+  /** What went wrong, which the foot of the page says as an alert. */
+  let problem = $state<string | null>(null)
   let saving = $state(false)
   /** Goes up when the draft is started again, so that a key box opened to
    *  replace a key closes. */
@@ -257,6 +259,7 @@
   let noticeTimer: ReturnType<typeof setTimeout> | null = null
   function say(message: string) {
     notice = message
+    problem = null
     if (noticeTimer) clearTimeout(noticeTimer)
     noticeTimer = setTimeout(() => {
       noticeTimer = null
@@ -267,6 +270,7 @@
     if (noticeTimer) clearTimeout(noticeTimer)
     noticeTimer = null
     notice = null
+    problem = null
   }
   onDestroy(() => {
     if (noticeTimer) clearTimeout(noticeTimer)
@@ -578,13 +582,13 @@
     // The machine's engines and disk are the server's administrator's: the
     // server refuses these for a person too, and this says why before asking.
     if (app.onSharedServer) {
-      notice = "Set by the server's administrator."
+      problem = "Set by the server's administrator."
       return
     }
     try {
       await action()
     } catch (e) {
-      notice = e instanceof Error ? e.message : String(e)
+      problem = e instanceof Error ? e.message : String(e)
     }
   }
 
@@ -1089,7 +1093,7 @@
     clearNotice()
     const refused = openRouterRefused($state.snapshot(draft))
     if (refused) {
-      notice = refused
+      problem = refused
       return
     }
     saving = true
@@ -1120,7 +1124,7 @@
       speechChanged()
       say('Saved.')
     } catch (e) {
-      notice = e instanceof Error ? e.message : String(e)
+      problem = e instanceof Error ? e.message : String(e)
     } finally {
       saving = false
     }
@@ -1132,7 +1136,7 @@
       await models.clearKey(tier)
       if (tier === 'speech') speechChanged()
     } catch (e) {
-      notice = e instanceof Error ? e.message : String(e)
+      problem = e instanceof Error ? e.message : String(e)
     }
   }
 </script>
@@ -1267,7 +1271,10 @@
           <button class="btn btn-sm btn-outline" onclick={() => void addCredit()}>Add credit</button
           >
         </SettingRow>
-        <SettingRow label="Use OpenRouter for everything" hint="Changes every model and saves.">
+        <SettingRow
+          label="Use OpenRouter for everything"
+          hint="Large, Medium, Small and pictures will send your data there. Saves at once."
+        >
           <button
             class="btn btn-sm btn-outline"
             disabled={routerBusy}
@@ -1358,7 +1365,7 @@
         {/if}
         {#if card.tier === 'small'}
           <LinkRow
-            label="What uses it"
+            label="What uses the Small model"
             hint="Chosen app by app in AI features, each switch saying what it sends."
             tab="ai"
           />
@@ -1397,7 +1404,7 @@
   {#if sub === 'decision'}
     <SettingsSection
       title="Decision model"
-      info="It does not write: it is shown a message and your categories, and picks one. At a provider that takes a fraction of a second and costs a fraction of a chat model. On this computer it is free and takes a second or a few."
+      info="It does not write: it is shown a message and your categories, and picks one. At a provider it takes under a second and costs little beside a chat model. On this computer it is free and takes a second or a few."
       aside={models.serverOwns('decision') ? serverBadge : undefined}
     >
       <SwitchRow
@@ -1527,7 +1534,7 @@
   {#if sub === 'speech'}
     <SettingsSection
       title="Speech to text"
-      info="Meeting notes use it to transcribe a call. It is set here once, so anything else in Jatayu that listens uses the same model and the same key."
+      info="Meeting notes, voice typing and anything else in Jatayu that listens use this one model and key. A recorded call has its silence cut on this computer first."
       aside={models.serverOwns('speech') ? serverBadge : undefined}
     >
       <SwitchRow
@@ -1556,7 +1563,7 @@
           hint={t.type === 'local'
             ? 'Runs here, so a call never leaves this computer.'
             : needsKey
-              ? `A recorded call’s speech, cut from silence here, is sent to ${speechProviderLabel(t)}.`
+              ? `Calls, voice typing and anything else that listens send speech to ${speechProviderLabel(t)}.`
               : endpoint
                 ? 'Audio never leaves this computer: the server runs here.'
                 : null}
@@ -2078,7 +2085,7 @@
   {#if confirmEverywhere}
     <ConfirmDialog
       title="Use OpenRouter for everything?"
-      detail="Every model changes to an OpenRouter one and is saved at once. Anything here you have not saved is dropped."
+      detail="The Large, Medium, Small and picture models change to OpenRouter ones and are saved at once. What they are asked is then sent to OpenRouter and billed to your account there. Voice mode, speech, voice and decision models stay. Anything here you have not saved is dropped."
       confirmLabel="Use OpenRouter"
       danger={false}
       onconfirm={() => {
@@ -2089,7 +2096,7 @@
     />
   {/if}
 
-  <SaveBar {dirty} {saving} {notice} onsave={save} />
+  <SaveBar {dirty} {saving} {notice} {problem} onsave={save} />
 {/if}
 
 <style>

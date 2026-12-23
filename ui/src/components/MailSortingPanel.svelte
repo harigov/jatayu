@@ -99,6 +99,7 @@
 
   let draft = $state<Editing | null>(null)
   let notice = $state<string | null>(null)
+  let problem = $state<string | null>(null)
   let saving = $state(false)
   let olderDays = $state<number | null>(365)
   let olderAgain = $state(false)
@@ -139,6 +140,7 @@
   let noticeTimer: ReturnType<typeof setTimeout> | null = null
   function confirm(message: string) {
     notice = message
+    problem = null
     if (noticeTimer) clearTimeout(noticeTimer)
     noticeTimer = setTimeout(() => {
       noticeTimer = null
@@ -379,6 +381,7 @@
     pendingTrash = null
     if (!draft || followUpsWrong) return
     notice = null
+    problem = null
     saving = true
     try {
       await sorting.save($state.snapshot(draft))
@@ -386,7 +389,7 @@
       confirm('Saved.')
       void sorting.refreshTidyRuns()
     } catch (e) {
-      notice = e instanceof Error ? e.message : String(e)
+      problem = e instanceof Error ? e.message : String(e)
     } finally {
       saving = false
     }
@@ -394,11 +397,12 @@
 
   async function undoRun(run: TidyRunView) {
     notice = null
+    problem = null
     try {
       await sorting.undoTidy(run.id)
       void mail.refresh()
     } catch (e) {
-      notice = e instanceof Error ? e.message : String(e)
+      problem = e instanceof Error ? e.message : String(e)
     }
   }
 
@@ -777,10 +781,15 @@
           {#if modelLine}<p class="set-pad">{modelLine}</p>{/if}
           {#each followUps.accounts as account (account.accountId)}
             {#if account.blocked}
+              {@const off = !accounts.list.find((a) => a.id === account.accountId)?.mailAi
+                ?.categorize}
+              <!-- Its sentence names one of two places: the switch, or the
+                   account's own permission. -->
               <LinkRow
                 label={accountName(account.accountId)}
                 hint={account.blocked}
-                tab="accounts"
+                tab={off ? 'ai' : 'accounts'}
+                part={off ? 'mail' : undefined}
               />
             {:else}
               <div class="set-pad">
@@ -961,7 +970,8 @@
     <SaveBar
       dirty={dirty && !followUpsWrong}
       {saving}
-      notice={followUpsWrong ? 'Put the numbers under Follow-ups right first' : notice}
+      {notice}
+      problem={followUpsWrong ? 'Put the numbers under Follow-ups right first' : problem}
       onsave={save}
     />
   {/if}

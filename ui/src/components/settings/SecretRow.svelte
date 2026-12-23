@@ -4,6 +4,7 @@
   // On its own it has its own Save (`onsave`). Inside a form that has a Save,
   // leave `onsave` out and take what is typed from `oninput`.
 
+  import { untrack } from 'svelte'
   import InfoTip from './InfoTip.svelte'
 
   let {
@@ -43,9 +44,10 @@
 
   const id = $props.id()
   let typed = $state('')
-  let replacing = $state(false)
+  // A form that kept what was typed while this row was away is still replacing.
+  let replacing = $state(untrack(() => stored && !onsave && value !== ''))
   let busy = $state(false)
-  const box = $derived(!stored || replacing || (!onsave && value !== ''))
+  const box = $derived(!stored || replacing)
 
   async function save(e: Event) {
     e.preventDefault()
@@ -78,13 +80,18 @@
   {#if stored && !box}
     <div class="set-stored">
       <span>Stored{storedNote ? `. ${storedNote}` : ''}</span>
-      <button type="button" class="btn btn-sm" {disabled} onclick={() => (replacing = true)}>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline"
+        {disabled}
+        onclick={() => (replacing = true)}
+      >
         Replace
       </button>
       {#if onremove}
         <button
           type="button"
-          class="btn btn-sm btn-ghost-danger"
+          class="btn btn-sm btn-outline btn-ghost-danger"
           {disabled}
           onclick={() => void onremove()}>Remove</button
         >

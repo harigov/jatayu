@@ -89,6 +89,13 @@
     note="Saves pages to Jatayu and counts time on each website."
     info="Each website is counted as its own app in Screen time, but only for the tab in front, in the browser window in front. The two switches set what the next browser you connect may do."
   >
+    <FactRow label="This computer">
+      {#if status.listening}
+        Listening for extensions on <code>{status.listening}</code>
+      {:else}
+        Not listening for extensions just now.
+      {/if}
+    </FactRow>
     <ChoiceRow
       label="Browser"
       value={browser}
@@ -112,8 +119,8 @@
       onchange={(on: boolean) => (ask = on)}
     />
     <ActionRow
-      label="Connect"
-      hint="You get a code to paste into the extension."
+      label="Connection code"
+      hint="You paste it into the extension."
       button={connecting ? 'Connecting…' : 'Connect a browser'}
       busy={connecting}
       primary
@@ -162,13 +169,6 @@
     {:else}
       <p class="set-pad set-empty">None connected yet.</p>
     {/if}
-    <FactRow label="Listening">
-      {#if status.listening}
-        Extensions send to <code>{status.listening}</code>
-      {:else}
-        Not listening for extensions just now.
-      {/if}
-    </FactRow>
   </SettingsSection>
 {/if}
 

@@ -57,13 +57,11 @@
 />
 
 {#if sub === 'sources'}
-  <div class="sources">
-    <HealthSources />
-    <HealthImport />
-    {#each health.importedConnectors as c (c.id)}
-      <HealthConnectorImport info={c} />
-    {/each}
-  </div>
+  <HealthSources />
+  <HealthImport />
+  {#each health.importedConnectors as c (c.id)}
+    <HealthConnectorImport info={c} />
+  {/each}
 {:else if sub === 'you'}
   <HealthSettingsYou />
 {:else if sub === 'goals'}
@@ -75,29 +73,17 @@
 {/if}
 
 <p class="privacy">
-  Sealed in your vault. If a model you use runs in the cloud, what the assistant reads goes there.
-  Not a medical device.
+  Sealed in your vault. With a cloud model, what the assistant reads goes to it, as do meal, body
+  and document pictures you ask to have read. You choose in
+  <button class="set-textlink" onclick={() => panels.openSettings('models')}>Models</button>. Not a
+  medical device.
   <InfoTip
     label="Health data"
-    text="Unreadable while the vault is locked. Meal, body and document pictures are sent only when you ask for them to be read. Health Auto Export’s token can only add readings, and you can revoke it. No diagnosis, no dose advice."
+    text="Unreadable while the vault is locked. Health Auto Export’s token can only add readings, and you can revoke it. No diagnosis, no dose advice."
   />
-  <button class="set-textlink" onclick={() => panels.openSettings('models')}>Models</button>
 </p>
 
 <style>
-  .sources > :global(* + *) {
-    margin-top: var(--sp-8);
-  }
-  /* The sources and the Apple import head themselves with a small capital
-     line; here they are sections like the rest of the page. */
-  .sources :global(.source-list .head > .eyebrow),
-  .sources :global(.import > .eyebrow) {
-    font-size: var(--text-md);
-    font-weight: 650;
-    letter-spacing: normal;
-    text-transform: none;
-    color: var(--fg);
-  }
   .privacy {
     margin: var(--sp-8) 0 0;
     font-size: var(--text-sm);

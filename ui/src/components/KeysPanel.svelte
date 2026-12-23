@@ -124,6 +124,10 @@
     ).map((seconds) => ({ value: seconds, label: seconds === 0 ? 'Never' : `${seconds} s` })),
   )
 
+  // A menu keeps showing what was picked, so after a refused change these are
+  // drawn again from what is stored.
+  let refusals = $state(0)
+
   async function saveVoiceTyping(
     enabled: boolean,
     shortcut: string | null = null,
@@ -147,6 +151,7 @@
       }
     } catch (e) {
       voiceTypingNotice = errorMessage(e)
+      refusals += 1
     } finally {
       voiceTypingBusy = false
     }
@@ -205,6 +210,7 @@
       talkKey = talk.shortcut
     } catch (e) {
       talkNotice = errorMessage(e)
+      refusals += 1
     } finally {
       talkBusy = false
     }
@@ -408,23 +414,27 @@
           busy={voiceTypingBusy}
           onuse={() => saveVoiceTyping(true, voiceTypingKey)}
         />
-        <ChoiceRow
-          label="How the voice typing key works"
-          value={voiceTyping.mode}
-          options={VOICE_TYPING_MODES}
-          disabled={voiceTypingBusy}
-          child
-          onchange={(mode: VoiceTypingKeyMode) => saveVoiceTyping(true, null, mode)}
-        />
-        <ChoiceRow
-          label="Type it when you stop talking"
-          hint="After this much quiet. Never waits for the key."
-          value={voiceTyping.finishAfterPause}
-          options={voiceTypingPauses}
-          disabled={voiceTypingBusy}
-          child
-          onchange={(seconds: number) => saveVoiceTyping(true, null, null, null, seconds)}
-        />
+        {#key refusals}
+          <ChoiceRow
+            label="How the voice typing key works"
+            value={voiceTyping.mode}
+            options={VOICE_TYPING_MODES}
+            disabled={voiceTypingBusy}
+            child
+            onchange={(mode: VoiceTypingKeyMode) => saveVoiceTyping(true, null, mode)}
+          />
+        {/key}
+        {#key refusals}
+          <ChoiceRow
+            label="Type it when you stop talking"
+            hint="After this much quiet. Never waits for the key."
+            value={voiceTyping.finishAfterPause}
+            options={voiceTypingPauses}
+            disabled={voiceTypingBusy}
+            child
+            onchange={(seconds: number) => saveVoiceTyping(true, null, null, null, seconds)}
+          />
+        {/key}
         <SwitchRow
           label="Write it up with the medium model"
           hint="Cleans up and punctuates. Off, it types exactly what was heard."
@@ -461,14 +471,16 @@
             busy={talkBusy}
             onuse={() => saveTalk(true, talkKey)}
           />
-          <ChoiceRow
-            label="How the voice assistant key works"
-            value={talk.mode}
-            options={TALK_MODES}
-            disabled={talkBusy}
-            child
-            onchange={(mode: VoiceTypingKeyMode) => saveTalk(true, null, mode)}
-          />
+          {#key refusals}
+            <ChoiceRow
+              label="How the voice assistant key works"
+              value={talk.mode}
+              options={TALK_MODES}
+              disabled={talkBusy}
+              child
+              onchange={(mode: VoiceTypingKeyMode) => saveTalk(true, null, mode)}
+            />
+          {/key}
           <SwitchRow
             label="Keep ready"
             hint="Answers at once. The speech models stay in memory while unlocked."

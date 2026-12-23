@@ -74,8 +74,7 @@
 {:else}
   <SettingsSection
     title="You"
-    note="Used for daily nutrient figures, heart-rate zones and the body on the dashboard."
-    info="Nothing is guessed."
+    note="Used for nutrient figures, heart-rate zones and the dashboard body. Nothing is guessed."
   >
     <ChoiceRow
       label="Sex for reference values"

@@ -15,7 +15,6 @@
   import { notify } from '../lib/notify.svelte'
   import type { WebStatus } from '../lib/types'
   import Advanced from './settings/Advanced.svelte'
-  import LinkRow from './settings/LinkRow.svelte'
   import NumberRow from './settings/NumberRow.svelte'
   import SettingsSection from './settings/SettingsSection.svelte'
   import SwitchRow from './settings/SwitchRow.svelte'
@@ -83,11 +82,9 @@
     />
 
     {#if !encrypted}
-      <LinkRow
-        label="This vault has no password"
-        hint="A browser would have nothing to sign in with. See Security."
-        tab="vault"
-      />
+      <p class="set-pad">
+        This vault has no password, so a browser would have nothing to sign in with.
+      </p>
     {/if}
 
     {#if !web.running}

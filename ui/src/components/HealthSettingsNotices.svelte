@@ -91,7 +91,7 @@
     <NumberRow
       label="Tell me when a source goes quiet"
       hint="One notice a day until it sends something again."
-      info="If the phone, say, has not sent anything for this long."
+      info="How long a source, your phone for one, may send nothing before you are told."
       value={settings.staleHours}
       min={1}
       max={720}

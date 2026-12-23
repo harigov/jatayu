@@ -60,7 +60,7 @@
     Put back what you’d rather it had left alone, and it won’t do it again. Kept for 30 days.
   </p>
 
-  <div>
+  <div class="showing">
     <Choice
       label="Show changes to"
       value={area}
@@ -121,6 +121,11 @@
     color: var(--fg-muted);
     font-size: var(--text-sm);
     line-height: 1.55;
+  }
+
+  /* As wide as its words, as every other segmented control is. */
+  .showing {
+    justify-self: start;
   }
 
   .summary {

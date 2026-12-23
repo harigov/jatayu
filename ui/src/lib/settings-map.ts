@@ -519,7 +519,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   ),
   e('notices', 'devices', 'Icon badge', 'Number on the icon', 'badge count dock unread'),
   e('notices', 'devices', 'Your phones', 'Apple push key', 'apns p8 team id key id iphone'),
-  e('keys', 'shortcuts', 'Shortcuts', 'Keyboard shortcuts', 'keys hotkey', 'desktop'),
+  e('keys', 'shortcuts', 'Shortcuts', 'Keyboard shortcuts', 'keys hotkey'),
   e(
     'keys',
     'shortcuts',

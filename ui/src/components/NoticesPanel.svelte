@@ -177,7 +177,7 @@
     <SettingsSection
       title="Tasks"
       note="If your phone can’t be reached, the reminder comes to this computer."
-      info="Your phone is the Jatayu app on it, once its notifications are on (Devices). A task you hand to the assistant is done by it when its time comes, and what it did is sent here."
+      info="Your phone is the Jatayu app on it, once its notifications are on (Devices). A task you hand to the assistant is done by it when its time comes, and what it did is sent to you."
     >
       <ChoiceRow
         label="Your tasks' reminders"

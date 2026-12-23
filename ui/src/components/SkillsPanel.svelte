@@ -151,14 +151,6 @@
 </script>
 
 <div class="panel">
-  {#if !editing}
-    <header class="head">
-      {#if loading}<Loading />{/if}
-      <span class="spacer"></span>
-      <button class="btn btn-primary" onclick={() => void draft()}>New skill</button>
-    </header>
-  {/if}
-
   <div class="body">
     {#if editing}
       <div>
@@ -224,35 +216,39 @@
           </button>
         </footer>
       </div>
-    {:else if own.length === 0 && !loading}
-      <EmptyState lead="You have not written any skills yet">
-        {#snippet icon()}<Icon name="book" size={34} weight={1.4} />{/snippet}
-        {#snippet note()}
-          A skill is a process to follow for a certain kind of request. "Plan a trip", for instance:
-          check the calendar for conflicts, check the weather, propose blocks of time, and draft a
-          packing-list task — written once, used whenever you ask.
-          {#if ready.length > 0}The ones below come ready-made.{/if}
-        {/snippet}
-        {#snippet action()}
-          <button class="btn btn-primary" onclick={() => void draft()}>Write a skill</button>
-        {/snippet}
-      </EmptyState>
-      <div>{@render readyMade()}</div>
     {:else}
       <div>
-        {#if own.length > 0}
-          <SettingsSection
-            title="Your skills"
-            info="A skill is a process to follow for a certain kind of request, written once and used whenever it applies."
-            plain
-          >
+        <SettingsSection
+          title="Your skills"
+          info="A skill is a process to follow for a certain kind of request, written once and used whenever it applies."
+          plain
+        >
+          {#snippet aside()}
+            <button class="btn btn-sm btn-outline" onclick={() => void draft()}>New skill</button>
+          {/snippet}
+          {#if loading && own.length === 0}
+            <Loading />
+          {:else if own.length === 0}
+            <EmptyState lead="You have not written any skills yet">
+              {#snippet icon()}<Icon name="book" size={34} weight={1.4} />{/snippet}
+              {#snippet note()}
+                A skill is a process to follow for a certain kind of request. "Plan a trip", for
+                instance: check the calendar for conflicts, check the weather, propose blocks of
+                time, and draft a packing-list task — written once, used whenever you ask.
+                {#if ready.length > 0}The ones below come ready-made.{/if}
+              {/snippet}
+              {#snippet action()}
+                <button class="btn btn-primary" onclick={() => void draft()}>Write a skill</button>
+              {/snippet}
+            </EmptyState>
+          {:else}
             <div class="cards">
               {#each own as skill (skill.id)}
                 {@render card(skill)}
               {/each}
             </div>
-          </SettingsSection>
-        {/if}
+          {/if}
+        </SettingsSection>
         {@render readyMade()}
       </div>
     {/if}
@@ -372,12 +368,6 @@
     flex-direction: column;
     gap: var(--sp-3);
     min-width: 0;
-  }
-
-  .head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
   }
 
   .spacer {

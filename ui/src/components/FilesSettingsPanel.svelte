@@ -349,10 +349,11 @@
   )
 </script>
 
-<!-- Escape puts the folder browser away, and does not also leave Settings. -->
+<!-- Escape puts the folder browser away, and does not also leave Settings. Only
+     while it is on the screen: the browser stays open behind another tab. -->
 <svelte:window
   onkeydown={(e: KeyboardEvent) => {
-    if (adding && e.key === 'Escape') {
+    if (adding && sub === 'reading' && e.key === 'Escape') {
       e.stopPropagation()
       adding = null
     }
@@ -373,7 +374,7 @@
             <span class="path-icon"><Icon name="folder" size={14} /></span>
             <code class="set-item">{path}</code>
             <button
-              class="btn btn-sm btn-ghost-danger"
+              class="btn btn-sm btn-outline btn-ghost-danger"
               title="Take it off the list"
               aria-label="Take {path} off the list"
               onclick={() => dropFolder(list, path)}
