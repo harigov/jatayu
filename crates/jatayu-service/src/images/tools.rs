@@ -23,6 +23,8 @@
 //! money or minutes each, and more drawings, which cost neither. A model
 //! that loops is stopped there rather than at the person's bill.
 
+use crate::agent::service_tools::{Gate, ServiceTool};
+use jatayu_core::agent::tools::Effect;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 
@@ -51,6 +53,13 @@ pub const DRAWN_PER_TURN: u32 = 8;
 /// The most interactive infographics one turn may make: each runs a browser
 /// twice as long as a drawing, and a conversation is not a dashboard.
 pub const INFOGRAPHICS_PER_TURN: u32 = 4;
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(crate) const SPECS: &[ServiceTool] = &[
+    ServiceTool::new(GENERATE_IMAGE, Effect::Write, Gate::Runs),
+    ServiceTool::new(DRAW_ILLUSTRATION, Effect::Write, Gate::Runs),
+    ServiceTool::new(DRAW_INFOGRAPHIC, Effect::Write, Gate::Runs),
+];
 
 /// Whether `name` is one of these tools.
 pub fn is_tool(name: &str) -> bool {

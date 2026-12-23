@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent::service_tools::{Gate, ServiceTool};
 
 /// The most `ask_owner` questions one run may put. Each one is a phone
 /// buzzing; a routine that needs more than this needs better instructions.
@@ -6,6 +7,13 @@ pub(in crate::agent) const MAX_QUESTIONS_PER_RUN: u32 = 3;
 
 /// The most choices one question may offer.
 pub(in crate::agent) const MAX_ASK_CHOICES: usize = 6;
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(in crate::agent) const ASK_SPECS: &[ServiceTool] = &[
+    ServiceTool::new(UPDATE_PLAN, Effect::Read, Gate::Runs),
+    ServiceTool::new(OFFER_CHOICES, Effect::Read, Gate::Runs),
+    ServiceTool::new(ASK_OWNER, Effect::Read, Gate::Runs),
+];
 
 /// Put a question to the person a scheduled run belongs to -- on their
 /// computer's panel or their phone, whichever reaches them -- and wait for

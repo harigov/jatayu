@@ -35,6 +35,8 @@
 //! what makes that bearable is that the person is watching, and that touching
 //! the mouse stops it.
 
+use crate::agent::service_tools::{Gate, ServiceTool};
+use jatayu_core::agent::tools::Effect;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -65,6 +67,12 @@ const SEEN_FOR: Duration = Duration::from_secs(3 * 60);
 /// The most steps in one call, and the most text typed by one.
 const MAX_STEPS: usize = 12;
 const MAX_TEXT: usize = 2000;
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(crate) const SPECS: &[ServiceTool] = &[
+    ServiceTool::new(LOOK, Effect::Read, Gate::Runs),
+    ServiceTool::new(USE, Effect::Outward, Gate::Screen),
+];
 
 /// Whether `name` is one of these tools, whose answers are strangers' words.
 pub fn is_tool(name: &str) -> bool {

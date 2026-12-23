@@ -14,7 +14,9 @@ use super::*;
 use jatayu_core::account::{Account, AgentMailAccess, Provider};
 use jatayu_core::agent::proactive::Pass;
 use jatayu_core::agent::tools::{Domain, Kit, KitSet};
-use jatayu_core::connection::{AuthMethod, Connection, Transport};
+use jatayu_core::connection::{
+    AuthMethod, Connection, ConnectionState, RemoteTool, ServerInfo, Transport,
+};
 use jatayu_core::imagegen::{ImageConfig, ImageGeneratorConfig};
 use jatayu_core::llm::{LLMConfig, ModelSettings, ModelSlot};
 use rig_agent::core::completion::ToolDefinition;
@@ -307,6 +309,79 @@ impl Written {
             writeln!(self.said, "{name} {first}{}", others.unwrap_or_default()).unwrap();
         }
         self.said
+    }
+}
+
+/// A connection whose server has helpers, which is what offers the three
+/// helper tools.
+fn connect_helpers(vault: &Vault) {
+    let connection = vault
+        .save_connection(Connection::new(
+            "Paseo",
+            Transport::Http { url: "http://127.0.0.1:1/mcp".into(), headers: vec![] },
+            AuthMethod::None,
+        ))
+        .unwrap();
+    let tool = |name: &str| RemoteTool {
+        name: name.into(),
+        title: None,
+        description: String::new(),
+        input_schema: serde_json::json!({ "type": "object" }),
+        hints: Default::default(),
+    };
+    let state = ConnectionState {
+        server: Some(ServerInfo {
+            name: "agent-mcp".into(),
+            version: "1".into(),
+            protocol_version: String::new(),
+            instructions: None,
+        }),
+        tools: vec![tool("list_agents"), tool("send_agent_prompt")],
+        ..Default::default()
+    };
+    vault.save_connection_state(connection.id, state).unwrap();
+}
+
+/// Every tool a turn is handed that is not the catalogue's has a spec, and
+/// every spec is handed to some turn. A tool the core files in a kit reaches
+/// a routed chat with that kit and not one with the core alone; one it does
+/// not file is offered to the core.
+#[tokio::test]
+async fn every_tool_the_service_builds_has_a_spec() {
+    crate::browser::PRETENDED.set(Some(true));
+    let (vault, _dir) = equipped(false);
+    connect_helpers(&vault);
+    let settings = everything_on();
+    let mut built = std::collections::BTreeSet::new();
+    let mut with_core = std::collections::BTreeSet::new();
+    let mut with_kit = std::collections::BTreeSet::new();
+    for (name, turn) in kinds() {
+        for tool in offered(&vault, &settings, &turn).await {
+            if tools::find(&tool.name).is_some() {
+                continue;
+            }
+            if name.starts_with("routed: ") && name.ends_with(", the core") {
+                with_core.insert(tool.name.clone());
+            }
+            if let Some(kit) = tools::kit_of(&tool.name)
+                && name == format!("routed: chat, the core and {}", kit.name())
+            {
+                with_kit.insert(tool.name.clone());
+            }
+            built.insert(tool.name);
+        }
+    }
+    let declared: std::collections::BTreeSet<String> =
+        service_tools::all().map(|t| t.name.to_string()).collect();
+    assert_eq!(built, declared, "built (left) and declared (right) differ");
+    for name in &built {
+        // One the core does not file is offered only where there is
+        // somebody to ask, somebody talking or a tab, which no routed turn
+        // with the core alone is here: nothing more to check of it.
+        if let Some(kit) = tools::kit_of(name) {
+            assert!(!with_core.contains(name), "{name} is in {} and core too", kit.name());
+            assert!(with_kit.contains(name), "{name} is not offered with {}", kit.name());
+        }
     }
 }
 

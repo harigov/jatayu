@@ -29,6 +29,8 @@
 //! The route planner and Transitous are asked once a call and need no such
 //! pacing.
 
+use crate::agent::service_tools::{Gate, ServiceTool};
+use jatayu_core::agent::tools::Effect;
 use std::time::{Duration, Instant};
 
 use jatayu_core::maps::{
@@ -263,6 +265,12 @@ fn to_output(value: &impl Serialize) -> Result<ToolOutput, ToolExecutionError> {
     let json = serde_json::to_value(value).map_err(|e| ToolExecutionError::other(e.to_string()))?;
     Ok(ToolOutput::json(json))
 }
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(crate) const SPECS: &[ServiceTool] = &[
+    ServiceTool::new(SEARCH_PLACES, Effect::Read, Gate::Runs),
+    ServiceTool::new(GET_DIRECTIONS, Effect::Read, Gate::Runs),
+];
 
 /// `search_places`, as a tool.
 ///

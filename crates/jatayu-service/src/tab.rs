@@ -21,6 +21,8 @@
 //! - A turn ends when the panel that lent the tab goes away ([`Tab::gone`]):
 //!   nothing goes on clicking with nobody watching.
 
+use crate::agent::service_tools::{Gate, ServiceTool};
+use jatayu_core::agent::tools::Effect;
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
@@ -66,6 +68,17 @@ pub const SCROLL: &str = "tab_scroll";
 pub const BACK: &str = "tab_back";
 /// Use a tool the page itself offers (WebMCP).
 pub const PAGE_TOOL: &str = "tab_use_page_tool";
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(crate) const SPECS: &[ServiceTool] = &[
+    ServiceTool::new(LOOK, Effect::Read, Gate::Tab),
+    ServiceTool::new(OPEN, Effect::Read, Gate::Tab),
+    ServiceTool::new(CLICK, Effect::Outward, Gate::Tab),
+    ServiceTool::new(FILL, Effect::Outward, Gate::Tab),
+    ServiceTool::new(SCROLL, Effect::Read, Gate::Tab),
+    ServiceTool::new(BACK, Effect::Read, Gate::Tab),
+    ServiceTool::new(PAGE_TOOL, Effect::Outward, Gate::Tab),
+];
 
 /// Every tool here, in the order they are offered.
 pub const TOOLS: &[&str] = &[LOOK, OPEN, CLICK, FILL, SCROLL, BACK, PAGE_TOOL];

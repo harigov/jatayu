@@ -20,6 +20,8 @@
 //! says is a stranger's writing: every answer that carries it keeps it under
 //! `untrusted_text`, and says so.
 
+use crate::agent::service_tools::{Gate, ServiceTool};
+use jatayu_core::agent::tools::Effect;
 use std::sync::Arc;
 
 use jatayu_core::agent::tools::Domain;
@@ -85,6 +87,20 @@ const MOST_LISTED: usize = 50;
 /// The longest a notice's text is in a list, in characters. Its detail is
 /// never listed: "tell me more" is the person's to ask.
 const TEXT_CHARS: usize = 400;
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(crate) const SPECS: &[ServiceTool] = &[
+    ServiceTool::new(NOTICES, Effect::Read, Gate::Runs),
+    ServiceTool::new(ANSWER_NOTICE, Effect::Outward, Gate::Relay),
+    ServiceTool::new(KEEP_INFORMED, Effect::Write, Gate::Keep),
+    ServiceTool::new(STANDING_REQUESTS, Effect::Read, Gate::Runs),
+    ServiceTool::new(STOP_STANDING_REQUEST, Effect::Write, Gate::Keep),
+    ServiceTool::new(SET_AWAY, Effect::Write, Gate::Keep),
+    ServiceTool::new(END_AWAY, Effect::Write, Gate::Runs),
+    ServiceTool::new(HELPERS, Effect::Read, Gate::Runs),
+    ServiceTool::new(TELL_HELPER, Effect::Outward, Gate::Relay),
+    ServiceTool::new(FOLLOW_HELPERS, Effect::Write, Gate::Keep),
+];
 
 /// Whether `name` is one of these tools.
 pub fn is_tool(name: &str) -> bool {

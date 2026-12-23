@@ -1,4 +1,14 @@
 use super::*;
+use crate::agent::service_tools::{Gate, ServiceTool};
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(in crate::agent) const WEB_SPECS: &[ServiceTool] = &[
+    ServiceTool::new(WEB_SEARCH, Effect::Read, Gate::Runs),
+    ServiceTool::new(READ_WEB_PAGE, Effect::Read, Gate::Fetch),
+    ServiceTool::new(GET_WEATHER, Effect::Read, Gate::Runs),
+    ServiceTool::new(LOOK_UP_ITEM, Effect::Read, Gate::Fetch),
+    ServiceTool::new(SEARCH_IMAGES, Effect::Read, Gate::Runs),
+];
 
 /// The first tool that was not in the core's catalogue.
 ///

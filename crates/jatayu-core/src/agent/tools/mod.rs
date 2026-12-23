@@ -172,7 +172,7 @@ mod trash;
 pub use crate::domain::{Domain, PRIVATE_DOMAINS, Sensitivity};
 pub use journals::{READ_OWN_JOURNAL, WRITE_OWN_JOURNAL};
 pub use kits::{
-    CORE_BUDGET_CHARS, Kit, KitSet, LOAD_TOOLS, from_screen as kits_from_screen,
+    CORE_BUDGET_CHARS, Kit, KitSet, LOAD_TOOLS, SERVICE_TOOLS, from_screen as kits_from_screen,
     from_words as kits_from_words, index as kit_index, kit_of,
 };
 pub use mail::readable_thread;

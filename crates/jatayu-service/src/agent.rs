@@ -177,6 +177,7 @@ pub mod page;
 pub mod proactive;
 mod prompt;
 mod replay;
+pub(crate) mod service_tools;
 mod stream;
 mod summary;
 mod trust;

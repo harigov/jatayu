@@ -1,4 +1,14 @@
 use super::*;
+use crate::agent::service_tools::{Gate, ServiceTool};
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(in crate::agent) const VOICE_SPECS: &[ServiceTool] = &[
+    ServiceTool::new(END_VOICE_MODE, Effect::Write, Gate::Runs),
+    ServiceTool::new(REMEMBER_PRONUNCIATION, Effect::Write, Gate::Keep),
+    ServiceTool::new(START_DICTATION, Effect::Write, Gate::Runs),
+    ServiceTool::new(READ_ALOUD, Effect::Read, Gate::Runs),
+    ServiceTool::new(READ_BRIEF, Effect::Read, Gate::Runs),
+];
 
 /// The person has said they are done talking: end the spoken conversation
 /// once this turn's reply has been heard. Only the talking ends -- the thread

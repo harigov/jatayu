@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent::service_tools::{Gate, ServiceTool};
 
 /// The text a [`TYPE_TEXT`] call would type: its `text` as written, less one
 /// line break at the very end -- no Enter is pressed -- or `None` when there
@@ -110,6 +111,13 @@ pub(in crate::agent) const TYPING_NOTE: &str = "They are talking to you from whe
     page, a note -- find it with your tools, then type what you wrote. If the note above says \
     what Jatayu's own window shows, \"this article\" or \"that mail\" can mean what is \
     there, but it need not be the window they are typing in.";
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(in crate::agent) const DESK_SPECS: &[ServiceTool] = &[
+    ServiceTool::new(TYPE_TEXT, Effect::Write, Gate::Typed),
+    ServiceTool::new(REWRITE_SELECTION, Effect::Write, Gate::AsksItself),
+    ServiceTool::new(WRITE_MESSAGE, Effect::Write, Gate::AsksItself),
+];
 
 /// Type text into the field the person is working in, in whatever
 /// application had the keyboard when they began talking -- "type that I
