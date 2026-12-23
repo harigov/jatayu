@@ -83,10 +83,32 @@ import type {
   UnsubscribeOutcome,
   UndoneMoves,
   UnsubscribeVia,
+  MailSortingView,
+  FollowUpStatus,
+  ImproveMode,
 } from '../types'
 import { VaultError } from '../types'
 import { isUnmonitoredAddress, senderMatches } from '../mail/mail'
 import { mockRaiseChange } from './mock-jobs'
+import { signatureFor } from '../mail/mailwrite'
+import {
+  mockCheckDraft,
+  mockDraftWithAi,
+  mockImproveWriting,
+  mockLearnFromReplies,
+  mockSaveVoiceLearning,
+  mockNeedsReply,
+  mockSuggestReplies,
+  mockVoiceLearning,
+} from './mock-mailwrite'
+import {
+  str,
+  strArray,
+  accounts,
+  modelSettings,
+  mockDecisionEndpoint,
+  modelSettingsView,
+} from './mock-db'
 
 const GOOGLE: AccountId = 'acct-google'
 const FASTMAIL: AccountId = 'acct-fastmail'
@@ -3617,5 +3639,633 @@ export function mockMailHome(accounts?: AccountId[] | null): MailHome {
     tidied: { today: tidiedToday, lastRun: tidiedToday > 0 ? (runs[0]?.id ?? null) : null },
     recommendations: shownRecommendations,
     worthALook,
+  }
+}
+
+/** What every mail sorting command answers. */
+function mailSortingView(): MailSortingView {
+  const d = modelSettings.decision
+  return {
+    sorting: mockMailSorting(),
+    decisionModel: !d
+      ? null
+      : d.api === 'local'
+        ? `${d.model.trim().replace(/^d3/, 'd3-').toLowerCase()} on this computer`
+        : `${d.model.trim()} at ${mockDecisionEndpoint(d)}`,
+    older: mockOlderSortViews(),
+    followUps: mockFollowUpStatus(),
+  }
+}
+
+/** Follow-ups as `mailfollowup::status` reports them: on the decision model
+ *  when one is switched on, else on Small, and an account with sorting off
+ *  left out by name. */
+function mockFollowUpStatus(): FollowUpStatus {
+  const model = modelSettings.decision ? 'decision' : modelSettings.small ? 'small' : null
+  const lookedAt = new Date(Date.now() - 3 * 60_000).toISOString()
+  return {
+    model,
+    blocked:
+      model === null
+        ? 'No model can read mail for follow-ups: switch on a decision model or the Small model in Settings → Models.'
+        : null,
+    accounts: accounts
+      .filter((a) => a.services.mail)
+      .map((a) =>
+        a.mailAi?.categorize
+          ? {
+              accountId: a.id,
+              blocked: null,
+              lookedAt: model ? lookedAt : null,
+              fullLookAt: model ? lookedAt : null,
+              asked: model ? 9 : 0,
+              found: model ? 2 : 0,
+              marked: model ? 41 : 0,
+              waitingForSorting: 0,
+              waitingForTurn: 0,
+              error: null,
+            }
+          : {
+              accountId: a.id,
+              blocked: `${a.address} does not have AI categorisation switched on. Turn it on in Settings → AI features → Mail.`,
+              lookedAt: null,
+              fullLookAt: null,
+              asked: 0,
+              found: 0,
+              marked: 0,
+              waitingForSorting: 0,
+              waitingForTurn: 0,
+              error: null,
+            },
+      ),
+  }
+}
+
+/** The standing remote-image allow-list -- see `allow_remote_images` and its
+ * two siblings, below. The per-message one-off grant those commands can
+ * also express is session state on the real backend
+ * (`Service::remote_image_once`) and has no mock equivalent to persist: it
+ * is accepted and simply not remembered, which is a harmless difference --
+ * nothing in the mock UI reopens a "session" to notice. */
+const mockRemoteImageSettings: Omit<RemoteImageSettings, 'automatic'> = {
+  senders: [],
+  domains: [],
+}
+
+export const MOCK_MAIL_COMMANDS: ReadonlySet<string> = new Set([
+  'mail_activity',
+  'list_mailboxes',
+  'list_threads',
+  'list_threads_across',
+  'threads_listed',
+  'sender_mail',
+  'inbox_senders',
+  'get_thread',
+  'category_counts',
+  'sort_counts',
+  'mail_unread_badges',
+  'mail_follow_ups',
+  'mail_invites',
+  'dismiss_follow_up',
+  'mail_home',
+  'dismiss_mail_recommendation',
+  'fetch_attachment',
+  'preview_attachment',
+  'mark_read',
+  'mark_unread',
+  'star',
+  'unstar',
+  'archive',
+  'trash',
+  'mark_spam',
+  'not_spam',
+  'undo_moves',
+  'delete_forever',
+  'empty_mailbox',
+  'move_to_mailbox',
+  'label',
+  'unlabel',
+  'snooze',
+  'unsnooze',
+  'set_thread_category',
+  'file_threads',
+  'set_sender_category',
+  'unsubscribe_offer',
+  'unsubscribe',
+  'summarize_thread',
+  'set_thread_priority',
+  'scheduled_sends',
+  'outbox',
+  'needs_reply',
+  'suggest_replies',
+  'draft_with_ai',
+  'check_draft',
+  'improve_writing',
+  'respond_to_invite',
+  'recategorize_mail',
+  'mail_writing',
+  'save_mail_writing',
+  'voice_learning',
+  'save_voice_learning',
+  'learn_from_replies',
+  'mail_sorting',
+  'save_mail_sorting',
+  'tidy_runs',
+  'undo_tidy',
+  'preview_category',
+  'screener',
+  'screener_count',
+  'set_screener',
+  'block_senders',
+  'unblock_senders',
+  'screen_sender',
+  'sort_older_mail',
+  'stop_sorting_older_mail',
+  'mail_actions_by_origin',
+  'list_drafts',
+  'new_draft',
+  'save_draft',
+  'discard_draft',
+  'restore_draft',
+  'edit_thread_draft',
+  'delete_thread_draft',
+  'send_draft',
+  'undo_send',
+  'stop_send',
+  'move_draft',
+  'allow_remote_images',
+  'search_mail',
+  'suggest_addresses',
+  'list_remote_image_allowances',
+  'set_automatic_remote_images',
+  'vouch_for_sender',
+  'revoke_remote_image_allowance',
+])
+
+/** Answers the commands above, as the service would. */
+export async function mockMailCommands(
+  cmd: string,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  switch (cmd) {
+    case 'mail_activity':
+      return mockMailActivity(str(args.from), str(args.to))
+
+    // ── Mail ────────────────────────────────────────────────────────
+    //
+    // Reconciled against `crates/jatayu-service/src/domains/mail.rs`:
+    // every batch action below takes `threads: ThreadId[]`, not a single
+    // `id`, and answers the `Op[]` it enqueued. Two names are not in
+    // `surface.json` at all -- `respond_to_invite` (i) and
+    // `set_thread_category`/`summarize_thread` (p) -- marked the same way
+    // `mail-api.ts` marks its own stand-ins for them.
+
+    case 'list_mailboxes':
+      return mockListMailboxes(str(args.account))
+
+    case 'list_threads':
+      return mockListThreads(
+        str(args.mailbox),
+        args.filter as ThreadFilter | undefined,
+        args.cursor as string | null | undefined,
+        args.limit as number | null | undefined,
+      )
+
+    case 'list_threads_across':
+      return mockListThreadsAcross(
+        strArray(args.mailboxes),
+        args.filter as ThreadFilter | undefined,
+        args.cursor as string | null | undefined,
+        args.limit as number | null | undefined,
+      )
+
+    case 'threads_listed':
+      return mockThreadsListed(
+        strArray(args.mailboxes),
+        args.filter as ThreadFilter | undefined,
+        strArray(args.threads),
+      )
+
+    case 'sender_mail':
+      return mockSenderMail(Array.isArray(args.senders) ? (args.senders as SenderRef[]) : [])
+
+    case 'inbox_senders':
+      return mockInboxSenders({
+        days: typeof args.days === 'number' ? args.days : null,
+        accounts: Array.isArray(args.accounts) ? strArray(args.accounts) : null,
+        limit: typeof args.limit === 'number' ? args.limit : null,
+        category: typeof args.category === 'string' ? (args.category as MailCategory) : null,
+        sortedAs: typeof args.sortedAs === 'string' ? args.sortedAs : null,
+        query: typeof args.query === 'string' ? args.query : null,
+        olderThanDays: typeof args.olderThanDays === 'number' ? args.olderThanDays : null,
+        history: args.history === true,
+      })
+
+    case 'get_thread':
+      return mockGetThread(str(args.id))
+
+    case 'category_counts':
+      return mockCategoryCounts(str(args.mailbox))
+
+    case 'sort_counts':
+      return mockSortCounts(str(args.mailbox))
+
+    case 'mail_unread_badges':
+      return mockUnreadBadges((args.targets ?? []) as UnreadTarget[])
+
+    // ── Follow-ups at the top of the Inbox ────────────────────────────────
+
+    case 'mail_follow_ups':
+      return mockFollowUps(args.account == null ? null : str(args.account))
+
+    case 'mail_invites':
+      return mockMailInvites(args.account == null ? null : str(args.account))
+
+    case 'dismiss_follow_up':
+      mockDismissFollowUp(str(args.id))
+      return undefined
+
+    case 'mail_home':
+      return mockMailHome(args.accounts == null ? null : strArray(args.accounts))
+
+    case 'dismiss_mail_recommendation':
+      mockDismissMailRecommendation(str(args.id))
+      return undefined
+
+    case 'fetch_attachment':
+      return mockFetchAttachment(str(args.messageId), Number(args.index))
+
+    case 'preview_attachment':
+      return mockPreviewAttachment(str(args.messageId), Number(args.index))
+
+    case 'mark_read':
+      return mockMarkRead(strArray(args.threads))
+
+    case 'mark_unread':
+      return mockMarkUnread(strArray(args.threads))
+
+    case 'star':
+      return mockStar(strArray(args.threads))
+
+    case 'unstar':
+      return mockUnstar(strArray(args.threads))
+
+    case 'archive':
+      return mockArchive(strArray(args.threads))
+
+    case 'trash':
+      return mockTrash(strArray(args.threads))
+
+    case 'mark_spam':
+      return mockMarkSpam(strArray(args.threads))
+
+    case 'not_spam':
+      return mockNotSpam(strArray(args.threads))
+
+    case 'undo_moves':
+      return mockUndoMoves(strArray(args.ops))
+
+    case 'delete_forever':
+      return mockDeleteForever(strArray(args.threads), strArray(args.from))
+
+    case 'empty_mailbox':
+      return mockEmptyMailbox(str(args.mailbox))
+
+    case 'move_to_mailbox':
+      return mockMoveToMailbox(strArray(args.threads), str(args.to))
+
+    case 'label':
+      return mockLabel(strArray(args.threads), str(args.label))
+
+    case 'unlabel':
+      return mockUnlabel(strArray(args.threads), str(args.label))
+
+    case 'snooze':
+      return mockSnooze(strArray(args.threads), str(args.until))
+
+    case 'unsnooze':
+      mockUnsnooze(strArray(args.threads))
+      return undefined
+
+    // ── The Superhuman layer -- `docs/plans/mail.md` phase 7 ──────────────
+
+    case 'set_thread_category':
+      mockSetThreadCategory(strArray(args.threads), args.category as MailCategory)
+      return undefined
+
+    case 'file_threads':
+      mockFileThreads(
+        strArray(args.threads),
+        str(args.category),
+        str(args.scope) === 'sender' ? 'sender' : 'thread',
+        strArray(args.senders),
+      )
+      return undefined
+
+    case 'set_sender_category':
+      return mockSetSenderCategory(
+        Array.isArray(args.senders) ? (args.senders as SenderRef[]) : [],
+        args.category as MailCategory,
+      )
+
+    case 'unsubscribe_offer':
+      return mockUnsubscribeOffer(str(args.thread))
+
+    case 'unsubscribe':
+      return mockUnsubscribe(
+        strArray(args.threads),
+        Array.isArray(args.senders) ? strArray(args.senders) : null,
+      )
+
+    case 'summarize_thread':
+      return mockSummarizeThread(str(args.id))
+
+    // ── Priority, scheduled sends, and writing help ───────────────────────
+
+    case 'set_thread_priority':
+      mockSetThreadPriority(strArray(args.threads), Boolean(args.priority))
+      return undefined
+
+    case 'scheduled_sends':
+      return mockScheduledSends(args.account as string | null | undefined)
+
+    case 'outbox':
+      return mockOutbox(args.account as string | null | undefined)
+
+    case 'needs_reply':
+      return await mockNeedsReply(str(args.id))
+
+    case 'suggest_replies':
+      return await mockSuggestReplies(str(args.id))
+
+    case 'draft_with_ai':
+      return await mockDraftWithAi({
+        account: str(args.account),
+        inReplyTo: args.inReplyTo as string | null | undefined,
+        instruction: str(args.instruction),
+        currentText: args.currentText as string | null | undefined,
+      })
+
+    case 'check_draft':
+      return await mockCheckDraft(str(args.id))
+
+    case 'improve_writing':
+      return await mockImproveWriting({
+        account: str(args.account),
+        text: str(args.text),
+        mode: str(args.mode) as ImproveMode,
+        instruction: args.instruction as string | null | undefined,
+      })
+
+    // ── Invitations -- `docs/plans/mail.md` phase 6 ───────────────────────
+
+    case 'respond_to_invite':
+      mockRespondToInvite(
+        str(args.messageId),
+        str(args.response),
+        args.comment == null ? undefined : str(args.comment),
+      )
+      return undefined
+
+    case 'recategorize_mail':
+      return mockRecategorizeMail(args.account as string | null | undefined)
+
+    case 'mail_writing':
+      return mockMailWriting()
+
+    case 'save_mail_writing':
+      mockSaveMailWriting(args.writing as MailWriting)
+      return mockMailWriting()
+
+    case 'voice_learning':
+      return mockVoiceLearning()
+
+    case 'save_voice_learning':
+      return mockSaveVoiceLearning(str(args.notes))
+
+    case 'learn_from_replies': {
+      // `learn_now`'s second refusal: nothing it may read.
+      if (!accounts.some((a) => a.services.mail && a.mailAi?.writing)) {
+        throw new VaultError(
+          'forbidden',
+          'no account has writing help on, so there are no replies it may read; switch it on under Settings → AI features',
+        )
+      }
+      return await mockLearnFromReplies()
+    }
+
+    case 'mail_sorting':
+      return mailSortingView()
+
+    case 'save_mail_sorting':
+      mockSaveMailSorting(args.sorting as MailSorting)
+      return mailSortingView()
+
+    case 'tidy_runs':
+      return mockTidyRuns(args.since as string | null | undefined)
+
+    case 'undo_tidy':
+      mockUndoTidy(str(args.run))
+      return undefined
+
+    case 'preview_category':
+      return mockPreviewCategory(args.category as SortCategory)
+
+    case 'screener':
+      return mockScreener()
+
+    case 'screener_count':
+      return mockScreenerCount()
+
+    case 'set_screener':
+      mockSetScreener(args)
+      return undefined
+
+    case 'block_senders':
+      return mockBlockSenders(strArray(args.addresses), strArray(args.domains), args.spam === true)
+
+    case 'unblock_senders':
+      mockUnblockSenders(strArray(args.addresses), strArray(args.domains), args.undo === true)
+      return undefined
+
+    case 'screen_sender':
+      mockScreenSender({
+        account: str(args.account),
+        email: str(args.email),
+        verdict: str(args.verdict) as ScreenSenderArgs['verdict'],
+        category: args.category == null ? null : str(args.category),
+        removeAll: args.removeAll === true,
+        unsubscribe: args.unsubscribe === true,
+      })
+      return undefined
+
+    case 'sort_older_mail': {
+      if (!modelSettings.decision) {
+        throw new VaultError(
+          'invalid',
+          'sorting older mail needs a decision model: no decision model is configured; set one in Settings → Models',
+        )
+      }
+      const ack = modelSettingsView().acknowledgement
+      const allowed = accounts.filter(
+        (a) =>
+          a.services.mail &&
+          (args.account == null || a.id === args.account) &&
+          a.mailAi?.categorize &&
+          a.assistantProviderAcknowledged === ack,
+      )
+      if (allowed.length === 0) {
+        throw new VaultError(
+          'forbidden',
+          'no account allows its mail to be sorted by the models; switch on sorting under Settings → AI features',
+        )
+      }
+      mockSortOlderMail(
+        allowed.map((a) => a.id),
+        (args.days as number | null | undefined) ?? null,
+        Boolean(args.again),
+      )
+      return mailSortingView()
+    }
+
+    case 'stop_sorting_older_mail':
+      mockStopSortingOlderMail(args.account as string | null | undefined)
+      return mailSortingView()
+
+    // ── What an agent did with mail -- Settings → Activity and the
+    //    assistant's own settings ───────────────────────────────────────
+
+    case 'mail_actions_by_origin':
+      return mockMailActionsByOrigin(
+        str(args.kind) as MailAgentOriginKind,
+        args.limit as number | null | undefined,
+        args.cursor as string | null | undefined,
+      )
+
+    case 'list_drafts':
+      return mockListDrafts(str(args.account))
+
+    case 'new_draft': {
+      const account = accounts.find((a) => a.id === args.account)
+      const signatureHtml = account ? signatureFor(account, account.address) : ''
+      return mockNewDraft({
+        ...(args as {
+          account: string
+          inReplyTo?: string
+          forwardOf?: string
+          replyAll?: boolean
+        }),
+        signatureHtml,
+      })
+    }
+
+    case 'save_draft':
+      mockSaveDraft(args.draft as Draft)
+      return undefined
+
+    case 'discard_draft':
+      mockDiscardDraft(str(args.id))
+      return undefined
+
+    case 'restore_draft':
+      mockRestoreDraft(str(args.id))
+      return undefined
+
+    case 'edit_thread_draft':
+      return mockEditThreadDraft()
+
+    case 'delete_thread_draft':
+      mockDeleteThreadDraft(args.draft ? str(args.draft) : null)
+      return undefined
+
+    case 'send_draft': {
+      // `sendAt` (send later) wins over `delaySeconds` (undo send), the same
+      // precedence `send_draft` in Rust gives them; neither given falls back
+      // to the undo-send window's own default.
+      const sendAt = args.sendAt ? new Date(str(args.sendAt)) : null
+      const delaySeconds = sendAt
+        ? Math.max(1, Math.round((sendAt.getTime() - Date.now()) / 1000))
+        : Number(args.delaySeconds ?? 8)
+      return mockSendDraft(str(args.id), delaySeconds, sendAt?.toISOString())
+    }
+
+    case 'undo_send':
+      return mockUndoSend(str(args.draftId))
+
+    case 'stop_send':
+      // The mock never retries a send, so there is never one to stop.
+      throw new VaultError(
+        'invalid',
+        'only a send that failed and is waiting to be tried again can be stopped',
+      )
+
+    case 'move_draft': {
+      const account = accounts.find((a) => a.id === args.account)
+      if (!account) throw new VaultError('notFound', 'no such account')
+      const wanted = str(args.identity).trim().toLowerCase()
+      const identity = [account.address, ...account.identities.map((i) => i.address)].find(
+        (a) => a.toLowerCase() === wanted,
+      )
+      if (!identity) {
+        throw new VaultError(
+          'invalid',
+          `${str(args.identity)} is not an address of ${account.address}`,
+        )
+      }
+      return mockMoveDraft(args.draft as Draft, account.id, identity)
+    }
+
+    case 'allow_remote_images': {
+      // A one-off grant for one message is the mail view's own affair; a
+      // sender or domain joins the standing list. Exactly one of the three
+      // is set, per the real command's own contract.
+      if (args.messageId) mockAllowRemoteImagesOnce(str(args.messageId))
+      if (args.sender) mockRemoteImageSettings.senders.push(str(args.sender))
+      if (args.domain) {
+        mockRemoteImageSettings.domains.push(str(args.domain))
+        mockForgiveCompany(str(args.domain))
+      }
+      return undefined
+    }
+
+    case 'search_mail':
+      return mockSearchMail(str(args.query), args.cursor as string | null | undefined)
+
+    case 'suggest_addresses':
+      return mockSuggestAddresses(str(args.prefix))
+
+    case 'list_remote_image_allowances': {
+      return {
+        ...mockRemoteImageSettings,
+        automatic: mockAutomaticImages(),
+        companies: mockCompanies(),
+      }
+    }
+
+    case 'set_automatic_remote_images': {
+      mockSetAutomaticImages(args.on === true)
+      return undefined
+    }
+
+    case 'vouch_for_sender': {
+      return { allowed: mockVouchForSender(str(args.messageId)) }
+    }
+
+    case 'revoke_remote_image_allowance': {
+      if (args.sender) {
+        mockRemoteImageSettings.senders = mockRemoteImageSettings.senders.filter(
+          (s) => s !== args.sender,
+        )
+      }
+      if (args.domain) {
+        mockRemoteImageSettings.domains = mockRemoteImageSettings.domains.filter(
+          (d) => d !== args.domain,
+        )
+        mockRefuseCompany(str(args.domain))
+      }
+      return undefined
+    }
+    default:
+      throw new VaultError('unknown', `no mock for command ${cmd}`)
   }
 }
