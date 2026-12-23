@@ -17,16 +17,19 @@
 
 use crate::command;
 use crate::ctx::Ctx;
+use crate::domains::trackers::refuse_hidden;
 use crate::error::CommandResult;
 use crate::service::{Service, blocking};
+use jatayu_core::measure::Access;
 use jatayu_core::plan::{
-    Experiment, ExperimentDraft, ExperimentNumbers, ExperimentRow, ExperimentUpdate, PlanEdit,
+    Experiment, ExperimentDraft, ExperimentNumbers, ExperimentRow, ExperimentUpdate, Exposure,
+    PlanEdit,
 };
 use jatayu_core::purpose::{
     Area, AreaEventMinutes, Goal, GoalActivity, GoalProgress, PurposeMinutes,
 };
 use jatayu_core::store::purpose::GoalQuery;
-use jatayu_core::{AreaId, GoalId, PurposeWindow};
+use jatayu_core::{AreaId, Error, GoalId, PurposeWindow, Vault};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -197,12 +200,45 @@ async fn new_goal(svc: Arc<Service>, _ctx: Ctx, args: NewGoal) -> CommandResult<
     Ok(Goal::new(args.area_id, args.title.trim()))
 }
 
-async fn save_goal(svc: Arc<Service>, _ctx: Ctx, args: SaveGoal) -> CommandResult<()> {
-    svc.on_vault(move |vault| vault.save_goal(&args.goal)).await
+/// Refuses, as not found, a change to a goal's targets on a tracker `access`
+/// may not see: one set, altered or taken off. A target already there and
+/// saved back as it was passes, so renaming a goal stays possible.
+fn refuse_hidden_targets(vault: &Vault, access: &Access, goal: &Goal) -> jatayu_core::Result<()> {
+    if *access == Access::everything() {
+        return Ok(());
+    }
+    let held = match vault.goal(goal.id) {
+        Ok(stored) => stored.targets,
+        Err(Error::NotFound { .. }) => Vec::new(),
+        Err(e) => return Err(e),
+    };
+    for target in goal.targets.iter().filter(|t| !held.contains(t)) {
+        vault.tracker(access, target.metric)?;
+    }
+    for target in held.iter().filter(|t| !goal.targets.contains(t)) {
+        refuse_hidden(vault, access, target.metric)?;
+    }
+    Ok(())
 }
 
-async fn save_goals(svc: Arc<Service>, _ctx: Ctx, args: SaveGoals) -> CommandResult<()> {
-    svc.on_vault(move |vault| vault.save_goals(&args.goals)).await
+async fn save_goal(svc: Arc<Service>, ctx: Ctx, args: SaveGoal) -> CommandResult<()> {
+    let access = ctx.access();
+    svc.on_vault(move |vault| {
+        refuse_hidden_targets(vault, &access, &args.goal)?;
+        vault.save_goal(&args.goal)
+    })
+    .await
+}
+
+async fn save_goals(svc: Arc<Service>, ctx: Ctx, args: SaveGoals) -> CommandResult<()> {
+    let access = ctx.access();
+    svc.on_vault(move |vault| {
+        for goal in &args.goals {
+            refuse_hidden_targets(vault, &access, goal)?;
+        }
+        vault.save_goals(&args.goals)
+    })
+    .await
 }
 
 async fn delete_goal(svc: Arc<Service>, _ctx: Ctx, args: GoalRef) -> CommandResult<()> {
@@ -244,12 +280,23 @@ async fn save_goal_plan(svc: Arc<Service>, _ctx: Ctx, args: SaveGoalPlan) -> Com
 /// Start an experiment on a goal.
 async fn start_experiment(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: StartExperiment,
 ) -> CommandResult<Experiment> {
     let today = svc.today();
     let StartExperiment { goal, draft } = args;
-    svc.on_vault(move |vault| vault.start_experiment(goal, draft, today)).await
+    let access = ctx.access();
+    svc.on_vault(move |vault| {
+        let exposure = match draft.exposure {
+            Some(Exposure::Tracker { id }) => Some(id),
+            _ => None,
+        };
+        for &id in draft.measures.iter().chain(&draft.deciding).chain(&exposure) {
+            vault.tracker(&access, id)?;
+        }
+        vault.start_experiment(goal, draft, today)
+    })
+    .await
 }
 
 /// Change an experiment's status, verdict, decision or dates.
@@ -265,12 +312,13 @@ async fn update_experiment(
 /// The before and during numbers of one experiment.
 async fn experiment_numbers(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: ExperimentRef,
 ) -> CommandResult<ExperimentNumbers> {
     let today = svc.today();
     let ExperimentRef { goal, experiment } = args;
-    svc.on_vault(move |vault| vault.experiment_numbers(goal, &experiment, today)).await
+    svc.on_vault(move |vault| vault.experiment_numbers(&ctx.access(), goal, &experiment, today))
+        .await
 }
 
 /// Every experiment on every goal, newest first.
@@ -284,9 +332,9 @@ async fn list_experiments(
 
 /// Where a goal stands this week: plan, measures, sessions, tasks, weeks
 /// left and the last review.
-async fn goal_progress(svc: Arc<Service>, _ctx: Ctx, args: GoalRef) -> CommandResult<GoalProgress> {
+async fn goal_progress(svc: Arc<Service>, ctx: Ctx, args: GoalRef) -> CommandResult<GoalProgress> {
     let today = svc.today();
-    svc.on_vault(move |vault| vault.goal_progress(args.id, today)).await
+    svc.on_vault(move |vault| vault.goal_progress(&ctx.access(), args.id, today)).await
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[

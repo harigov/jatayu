@@ -41,6 +41,7 @@ use crate::store::meetings::MeetingStore;
 use crate::store::money::MoneyStore;
 use crate::store::news::NewsStore;
 use crate::store::notes::NoteStore;
+use crate::store::observations::ObservationStore;
 use crate::store::practice::PracticeStore;
 use crate::store::proposals::ProposalStore;
 use crate::store::purpose::PurposeStore;
@@ -812,6 +813,12 @@ pub trait JournalStore: Send + Sync {
         None
     }
 
+    /// Storage for observations, if this backend has any. See
+    /// [`observations`](crate::store::observations).
+    fn observations(&self) -> Option<&dyn ObservationStore> {
+        None
+    }
+
     /// Storage for the Feed, if this backend has any.
     ///
     /// Same shape and same reasoning as [`JournalStore::tasks`]. See
@@ -1535,6 +1542,7 @@ pub mod meetings;
 pub mod money;
 pub mod news;
 pub mod notes;
+pub mod observations;
 pub mod practice;
 pub mod proposals;
 pub mod purpose;

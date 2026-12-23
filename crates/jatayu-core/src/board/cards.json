@@ -478,6 +478,27 @@
       ]
     },
     {
+      "key": "speaking",
+      "label": "Speaking",
+      "note": "How you spoke in each recorded meeting: pace, pauses, loudness and more, a dot a meeting.",
+      "app": "calendar",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [
+        30,
+        90,
+        365
+      ],
+      "window": 30,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
       "key": "importantMail",
       "label": "Important mail",
       "note": "Priority and important mail that is unread or waiting on your reply.",

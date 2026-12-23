@@ -15,7 +15,8 @@ use serde_json::{Value, json};
 
 use super::journals::{DRAFT_NOTE, unasked};
 use super::{
-    Args, Domain, Hears, Keeps, Tool, ToolContext, day, limit_arg, load_by_id, one_of, schema, text,
+    Args, Domain, Hears, Keeps, Tool, ToolContext, access, day, limit_arg, load_by_id, one_of,
+    schema, text,
 };
 use crate::error::{Error, Result};
 use crate::id::EntryId;
@@ -311,7 +312,8 @@ fn run_numbers(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let period = needed_period(args)?;
     let day = args.opt_date("date")?.unwrap_or(ctx.today);
     let plan = EntryPlan::draft(period, day);
-    let shown = |t: &Tracker| !super::trackers::is_out_of_reach(ctx, t);
+    let allowed = access(ctx);
+    let shown = |t: &Tracker| allowed.tracker(t);
     let mut out =
         crate::period_numbers::numbers(ctx.vault, plan.starts, plan.ends(), ctx.tz, &shown)?;
     out["period"] = json!(plan.title());

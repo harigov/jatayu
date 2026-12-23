@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 
 use super::{
-    Args, Hears, Keeps, Recoverable, Tool, ToolContext, day, describe_by_id, done, empty_schema,
-    flag, limit_arg, list, load_by_id, one_of, run_delete, schema, text,
+    Args, Hears, Keeps, Recoverable, Tool, ToolContext, access, day, describe_by_id, done,
+    empty_schema, flag, limit_arg, list, load_by_id, one_of, run_delete, schema, text,
 };
 use crate::error::{Error, Result};
 use crate::id::{EntryId, JournalId, NoteId};
@@ -593,9 +593,9 @@ fn run_overview(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
 
     if vault.supports_trackers() {
         let trackers: Vec<Value> = vault
-            .trackers()?
+            .trackers(&access(ctx))?
             .iter()
-            .filter(|t| !t.archived && !super::trackers::is_out_of_reach(ctx, t))
+            .filter(|t| !t.archived)
             .map(|t| json!({ "id": t.id.to_string(), "name": t.name }))
             .collect();
         m.insert("trackers".into(), json!(trackers));

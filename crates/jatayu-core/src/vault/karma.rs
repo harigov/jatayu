@@ -19,6 +19,7 @@ use crate::karma::{
     RETURN_AFTER_MISSED, RETURN_POINTS, RULES_VERSION, Rank, RankReached, RankStanding, SettledDay,
     Siddhi, SiddhiEarned,
 };
+use crate::measure::Access;
 use crate::model::local_date_in;
 use crate::purpose::GoalStatus;
 use crate::store::EntryQuery;
@@ -187,7 +188,7 @@ impl Vault {
         let window_start = last.checked_sub(jiff::Span::new().days(27)).unwrap_or(last);
         if !held(book, Siddhi::FourWeeks) && self.supports_trackers() && window_start >= book.since
         {
-            let trackers = self.trackers()?;
+            let trackers = self.trackers(&Access::everything())?;
             let goals = if self.supports_purpose() {
                 self.goals(&GoalQuery::default())?
             } else {
@@ -203,7 +204,8 @@ impl Vault {
                 ids.dedup();
                 let query =
                     ReadingQuery { tracker_ids: ids, ..ReadingQuery::between(window_start, last) };
-                let days = self.tracker_days_among(&query, Some(&trackers))?;
+                let days =
+                    self.tracker_days_among(&Access::everything(), &query, Some(&trackers))?;
                 for view in &scoring {
                     let kept = days
                         .iter()
@@ -381,7 +383,7 @@ impl Vault {
         // trackers that score nothing (time on a goal, things finished) from
         // being worked out for nothing.
         if self.supports_trackers() {
-            let trackers = self.trackers()?;
+            let trackers = self.trackers(&Access::everything())?;
             let goals = if self.supports_purpose() {
                 self.goals(&GoalQuery::default())?
             } else {
@@ -403,7 +405,9 @@ impl Vault {
                 let query =
                     ReadingQuery { tracker_ids: ids, ..ReadingQuery::between(read_from, to) };
                 let mut by_tracker: HashMap<crate::id::TrackerId, Vec<TrackerDay>> = HashMap::new();
-                for day in self.tracker_days_among(&query, Some(&trackers))? {
+                for day in
+                    self.tracker_days_among(&Access::everything(), &query, Some(&trackers))?
+                {
                     by_tracker.entry(day.tracker_id).or_default().push(day);
                 }
                 let book = self.karma_book()?;

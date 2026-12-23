@@ -3,6 +3,7 @@
 //! one migration in the application that cannot be a SQL step.
 
 mod support;
+use jatayu_core::measure::Access;
 use support::{a_tracked, vault};
 
 #[test]
@@ -18,7 +19,7 @@ fn a_reading_is_clamped_by_the_tracker_that_defines_it() {
 
     let reading = jatayu_core::Reading::on(pain.id, jiff::civil::Date::constant(2026, 3, 14), 99.0);
     vault.save_reading(&reading).unwrap();
-    assert_eq!(vault.reading(reading.id).unwrap().value, 10.0);
+    assert_eq!(vault.reading(&Access::everything(), reading.id).unwrap().value, 10.0);
 }
 
 #[test]
@@ -53,7 +54,7 @@ fn a_timed_reading_is_filed_under_the_day_its_instant_falls_on() {
     reading.tz = "UTC".into();
     vault.save_reading(&reading).unwrap();
 
-    let stored = vault.reading(reading.id).unwrap();
+    let stored = vault.reading(&Access::everything(), reading.id).unwrap();
     assert_eq!(stored.local_date, jiff::civil::Date::constant(2026, 3, 15));
 }
 
@@ -73,10 +74,14 @@ fn deleting_a_tracker_takes_its_readings_and_leaves_the_rest() {
 
     assert_eq!(vault.delete_tracker(gone.id).unwrap(), 2);
 
-    let left = vault.readings(&jatayu_core::ReadingQuery::default()).unwrap();
+    let left =
+        vault.readings(&Access::everything(), &jatayu_core::ReadingQuery::default()).unwrap();
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].tracker_id, kept.id);
-    assert!(vault.tracker(gone.id).is_err(), "the definition goes with them");
+    assert!(
+        vault.tracker(&Access::everything(), gone.id).is_err(),
+        "the definition goes with them"
+    );
 }
 
 #[test]
@@ -99,10 +104,10 @@ fn archiving_a_tracker_keeps_every_reading_it_ever_made() {
     vault.save_tracker(&tracker).unwrap();
 
     let journal = vault.journals().unwrap().remove(0);
-    let all = vault.trackers().unwrap();
+    let all = vault.trackers(&Access::everything()).unwrap();
     assert!(journal.shown(&all).is_empty(), "an archived tracker leaves the page");
     assert_eq!(
-        vault.readings(&jatayu_core::ReadingQuery::default()).unwrap().len(),
+        vault.readings(&Access::everything(), &jatayu_core::ReadingQuery::default()).unwrap().len(),
         1,
         "and takes nothing with it"
     );
@@ -124,9 +129,10 @@ fn merging_two_trackers_keeps_both_histories_and_the_chip() {
     vault.save_reading(&jatayu_core::Reading::on(proper.id, day, 45.0)).unwrap();
 
     assert_eq!(vault.merge_trackers(scruffy.id, proper.id).unwrap(), 1);
-    assert!(vault.tracker(scruffy.id).is_err());
+    assert!(vault.tracker(&Access::everything(), scruffy.id).is_err());
 
-    let left = vault.readings(&jatayu_core::ReadingQuery::default()).unwrap();
+    let left =
+        vault.readings(&Access::everything(), &jatayu_core::ReadingQuery::default()).unwrap();
     assert_eq!(left.len(), 2, "no reading may be lost in a merge");
     assert!(left.iter().all(|r| r.tracker_id == proper.id));
 
@@ -146,7 +152,7 @@ fn a_tracker_cannot_be_merged_into_itself() {
     let vault = vault(dir.path());
     let t = a_tracked(&vault, jatayu_core::Tracker::new("Steps", jatayu_core::TrackerKind::Amount));
     assert_eq!(vault.merge_trackers(t.id, t.id).unwrap_err().code(), "invalid");
-    assert!(vault.tracker(t.id).is_ok(), "the refusal must leave it alone");
+    assert!(vault.tracker(&Access::everything(), t.id).is_ok(), "the refusal must leave it alone");
 }
 
 #[test]
@@ -158,7 +164,7 @@ fn a_tracker_saved_with_nonsense_in_it_is_tidied_on_the_way_in() {
     tracker.default_value = -4.0;
     vault.save_tracker(&tracker).unwrap();
 
-    let stored = vault.tracker(tracker.id).unwrap();
+    let stored = vault.tracker(&Access::everything(), tracker.id).unwrap();
     assert_eq!(stored.name, "Water");
     assert_eq!(stored.default_value, 1.0);
     assert!(stored.scale_max.is_finite());
@@ -192,7 +198,7 @@ fn a_goal_target_is_measured_once_for_the_whole_goal_list() {
     vault.save_goal(&goal).unwrap();
     let today = date(2026, 9, 9);
     vault.save_reading(&Reading::on(tracker.id, today, 35.0)).unwrap();
-    let lines = vault.goal_targets_progress(&[goal.clone()], today).unwrap();
+    let lines = vault.goal_targets_progress(&Access::everything(), &[goal.clone()], today).unwrap();
     assert_eq!(lines.len(), 1);
     let line = &lines[0];
     assert_eq!((line.goal_id, line.goal_title.as_str()), (goal.id, "Walk more"));
@@ -254,6 +260,7 @@ fn merging_trackers_repoints_goal_targets_and_experiment_measures() {
             let p = s.purpose().unwrap();
             let mut g = p.get_goal(goal.id)?;
             g.experiments = vec![Experiment {
+                deciding: None,
                 id: "x1234abcd".into(),
                 question: "Does swimming help?".into(),
                 measures: vec![from.id],
@@ -308,7 +315,7 @@ fn tasks_done_days_skips_sessions() {
     vault.save_tracker(&tracker).unwrap();
     let query =
         ReadingQuery { tracker_ids: vec![tracker.id], ..ReadingQuery::between(today, today) };
-    let days: Vec<_> = vault.tracker_days(&query).unwrap();
+    let days: Vec<_> = vault.tracker_days(&Access::everything(), &query).unwrap();
     assert_eq!(days.len(), 1);
     assert_eq!(days[0].sum, 1.0, "only the ordinary task counts");
 }
@@ -324,6 +331,7 @@ fn tasks_done_days_skips_sessions() {
 mod derived {
     use super::support::vault;
     use jatayu_core::library::{Item, Kind, LogEntry, LogEvent};
+    use jatayu_core::measure::Access;
     use jatayu_core::purpose::{Area, Goal};
     use jatayu_core::store::trackers::ReadingQuery;
     use jatayu_core::task::{BlockKind, BlockSubject, Project, Task, TimeBlock};
@@ -337,7 +345,11 @@ mod derived {
 
     fn days_of(v: &jatayu_core::Vault, t: &Tracker, from: Date, to: Date) -> Vec<(Date, f64)> {
         let query = ReadingQuery { tracker_ids: vec![t.id], ..ReadingQuery::between(from, to) };
-        v.tracker_days(&query).unwrap().into_iter().map(|d| (d.date, d.sum)).collect()
+        v.tracker_days(&Access::everything(), &query)
+            .unwrap()
+            .into_iter()
+            .map(|d| (d.date, d.sum))
+            .collect()
     }
 
     #[test]
@@ -381,7 +393,7 @@ mod derived {
         time.source = TrackerSource::Time;
         time.purpose = Some(piano.purpose());
         v.save_tracker(&time).unwrap();
-        let time = v.tracker(time.id).unwrap();
+        let time = v.tracker(&Access::everything(), time.id).unwrap();
         assert_eq!(time.kind, TrackerKind::Amount, "a derived tracker is an amount");
         assert_eq!(time.unit, "min");
 
@@ -400,22 +412,26 @@ mod derived {
 
         // The same numbers come back as readings, with ids that hold still.
         let query = ReadingQuery { tracker_ids: vec![time.id], ..ReadingQuery::between(mon, tue) };
-        let first = v.readings(&query).unwrap();
+        let first = v.readings(&Access::everything(), &query).unwrap();
         assert_eq!(first.len(), 1);
         assert_eq!(first[0].value, 45.0);
         assert_eq!(first[0].at, None, "nothing derived happened at a minute");
-        assert_eq!(v.readings(&query).unwrap()[0].id, first[0].id, "the same id every time");
+        assert_eq!(
+            v.readings(&Access::everything(), &query).unwrap()[0].id,
+            first[0].id,
+            "the same id every time"
+        );
 
         // A caller that asked for recorded readings only -- the calendar --
         // is not handed any, and so never pays to work them out.
         let recorded = ReadingQuery { recorded_only: true, ..ReadingQuery::between(mon, tue) };
-        assert!(v.readings(&recorded).unwrap().is_empty());
-        assert!(v.tracker_days(&recorded).unwrap().is_empty());
+        assert!(v.readings(&Access::everything(), &recorded).unwrap().is_empty());
+        assert!(v.tracker_days(&Access::everything(), &recorded).unwrap().is_empty());
 
         // Nothing derived was ticked on a journal's page.
         let in_journal =
             ReadingQuery { journal_id: Some(jatayu_core::JournalId::new()), ..query.clone() };
-        assert!(v.tracker_days(&in_journal).unwrap().is_empty());
+        assert!(v.tracker_days(&Access::everything(), &in_journal).unwrap().is_empty());
     }
 
     #[test]

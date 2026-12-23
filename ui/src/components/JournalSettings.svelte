@@ -41,6 +41,7 @@
   import { TRACKER_KINDS } from '../lib/types'
   import Icon from './Icon.svelte'
   import TrackerIcon from './TrackerIcon.svelte'
+  import MeasuredTrackers from './MeasuredTrackers.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import IconButton from './IconButton.svelte'
   import Sheet from './Sheet.svelte'
@@ -1148,6 +1149,8 @@
           </button>
         {/each}
       </div>
+
+      <MeasuredTrackers />
 
       {#if archived.length}
         <button class="btn btn-sm btn-outline" onclick={() => (showArchived = !showArchived)}>

@@ -2,10 +2,10 @@
 //! symptoms, counts.
 
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    Args, Domain, Hears, Keeps, Recoverable, Tool, ToolContext, Window, day, decimal,
+    Args, Domain, Hears, Keeps, Recoverable, Tool, ToolContext, Window, access, day, decimal,
     describe_by_id, empty_schema, flag, limit_arg, log_change, number, one_of, resolve_purpose,
     run_delete, schema, text,
 };
@@ -13,17 +13,22 @@ use crate::agent::changes::{Before, ChangeArea};
 use crate::error::{Error, Result};
 use crate::health::report::resolve_stat;
 use crate::health::{Metric, Stat, units};
-use crate::id::{KindId, ReadingId, TrackerId};
+use crate::id::{GoalId, KindId, ReadingId, TrackerId};
 use crate::karma::HABIT_LIMIT;
+use crate::measure::{
+    self, Bucket, Circumstance, CountedTarget, MeasureInfo, Only, Point, PointQuery, eloquence,
+    meetings,
+};
 use crate::plan::{GoalTarget, TargetLine};
 use crate::purpose::Purpose;
 use crate::store::purpose::GoalQuery;
 use crate::store::trackers::ReadingQuery;
 use crate::timestamped::Timestamped;
 use crate::tracker::{
-    MAX_QUESTION_CHARS, Period, Reading, Standing, Tally, Target, TargetProgress, Tracker,
-    TrackerKind, TrackerSource, format_number,
+    Aggregate, MAX_QUESTION_CHARS, Period, Reading, Standing, Tally, Target, TargetProgress,
+    Tracker, TrackerKind, TrackerSource, format_number,
 };
+use jiff::civil::Date;
 
 const PERIODS: [&str; 5] = ["day", "week", "month", "quarter", "year"];
 
@@ -45,8 +50,10 @@ pub(super) static TOOLS: &[Tool] = &[
              records \u{2014} 'time' is minutes of logged time filed under its goal or \
              area, 'finished' is library items finished or re-read, 'health' is a day's \
              figure from the Health app and 'measures' says which, 'workouts' counts \
-             sessions, minutes or kilometres of workouts and 'tasksDone' counts tasks \
-             finished \u{2014} and cannot be logged to. A tracker with a `question` is \
+             sessions, minutes or kilometres of workouts, 'tasksDone' counts tasks \
+             finished and 'measure' follows something an app measures at each event, such \
+             as speaking pace in meetings (`measures` says what, and its unit) \u{2014} and \
+             cannot be logged to. A tracker with a `question` is \
              one you ask by hand to take a reading.",
             run_list_trackers
         )
@@ -84,6 +91,7 @@ pub(super) static TOOLS: &[Tool] = &[
                     ),
                     ("goal_id", text("File it under this goal, from list_goals.")),
                     ("area_id", text("Or under this area directly, from list_areas.")),
+                    ("measure", observed_measure_schema()),
                 ],
                 &["name"]
             ),
@@ -94,7 +102,9 @@ pub(super) static TOOLS: &[Tool] = &[
              a goal or area straight away with goal_id or area_id, or leave both out and \
              file it later with set_purpose. A target on it is set on a goal with \
              set_target. Trackers already worked out from logged time, tasks, workouts or \
-             Health \u{2014} list_trackers names their sources \u{2014} are not made here.",
+             Health \u{2014} list_trackers names their sources \u{2014} are not made here. \
+             To follow something an app measures, give `measure` and leave out the kind, \
+             unit and question.",
             run_create_tracker
         )
     },
@@ -183,7 +193,9 @@ pub(super) static TOOLS: &[Tool] = &[
              rather than reading every reading: it is what answers 'how has my sleep \
              been' without pulling a year of rows through the conversation. Derived \
              trackers ('time', 'finished') are included, one row per day they have \
-             anything. For how a target is going this period, list_trackers or \
+             anything. A tracker that follows a measure has its day's own number (a \
+             median, for most) and `measured` says it over the whole window: quote that, \
+             and never add such numbers up. For how a target is going this period, list_trackers or \
              list_goals with include_activity already says.",
             run_tracker_summary
         )
@@ -207,7 +219,8 @@ pub(super) static TOOLS: &[Tool] = &[
             "Every individual reading over a window, with its id, its day and \u{2014} \
              where it is known \u{2014} its time. Prefer tracker_summary for 'how has my \
              sleep been': this is for questions that need the readings themselves, such \
-             as lining up the days one thing happened against what another said the day \
+             as each meeting a measured tracker was worked out from (in `points`, newest \
+             last, with what was true at the time), lining up the days one thing happened against what another said the day \
              after, or finding the id of one to fix with update_reading or delete it \
              with delete_reading.",
             run_list_readings
@@ -234,31 +247,7 @@ pub(super) static TOOLS: &[Tool] = &[
                              list_trackers. Or leave it out and give `measure`."
                         )
                     ),
-                    (
-                        "measure",
-                        one_of(
-                            "Instead of `tracker`, what to count: 'time' is minutes of \
-                             logged time filed under the goal; 'finished' is things \
-                             finished off a shelf (a re-read counts); 'screen' is minutes of \
-                             screen time from the Screen time app, all of it or narrowed by \
-                             `screen_category` or `screen_item`; 'health' is a day's figure from \
-                             the Health app, named by `health_metric` (or written \
-                             'health:<metric>'); 'workouts' counts workouts from the Health app -- \
-                             `workout_measure` sessions (the default), minutes or kilometres, of \
-                             one `activity` or of all; 'tasks_done' counts tasks finished, those \
-                             filed under the goal; 'new' \
-                             makes a tracker recorded by hand, named by `name`.",
-                            &[
-                                "time",
-                                "finished",
-                                "screen",
-                                "health",
-                                "workouts",
-                                "tasks_done",
-                                "new"
-                            ]
-                        )
-                    ),
+                    ("measure", set_target_measure_schema()),
                     (
                         "shelf_id",
                         text(
@@ -425,58 +414,251 @@ pub(super) static TOOLS: &[Tool] = &[
     },
 ];
 
-/// Is this tracker one whose values come out of a domain `ctx`'s caller may
-/// not see?
-///
-/// A tracker is a Trackers record, but one sourced from the Health app is a
-/// day's heart rate or glucose, and one sourced from Screen time is which
-/// sites somebody spent their day on. A caller kept out of Health or Screen
-/// time (see [`ToolContext::withheld`]) must not get either by asking
-/// Trackers instead: such a tracker is left out of every read here, and
-/// cannot be made or changed.
-pub(super) fn is_out_of_reach(ctx: &ToolContext<'_>, tracker: &Tracker) -> bool {
-    (ctx.withholds(Domain::Health) && tracker.source.reads_health())
-        || (ctx.withholds(Domain::ScreenTime) && tracker.source.reads_screen_time())
+// ---- measures -------------------------------------------------------------
+
+/// Can a tracker be made that follows this as it is observed?
+fn is_followed(info: &MeasureInfo) -> bool {
+    info.observed && info.offered
 }
 
-/// The ids of every tracker [`is_out_of_reach`], for filtering days and
-/// readings that name a tracker by id and nothing else.
-fn ids_out_of_reach(ctx: &ToolContext<'_>) -> Result<std::collections::BTreeSet<TrackerId>> {
-    if ctx.withheld.is_empty() {
-        return Ok(Default::default());
-    }
-    Ok(ctx.vault.trackers()?.iter().filter(|t| is_out_of_reach(ctx, t)).map(|t| t.id).collect())
+/// The measures a tracker can follow as they are observed.
+fn observed_measures() -> impl Iterator<Item = &'static MeasureInfo> {
+    measure::catalogue().iter().filter(|m| is_followed(m))
 }
 
-/// A tracker the caller named by id, answered as not there when it is one
-/// they may not see -- the same answer an id that names nothing gets, so
-/// asking tells a caller nothing about what the vault holds.
-fn reachable_tracker(ctx: &ToolContext<'_>, id: TrackerId) -> Result<Tracker> {
-    let tracker = ctx.vault.tracker(id)?;
-    if is_out_of_reach(ctx, &tracker) {
-        return Err(Error::NotFound { kind: "tracker", id: id.to_string() });
+/// The observed measures of `keys`, as a schema's description lists them.
+fn measure_list<'a>(keys: impl Iterator<Item = &'a &'static MeasureInfo>) -> String {
+    keys.map(|m| {
+        let unit = if m.unit.is_empty() { String::new() } else { format!(", {}", m.unit) };
+        format!("'{}' ({}{unit})", m.key, m.name.to_lowercase())
+    })
+    .collect::<Vec<_>>()
+    .join(", ")
+}
+
+/// What the observed measures are, for a description: what may be brought up
+/// freely, then the scores.
+fn measures_described() -> String {
+    let (scores, plain): (Vec<&MeasureInfo>, Vec<&MeasureInfo>) =
+        observed_measures().partition(|m| eloquence::ALL.contains(&m.key.as_ref()));
+    format!(
+        "{}; and, only where the person has turned scoring on, {}",
+        measure_list(plain.iter()),
+        measure_list(scores.iter())
+    )
+}
+
+fn observed_measure_schema() -> Value {
+    let keys: Vec<&str> = observed_measures().map(|m| m.key.as_ref()).collect();
+    one_of(
+        &format!(
+            "Follow something an app measures at each event, by its key: {}.",
+            measures_described()
+        ),
+        &keys,
+    )
+}
+
+fn set_target_measure_schema() -> Value {
+    let mut values = vec!["time", "finished", "screen", "health", "workouts", "tasks_done", "new"];
+    // No target can be set on a loudness, so it is not offered one.
+    values.extend(
+        observed_measures().map(|m| m.key.as_ref()).filter(|key| *key != meetings::LOUDNESS),
+    );
+    one_of(
+        &format!(
+            "Instead of `tracker`, what to count: 'time' is minutes of logged time filed under \
+             the goal; 'finished' is things finished off a shelf (a re-read counts); 'screen' \
+             is minutes of screen time from the Screen time app, all of it or narrowed by \
+             `screen_category` or `screen_item`; 'health' is a day's figure from the Health \
+             app, named by `health_metric` (or written 'health:<metric>'); 'workouts' counts \
+             workouts from the Health app -- `workout_measure` sessions (the default), minutes \
+             or kilometres, of one `activity` or of all; 'tasks_done' counts tasks finished, \
+             those filed under the goal; 'new' makes a tracker recorded by hand, named by \
+             `name`. Or what an app measures at each event, by its key, where a period's \
+             number is made of every event in it: {}.",
+            measures_described()
+        ),
+        &values,
+    )
+}
+
+/// The observed measure `key` names, if this call may follow it.
+fn observed_measure(
+    ctx: &ToolContext<'_>,
+    args: &Args<'_>,
+    key: &str,
+) -> Result<&'static MeasureInfo> {
+    let missing = || args.bad(format!("there is no measure called {key:?}"));
+    let info = measure::find(key).filter(|m| is_followed(m)).ok_or_else(missing)?;
+    let allowed = access(ctx);
+    if !allowed.reads(info.domain) {
+        return Err(refuse_measuring(args, info.domain));
     }
-    Ok(tracker)
+    let score = eloquence::ALL.contains(&key);
+    if !allowed.measure(info) || (score && ctx.vault.eloquence_trusted()?.is_none()) {
+        return Err(missing());
+    }
+    Ok(info)
+}
+
+fn refuse_measuring(args: &Args<'_>, domain: Domain) -> Error {
+    args.bad(format!(
+        "this connection may not see {}, so it cannot measure anything from it",
+        domain.label()
+    ))
+}
+
+/// The domain a `measure` argument of `set_target` reads. `None` for one
+/// recorded by hand, and for a word that names nothing.
+fn measure_domain(measure: &str) -> Option<Domain> {
+    match measure {
+        m if is_health(m) => Some(Domain::Health),
+        "workouts" => Some(Domain::Health),
+        "screen" => Some(Domain::ScreenTime),
+        "time" | "tasks_done" => Some(Domain::Tasks),
+        "finished" => Some(Domain::Library),
+        key => measure::find(key).filter(|m| is_followed(m)).map(|m| m.domain),
+    }
+}
+
+/// A new tracker's source, unit and icon for an observed measure.
+fn follow(tracker: &mut Tracker, info: &MeasureInfo) {
+    tracker.source = TrackerSource::Measure { measure: info.key.to_string(), only: Vec::new() };
+    tracker.unit = info.unit.to_string();
+    tracker.icon = "headphones".into();
+}
+
+fn stat_of_events(stat: Aggregate) -> &'static str {
+    match stat {
+        Aggregate::Sum => "total",
+        Aggregate::Count => "count",
+        Aggregate::Mean => "mean",
+        Aggregate::Median => "median",
+        Aggregate::Min => "lowest",
+        Aggregate::Max => "highest",
+        Aggregate::Last => "latest",
+    }
+}
+
+fn events_word(info: &MeasureInfo, count: usize) -> &'static str {
+    match (info.domain, count) {
+        (Domain::Meetings, 1) => "meeting",
+        (Domain::Meetings, _) => "meetings",
+        (_, 1) => "event",
+        _ => "events",
+    }
+}
+
+/// What a measured tracker measures, in a sentence.
+fn measured_words(info: &MeasureInfo, only: &[Only]) -> String {
+    let mut out = format!(
+        "{}: the {} of each day's {}",
+        info.name,
+        stat_of_events(info.stat),
+        events_word(info, 2)
+    );
+    if !info.unit.is_empty() {
+        out.push_str(&format!(", in {}", info.unit));
+    }
+    for o in only {
+        let is = match &o.is {
+            Circumstance::Text(text) => text.clone(),
+            Circumstance::Flag(flag) => flag.to_string(),
+            Circumstance::Mixed => "mixed".into(),
+        };
+        out.push_str(&format!("; only where {} is {is}", o.key.replace('_', " ")));
+    }
+    out
+}
+
+fn tenth(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
+}
+
+/// What a measured tracker's points come to by its own aggregate, never
+/// added up unless that is it: "median 142 wpm over 6 meetings". One line for
+/// each lot that may be put into one number: a way of measuring, and for a
+/// loudness a microphone. An amount is one line, whatever way each was
+/// measured; a point like no other is in none.
+fn summed_up(tracker: &Tracker, points: &[&Point]) -> Vec<String> {
+    let Some(info) = tracker.source.measure() else { return Vec::new() };
+    let mut lots: BTreeMap<_, Vec<f64>> = BTreeMap::new();
+    for p in points {
+        if let Some(like) = p.like_for(tracker.aggregate()) {
+            lots.entry(like).or_default().push(p.value);
+        }
+    }
+    let methods = lots.keys().map(|(method, _)| method).collect::<BTreeSet<_>>().len();
+    lots.iter()
+        .filter_map(|(&(method, within), values)| {
+            let value = measure::reduce(values, tracker.aggregate())?;
+            let unit =
+                if tracker.unit.is_empty() { String::new() } else { format!(" {}", tracker.unit) };
+            let mut line = format!(
+                "{} {}{unit} over {} {}",
+                stat_of_events(tracker.aggregate()),
+                format_number(tenth(value)),
+                values.len(),
+                events_word(&info, values.len())
+            );
+            if let Some((within, key)) = within.zip(info.within) {
+                line.push_str(&format!(" ({key}: {within})"));
+            }
+            if let Some(method) = method.filter(|_| methods > 1) {
+                line.push_str(&format!(" (measured as {method})"));
+            }
+            Some(line)
+        })
+        .collect()
+}
+
+/// Every point of `trackers` from `from` to `to`, oldest first.
+fn points_of(
+    ctx: &ToolContext<'_>,
+    trackers: &[&Tracker],
+    from: Date,
+    to: Date,
+) -> Result<Vec<Point>> {
+    if trackers.is_empty() {
+        return Ok(Vec::new());
+    }
+    let query = PointQuery {
+        from,
+        to,
+        trackers: trackers.iter().map(|t| t.id).collect(),
+        measures: Vec::new(),
+    };
+    let mut points = ctx.vault.measured(&access(ctx), &query)?;
+    points.sort_by_key(|p| (p.date, p.at));
+    Ok(points)
+}
+
+/// Each measured tracker's points in the window, summed up in words.
+fn measured_lines(trackers: &[&Tracker], points: &[Point]) -> Vec<Value> {
+    trackers
+        .iter()
+        .filter_map(|t| {
+            let mine: Vec<&Point> = points.iter().filter(|p| p.tracker_id == Some(t.id)).collect();
+            let words = summed_up(t, &mine);
+            (!words.is_empty()).then(|| {
+                json!({ "tracker_id": t.id.to_string(), "tracker": t.name, "over_window": words })
+            })
+        })
+        .collect()
 }
 
 fn run_list_trackers(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
-    let live: Vec<Tracker> = ctx
-        .vault
-        .trackers()?
-        .into_iter()
-        .filter(|t| !t.archived && !is_out_of_reach(ctx, t))
-        .collect();
+    let allowed = access(ctx);
+    let live: Vec<Tracker> =
+        ctx.vault.trackers(&allowed)?.into_iter().filter(|t| !t.archived).collect();
     let mut measured: BTreeMap<TrackerId, Vec<Value>> = BTreeMap::new();
     if ctx.vault.supports_purpose() {
         let goals = ctx.vault.goals(&GoalQuery::default())?;
-        for line in ctx.vault.goal_targets_progress(&goals, ctx.today)? {
-            if is_out_of_reach(ctx, &line.tracker) {
-                continue;
-            }
-            if !live.iter().any(|t| t.id == line.tracker.id) {
-                continue;
-            }
-            measured.entry(line.tracker.id).or_default().push(target_line_json(&line));
+        let mut lines = ctx.vault.target_lines(&allowed, &goals, ctx.today)?;
+        lines.retain(|l| live.iter().any(|t| t.id == l.line.tracker.id));
+        for (_, tracker_id, row) in target_lines_json(&lines) {
+            measured.entry(tracker_id).or_default().push(row);
         }
     }
     let rows: Vec<Value> = live
@@ -500,6 +682,11 @@ fn run_list_trackers(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
             if let TrackerSource::Workouts { activity, measure } = &t.source {
                 m.insert("measures".into(), json!(workout_words(*activity, *measure)));
             }
+            if let TrackerSource::Measure { only, .. } = &t.source
+                && let Some(info) = t.source.measure()
+            {
+                m.insert("measures".into(), json!(measured_words(&info, only)));
+            }
             if let Some(question) = &t.question {
                 m.insert("question".into(), json!(question));
             }
@@ -514,7 +701,7 @@ fn run_list_trackers(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
 
 /// One goal target and how its current period stands, naming the goal it
 /// belongs to beside the tracker that measures it.
-pub(super) fn target_line_json(line: &TargetLine) -> Value {
+fn target_line_json(line: &TargetLine) -> Value {
     let mut row = progress_json(&line.tracker, &line.target, &line.progress);
     let map = row.as_object_mut().expect("just built an object");
     map.insert("goal".into(), json!(line.goal_title));
@@ -525,6 +712,34 @@ pub(super) fn target_line_json(line: &TargetLine) -> Value {
         map.insert("karma".into(), json!(karma));
     }
     row
+}
+
+/// [`target_line_json`] for each line, with the goal and tracker it is of.
+///
+/// The nought a line holds is no number where nothing has been measured yet,
+/// or where this build cannot read what is measured: it says so, and claims
+/// neither short nor over.
+pub(super) fn target_lines_json(lines: &[CountedTarget]) -> Vec<(GoalId, TrackerId, Value)> {
+    lines
+        .iter()
+        .map(|CountedTarget { line, points }| {
+            let mut row = target_line_json(line);
+            let instead = if line.tracker.source.is_unknown() {
+                Some("cannot be read here: this copy of Jatayu is out of date")
+            } else {
+                (*points == Some(0)).then_some("nothing measured yet")
+            };
+            if let Some(words) = instead
+                && let Some(map) = row.as_object_mut()
+            {
+                for key in ["so_far", "kept", "on_pace"] {
+                    map.remove(key);
+                }
+                map.insert("standing".into(), json!(words));
+            }
+            (line.goal_id, line.tracker.id, row)
+        })
+        .collect()
 }
 
 /// The goal's title or the area's name a tracker is filed under.
@@ -569,7 +784,8 @@ pub(super) fn progress_json(tracker: &Tracker, target: &Target, p: &TargetProgre
 
 fn run_create_tracker(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let name = args.str("name")?.trim();
-    let existing = ctx.vault.trackers()?;
+    let allowed = access(ctx);
+    let existing = ctx.vault.trackers(&allowed)?;
     if let Some(dup) = find_by_name(&existing, name) {
         return Err(args.bad(format!(
             "there is already a tracker called {name:?} (id {}); log_reading against \
@@ -597,10 +813,16 @@ fn run_create_tracker(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     }
     tracker.question = args.opt_str("question").map(str::to_string);
     tracker.purpose = resolve_purpose(ctx, args)?;
+    if let Some(key) = args.opt_str("measure").map(str::trim).filter(|m| !m.is_empty()) {
+        if ["kind", "unit", "question", "scale_max"].iter().any(|a| args.opt_str(a).is_some()) {
+            return Err(args.bad("a `measure` has its own kind and unit, and nothing to ask"));
+        }
+        follow(&mut tracker, observed_measure(ctx, args, &key.to_lowercase())?);
+    }
 
     tracker.check()?;
     ctx.vault.save_tracker(&tracker)?;
-    let saved = ctx.vault.tracker(tracker.id)?;
+    let saved = ctx.vault.tracker(&allowed, tracker.id)?;
     Ok(json!({
         "ok": true,
         "action": "created",
@@ -630,7 +852,8 @@ fn run_log_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         .opt_f64("value")
         .ok_or_else(|| args.bad("`value` is required and must be a number"))?;
     let date = args.opt_date("date")?.unwrap_or(ctx.today);
-    reachable_tracker(ctx, tracker_id)?;
+    let allowed = access(ctx);
+    let tracker = ctx.vault.tracker(&allowed, tracker_id)?;
 
     let mut reading = Reading::on(tracker_id, date, value);
     reading.note = args.opt_str("note").unwrap_or_default().to_string();
@@ -638,14 +861,12 @@ fn run_log_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     // the stored value is read back rather than echoed: a model told it
     // logged 99 when the vault stored 10 would report the wrong thing.
     ctx.vault.save_reading(&reading)?;
-    let stored = ctx.vault.reading(reading.id)?;
-
-    let name = ctx.vault.tracker(tracker_id).ok().map(|t| t.name);
+    let stored = ctx.vault.reading(&allowed, reading.id)?;
     Ok(json!({
         "ok": true,
         "action": "recorded",
         "kind": "reading",
-        "name": name.unwrap_or_default(),
+        "name": tracker.name,
         "id": reading.id.to_string(),
         "date": date.to_string(),
         "value": stored.value,
@@ -689,10 +910,22 @@ fn reading_label(tracker: &Tracker, reading: &Reading) -> String {
     format!("{}: {value} on {}", tracker.name, reading.local_date)
 }
 
+/// A reading and its tracker, when this call may see them. One on a tracker it
+/// may not see is a reading that is not there: naming the tracker in the
+/// refusal would say what it counts.
+fn reading_of(ctx: &ToolContext<'_>, id: ReadingId) -> Result<(Tracker, Reading)> {
+    let allowed = access(ctx);
+    let reading = ctx.vault.reading(&allowed, id)?;
+    match ctx.vault.tracker(&allowed, reading.tracker_id) {
+        Ok(tracker) => Ok((tracker, reading)),
+        Err(Error::NotFound { .. }) => Err(Error::NotFound { kind: "reading", id: id.to_string() }),
+        Err(e) => Err(e),
+    }
+}
+
 fn run_update_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let id: ReadingId = args.id("reading_id", "reading")?;
-    let mut reading = ctx.vault.reading(id)?;
-    let tracker = ctx.vault.tracker(reading.tracker_id)?;
+    let (tracker, mut reading) = reading_of(ctx, id)?;
     refuse_if_derived(&tracker)?;
 
     if let Some(v) = args.opt_f64("value") {
@@ -712,7 +945,7 @@ fn run_update_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     }
 
     ctx.vault.save_reading(&reading)?;
-    let saved = ctx.vault.reading(id)?;
+    let saved = ctx.vault.reading(&access(ctx), id)?;
     Ok(json!({
         "ok": true,
         "action": "updated",
@@ -730,8 +963,7 @@ fn run_delete_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         "reading_id",
         "reading",
         |id| {
-            let reading = ctx.vault.reading(id)?;
-            let tracker = ctx.vault.tracker(reading.tracker_id)?;
+            let (tracker, reading) = reading_of(ctx, id)?;
             refuse_if_derived(&tracker)?;
             Ok((tracker, reading))
         },
@@ -745,11 +977,7 @@ fn describe_delete_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<Str
         args,
         "reading_id",
         "reading",
-        |id| {
-            let reading = ctx.vault.reading(id)?;
-            let tracker = ctx.vault.tracker(reading.tracker_id)?;
-            Ok((tracker, reading))
-        },
+        |id| reading_of(ctx, id),
         |(tracker, reading)| reading_label(&tracker, &reading),
     )
 }
@@ -757,51 +985,89 @@ fn describe_delete_reading(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<Str
 fn run_tracker_summary(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let (from, to) = args.window(ctx, Window::Back(30))?;
 
+    let allowed = access(ctx);
     let mut query = ReadingQuery::between(from, to);
-    if let Some(id) = args.opt_id::<TrackerId>("tracker_id", "tracker")? {
-        reachable_tracker(ctx, id)?;
+    let named = args.opt_id::<TrackerId>("tracker_id", "tracker")?;
+    if let Some(id) = named {
+        ctx.vault.tracker(&allowed, id)?;
         query.tracker_ids = vec![id];
     }
-
-    // The days of a tracker counting something this caller may not see are
-    // dropped after the fact, not skipped in the query: a day names its
-    // tracker by id alone, and a tracker since deleted is still owed its
-    // days -- which a query naming only the trackers left would lose.
-    let hidden = ids_out_of_reach(ctx)?;
-    let mut days = ctx.vault.tracker_days(&query)?;
-    days.retain(|d| !hidden.contains(&d.tracker_id));
 
     // A day's one number depends on what the tracker *is*: doses sum, a
     // severity scale takes the worst of the day, a habit counts. Picking one
     // here would make half the charts wrong, so each day is reduced by its
     // own tracker's aggregate -- and the aggregate is named in the reply, so
     // the model can say "3 doses" rather than "3".
-    let aggregates: BTreeMap<TrackerId, crate::tracker::Aggregate> =
-        ctx.vault.trackers()?.iter().map(|t| (t.id, t.aggregate())).collect();
+    let trackers = ctx.vault.trackers(&allowed)?;
+    let aggregates: BTreeMap<TrackerId, Aggregate> =
+        trackers.iter().map(|t| (t.id, t.aggregate())).collect();
+    let followed: Vec<&Tracker> = trackers
+        .iter()
+        .filter(|t| t.source.is_measured() && named.is_none_or(|id| t.id == id))
+        .collect();
 
-    Ok(json!({
+    let mut days: Vec<(Date, TrackerId, Value)> = ctx
+        .vault
+        .tracker_days(&allowed, &query)?
+        .iter()
+        // A measured tracker's days are read below, a row for each way of
+        // measuring.
+        .filter(|d| !followed.iter().any(|t| t.id == d.tracker_id))
+        .map(|d| {
+            // A tracker that has been deleted still has readings; sum
+            // is the least wrong answer for one whose definition is gone.
+            let aggregate = aggregates.get(&d.tracker_id).copied().unwrap_or(Aggregate::Sum);
+            let row = json!({
+                "tracker_id": d.tracker_id.to_string(),
+                "date": d.date.to_string(),
+                "value": d.value_for(aggregate),
+                "aggregate": format!("{aggregate:?}").to_lowercase(),
+                "readings": d.count,
+            });
+            (d.date, d.tracker_id, row)
+        })
+        .collect();
+    if !followed.is_empty() {
+        let measures = PointQuery {
+            from,
+            to,
+            trackers: followed.iter().map(|t| t.id).collect(),
+            measures: Vec::new(),
+        };
+        for s in ctx.vault.measure_summary(&allowed, &measures, Bucket::Day)? {
+            let Some(id) = s.tracker_id else { continue };
+            let aggregate = aggregates.get(&id).copied().unwrap_or(Aggregate::Median);
+            let mut row = json!({
+                "tracker_id": id.to_string(),
+                "date": s.from.to_string(),
+                "value": tenth(s.value),
+                "aggregate": format!("{aggregate:?}").to_lowercase(),
+                "events": s.count,
+            });
+            if let Some(method) = s.method {
+                row["method"] = json!(method);
+            }
+            if let Some(within) = s.within
+                && let Some(key) = measure::find(&s.measure).and_then(|info| info.within)
+            {
+                row[key] = json!(within);
+            }
+            days.push((s.from, id, row));
+        }
+        days.sort_by_key(|(date, id, _)| (*date, *id));
+    }
+
+    let mut out = json!({
         "from": from.to_string(),
         "to": to.to_string(),
         "count": days.len(),
-        "days": days
-            .iter()
-            .map(|d| {
-                // A tracker that has been deleted still has readings; sum
-                // is the least wrong answer for one whose definition is gone.
-                let aggregate = aggregates
-                    .get(&d.tracker_id)
-                    .copied()
-                    .unwrap_or(crate::tracker::Aggregate::Sum);
-                json!({
-                    "tracker_id": d.tracker_id.to_string(),
-                    "date": d.date.to_string(),
-                    "value": d.value_for(aggregate),
-                    "aggregate": format!("{aggregate:?}").to_lowercase(),
-                    "readings": d.count,
-                })
-            })
-            .collect::<Vec<_>>(),
-    }))
+        "days": days.into_iter().map(|(_, _, row)| row).collect::<Vec<_>>(),
+    });
+    let measured = measured_lines(&followed, &points_of(ctx, &followed, from, to)?);
+    if !measured.is_empty() {
+        out["measured"] = json!(measured);
+    }
+    Ok(out)
 }
 
 fn effective_tally(tracker: &Tracker, args: &Args<'_>) -> Result<Tally> {
@@ -821,13 +1087,14 @@ fn effective_tally(tracker: &Tracker, args: &Args<'_>) -> Result<Tally> {
 /// The goal target value and the tracker it names by id or exact name.
 pub(super) fn lookup_tracker(ctx: &ToolContext<'_>, args: &Args<'_>, raw: &str) -> Result<Tracker> {
     let raw = raw.trim();
+    let allowed = access(ctx);
     if let Ok(id) = raw.parse::<TrackerId>() {
-        return ctx.vault.tracker(id);
+        return ctx.vault.tracker(&allowed, id);
     }
     let wanted = raw.to_lowercase();
     let mut found: Vec<Tracker> = ctx
         .vault
-        .trackers()?
+        .trackers(&allowed)?
         .into_iter()
         .filter(|t| !t.archived && t.name.trim().to_lowercase() == wanted)
         .collect();
@@ -873,14 +1140,13 @@ fn run_set_target(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     // steps or on a site's screen time is a tracker that reads them back,
     // and a caller kept out of those is kept out of this too.
     if let Some(measure) = &measure {
-        if (is_health(measure) || measure == "workouts") && ctx.withholds(Domain::Health) {
-            return Err(args
-                .bad("this connection may not see Health, so it cannot measure anything from it"));
+        if let Some(domain) = measure_domain(measure).filter(|d| !access(ctx).reads(*d)) {
+            return Err(refuse_measuring(args, domain));
         }
-        if measure == "screen" && ctx.withholds(Domain::ScreenTime) {
-            return Err(args.bad(
-                "this connection may not see Screen time, so it cannot measure anything from it",
-            ));
+        // Said before the tracker is made, which the goal's own refusal
+        // would come after.
+        if measure == meetings::LOUDNESS && !remove {
+            return Err(args.bad("a loudness only means something against the same microphone"));
         }
     }
     let before = super::plan::find_goal(ctx, args)?;
@@ -908,9 +1174,6 @@ fn run_set_target(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
                 .bad("pass `tracker` (from list_trackers), or `measure` to count something new"));
         }
     };
-    if is_out_of_reach(ctx, &tracker) {
-        return Err(Error::NotFound { kind: "tracker", id: tracker.id.to_string() });
-    }
     let tally = effective_tally(&tracker, args)?;
     let mut goal = before.clone();
     let previous = goal
@@ -998,7 +1261,7 @@ fn existing_for(
     let Some(measure) = args.opt_str("measure").map(|m| m.trim().to_lowercase()) else {
         return Ok(None);
     };
-    let live = ctx.vault.trackers()?.into_iter().filter(|t| !t.archived);
+    let live = ctx.vault.trackers(&access(ctx))?.into_iter().filter(|t| !t.archived);
     let found = match measure.as_str() {
         "time" if purpose.is_some() => {
             live.into_iter().find(|t| t.source == TrackerSource::Time && t.purpose == purpose)
@@ -1029,6 +1292,11 @@ fn existing_for(
             let name = args.opt_str("name").map(str::trim).unwrap_or_default();
             live.into_iter()
                 .find(|t| t.is_manual() && !name.is_empty() && t.name.eq_ignore_ascii_case(name))
+        }
+        key if measure_domain(key).is_some() => {
+            let info = observed_measure(ctx, args, key)?;
+            let wanted = TrackerSource::Measure { measure: info.key.to_string(), only: Vec::new() };
+            live.into_iter().find(|t| t.source == wanted)
         }
         _ => None,
     };
@@ -1129,10 +1397,16 @@ fn new_tracker(
             t.icon = "target".into();
             t
         }
+        key if measure_domain(key).is_some() => {
+            let info = observed_measure(ctx, args, key)?;
+            let mut t = Tracker::new(info.name, TrackerKind::Amount);
+            follow(&mut t, info);
+            t
+        }
         other => {
             return Err(args.bad(format!(
-                "`measure` must be time, finished, screen, health, workouts, tasks_done or \
-                 new, not {other:?}"
+                "`measure` must be time, finished, screen, health, workouts, tasks_done, new \
+                 or the key of something measured, not {other:?}"
             )));
         }
     };
@@ -1384,14 +1658,13 @@ fn counts_words(source: &TrackerSource) -> &'static str {
         TrackerSource::Health { .. } => "a measurement from the Health app",
         TrackerSource::Workouts { .. } => "workouts from the Health app",
         TrackerSource::TasksDone => "tasks finished",
+        TrackerSource::Measure { .. } => "what an app measures",
+        TrackerSource::Unknown(_) => "something only a newer version of the app can read",
     }
 }
 
 fn run_set_check_in(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let mut tracker = find_tracker(ctx, args)?;
-    if is_out_of_reach(ctx, &tracker) {
-        return Err(Error::NotFound { kind: "tracker", id: tracker.id.to_string() });
-    }
     let clear = args.bool_or("clear", false);
     let question = args.opt_str("question").map(str::trim).filter(|q| !q.is_empty());
     if clear == question.is_some() {
@@ -1481,33 +1754,43 @@ fn health_words(metric: Metric, stat: Stat) -> String {
 fn run_list_readings(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let (from, to) = args.window(ctx, Window::Back(30))?;
 
+    let allowed = access(ctx);
+    let limit = args.limit() as usize;
     let mut query = ReadingQuery::between(from, to);
-    query.limit = Some(args.limit());
     query.timed_only = args.bool_or("timed_only", false);
-    if let Some(id) = args.opt_id::<TrackerId>("tracker_id", "tracker")? {
-        reachable_tracker(ctx, id)?;
+    let named = args.opt_id::<TrackerId>("tracker_id", "tracker")?;
+    if let Some(id) = named {
+        ctx.vault.tracker(&allowed, id)?;
         query.tracker_ids = vec![id];
     }
 
     // Names, once, so a hundred rows do not each carry one -- and so the
     // model can say "swimming" rather than a uuid.
-    let names: BTreeMap<TrackerId, String> =
-        ctx.vault.trackers()?.into_iter().map(|t| (t.id, t.name)).collect();
-    // Readings of a tracker this caller may not see: see `run_tracker_summary`
-    // for why they are dropped here and not asked for by id.
-    let hidden = ids_out_of_reach(ctx)?;
+    let trackers = ctx.vault.trackers(&allowed)?;
+    let names: BTreeMap<TrackerId, &str> =
+        trackers.iter().map(|t| (t.id, t.name.as_str())).collect();
+    let followed: Vec<&Tracker> = trackers
+        .iter()
+        .filter(|t| t.source.is_measured() && named.is_none_or(|id| t.id == id))
+        .collect();
 
+    // A measured tracker is answered by its points below, not by a made-up
+    // reading a day, so the limit is applied after those are set aside.
+    if followed.is_empty() {
+        query.limit = Some(args.limit());
+    }
     let rows: Vec<Value> = ctx
         .vault
-        .readings(&query)?
+        .readings(&allowed, &query)?
         .into_iter()
-        .filter(|r| !hidden.contains(&r.tracker_id))
+        .filter(|r| !followed.iter().any(|t| t.id == r.tracker_id))
+        .take(limit)
         .map(|r| {
             let mut row = json!({
                 "id": r.id.to_string(),
                 "date": r.local_date.to_string(),
                 "value": r.value,
-                "tracker": names.get(&r.tracker_id).cloned().unwrap_or_default(),
+                "tracker": names.get(&r.tracker_id).copied().unwrap_or_default(),
                 "tracker_id": r.tracker_id.to_string(),
             });
             let m = row.as_object_mut().expect("just built an object");
@@ -1525,12 +1808,66 @@ fn run_list_readings(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         })
         .collect();
 
-    Ok(json!({
+    let mut out = json!({
         "from": from.to_string(),
         "to": to.to_string(),
         "count": rows.len(),
         "readings": rows,
-    }))
+    });
+    let mut points = points_of(ctx, &followed, from, to)?;
+    if query.timed_only {
+        points.retain(|p| p.at.is_some());
+    }
+    if !points.is_empty() {
+        let measured = measured_lines(&followed, &points);
+        let all = points.len();
+        // Oldest first, so what is dropped to fit is the oldest.
+        let shown = &points[all.saturating_sub(limit)..];
+        out["points"] =
+            json!(shown.iter().filter_map(|p| point_json(&followed, p)).collect::<Vec<_>>());
+        out["measured"] = json!(measured);
+        if all > shown.len() {
+            out["points_left_out"] = json!(format!(
+                "the newest {} of {all} are listed; `measured` is over all of them",
+                shown.len()
+            ));
+        }
+    }
+    Ok(out)
+}
+
+/// One event's number, with when it was and what was true at the time.
+fn point_json(trackers: &[&Tracker], p: &Point) -> Option<Value> {
+    let tracker = trackers.iter().find(|t| p.tracker_id == Some(t.id))?;
+    let mut row = json!({
+        "tracker": tracker.name,
+        "tracker_id": tracker.id.to_string(),
+        "date": p.date.to_string(),
+        "value": tenth(p.value),
+        "unit": tracker.unit,
+    });
+    if let Some(at) = p.at {
+        row["at"] = json!(at.to_string());
+    }
+    if let Some(method) = &p.method {
+        row["method"] = json!(method);
+    }
+    if !p.context.is_empty() {
+        let context: serde_json::Map<String, Value> = p
+            .context
+            .iter()
+            .map(|(key, held)| {
+                let held = match held {
+                    Circumstance::Text(text) => json!(text),
+                    Circumstance::Flag(flag) => json!(flag),
+                    Circumstance::Mixed => json!("mixed"),
+                };
+                (key.clone(), held)
+            })
+            .collect();
+        row["context"] = Value::Object(context);
+    }
+    Some(row)
 }
 
 #[cfg(test)]
@@ -1592,11 +1929,14 @@ mod tests {
     fn a_tracker_is_out_of_reach_only_of_a_caller_kept_from_the_domain_it_reads() {
         let (v, _dir) = test_vault();
         let today = date(2026, 9, 16);
+        let is_out_of_reach = |ctx: &ToolContext<'_>, t: &Tracker| !access(ctx).tracker(t);
         let nothing = ToolContext::new(&v, today, "UTC");
         let no_health = [Domain::Health];
         let no_screen = [Domain::ScreenTime];
+        let no_tasks = [Domain::Tasks];
         let without_health = ToolContext::new(&v, today, "UTC").with_withheld(&no_health);
         let without_screen = ToolContext::new(&v, today, "UTC").with_withheld(&no_screen);
+        let without_tasks = ToolContext::new(&v, today, "UTC").with_withheld(&no_tasks);
         let manual = Tracker::new("Water", TrackerKind::Amount);
         let mut time = Tracker::new("Time on Piano", TrackerKind::Amount);
         time.source = TrackerSource::Time;
@@ -1608,10 +1948,30 @@ mod tests {
         assert!(!is_out_of_reach(&without_health, &screen_tracker()));
         assert!(is_out_of_reach(&without_screen, &screen_tracker()));
         assert!(!is_out_of_reach(&without_screen, &health_tracker()));
-        for t in [&manual, &time] {
-            let said = format!("{}: not read from a private domain", t.name);
-            assert!(!is_out_of_reach(&without_health, t), "{said}");
-            assert!(!is_out_of_reach(&without_screen, t), "{said}");
+        // Time blocks are read with the tasks.
+        assert!(is_out_of_reach(&without_tasks, &time));
+        assert!(!is_out_of_reach(&without_health, &time));
+        assert!(!is_out_of_reach(&without_tasks, &manual));
+    }
+
+    #[test]
+    fn a_turn_nobody_asked_for_reads_no_scores() {
+        let (v, _dir) = test_vault();
+        let today = date(2026, 9, 16);
+        let mut score = Tracker::new("Eloquence", TrackerKind::Amount);
+        follow(&mut score, measure::find(eloquence::OVERALL).unwrap());
+        let mut pace = Tracker::new("Pace", TrackerKind::Amount);
+        follow(&mut pace, measure::find(meetings::PACE).unwrap());
+
+        let is_out_of_reach = |ctx: &ToolContext<'_>, t: &Tracker| !access(ctx).tracker(t);
+        let asked = ToolContext::new(&v, today, "UTC");
+        assert!(!is_out_of_reach(&asked, &score));
+        for unasked in [
+            ToolContext::new(&v, today, "UTC").with_unattended(true),
+            ToolContext::new(&v, today, "UTC").with_follow_up(true),
+        ] {
+            assert!(is_out_of_reach(&unasked, &score));
+            assert!(!is_out_of_reach(&unasked, &pace));
         }
     }
 
@@ -1631,6 +1991,72 @@ mod tests {
         let value = json!({ "goal": goal, "measure": "screen", "per": "day", "max": 60 });
         let err = run_set_target(&ctx, &Args::new("set_target", &value)).unwrap_err();
         assert!(err.to_string().contains("Screen time"), "{err}");
+    }
+
+    // ---- measured trackers ---------------------------------------------------
+
+    fn said(value: f64, method: &str) -> Point {
+        Point {
+            measure: meetings::PACE.into(),
+            tracker_id: None,
+            value,
+            date: date(2026, 9, 16),
+            at: None,
+            until: None,
+            method: Some(method.into()),
+            context: Default::default(),
+            origin: None,
+        }
+    }
+
+    #[test]
+    fn a_measured_tracker_is_summed_up_by_its_own_aggregate_and_one_method_at_a_time() {
+        let mut pace = Tracker::new("Pace", TrackerKind::Amount);
+        follow(&mut pace, measure::find(meetings::PACE).unwrap());
+        let points = [said(120.0, "a"), said(142.0, "a"), said(200.0, "a")];
+        let all: Vec<&Point> = points.iter().collect();
+        assert_eq!(summed_up(&pace, &all), ["median 142 wpm over 3 meetings"]);
+        assert_eq!(summed_up(&pace, &all[..1]), ["median 120 wpm over 1 meeting"]);
+        assert!(summed_up(&pace, &[]).is_empty());
+
+        let other = said(90.0, "b");
+        assert_eq!(
+            summed_up(&pace, &[all[0], &other]),
+            [
+                "median 120 wpm over 1 meeting (measured as a)",
+                "median 90 wpm over 1 meeting (measured as b)",
+            ]
+        );
+    }
+
+    #[test]
+    fn every_observed_measure_is_offered_by_key_and_no_target_on_a_loudness() {
+        let keys = |schema: Value| -> Vec<String> {
+            schema["enum"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().into()).collect()
+        };
+        let create = keys(observed_measure_schema());
+        let target = keys(set_target_measure_schema());
+        for info in observed_measures() {
+            assert!(create.iter().any(|k| k == info.key.as_ref()), "{}", info.key);
+            assert_eq!(
+                target.iter().any(|k| k == info.key.as_ref()),
+                info.key != meetings::LOUDNESS,
+                "{}",
+                info.key
+            );
+        }
+        assert!(!create.iter().any(|k| k == "workouts.minutes"), "worked out, not observed");
+    }
+
+    #[test]
+    fn a_caller_kept_from_meetings_cannot_measure_them() {
+        let (v, _dir) = test_vault();
+        let withheld = [Domain::Meetings];
+        let ctx = ToolContext::new(&v, date(2026, 9, 16), "UTC").with_withheld(&withheld);
+        let value =
+            json!({ "goal": "Speak well", "measure": "meetings.pace", "per": "week", "min": 1 });
+        let err = run_set_target(&ctx, &Args::new("set_target", &value)).unwrap_err();
+        assert!(err.to_string().contains("Meetings"), "{err}");
     }
 
     // ---- health measures ----------------------------------------------------

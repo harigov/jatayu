@@ -218,6 +218,7 @@ pub async fn tick(service: &Arc<Service>) {
         // The first tick after it opens again looks through the whole run
         // log, as the first tick of a process does.
         service.state.sched.forget_whole_look();
+        service.state.sched.forget_past_meetings();
         return;
     }
     // Under the lock gate, as the lock and unlock commands are: an unlock
@@ -236,6 +237,10 @@ pub async fn tick(service: &Arc<Service>) {
     if !vault.is_writable() {
         return;
     }
+
+    // Meetings recorded before their figures were kept, or since by a build
+    // that did not. See `crate::meeting::past`.
+    crate::meeting::past::sweep(service, &vault);
 
     // Snoozed threads whose moment has passed, back to the inbox -- the
     // minute scheduler's hook `docs/plans/mail.md`'s phase 3 section asks
@@ -2727,6 +2732,9 @@ pub struct SchedulerMarks {
     /// to the next vault opened, so a new vault is never taken for one
     /// already seen.
     whole_look: std::sync::Mutex<Option<(std::sync::Weak<Vault>, std::time::Instant)>>,
+    /// The vault the pass over past meetings was last started for, held as
+    /// `whole_look`'s is.
+    past_meetings: std::sync::Mutex<std::sync::Weak<Vault>>,
     /// When the calendar reminder tick last looked a week ahead, in seconds
     /// of the service's clock. Only meaningful once `wide_look_seeded` is set.
     wide_look_at: std::sync::atomic::AtomicI64,
@@ -2789,6 +2797,21 @@ impl SchedulerMarks {
         *self.whole_look.lock().unwrap() = None;
     }
 
+    /// Whether the pass over past meetings has yet to start on `vault`.
+    /// Taking it marks it started.
+    pub(crate) fn past_meetings_due(&self, vault: &Arc<Vault>) -> bool {
+        let mut seen = self.past_meetings.lock().unwrap();
+        if std::ptr::eq(seen.as_ptr(), Arc::as_ptr(vault)) {
+            return false;
+        }
+        *seen = Arc::downgrade(vault);
+        true
+    }
+
+    pub(crate) fn forget_past_meetings(&self) {
+        *self.past_meetings.lock().unwrap() = std::sync::Weak::new();
+    }
+
     /// The person's vault was closed: forget every mark made against it, so
     /// the next one opened gets its first-tick looks again. The wake is kept;
     /// it belongs to the scheduler, not to a vault.
@@ -2796,6 +2819,7 @@ impl SchedulerMarks {
         use std::sync::atomic::Ordering;
         *self.settled_vault.lock().unwrap() = 0;
         self.forget_whole_look();
+        self.forget_past_meetings();
         self.wide_look_seeded.store(false, Ordering::Relaxed);
         *self.last_expire_sweep.lock().unwrap() = None;
         *self.last_change_purge.lock().unwrap() = None;

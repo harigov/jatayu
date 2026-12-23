@@ -22,6 +22,7 @@ use jatayu_core::health::{
     Condition, DocKind, DoseOrigin, DoseStatus, ExtractionState, Food, HealthBatch, HealthSource,
     LabResult, ManualReading, Medication, Metric, Sex,
 };
+use jatayu_core::measure::Access;
 use jatayu_core::{
     Area, ConditionId, FoodId, Goal, HealthDocumentId, HealthSourceId, LabResultId, MealId,
     MedicationId, Tracker, TrackerKind, TrackerSource, Vault, WorkoutId,
@@ -1391,7 +1392,7 @@ fn a_health_tracker_says_what_it_measures_and_a_goal_can_target_it() {
     steps.source =
         TrackerSource::Health { metric: Metric::Steps, stat: jatayu_core::health::Stat::Auto };
     vault.save_tracker(&steps).unwrap();
-    let steps = vault.tracker(steps.id).unwrap();
+    let steps = vault.tracker(&Access::everything(), steps.id).unwrap();
     assert!(
         matches!(steps.source, TrackerSource::Health { metric: Metric::Steps, .. }),
         "{:?}",
@@ -1419,7 +1420,7 @@ fn a_health_tracker_says_what_it_measures_and_a_goal_can_target_it() {
         stat: jatayu_core::health::Stat::InRange { low: 70, high: 180 },
     };
     vault.save_tracker(&range).unwrap();
-    let range = vault.tracker(range.id).unwrap();
+    let range = vault.tracker(&Access::everything(), range.id).unwrap();
     assert_eq!(range.unit, "%");
     call(
         &vault,
@@ -1455,7 +1456,9 @@ fn set_target_measures_a_health_metric_and_says_so_in_list_trackers() {
         json!({ "goal": g, "measure": "health", "health_metric": "steps", "per": "day", "min": 8000 }),
     );
     assert_eq!(steps["source"], "health");
-    let tracker = vault.tracker(steps["tracker_id"].as_str().unwrap().parse().unwrap()).unwrap();
+    let tracker = vault
+        .tracker(&Access::everything(), steps["tracker_id"].as_str().unwrap().parse().unwrap())
+        .unwrap();
     assert!(
         matches!(tracker.source, TrackerSource::Health { metric: Metric::Steps, .. }),
         "{:?}",
@@ -1480,7 +1483,9 @@ fn set_target_measures_a_health_metric_and_says_so_in_list_trackers() {
             "health_low": 70, "health_high": 180, "per": "day", "min": 70,
         }),
     );
-    let tracker = vault.tracker(range["tracker_id"].as_str().unwrap().parse().unwrap()).unwrap();
+    let tracker = vault
+        .tracker(&Access::everything(), range["tracker_id"].as_str().unwrap().parse().unwrap())
+        .unwrap();
     assert_eq!(
         tracker.source,
         TrackerSource::Health {

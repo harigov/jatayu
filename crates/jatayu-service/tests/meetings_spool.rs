@@ -158,6 +158,27 @@ async fn a_recording_is_appended_to_and_finished_through_the_command_layer() {
     assert!(message.contains("cannot take more audio"), "{message}");
 }
 
+/// The shape `capture::RecordingSink::finish` sends when it knows the
+/// microphone; a shell from before it did sends the id alone.
+#[tokio::test]
+async fn finish_recording_takes_the_microphone_or_nothing() {
+    let (svc, _dir) = env();
+
+    let id = seed(&svc, Stage::Recording);
+    let named = json!({ "type": "named", "name": "  Jabra Evolve2 65 " });
+    let finished = call(&svc, "finish_recording", json!({ "id": id, "mic": named })).await;
+    assert_eq!(finished["mic"], json!({ "type": "named", "name": "Jabra Evolve2 65" }));
+
+    let id = seed(&svc, Stage::Recording);
+    let finished =
+        call(&svc, "finish_recording", json!({ "id": id, "mic": { "type": "mixed" } })).await;
+    assert_eq!(finished["mic"], json!({ "type": "mixed" }));
+
+    let id = seed(&svc, Stage::Recording);
+    let finished = call(&svc, "finish_recording", json!({ "id": id })).await;
+    assert_eq!(finished.get("mic"), None);
+}
+
 #[tokio::test]
 async fn append_recording_chunk_refuses_a_chunk_over_the_length_limit() {
     let (svc, _dir) = env();

@@ -666,6 +666,23 @@ fn connection_aad_labels_are_pinned() {
     assert_eq!(connection::states_aad(), b"jatayu.connection-states.v1".to_vec());
 }
 
+/// The key is in the clear beside the row and is what the row was sealed
+/// against, so neither may move.
+#[test]
+fn observation_key_and_aad_are_pinned() {
+    use jatayu_core::measure::{Origin, observation_aad};
+    let transcript = Origin::transcript(id::<TranscriptId>()).key();
+    assert_eq!(transcript, "transcript:01234567-89ab-cdef-0123-456789abcdef");
+    assert_eq!(
+        Origin::workout(id::<WorkoutId>()).key(),
+        "workout:01234567-89ab-cdef-0123-456789abcdef"
+    );
+    assert_eq!(
+        observation_aad(&transcript),
+        b"jatayu.observation.v1:transcript:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+}
+
 #[test]
 fn files_settings_aad_label_is_pinned() {
     assert_eq!(store::files::files_settings_aad(), b"jatayu.files-settings.v1".to_vec());

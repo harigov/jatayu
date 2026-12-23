@@ -167,5 +167,37 @@ const window = (from, to, today) => ({ from: ymd(from), to: ymd(to), today: ymd(
   check('weekStart is honoured', sun.of >= 1, true)
 }
 
+// ── measured trackers ──
+{
+  const pace = { kind: 'amount', source: { type: 'measure', measure: 'meetings.pace' } }
+  const unknown = { kind: 'amount', source: { type: 'somethingNew' } }
+  const loud = { trackerId: 't', date: ymd(0), count: 1, sum: -28, max: -28 }
+  check('a value below nought is recorded', h.recorded(loud, pace), true)
+  check('a source this build cannot read records nothing', h.recorded(loud, unknown), false)
+  const week = { max: 160, per: 'week', tally: 'value' }
+  // Three fast days, which summed would be far over the limit.
+  const days = [at(1, 150), at(2, 150), at(3, 150)]
+  const seen = { from: ymd(1), to: ymd(3), today: ymd(3) }
+  const bare = summarise(days, pace, week, seen, 1)
+  check('a week is never summed from its days', bare.periods.at(-1).value, 0)
+  const told = summarise(days, pace, week, seen, 1, undefined, new Map([[ymd(1), 150]]))
+  check('it is the core’s number for the week', told.periods.at(-1).value, 150)
+  const lost = summarise(days, unknown, week, seen, 1)
+  check(
+    'an unreadable source is never missed',
+    lost.periods.some((p) => p.state === 'missed'),
+    false,
+  )
+  const found = {
+    goalId: 'g',
+    trackerId: 't',
+    target: week,
+    points: 0,
+    progress: { from: ymd(1), to: ymd(7), value: 0, standing: 'short', kept: false },
+  }
+  const none = h.measuredProgress(found, week, ymd(3))
+  check('no meetings yet is open, not missed', [none.state, none.points], ['open', 0])
+}
+
 await close()
 finish('habits')

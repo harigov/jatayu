@@ -992,7 +992,13 @@ async fn a_client_can_use_the_records_that_arrived_after_it() {
     // The local window sees all of it, because there is one vault and one
     // service behind both.
     let local = h.service.get().unwrap();
-    assert!(local.trackers().unwrap().iter().any(|t| t.name == "Floss"));
+    assert!(
+        local
+            .trackers(&jatayu_core::measure::Access::everything())
+            .unwrap()
+            .iter()
+            .any(|t| t.name == "Floss")
+    );
     assert!(!local.areas().unwrap().is_empty());
 }
 

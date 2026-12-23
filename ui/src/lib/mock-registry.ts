@@ -26,12 +26,14 @@ import { MOCK_PLANS_COMMANDS, mockPlanCommands } from './mock-plans'
 import { MOCK_PRACTICE_COMMANDS, mockPractice } from './mock-practice'
 import { MOCK_GROWTH_COMMANDS, mockGrowth } from './mock-growth'
 import { MOCK_HEALTH_COMMANDS, MOCK_HEALTH_SHELL_COMMANDS, mockHealth } from './mock-health'
+import { MOCK_MEASURE_COMMANDS, mockMeasures } from './mock-measures'
 import { MOCK_MEMORY_TOPIC_COMMANDS, mockMemoryTopicCommands } from './mock-memory-topics'
 import { MOCK_MONEY_COMMANDS, mockMoney } from './mock-money'
 import { MOCK_NOTICE_COMMANDS, mockNotices } from './mock-notices'
 import { MOCK_APP_LOCK_SHELL_COMMANDS, mockAppLock } from './mock-applock'
 import { MOCK_PHONE_SHELL_COMMANDS, mockPhone } from './mock-phone'
 import { MOCK_PUSH_COMMANDS, MOCK_PUSH_SHELL_COMMANDS, mockPush } from './mock-push'
+import { MOCK_SPEAKING_COMMANDS, mockSpeaking } from './mock-speaking'
 import { MOCK_TRASH_COMMANDS, mockTrash } from './mock-trash'
 import { MOCK_SERVER_COMMANDS, MOCK_SERVER_SHELL_COMMANDS, mockServer } from './mock-server'
 import { MOCK_SETUP_COMMANDS, MOCK_SETUP_SHELL_COMMANDS, mockSetup } from './mock-setup'
@@ -72,6 +74,8 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_ASSISTANT_DAY_COMMANDS, NONE, mockAssistantDay),
   domain(MOCK_GROWTH_COMMANDS, NONE, mockGrowth),
   domain(MOCK_TRASH_COMMANDS, NONE, mockTrash),
+  domain(MOCK_MEASURE_COMMANDS, NONE, mockMeasures),
+  domain(MOCK_SPEAKING_COMMANDS, NONE, mockSpeaking),
   domain(MOCK_BOARD_COMMANDS, NONE, mockBoards),
   domain(MOCK_MEMORY_TOPIC_COMMANDS, NONE, mockMemoryTopicCommands),
   domain(MOCK_PLANS_COMMANDS, NONE, mockPlanCommands),

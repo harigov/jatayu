@@ -17,6 +17,14 @@
   import { activityName } from '../lib/health'
   import { WORKOUT_ACTIVITIES, WORKOUT_MEASURES, workoutsName } from '../lib/goal-plan'
   import { library } from '../lib/library.svelte'
+  import {
+    canAim,
+    isMeasured,
+    isUnknownSource,
+    LOUDNESS,
+    UNKNOWN_SOURCE_WORDS,
+  } from '../lib/measures'
+  import { measures as catalogue } from '../lib/measures.svelte'
   import { purpose } from '../lib/purpose.svelte'
   import { screentime } from '../lib/screentime.svelte'
   import { rowName } from '../lib/screentime'
@@ -29,6 +37,7 @@
     healthSource,
     isDayReading,
   } from '../lib/tracker'
+  import { fromMeasurePreset, offeredMeasurePresets } from '../lib/tracker-presets'
   import type { Activity, Goal, GoalTarget, Tracker, WorkoutMeasure } from '../lib/types'
   import Icon from './Icon.svelte'
   import IconButton from './IconButton.svelte'
@@ -74,8 +83,8 @@
     )
   }
 
-  /** What the picker offers: every stat that is kept, live. */
-  const metrics = $derived(tracking.live)
+  /** What the picker offers: every stat that is kept, live and aimable. */
+  const metrics = $derived(tracking.live.filter(canAim))
 
   let editing = $state(false)
   /**
@@ -105,6 +114,8 @@
     const still = new Set(keep.map((t) => t.metric))
     for (const old of counted) {
       if (still.has(old.id) || old.source == null || old.source.type === 'manual') continue
+      // One a newer version made holds who knows what: not this one's to delete.
+      if (isUnknownSource(old)) continue
       if (old.purpose?.type === 'goal' && old.purpose.id === goal.id) {
         await tracking.deleteTracker(old.id)
       }
@@ -119,8 +130,21 @@
     return `${shelf.name}: ${shelf.verbs.done.toLowerCase()}`
   }
 
-  /** Manual trackers not already counted by this goal: "use one I keep". */
-  const reusable = $derived(tracking.loggable.filter((t) => !mine.some((g) => g.metric === t.id)))
+  /**
+   * Trackers not already counted by this goal, to "use one I keep": those kept
+   * by hand, and those following how you speak in meetings.
+   */
+  const reusable = $derived(
+    [...tracking.loggable, ...metrics.filter(isMeasured)].filter(
+      (t) => !mine.some((g) => g.metric === t.id),
+    ),
+  )
+
+  /** How you speak in meetings, as something to aim at. Loudness is not one. */
+  const speaking = $derived(
+    offeredMeasurePresets(catalogue.entries).filter((p) => p.measure !== LOUDNESS),
+  )
+  const speakingPreset = (m: string) => speaking.find((p) => `measure:${p.measure}` === m)
 
   /** The apps and sites a goal can be measured by: the most used, by key. */
   const screenItems = $derived(
@@ -157,6 +181,7 @@
   function startAdding() {
     if (library.kinds.length === 0) void library.refreshKinds()
     if (app.supportsScreenTime) void screentime.ensureLabels()
+    void catalogue.load()
     editing = false
     adding = {
       measure: 'time',
@@ -205,6 +230,14 @@
     if (m === 'tasksDone') return { kind: 'amount', unit: '', source: { type: 'tasksDone' } }
     const health = healthMeasure(m)
     if (health) return { kind: 'amount', unit: health.unit, source: healthSource(health) }
+    const preset = speakingPreset(m)
+    if (preset) {
+      return {
+        kind: 'amount',
+        unit: catalogue.entries.find((e) => e.key === preset.measure)?.unit ?? '',
+        source: { type: 'measure', measure: preset.measure, only: [] },
+      }
+    }
     if (m.startsWith('tracker:')) {
       const t = tracking.tracker(m.slice('tracker:'.length))
       if (t) return t
@@ -256,6 +289,7 @@
       addingShape,
     )
     const health = healthMeasure(form.measure)
+    const preset = speakingPreset(form.measure)
     const filed = { type: 'goal' as const, id: goal.id }
     let metric: string
 
@@ -300,6 +334,8 @@
         name = `Tasks finished for ${goal.title}`
         source = { type: 'tasksDone' }
         icon = 'check'
+      } else if (preset) {
+        name = preset.name
       } else if (health) {
         // A metric's day, counted one way: steps summed, resting heart rate
         // averaged, glucose as a share in range.
@@ -311,20 +347,25 @@
       }
       const made = await tracking.addTracker(name, 'amount')
       if (!made) return
+      const shaped = preset
+        ? fromMeasurePreset($state.snapshot(made), preset, $state.snapshot(catalogue.entries))
+        : null
       await tracking.saveTracker({
-        ...$state.snapshot(made),
-        icon,
-        unit:
-          form.measure === 'new'
-            ? form.unit.trim()
-            : form.measure.startsWith('screen')
-              ? 'min'
-              : form.measure === 'workouts'
-                ? workoutUnit()
-                : health
-                  ? health.unit
-                  : made.unit,
-        source,
+        ...(shaped ?? {
+          ...$state.snapshot(made),
+          icon,
+          unit:
+            form.measure === 'new'
+              ? form.unit.trim()
+              : form.measure.startsWith('screen')
+                ? 'min'
+                : form.measure === 'workouts'
+                  ? workoutUnit()
+                  : health
+                    ? health.unit
+                    : made.unit,
+          source,
+        }),
         purpose: filed,
       })
       metric = made.id
@@ -368,15 +409,19 @@
       <TrackerIcon name={tracker.icon} color={tracker.color} size={16} />
       <span class="mname">{tracker.name}</span>
     </div>
+    {#if isUnknownSource(tracker)}
+      <p class="dim small">{UNKNOWN_SOURCE_WORDS}.</p>
+    {/if}
     {#each rows as row, i (i)}
       {@const m = measureOf(row)}
       {#if m}
         {@const words = describeProgress(tracker, m.progress)}
         <Meter
-          label={words.line}
+          label={words.meter?.label ?? words.line}
           value={words.ratio}
           color={words.over ? 'var(--danger)' : tracker.color}
-          note={words.status ?? undefined}
+          figure={words.meter?.figure}
+          note={words.meter?.note ?? words.status ?? undefined}
         />
       {/if}
     {/each}
@@ -428,6 +473,13 @@
           <option value="health:{h.id}">Health: {h.name}</option>
         {/each}
       {/if}
+      {#if speaking.length > 0}
+        <optgroup label="From your meetings">
+          {#each speaking as p (p.measure)}
+            <option value="measure:{p.measure}">{p.name}</option>
+          {/each}
+        </optgroup>
+      {/if}
       {#each reusable as t (t.id)}
         <option value="tracker:{t.id}">{t.name}</option>
       {/each}
@@ -463,6 +515,11 @@
       </select>
       <p class="dim small">
         Counted on the day each workout started, from what Health has recorded.
+      </p>
+    {:else if adding.measure.startsWith('measure:')}
+      <p class="dim small">
+        Worked out from the notes of recorded meetings. A week or a month is judged on the middle
+        value, or the total for minutes.
       </p>
     {:else if adding.measure === 'tasksDone'}
       <p class="dim small">Tasks you finish under this goal, counted on the day you finish them.</p>

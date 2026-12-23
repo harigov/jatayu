@@ -8,6 +8,7 @@
   import { friendlyDate, plural } from '../lib/format'
   import { experimentStatusLabel, outcomeLabel } from '../lib/goal-plan'
   import { purpose } from '../lib/purpose.svelte'
+  import { tracking } from '../lib/tracking.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import type { ExperimentRow } from '../lib/types'
   import EmptyState from './EmptyState.svelte'
@@ -19,7 +20,7 @@
   let loading = $state(true)
 
   async function load() {
-    await purpose.load()
+    await Promise.all([purpose.load(), tracking.load()])
     rows = await purpose.experiments()
     loading = false
   }
@@ -42,6 +43,13 @@
       .filter((r) => r.experiment.status === 'concluded' || r.experiment.status === 'abandoned')
       .sort((a, b) => b.experiment.created.localeCompare(a.experiment.created)),
   )
+
+  /** The measure it is decided by, where one was named among several. */
+  function decidedBy(r: ExperimentRow): string {
+    const x = r.experiment
+    const name = x.deciding ? tracking.tracker(x.deciding)?.name : undefined
+    return name && (x.measures?.length ?? 0) > 1 ? ` · decided by ${name}` : ''
+  }
 
   inTopBar(() => ({
     title: 'Experiments',
@@ -86,7 +94,7 @@
               <li>
                 <button class="rowbtn" onclick={() => void openGoalPage(r.goalId, 'experiments')}>
                   <span class="q">{r.experiment.question}</span>
-                  <span class="goal">{r.goalTitle}</span>
+                  <span class="goal">{r.goalTitle}{decidedBy(r)}</span>
                   <span class="pill">{experimentStatusLabel(r.experiment.status)}</span>
                   <span class="by">Look again {friendlyDate(r.experiment.checkBy)}</span>
                 </button>

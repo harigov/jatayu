@@ -51,6 +51,10 @@ async fn restore_trash(
         change.id = Some(restored.record_id.clone());
         svc.events().changed(change);
     }
+    // A meeting's note comes back with what was measured in it.
+    if restored.kind == TrashKind::Note {
+        svc.events().changed(Change::new(Kind::Observation, Op::Updated));
+    }
     svc.events().changed(trash_change(id));
     Ok(restored)
 }

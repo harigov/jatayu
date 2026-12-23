@@ -449,17 +449,25 @@ checksummed local model does the recognising, entirely offline. Pick
 `server`, Speaches, anything else that speaks OpenAI's transcription API)
 and speech — never silence, cut out locally first — is uploaded in chunks
 as the call happens. Either way, the audio is deleted the instant the note
-is written; what stays is the transcript, with its timings, its speakers and
-how loud each line was.
+is written; what stays is the transcript, with its timings, its speakers, how
+loud each line was, and the few other things [kept from the
+sound](#what-is-kept-from-the-sound).
 
-**Who spoke, and how loud.** The card that says the notes are ready shows, under
-the action items, each person's share of the words and their typical level while
-speaking, and the transcript shows the same on each name. The level is in dBFS,
-measured from the recording before it is deleted: 0 is the loudest a recording
-can hold, and it is not a sound level in a room. Yours is set against your own
-other meetings, never against the others on the call, who were recorded
-separately and at another gain. A room heard on one microphone, where the voices
-were not told apart, shows neither.
+**Who spoke, how fast and how loud.** The card that says the notes are ready
+shows, under the action items, each person's share of the words, their pace
+and their typical level while speaking, and the transcript shows the same on
+each name. Pace is in words a minute of *voiced* time, so that a silence
+inside a line does not slow anybody down: the middle of the lines of three
+seconds or more, by length, and nothing at all with under thirty seconds of
+them, or for text written without spaces between words. Where there is no
+record of when there was a voice, it goes by the length of the lines instead,
+for everybody in the meeting, so that the figures side by side were had one
+way. The level is in dBFS, measured from the recording before it is deleted: 0
+is the loudest a recording can hold, and it is not a sound level in a room.
+Yours is set against your own other meetings on the same microphone (the
+newest ten, and at least three), never against the others on the call, who
+were recorded separately and at another gain. A room heard on one microphone,
+where the voices were not told apart, shows none of this.
 
 **Voices are optional, biometric, and never leave the vault.** Off by
 default. Turned on, a voice heard on a call is matched against a
@@ -480,6 +488,122 @@ works without one, just not the other side of the call); **macOS** needs
 14.6 or later, for its Core Audio process tap; **Windows** captures through
 WASAPI loopback. Linux is the only one of the three tested against a real
 call so far.
+
+### What is kept from the sound
+
+The audio is deleted once the notes are written, so what is not worked out or
+written down by then can never be had. A transcript therefore keeps, for each
+recording that went into it (`TranscriptPart`): when it began and ended and in
+which time zone, whether its words are the finished ones, whether it was one
+room, what recognised the speech, the call application, the computer, how many
+people were invited, which recurring meeting it was, which microphone, and an
+outline of where there was a voice on each track (`meeting/outline.rs`). The
+outline is in frames of 20 ms against one noise floor for the whole recording,
+stored as run lengths, a few thousand small numbers for an hour. It holds
+times only, and no sound can be made from it. It is the raw material rather
+than the answer, so that a better sum can be done later.
+
+Lines of your own also keep how high your voice was, as a count by semitone
+that adds up over a meeting where a percentile of each line would not. Yours
+alone: the pitch of a voice is close to a biometric, and nobody else was
+asked. It is not taken where the line may be somebody else's: in a room, only
+from the voice your voiceprint matched, and not at all for a recording with
+nobody invited, no call heard and no call application. None of the outline or
+the pitch is sent to a window (`speaking::for_interface`), which draws
+neither.
+
+The microphone's name comes from whatever records. On macOS and Windows the
+audio library gives it; on Linux it says only "default", so the sound server
+is asked, through `wpctl`, or `pactl` where `wpctl` is missing or cannot say.
+Without PipeWire nothing reports that the default source moved, so there the
+name is asked for again every 20 seconds while recording. A recording where it
+changed is marked as mixed, and one where it cannot be told as unknown. A level means
+something only against the same microphone, since another one, or another
+gain, moves it as much as a voice does. So the usual level is kept per known
+microphone and starts again with each. The computer is named only for a
+recording made on the one holding the vault.
+
+### How you spoke
+
+Your own figures are kept one observation a meeting ([Tracking](#numbers-an-app-measures)),
+never one a day: two meetings are two readings, and a day is worked out from
+them when somebody asks. A meeting's note shows them.
+
+| Figure | What it is |
+|---|---|
+| Pace | words a minute of voiced time, as above |
+| Pauses | the share of your own turns that was quiet, in gaps of 200 ms to 2 s with nobody else heard or writing a line |
+| Loudness, and its range | the middle of your lines' levels, by length, and the 10th to the 90th percentile |
+| Pitch range | the middle half of your pitch, in semitones, from ten seconds of it or more |
+| Minutes speaking | voiced time |
+| Share of the talking | your share of the words |
+
+Pauses need the outline, and pitch the histograms. Pitch range is measured and
+kept, but offered nowhere, neither in the interface nor to the assistant,
+until it has been checked against real calls, Bluetooth ones among them.
+
+A meeting has figures only when you said at least 150 words and were heard for
+at least a minute, and when the words under your name are known to be yours. A
+room whose voices could not be told apart gives none. Nor does a recording
+with nobody invited, no call heard or call application seen, and no other
+voice: the microphone may have heard a table full of people
+(`whose_is_unsure`). The note says which of these it was.
+
+The observation is a projection of the transcript by one pure function
+(`meeting/speaking.rs`) and holds nothing that is not on the transcript. It is
+made only when every recording's words are final, so that a draft, which has
+everybody under your name, is never measured. The store writes it in the
+transcript's own transaction, so no path can forget it: it is worked out again
+when lines move between voices, and deleted when the transcript is, or when
+there is no longer enough of you. Giving your own voice your own name leaves it
+yours, and anybody else's takes the figures away. A
+meeting can be left out from its note, which takes it out of every chart,
+tracker and experiment.
+
+Meetings recorded before any of this is kept are worked out by a pass in the
+background, run each time the vault is opened, over those that have no figures
+or ones from an older version of the code (`Vault::project_past_meetings`,
+`meeting/past.rs` in the service). Their sound is gone, so their pace is
+judged by the length of the lines. That is a different method from voiced
+time, and no line on a chart joins the two. They have share and loudness,
+no pauses, no pitch and an unknown microphone.
+
+### Eloquence
+
+A model can also judge how well you put things: clarity, concision, structure
+and word choice, each from 1 to 10 in half marks, with the overall their mean.
+It is off until switched on in Settings › Meetings, it is about you alone, and
+it is never brought up unasked. Each area has a described 1, 4, 7 and 10, and
+must quote at least three words of yours before it scores. An answer with a
+quote you did not say is asked for once more and then dropped, so a score
+never rests on somebody else's words.
+
+What is sent is a sample of one meeting: between 400 and 800 of your words,
+whole lines, from your longer turns across the meeting, each turn with up to
+40 words of what others said just before it, marked as context that is not to
+be judged. Under 400 words there is no score, nor for a recording whose words
+may be somebody else's, by the same rule as the figures. It goes to a model chosen for
+this alone, or else to the assistant's Medium model, so that changing the
+model that writes notes need not break the line. Meetings are judged one at a
+time, in the background, and the notes never wait for it. Switching it off
+stops a check that is running after the meeting it is on. The scores are kept
+on the transcript and dropped when your lines change for good; a call rejoined
+and then thrown away leaves them as they were.
+
+A number from a model looks like a measurement whether or not it is one, so it
+has to earn that. **The check** takes the newest thirty meetings that can be
+scored, scores each twice, and asks you to rate them without seeing the
+scores. It needs at least 25 of the thirty scored twice (12 when the vault has
+fewer than thirty), and 12 rated by you. It passes when meetings differ from
+one another by at least half a mark, and by at least twice what two scorings
+of one meeting differ by; when the order of the scores agrees with the order
+of your ratings (a rank correlation of 0.4 or more); and when the four areas
+are one and the same number in no more than half of the meetings. Until the
+way of scoring in use has passed and you have switched its scores on, a score
+is an opinion on its own meeting's note, shown only once you have rated that
+meeting, so that no rating is given after seeing the score. Nor can one be
+changed after it. The score is not drawn, tracked or compared. Another model or another rubric is another way of
+scoring, with its own line on a chart, and needs its own check.
 
 ## Notes
 
@@ -1680,6 +1804,14 @@ counts against one. The arithmetic lives in `ui/src/lib/habits.ts` with a
 test beside it, because every way it can be wrong is a discouraging number
 rather than an error.
 
+A tracker that follows a [measure](#numbers-an-app-measures) is judged over
+the period's points and not over its days: the median, the sum or the mean of
+its meetings, as the catalogue says. A week's median pace is not the sum of
+seven days', nor the median of them. A period with nothing measured is short
+and not kept, never a nought that happens to be under a limit. Such a tracker
+earns no Karma unless you give it points yourself, on a target. A loudness
+cannot have a target at all.
+
 ### Recording something there is no chip for
 
 A structured note is only worth making if making it is cheaper than writing
@@ -1776,6 +1908,67 @@ Tracking needs a backend that can hold readings, so the interface reads
 that define it — on a backend that cannot. Both shipped backends can; the
 check exists so that the next one need not.
 
+### Numbers an app measures
+
+Some numbers nobody types in: how fast you spoke, how long you slept, how many
+tasks you finished. What can be measured is one table in code
+(`measure/catalogue.rs`): a key, a name, a unit, how several values become one,
+the range a value can be in (one outside is dropped and logged, never moved to
+the edge), whose data it is, and whether the assistant may bring it up unasked.
+So a unit or a way of adding up is said once.
+
+Whatever reads a tracked number, readings ticked by hand included, can ask for
+**points**: a value, its day and, where known, its time, how it was measured,
+what was true then, and what it came from. There is one door,
+`Vault::measured`, and a day's, a week's or an experiment's number is worked
+out from the points when asked. Nothing summarised is stored, so nothing goes
+stale when a meeting is left out or a record corrected. Two values had by
+different methods never go into one number, and a chart starts a new line
+where the method changes.
+
+An app that already keeps its own records, such as Health or the todo app, has
+its points worked out from them, and nothing is copied. An app with nowhere
+else to keep its numbers writes an **observation**: one sealed row for one
+event, with all its values and what was true at the time (microphone, call
+application, group size, recurring meeting, computer, recogniser, language,
+and whether it was a room or a call). One row an event because those numbers
+share a time, an origin and conditions, and are written and deleted together.
+A condition that is absent is unknown, and two unknowns are never taken for
+the same. Meetings is the only app that writes them. Another one needs no table
+of its own, and no other code: it adds its rows to the catalogue and hands the
+store an `Observation` with the record it was made from. A row says all that
+the rest needs to know about its number: that it is observed, what one event
+is called, which conditions tell its events apart, the condition it means
+something only within (a loudness, one microphone), and whether it is offered
+at all. So a number judged on a sensor of its own is kept from being mixed
+with another's by its row, wherever it is summed, drawn, judged or compared.
+
+A tracker can **follow a measure**, narrowed by `only`: pace in one-to-ones,
+loudness on one microphone. Several can follow one measure and read the same
+observations. In the rows the charts are built from, such a day already holds
+what it comes to, so nothing adds up words a minute. The Meetings measures the
+interface offers are followed with one press, and the **Speaking** card on the
+Overview draws them with no tracker at all: a dot a meeting, which opens it,
+and a line through each day's median (each week's over a long stretch), narrowed to a
+microphone, to one-to-ones or to one recurring meeting. Loudness is drawn for
+one microphone at a time, as the difference from your usual on it.
+
+A tracker whose source this version cannot read, made by a later one, is kept
+word for word. It is listed with a note that the app is out of date, has no
+values, cannot be saved over, and earns and costs nothing.
+
+### Who may see a number
+
+A tracker's name says as much as its number, so a caller sees one only with
+both Trackers and the domain its measure reads: time spent and tasks finished
+read Tasks, things finished read Library, how you spoke reads Meetings,
+workouts and Health figures read Health, and screen time reads Screen time. To
+a caller without it, the tracker is not there. The same rule is applied by
+`tracker_days`, targets, goals, experiments, plans, briefs and the assistant's
+tools, from one value (`Access`) made from a connection's scopes, so that no
+command has a rule of its own. An assistant speaking first, in a brief, a
+digest or a dream, is also never told a score.
+
 ## Areas, goals, and where the week went
 
 Four apps record what happened. None of them can say what it amounted to.
@@ -1858,6 +2051,35 @@ A goal's detail rail has a **Targets** section that makes these from the goal
 outward, and draws each against its current period — with pace for a month or
 longer, since "5 of 12" means nothing without the date. The goal's row in the
 todo sidebar carries its first target as a small meter.
+
+### Experiments, by meeting
+
+An experiment on a goal compares the trackers that answer it before a change
+and during it. For most, workouts among them, that is one value a day. An
+observed measure, such as how you spoke in each meeting, is compared event by
+event: every meeting is drawn, and before and during are medians over
+meetings. **One measure decides**, named when the experiment starts (the first,
+if none is named), so that the answer is not whichever number happened to
+move. The others are shown as also looked at, and only the deciding one's
+shortfall makes the result inconclusive.
+
+Meetings on one day are alike, and three after one bad night are one night's
+evidence. So a side needs 10 meetings on 10 different days before anything is
+said, and the change is not tested as if each meeting were independent.
+Instead it is set against your own past: how far the median moved between
+neighbouring stretches of the same length, back over two years, giving "a
+change this big came up in 2 of your last 14 such stretches". That takes
+seven stretches in a row, each with at least 5 meetings on 3 days: about five
+months of meetings for a trial of three weeks. With less, the numbers are
+shown and called too few (`measure/compare.rs`). An experiment decided by such
+a measure cannot start with fewer than ten days before the change.
+
+Only like is compared: the one method both sides have most of, and for
+loudness one microphone heard on both. The same change is also given within a
+kind of meeting seen at least three times on each side (the same recurring one,
+or the same size). And what else differed is said beside it: the microphone,
+the method, how many people, room or call, and morning or afternoon, when the
+share of one moved by 20 points or is unknown for that many.
 
 ### The Overview
 
@@ -3078,6 +3300,10 @@ vault. What stays sealed is the part that identifies anything: the tracker's
 file says that tracker `7f3a…` was `500` at 08:12 on the 14th, and never that
 `7f3a…` is a drug.
 
+An observation keeps in the clear the record it came from, the app, the day
+and the instant, and seals every number and condition. The file says that a
+transcript was measured on a Tuesday, which the transcripts already show.
+
 Notes go further and leave almost nothing: a pin and two timestamps, which is
 what orders the list. The *title* is sealed with everything else, and that
 matters more here than it does for an entry — a note is named, and its name is
@@ -3124,7 +3350,7 @@ anywhere in it.
 | Todo | `- [ ]` checklists, one file per project, plus `time.csv` and `time.ics` for the hours |
 | Calendar | `.ics`, one per subscription, plus a table of where each came from |
 | Library | CSV, one file per shelf, with that shelf's own columns |
-| Tracking | CSV, one file per tracker: date, time, value, note |
+| Tracking | CSV, one file per tracker: date, time, value, note. Measured observations are a table of their own, one row a value |
 | Areas and goals | one Markdown page, a heading per area and a checklist item per goal |
 | Assistant | transcripts as Markdown. **Export only** — see below |
 | You | one short page of what the assistant has been told about you |
@@ -3133,6 +3359,13 @@ The whole is a zip, because that is what all three desktops open by
 double-clicking, with a `README.md` at the root explaining itself to whoever
 finds it in ten years and an `jatayu.json` saying what is in it. Attachments
 are a switch, and the dialog says what they weigh before you throw it.
+
+A transcript does not travel, so an observation is all that carries how a
+meeting went. Its table has a row for each value: day, time, zone, measure,
+value, unit, method, what was true at the time, and what it came from, enough
+to put the whole observation back. An imported one keeps its origin and opens
+no meeting. Importing twice changes nothing, and an import never replaces
+figures worked out by newer code, or ones whose transcript is in the vault.
 
 ### An app declares its own
 

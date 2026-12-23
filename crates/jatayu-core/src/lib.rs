@@ -119,6 +119,7 @@ pub mod mail;
 pub mod mailsearch;
 pub mod maps;
 pub mod markup;
+pub mod measure;
 pub mod media;
 pub mod meeting;
 pub mod model;

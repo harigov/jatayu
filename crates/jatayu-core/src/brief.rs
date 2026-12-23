@@ -47,6 +47,7 @@
 //! "Weather" -- from the digest rather than from anything the model wrote. It
 //! is taken off again before the brief goes anywhere a person reads it.
 
+use crate::measure::{Access, CountedTarget, measured_words};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::civil::{Date, Time, time};
@@ -1273,6 +1274,10 @@ pub struct BriefGoal {
     pub standing: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_pace: Option<f64>,
+    /// A measured number with its unit and what it is made of, for the text a
+    /// brief is written from: "142 wpm, 6 meetings". Not part of what is kept.
+    #[serde(skip)]
+    pub so_far: Option<String>,
 }
 
 /// A birthday coming, or somebody overdue a catch-up.
@@ -1851,7 +1856,7 @@ impl BriefDigest {
                     "{}: {} -- {} so far for {}..{}, {}",
                     g.name,
                     g.target,
-                    crate::tracker::format_number(g.value),
+                    g.so_far.clone().unwrap_or_else(|| crate::tracker::format_number(g.value)),
                     g.from,
                     g.to,
                     g.standing
@@ -4121,10 +4126,14 @@ fn goal_line(area: &str, goal: &crate::purpose::Goal) -> String {
 
 fn goals(vault: &Vault, today: Date) -> Vec<BriefGoal> {
     let Ok(goals) = vault.goals(&GoalQuery::open()) else { return Vec::new() };
-    let Ok(measured) = vault.goal_targets_progress(&goals, today) else { return Vec::new() };
+    // A brief is the assistant speaking first.
+    let Ok(measured) = vault.target_lines(&Access::everything().unprompted(), &goals, today) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
-    for line in measured {
-        if line.tracker.archived {
+    for CountedTarget { line, points } in measured {
+        // With nothing measured there is nothing to say: not a miss.
+        if line.tracker.archived || points == Some(0) {
             continue;
         }
         let tracker = &line.tracker;
@@ -4149,6 +4158,7 @@ fn goals(vault: &Vault, today: Date) -> Vec<BriefGoal> {
             }
             .into(),
             on_pace: p.on_pace,
+            so_far: points.map(|n| measured_words(tracker, p.value, n, target.tally)),
         });
     }
     // What is short of its pace first: it is the one worth a line.

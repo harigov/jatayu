@@ -295,11 +295,7 @@ fn parse_subject(
 ) -> Result<Option<String>> {
     match (args.opt_str("subject"), info.subject.as_deref()) {
         (Some(raw), Some("tracker")) => {
-            let tracker = super::trackers::lookup_tracker(ctx, args, raw)?;
-            if super::trackers::is_out_of_reach(ctx, &tracker) {
-                return Err(Error::NotFound { kind: "tracker", id: raw.trim().to_string() });
-            }
-            Ok(Some(tracker.id.to_string()))
+            Ok(Some(super::trackers::lookup_tracker(ctx, args, raw)?.id.to_string()))
         }
         (Some(raw), Some("stock")) => {
             // Before the lookup, whose refusal lists what they follow.

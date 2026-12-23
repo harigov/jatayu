@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use jatayu_core::RecordingId;
-use jatayu_core::meeting::Track;
+use jatayu_core::meeting::{Recording, Stage, Track};
+use jatayu_core::{NoteId, RecordingId, Vault};
 
 use crate::service::Service;
 use crate::supervisor::Outcome;
@@ -52,11 +52,15 @@ pub fn enqueue(svc: &Arc<Service>, id: RecordingId) {
         let events = events.clone();
         let service = service.clone();
         Box::pin(async move {
+            let before = vault.recording(id).ok();
             let outcome = run_recording(vault.clone(), source, id, summariser, events).await;
             // Whatever this one came to, a later part of the same meeting
             // may have been waiting for it -- see `combine`.
             if let Some(svc) = service.upgrade() {
                 super::combine::wake_followers(&svc, &vault, id);
+                if let Some(note_id) = finished_note(&vault, before.as_ref(), id) {
+                    crate::meeting::eloquence::score_later(&svc, note_id);
+                }
             }
             match outcome {
                 Ok(()) => Ok(Outcome::Done),
@@ -66,6 +70,16 @@ pub fn enqueue(svc: &Arc<Service>, id: RecordingId) {
             }
         }) as crate::supervisor::TaskFuture
     });
+}
+
+/// The note whose transcript this run of `id` finished, if it did: the
+/// recording was not done `before` it and is now. A recording that turned out
+/// to have nothing in it may have been taken off a note it shared, whose
+/// transcript is then finished without it.
+fn finished_note(vault: &Vault, before: Option<&Recording>, id: RecordingId) -> Option<NoteId> {
+    let before = before.filter(|r| r.stage != Stage::Done)?;
+    let after = vault.recording(id).ok().filter(|r| r.stage == Stage::Done)?;
+    after.note_id.or(before.note_id)
 }
 
 /// One chunk has been spooled while the call is still going. When

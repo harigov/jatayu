@@ -41,13 +41,17 @@ impl Vault {
     /// what Settings → Models draws, read together so the two cannot
     /// disagree. The keys are opened to answer, inside this function, and
     /// only the endpoints leave it. The speech model's endpoint is among
-    /// them, so its card can say a key is stored too.
+    /// them, so its card can say a key is stored too, and so is that of the
+    /// eloquence model, chosen under Meetings.
     pub fn model_settings_and_keyed(&self) -> Result<(ModelSettings, Vec<String>)> {
         self.read(|u| {
             let models = Models::read(u.store.as_ref())?;
-            let keyed = models
-                .settings
-                .all_endpoints()
+            let eloquence = eloquence_endpoint(u.store.as_ref())?;
+            let mut endpoints = models.settings.all_endpoints();
+            if let Some(e) = eloquence.as_deref().filter(|e| !endpoints.contains(e)) {
+                endpoints.push(e);
+            }
+            let keyed = endpoints
                 .into_iter()
                 .filter(|e| models.key_for(e).is_some())
                 .map(str::to_string)
@@ -61,7 +65,8 @@ impl Vault {
     /// Two things happen with the write, and belong with it rather than
     /// with whoever called: keys for endpoints no card points at any
     /// more are forgotten, so a key cannot linger out of sight and come back
-    /// into use when a model is pointed back; and if the endpoints mail may
+    /// into use when a model is pointed back (the endpoint of the eloquence
+    /// model, chosen under Meetings, counts as pointed at); and if the endpoints mail may
     /// go to changed, every account's mail acknowledgement is cleared, since
     /// what each person agreed to was "my mail may go to *these*" -- unless
     /// the change only took endpoints away (a decision model moved to this
@@ -85,13 +90,7 @@ impl Vault {
             let before = old.acknowledgement_name();
             let fewer = settings.all_endpoints().iter().all(|e| old.all_endpoints().contains(e));
             store.put_model_settings(&settings)?;
-            let endpoints = settings.all_endpoints();
-            let mut keys = read_keys(store)?;
-            let had = keys.len();
-            keys.retain(|endpoint, _| endpoints.contains(&endpoint.as_str()));
-            if keys.len() != had {
-                write_keys(store, &keys)?;
-            }
+            forget_unused_keys(store)?;
             Ok((before, fewer))
         })?;
         let after = settings.acknowledgement_name();
@@ -625,6 +624,26 @@ fn write_keys(store: &dyn JournalStore, keys: &ModelKeys) -> Result<()> {
     let bytes = serde_json::to_vec(keys)
         .map_err(|e| Error::Invalid(format!("the model keys could not be sealed: {e}")))?;
     secrets.put_secret(MODEL_KEYS_OWNER_KIND, MODEL_KEYS_OWNER_ID, &bytes)
+}
+
+/// Where the eloquence model of its own is, if one is chosen under Meetings:
+/// the one model that is not in the models' settings.
+fn eloquence_endpoint(store: &dyn JournalStore) -> Result<Option<String>> {
+    let Some(meetings) = store.meetings() else { return Ok(None) };
+    Ok(meetings.meeting_settings()?.eloquence.model.map(|m| m.endpoint().to_string()))
+}
+
+/// Forget every key at an endpoint no model points at.
+pub(super) fn forget_unused_keys(store: &dyn JournalStore) -> Result<()> {
+    let settings = Models::read(store)?.settings;
+    let endpoints = settings.all_endpoints();
+    let eloquence = eloquence_endpoint(store)?;
+    let mut keys = read_keys(store)?;
+    let had = keys.len();
+    keys.retain(|endpoint, _| {
+        endpoints.contains(&endpoint.as_str()) || eloquence.as_deref() == Some(endpoint)
+    });
+    if keys.len() == had { Ok(()) } else { write_keys(store, &keys) }
 }
 
 /// Where a key set on `slot`'s card is filed: the endpoint it points at.

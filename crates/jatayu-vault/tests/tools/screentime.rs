@@ -13,6 +13,7 @@
 
 use super::support::{call, call_err, vault};
 use jatayu_core::agent::tools::{self, Domain, Effect};
+use jatayu_core::measure::Access;
 use jatayu_core::screentime::{Heartbeat, HeartbeatBatch, SpanKind};
 use jatayu_core::{Area, Goal, Tracker, TrackerKind, TrackerSource, Vault};
 use jiff::civil::Date;
@@ -214,7 +215,9 @@ fn set_target_makes_a_screen_time_tracker_from_a_measure() {
     );
     assert_eq!(social["source"], "screenTime");
     assert_eq!(social["tracker"], "Screen time: Social");
-    let tracker = vault.tracker(social["tracker_id"].as_str().unwrap().parse().unwrap()).unwrap();
+    let tracker = vault
+        .tracker(&Access::everything(), social["tracker_id"].as_str().unwrap().parse().unwrap())
+        .unwrap();
     assert_eq!(tracker.unit, "min");
     let social_id = vault.screen_categories().unwrap().into_iter().find(|c| c.name == "Social");
     assert_eq!(
@@ -238,7 +241,9 @@ fn set_target_makes_a_screen_time_tracker_from_a_measure() {
         json!({ "goal": g, "measure": "screen", "screen_item": "youtube.com", "per": "week", "max": 300 }),
     );
     assert_eq!(youtube["tracker"], "Screen time: youtube.com");
-    let tracker = vault.tracker(youtube["tracker_id"].as_str().unwrap().parse().unwrap()).unwrap();
+    let tracker = vault
+        .tracker(&Access::everything(), youtube["tracker_id"].as_str().unwrap().parse().unwrap())
+        .unwrap();
     assert_eq!(
         tracker.source,
         TrackerSource::ScreenTime { category: None, item: Some("site:youtube.com".into()) }
@@ -272,7 +277,7 @@ fn set_target_measures_screen_time_through_a_goal() {
     let mut social = Tracker::new("Screen time: Social", TrackerKind::Amount);
     social.source = TrackerSource::ScreenTime { category: social_id.map(|c| c.id), item: None };
     vault.save_tracker(&social).unwrap();
-    let social = vault.tracker(social.id).unwrap();
+    let social = vault.tracker(&Access::everything(), social.id).unwrap();
     assert_eq!(social.unit, "min");
 
     let set = call(

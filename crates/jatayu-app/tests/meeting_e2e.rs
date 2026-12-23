@@ -719,6 +719,8 @@ async fn local_parakeet_hears_a_real_call_through_real_capture_and_writes_a_note
     eprintln!("[full] starting capture through begin_headless (meeting_start's own path)...");
     let recording = begin(&harness, Some(event.id), false).await;
     assert_eq!(recording.event.as_ref().unwrap().uid, event.uid);
+    assert!(recording.machine.is_some(), "recorded from a window on this computer");
+    assert!(!recording.tz.is_empty(), "the zone it began in");
 
     eprintln!("[full] playing the call into the system track...");
     let mut player = rig.play(&call.system);

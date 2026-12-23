@@ -5071,6 +5071,9 @@
         ]
       },
       "defaultTemplate": "00000000-0000-0000-0000-0000000f4267",
+      "eloquence": {
+        "enabled": false
+      },
       "enabled": true,
       "micOffer": false,
       "offer": "always",

@@ -35,7 +35,7 @@ stubBrowser({
 })
 
 const {
-  modules: [overviewModule, stateModule, apiModule, todoModule],
+  modules: [overviewModule, stateModule, apiModule, todoModule, trackingModule, purposeModule],
   close,
 } = await load(
   [
@@ -43,6 +43,8 @@ const {
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
     '/src/lib/todo.svelte.ts',
+    '/src/lib/tracking.svelte.ts',
+    '/src/lib/purpose.svelte.ts',
   ],
   { svelte: true },
 )
@@ -193,6 +195,59 @@ await overview.start()
 {
   const read = sent()
   assert.ok(read.includes('karma') && read.includes('mailFollowUps'), 'after a lock, all of it')
+}
+
+// ── a measured week read slowly does not undo a newer one ────────────
+
+{
+  const { tracking } = trackingModule
+  const pace = {
+    id: 't-pace',
+    name: 'Speaking pace',
+    kind: 'amount',
+    unit: 'wpm',
+    source: { type: 'measure', measure: 'meetings.pace' },
+  }
+  const goal = {
+    id: 'g-pace',
+    title: 'Slow down',
+    status: 'active',
+    targets: [{ metric: pace.id, target: { min: 100, per: 'week', tally: 'value' } }],
+  }
+  api.trackers = async () => [pace]
+  api.goals = async () => [goal]
+  await tracking.load(true)
+  await purposeModule.purpose.load(true)
+
+  /** Each read of the week's number, waiting to be answered. */
+  const waiting = []
+  api.measureSummary = () => new Promise((resolve) => waiting.push(resolve))
+  const week = (value) => [{ measure: 'meetings.pace', from: '2026-12-21', value, count: 1 }]
+  const asked = async (n) => {
+    while (waiting.length < n) await new Promise((r) => setTimeout(r, 5))
+  }
+  const reread = () => {
+    overview.noteChange('reading')
+    return overview.liveRefresh()
+  }
+  const held = () => [...(overview.measuredPeriods.get(pace.id)?.values() ?? [])]
+
+  const older = reread()
+  await asked(1)
+  const newer = reread()
+  await asked(2)
+  waiting[1](week(2))
+  await newer
+  waiting[0](week(1))
+  await older
+  assert.deepEqual(held(), [2], 'the newer answer stands')
+
+  const across = reread()
+  await asked(3)
+  overview.reset()
+  waiting[2](week(3))
+  await across
+  assert.deepEqual(held(), [], 'and a lock is not undone by a read in flight')
 }
 
 // ── ticking a task on "Tasks for today" ──────────────────────────────

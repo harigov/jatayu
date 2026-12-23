@@ -13,14 +13,16 @@
 
 use jatayu_core::error::Result;
 use jatayu_core::id::{NoteId, RecordingId, TranscriptId, VoiceprintId};
+use jatayu_core::measure::{Origin, Projection};
 use jatayu_core::meeting::{
     MeetingSettings, Recording, SETTINGS_AAD, Transcript, Voiceprint, recording_aad,
     transcript_aad, voiceprint_aad,
 };
 use jatayu_core::store::meetings::{MeetingStore, RecordingQuery};
 
-use crate::conn::{SqlExt, ToValue, Value, Where};
-use crate::record::Record;
+use crate::conn::{Sql, SqlExt, ToValue, Value, Where};
+use crate::observations::forget_observation;
+use crate::record::{Record, upsert_stmt};
 use crate::{SqlStore, to_us, vals};
 
 impl Record for Recording {
@@ -128,13 +130,35 @@ impl MeetingStore for SqlStore {
         Ok(Some(self.unseal(&transcript_aad(id), &sealed)?))
     }
 
-    fn put_transcript(&self, transcript: &Transcript) -> Result<()> {
-        self.upsert(transcript)
+    fn put_transcript(&self, transcript: &Transcript, projection: &Projection) -> Result<()> {
+        let sealed = self.seal(&transcript_aad(transcript.id), transcript)?;
+        let (sql, args) = upsert_stmt(transcript, sealed);
+        let mut conn = self.write();
+        let mut tx = conn.begin()?;
+        tx.execute(&sql, &args)?;
+        self.project_in_tx(tx.as_mut(), &Origin::transcript(transcript.id), projection)?;
+        tx.commit()
     }
 
     fn delete_transcript(&self, id: TranscriptId) -> Result<()> {
-        self.delete_by_id::<Transcript>(id)?;
-        Ok(())
+        let mut conn = self.write();
+        let mut tx = conn.begin()?;
+        tx.execute("DELETE FROM transcripts WHERE id = ?1", &vals![id.to_string()])?;
+        forget_observation(tx.as_mut(), &Origin::transcript(id))?;
+        tx.commit()
+    }
+
+    fn transcript_ids(&self) -> Result<Vec<(TranscriptId, NoteId)>> {
+        let rows = self.read().query("SELECT id, note_id FROM transcripts ORDER BY id", &[])?;
+        rows.into_iter()
+            .map(|row| {
+                let bad = |e: String| jatayu_core::error::Error::Invalid(e);
+                Ok((
+                    row.text(0)?.parse::<TranscriptId>().map_err(|e| bad(e.to_string()))?,
+                    row.text(1)?.parse::<NoteId>().map_err(|e| bad(e.to_string()))?,
+                ))
+            })
+            .collect()
     }
 
     // ---- voiceprints --------------------------------------------------------

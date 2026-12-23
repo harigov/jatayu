@@ -152,6 +152,10 @@ impl JournalStore for SqlStore {
         Some(self)
     }
 
+    fn observations(&self) -> Option<&dyn jatayu_core::store::observations::ObservationStore> {
+        Some(self)
+    }
+
     fn news(&self) -> Option<&dyn jatayu_core::store::news::NewsStore> {
         Some(self)
     }

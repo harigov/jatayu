@@ -68,6 +68,7 @@ fn all_kinds() -> Vec<Kind> {
         Kind::Skill,
         Kind::Recording,
         Kind::Transcript,
+        Kind::Observation,
         Kind::Voiceprint,
         Kind::NewsSource,
         Kind::Story,
@@ -147,6 +148,7 @@ fn assert_every_kind_is_named(k: Kind) {
         | Kind::Skill
         | Kind::Recording
         | Kind::Transcript
+        | Kind::Observation
         | Kind::Voiceprint
         | Kind::NewsSource
         | Kind::Story
