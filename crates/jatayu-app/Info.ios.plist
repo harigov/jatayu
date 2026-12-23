@@ -55,6 +55,10 @@
     a reading (src/audio/platform/ios.rs). When the last engine stops the
     session is deactivated, and from then on iOS may suspend the app as
     before; nothing keeps it awake that is not making or hearing sound.
+    A podcast or a recording is played by the phone's own player
+    (jatayu-phone, AudioPlayer.swift), which takes the `Playback` session
+    itself and keeps it through a pause, so that a press on the AirPods or
+    the lock screen still reaches it.
     `voip`, so that a call from the assistant (a PushKit VoIP push) starts the
     app and rings it through CallKit (jatayu-phone, Calls.swift). Notifications
     remain alerts through a relay and wake the app by no silent push.

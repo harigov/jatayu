@@ -107,6 +107,8 @@ use super::input;
 use super::platform;
 use super::playback::PlaybackQueue;
 use super::resample::{self, StreamResampler};
+#[cfg(mobile)]
+use crate::phone::player::Quiet;
 
 /// Blocks in flight between a callback and the engine thread, per stream and
 /// the pool each draws from. Dropping the odd one is a click.
@@ -266,6 +268,9 @@ pub struct AudioEngine {
     /// The audio session, held while the engine runs, and let go of by its
     /// thread while a reading stays paused. See `platform` and [`REST_AFTER`].
     session: Session,
+    /// Keeps the phone's own player paused while a microphone is open.
+    #[cfg(mobile)]
+    quiet: Option<Quiet>,
 }
 
 impl AudioEngine {
@@ -288,6 +293,10 @@ impl AudioEngine {
         }
         let (control, control_rx) = std::sync::mpsc::channel();
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+        // Ahead of the session, so that a start that fails lets go of it
+        // first.
+        #[cfg(mobile)]
+        let quiet = options.microphone.then(Quiet::take);
         // Before any device opens: an iPhone records only in a category that
         // allows it. Given back when the engine drops, or if it fails to start.
         let session: Session =
@@ -298,7 +307,13 @@ impl AudioEngine {
             .spawn(move || run(options, cleanup, sink, ready_tx, control_rx, held))
             .map_err(|e| AudioError(format!("could not start the audio thread: {e}")))?;
         // From here a failure drops `engine`, which reaps the thread.
-        let engine = AudioEngine { control, join: Some(join), session };
+        let engine = AudioEngine {
+            control,
+            join: Some(join),
+            session,
+            #[cfg(mobile)]
+            quiet,
+        };
         match ready_rx.await {
             Ok(Ok(())) => Ok(engine),
             Ok(Err(e)) => Err(e),
@@ -366,7 +381,13 @@ impl AudioEngine {
     /// one. Everything said to it is dropped.
     pub fn detached() -> AudioEngine {
         let (control, _unheard) = std::sync::mpsc::channel();
-        AudioEngine { control, join: None, session: Session::default() }
+        AudioEngine {
+            control,
+            join: None,
+            session: Session::default(),
+            #[cfg(mobile)]
+            quiet: None,
+        }
     }
 }
 
@@ -377,10 +398,16 @@ impl Drop for AudioEngine {
         // iOS refuses to deactivate one that still has a stream running, and
         // the music it interrupted is then never told it may carry on.
         let session = self.session.clone();
+        // The player is let go on only after that, or giving the session back
+        // would take it from under the player just started.
+        #[cfg(mobile)]
+        let quiet = self.quiet.take();
         if let Some(join) = self.join.take() {
             let _ = std::thread::Builder::new().name("audio-engine-join".into()).spawn(move || {
                 let _ = join.join();
                 drop(lock(&session).take());
+                #[cfg(mobile)]
+                drop(quiet);
             });
         }
     }

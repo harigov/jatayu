@@ -33,6 +33,11 @@
     <string name="jatayu_phone_live_unmute">Unmute</string>
     <string name="jatayu_phone_live_end">End</string>
     <string name="jatayu_phone_live_muted">Muted</string>
+    <!-- The audio player's notification channel and buttons. -->
+    <string name="jatayu_phone_player_channel">Podcasts and recordings</string>
+    <string name="jatayu_phone_player_back">Skip back</string>
+    <string name="jatayu_phone_player_forward">Skip forward</string>
+    <string name="jatayu_phone_player_next">Next</string>
     <string name="jatayu_phone_signin_channel">Signing in</string>
     <string name="jatayu_phone_signin_channel_about">Shown while Jatayu waits for a sign-in in your browser to finish.</string>
     <string name="jatayu_phone_signin_title">Finishing sign-in…</string>

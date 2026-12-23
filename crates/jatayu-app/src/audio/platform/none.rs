@@ -7,6 +7,10 @@ use tauri::AppHandle;
 #[cfg_attr(not(mobile), allow(dead_code))]
 pub fn install(_app: &AppHandle) {}
 
+/// Whether the phone's own player is using the sound. Here, there is none.
+#[cfg_attr(not(mobile), allow(dead_code))]
+pub fn player_holds_session(_on: bool) {}
+
 /// Whether an engine left paused gives its [`Hold`] back until it goes on.
 pub const RESTS: bool = false;
 

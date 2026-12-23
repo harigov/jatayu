@@ -85,6 +85,10 @@ pub fn install(app: &AppHandle) {
     });
 }
 
+/// Whether the phone's own player has the sound. Nothing to do: its service
+/// is its own, apart from the engines'.
+pub fn player_holds_session(_on: bool) {}
+
 /// What an engine holds while it runs: its part of the counts.
 pub struct Hold {
     microphone: bool,

@@ -125,6 +125,9 @@ pub fn run() {
             // background channel so a queued pass always finds its `Shell`.
             // See `phone`.
             phone::start(app.handle());
+            // The phone's own audio player, watched before the page can load
+            // anything into it. See `phone::player`.
+            phone::player::start(app.handle());
             // The time the system hands out while the app is closed. See
             // `phone::background`.
             phone::background::start(app.handle());
@@ -242,6 +245,10 @@ pub fn run() {
             // A call answered on the phone's system call screen, and the last
             // call event the page may have missed. See `phone::calls`.
             phone::calls::phone_take_call,
+            // Podcasts and recordings, played by the phone's own player. See
+            // `phone::player`.
+            phone::player::shell::player_order,
+            phone::player::shell::player_snapshot,
             // The icon's badge: the desktop's command of the same name, for
             // the Home Screen. See `phone::badge`.
             phone::badge::set_badge,

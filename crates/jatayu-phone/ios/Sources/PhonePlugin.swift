@@ -44,6 +44,12 @@
 // commands (`folderPick`, `folderPut`, `folderGet`, `folderList`,
 // `folderDelete`) are Android's: here they answer `unsupported`.
 //
+// The phone's own audio player (AudioPlayer.swift; the shapes are
+// `jatayu-phone/src/player.rs`'s): `watchPlayer`, `playerLoad`,
+// `playerArtwork`, `playerPlay`, `playerPause`, `playerSeek`, `playerSpeed`,
+// `playerVolume`, `playerHasNext`, `playerHold`, `playerUnload` and
+// `playerBytes`.
+//
 // Nothing here talks to the computer: the shell does, over its own
 // connection, and asks this plugin only to read and to apply.
 //
@@ -173,6 +179,61 @@ struct CallEndArgs: Decodable {
 struct LiveWatchArgs: Decodable {
   /// A Rust `Channel`: every button pressed is sent through it.
   let handler: Channel
+}
+
+struct PlayerWatchArgs: Decodable {
+  /// A Rust `Channel`: everything the player says is sent through it.
+  let handler: Channel
+}
+
+/// `jatayu_phone::PlayerLoad`.
+struct PlayerLoadArgs: Decodable {
+  let key: String
+  let file: String
+  let title: String
+  let source: String
+  let durationMs: Int64?
+  let startMs: Int64
+  let play: Bool
+  let speed: Double
+  let volume: Double
+  let skipBackMs: Int64
+  let skipForwardMs: Int64
+  let hasNext: Bool
+}
+
+struct PlayerArtworkArgs: Decodable {
+  let key: String
+  let data: String
+}
+
+struct PlayerSeekArgs: Decodable {
+  let ms: Int64
+}
+
+struct PlayerSpeedArgs: Decodable {
+  let speed: Double
+}
+
+struct PlayerVolumeArgs: Decodable {
+  let volume: Double
+}
+
+struct PlayerHasNextArgs: Decodable {
+  let hasNext: Bool
+}
+
+struct PlayerHoldArgs: Decodable {
+  let held: Bool
+}
+
+/// `jatayu_phone::PlayerBytes`.
+struct PlayerBytesArgs: Decodable {
+  let request: UInt64
+  let total: Int64
+  let mime: String
+  let data: String
+  let error: String?
 }
 
 /// `jatayu_phone::KeyboardConfig` inside `{config: ...}`: where the keyboard
@@ -804,6 +865,104 @@ class PhonePlugin: Plugin {
   @objc public func endCall(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(CallEndArgs.self)
     Calls.shared.endCall(args.call)
+    invoke.resolve(Self.emptyAnswer)
+  }
+
+  // ---- the audio player -------------------------------------------------------
+
+  // The player lives on the main thread. Each command is handed to it and
+  // answered there once done, in the order they came.
+
+  @objc public func watchPlayer(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PlayerWatchArgs.self)
+    PlayerEvents.shared.watch(args.handler)
+    invoke.resolve(Self.emptyAnswer)
+  }
+
+  @objc public func playerLoad(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PlayerLoadArgs.self)
+    DispatchQueue.main.async {
+      AudioPlayer.shared.load(args)
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
+  @objc public func playerArtwork(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PlayerArtworkArgs.self)
+    DispatchQueue.main.async {
+      AudioPlayer.shared.setArtwork(key: args.key, data: args.data)
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
+  @objc public func playerPlay(_ invoke: Invoke) throws {
+    DispatchQueue.main.async {
+      AudioPlayer.shared.play()
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
+  @objc public func playerPause(_ invoke: Invoke) throws {
+    DispatchQueue.main.async {
+      AudioPlayer.shared.pause()
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
+  @objc public func playerSeek(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PlayerSeekArgs.self)
+    DispatchQueue.main.async {
+      AudioPlayer.shared.seek(to: args.ms)
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
+  @objc public func playerSpeed(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PlayerSpeedArgs.self)
+    DispatchQueue.main.async {
+      AudioPlayer.shared.setSpeed(args.speed)
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
+  @objc public func playerVolume(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PlayerVolumeArgs.self)
+    DispatchQueue.main.async {
+      AudioPlayer.shared.setVolume(args.volume)
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
+  @objc public func playerHasNext(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PlayerHasNextArgs.self)
+    DispatchQueue.main.async {
+      AudioPlayer.shared.setHasNext(args.hasNext)
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
+  @objc public func playerHold(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PlayerHoldArgs.self)
+    DispatchQueue.main.async {
+      AudioPlayer.shared.hold(args.held)
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
+  @objc public func playerUnload(_ invoke: Invoke) throws {
+    DispatchQueue.main.async {
+      AudioPlayer.shared.unload()
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
+  /// A piece of the file the player asked for. It goes to the loader's own
+  /// queue and never waits on the main thread.
+  @objc public func playerBytes(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PlayerBytesArgs.self)
+    PlayerLoader.shared.answer(
+      request: args.request, total: args.total, mime: args.mime, data: args.data,
+      error: args.error)
     invoke.resolve(Self.emptyAnswer)
   }
 

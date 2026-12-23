@@ -180,6 +180,8 @@
     "allow-take-opened-notification",
     "allow-clear-notifications",
     "allow-phone-take-call",
+    "allow-player-order",
+    "allow-player-snapshot",
     "allow-app-lock-status",
     "allow-app-lock-unlock",
     "allow-app-lock-returned",

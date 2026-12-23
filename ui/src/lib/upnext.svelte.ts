@@ -486,8 +486,23 @@ class UpNext {
       await quietly(e)
       return null
     }
+    this.took(stored, progress.what, wasFinished)
+    return stored
+  }
+
+  /**
+   * What a record the service has just answered with means here: remembered,
+   * the queue entry's start kept in step, and finishing done. After `report`,
+   * and for the reports the phone's own player sends itself
+   * (`audio/native.ts`), which only arrive here as their answers.
+   */
+  took(
+    stored: Consumption,
+    what: ContentRef = stored.what,
+    wasFinished = !!this.progressOf(what)?.finished,
+  ): void {
     this.#remember(stored)
-    const queued = this.itemFor(progress.what)
+    const queued = this.itemFor(what)
     if (queued) {
       queued.consumption = stored
       // Where the entry plays from next, kept in step as the service works it
@@ -502,14 +517,13 @@ class UpNext {
     if (stored.finished && !wasFinished) {
       // Finishing takes a thing out of Up Next, and out of Recommended.
       if (queued) this.#leave(queued)
-      this.recommended = this.recommended.filter((r) => !this.#isStory(progress.what, r))
+      this.recommended = this.recommended.filter((r) => !this.#isStory(what, r))
       // Reloaded as well: it may have topped the queue up from Recommended.
       void this.load()
     } else {
-      const rec = this.recommended.find((r) => this.#isStory(progress.what, r))
+      const rec = this.recommended.find((r) => this.#isStory(what, r))
       if (rec) rec.progress = stored.progress
     }
-    return stored
   }
 
   /** Say `what` is finished (or not). */

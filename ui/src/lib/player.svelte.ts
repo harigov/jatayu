@@ -3,6 +3,11 @@
 // `PlayerHost.svelte` in `App.svelte` and handed here with `attach`, so
 // switching apps never stops what is playing.
 //
+// It talks to an `AudioPlayer` (`audio/player.ts`) and never to the element:
+// on a phone the sound may be the phone's own player's, which `runsItself` --
+// writes progress down, moves on, and minds the sleep timer while this page
+// sleeps -- and is told ahead of time what plays next (`replan`).
+//
 // It plays files only -- `playUrl(id)`, which answers `Range`: the files
 // protocol, or on Linux the shell's loopback server, since WebKitGTK plays no
 // media from a custom scheme -- never a remote address: an episode is
@@ -41,10 +46,12 @@
 // and G2 code against the public names): keep every public name and
 // signature below.
 
-import { api, listenAudioUrl, listenTimelineUrl, mediaUrl, playUrl } from './api'
+import { untrack } from 'svelte'
+import { api, listenAudioUrl, listenTimelineUrl, mediaUrl, newRequestId, playUrl } from './api'
 import { pinned } from './appwindow'
+import { choosePlayers, type Players } from './audio/choose'
+import type { AudioEvents, AudioFailure, AudioPlayer, AudioTrack } from './audio/player'
 import { dictation } from './dictation.svelte'
-import { isIOS } from './platform'
 import { isReadable } from './documents'
 import { isPodcastSource, sourceLabel } from './feed'
 import { feed } from './feed.svelte'
@@ -61,7 +68,8 @@ import { notify } from './notify.svelte'
 import { nextEpisode, playRequestForEpisode, playRequestForFile } from './podcast'
 import { reader } from './reader.svelte'
 import { sleep } from './sleep.svelte'
-import { app, errorMessage } from './state.svelte'
+import { app } from './state.svelte'
+import { debounce } from './store/debounce'
 import {
   VaultError,
   type Consumption,
@@ -105,6 +113,12 @@ const NEAR_END_MS = 3_000
 /** Fallback skips, until Settings → Feed is read. */
 const SKIP_BACK_S = 15
 const SKIP_FORWARD_S = 30
+
+/** How many of what comes next a player that runs itself is told. */
+const PLAN_MOST = 10
+
+/** How long changes to what comes next are gathered before it is worked out. */
+const PLAN_SETTLE_MS = 500
 
 /** How often a reading in a browser tells the server where it is. */
 const READING_REPORT_MS = 5_000
@@ -270,19 +284,32 @@ function storyItem(story: Story, sourceTitle: string): QueueItem {
   return item
 }
 
-/** What the element says went wrong, in words. */
-function mediaErrorText(error: MediaError | null): string {
-  switch (error?.code) {
-    case 1:
-      return 'Playback was stopped.'
-    case 2:
-      return 'The file could not be read.'
-    case 3:
-      return 'The file is damaged, or is not something this window can decode.'
-    case 4:
-      return 'This is not a kind of file this window can play.'
-    default:
-      return 'This could not be played.'
+/** What to play for an Up Next entry that has a file. */
+function itemRequest(
+  item: QueueItem,
+  play: NonNullable<QueueItem['play']>,
+  show: { speed: number | null; artwork: string | null },
+): PlayRequest {
+  const entry = item.entry
+  return {
+    what: entry.what,
+    fileId: play.fileId,
+    kind: play.kind,
+    title: entry.title,
+    source: entry.source || item.sourceTitle,
+    artwork: show.artwork,
+    startMs: play.startMs ?? null,
+    durationMs: play.durationMs ?? entry.durationMs ?? null,
+    speed: show.speed,
+    fromQueue: true,
+  }
+}
+
+/** A show's own speed, and its picture. */
+function showLook(show: NewsSource | null): { speed: number | null; artwork: string | null } {
+  return {
+    speed: isPodcastSource(show) ? (show?.podcast?.speed ?? null) : null,
+    artwork: show?.icon ? mediaUrl(show.icon) : null,
   }
 }
 
@@ -303,12 +330,21 @@ class Player {
   /** Why it could not play. */
   error = $state<string | null>(null)
 
-  #el: HTMLMediaElement | null = null
+  #players: Players | null = null
+  /** The one playing, or that last did; the page's own until something is. */
+  #audio = $state.raw<AudioPlayer | null>(null)
   #detach: (() => void) | null = null
   /** The speed this device chose, apart from a show's own for what is loaded. */
   #deviceSpeed = savedSpeed()
-  /** Where to jump once the file's length is known: set before it is. */
-  #pendingStart: number | null = null
+  /** It was last asked, or seen, to play: what to do if the other player has to take over. */
+  #wanted = false
+  /** The position last written down on this device. */
+  #keptMs: number | null = null
+  /** Which working out of what comes next is the newest. */
+  #planRun = 0
+  #planSoon = debounce(() => void this.replan(), PLAN_SETTLE_MS)
+  /** Whom to tell that a player that runs itself stepped over an ad. */
+  #steppedOver = new Set<(span: Span) => void>()
   /** Which `play` is the newest. A slow lookup for an older one must not start it. */
   #token = 0
   /** Bumped by a pause, voice or dictation: a fallback lookup must not start after one. */
@@ -366,7 +402,24 @@ class Player {
     // Nor can playing and dictating: what plays would be taken down.
     dictation.onListening((on) => this.#dictating(on))
     // The sleep timer pauses it, and turns it down over its last seconds.
-    sleep.register({ pause: () => this.pause(), fade: (level) => this.#fade(level) })
+    // A player that runs itself is handed the timer, and stops itself.
+    sleep.register({
+      pause: () => {
+        if (!this.#audio?.runsItself) this.pause()
+      },
+      fade: (level) => this.#fade(level),
+      set: (at, atEnd) => this.#handSleep(at, atEnd),
+    })
+    // What comes next is worked out ahead for a player that runs itself: as
+    // something starts, and as Up Next or the settings change.
+    $effect.root(() => {
+      $effect(() => {
+        void this.current
+        void upnext.items
+        void upnext.settings
+        untrack(() => this.#planSoon.call())
+      })
+    })
     // In a browser, reading aloud is this player's: Listen asks it to, and
     // is told what it is doing.
     if (listening.streamed) {
@@ -424,64 +477,190 @@ class Player {
     return this.playing && this.isCurrent(what)
   }
 
-  // ── the element ──────────────────────────────────────────────────────
+  // ── the players ──────────────────────────────────────────────────────
 
   /** Hand over the one media element (`PlayerHost.svelte`). */
-  attach(element: HTMLMediaElement): void {
+  attach(element: HTMLMediaElement, players: Players = choosePlayers(element)): void {
     this.detach()
-    this.#el = element
-    element.volume = this.volume
-    element.muted = this.muted
-
-    const on: [string, () => void][] = [
-      ['timeupdate', () => this.#tick()],
-      ['durationchange', () => this.#measured()],
-      ['loadedmetadata', () => this.#loaded()],
-      ['play', () => (this.playing = true)],
-      ['playing', () => this.#started()],
-      ['pause', () => this.#paused()],
-      ['waiting', () => (this.buffering = true)],
-      ['canplay', () => (this.buffering = false)],
-      ['seeking', () => this.#seeking()],
-      ['seeked', () => this.#seeked()],
-      ['ended', () => void this.#ended()],
-      ['error', () => this.#failed()],
-      ['ratechange', () => this.#rated()],
-    ]
-    for (const [name, handler] of on) element.addEventListener(name, handler)
+    this.#players = players
+    this.#audio = players.for('video', '', false)
+    const off = players.all.map((audio) => {
+      audio.setVolume(this.volume)
+      audio.setMuted(this.muted)
+      return audio.listen(this.#eventsOf(audio))
+    })
     this.#detach = () => {
-      for (const [name, handler] of on) element.removeEventListener(name, handler)
+      for (const stop of off) stop()
     }
-    this.#setSessionActions()
   }
 
   detach(): void {
     this.#detach?.()
     this.#detach = null
-    this.#clearSessionActions()
-    this.#el = null
+    this.#players = null
+    this.#audio = null
+  }
+
+  /** What is loaded is in a player that reports, moves on and sleeps by itself. */
+  get runsItself(): boolean {
+    return this.#audio?.runsItself === true
+  }
+
+  /** Say when a player that runs itself steps over an ad. */
+  onSteppedOver(listener: (span: Span) => void): void {
+    this.#steppedOver.add(listener)
+  }
+
+  /** The ads of what is loaded for a player that runs itself to step over. */
+  planSkips(skips: Span[]): void {
+    if (this.current && this.#audio?.runsItself) this.#audio.plan({ skips })
+  }
+
+  /** The lock screen's Skip ad, while an ad plays; `null` takes it away. */
+  offerSkipAd(skip: (() => void) | null): void {
+    for (const audio of this.#players?.all ?? []) audio.offerSkipAd(skip)
+  }
+
+  /** What `audio` says, heeded only while it is the one playing. */
+  #eventsOf(audio: AudioPlayer): AudioEvents {
+    const mine =
+      <A extends unknown[]>(heed: (...args: A) => void) =>
+      (...args: A) => {
+        if (audio === this.#audio) heed(...args)
+      }
+    return {
+      tick: mine(() => this.#tick()),
+      measured: mine(() => this.#measured()),
+      started: mine(() => this.#started()),
+      paused: mine(() => this.#paused()),
+      buffering: mine((on: boolean) => {
+        this.buffering = on
+        if (!audio.paused) this.playing = true
+      }),
+      seeking: mine(() => this.#seeking()),
+      seeked: mine(() => this.#seeked()),
+      ended: mine(() => void this.#ended()),
+      failed: mine((failure: AudioFailure) => this.#failed(failure)),
+      speedChanged: mine(() => this.#rated()),
+      controls: {
+        play: () => this.resume(),
+        pause: () => this.pause(),
+        stop: () => this.stop(),
+        skip: (direction) =>
+          this.skip(
+            direction === 'back'
+              ? -(upnext.settings?.skipBackS ?? SKIP_BACK_S)
+              : (upnext.settings?.skipForwardS ?? SKIP_FORWARD_S),
+          ),
+        seek: (ms) => this.seek(ms),
+        next: () => void this.playNext(),
+      },
+      movedOn: mine((track: AudioTrack) => this.#movedOn(track)),
+      steppedOver: mine((span: Span) => {
+        for (const listener of this.#steppedOver) listener(span)
+      }),
+      slept: mine(() => sleep.slept()),
+    }
+  }
+
+  /** Play on `audio` from here on, letting go of what the other had. */
+  #use(audio: AudioPlayer): void {
+    if (this.#audio && this.#audio !== audio) this.#audio.unload()
+    this.#audio = audio
+  }
+
+  #handSleep(at: number | null, atEnd: boolean): void {
+    if (this.#audio?.runsItself) this.#audio.plan({ sleep: { at, atEnd } })
+  }
+
+  /** `request` as a player needs it, from `startMs`. */
+  #trackOf(request: PlayRequest, startMs: number, speed: number, url?: string): AudioTrack {
+    return {
+      key: newRequestId(),
+      what: request.what,
+      fileId: request.fileId,
+      kind: request.kind,
+      title: request.title,
+      source: request.source,
+      artwork: request.artwork ?? null,
+      startMs,
+      durationMs: request.durationMs ?? null,
+      speed,
+      fromQueue: !!request.fromQueue,
+      url,
+    }
+  }
+
+  /** What a player that runs itself has loaded, as the store holds it. */
+  #requestOf(track: AudioTrack): PlayRequest {
+    return {
+      what: track.what,
+      fileId: track.fileId,
+      kind: track.kind,
+      title: track.title,
+      source: track.source,
+      artwork: track.artwork,
+      startMs: track.startMs,
+      durationMs: track.durationMs,
+      speed: track.speed,
+      fromQueue: track.fromQueue,
+    }
+  }
+
+  /** Take up what `audio` has already, moved on to or found playing. */
+  #adopt(audio: AudioPlayer, track: AudioTrack): void {
+    this.#audio = audio
+    this.current = this.#requestOf(track)
+    this.positionMs = audio.positionMs
+    this.#second = Math.floor(this.positionMs / 1000)
+    this.durationMs = audio.durationMs || (track.durationMs ?? 0)
+    this.speed = track.speed
+    this.playing = !audio.paused
+    this.#wanted = this.playing
+    this.buffering = false
+    this.error = null
+    this.#restored = false
+    this.#unsent = false
+    this.#keep(this.current, this.positionMs, Date.now())
+  }
+
+  /** It went on to the next by itself: the panel stays, and Up Next is read again. */
+  #movedOn(track: AudioTrack): void {
+    const audio = this.#audio
+    if (!audio) return
+    this.#adopt(audio, track)
+    void upnext.load()
   }
 
   // ── playing ──────────────────────────────────────────────────────────
 
   /** Load `request` and play it, ending whatever was loaded (its progress reported first). */
   async play(request: PlayRequest): Promise<void> {
-    const el = this.#el
+    await this.#play(request, true)
+  }
+
+  /** `play`, or with `autoplay` off, load it to wait for one. */
+  async #play(request: PlayRequest, autoplay: boolean): Promise<void> {
     const token = ++this.#token
     this.error = null
     this.#restored = false
+    this.#wanted = autoplay
+    const audio = this.#players?.for(request.kind, request.fileId, !!request.reading) ?? null
 
     // What is already loaded, and is the same: carry on rather than start over.
     const loaded = this.current
     const same = request.reading
       ? loaded?.reading?.stream === request.reading.stream
       : !loaded?.reading && loaded?.fileId === request.fileId
-    if (el && loaded && this.isCurrent(request.what) && same) {
+    if (audio && audio === this.#audio && loaded && this.isCurrent(request.what) && same) {
       this.#listened = null
       // Asked for again from somewhere else -- Up Next, after the Feed -- it
       // takes on the new request's say over what follows it and how fast.
       this.current = { ...loaded, ...request, startMs: loaded.startMs }
-      if (request.speed != null) el.playbackRate = request.speed
+      if (request.speed != null) {
+        audio.setSpeed(request.speed)
+        if (audio.runsItself) this.speed = request.speed
+      }
       if (request.startMs != null) this.seek(request.startMs)
       this.resume()
       return
@@ -494,9 +673,9 @@ class Player {
     // A reading on the desktop's speakers ends; one in a browser is this
     // player's own, and is being replaced right here.
     if (listening.active && !listening.streamed) listening.stop()
-    el?.pause()
+    this.#audio?.pause()
 
-    if (!el) {
+    if (!audio) {
       this.error = 'The player is not ready.'
       return
     }
@@ -505,21 +684,24 @@ class Player {
     // thing playing a moment longer rather than a silent player.
     // A reading begins where it was asked to, at a sentence, never at a time.
     const start = request.reading ? 0 : (request.startMs ?? (await this.#resumeAt(request)))
-    const src = request.reading
-      ? listenAudioUrl(request.reading.source, request.reading.from, request.reading.stream)
-      : await playUrl(request.fileId)
+    // A player that runs itself reads the file through the shell, by its id.
+    const url = audio.runsItself
+      ? undefined
+      : request.reading
+        ? listenAudioUrl(request.reading.source, request.reading.from, request.reading.stream)
+        : await playUrl(request.fileId)
     if (token !== this.#token) return
 
+    this.#use(audio)
     this.#resetStretch()
     this.current = request
     this.positionMs = start
     this.durationMs = request.durationMs ?? 0
     this.playing = false
-    this.buffering = true
+    this.buffering = autoplay
     this.#unsent = false
     const speed = request.speed ?? this.#deviceSpeed
     this.speed = speed
-    this.#pendingStart = start > 0 ? start : null
     this.#timeline = null
     // Kept to be found again after a reload; a reading is not (its place is
     // a sentence, kept with the article), and so what it replaced is not
@@ -528,27 +710,12 @@ class Player {
     // the newer.
     if (request.reading) writeKept(null)
     else this.#keep(request, start, 0)
-    // Fetched in full again, after a restore asked for only its header.
-    el.preload = 'auto'
-    el.defaultPlaybackRate = speed
-    el.src = src
-    el.playbackRate = speed
-    // Not every webview takes a start before the length is known; the
-    // `loadedmetadata` handler makes sure of it.
-    this.#describe(request)
     if (!upnext.settings) void upnext.loadSettings()
-    try {
-      await el.play()
-    } catch (e) {
-      // A newer load interrupting this one is not a failure.
-      if (token !== this.#token || (e instanceof DOMException && e.name === 'AbortError')) return
-      this.playing = false
-      this.buffering = false
-      this.error =
-        e instanceof DOMException && e.name === 'NotAllowedError'
-          ? 'Press play to start.'
-          : errorMessage(e)
-    }
+    // Pausing the one before cleared it.
+    this.#wanted = autoplay
+    const loading = audio.load(this.#trackOf(request, start, speed, url), { play: autoplay })
+    this.#handSleep(sleep.endsAt, sleep.atEnd)
+    await loading
   }
 
   /**
@@ -610,7 +777,7 @@ class Player {
     if (this.#skipFrom !== null) {
       at = this.#skipFrom
     } else {
-      const ms = Math.round((this.#el?.currentTime ?? 0) * 1000)
+      const ms = this.#audio?.positionMs ?? 0
       const line = await fetchTimeline(reading.stream)
       at = line ? sentenceAt(line, ms) : reading.from
     }
@@ -641,13 +808,13 @@ class Player {
    */
   #tellReading(force = false): void {
     const reading = this.current?.reading
-    const el = this.#el
-    if (!reading || !el) return
+    const audio = this.#audio
+    if (!reading || !audio) return
     const now = Date.now()
     if (!force && now - this.#toldAt < READING_REPORT_MS) return
     this.#toldAt = now
     const stream = reading.stream
-    const url = `${listenTimelineUrl(stream)}&at=${Math.round(el.currentTime * 1000)}&playing=${el.paused ? 0 : 1}`
+    const url = `${listenTimelineUrl(stream)}&at=${audio.positionMs}&playing=${audio.paused ? 0 : 1}`
     // The answer is the stream's timeline, kept: what says which sentence is
     // playing when that is to be written down, with no request of its own.
     void fetch(url, { cache: 'no-store', keepalive: true })
@@ -666,19 +833,8 @@ class Player {
     const what = entry.what
 
     if (item.play) {
-      const { speed, artwork } = await this.#showOf(item)
-      await this.play({
-        what,
-        fileId: item.play.fileId,
-        kind: item.play.kind,
-        title: entry.title,
-        source: entry.source || item.sourceTitle,
-        artwork,
-        startMs: item.play.startMs ?? null,
-        durationMs: item.play.durationMs ?? entry.durationMs ?? null,
-        speed,
-        fromQueue: true,
-      })
+      const play = item.play
+      await this.play(itemRequest(item, play, await this.#showOf(item)))
       return
     }
 
@@ -747,27 +903,25 @@ class Player {
 
   pause(): void {
     this.#pauseEpoch += 1
-    this.#el?.pause()
+    this.#wanted = false
+    this.#audio?.pause()
   }
 
   resume(): void {
-    const el = this.#el
-    if (!el || !this.current) return
+    const audio = this.#audio
+    if (!audio || !this.current) return
     this.error = null
     this.#restored = false
+    this.#wanted = true
     // A reading whose connection went while it was paused, or that ended
     // with nothing left to send: picked up again from the sentence it was at.
-    if (this.current.reading && el.error) {
+    if (this.current.reading && audio.failure) {
       void this.#readingSkip(0)
       return
     }
     // Played to the end and pressed again: from the top.
-    if (el.ended) el.currentTime = 0
-    void el.play().catch((e: unknown) => {
-      if (e instanceof DOMException && e.name === 'AbortError') return
-      this.playing = false
-      this.error = errorMessage(e)
-    })
+    if (audio.ended) audio.seek(0)
+    audio.play()
   }
 
   toggle(): void {
@@ -777,8 +931,8 @@ class Player {
 
   /** Jump to `ms`. */
   seek(ms: number): void {
-    const el = this.#el
-    if (!el || !this.current) return
+    const audio = this.#audio
+    if (!audio || !this.current) return
     // A reading has no length to seek in; it moves by sentences.
     if (this.current.reading) return
     const longest = this.durationMs > 0 ? this.durationMs : Number.POSITIVE_INFINITY
@@ -787,11 +941,11 @@ class Player {
     // stretch ends: where it lands is a new one.
     this.#sync()
     this.#report()
-    this.#moveTo(el, to)
+    this.#moveTo(to, () => audio.seek(to))
   }
 
-  /** Put the element at `to` ms, and say so, once what was heard before it is reported. */
-  #moveTo(el: HTMLMediaElement, to: number): void {
+  /** `move` the player to `to` ms, and say so, once what was heard before it is reported. */
+  #moveTo(to: number, move: () => void): void {
     // Somebody moved it -- the scrubber, a skip, a topic, Skip ad: what was
     // brought back after a reload is theirs now, and a file that will not
     // load is said, not let go of in silence.
@@ -799,13 +953,10 @@ class Player {
     // Closed whether or not the report took it: a stretch begun by the last
     // report and not yet played on is nothing, and where this lands is a new one.
     this.#resetStretch()
-    el.currentTime = to / 1000
+    move()
     this.positionMs = to
     this.#unsent = true
-    // Not loaded far enough yet to have taken a start -- just restored, and
-    // not played: this, and not the start it was waiting for, is where it
-    // is to begin.
-    if (this.#pendingStart !== null) this.#pendingStart = to > 0 ? to : null
+    if (this.current && this.#audio?.runsItself) this.#keep(this.current, to, Date.now())
   }
 
   /**
@@ -814,19 +965,22 @@ class Player {
    * Nothing for a reading, or when nothing is loaded.
    */
   jumpOver(span: Span): void {
-    const el = this.#el
+    const audio = this.#audio
     const current = this.current
-    if (!el || !current || current.reading) return
+    if (!audio || !current || current.reading) return
     const longest = this.durationMs > 0 ? this.durationMs : Number.POSITIVE_INFINITY
     const to = Math.round(Math.min(Math.max(0, span.endMs), longest))
     const from = Math.round(Math.min(Math.max(0, span.startMs), to))
     // What was played up to here is written down first and the stretch ends,
     // as at any jump; then the stretch stepped over, as heard and with where
-    // it ends as the place. In that order, after whatever is on its way.
+    // it ends as the place. In that order, after whatever is on its way. A
+    // player that runs itself writes both down itself.
     this.#sync()
     this.#report()
-    if (to > from) void this.#queue(current, to, { startMs: from, endMs: to }, false)
-    this.#moveTo(el, to)
+    if (to > from && !audio.runsItself) {
+      void this.#queue(current, to, { startMs: from, endMs: to }, false)
+    }
+    this.#moveTo(to, () => audio.jumpOver({ startMs: from, endMs: to }))
   }
 
   /**
@@ -836,14 +990,28 @@ class Player {
    * when it is gone or finished.
    */
   async restore(): Promise<void> {
-    const el = this.#el
-    if (!el || this.current) return
+    const players = this.#players
+    if (!players || this.current) return
+    // A player that runs itself may be playing on from before the reload: that
+    // is what is loaded, and nothing is loaded over it.
+    const own = players.all.find((audio) => audio.runsItself)
+    if (own) {
+      const before = this.#token
+      const found = await own.adopt().catch(() => null)
+      if (before !== this.#token || this.current || this.#players !== players) return
+      if (found) {
+        this.#adopt(own, found.track)
+        sleep.adopt(found.sleep.at, found.sleep.atEnd)
+        if (!upnext.settings) void upnext.loadSettings()
+        return
+      }
+    }
     const kept = readKept()
     if (!kept) return
     // A play, a stop or a lock while this is looking things up wins.
     const token = ++this.#token
     try {
-      await this.#restore(el, kept, token)
+      await this.#restore(players, kept, token)
     } catch {
       // Quietly: a player that did not come back is one somebody presses
       // Play on, as before there was any of this. What is kept stays for
@@ -851,8 +1019,9 @@ class Player {
     }
   }
 
-  async #restore(el: HTMLMediaElement, kept: Kept, token: number): Promise<void> {
-    const overtaken = () => token !== this.#token || this.current !== null || this.#el !== el
+  async #restore(players: Players, kept: Kept, token: number): Promise<void> {
+    const overtaken = () =>
+      token !== this.#token || this.current !== null || this.#players !== players
     // The server's word on it, which another device may have moved on.
     const stored = await upnext.lookup(kept.what)
     if (overtaken()) return
@@ -882,11 +1051,13 @@ class Player {
     // Left at its very end: from the top, as `#resumeAt` would start it.
     if (length > 0 && position >= length - NEAR_END_MS) position = 0
 
-    const src = await playUrl(request.fileId)
+    const audio = players.for(request.kind, request.fileId, false)
+    const url = audio.runsItself ? undefined : await playUrl(request.fileId)
     if (overtaken()) return
 
     // Loaded as `play` loads it, and not played: a page may not start sound
     // by itself, and nobody asked it to. `resume` plays it from here.
+    this.#use(audio)
     this.#resetStretch()
     this.current = request
     this.positionMs = position
@@ -896,26 +1067,27 @@ class Player {
     this.buffering = false
     this.error = null
     this.#unsent = false
+    this.#wanted = false
     const speed = request.speed ?? this.#deviceSpeed
     this.speed = speed
-    this.#pendingStart = position > 0 ? position : null
     this.#timeline = null
-    // Only its header until it is played: a phone need not fetch an episode
-    // over the network for having been reloaded.
-    el.preload = 'metadata'
-    el.defaultPlaybackRate = speed
-    el.src = src
-    el.playbackRate = speed
     this.#restored = true
-    this.#describe(request)
-    this.#setSessionState('paused')
-    this.#updatePosition()
+    const loading = audio.load(this.#trackOf(request, position, speed, url), { play: false })
+    this.#handSleep(sleep.endsAt, sleep.atEnd)
+    audio.showPosition(this.positionMs, this.durationMs, this.speed)
     this.#keep(request, position, mine ? kept.at : told)
     // This device's place was the newer, and the server never heard it. Not
     // a place it was only loaded at, where nothing was played to tell of.
-    if (mine && kept.at > 0 && position > 0 && position !== stored?.positionMs) {
+    if (
+      !audio.runsItself &&
+      mine &&
+      kept.at > 0 &&
+      position > 0 &&
+      position !== stored?.positionMs
+    ) {
       void this.#queue(request, position, null, false)
     }
+    await loading
   }
 
   /**
@@ -972,22 +1144,20 @@ class Player {
     } catch {
       // Not kept; this session still has it.
     }
-    if (this.#el) {
-      this.#el.defaultPlaybackRate = speed
-      this.#el.playbackRate = speed
-    }
+    this.#audio?.setSpeed(speed)
+    this.#planSoon.call()
   }
 
   setVolume(volume: number): void {
     this.volume = Math.min(1, Math.max(0, volume))
-    if (this.#el) this.#el.volume = this.volume
+    for (const audio of this.#players?.all ?? []) audio.setVolume(this.volume)
     // Raising it again is what somebody pressing "louder" on a muted player means.
     if (this.volume > 0 && this.muted) this.toggleMute()
   }
 
   toggleMute(): void {
     this.muted = !this.muted
-    if (this.#el) this.#el.muted = this.muted
+    for (const audio of this.#players?.all ?? []) audio.setMuted(this.muted)
   }
 
   /** Mark what is loaded finished and move on. */
@@ -999,7 +1169,12 @@ class Player {
     const snapshot = this.#queueSnapshot(current.what)
     const asleep = sleep.takeEnd()
     const autoplay = upnext.settings?.autoplay ?? true
-    await this.#reportFinished(current, this.positionMs)
+    if (this.#audio?.runsItself) {
+      writeKept(null)
+      await this.#audio.finish()
+    } else {
+      await this.#reportFinished(current, this.positionMs)
+    }
     // Asked for something else while the report was on its way: leave it be.
     if (this.current !== current || this.#token !== token || this.#pauseEpoch !== epoch) return
     if (asleep || !autoplay) {
@@ -1029,23 +1204,26 @@ class Player {
     this.#unload()
   }
 
-  // ── what the element reports ─────────────────────────────────────────
+  // ── what the player reports ──────────────────────────────────────────
 
   /** The clock moved. */
   #tick(): void {
-    const el = this.#el
-    if (!el || !this.current) return
+    const audio = this.#audio
+    if (!audio || !this.current) return
     // A phone slows the page's own clocks to a crawl while it is locked, but
     // keeps telling it where playback is: the sleep timer looks here too.
     sleep.check()
     this.#tellReading()
-    // Not loaded far enough to have taken its start: the element's clock is
-    // not where it is yet.
-    if (this.#pendingStart !== null) return
-    const ms = Math.round(el.currentTime * 1000)
+    const ms = audio.positionMs
     this.positionMs = ms
     this.#second = Math.floor(ms / 1000)
-    if (this.playing && !el.seeking) {
+    // A player that runs itself reports for itself; only this device's note of
+    // the place is the page's.
+    if (audio.runsItself) {
+      if (!audio.ended && ms !== this.#keptMs) this.#keep(this.current, ms, Date.now())
+      return
+    }
+    if (this.playing && !audio.seeking) {
       if (this.#heardFrom === null) {
         this.#heardFrom = ms
         this.#heardTo = ms
@@ -1063,78 +1241,66 @@ class Player {
       const every = this.current.reading ? READING_PLACE_MS : REPORT_EVERY_MS
       if (Date.now() - this.#lastSentAt >= every) this.#report({ carryOn: true })
     }
-    this.#updatePosition()
+    this.#showPosition()
   }
 
-  /** Read where the element is, for a report that cannot wait for the next tick. */
+  /** Read where the player is, for a report that cannot wait for the next tick. */
   #sync(): void {
-    const el = this.#el
-    // Before the element has taken its start -- restored and not yet played --
-    // its clock says the top, and the place is still where it was put.
-    if (!el || !this.current || this.#pendingStart !== null) return
-    this.positionMs = Math.round(el.currentTime * 1000)
-    this.#extend(this.positionMs)
+    const audio = this.#audio
+    if (!audio || !this.current) return
+    this.positionMs = audio.positionMs
+    if (!audio.runsItself) this.#extend(this.positionMs)
   }
 
   /** The recording's length became known or changed. */
   #measured(): void {
-    const seconds = this.#el?.duration
-    if (seconds !== undefined && Number.isFinite(seconds) && seconds > 0) {
-      this.durationMs = Math.round(seconds * 1000)
-    }
-  }
-
-  /** The file's header is read: now a start can be taken. */
-  #loaded(): void {
-    this.#measured()
-    const el = this.#el
-    if (el && this.#pendingStart !== null) {
-      el.currentTime = this.#pendingStart / 1000
-      this.#pendingStart = null
-    }
+    const ms = this.#audio?.durationMs ?? 0
+    if (ms > 0) this.durationMs = ms
   }
 
   /** Sound is coming out. */
   #started(): void {
     this.playing = true
     this.buffering = false
+    this.#wanted = true
     this.#lastSentAt = Date.now()
-    // Said again on every start, not only the first: an iPhone's lock screen
-    // that has lost track of a page after a pause takes it up again from
-    // what it is told now.
-    if (this.current) this.#describe(this.current)
-    this.#setSessionState('playing')
     // A skip's stream has begun: the next skip counts from where it plays.
     this.#skipFrom = null
     this.#tellReading(true)
   }
 
   #paused(): void {
-    const el = this.#el
+    const audio = this.#audio
     this.playing = false
-    this.#setSessionState('paused')
+    this.#wanted = false
     this.#tellReading(true)
     // At the end `pause` comes first, and `ended` reports the whole of it.
-    // Paused before it took its start, nothing was played and it is not where
-    // the element's clock says.
-    if (!el || el.ended || !this.current || this.#pendingStart !== null) return
-    this.positionMs = Math.round(el.currentTime * 1000)
+    if (!audio || audio.ended || !this.current) return
+    this.positionMs = audio.positionMs
+    if (audio.runsItself) {
+      this.#keep(this.current, this.positionMs, Date.now())
+      return
+    }
     this.#extend(this.positionMs)
     this.#report()
   }
 
-  /** A jump the element made without being asked: the stretch ends where it was. */
+  /** A jump the player made without being asked: the stretch ends where it was. */
   #seeking(): void {
+    // The store's own place, which is no older than what the player last said.
     if (this.#heardFrom !== null) this.#report({ at: this.positionMs })
   }
 
   #seeked(): void {
-    const el = this.#el
-    if (el) {
-      this.positionMs = Math.round(el.currentTime * 1000)
+    if (this.#audio) {
+      this.positionMs = this.#audio.positionMs
       this.#second = Math.floor(this.positionMs / 1000)
     }
-    this.#updatePosition()
+    this.#showPosition()
+  }
+
+  #showPosition(): void {
+    this.#audio?.showPosition(this.positionMs, this.durationMs, this.speed)
   }
 
   async #ended(): Promise<void> {
@@ -1144,14 +1310,20 @@ class Player {
     const epoch = this.#pauseEpoch
     const snapshot = this.#queueSnapshot(current.what)
     this.playing = false
-    this.#setSessionState('paused')
+    this.#wanted = false
     const end = this.durationMs > 0 ? this.durationMs : this.positionMs
     this.positionMs = end
     // The sleep timer was waiting for this one to end: it stays where it
     // finished, and nothing after it starts.
     const asleep = sleep.takeEnd()
     const autoplay = upnext.settings?.autoplay ?? true
-    await this.#reportFinished(current, end)
+    // A player that runs itself has said so already: only waited for.
+    if (this.#audio?.runsItself) {
+      writeKept(null)
+      await this.#audio.flush()
+    } else {
+      await this.#reportFinished(current, end)
+    }
     // Something else was started while the report was on its way.
     if (this.current !== current || this.#token !== token || this.#pauseEpoch !== epoch) return
     if (asleep || !autoplay) {
@@ -1407,15 +1579,31 @@ class Player {
     return request ? { kind: 'play', request } : null
   }
 
-  /** The sleep timer's fade: the element at `level` of the chosen volume. */
+  /** The sleep timer's fade: the player at `level` of the chosen volume. */
   #fade(level: number): void {
-    if (this.#el) this.#el.volume = Math.min(1, Math.max(0, this.volume * level))
+    const audio = this.#audio
+    if (!audio || audio.runsItself) return
+    audio.setVolume(Math.min(1, Math.max(0, this.volume * level)))
   }
 
-  #failed(): void {
-    const el = this.#el
-    // Unloading a file is itself reported by some webviews, and is not a fault.
-    if (!el || !this.current || !el.getAttribute('src')) return
+  #failed(failure: AudioFailure): void {
+    const audio = this.#audio
+    const current = this.current
+    if (!audio || !current) return
+    // The system would not start it: nothing is wrong with the file.
+    if (failure.reason === 'refused') {
+      this.playing = false
+      this.buffering = false
+      this.error = failure.message
+      return
+    }
+    // Not a kind of file the phone's player can play: the page's can, from the
+    // same place.
+    if (failure.reason === 'unsupported' && audio.runsItself && this.#players) {
+      this.#players.cannot(current.fileId)
+      void this.#play({ ...current, startMs: this.positionMs }, this.#wanted)
+      return
+    }
     // Brought back after a reload, and its file will not load: let go of
     // without a word, as if it had not come back.
     if (this.#restored) {
@@ -1426,13 +1614,12 @@ class Player {
     }
     this.playing = false
     this.buffering = false
-    this.error = mediaErrorText(el.error)
+    this.error = failure.message
     // A reading: the server says why it could not go on, if it could not --
     // no voice, nothing to read -- and otherwise the connection went, which
     // play picks up from the sentence it was at (`resume`).
-    const reading = this.current.reading
+    const reading = current.reading
     if (reading) {
-      const current = this.current
       this.error = 'The reading was interrupted. Press play to carry on.'
       void fetchTimeline(reading.stream).then((line) => {
         if (this.current === current && line?.error) this.error = line.error
@@ -1441,9 +1628,8 @@ class Player {
     }
     // An episode whose file cannot be found -- trashed or deleted in Files --
     // is fetched again rather than left saying it cannot be read.
-    const current = this.current
     const what = current.what
-    if (what.type === 'story' && el.error?.code === 2) {
+    if (what.type === 'story' && failure.reason === 'read') {
       void api
         .story(what.id)
         .then((story) => {
@@ -1456,9 +1642,9 @@ class Player {
   }
 
   #rated(): void {
-    const el = this.#el
-    if (el && this.current && Math.abs(el.playbackRate - this.speed) > 0.001) {
-      this.speed = el.playbackRate
+    const audio = this.#audio
+    if (audio && this.current && Math.abs(audio.speed - this.speed) > 0.001) {
+      this.speed = audio.speed
     }
   }
 
@@ -1492,11 +1678,15 @@ class Player {
    * that is not where the position says -- before an announced jump the
    * element has already moved on. `carryOn` starts the next stretch here, for
    * a report in the middle of playing; every other report ends it, and the
-   * next tick begins one.
+   * next tick begins one. Nothing for a player that runs itself.
    */
   #report(options: { at?: number; carryOn?: boolean } = {}): void {
     const current = this.current
     if (!current || !this.#unsent) return
+    if (this.#audio?.runsItself) {
+      this.#unsent = false
+      return
+    }
     // A reading's place is a sentence, not a time in one stream of it.
     if (current.reading) {
       this.#unsent = false
@@ -1561,6 +1751,7 @@ class Player {
   /** Write down what is loaded, at `position` as of `at`, for `restore`. Never a reading. */
   #keep(current: PlayRequest, position: number, at: number): void {
     if (current.reading) return
+    this.#keptMs = position
     writeKept({
       what: current.what,
       fileId: current.fileId,
@@ -1580,7 +1771,7 @@ class Player {
     const reading = current.reading
     if (!reading || reading.source.type !== 'story') return
     const what = current.what
-    const ms = Math.round((this.#el?.currentTime ?? 0) * 1000)
+    const ms = this.#audio?.positionMs ?? 0
     const kept = this.#timeline?.stream === reading.stream ? this.#timeline.line : null
     if (kept || Date.now() - this.#timelineAskedAt < READING_PLACE_MS) {
       void this.#send({
@@ -1637,12 +1828,7 @@ class Player {
   /** The show an episode belongs to: its own speed, and its picture. */
   async #showOf(item: QueueItem): Promise<{ speed: number | null; artwork: string | null }> {
     const story = item.story
-    if (!story) return { speed: null, artwork: null }
-    const show = await this.#sourceOf(story)
-    return {
-      speed: isPodcastSource(show) ? (show?.podcast?.speed ?? null) : null,
-      artwork: show?.icon ? mediaUrl(show.icon) : null,
-    }
+    return showLook(story ? await this.#sourceOf(story) : null)
   }
 
   /** Where a story is from. The Feed may not have been opened yet, and a show's speed is in its sources. */
@@ -1665,6 +1851,81 @@ class Player {
     } catch {
       return null
     }
+  }
+
+  // ── told ahead ───────────────────────────────────────────────────────
+
+  /**
+   * Tell a player that runs itself what plays after this: the page may be
+   * asleep when it is due. Only looked up; nothing is started or written. A
+   * newer call retires an older one. Called as things change; nothing for the
+   * page's own player.
+   */
+  async replan(): Promise<void> {
+    const run = ++this.#planRun
+    const audio = this.#audio
+    const current = this.current
+    const token = this.#token
+    if (!audio?.runsItself || !current) return
+    const stale = () =>
+      run !== this.#planRun ||
+      token !== this.#token ||
+      this.current !== current ||
+      this.#audio !== audio
+    let next: AudioTrack[]
+    try {
+      next = await this.#upcoming(current, token, stale)
+    } catch {
+      return
+    }
+    if (!stale()) audio.plan({ next })
+  }
+
+  /**
+   * What would play after `current`, as far as it is files with sound: Up
+   * Next's order, stopping at the first article or film, else what the
+   * fallback tree finds.
+   */
+  async #upcoming(
+    current: PlayRequest,
+    token: number,
+    stale: () => boolean,
+  ): Promise<AudioTrack[]> {
+    if (!(upnext.settings?.autoplay ?? true)) return []
+    let item = this.#nextOf(current.what)
+    if (!item) {
+      const found = await this.#fallback(current, current.what, token)
+      if (stale() || found?.kind !== 'play' || found.request.kind !== 'audio') return []
+      const fromQueue = upnext.isQueued(found.request.what)
+      return [await this.#planned({ ...found.request, fromQueue })]
+    }
+    const tracks: AudioTrack[] = []
+    const seen = new Set([refKey(current.what)])
+    while (tracks.length < PLAN_MOST && item?.play?.kind === 'audio') {
+      const key = refKey(item.entry.what)
+      if (seen.has(key)) break
+      seen.add(key)
+      const show = item.story ? await this.#sourceQuietly(item.story) : null
+      if (stale()) return []
+      tracks.push(await this.#planned(itemRequest(item, item.play, showLook(show))))
+      item = this.#nextOf(item.entry.what)
+    }
+    return tracks
+  }
+
+  /** `request` as a track to be started later, from where `play` would start it. */
+  async #planned(request: PlayRequest): Promise<AudioTrack> {
+    const start = request.startMs ?? (await this.#resumeAt(request))
+    const track = this.#trackOf(request, start, request.speed ?? this.#deviceSpeed)
+    return { ...track, skips: await this.#adsOf(request.what) }
+  }
+
+  /** The ads of `what` to be stepped over by themselves: none when the setting is off. */
+  async #adsOf(what: ContentRef): Promise<Span[]> {
+    const settings = upnext.settings
+    if (what.type !== 'story' || !settings?.skipAds || settings.topics === false) return []
+    const story = await api.story(what.id).catch(() => null)
+    return (story?.topics?.ads ?? []).map(({ startMs, endMs }) => ({ startMs, endMs }))
   }
 
   // ── an article, heard ────────────────────────────────────────────────
@@ -1761,7 +2022,7 @@ class Player {
    * when there is nothing, and for what Listen reads that is not content: a
    * mail thread, a brief.
    *
-   * Reads the media element for the position rather than `positionMs`, which
+   * Asks the player for the position rather than `positionMs`, which
    * moves four times a second and would have every screen redrawn with it;
    * `#second` is what asks to be asked again.
    */
@@ -1781,15 +2042,15 @@ class Player {
     // other, so only a story Listen has paused or been paused can be beside
     // media that is loaded.
     if (current && (this.playing || !story)) {
-      const el = this.#el
+      const audio = this.#audio
       const duration = this.durationMs > 0 ? this.durationMs : (current.durationMs ?? null)
       return {
         what: current.what,
-        positionMs: el ? Math.round(el.currentTime * 1000) : this.positionMs,
+        positionMs: audio ? audio.positionMs : this.positionMs,
         durationMs: duration,
-        // `pause()` is answered at once by the element and a moment later by
-        // the `pause` event that clears `playing`.
-        paused: !this.playing || !!el?.paused,
+        // `pause()` is answered at once by the player and a moment later by
+        // what clears `playing`.
+        paused: !this.playing || !!audio?.paused,
       }
     }
     if (story) {
@@ -1862,7 +2123,7 @@ class Player {
   async #flush(): Promise<void> {
     this.#sync()
     this.#report()
-    await this.#sending
+    await Promise.all([this.#sending, this.#audio?.flush()])
   }
 
   /**
@@ -1886,16 +2147,11 @@ class Player {
     this.#skipBy = 0
     this.#restored = false
     this.#timeline = null
-    const el = this.#el
-    if (el) {
-      el.pause()
-      // Not `src = ''`, which some webviews answer with an error.
-      el.removeAttribute('src')
-      el.load()
-    }
+    this.#audio?.unload()
     this.#resetStretch()
     this.#unsent = false
-    this.#pendingStart = null
+    this.#wanted = false
+    this.#keptMs = null
     this.current = null
     this.playing = false
     this.buffering = false
@@ -1904,106 +2160,6 @@ class Player {
     this.expanded = false
     this.error = null
     this.speed = this.#deviceSpeed
-    this.#clearSession()
-  }
-
-  // ── the system's media controls ──────────────────────────────────────
-
-  #session(): MediaSession | null {
-    return typeof navigator !== 'undefined' && 'mediaSession' in navigator
-      ? navigator.mediaSession
-      : null
-  }
-
-  /** What the lock screen and the keyboard's media keys show. */
-  #describe(request: PlayRequest): void {
-    const session = this.#session()
-    if (!session || typeof MediaMetadata === 'undefined') return
-    try {
-      session.metadata = new MediaMetadata({
-        title: request.title,
-        artist: request.source,
-        artwork: request.artwork ? [{ src: request.artwork }] : [],
-      })
-    } catch {
-      // A picture the system will not take is not a reason not to play.
-    }
-  }
-
-  #setSessionActions(): void {
-    const session = this.#session()
-    if (!session) return
-    const set = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
-      try {
-        session.setActionHandler(action, handler)
-      } catch {
-        // An action this webview does not know.
-      }
-    }
-    set('play', () => this.resume())
-    // An iPhone's lock screen can miss a change and still show Pause on
-    // something paused; pressing it then means play. Only there: elsewhere
-    // a second Pause -- a headset's as it disconnects -- must not start it.
-    const staleLockScreen = isIOS()
-    set('pause', () => {
-      if (staleLockScreen && this.#el?.paused) this.resume()
-      else this.pause()
-    })
-    set('stop', () => this.stop())
-    set('seekbackward', () => this.skip(-(upnext.settings?.skipBackS ?? SKIP_BACK_S)))
-    set('seekforward', () => this.skip(upnext.settings?.skipForwardS ?? SKIP_FORWARD_S))
-    set('seekto', (details) => {
-      if (details.seekTime !== undefined && details.seekTime !== null) {
-        this.seek(details.seekTime * 1000)
-      }
-    })
-    set('nexttrack', () => void this.playNext())
-  }
-
-  #clearSessionActions(): void {
-    const session = this.#session()
-    if (!session) return
-    for (const action of [
-      'play',
-      'pause',
-      'stop',
-      'seekbackward',
-      'seekforward',
-      'seekto',
-      'nexttrack',
-    ] as const) {
-      try {
-        session.setActionHandler(action, null)
-      } catch {
-        // As above.
-      }
-    }
-  }
-
-  #setSessionState(state: MediaSessionPlaybackState): void {
-    const session = this.#session()
-    if (session) session.playbackState = state
-  }
-
-  #updatePosition(): void {
-    const session = this.#session()
-    if (!session || this.durationMs <= 0 || this.positionMs > this.durationMs) return
-    try {
-      session.setPositionState({
-        duration: this.durationMs / 1000,
-        position: this.positionMs / 1000,
-        playbackRate: this.speed,
-      })
-    } catch {
-      // Refused for a length the system does not believe yet.
-    }
-  }
-
-  #clearSession(): void {
-    const session = this.#session()
-    if (!session) return
-    session.metadata = null
-    session.playbackState = 'none'
   }
 }
 

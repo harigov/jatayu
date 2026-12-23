@@ -27,9 +27,16 @@
 //! watches the microphone itself and opens it again, taking the session
 //! again, until it is heard (`engine.rs`, "Failures"); nothing here follows
 //! interruptions.
+//!
+//! The phone's own audio player (`phone::player`) plays through this same
+//! session, and says from its first play until it is unloaded, pauses
+//! included, that it holds it ([`player_holds_session`]). While it does, the
+//! last engine to stop does not deactivate the session, which would stop the
+//! player too, but puts its category back to `Playback`.
 
 use std::ptr::null_mut;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send};
@@ -58,6 +65,13 @@ pub const RESTS: bool = true;
 
 /// How many engines hold the session.
 static HELD: Mutex<usize> = Mutex::new(0);
+
+/// Whether the phone's own player holds the session.
+static PLAYER: AtomicBool = AtomicBool::new(false);
+
+pub fn player_holds_session(on: bool) {
+    PLAYER.store(on, Ordering::SeqCst);
+}
 
 /// The session, held: taken by an engine as it starts, given back as it is
 /// dropped -- a start that fails included.
@@ -120,7 +134,8 @@ fn begin(microphone: bool) {
     }
 }
 
-/// Give the session back when an engine stops; the last one deactivates it.
+/// Give the session back when an engine stops; the last one deactivates it,
+/// unless the player is using it.
 fn end() {
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
     *held = held.saturating_sub(1);
@@ -134,6 +149,19 @@ fn end() {
             return;
         }
         let mut error: *mut AnyObject = null_mut();
+        if PLAYER.load(Ordering::SeqCst) {
+            let set: Bool = msg_send![
+                session,
+                setCategory: AVAudioSessionCategoryPlayback,
+                mode: AVAudioSessionModeDefault,
+                options: 0usize,
+                error: &mut error as *mut *mut AnyObject
+            ];
+            if !set.as_bool() {
+                tracing::warn!("audio: the session's category could not be put back");
+            }
+            return;
+        }
         let _: Bool = msg_send![
             session,
             setActive: Bool::NO,
