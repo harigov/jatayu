@@ -63,6 +63,11 @@ dependencies {
     // permission.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    // The phone's own audio player (`AudioPlayer`, `PlayerService`): ExoPlayer,
+    // and the media session the lock screen and headsets talk to. 1.8.0 builds
+    // against compileSdk 36.
+    implementation("androidx.media3:media3-exoplayer:1.8.0")
+    implementation("androidx.media3:media3-session:1.8.0")
     // The passes behind the app (`BackgroundWorker`).
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     // The app coming to the front and leaving it (`PhonePlugin.lifecycle`);

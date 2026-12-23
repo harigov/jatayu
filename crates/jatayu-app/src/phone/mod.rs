@@ -53,6 +53,7 @@ pub(crate) mod config;
 pub(crate) mod health;
 pub(crate) mod notify;
 pub(crate) mod plan;
+pub(crate) mod player;
 pub(crate) mod status;
 
 #[cfg(mobile)]

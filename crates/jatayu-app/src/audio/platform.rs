@@ -7,6 +7,10 @@
 //! (`android`). Every other system has nothing to hold (`none`). The same
 //! [`Hold`] with the same `take`, and the same `install` to run once as the
 //! app starts, either way, so the engine reads the same on all.
+//!
+//! An iPhone's session is shared with the phone's own audio player
+//! (`phone::player`), which says through `player_holds_session` whether it is
+//! using it.
 
 #[cfg(target_os = "android")]
 mod android;
@@ -22,6 +26,7 @@ mod none;
 use none as platform;
 
 pub use platform::{Hold, RESTS};
-// The phone's shell calls it as it starts; a desktop has nothing to install.
+// The phone's shell calls these, one as it starts and one as its player does;
+// a desktop has neither.
 #[cfg(mobile)]
-pub use platform::install;
+pub use platform::{install, player_holds_session, session_in_use};

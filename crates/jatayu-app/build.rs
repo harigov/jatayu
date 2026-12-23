@@ -248,6 +248,9 @@ const PHONE_COMMANDS: &[&str] = &[
     "clear_notifications",
     // The last call answered or ended on the phone's system call screen.
     "phone_take_call",
+    // The phone's own audio player. See `src/phone/player`.
+    "player_order",
+    "player_snapshot",
     // The custom keyboard: its narrow token, connection and settings page.
     "keyboard_status",
     "keyboard_setup",

@@ -14,7 +14,9 @@
   // still on the page and still playing, which is all audio needs.
   //
   // `<video>` rather than `<audio>` because it plays both, and the player
-  // (`player.svelte.ts`) is handed this one element to play everything on.
+  // (`player.svelte.ts`) is handed this one element to play on. In the phone
+  // app, podcasts and recordings are played by the phone's own player instead
+  // (`audio/choose.ts`), and leaving this page does not stop them.
   //
   // Up Next and the settings are asked for here once the vault is open
   // (this is only mounted then), so "In Up Next" is right wherever a button

@@ -705,6 +705,12 @@ phone back (`Rest` in `audio/engine.rs`), and takes it again when it goes on:
   from the background, a permission missing) it is logged and the app goes on
   as before, which is until the screen locks.
 
+Podcasts and recordings are played by the phone's own player (`AVPlayer`,
+Media3's `ExoPlayer`), not by the page: a paused page is suspended within
+seconds and never hears the Play of a headset or the lock screen. The shell
+keeps their progress, goes on to the next and minds the sleep timer while the
+page sleeps. See [plans/native-player.md](plans/native-player.md).
+
 In Jatayu opened in a phone's browser or from its home screen there is no such
 permission to ask for, and an iPhone may still suspend the page. The page says
 it plays and records (`navigator.audioSession`), and a conversation cut off
