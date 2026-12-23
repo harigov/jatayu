@@ -86,7 +86,7 @@ const COMMANDS = new Set([
 ])
 
 /** Is `cmd` one of the documents commands this file answers? `create_item_from_file`
- *  is not: it makes an item, which is `mock.ts`'s, and asks `mockDocumentFields`. */
+ *  is not: it makes an item, which is `mock-library.ts`'s, and asks `mockDocumentFields`. */
 export function isMockDocumentsCommand(cmd: string): boolean {
   return COMMANDS.has(cmd)
 }

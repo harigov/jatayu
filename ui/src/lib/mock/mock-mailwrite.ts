@@ -23,12 +23,11 @@ import type {
 } from '../types'
 
 /**
- * The two seeded accounts' own addresses (`mock.ts`'s `acct-google` and
- * `acct-fastmail`), named here rather than looked up: `mock.ts` already
- * imports the three functions below, so reaching back into it -- or into
- * `mock-mail.ts`'s own unexported `ME` -- for an account's address would be
- * this pair's one circular import. Two short-lived string literals cost
- * less than that.
+ * The two seeded accounts' own addresses (`mock-db.ts`'s `acct-google` and
+ * `acct-fastmail`), named here rather than looked up: `mock-mail.ts` imports
+ * functions from this file, so reaching back into its own unexported `ME` for
+ * an account's address would be this pair's one circular import. Two
+ * short-lived string literals cost less than that.
  */
 const MOCK_OWN_ADDRESSES = new Set(['me@gmail.com', 'me@fastmail.com'])
 

@@ -59,11 +59,11 @@ import { str, strArray } from './mock-db'
 // ── What the rest of the mock lends this file ───────────────────────────
 
 /**
- * The slices of `mock.ts`'s state a job writes into.
+ * The slices of the mock's records a job writes into.
  *
- * Handed over once, as `mockMeetingsInit` is: the arrays are private to
- * that module, and a closure each is the smallest surface that lets a job
- * finishing here leave a note and a message there.
+ * Handed over once by `mock.ts`, as `mockMeetingsInit` is: a closure each is
+ * the smallest surface that lets a job finishing here leave a note and a
+ * message there.
  */
 export interface JobsSink {
   /** Add a note, or replace the one with that id. */

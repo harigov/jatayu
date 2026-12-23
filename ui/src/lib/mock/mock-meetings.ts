@@ -12,8 +12,8 @@
 // (`meeting-status`, `meeting-still-on`, `meeting-offer`) are all reproduced
 // here in JavaScript -- a `setInterval` standing in for the real four-times-
 // a-second status poll, and `setTimeout`s standing in for a pipeline that
-// would otherwise take minutes. `mock.ts` wires the wire-name commands to
-// the functions below; `api.ts` wires the three event names to
+// would otherwise take minutes. The switch at the foot of this file answers the
+// wire-name commands; `api.ts` wires the three event names to
 // `mockOnMeetingStatus` and its two siblings.
 //
 // The shell owns pending offers in the real app (`meeting_offers`,
@@ -59,7 +59,7 @@ import { mockTemplate, mockTemplates } from './mock-templates'
 import { mockMeetingBrief, mockPrepareMeetingBrief } from './mock-meeting-brief'
 import { str, tasks, events } from './mock-db'
 
-// ── Small local helpers, independent of mock.ts's own ──────────────────
+// ── Small local helpers, independent of mock-db.ts's ────────────────────
 
 let counter = 0
 function newId(prefix: string): string {
@@ -105,7 +105,7 @@ let settings: MeetingSettings = {
 /**
  * The platform's speech model as meeting notes see it: the speech card's
  * choice, and whether a key is stored for where it points. It lives with the
- * models in `mock.ts`, as it does in the real app, and is read from there --
+ * models in `mock-db.ts`, as it does in the real app, and is read from there --
  * see `mockMeetingsReadSpeechFrom` -- so this file never keeps a second copy.
  */
 export interface MockSpeech {
@@ -741,10 +741,9 @@ export function mockMeetingsSeedNotes(): Note[] {
 
 // ── The note sink: how the live simulation's pipeline writes a note ────
 //
-// `notes` is `mock.ts`'s own array, private to that module. Rather than
-// export it, `mock.ts` hands this file one closure at load time that can add
-// to it -- the smallest surface that lets a pipeline finishing here produce
-// a note there.
+// `notes` is `mock-db.ts`'s array. `mock.ts` hands this file one closure at
+// load time that can add to it -- the smallest surface that lets a pipeline
+// finishing here produce a note there.
 
 interface NoteSink {
   addNote(note: Note): void

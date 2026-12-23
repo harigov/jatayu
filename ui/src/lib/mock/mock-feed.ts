@@ -1,5 +1,5 @@
-// Seed news for the mock backend, and the query and mutation helpers
-// `mock.ts` calls into for every Feed command.
+// Seed news for the mock backend, and the query and mutation helpers behind
+// every Feed command, answered at the foot of this file.
 //
 // Four sources, chosen so that every state the Feed has to draw can be seen
 // without a network: two ordinary web feeds (one filed in a folder), a Hacker

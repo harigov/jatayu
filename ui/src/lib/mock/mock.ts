@@ -438,14 +438,14 @@ export const mockInvoke = async <T>(
   // Documents -- docs/plans/reading.md. `mock-documents.ts` reads what the
   // files mock holds into blocks, searches them and remembers where somebody
   // left off. Making an item from one (`create_item_from_file`) is the
-  // library's, below.
+  // library's, in `mock-library.ts`.
   if (isMockDocumentsCommand(cmd)) {
     requireUnlocked()
     return mockDocumentsInvoke(cmd, args) as T
   }
 
-  // The domains with a file of their own -- backups, connections, money, screen
-  // time, health -- are listed in `mock-registry.ts`: each says which of its
+  // The domains with a file of their own -- mail, tasks, backups, money and the
+  // rest -- are listed in `mock-registry.ts`: each says which of its
   // commands want the vault open and answers them itself. `pick_folder`,
   // `screentime_*` and `health_import_apple` are the shell's, answered locked or not.
   const domain = mockDomainFor(cmd)

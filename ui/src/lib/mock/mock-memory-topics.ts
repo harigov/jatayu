@@ -1,8 +1,8 @@
 // The mock backend's memory topics and the log of what the assistant changed
 // on its own: `jatayu_core::agent::{topics, changes}`, standing in.
 //
-// The memories themselves are in `mock.ts`, which answers `file_memory`
-// beside `save_memory` and hands its list to `attachMockMemories` so that
+// The memories themselves are in `mock-db.ts`; `mock-assistant.ts` answers
+// `file_memory` beside `save_memory`. `mock.ts` hands the list to `attachMockMemories` so that
 // deleting a topic and undoing a change can move them.
 
 import { VaultError } from '../types'
@@ -219,7 +219,7 @@ const STALE: Record<ChangeId, string> = {
   'chg-1': '“Draft the Q1 plan” has changed since. Put it back by hand if you want it.',
 }
 
-/** The topics, for `mock.ts`'s own commands that need to look one up. */
+/** The topics, for the memory commands that need to look one up. */
 export function mockMemoryTopics(): MemoryTopic[] {
   return topics
 }

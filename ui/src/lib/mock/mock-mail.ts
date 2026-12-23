@@ -1,7 +1,7 @@
 // Seed mail data for the mock backend, and the pure query and mutation
-// helpers `mock.ts` calls into for every mail command.
+// helpers behind every mail command, answered at the foot of this file.
 //
-// About sixty threads, across the two accounts `mock.ts` already seeds
+// About sixty threads, across the two accounts `mock-db.ts` already seeds
 // (`acct-google`, `acct-fastmail`), spread over every mailbox role a
 // provider offers plus two labels and a snoozed handful -- generated from a
 // small set of realistic senders and subjects rather than typed out sixty
@@ -2372,7 +2372,7 @@ export function mockNewDraft(opts: {
   inReplyTo?: MailMessageId
   forwardOf?: MailMessageId
   replyAll?: boolean
-  /** The account's signature, which `mock.ts` is the one holding. */
+  /** The account's signature, which the account's record holds. */
   signatureHtml?: string
 }): Draft {
   const now = new Date().toISOString()
@@ -2435,7 +2435,7 @@ export function mockRestoreDraft(id: DraftId): void {
  * One draft `mockSendDraft` is waiting to actually send.
  *
  * `at` is reconstructed from `delaySeconds` rather than carried over from
- * whatever `sendAt` the caller first had in mind: `mock.ts`'s own
+ * whatever `sendAt` the caller first had in mind: this file's own
  * `send_draft` case already collapses the two into one delay before calling
  * this, the same precedence the real `send_draft` gives them, so there is no
  * `sendAt` left here to read back out. Computed at (almost) the same instant
@@ -2829,9 +2829,8 @@ export function mockSuggestAddresses(prefix: string): MailAddress[] {
 // ── Remote images ────────────────────────────────────────────────────
 
 /** The one-off, in-memory grants `allow_remote_images {messageId}` makes --
- *  the standing sender/domain allow-list is `mock.ts`'s own
- *  `mockRemoteImageSettings`, since that is where `list_`/`revoke_` already
- *  lived before this file was reconciled against the real command shape. */
+ *  the standing sender/domain allow-list is `mockRemoteImageSettings`, which
+ *  `list_`/`revoke_` read. */
 const oneOffImageGrants = new Set<MailMessageId>()
 
 export function mockAllowRemoteImagesOnce(messageId: MailMessageId): void {

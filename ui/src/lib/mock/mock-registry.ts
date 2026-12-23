@@ -1,15 +1,14 @@
 // Which mock answers which command, once.
 //
-// `mockInvoke` in `mock.ts` is one switch over every command the interface
-// can send, and the bigger domains -- backups, connections, money, screen
-// time, health -- keep their state and their answers in a file of their own
-// with a switch of their own. Each of those used to be listed twice: the
-// command's name in the file that answers it, and again in `mock.ts` as a
-// bare label that did nothing but check the vault was open and hand the call
-// on. Each domain now says here which commands are its own, and which of them
-// want the vault open; `mockInvoke` asks this list before it reaches its
-// switch. (Files and Documents keep their own gate in `mockInvoke`: the files
-// mock has one answer that the Feed's mock gets first.)
+// Each domain of the mock -- mail, tasks, money, backups and the rest --
+// keeps its state and its answers in a file of its own with a switch of its
+// own, and says here which commands are its own and which of them want the
+// vault open. `mockInvoke` in `mock.ts` asks this list before it reaches its
+// own switch, which is left with the vault itself and the few answers that are
+// no one domain's. What two domains read or write is in `mock-db.ts`; a domain
+// imports that and never `mock.ts`. (Files and Documents keep their own gate
+// in `mockInvoke`: the files mock has one answer that the Feed's mock gets
+// first.)
 //
 // A command's name goes in its domain's file, next to the switch that answers
 // it. A command that wants the vault open is in the domain's `*_COMMANDS`; one
