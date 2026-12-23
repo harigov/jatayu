@@ -31,8 +31,8 @@ inside, because that folder's contents are the vault's Files.
 ## The folder
 
 - Only the button makes it. A folder that was deleted is not put back.
-- It is ours when its `manifest.json` is (`name` and the background's file), or
-  when nothing in it has a name we do not ship. Anything else with that name is
+- It is ours when the `name` in its `manifest.json` is, or, with no manifest to
+  read, when nothing in it has a name we do not ship. Anything else with that name is
   left alone, and Settings says so.
 - **A refresh never replaces a newer version**: two copies of the app on one
   computer would otherwise take turns. The button does as it is told.

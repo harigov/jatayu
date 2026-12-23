@@ -110,8 +110,8 @@ fn find(dir: &Path) -> Found {
     };
     let there = fs::read(dir.join(MANIFEST)).ok();
     if let Some(there) = there.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()) {
-        let ours = manifest();
-        let same = there["name"] == ours["name"] && there["background"] == ours["background"];
+        // By its name alone: a later version may be made of other files.
+        let same = there["name"] == manifest()["name"];
         return if same { Found::Ours(Some(there)) } else { Found::Other };
     }
     // No manifest to go by: the first one may have been cut off.

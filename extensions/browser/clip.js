@@ -71,8 +71,7 @@
 
   // The extension does not become a newer version in the middle of a save
   // (update.js, which loads after this file).
-  const unbroken = (work) => (msg) =>
-    root.JatayuUpdate.busy(() => work(msg));
+  const unbroken = (work) => (msg) => root.JatayuUpdate.busy(() => work(msg));
 
   // POST to the app and answer its JSON, or throw an Error in words. A
   // refusal body is `{code, message}`; the status is what is explained, with
