@@ -35,8 +35,10 @@
 //! `GlobalShortcuts` portal instead ([`crate::portal::Shortcuts`]), which
 //! asks the person once, in the desktop's own dialog, and then tells this
 //! process whenever they are pressed. The desktop keeps the binding from
-//! then on: a different combination is chosen in its settings, not here,
-//! and what this module reports as the key is what the desktop says it is.
+//! then on, and what this module reports as the key is what the desktop says
+//! it is. A different combination is chosen in the desktop's settings, or on
+//! GNOME, whose settings do not show Jatayu's keys, asked for from here with
+//! [`choose`] and confirmed in the same dialog.
 //!
 //! Fn on its own is neither's. On a Mac the keyboard's events are watched for
 //! it (`macos/fn_key.rs`); elsewhere it cannot be heard, and an F-key on its
@@ -50,7 +52,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use jatayu_service::error::{CommandError, CommandResult};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{
     Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutEvent, ShortcutState,
@@ -77,7 +79,7 @@ mod fn_watch;
 pub const PALETTE_EVENT: &str = "jatayu://palette";
 
 /// A key this module claims.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Binding {
     Palette,
@@ -169,6 +171,15 @@ fn is_function_key(key: Code) -> bool {
 /// letter claimed for the whole desktop -- bare or shifted -- is a letter
 /// that can no longer be typed.
 pub fn parse(accelerator: &str) -> Result<Shortcut, String> {
+    let shortcut = combination(accelerator)?;
+    if shortcut == palette_shortcut() {
+        return Err("that is already the palette's shortcut".into());
+    }
+    Ok(shortcut)
+}
+
+/// [`parse`], for a desktop where the palette's key may be another by now.
+fn combination(accelerator: &str) -> Result<Shortcut, String> {
     if ["fn", "globe"].contains(&accelerator.trim().to_ascii_lowercase().as_str()) {
         return if platform::HEARS_FN {
             Ok(Shortcut::new(None, Code::Fn))
@@ -185,9 +196,6 @@ pub fn parse(accelerator: &str) -> Result<Shortcut, String> {
         && !is_function_key(shortcut.key)
     {
         return Err("a shortcut for the whole desktop needs Ctrl, Alt or Super, or an F-key".into());
-    }
-    if shortcut == palette_shortcut() {
-        return Err("that is already the palette's shortcut".into());
     }
     Ok(shortcut)
 }
@@ -251,6 +259,9 @@ pub struct KeyStatus {
     /// `true` where the desktop keeps the binding and a different key is
     /// chosen in its settings rather than here.
     pub desktop_managed: bool,
+    /// The desktop keeps it, but can be asked for a different key from here
+    /// ([`choose`]), and has the person confirm it.
+    pub asks_desktop: bool,
     /// Why it is not claimed, when somebody wants it and it is not.
     pub problem: Option<String>,
 }
@@ -313,6 +324,7 @@ impl Hotkeys {
                 registered: on && problem.is_none(),
                 shortcut: shortcut_text,
                 desktop_managed: false,
+                asks_desktop: false,
                 problem,
             };
         }
@@ -324,6 +336,7 @@ impl Hotkeys {
             registered,
             shortcut: shortcut_text,
             desktop_managed: false,
+            asks_desktop: false,
             problem: (on && !registered)
                 .then(|| "this desktop did not grant that key; the tray is the way in".into()),
         }
@@ -484,6 +497,17 @@ impl Hotkeys {
             }
         }
     }
+}
+
+/// Ask the desktop that keeps `binding` for a different key, and wait for the
+/// person to confirm it in the desktop's dialog -- which may be a while.
+pub async fn choose(
+    app: &AppHandle,
+    binding: Binding,
+    accelerator: &str,
+) -> CommandResult<KeyStatus> {
+    platform::choose(app, binding, accelerator).await?;
+    Ok(app.state::<Hotkeys>().status(app, binding))
 }
 
 /// A key was pressed, or let go. `token` is the activation token a portal

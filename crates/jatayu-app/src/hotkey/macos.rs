@@ -1,6 +1,7 @@
 //! macOS: every key is the plugin's but Fn, which is [`fn_key`]'s, and written
 //! with the Mac's glyphs. No portal.
 
+use jatayu_service::error::{CommandError, CommandResult};
 use tauri::AppHandle;
 use tauri_plugin_global_shortcut::Shortcut;
 
@@ -44,6 +45,11 @@ pub fn through_plugin(_: &Portal) -> bool {
 
 pub fn plan(_: &mut Inner) -> bool {
     false
+}
+
+/// No key here is the desktop's to change.
+pub async fn choose(_: &AppHandle, _: Binding, _: &str) -> CommandResult<()> {
+    Err(CommandError::new("unsupported", "this system keeps no shortcuts of its own"))
 }
 
 pub fn raise_main(app: &AppHandle, token: Option<String>) {

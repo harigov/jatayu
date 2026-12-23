@@ -4506,19 +4506,15 @@ export interface WebStatus {
   allowUnlock: boolean
 }
 
+/** The OS-wide keys, as the shell names them. */
+export type KeyBinding = 'palette' | 'writing' | 'voiceTyping' | 'talk'
+
 /**
- * The OS-wide key that raises the palette.
+ * One OS-wide key, as the settings pane draws it.
  *
  * `registered` false means this desktop did not grant it, which is the
  * ordinary case on a Wayland session with no portal rather than a failure.
  */
-export interface HotkeyStatus {
-  registered: boolean
-  /** How to write it on screen, from the value the shell actually claimed. */
-  shortcut: string
-}
-
-/** One OS-wide key, as the settings pane draws it. */
 export interface KeyStatus {
   /** Somebody wants it claimed. */
   on: boolean
@@ -4528,6 +4524,8 @@ export interface KeyStatus {
   shortcut: string
   /** The desktop keeps the binding (Wayland's portal); a different key is chosen in its settings. */
   desktopManaged: boolean
+  /** It keeps it, but can be asked for a different one here, which the person confirms in its dialog. */
+  asksDesktop: boolean
   /** Why it is not claimed, when it is wanted and is not. */
   problem?: string | null
 }
