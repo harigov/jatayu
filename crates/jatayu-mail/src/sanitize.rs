@@ -57,7 +57,8 @@
 //!   `data:` URI is also how a message could smuggle a large inline payload
 //!   past the "remote images are opt-in" rule -- but it does mean a sender
 //!   who inlines a logo that way shows a broken image. Worth revisiting if
-//!   it turns out to be common.
+//!   it turns out to be common. A `srcset` with one in it goes too, all of
+//!   it (from 4.1.10), and the picture falls back to its `src`.
 //! - **Tracking pixels are a heuristic.** A 1x1 image, or one hidden by
 //!   `display:none`/`visibility:hidden`/`opacity:0` in its own `style`
 //!   attribute, is dropped and counted. A pixel hidden by a rule in a
@@ -1575,6 +1576,19 @@ mod tests {
                 ("https://cdn.example.com/b.png".to_string(), None),
             ]
         );
+    }
+
+    /// The allow-list holds for a `srcset` as it does for a `src`: an inline
+    /// picture is no way round it, and what is left is the `src`.
+    #[test]
+    fn a_srcset_with_an_inline_picture_falls_back_to_the_src() {
+        let out = sanitize(
+            r#"<img src="https://cdn.example.com/a.png" srcset="data:image/png;base64,iVBORw0KGgo= 1x, https://cdn.example.com/a@2x.png 2x">"#,
+            &rewrite(),
+        );
+        assert!(!out.html.contains("data:"), "{}", out.html);
+        assert!(!out.html.contains("srcset"), "{}", out.html);
+        assert!(out.html.contains(r#"src="jatayu://mail/img/"#), "{}", out.html);
     }
 
     // ---- finding 6: <picture>/<source> is no longer dead code --------------

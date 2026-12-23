@@ -36,8 +36,9 @@ lol_html = "=3.0.1"
 # allow-list for `style=""` attributes is applied by `sanitize.rs` itself,
 # in the pass after ammonia that already guards every `url()`. That is what
 # let this move off 4.1.4 and its advisories (RUSTSEC-2021-0157/0158,
-# RUSTSEC-2026-0373, RUSTSEC-2026-0533).
-ammonia = "=4.1.9"
+# RUSTSEC-2026-0373, RUSTSEC-2026-0533). 4.1.11 is for RUSTSEC-2026-0716, which
+# needs `math` and `set` on the tag list, and neither is.
+ammonia = "=4.1.11"
 
 # HTML out: the plain-text body and the assistant's `model_text`. `css`
 # is the feature that lets it resolve `display: none` from inline and
