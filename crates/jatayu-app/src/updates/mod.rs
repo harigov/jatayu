@@ -46,6 +46,7 @@ use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::AsyncWriteExt;
 
+use crate::audio::floor::Use;
 use crate::machine_config;
 use crate::state::AppState;
 use install::Finish;
@@ -470,13 +471,14 @@ async fn back_up(app: &AppHandle) -> Result<(), String> {
 
 /// What closing the app now would cut off, in words.
 fn in_the_way(app: &AppHandle) -> Option<&'static str> {
-    if crate::meeting::state_already_recording(app) {
-        return Some("A meeting is being recorded. Stop the recording, then update.");
-    }
-    if app.state::<AppState>().voice().lock().unwrap().is_some() {
-        return Some("You are talking to the assistant. End the conversation, then update.");
-    }
-    None
+    app.state::<AppState>().floor().holders().find_map(|held| match held {
+        Use::Meeting => Some("A meeting is being recorded. Stop the recording, then update."),
+        Use::Conversation => {
+            Some("You are talking to the assistant. End the conversation, then update.")
+        }
+        // Closing does not wait for these.
+        Use::Dictation | Use::Listening => None,
+    })
 }
 
 /// Where an installer is kept between its download and its use.

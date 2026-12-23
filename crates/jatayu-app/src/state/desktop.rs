@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::AppState;
+use crate::audio::floor::Floor;
 use crate::mcp::Mcp;
 use crate::remote::{Remote, Session};
 use crate::sharing::Sharing;
@@ -82,6 +83,16 @@ impl Shell {
 }
 
 impl AppState {
+    /// Everything that can have the microphone or the speakers here.
+    pub(crate) fn floor(&self) -> Floor<'_> {
+        Floor {
+            capture: Some(self.capture()),
+            voice: Some(self.voice()),
+            dictation: Some(self.dictation()),
+            listen: Some(self.listen()),
+        }
+    }
+
     /// The active (or starting) recording's slot -- what `meeting.rs`'s
     /// commands take a handle out of (`meeting_stop`) or check the presence
     /// of (`begin_headless`'s "already running" reservation, `meeting_status`).

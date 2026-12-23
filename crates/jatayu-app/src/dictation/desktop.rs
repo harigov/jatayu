@@ -1,45 +1,14 @@
 //! Dictating on a desktop: the microphone is shared with recording and voice
 //! mode, and the settings that clean what it hears are this computer's own.
 
-use std::sync::Mutex;
-
-use jatayu_service::error::{CommandError, CommandResult, codes};
+use jatayu_service::error::CommandResult;
 use jatayu_service::speech::owner::Strictness;
 
-use super::{DictationHandle, abandon, claim};
+use super::{abandon, reserve};
 use crate::audio::AudioError;
 use crate::audio::engine::{AudioEngine, EngineOptions, EngineSink};
-use crate::capture::CaptureSlot;
 use crate::remote::Session;
 use crate::state::AppState;
-use crate::voice::VoiceHandle;
-
-/// Take the one dictation slot, or say why it cannot be had: a meeting being
-/// recorded or a conversation has the microphone.
-pub(super) fn reserve(state: &AppState, window: &str) -> CommandResult<()> {
-    reserve_from(state.dictation(), state.capture(), state.voice(), window)
-}
-
-/// [`reserve`], from the slots themselves.
-///
-/// Lock order is capture, voice, dictation, as in `voice::reserve`.
-fn reserve_from(
-    dictation: &Mutex<Option<DictationHandle>>,
-    capture: &Mutex<Option<CaptureSlot>>,
-    voice: &Mutex<Option<VoiceHandle>>,
-    window: &str,
-) -> CommandResult<()> {
-    let mut recording = capture.lock().unwrap();
-    // A recording that ended on its own may not have cleared its slot yet.
-    crate::meeting::reclaim_if_ended(&mut recording);
-    if recording.is_some() {
-        return Err(CommandError::new(
-            codes::BUSY,
-            "A meeting is being recorded, and it has the microphone. Stop recording to dictate.",
-        ));
-    }
-    claim(dictation, voice, window)
-}
 
 /// How strictly this computer's setting wants "only my voice" checked, or
 /// `None` for not at all.
@@ -65,7 +34,7 @@ pub(super) async fn start_engine(
 /// under `window`, the pill's label, until [`give_back`] -- no session of this
 /// module's is ever made from it.
 pub(crate) fn claim_for(state: &AppState, window: &str) -> CommandResult<()> {
-    reserve_from(state.dictation(), state.capture(), state.voice(), window)
+    reserve(&state.floor(), window)
 }
 
 /// Give back what [`claim_for`] took.
@@ -75,7 +44,31 @@ pub(crate) fn give_back(state: &AppState) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
+    use jatayu_service::error::codes;
+
     use super::*;
+    use crate::audio::floor::Floor;
+    use crate::capture::CaptureSlot;
+    use crate::dictation::DictationHandle;
+    use crate::voice::VoiceHandle;
+
+    /// Dictation's claim, from the slots themselves.
+    fn reserve_from(
+        dictation: &Mutex<Option<DictationHandle>>,
+        capture: &Mutex<Option<CaptureSlot>>,
+        voice: &Mutex<Option<VoiceHandle>>,
+        window: &str,
+    ) -> CommandResult<()> {
+        let floor = Floor {
+            capture: Some(capture),
+            voice: Some(voice),
+            dictation: Some(dictation),
+            listen: None,
+        };
+        reserve(&floor, window)
+    }
 
     fn slot() -> Mutex<Option<DictationHandle>> {
         Mutex::new(None)

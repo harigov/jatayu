@@ -142,10 +142,7 @@ fn reason(now: Now) -> Option<Reason> {
 /// [`reason`], as things stand.
 fn hold_back(app: &AppHandle, config: &Config) -> Option<Reason> {
     let state = app.state::<AppState>();
-    let busy = state.voice().lock().unwrap().is_some()
-        || state.capture().lock().unwrap().is_some()
-        || state.dictation().lock().unwrap().is_some()
-        || state.listen().lock().unwrap().is_some();
+    let busy = state.floor().holders().next().is_some();
     reason(Now {
         enabled: config.enabled,
         unlocked: state.is_unlocked(),

@@ -21,6 +21,7 @@ use jatayu_service::events::EventSink;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, State};
 
+use crate::audio::floor::{Floor, Use};
 use crate::capture::{
     self, CaptureHandle, CaptureSlot, CaptureStatus, RecordingHandle, RecordingSink,
 };
@@ -274,31 +275,18 @@ pub(crate) async fn begin_headless_as(
     app: Option<AppHandle>,
 ) -> CommandResult<Recording> {
     {
-        let mut slot = capture_slot.lock().unwrap();
-        reclaim_if_ended(&mut slot);
-        if slot.is_some() {
-            return Err(CommandError::new("already_running", "a recording is already in progress"));
-        }
-        // One microphone, one listener: see `crate::voice`. Checked under the
-        // capture lock, in the order `voice` and `dictation` take theirs
-        // (capture, voice, dictation), so a conversation or a dictation that
-        // starts at the same moment either sees this recording or is seen.
-        if let Some(app) = app.as_ref() {
-            let state = app.state::<AppState>();
-            if state.voice().lock().unwrap().is_some() {
-                return Err(CommandError::new(
-                    "conflict",
-                    "Stop talking to the assistant before recording a meeting.",
-                ));
-            }
-            if state.dictation().lock().unwrap().is_some() {
-                return Err(CommandError::new(
-                    "conflict",
-                    "Finish dictating before recording a meeting.",
-                ));
-            }
-        }
-        *slot = Some(CaptureSlot::Starting);
+        // One microphone, one listener: see `crate::audio::floor`, which
+        // checks under the capture lock, so a conversation or a dictation
+        // that starts at the same moment either sees this recording or is
+        // seen. Without a window there are no such things to look at.
+        let state = app.as_ref().map(|app| app.state::<AppState>());
+        let floor = Floor {
+            capture: Some(capture_slot),
+            voice: state.as_ref().map(|state| state.voice()),
+            dictation: state.as_ref().map(|state| state.dictation()),
+            listen: state.as_ref().map(|state| state.listen()),
+        };
+        floor.take(Use::Meeting, |held| *held.capture() = Some(CaptureSlot::Starting))?;
     }
 
     let result = try_begin(
