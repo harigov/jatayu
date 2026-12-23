@@ -1,8 +1,9 @@
 # Practice
 
 Written 22 December 2026 as a proposal, reviewed twice by Fable 5.2 and twice by
-Gemini Neon (section 9), then revised against the code before building. This is
-what gets built. Sections 1 and 2 are why; 3 to 6 are the contract; 7 is the work.
+Gemini Neon (section 9), revised against the code, and built the same day as it is
+written here. Not yet tried with the real models: see the end of section 7.
+Sections 1 and 2 are why; 3 to 6 are the contract; 7 is the work.
 
 ## 1. What it is
 
@@ -175,7 +176,8 @@ holds up a card. Practice does not generate sound or video.
 
 **When a model cannot be reached:** background work is tried three times, further apart,
 then left with a sentence and a *Try again*. A limit on the account waits and does not
-count as a try. Nothing said on the screen is stored until its answer has come, so
+count as a try, and a case waiting to be marked can be marked by hand meanwhile. With no
+model set up, a card is asked without its questions, which are written once there is one. Nothing said on the screen is stored until its answer has come, so
 nothing is half written.
 
 ## 5. Interface
