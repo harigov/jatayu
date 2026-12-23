@@ -37,9 +37,11 @@
     endpointOf,
     providerLabel,
     imageEndpointOf,
+    imageProviderLabel,
     speechEndpointOf,
     speechProviderLabel,
     voiceEndpointOf,
+    voiceProviderLabel,
   } from '../../../lib/accounts/accounts'
   import { isLoopback } from '../../../lib/assistant/agent'
   import { agent } from '../../../lib/assistant/agent.svelte'
@@ -887,16 +889,6 @@
     return code !== '' && !code.startsWith('en')
   }
 
-  /** What to call where the voice is made, in a sentence. */
-  function voiceProviderLabel(t: SynthesiserConfig): string {
-    if (t.type === 'local') return 'this computer'
-    if (t.type === 'builtin') return 'this device'
-    if (t.type === 'openAi') return 'OpenAI'
-    if (t.type === 'google') return 'Google'
-    const endpoint = voiceEndpointOf(t)
-    return endpoint ? providerLabel(endpoint) : 'a compatible server'
-  }
-
   /** Where the voice card points as saved -- what its key commands act on. */
   const savedVoiceEndpoint = $derived(
     models.settings?.voice ? voiceEndpointOf(models.settings.voice.synthesiser) : null,
@@ -1016,15 +1008,6 @@
   function imageChoiceOn(g: ImageGeneratorConfig, kind: ImageChoice): boolean {
     if (kind === 'openAi' || kind === 'google' || kind === 'compatible') return g.type === kind
     return g.type === 'local' && g.model === kind
-  }
-
-  /** What to call where the pictures are made, in a sentence. */
-  function imageProviderLabel(g: ImageGeneratorConfig): string {
-    if (g.type === 'local') return 'this computer'
-    if (g.type === 'openAi') return 'OpenAI'
-    if (g.type === 'google') return 'Google'
-    const endpoint = imageEndpointOf(g)
-    return endpoint ? providerLabel(endpoint) : 'a compatible server'
   }
 
   const savedImageEndpoint = $derived(

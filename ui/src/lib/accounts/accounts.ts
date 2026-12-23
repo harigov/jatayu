@@ -466,6 +466,25 @@ export function speechProviderLabel(t: TranscriberConfig): string {
   }
 }
 
+/** What to call where the voice is made, in a sentence. */
+export function voiceProviderLabel(t: SynthesiserConfig): string {
+  if (t.type === 'local') return 'this computer'
+  if (t.type === 'builtin') return 'this device'
+  if (t.type === 'openAi') return 'OpenAI'
+  if (t.type === 'google') return 'Google'
+  const endpoint = voiceEndpointOf(t)
+  return endpoint ? providerLabel(endpoint) : 'a compatible server'
+}
+
+/** What to call where the pictures are made, in a sentence. */
+export function imageProviderLabel(g: ImageGeneratorConfig): string {
+  if (g.type === 'local') return 'this computer'
+  if (g.type === 'openAi') return 'OpenAI'
+  if (g.type === 'google') return 'Google'
+  const endpoint = imageEndpointOf(g)
+  return endpoint ? providerLabel(endpoint) : 'a compatible server'
+}
+
 /**
  * The endpoint a base URL reaches, spelt exactly as `LLMProviderConfig::endpoint`
  * spells it in Rust (`crates/jatayu-core/src/llm.rs`): trimmed, its trailing
