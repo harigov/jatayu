@@ -666,7 +666,7 @@ async fn send(
         }
         let response = request.send().await.map_err(|e| {
             CommandError::new(
-                codes::NETWORK,
+                crate::http::transport_code(&e),
                 format!("could not reach Google Calendar: {}", http::strip_url(&e.to_string())),
             )
         })?;
@@ -1253,5 +1253,17 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.code, codes::FORBIDDEN);
+    }
+
+    /// A write that never reached the server says so with the same code a
+    /// read does, so it is not taken for an answer that could not be used.
+    #[tokio::test]
+    async fn a_write_that_cannot_connect_is_unreachable() {
+        // A port nothing listens on: taken, then let go.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let err = send(Method::DELETE, &format!("http://127.0.0.1:{port}/x"), "tok", None)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, codes::UNREACHABLE, "{}", err.message);
     }
 }
