@@ -10,25 +10,14 @@
 use std::sync::Arc;
 
 use jatayu_service::service::Service;
+use jatayu_service::startup::start_background;
 
-/// Start the loops for `service`, for the life of the process.
-///
-/// On Tauri's own runtime, never a second one: two runtimes would double the
-/// blocking pool and, worse, would mean the vault's single-writer rule was
-/// being kept by two sets of threads that know nothing about each other.
-/// Called after the shell has set the service's event sink, so the
-/// supervisor's announcements reach the window from its very first task.
+/// Start the loops for `service`, for the life of the process, on Tauri's own
+/// runtime (see [`start_background`]). Called after the shell has set the
+/// service's event sink.
 pub(crate) fn start(service: &Arc<Service>) {
-    let (stop, listen) = tokio::sync::watch::channel(false);
+    let background = start_background(service, tauri::async_runtime::handle().inner());
     // Held for the life of the process. The loops stop when the process
     // does, and nothing else should be able to stop them.
-    std::mem::forget(stop);
-    tauri::async_runtime::spawn(jatayu_service::scheduler::run(service.clone(), listen.clone()));
-    // Background jobs, beside the scheduler rather than inside it -- see
-    // `jatayu_service::jobs` -- on the same stop signal.
-    tauri::async_runtime::spawn(jatayu_service::jobs::run(service.clone(), listen));
-    // The mail phase's per-account sync tasks, tied to this vault's lock
-    // through `Service::locked` and `Service::unlocked` -- see
-    // `jatayu_service::supervisor`'s module doc.
-    service.set_supervisor(Arc::new(jatayu_service::supervisor::Supervisor::new(service.events())));
+    std::mem::forget(background.stop);
 }

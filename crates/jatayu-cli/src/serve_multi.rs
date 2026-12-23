@@ -39,7 +39,7 @@
 
 use crate::args::{Cli, Command};
 use crate::mcp_pipe::{command_error, mcp_address};
-use crate::serve::{Brought, bring_up};
+use crate::serve::bring_up;
 use crate::users::{
     apply, apply_ledger, control_socket, ensure_layout, server_layout, text, tls_fingerprint,
 };
@@ -62,6 +62,7 @@ use jatayu_service::backup::restore::{RestoreUserOptions, restore_user};
 use jatayu_service::backup::server::{BackupPeople, BackupPerson, Coordinator, CoordinatorHandle};
 use jatayu_service::backup::{BackupSlot, ServerBackup, target::Target, under_prefix};
 use jatayu_service::error::{CommandError, CommandResult, codes};
+use jatayu_service::startup::Background;
 use jatayu_vault::layout::ServerLayout;
 use jatayu_vault::system::SystemVault;
 use jatayu_vault::usage::{MeteredModels, UsageLedger};
@@ -624,7 +625,7 @@ fn entry(record: UserRecord) -> UserEntry {
 /// A person's runtime and the things that run behind it.
 struct Live {
     rt: Arc<UserRuntime>,
-    brought: Brought,
+    brought: Background,
 }
 
 /// What the host needs from outside its crate: the directory, making a

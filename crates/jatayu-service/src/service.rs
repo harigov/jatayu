@@ -1058,6 +1058,26 @@ impl Service {
         self.lock_gate.blocking_lock()
     }
 
+    /// Say a shell has just opened a vault by itself -- at start, from a key
+    /// this machine kept -- and start what runs on it.
+    ///
+    /// `just_unlocked` answers whether the vault went from locked to unlocked.
+    /// It is called with [`Service::lock_gate`] held, so a shell that unlocks
+    /// inside it cannot have a lock (or the idle auto-lock) land between the
+    /// unlock and the tasks starting, as with the unlock command. A vault that
+    /// was already usable is never unlocked, so it only has its refreshers
+    /// started.
+    ///
+    /// Blocks: never call it from async code. See [`Service::lock_gate_blocking`].
+    pub fn opened(self: &Arc<Self>, just_unlocked: impl FnOnce() -> bool) {
+        let _gate = self.lock_gate_blocking();
+        if just_unlocked() {
+            self.unlocked();
+        } else {
+            self.start_refreshers();
+        }
+    }
+
     /// Say the vault has unlocked, and act on it.
     ///
     /// The other half of [`Service::locked`]: every task that was running

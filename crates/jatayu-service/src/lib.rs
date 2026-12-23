@@ -97,6 +97,7 @@ pub mod service;
 pub mod shellview;
 pub mod signin;
 pub mod speech;
+pub mod startup;
 pub mod tab;
 pub(crate) mod token_cache;
 pub(crate) mod transfers;
