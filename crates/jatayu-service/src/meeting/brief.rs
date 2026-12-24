@@ -491,7 +491,8 @@ fn due_meetings(svc: &Service, vault: &Vault) -> Vec<Event> {
         if due.is_empty() {
             return Ok(due);
         }
-        let owners: Vec<String> = jatayu_core::brief::own_addresses(vault).into_iter().collect();
+        let owners: Vec<String> =
+            jatayu_assistant::brief::own_addresses(vault).into_iter().collect();
         let calendars = vault.calendars()?;
         due.retain(|e| is_briefable(&settings, &owners, &calendars, e));
         due.sort_by_key(|e| e.start);
@@ -685,7 +686,7 @@ pub async fn for_assistant(
 fn next_meeting_with(svc: &Service, vault: &Vault, person: &str) -> CommandResult<EventId> {
     let now = svc.now();
     let today = now.to_zoned(svc.zone()).date();
-    let owners = jatayu_core::brief::own_addresses(vault);
+    let owners = jatayu_assistant::brief::own_addresses(vault);
     let wanted = jatayu_core::task::TaskPerson::said(person);
     let mut events = vault.events(&EventQuery {
         // A day either side: an event's stored local date can be a day off
@@ -774,7 +775,7 @@ impl Setup {
             settings,
             access,
             readable,
-            owners: jatayu_core::brief::own_addresses(vault),
+            owners: jatayu_assistant::brief::own_addresses(vault),
             tz: vault.person_tz(),
         })
     }

@@ -17,7 +17,7 @@
 //! than trusted.
 
 use crate::agent::service_tools::{Gate, ServiceTool};
-use jatayu_core::agent::tools::Effect;
+use jatayu_assistant::tools::Effect;
 use std::sync::Arc;
 
 use jatayu_core::Vault;

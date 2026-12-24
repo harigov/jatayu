@@ -3,9 +3,9 @@
 
 use super::run::{Mode, resume, run_change, skip, skip_queued, stamp};
 use crate::service::{Service, blocking};
+use jatayu_assistant::dream;
+use jatayu_assistant::tools::Drafting;
 use jatayu_core::agent::proactive::Pass;
-use jatayu_core::agent::tools::Drafting;
-use jatayu_core::dream;
 use jatayu_core::proposal::{ProposalSource, max_per_run};
 use jatayu_core::routine::{DreamScope, Outcome, Routine, RoutineRun};
 use jatayu_core::{ConversationId, MemoryOrigin, MessageRole, ProposalQuery, RoutineRunId, Vault};
@@ -179,7 +179,7 @@ pub(super) async fn run_dream(
     let (direct, pass) = match scope {
         DreamScope::Day => (
             [
-                &["create_note", jatayu_core::agent::tools::WRITE_OWN_JOURNAL][..],
+                &["create_note", jatayu_assistant::tools::WRITE_OWN_JOURNAL][..],
                 &["write_picture", "set_next_wake", "prepare_task"],
                 &["offer_feedback", "settle_feedback"],
                 NIGHTLY_UNDERSTANDING,
@@ -189,7 +189,7 @@ pub(super) async fn run_dream(
         ),
         DreamScope::Week => (
             [
-                &["create_note", jatayu_core::agent::tools::WRITE_OWN_JOURNAL][..],
+                &["create_note", jatayu_assistant::tools::WRITE_OWN_JOURNAL][..],
                 &["set_week_theme", "settle_feedback"],
                 WEEKLY_UNDERSTANDING,
             ]
@@ -198,7 +198,7 @@ pub(super) async fn run_dream(
         ),
         DreamScope::Month => (
             [
-                &["create_note", jatayu_core::agent::tools::WRITE_OWN_JOURNAL][..],
+                &["create_note", jatayu_assistant::tools::WRITE_OWN_JOURNAL][..],
                 &["write_month_review"],
                 MONTHLY_UNDERSTANDING,
             ]
@@ -463,7 +463,7 @@ async fn run_daytime(
         source: Some(ProposalSource::Run { run_id: run.id }),
         direct: vec![
             "write_picture",
-            jatayu_core::agent::tools::WRITE_OWN_JOURNAL,
+            jatayu_assistant::tools::WRITE_OWN_JOURNAL,
             "remember",
             "set_next_wake",
             "prepare_task",
@@ -680,7 +680,7 @@ mod tests {
             .chain(MONTHLY_UNDERSTANDING)
             .chain(DAYTIME_UNDERSTANDING)
         {
-            assert!(jatayu_core::agent::tools::find(name).is_some(), "{name} is not a tool");
+            assert!(jatayu_assistant::tools::find(name).is_some(), "{name} is not a tool");
         }
     }
 

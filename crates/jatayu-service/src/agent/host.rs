@@ -9,8 +9,8 @@
 
 use std::sync::Arc;
 
+use jatayu_assistant::tools::ToolContext;
 use jatayu_core::Vault;
-use jatayu_core::agent::tools::ToolContext;
 use jatayu_core::mail::Origin as MailOrigin;
 use jiff::civil::Date;
 
@@ -29,15 +29,15 @@ pub(crate) struct ToolHost {
     mail_index: Option<Arc<dyn jatayu_core::MailSearch>>,
     /// Likewise the documents' cache and index, for the document tools.
     documents: Option<ToolDocuments>,
-    /// See `jatayu_core::agent::tools::CalendarWriter`: the same functions a
+    /// See `jatayu_assistant::tools::CalendarWriter`: the same functions a
     /// click in the calendar calls, for `create_event` and its siblings to
     /// reach an account's server through.
     calendar_writer: ToolCalendarWriter,
-    /// See `jatayu_core::agent::tools::MailSortingHook`: the service's
+    /// See `jatayu_assistant::tools::MailSortingHook`: the service's
     /// tidy-pass preview and post-save re-sort work, for the mail category
     /// tools.
     mail_sorting: ToolMailSorting,
-    /// See `jatayu_core::agent::tools::ScreenerHook`: the same
+    /// See `jatayu_assistant::tools::ScreenerHook`: the same
     /// `screen_sender` work the command wraps, for the assistant's tool.
     mail_screener: ToolMailScreener,
     /// What the per-turn send limit counts this call under.
@@ -85,8 +85,8 @@ impl ToolHost {
         let after_mail_write = |account: jatayu_core::id::AccountId| {
             self.service.notify_mail_write(account);
         };
-        // See `agent::tools::mail`'s `respond_to_invite` and
-        // `jatayu_core::agent::tools::InviteResponder`'s own doc: the
+        // See `jatayu_assistant::tools::mail`'s `respond_to_invite` and
+        // `jatayu_assistant::tools::InviteResponder`'s own doc: the
         // core cannot build an iTIP reply itself, so this closure is the
         // one gate that lets it, calling straight back into the same
         // function the `respond_to_invite` command wraps. See

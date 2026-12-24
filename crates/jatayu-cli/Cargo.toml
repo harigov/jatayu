@@ -23,6 +23,7 @@ decisions = ["jatayu-service/decisions"]
 [dependencies]
 jatayu-os.workspace = true
 jatayu-core.workspace = true
+jatayu-assistant.workspace = true
 jatayu-vault.workspace = true
 jatayu-service.workspace = true
 jatayu-transfer.workspace = true

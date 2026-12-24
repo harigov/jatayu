@@ -16,7 +16,7 @@ use crate::speech::access::{ClientSpeech, HeardFrom};
 use crate::speech::detect::Tuning;
 use crate::speech::expect::Occasion;
 use crate::speech::listen::PieceStream;
-use jatayu_core::agent::onscreen::OnScreen;
+use jatayu_assistant::onscreen::OnScreen;
 use jatayu_core::{ConversationId, MessageId, Vault};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

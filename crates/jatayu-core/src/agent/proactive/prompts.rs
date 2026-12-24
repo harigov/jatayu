@@ -10,7 +10,7 @@
 //!   helps, the daily rhythm, how it chooses when and where to reach the
 //!   person, the bar every contact must clear, and how it talks. The nightly
 //!   dream's own instructions, which plan the day, are
-//!   [`crate::dream::instructions`].
+//!   `jatayu_assistant::dream::instructions`.
 //! - [`DAYTIME`] -- a daytime run of the nightly dream.
 //! - [`CHECK_SYSTEM`] -- the quick look on a small model, many times a day.
 //! - [`NIGHTLY_RUN`] and [`DAYTIME_RUN`] -- the line each run's system prompt

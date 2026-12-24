@@ -47,6 +47,7 @@ use serde::Deserialize;
 
 use crate::error::{CommandError, CommandResult, codes};
 use crate::http;
+use jatayu_core::llm::vendor;
 
 use super::{BoxFuture, Hints, Limits, RawSegment, SpeechChunk, Transcriber};
 
@@ -225,7 +226,8 @@ impl Transcriber for OpenAiTranscriber {
     /// likely one computer with one recogniser, which would do no more than
     /// make them wait -- and might run out of memory first.
     fn at_once(&self) -> usize {
-        if self.host() == "api.openai.com" { super::CLOUD_AT_ONCE } else { 1 }
+        // OpenAI's exact host, not a subdomain of it.
+        if self.host() == vendor::OPENAI_HOST { super::CLOUD_AT_ONCE } else { 1 }
     }
 
     fn transcribe<'a>(

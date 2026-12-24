@@ -37,7 +37,7 @@ use crate::speech::listen::PieceStream;
 use crate::speech::live::LiveTranscription;
 use crate::speech::synth::Synthesiser;
 pub use crate::speech::transcribe::BoxFuture;
-use jatayu_core::agent::onscreen::OnScreen;
+use jatayu_assistant::onscreen::OnScreen;
 use serde::{Deserialize, Serialize};
 
 pub use crate::speech::SAMPLE_RATE;
@@ -231,7 +231,7 @@ pub const DICTATE_TOOL: &str = "start_dictation";
 /// not taken for goodbye. Only the talking ends; the thread stays. Declared
 /// by `agent`'s `build`, which offers it to spoken turns alone; named in the
 /// core, whose note to a spoken turn tells the model about it.
-pub const END_TOOL: &str = jatayu_core::agent::END_VOICE_TOOL;
+pub const END_TOOL: &str = jatayu_assistant::prompt::END_VOICE_TOOL;
 
 /// The assistant, as a session needs it: what [`assistant::ServiceAssistant`]
 /// implements over the real thing, and a test over a script.

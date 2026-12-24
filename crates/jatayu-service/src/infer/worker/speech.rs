@@ -146,9 +146,7 @@ pub(super) fn handle(state: &State, kind: Kind, req: Req, payload: &[u8]) -> Ans
         Req::UnloadAll { what } => {
             let freed = if what == files::SPEECH_KIT_ID {
                 local::unload_kit()
-            } else if let Some(model) =
-                LocalModel::ALL.into_iter().find(|m| files::local_model_id(*m) == what)
-            {
+            } else if let Some(model) = LocalModel::from_id(&what) {
                 state.recs.close_model(model);
                 local::unload_recogniser(model)
             } else {

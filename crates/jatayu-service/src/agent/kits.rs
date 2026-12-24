@@ -1,7 +1,7 @@
 //! Routing: which kits a turn is offered, and the tool that loads more.
 //!
 //! The table of what is in which kit, and the words and screens that point at
-//! one, is [`jatayu_core::agent::tools`]' (`kits`); it is pure and tested
+//! one, is [`jatayu_assistant::tools`]' (`kits`); it is pure and tested
 //! there. What is here is everything that needs the conversation, the vault
 //! or the runtime:
 //!
@@ -31,14 +31,12 @@
 //! not offered is refused exactly as it always was.
 
 use crate::agent::service_tools::{Gate, ServiceTool};
-use jatayu_core::agent::tools::Effect;
+use jatayu_assistant::tools::Effect;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use jatayu_core::agent::onscreen::OnScreen;
-use jatayu_core::agent::tools::{
-    Kit, KitSet, LOAD_TOOLS, kit_of, kits_from_screen, kits_from_words,
-};
+use jatayu_assistant::onscreen::OnScreen;
+use jatayu_assistant::tools::{Kit, KitSet, LOAD_TOOLS, kit_of, kits_from_screen, kits_from_words};
 use jatayu_core::agent::{Message as VaultMessage, Role, ToolCall};
 use jatayu_core::{MessageId, Vault};
 use rig_agent::core::tool::{PortableDynamicTool, ToolExecutionError, ToolOutput};
@@ -232,7 +230,7 @@ pub(super) fn from_words(request: &str) -> KitSet {
 /// answer and nothing else.
 pub(super) fn worth_asking_about(vault: &Vault, web: bool) -> KitSet {
     let mut kits: KitSet =
-        jatayu_core::agent::tools::available(vault).iter().filter_map(|tool| tool.kit()).collect();
+        jatayu_assistant::tools::available(vault).iter().filter_map(|tool| tool.kit()).collect();
     if web {
         kits = kits.with(Kit::Places).with(Kit::Pictures);
     }
@@ -856,7 +854,7 @@ mod tests {
             + definition.parameters.to_string().len()
     }
 
-    fn catalogue_weight(tool: &jatayu_core::agent::tools::Tool) -> usize {
+    fn catalogue_weight(tool: &jatayu_assistant::tools::Tool) -> usize {
         tool.name.len() + tool.description.len() + tool.parameters_for(false).to_string().len()
     }
 
@@ -866,7 +864,7 @@ mod tests {
     /// Run with `--nocapture` for the figures.
     #[test]
     fn the_core_stays_under_its_budget_and_each_kit_is_measured() {
-        use jatayu_core::agent::tools::{CORE_BUDGET_CHARS, catalog};
+        use jatayu_assistant::tools::{CORE_BUDGET_CHARS, catalog};
         let (vault, _dir) = test_vault();
 
         // The core, as a routed turn on the web is offered it.

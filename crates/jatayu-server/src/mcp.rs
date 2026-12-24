@@ -17,7 +17,7 @@
 //! without confirmation. Reaching past it into `tools::dispatch` would skip
 //! two things `docs/plans/mcp.md` calls out by name: the scope check on the
 //! caller's [`Ctx`], and -- for mail specifically, see
-//! `jatayu_service::domains::meta::mail_tool_change` -- the change-event
+//! `jatayu_service::agent::aftermath::change_of_direct_call` -- the change-event
 //! fan-out that lets a mail write an external agent makes appear in an open
 //! window immediately. (That second one is `run_tool`'s own doing, not
 //! `Service::call`'s: unlike every other row in `command::COMMANDS`,
@@ -104,7 +104,7 @@
 //! mouth that it repeats to the person afterwards.
 //!
 //! So [`kept_for_the_app`] names them -- the list is
-//! [`jatayu_core::agent::tools::NOT_OVER_MCP`], kept beside the tools so
+//! [`jatayu_assistant::tools::NOT_OVER_MCP`], kept beside the tools so
 //! that `tools::dispatch` can refuse the same ones for any other door -- and
 //! they are absent from `tools/list` and refused by name in `tools/call`,
 //! with an answer that says to set it up in the app. Reading what they made
@@ -116,7 +116,7 @@
 //! # Outward tools over MCP
 //!
 //! `send_draft` -- the one tool in the catalogue with
-//! [`Effect::Outward`](jatayu_core::agent::tools::Effect::Outward) -- is
+//! [`Effect::Outward`](jatayu_assistant::tools::Effect::Outward) -- is
 //! not covered by `allow_destructive` at all, because it is not the same
 //! risk. A destructive call is refused for *every* MCP client until this
 //! server's own switch says otherwise; a send is refused for a given
@@ -124,7 +124,7 @@
 //! Settings → Accounts, one at a time. [`VaultHost::tools`] already leaves
 //! `send_draft` out of the list unless some account has turned that switch
 //! on, and [`VaultHost::call`] is refused per account by the tool itself
-//! (`agent::tools::mail`'s `require_permission`) regardless of what either
+//! (`jatayu_assistant::tools::mail`'s `require_permission`) regardless of what either
 //! switch says here.
 //!
 //! What is genuinely different about MCP is that there is no confirmation
@@ -140,7 +140,7 @@
 //! much when the caller was MCP. The person who turned that switch on
 //! turned it on knowing what it does; the undo window is what still stands
 //! between that and a send with genuinely no way back -- and, since
-//! `jatayu_service::domains::meta::mail_tool_change`, that window is one
+//! `jatayu_service::agent::aftermath::change_of_direct_call`, that window is one
 //! an open client actually learns about the moment it opens: `run_tool`
 //! raises the same `Draft`/`Updated` [`Change`](jatayu_service::Change) a
 //! person's own `send_draft` command would, so a window watching this
@@ -202,7 +202,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use futures::stream::Stream;
-use jatayu_core::agent::tools::{Domain, Effect, PRIVATE_DOMAINS};
+use jatayu_assistant::tools::{Domain, Effect, PRIVATE_DOMAINS};
 use jatayu_mcp::{HostError, Outcome, ToolDef};
 use jatayu_service::{CommandError, CommandResult, Ctx, EventSink, Scope, Service};
 use serde::{Deserialize, Serialize};
@@ -492,7 +492,7 @@ impl jatayu_mcp::Host for VaultHost {
                 // reads as the person's own, which an outside model must not
                 // be able to write. The rest that keep only for some
                 // arguments are refused at the call.
-                .filter(|t| !jatayu_core::agent::tools::always_keeps(&t.name))
+                .filter(|t| !jatayu_assistant::tools::always_keeps(&t.name))
                 // And one every call of which would be refused all the same --
                 // `remember`, which keeps whenever somebody is there to have
                 // said it, and over MCP somebody always is.
@@ -501,8 +501,8 @@ impl jatayu_mcp::Host for VaultHost {
                 // not name -- a tracker that counts a Health metric, a
                 // routine's report -- see `Tool::draws_from`.
                 .filter(|t| {
-                    jatayu_core::agent::tools::find(&t.name).is_none_or(|tool| {
-                        jatayu_core::agent::tools::offered_despite(tool, &withheld)
+                    jatayu_assistant::tools::find(&t.name).is_none_or(|tool| {
+                        jatayu_assistant::tools::offered_despite(tool, &withheld)
                     })
                 })
                 .map(|t| ToolDef {
@@ -531,7 +531,7 @@ impl jatayu_mcp::Host for VaultHost {
             // Checked against the catalogue directly, not against this
             // caller's own `tools()` answer -- cheaper than a round trip
             // through `Service::call` just to ask a question this process
-            // can answer from `jatayu_core::agent::tools` alone -- and
+            // can answer from `jatayu_assistant::tools` alone -- and
             // every filter `tools()` applies is applied here too, so a tool
             // left out of the list cannot be called by name instead.
             if let Err((what, scope)) = named_if_needed(&ctx, &name) {
@@ -550,7 +550,7 @@ impl jatayu_mcp::Host for VaultHost {
             if kept_for_the_app(&name) {
                 return Err(HostError {
                     code: "forbidden".to_string(),
-                    message: jatayu_core::agent::tools::not_over_mcp_message(&name),
+                    message: jatayu_assistant::tools::not_over_mcp_message(&name),
                 });
             }
             // The person's switch for letting the assistant look through
@@ -575,12 +575,12 @@ impl jatayu_mcp::Host for VaultHost {
             if judged.refused {
                 return Err(HostError {
                     code: "forbidden".to_string(),
-                    message: jatayu_core::agent::tools::not_over_mcp_message(&name),
+                    message: jatayu_assistant::tools::not_over_mcp_message(&name),
                 });
             }
             let withheld = withheld_for(&ctx);
-            if jatayu_core::agent::tools::find(&name)
-                .is_some_and(|tool| !jatayu_core::agent::tools::offered_despite(tool, &withheld))
+            if jatayu_assistant::tools::find(&name)
+                .is_some_and(|tool| !jatayu_assistant::tools::offered_despite(tool, &withheld))
             {
                 return Err(HostError {
                     code: "forbidden".to_string(),
@@ -590,7 +590,7 @@ impl jatayu_mcp::Host for VaultHost {
                     ),
                 });
             }
-            let static_effect = jatayu_core::agent::tools::find(&name).map(|t| t.effect);
+            let static_effect = jatayu_assistant::tools::find(&name).map(|t| t.effect);
             let effect = judged.effect.or(static_effect);
             if !allow_destructive && effect == Some(Effect::Destructive) {
                 return Err(HostError {
@@ -653,10 +653,10 @@ fn by_name(domain: Domain) -> Option<(&'static str, Scope)> {
 /// Is `tool` one an MCP client may neither be offered nor run, because it
 /// makes the assistant act or remember on its own? See the module doc's "What
 /// makes the assistant act on its own is not offered at all", and
-/// [`jatayu_core::agent::tools::NOT_OVER_MCP`] for the list and the
+/// [`jatayu_assistant::tools::NOT_OVER_MCP`] for the list and the
 /// reasons.
 fn kept_for_the_app(tool: &str) -> bool {
-    jatayu_core::agent::tools::is_not_over_mcp(tool)
+    jatayu_assistant::tools::is_not_over_mcp(tool)
 }
 
 /// Whether the person has let the assistant look through their files: the
@@ -671,7 +671,7 @@ fn files_open(service: &Service) -> bool {
 
 /// Is `tool` one of the file tools?
 fn is_file_tool(tool: &str) -> bool {
-    jatayu_core::agent::tools::find(tool).is_some_and(|t| t.domain == Domain::Files)
+    jatayu_assistant::tools::find(tool).is_some_and(|t| t.domain == Domain::Files)
 }
 
 /// May this caller see or run `tool`? Every tool outside [`by_name`]'s
@@ -679,7 +679,7 @@ fn is_file_tool(tool: &str) -> bool {
 /// scope itself. Refused with what the domain is called and the scope it
 /// would have needed, for the message.
 fn named_if_needed(ctx: &Ctx, tool: &str) -> Result<(), (&'static str, Scope)> {
-    match jatayu_core::agent::tools::find(tool).and_then(|t| by_name(t.domain)) {
+    match jatayu_assistant::tools::find(tool).and_then(|t| by_name(t.domain)) {
         Some((what, scope)) if !ctx.names(scope) => Err((what, scope)),
         _ => Ok(()),
     }
@@ -729,7 +729,7 @@ async fn judge(
     let withheld = withheld_for(ctx);
     let client = ctx.caller.origin().unwrap_or("mcp").to_string();
     jatayu_service::blocking(move || {
-        use jatayu_core::agent::tools::{self, Caller as ToolCaller, ToolContext};
+        use jatayu_assistant::tools::{self, Caller as ToolCaller, ToolContext};
         let today = jatayu_core::zone::local_date_in(jiff::Timestamp::now(), &tz);
         let tctx = ToolContext::new(&vault, today, &tz)
             .with_withheld(&withheld)
@@ -1197,7 +1197,7 @@ async fn serve(server: Arc<Server>, config: &Config) -> CommandResult<(Running, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jatayu_core::agent::tools::catalog;
+    use jatayu_assistant::tools::catalog;
     use jatayu_service::Caller;
 
     fn token(scopes: Vec<Scope>) -> Ctx {
@@ -1247,7 +1247,7 @@ mod tests {
             "accept_proposal",
         ] {
             assert!(kept_for_the_app(name), "{name} must not be reachable over MCP");
-            let refusal = jatayu_core::agent::tools::not_over_mcp_message(name);
+            let refusal = jatayu_assistant::tools::not_over_mcp_message(name);
             assert!(refusal.contains(name) && refusal.contains("in the app"), "{refusal}");
         }
         // What an MCP client is for stays: reading what the assistant made,

@@ -13,9 +13,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use jatayu_assistant::tools::{self, ToolContext};
 use jatayu_core::MailDoc;
 use jatayu_core::account::{Account, Provider};
-use jatayu_core::agent::tools::{self, ToolContext};
 use jatayu_core::calendar::{
     AccountCalendarSource, AccountSyncCursor, Calendar, CalendarOrigin, Event, EventStatus,
 };

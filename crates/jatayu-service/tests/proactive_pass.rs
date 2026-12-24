@@ -248,7 +248,7 @@ fn dream_requests(model: &FakeModel) -> Vec<Value> {
         .lock()
         .unwrap()
         .iter()
-        .filter(|r| r.to_string().contains(jatayu_core::dream::DIGEST_MARKER))
+        .filter(|r| r.to_string().contains(jatayu_assistant::dream::DIGEST_MARKER))
         .cloned()
         .collect()
 }
@@ -469,7 +469,7 @@ async fn the_nightly_dream_plans_on_the_large_model_thinking_hard_even_after_an_
     // The prompt: the playbook and the person's paragraph above the marker,
     // and "Their life now" once, inside the fence, after it.
     let user = message_of(first, "user");
-    let marker = jatayu_core::dream::DIGEST_MARKER;
+    let marker = jatayu_assistant::dream::DIGEST_MARKER;
     assert_eq!(user.matches(marker).count(), 1, "{user}");
     let at = user.find(marker).unwrap();
     let (before, after) = user.split_at(at);
@@ -535,7 +535,7 @@ async fn the_nightly_dream_gives_feedback_for_real_and_reads_how_to() {
     let asked = dream_requests(&model);
     let first = &asked[0];
     let user = message_of(first, "user");
-    let (before, after) = user.split_at(user.find(jatayu_core::dream::DIGEST_MARKER).unwrap());
+    let (before, after) = user.split_at(user.find(jatayu_assistant::dream::DIGEST_MARKER).unwrap());
     assert!(before.contains(jatayu_core::agent::growth::prompts::MENTOR), "how to give it");
     assert!(after.contains("## Feedback"), "what it gives it from: {after}");
     assert!(after.contains("Be more concise in mail"), "what they are working on");
@@ -674,7 +674,7 @@ async fn a_daytime_run_reads_the_daytime_prompt_may_reach_out_and_is_charged() {
     assert!(user.contains(DAYTIME), "{user}");
     assert!(user.contains("What woke you: They asked you to think now, by hand"), "{user}");
     assert!(user.contains(PLAYBOOK));
-    assert_eq!(user.matches(jatayu_core::dream::DIGEST_MARKER).count(), 1);
+    assert_eq!(user.matches(jatayu_assistant::dream::DIGEST_MARKER).count(), 1);
     assert!(!user.contains("# Their life now"), "that is the night's: {user}");
     let system = message_of(first, "system");
     assert!(system.contains(DAYTIME_RUN), "told it is a daytime run");

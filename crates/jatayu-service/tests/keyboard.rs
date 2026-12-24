@@ -3,7 +3,7 @@
 //! `ask_assistant` from it is a turn that only reads -- whatever the instruction
 //! or a hostile field around the cursor says.
 
-use jatayu_core::agent::tools::{self, Effect};
+use jatayu_assistant::tools::{self, Effect};
 use jatayu_service::Service;
 use jatayu_service::agent::Sink;
 use jatayu_service::ctx::{Caller, Ctx, Scope};

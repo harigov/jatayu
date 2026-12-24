@@ -8,7 +8,7 @@ use crate::tracker::{Tracker, TrackerSource};
 /// and whether the assistant is speaking without having been asked.
 ///
 /// Made at the edge -- by the service from a connection's scopes, by a tool
-/// from its [`ToolContext`](crate::agent::tools::ToolContext) -- and checked
+/// from its `jatayu_assistant::tools::ToolContext` -- and checked
 /// here and nowhere else, so a new kind of source cannot be opened to
 /// somebody by a caller that forgot to ask.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -1202,14 +1202,17 @@ what it is named, and which test tells you it is not finished.
 
 ## Project layout
 
-The workspace has 26 crates, most of them layered from bottom to top:
+The workspace has 27 crates, most of them layered from bottom to top:
 `os` → `core` → `store-sql` → `store-sqlite` / `store-postgres` → `vault` →
 `service-base` → `service-infer` → `service` → `server` → `cli` / `app`.
+`assistant` stands on `core` alone, beside the storage crates, and the
+service uses it.
 
 | Crate | Role |
 |---|---|
 | `jatayu-os` | What the operating system answers, one function each with a file per system behind it: file modes, child processes, memory. Depends on nothing here |
 | `jatayu-core` | Domain model, crypto envelope, storage traits, search. No UI, platform or async runtime |
+| `jatayu-assistant` | The assistant: its tools, prompts, briefs, the nightly dream and what is on screen. On top of the core, which cannot name it |
 | `jatayu-store-sql` | The one SQL backend: schema, queries, cascades and the clear/sealed split, shared by both dialects |
 | `jatayu-store-sqlite` | The default SQLite driver |
 | `jatayu-store-postgres` | The Postgres driver, Supabase included |

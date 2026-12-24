@@ -365,7 +365,7 @@ impl Vault {
 
     /// [`Vault::goal_targets_progress`], for what puts it into words and has
     /// to know when a measured period holds nothing.
-    pub(crate) fn target_lines(
+    pub fn target_lines(
         &self,
         access: &Access,
         goals: &[Goal],

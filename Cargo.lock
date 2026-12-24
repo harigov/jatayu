@@ -4026,6 +4026,7 @@ dependencies = [
  "hound",
  "image",
  "jatayu-apple-speech",
+ "jatayu-assistant",
  "jatayu-core",
  "jatayu-focus",
  "jatayu-mail",
@@ -4075,10 +4076,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "jatayu-assistant"
+version = "1.0.0-alpha.14"
+dependencies = [
+ "blake3",
+ "jatayu-core",
+ "jatayu-mail",
+ "jatayu-vault",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "jatayu-cli"
 version = "1.0.0-alpha.14"
 dependencies = [
  "clap",
+ "jatayu-assistant",
  "jatayu-core",
  "jatayu-mail",
  "jatayu-mcp",
@@ -4281,6 +4300,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "if-addrs",
+ "jatayu-assistant",
  "jatayu-core",
  "jatayu-mail",
  "jatayu-mcp",
@@ -4334,6 +4354,7 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "image",
+ "jatayu-assistant",
  "jatayu-connect",
  "jatayu-core",
  "jatayu-docindex",
@@ -4556,7 +4577,6 @@ dependencies = [
  "blake3",
  "directories",
  "jatayu-core",
- "jatayu-mail",
  "jatayu-os",
  "jatayu-store-postgres",
  "jatayu-store-sqlite",

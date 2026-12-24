@@ -638,7 +638,7 @@ impl Routine {
     /// when dreaming is switched on. See `Vault::set_dreaming`.
     ///
     /// Instructions start empty -- that box is the person's paragraph,
-    /// appended to `crate::dream::instructions` rather than replacing it --
+    /// appended to `jatayu_assistant::dream::instructions` rather than replacing it --
     /// and the routine starts disabled, because `set_dreaming` is what turns
     /// it on, in the same call that makes it.
     pub fn dream(scope: DreamScope) -> Self {
@@ -713,8 +713,8 @@ impl Routine {
         }
         // A person's routine is a prompt and needs one. A dream's or a
         // brief's is the app's own prompt with the person's paragraph merely
-        // appended -- see `crate::dream::instructions` and
-        // `crate::brief::instructions` -- so an empty box beside it is not an
+        // appended -- see `jatayu_assistant::dream::instructions` and
+        // `jatayu_assistant::brief::instructions` -- so an empty box beside it is not an
         // empty routine.
         if matches!(self.kind, RoutineKind::Custom) && self.instructions.trim().is_empty() {
             return Err(Error::Invalid(

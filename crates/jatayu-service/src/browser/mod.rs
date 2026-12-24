@@ -50,7 +50,7 @@ pub mod page;
 pub mod proxy;
 
 use crate::agent::service_tools::{Gate, ServiceTool};
-use jatayu_core::agent::tools::Effect;
+use jatayu_assistant::tools::Effect;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};

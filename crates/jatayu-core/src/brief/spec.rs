@@ -1,8 +1,8 @@
 //! What a brief is: which one, its sections and settings, and the digest a
 //! kept brief was written from.
 //!
-//! Records only. [`super`] builds the digest from the vault and reads the
-//! model's answer; a routine and its runs hold these, so the record model
+//! Records only. `jatayu_assistant::brief` builds the digest from the vault and
+//! reads the model's answer; a routine and its runs hold these, so the record model
 //! must not depend on any of that.
 
 use jiff::Timestamp;
@@ -14,9 +14,6 @@ use crate::Result;
 use crate::id::{CalendarId, EventId, NewsSourceId, StoryId, TaskId, ThreadId, TrackerId};
 use crate::news::script::{ScriptSpeaker, is_name};
 use crate::task::Priority;
-
-#[cfg(doc)]
-use super::{MAX_ITEMS, MIN_FREE_MINUTES};
 
 /// How many words a minute of speech is, which is how a podcast's length in
 /// minutes becomes the length of its script.
@@ -167,9 +164,9 @@ pub enum BriefSection {
 }
 
 impl BriefSection {
-    /// The app this section is about, as [`crate::agent::tools::Domain::app`]
+    /// The app this section is about, as [`crate::domain::Domain::app`]
     /// names apps: a section about one the person switched off is left out of
-    /// every brief ([`digest`]), as the app is left out of everything else.
+    /// every brief (`jatayu_assistant::brief::digest`), as the app is left out of everything else.
     /// `None` for a section every brief may have.
     pub fn app(self) -> Option<&'static str> {
         match self {
@@ -293,7 +290,7 @@ impl BriefSection {
     /// the prose is for what the figure cannot say -- what it means for them
     /// -- and a section that only restated its figure would be the calendar
     /// again.
-    pub(super) fn guidance(self, kind: BriefKind) -> &'static str {
+    pub fn guidance(self, kind: BriefKind) -> &'static str {
         let evening = kind == BriefKind::Evening;
         let weekly = kind == BriefKind::Weekly;
         match self {
@@ -752,7 +749,7 @@ pub struct BriefPart {
 /// What a brief is written from, kept with it so the interface can draw from
 /// the same facts the words were written from.
 ///
-/// Every list is capped -- see [`MAX_ITEMS`] -- and every field defaults, so a
+/// Every list is capped -- see `jatayu_assistant::brief::MAX_ITEMS` -- and every field defaults, so a
 /// brief kept by an older build still reads.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -776,7 +773,7 @@ pub struct BriefDigest {
     pub events: Vec<BriefEvent>,
     /// Time they set aside for themselves that day.
     pub blocks: Vec<BriefBlock>,
-    /// Gaps of [`MIN_FREE_MINUTES`] or more between eight and eight.
+    /// Gaps of `jatayu_assistant::brief::MIN_FREE_MINUTES` or more between eight and eight.
     pub free: Vec<FreeStretch>,
     pub people: Vec<BriefPerson>,
     pub due: Vec<BriefTask>,
@@ -822,7 +819,7 @@ pub struct BriefDigest {
     /// Feedback for the day, when it is on and has something to say.
     pub growth: Option<BriefGrowth>,
     /// The plans they agreed to for the time the brief is about, the longest
-    /// view first, as [`crate::dream::plan_for_run`] words them. Context for
+    /// view first, as `jatayu_assistant::dream::plan_for_run` words them. Context for
     /// the whole brief rather than a section, and not kept with it: the plan
     /// is a page of its own.
     #[serde(skip)]
@@ -1070,7 +1067,7 @@ pub struct BriefDay {
     pub minutes: u32,
     /// All-day events: a trip, a holiday.
     pub all_day: Vec<String>,
-    /// The day's timed events in order, at most [`MAX_DAY_EVENTS`].
+    /// The day's timed events in order, at most `jatayu_assistant::brief::MAX_DAY_EVENTS`.
     pub events: Vec<BriefDayEvent>,
     /// Titles of the tasks due that day.
     pub due: Vec<String>,

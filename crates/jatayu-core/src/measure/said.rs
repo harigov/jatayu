@@ -8,7 +8,7 @@ use crate::tracker::{Aggregate, Tally, Tracker, format_number};
 
 /// A target's line, and for a measured tracker how many points its period has:
 /// with none its value is nought and means nothing.
-pub(crate) struct CountedTarget {
+pub struct CountedTarget {
     pub line: TargetLine,
     pub points: Option<u32>,
 }
@@ -18,7 +18,7 @@ pub(crate) struct CountedTarget {
 /// `points` are in the order they happened. Where they were not all measured
 /// one way, only those measured as the latest was are counted: two ways are
 /// never one median. What adds up counts them all. See [`Point::like_for`].
-pub(crate) fn one_number(points: &[&Point], stat: Aggregate) -> Option<(f64, u32)> {
+pub fn one_number(points: &[&Point], stat: Aggregate) -> Option<(f64, u32)> {
     let latest = points.last()?;
     let values: Vec<f64> = match latest.like_for(stat) {
         Some(like) => {
@@ -31,7 +31,7 @@ pub(crate) fn one_number(points: &[&Point], stat: Aggregate) -> Option<(f64, u32
 }
 
 /// A measured tracker's number in words: `142 wpm, 6 meetings`.
-pub(crate) fn measured_words(tracker: &Tracker, value: f64, points: u32, tally: Tally) -> String {
+pub fn measured_words(tracker: &Tracker, value: f64, points: u32, tally: Tally) -> String {
     if points == 0 {
         return "nothing measured".into();
     }

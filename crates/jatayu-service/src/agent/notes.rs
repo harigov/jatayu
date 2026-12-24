@@ -48,7 +48,7 @@ pub(super) const TEXT_CHARS_IN_NOTE: usize = 160;
 /// fetch check: the note is in every turn of every conversation while
 /// anything is going, and that would ask about the person's own questions
 /// again. Reading a job with `job_status` does: it is a
-/// [`Hears::Saved`](jatayu_core::agent::tools::Hears::Saved) read. Its
+/// [`Hears::Saved`](jatayu_assistant::tools::Hears::Saved) read. Its
 /// notices half does when it quotes a helper -- see
 /// [`notices_note_quotes_strangers`], which [`run_turn`] asks.
 ///
@@ -98,7 +98,7 @@ pub(super) fn background_note(
 pub(super) fn notices_in_note(
     attended: bool,
     read_only: bool,
-    withheld: &[jatayu_core::agent::tools::Domain],
+    withheld: &[jatayu_assistant::tools::Domain],
 ) -> bool {
     attended && !read_only && withheld.is_empty()
 }
@@ -632,7 +632,7 @@ pub(super) fn today_at_a_glance(vault: &Vault, now: &jiff::Zoned) -> Option<Stri
             .map(|z| z.timestamp());
         if let Ok(events) = vault.events(&query) {
             glance.calendars = true;
-            let own = jatayu_core::brief::own_addresses(vault);
+            let own = jatayu_assistant::brief::own_addresses(vault);
             let mut ahead: Vec<_> = events
                 .into_iter()
                 .filter(|e| {
@@ -814,7 +814,7 @@ mod notices_note_tests {
 
     #[test]
     fn only_a_turn_with_every_scope_is_told_of_notices() {
-        use jatayu_core::agent::tools::Domain;
+        use jatayu_assistant::tools::Domain;
         assert!(notices_in_note(true, false, &[]));
         assert!(!notices_in_note(false, false, &[]), "a routine, a job, a dream");
         assert!(!notices_in_note(true, true, &[]), "a turn that may only read");

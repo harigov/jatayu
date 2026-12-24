@@ -118,7 +118,7 @@ pub struct AgentSettings {
     /// The person's own instructions: personality, preferences, house style,
     /// anything they want true of every reply. Prepended to the assistant's
     /// own operating instructions rather than replacing them — see
-    /// [`crate::agent::system_prompt`].
+    /// `jatayu_assistant::prompt::system_prompt`.
     ///
     /// Settings calls this box the **soul**, which is the better name for
     /// what people write in it and the reason the order in `system_prompt`
@@ -400,7 +400,7 @@ impl QuietHours {
 /// `"22:00"` as a time of day, or `None`. A time input may hand back
 /// `"22:00:00"`; the seconds are read and ignored, since quiet hours are kept
 /// to the minute.
-pub(crate) fn parse_clock(text: &str) -> Option<jiff::civil::Time> {
+pub fn parse_clock(text: &str) -> Option<jiff::civil::Time> {
     let mut parts = text.trim().split(':');
     let hour: i8 = parts.next()?.parse().ok()?;
     let minute: i8 = parts.next()?.parse().ok()?;
@@ -656,7 +656,7 @@ pub struct Message {
     pub failed: bool,
     /// Where a mail tool's own result named the thread it touched -- set
     /// only on a [`Role::Tool`] message answering a write in
-    /// [`crate::agent::tools::Domain::Mail`], so the transcript can draw a
+    /// [`crate::domain::Domain::Mail`], so the transcript can draw a
     /// link straight to it ("Archived: Plans for Saturday →") without
     /// re-parsing `content`, which is prose for a person to read, not data
     /// for a client to scrape. `None` for every other tool, and for a mail
@@ -684,7 +684,7 @@ pub struct Message {
     pub files: Vec<crate::id::FileId>,
     /// The toolkits a routed assistant turn was offered by what was on
     /// screen, what was said or a decision model's pick, by name (see
-    /// [`crate::agent::tools::Kit`]). Only ever non-empty on
+    /// `jatayu_assistant::tools::Kit`). Only ever non-empty on
     /// [`Role::Assistant`]. Read back by the next turns while this message
     /// is in their replay window, so a kit offered once stays offered and
     /// the provider's cached prefix -- tools first -- stays the same; the

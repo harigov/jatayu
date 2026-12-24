@@ -9,7 +9,7 @@ use jiff::tz::TimeZone;
 
 use super::Vault;
 use super::session::Domain;
-use crate::agent::tools::Domain as PrivacyDomain;
+use crate::domain::Domain as PrivacyDomain;
 use crate::error::{Error, Result};
 use crate::experiment::{before_window, compare, days_in, during_window, sample};
 use crate::health::Adherence;

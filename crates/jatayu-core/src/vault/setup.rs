@@ -14,7 +14,7 @@ impl Vault {
 
     /// The apps the person switched off -- interface section ids, `"mail"` --
     /// whose tools the assistant is not offered (see
-    /// [`crate::agent::tools::Domain::app`]) and whose names its prompt leaves
+    /// [`crate::domain::Domain::app`]) and whose names its prompt leaves
     /// out. Never the journal, which cannot be switched off. Empty for a vault
     /// with no record, and for one whose record cannot be read: a switch that
     /// cannot be read switches nothing off.

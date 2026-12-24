@@ -330,7 +330,7 @@ mod tests {
     fn every_command_here_is_in_scope_news_and_a_read_never_announces() {
         for command in COMMANDS {
             assert_eq!(command.scope, crate::ctx::Scope::News, "{}", command.name);
-            if matches!(command.effect, jatayu_core::agent::tools::Effect::Read) {
+            if matches!(command.effect, jatayu_assistant::tools::Effect::Read) {
                 assert!(command.change.is_none(), "{} is a read", command.name);
             } else {
                 assert!(command.change.is_some(), "{} writes and says nothing", command.name);

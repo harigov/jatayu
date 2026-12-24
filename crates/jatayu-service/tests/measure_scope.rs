@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use jatayu_core::agent::tools::{self, Effect};
+use jatayu_assistant::tools::{self, Effect};
 use jatayu_core::health::{ManualReading, Metric, Stat, Workout};
 use jatayu_core::id::{TrackerId, TranscriptId};
 use jatayu_core::library::{Item, Kind, LogEntry, LogEvent};

@@ -73,6 +73,7 @@ pub mod research;
 pub mod task;
 pub mod watch;
 
+use crate::agent::aftermath::change_for;
 use crate::agent::{AgentEvent, Asker, JobTurn, Reach, Sink, Turn, Turned};
 use crate::ctx::Scope;
 use crate::events::{Change, Kind, Level, Notification, Op};
@@ -1161,7 +1162,11 @@ fn conclude(
     match ended {
         Ended::Turned(turned) => {
             let Turned { text, prose, steps, wrote, stopped, .. } = turned;
-            changes.extend(wrote.into_iter().map(written_change));
+            changes.extend(
+                wrote
+                    .into_iter()
+                    .map(|(kind, ids)| change_for(kind, ids, Some("assistant".to_string()))),
+            );
             job.steps = steps;
             if cancelled {
                 // Whoever cancelled it has said why. Keep that, and what the
@@ -1211,16 +1216,6 @@ fn conclude(
         changes.extend(executor.ended(vault, &job));
     }
     Some(Settled { job, changes })
-}
-
-/// A write a turn made, as the change that tells windows about it. One or the
-/// other of `id` and `ids`, never both -- see [`Change`]'s own contract.
-fn written_change((kind, ids): (Kind, Vec<String>)) -> Change {
-    let (id, ids) = match ids.len() {
-        1 => (ids.into_iter().next(), Vec::new()),
-        _ => (None, ids),
-    };
-    Change { kind, op: Op::Updated, id, ids, origin: Some("assistant".to_string()) }
 }
 
 fn job_change(id: JobId) -> Change {

@@ -183,7 +183,7 @@ DeclineReason  = NotNow | WrongTime | NeverThis | Other(String)
 
 - `caption` is the sentence the confirmation card already shows for a tool
   call — `describe()` in
-  [`tools/mod.rs`](../../crates/jatayu-core/src/agent/tools/mod.rs) — stored
+  [`tools/mod.rs`](../../crates/jatayu-assistant/src/tools/mod.rs) — stored
   at creation so a proposal still reads after the tool that made it is
   renamed.
 - `why` is one line from the model, capped like a memory. It is the answer
@@ -360,14 +360,14 @@ Rust:
   Then the proposal is marked `Accepted { saved_as, edited }`.
 - **Decline**, `Vault::decline_proposal(id, reason)`. **Expire**, the sweep.
 - **The parse-from-save split.** Every `Write` and `Destructive` tool in
-  [`agent/tools/`](../../crates/jatayu-core/src/agent/tools/) that
+  [`agent/tools/`](../../crates/jatayu-assistant/src/tools/) that
   produces a record gets a `build_*` that returns the record without saving
   it, with `run_*` reduced to `build` then `save`. For `update_*` tools the
   build loads the current record, applies the arguments, and returns the
   after-image with the `updated_at` it started from. `delete_*` and
   `forget` build a `Delete`. `send_draft` builds a `SendMail`.
 - **Drafting mode.** `ToolContext` gains `drafting: bool`. In
-  [`dispatch`](../../crates/jatayu-core/src/agent/tools/mod.rs), a `Read`
+  [`dispatch`](../../crates/jatayu-assistant/src/tools/mod.rs), a `Read`
   tool runs as before; a `Write` or `Destructive` tool has its `build_*`
   called, the result wrapped in a `Proposal` with `caption` from
   `describe()`, `why` from a new optional `why` argument every writing tool

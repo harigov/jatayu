@@ -1,10 +1,11 @@
 //! Which parts of the crate may depend on which.
 //!
 //! The record model -- what a task, a note or a routine is -- sits under
-//! storage, the vault and the assistant's tools. All of it is one crate, so
-//! the compiler allows a record module to name any of the three, and each
-//! time one does the four become a single cycle that can no longer be read,
-//! or split, a layer at a time. This reads `src/` and keeps those names out.
+//! storage and the vault. All of it is one crate, so the compiler allows a
+//! record module to name either, and each time one does the three become a
+//! single cycle that can no longer be read, or split, a layer at a time. This
+//! reads `src/` and keeps those names out. The assistant is above them all in
+//! a crate of its own, which the compiler holds.
 //!
 //! It reads text, not the compiler's idea of the crate: `use` trees, paths
 //! from `crate` or `super`, and the names `lib.rs` re-exports from storage
@@ -13,47 +14,23 @@
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
-/// The files that are storage, the vault or the assistant, and so may name
-/// them. A name ending in `/` is a folder.
+/// The files that are storage or the vault, and so may name them.
+/// A name ending in `/` is a folder.
 const ALLOWED: &[&str] = &[
-    "vault/",
-    "store.rs",
-    "store/",
-    "agent/tools/",
-    "brief.rs",
-    "brief/",
-    "dream.rs",
-    // The crate root declares the three and re-exports from them.
+    "vault/", "store.rs", "store/",
+    // The crate root declares both and re-exports from them.
     "lib.rs",
 ];
 
-/// Files outside [`ALLOWED`] that name one of the three today, each with why.
+/// Files outside [`ALLOWED`] that name one of the two today, each with why.
 /// A line that is no longer true fails the test, so the list only shrinks
 /// unless somebody adds to it on purpose.
 const EXCEPTIONS: &[(&str, &str, &str)] = &[
-    (
-        "agent/onscreen.rs",
-        "agent::tools",
-        "part of the assistant: it describes the record on screen on the same terms a tool \
-         would have read it",
-    ),
     (
         "backup.rs",
         "vault",
         "the keys a backup is sealed under come out of the vault's header, and a restore has \
          nothing else to start from",
-    ),
-    (
-        "period_numbers.rs",
-        "store",
-        "part of the assistant: it counts what happened in a period by querying the vault, \
-         for briefs and plans",
-    ),
-    (
-        "period_numbers.rs",
-        "vault",
-        "part of the assistant: it counts what happened in a period by querying the vault, \
-         for briefs and plans",
     ),
     (
         "testing.rs",
@@ -111,8 +88,8 @@ fn records_do_not_depend_on_storage_the_vault_or_the_tools() {
 
     assert!(
         new.is_empty(),
-        "\nRecord modules must not depend on storage (crate::store), the vault \
-         (crate::vault) or the assistant's tools (crate::agent::tools) outside \
+        "\nRecord modules must not depend on storage (crate::store) or the vault \
+         (crate::vault) outside \
          test code:\n{}\n\nPut what is needed beside the records instead (as \
          domain.rs, record/aad.rs, brief/spec.rs and backup/settings.rs do), or \
          move the code that needs the vault into vault/. If the file really \
@@ -142,9 +119,7 @@ fn the_reader_sees_what_it_should_and_nothing_else() {
     assert_eq!(see(&["task"], "use crate::{Error, store::notes::note_aad};"), ["store"]);
     assert_eq!(see(&["task"], "use crate::{\n    Vault,\n};"), ["vault"]);
     assert_eq!(see(&["task"], "fn f(s: &dyn crate::JournalStore) {}"), ["store"]);
-    assert_eq!(see(&["agent", "desk"], "use super::tools::Domain;"), ["agent::tools"]);
-    assert_eq!(see(&["agent", "desk"], "use crate::agent::{Memory, tools};"), ["agent::tools"]);
-    assert_eq!(see(&["agent"], "fn f() { tools::find(x); }"), ["agent::tools"]);
+    assert_eq!(see(&["task"], "use super::store::notes::note_aad;"), ["store"]);
 
     let quiet = "
         //! See [`crate::vault::Vault`].
@@ -190,7 +165,7 @@ fn child_dir(file: &Path) -> PathBuf {
     }
 }
 
-/// `agent/onscreen.rs` is the module `agent::onscreen`.
+/// `agent/records.rs` is the module `agent::records`.
 fn module_of(name: &str) -> Vec<String> {
     let mut parts: Vec<String> =
         name.trim_end_matches(".rs").split('/').map(str::to_string).collect();
@@ -413,7 +388,7 @@ fn root_exports(lib: &str) -> HashSet<(&'static str, String)> {
     out
 }
 
-/// Which of the three `code`, the body of `module`, names.
+/// Which of the two `code`, the body of `module`, names.
 fn named(
     code: &str,
     module: &[String],
@@ -423,12 +398,7 @@ fn named(
     let mut found = BTreeSet::new();
     let mut i = 0;
     while i < t.len() {
-        // A child of `agent` can be written without saying whose it is.
-        let bare_tools = module == ["agent"]
-            && t[i] == "tools"
-            && t.get(i + 1).is_some_and(|x| x == "::")
-            && (i == 0 || t[i - 1] != "::");
-        if !(t[i] == "crate" || t[i] == "super" || bare_tools) {
+        if !(t[i] == "crate" || t[i] == "super") {
             i += 1;
             continue;
         }
@@ -440,16 +410,13 @@ fn named(
             let supers = path.iter().take_while(|p| *p == "super").count();
             let full: Vec<&str> = if path[0] == "crate" {
                 path[1..].iter().map(String::as_str).collect()
-            } else if supers > 0 {
+            } else {
                 let base = &module[..module.len().saturating_sub(supers)];
                 base.iter().chain(&path[supers..]).map(String::as_str).collect()
-            } else {
-                module.iter().chain(&path).map(String::as_str).collect()
             };
             match full.as_slice() {
                 ["vault", ..] => drop(found.insert("vault")),
                 ["store", ..] => drop(found.insert("store")),
-                ["agent", "tools", ..] => drop(found.insert("agent::tools")),
                 [name, ..] => found
                     .extend(exported.iter().filter(|(_, n)| n == name).map(|(which, _)| *which)),
                 [] => {}

@@ -81,14 +81,14 @@ pub(in crate::agent) fn web_tools(
     offered
 }
 
-/// The first tool that was not in the core's catalogue.
+/// The first tool that was not in the catalogue.
 ///
 /// Every other tool the assistant has reaches the vault, which is synchronous
-/// and local, so it lives in `jatayu_core::agent::tools` with the rest of
-/// the domain. This one opens a socket, and the core has no async runtime, no
+/// and local, so it lives in `jatayu_assistant::tools` with the rest of
+/// the domain. This one opens a socket, and that crate has no async runtime, no
 /// TLS stack and no way to reach the network -- the rule the calendar and the
 /// library features are both built to keep. So it is declared here, beside the
-/// crate that does have those things, rather than bending the core to hold it.
+/// crate that does have those things, rather than bending that one to hold it.
 /// [`read_web_page_tool`] and [`get_weather_tool`] followed it here for the
 /// same reason.
 ///
@@ -460,7 +460,7 @@ pub(in crate::agent) fn look_up_item_tool(vault: Arc<Vault>) -> PortableDynamicT
 /// same scale those use -- and the summary and address are kept alongside
 /// for a note and a citation, since neither tool has a field of its own for
 /// either. Omits whatever the hit did not have, the same reasoning
-/// `agent::tools::library::item_json` gives for doing the same with an
+/// `jatayu_assistant::tools::library::item_json` gives for doing the same with an
 /// `Item`, rather than sending the model an empty string to puzzle over.
 pub(in crate::agent) fn look_up_item_result(hit: &SearchResult, kind: &jatayu_core::Kind) -> Value {
     let mut v = serde_json::json!({ "title": hit.title, "url": hit.url });

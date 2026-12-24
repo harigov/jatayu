@@ -154,7 +154,7 @@ pub(super) async fn authenticate(
             })?;
             let mut authed = server.host.authenticate(token).await?;
             if let Caller::Device(id) = &authed.ctx.caller
-                && jatayu_core::agent::tools::is_mcp_device_id(id)
+                && jatayu_assistant::tools::is_mcp_device_id(id)
             {
                 return Err(CommandError::new(
                     "forbidden",

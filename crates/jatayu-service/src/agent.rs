@@ -113,6 +113,7 @@
 //! | File | What it holds |
 //! |---|---|
 //! | `agent.rs` | this page, the imports every part shares, [`AgentEvent`] and the live-turn counter |
+//! | `aftermath.rs` | what follows a write: the change events, and what each door leaves to be done |
 //! | `confirm.rs` | the person's side of a confirmation -- [`Asker`], [`Typist`], [`Reach`], [`Pending`] -- and the gate's rules about what must be asked |
 //! | `gate.rs` | `ConfirmGate`, the hook every tool call passes through: confirm, park, refuse, record |
 //! | `trust.rs` | where words and addresses came from: provenance, saved words, the untrusted fence |
@@ -136,9 +137,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use jatayu_assistant::onscreen::OnScreen;
+use jatayu_assistant::tools::{self, Caller as ToolCaller, Drafting, Effect, ToolContext};
 use jatayu_core::RoutineRunId;
-use jatayu_core::agent::onscreen::OnScreen;
-use jatayu_core::agent::tools::{self, Caller as ToolCaller, Drafting, Effect, ToolContext};
 use jatayu_core::agent::{
     AgentSettings, Conversation, MailLink, Message as VaultMessage, Role, ToolCall, sites,
 };
@@ -168,6 +169,7 @@ use crate::error::{CommandError, CommandResult, codes};
 // Which tools a turn is offered, and `load_tools`: see the module's own doc.
 mod kits;
 
+pub(crate) mod aftermath;
 mod confirm;
 mod gate;
 pub mod growth;
@@ -186,6 +188,7 @@ mod trust;
 mod turn;
 mod vetting;
 
+use aftermath::*;
 pub use confirm::*;
 pub(crate) use host::ToolHost;
 use notes::*;
@@ -389,8 +392,8 @@ pub enum AgentEvent {
         /// for the assistant, an accepted proposal -- written after a
         /// stranger's words were read: the subject names it and then gives
         /// the text that would be saved, in full). See
-        /// [`jatayu_core::agent::tools::Effect::Outward`] and
-        /// `agent::tools::mail`'s module docs for the first two, the
+        /// [`jatayu_assistant::tools::Effect::Outward`] and
+        /// `jatayu_assistant::tools::mail`'s module docs for the first two, the
         /// `web_search` doc comment below for the third, and
         /// [`must_confirm_fetch`] for the fourth.
         ///
@@ -410,7 +413,7 @@ pub enum AgentEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         site: Option<String>,
         /// Whether the card may offer "later" beside confirm and decline --
-        /// [`jatayu_core::agent::tools::Tool::can_propose`], plus
+        /// [`jatayu_assistant::tools::Tool::can_propose`], plus
         /// `send_draft`, which already has a builder of its own. `false` for
         /// `"search"` and `"fetch"`: neither tool is in the core catalogue
         /// at all, so neither has a proposal form to park into. See

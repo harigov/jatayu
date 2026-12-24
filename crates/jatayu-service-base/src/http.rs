@@ -81,6 +81,7 @@
 //! — so nothing it renders can cause a request of its own; every request
 //! this client makes is one a person, not a webview, chose.
 
+use jatayu_core::llm::vendor;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -678,7 +679,7 @@ pub fn status_error(host: &str, status: reqwest::StatusCode, service: &str) -> C
     match status.as_u16() {
         401 | 403 => CommandError::new(codes::FORBIDDEN, format!("the {service} key was refused")),
         // Out of credit, which only the person can fix, and only there.
-        402 if host == "openrouter.ai" || host.ends_with(".openrouter.ai") => {
+        402 if vendor::host_on_domain(host, vendor::OPENROUTER_HOST) => {
             CommandError::new(codes::FORBIDDEN, OPENROUTER_OUT_OF_CREDIT)
         }
         429 => CommandError::new(

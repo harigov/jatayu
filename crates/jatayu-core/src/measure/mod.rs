@@ -39,4 +39,4 @@ pub use observation::{
     observation_aad,
 };
 pub use point::{Bucket, Follow, Point, PointQuery, Summary, median, quantile, reduce, summary};
-pub(crate) use said::{CountedTarget, measured_words, one_number};
+pub use said::{CountedTarget, measured_words, one_number};

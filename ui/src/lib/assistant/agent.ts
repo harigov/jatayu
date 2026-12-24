@@ -493,8 +493,8 @@ export function replay(messages: AgentMessage[]): Turn[] {
 // *what* it looked up for a shelf, *which* skill it followed -- rather than
 // only the verb a generic name would give. Most of those reach outside the
 // vault and are declared in the service beside this panel rather than in the
-// core's catalogue, so they change in step with it; `read_skill` is the one
-// core tool that earns a case here anyway, because the name alone --
+// assistant's catalogue, so they change in step with it; `read_skill` is the one
+// catalogue tool that earns a case here anyway, because the name alone --
 // "Reading skill" -- loses the one thing a person scanning a long turn most
 // wants to see, which skill it reached for.
 
@@ -1290,7 +1290,7 @@ export function isLoopback(baseUrl: string | null): boolean {
 export const SEARCH_QUERY = '{query}'
 /**
  * The sites the assistant can search without being told how: the names in
- * `BUILT_IN` in `jatayu_core::agent::desk`, in its order. Kept to it by a
+ * `BUILT_IN` in `jatayu_assistant::desk`, in its order. Kept to it by a
  * test that reads the Rust (`scripts/agent.test.mjs`), so Settings never says
  * it knows a site it doesn't.
  */

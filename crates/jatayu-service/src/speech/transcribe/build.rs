@@ -13,7 +13,7 @@ use crate::speech::transcribe::{BoxFuture, Hints, Limits, RawSegment, SpeechChun
 /// speech model's endpoint when it is OpenAI, the address its key is filed
 /// under (`TranscriberConfig::endpoint`). A test below holds the two to one
 /// spelling.
-pub const OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
+pub use jatayu_core::llm::vendor::OPENAI_BASE_URL;
 
 /// Build the configured transcriber. The one place `TranscriberConfig` turns
 /// into a live [`Transcriber`] -- used by the meeting pipeline, by the

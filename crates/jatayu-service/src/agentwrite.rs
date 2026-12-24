@@ -20,8 +20,8 @@
 
 use std::sync::Arc;
 
+use jatayu_assistant::tools::PRIVATE_DOMAINS;
 use jatayu_core::Vault;
-use jatayu_core::agent::tools::PRIVATE_DOMAINS;
 use jatayu_core::id::ConversationId;
 use jatayu_core::llm::ModelTier;
 use jatayu_core::writing::{self, WritingAction, WritingAssist};

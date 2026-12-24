@@ -3,8 +3,8 @@
 // The assistant is told what is in front of somebody with every message, so
 // that "draft a reply turning this down" knows which email "this" is. It used
 // to be one sentence of prose built here -- `the mail app, thread "Re:
-// budget"` -- and the core now does that job instead: see
-// `crates/jatayu-core/src/agent/onscreen.rs` for the three reasons, the
+// budget"` -- and the assistant now does that job instead: see
+// `crates/jatayu-assistant/src/onscreen.rs` for the three reasons, the
 // sharpest of which is that a sentence built in the interface handed a
 // subject line from an account the assistant may not read straight to the
 // model provider that switch exists to keep it from.

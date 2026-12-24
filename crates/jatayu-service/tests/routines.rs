@@ -401,7 +401,7 @@ async fn a_scheduled_run_may_not_send_anything() {
 
     // `send_draft` is only ever *offered* to the assistant on an account
     // that has both acknowledged this provider and switched sending on for
-    // it -- see `agent::tools::mail::account_eligible` and
+    // it -- see `jatayu_assistant::tools::mail::account_eligible` and
     // `AgentMailAccess::permits`, whose default has `send` off. Neither is
     // what this test is about: it must still be refused with nobody
     // watching even once the account itself has said yes, so both are set

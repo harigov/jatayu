@@ -342,7 +342,7 @@ impl Pending {
 /// Runs before any tool body, and stops the destructive ones to ask.
 ///
 /// The list of what is destructive is
-/// [`Effect::Destructive`](jatayu_core::agent::tools::Effect) in the core --
+/// [`Effect::Destructive`](jatayu_assistant::tools::Effect) --
 /// data on the tool rather than a naming convention -- so a tool added later
 /// cannot slip past this by being called something else.
 ///
@@ -410,7 +410,7 @@ pub(super) struct ConfirmGate {
     pub(super) job: bool,
     /// Domains this turn may not reach -- what a job is always kept from plus
     /// what the caller that started it may not see ([`Turn::caller_withheld`]) --
-    /// for the context the gate builds to ask the core's questions.
+    /// for the context the gate builds to ask the catalogue's questions.
     pub(super) withheld: Vec<tools::Domain>,
     /// Set on a research job's turn: what its pages are read *for*. See
     /// [`Self::research_view`].
@@ -433,7 +433,7 @@ pub(super) struct ConfirmGate {
     pub(super) conversation: ConversationId,
     /// The endpoint the assistant is actually configured to use, for
     /// `send_draft`'s own permission check -- see
-    /// [`jatayu_core::agent::tools::ToolContext::assistant_provider`].
+    /// [`jatayu_assistant::tools::ToolContext::assistant_provider`].
     /// Needed only by [`Self::park`]; `describe` never reads it, because
     /// naming what a call is about to act on never needs to check whether it
     /// may.
@@ -493,7 +493,7 @@ pub(super) struct ConfirmGate {
     /// [`ConfirmGate::vet`], read by [`ConfirmGate::on_safe_site`].
     pub(super) vouched_sites: Arc<Mutex<Vec<String>>>,
     /// The sites `search_site` searches, as this turn's tools were built
-    /// with them ([`jatayu_core::agent::desk::all_sites`] of the same
+    /// with them ([`jatayu_assistant::desk::all_sites`] of the same
     /// settings): so the address a question shows is the address the tool
     /// opens, whatever is saved in another window while the card is up.
     pub(super) search_sites: Vec<jatayu_core::agent::desk::SearchSite>,
@@ -506,9 +506,9 @@ pub(super) struct ConfirmGate {
     /// How many more times `create_note` may run for real this turn. `Some`
     /// only while drafting -- see [`Turn::drafting`] -- and always started at
     /// one: a dream may write at most one note, and `direct` on
-    /// [`jatayu_core::agent::tools::Drafting`] is what lets it write for
+    /// [`jatayu_assistant::tools::Drafting`] is what lets it write for
     /// real at all rather than becoming a proposal. Enforced here, not in
-    /// the core, because the core has no notion of "this many calls into a
+    /// the tool, because a tool has no notion of "this many calls into a
     /// run" -- it sees one call at a time.
     pub(super) note_budget: Option<Arc<AtomicU32>>,
     /// Whether this turn may only read -- a brief, or a watch's look. Such a
@@ -637,8 +637,8 @@ pub(super) struct Ran {
     /// `None` until the result arrives -- a call the run abandoned keeps it.
     pub(super) outcome: Option<std::result::Result<String, String>>,
     /// The id (or ids) a successful write named itself, read out of its own
-    /// JSON result -- see `done` and `agent::tools::mail::draft_result` in
-    /// the core, both of which put an `id` in every mutating tool's answer.
+    /// JSON result -- see `done` and `jatayu_assistant::tools::mail::draft_result`,
+    /// both of which put an `id` in every mutating tool's answer.
     /// What lets [`written`] report a `Change` with the record it actually
     /// touched rather than none at all.
     pub(super) ids: Vec<String>,
@@ -1126,7 +1126,7 @@ pub(crate) fn take_one(budget: &AtomicU32) -> bool {
     budget.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok()
 }
 
-/// The tools [`build`] declares itself rather than taking from the core's
+/// The tools [`build`] declares itself rather than taking from the
 /// catalogue. Named once, here, because the gate, the summariser and the
 /// prompt all have to agree on them.
 pub(super) const WEB_SEARCH: &str = "web_search";
@@ -1186,20 +1186,20 @@ pub(super) const JOB_READS_HERE: &[&str] = &[
 /// after the reply -- see [`read_aloud_of`].
 pub(super) const READ_BRIEF: &str = "read_brief";
 /// Offered wherever somebody is there to say a word was said wrong -- see
-/// [`pronunciation_tool`]. Named in the core, whose note to a spoken turn
+/// [`pronunciation_tool`]. Named beside the prompt, whose note to a spoken turn
 /// tells the model about it. One of the tools whose work is kept: see
 /// [`ConfirmGate::keeps_what_strangers_may_have_written`].
-pub(super) const REMEMBER_PRONUNCIATION: &str = jatayu_core::agent::PRONUNCIATION_TOOL;
-/// In the core catalogue, unlike the ones above, but singled out by the gate:
+pub(super) const REMEMBER_PRONUNCIATION: &str = jatayu_assistant::prompt::PRONUNCIATION_TOOL;
+/// In the catalogue, unlike the ones above, but singled out by the gate:
 /// following a web feed puts a request on the network. See `on_tool_call`.
 pub(super) const FOLLOW_SOURCE: &str = "follow_source";
 /// The same way out as [`FOLLOW_SOURCE`]: following a podcast puts its
 /// feed's address on the network, and its episodes after it.
 pub(super) const FOLLOW_PODCAST: &str = "follow_podcast";
-/// Also in the core catalogue, and singled out after it runs: an item filled
+/// Also in the catalogue, and singled out after it runs: an item filled
 /// in from the web carries a stranger's words. See `on_tool_result`.
 pub(super) const GET_ITEM: &str = "get_item";
-/// In the core catalogue too, and singled out by the gate: a routine's
+/// In the catalogue too, and singled out by the gate: a routine's
 /// instructions are what its runs take as the person's own words. See
 /// [`unvouched_addresses`].
 pub(super) const CREATE_ROUTINE: &str = "create_routine";
@@ -1232,10 +1232,10 @@ pub(super) fn assigned_to_assistant(arguments: &Value) -> bool {
         == Some(jatayu_core::Assignee::Assistant)
 }
 
-/// The tools in [`tools::Domain::Jobs`], which are in the core catalogue like
+/// The tools in [`tools::Domain::Jobs`], which are in the catalogue like
 /// any other and are named here because this file offers them on terms of its
 /// own (see [`JobTools`]), wakes the worker after the ones that start or
-/// change a job (see [`wakes_the_worker`]), and gives each a line for their
+/// change a job (see [`follow_ups`]), and gives each a line for their
 /// card (see [`summarise`]).
 ///
 /// `start_research`, `start_watch` and `start_project` begin one; `job_status`
@@ -1265,7 +1265,7 @@ pub(super) const TRASH_FILES: &str = "trash_files";
 /// for the rest of their files says.
 pub(super) const HANDED_FILE_TOOLS: [&str; 5] =
     [FILE_INFO, READ_FILE, DOCUMENT_OUTLINE, READ_DOCUMENT, SEARCH_DOCUMENT];
-/// The document tools (`agent::tools::documents`): every one hands back a
+/// The document tools (`jatayu_assistant::tools::documents`): every one hands back a
 /// document's own words -- its title and chapter names, its passages -- so
 /// every one arms the fetch check as `read_file` does; and the three that
 /// work on one document work on one the person handed over, as `read_file`

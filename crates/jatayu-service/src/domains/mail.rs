@@ -1370,7 +1370,7 @@ impl InviteResponse {
 /// it cannot depend on this crate to borrow [`InviteResponse`] -- onto the
 /// one this file's shared body actually wants. Infallible in practice: the
 /// tool's own schema offers only `accepted`, `tentative` and `declined`
-/// (see `agent::tools::mail::parse_response`), so `NeedsAction` reaching
+/// (see `jatayu_assistant::tools::mail::parse_response`), so `NeedsAction` reaching
 /// here would mean that schema was bypassed, which this refuses rather than
 /// silently answering an invitation nobody asked to answer.
 impl TryFrom<AttendeeResponse> for InviteResponse {
@@ -1506,7 +1506,7 @@ fn refuse_a_reply_to_a_stranger(
 ///
 /// The shared body behind the `respond_to_invite` command below (a person's
 /// own click) and the `respond_to_invite` tool's own
-/// [`invite_responder`](jatayu_core::agent::tools::ToolContext::invite_responder)
+/// [`invite_responder`](jatayu_assistant::tools::ToolContext::invite_responder)
 /// hook, wired up in [`respond_to_invite_for_tool`] -- `jatayu-core`
 /// cannot depend on `jatayu-mail` or `calcard`, the crates that actually
 /// read a `text/calendar` part and build an iTIP reply, so the tool calls
@@ -1644,7 +1644,7 @@ async fn respond_to_invite(
     Ok(())
 }
 
-/// Builds [`invite_responder`](jatayu_core::agent::tools::ToolContext::invite_responder)'s
+/// Builds [`invite_responder`](jatayu_assistant::tools::ToolContext::invite_responder)'s
 /// closure: the same [`respond_to_invite_inner`] the command above wraps,
 /// called directly rather than through [`blocking`] because the tool
 /// catalogue's own caller (`agent::run_tool`, `domains::meta::run_tool`)

@@ -13,11 +13,12 @@
 //! the music", and a model left to itself describes the tool it called.
 
 use crate::agent::service_tools::{Gate, ServiceTool, plain};
-use jatayu_core::agent::tools::Effect;
+use jatayu_assistant::tools::Effect;
 use std::sync::Arc;
 
+use jatayu_assistant::desk::{self as core_desk, AppMatch};
 use jatayu_core::FileId;
-use jatayu_core::agent::desk::{self as core_desk, AppMatch, SearchSite};
+use jatayu_core::agent::desk::SearchSite;
 use jiff::{SignedDuration, Timestamp, Zoned};
 use rig_agent::core::tool::{PortableDynamicTool, ToolExecutionError, ToolOutput};
 use serde_json::{Value, json};

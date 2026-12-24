@@ -46,8 +46,8 @@
 //! that has never had keys is not failing, and one whose keys were removed
 //! was emptied of them on purpose.
 
-use super::SyncReport;
 use super::plaid::{MUTATION_DURING_PAGINATION, Plaid, PlaidError};
+use super::{SyncReport, backoff};
 use crate::ctx::Scope;
 use crate::error::{CommandResult, codes};
 use crate::events::{Change, Kind, Notification, Op};
@@ -78,12 +78,6 @@ const FILLING_INTERVAL: SignedDuration = SignedDuration::from_mins(10);
 /// history never finishes arriving falls back to [`SUCCESS_INTERVAL`] after
 /// this, rather than being asked every ten minutes for ever.
 const FILLING_WINDOW: SignedDuration = SignedDuration::from_hours(24);
-
-/// The first wait after a failure, doubled for each one after it.
-const BACKOFF_FIRST_MINUTES: i64 = 15;
-
-/// The longest wait after failures.
-const BACKOFF_MOST_MINUTES: i64 = 24 * 60;
 
 /// When the loop looks again at a link that wants its sign-in, in case it
 /// was relinked from somewhere that did not clear the flag. Relinking here
@@ -594,13 +588,6 @@ fn delta_of(
 fn next_after_success(link: &BankLink, state: &LinkState, now: Timestamp) -> Timestamp {
     let young = now.duration_since(link.created_at) < FILLING_WINDOW;
     if young && !state.historical_done { now + FILLING_INTERVAL } else { now + SUCCESS_INTERVAL }
-}
-
-/// How long to wait after a failure, given how many came before it: 15
-/// minutes, then 30, an hour, two... capped at a day.
-fn backoff(failures_before: u32) -> SignedDuration {
-    let minutes = BACKOFF_FIRST_MINUTES.saturating_mul(1i64 << failures_before.min(16));
-    SignedDuration::from_mins(minutes.min(BACKOFF_MOST_MINUTES))
 }
 
 /// Record a failure: back off, keep Plaid's words, say so once per outage.

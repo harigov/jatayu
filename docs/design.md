@@ -2336,6 +2336,11 @@ area `91c0…` and took three hours on Tuesday. It cannot say that `91c0…` is
 the same logic back a desktop shell today and a mobile one, and it is
 why the whole test suite runs on a machine that cannot build a GUI.
 
+`jatayu-assistant` stands on it: the tools, the prompt, what is on screen,
+the digest a brief is written from and the dream. The core cannot name it,
+so a record never depends on what the assistant does with it, and editing a
+tool or a prompt does not rebuild storage.
+
 `jatayu-service` is the middle. Every one of the things a vault
 can be asked to do is an entry in one table there, run by name from JSON. That is what
 lets the same command bodies back this window, a server answering three

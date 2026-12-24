@@ -4,7 +4,7 @@
 //! has no socket, no clock beyond what a caller hands it, no notion of a
 //! vault, and no async runtime dependency beyond the futures [`Host`]
 //! itself returns. That is not caution for its own sake; it is the same
-//! argument `jatayu-core::agent::tools` makes about itself, in its own
+//! argument `jatayu-assistant::tools` makes about itself, in its own
 //! module doc, and it is worth restating here because this crate is where
 //! that argument gets tested against a harder case: a *wire* protocol,
 //! with a specification, versions, and a revision that changed while this

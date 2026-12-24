@@ -248,7 +248,7 @@ pub mod codes {
     ];
 }
 
-/// What a [`ToolContext::mail_rate_limit`](jatayu_core::agent::tools::ToolContext::mail_rate_limit)
+/// What a `jatayu_assistant::tools::ToolContext::mail_rate_limit`
 /// hook maps `jatayu_service::service::Service::check_mail_rate_limit`'s
 /// own [`CommandResult`] into -- the one place both `agent.rs` and
 /// `domains::meta::run_tool` build that closure, so the mapping is written
