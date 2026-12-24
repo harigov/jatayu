@@ -1,7 +1,7 @@
 <script lang="ts">
   // Settings → Mail writing: what the person has to say about how the model
-  // writes mail for them, whether it may read their calendar to do it, and
-  // what it has learned from the replies they sent -- shown, so it can be put
+  // writes mail for them, whether it may read their calendar and their notes
+  // to do it, and what it has learned from the replies they sent -- shown, so it can be put
   // right or forgotten, rather than kept somewhere they cannot see.
   //
   // Under Mail and for the same reason: it is about the mail, and it
@@ -12,16 +12,18 @@
   //
   // Three tabs, because one column of all of it was taller than the window
   // and put the Save in the middle of the scroll, with the learned notes --
-  // saved by their own buttons -- under it. What you say and the calendar;
-  // the checks; and learning, whose switch is part of the draft and whose
+  // saved by their own buttons -- under it. What you say, the calendar and the
+  // notes; the checks; and learning, whose switch is part of the draft and whose
   // notes are not. The draft is this component's, so one Save at the foot of
   // any tab saves what was changed on all three.
 
   import { onDestroy } from 'svelte'
   import { accounts } from '../../../lib/accounts/accounts.svelte'
   import { api } from '../../../lib/api'
+  import { isLoopback } from '../../../lib/assistant/agent'
   import { errorMessage, handle, isLocked } from '../../../lib/errors'
   import { relativeTime } from '../../../lib/format'
+  import { models } from '../../../lib/models/models.svelte'
   import { notify } from '../../../lib/ui/notify.svelte'
   import { settingsParts } from '../../../lib/settings/settings-map'
   import { takesPart } from '../../../lib/settings/settings-part.svelte'
@@ -101,6 +103,15 @@
     })
     .catch((e: unknown) => (loadError = errorMessage(e)))
   void accounts.load()
+  void models.refresh()
+
+  /** Every model that writes mail runs on this computer, which is when notes and
+   *  tasks are used without anybody having said so (`MailWriting::notes_for`). */
+  const writesHere = $derived.by(() => {
+    const set = models.settings
+    if (!set) return false
+    return [set.small ?? set.medium, set.medium].every((m) => isLoopback(m.baseUrl))
+  })
 
   // ── What it has learned ──────────────────────────────────────────────
 
@@ -280,6 +291,16 @@
         info="Never descriptions or guests. Calendars of accounts with writing help off send times only. Events with people or a place count as busy; your own blocks can move. Suggests weekdays 9 to 5 unless you say otherwise."
         checked={draft.useCalendar}
         onchange={(on: boolean) => draft && (draft.useCalendar = on)}
+      />
+    </SettingsSection>
+
+    <SettingsSection title="Your notes and tasks">
+      <SwitchRow
+        label="Use my notes and tasks to answer mail"
+        hint="Sends the few that match a message to your AI provider."
+        info="Your computer finds them: seven at most, and none for someone you’ve never written to. Replies go by what they say and don’t quote them. This starts on only if the models that write your mail run on your computer."
+        checked={draft.useNotes ?? writesHere}
+        onchange={(on: boolean) => draft && (draft.useNotes = on)}
       />
     </SettingsSection>
   {:else if sub === 'checks'}

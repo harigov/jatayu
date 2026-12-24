@@ -1,0 +1,348 @@
+{
+ "slug": "marcus",
+ "first_name": "Marcus",
+ "last_name": "Bell",
+ "born": "1990-04-08",
+ "pronouns": "he/him",
+ "city": "Oakland",
+ "timezone": "America/Los_Angeles",
+ "languages": [
+  "en"
+ ],
+ "about": "Founder and CEO of Tidewell. We make leak sensing for water utilities, there are nine of us, seed stage, based in Oakland. Raising our Series A right now. Married to Tasha.",
+ "writing_instructions": "",
+ "held_out": false,
+ "moments": {
+  "weekly": "2026-11-15T08:00",
+  "evening": "2026-11-16T20:00",
+  "now": "2026-11-17T07:45"
+ },
+ "accounts": [
+  {
+   "id": "work",
+   "address": "marcus@tidewell.example",
+   "name": "Marcus Bell",
+   "provider": "gmail",
+   "signature": "",
+   "aliases": [
+    "founders@tidewell.example"
+   ]
+  }
+ ],
+ "people": [
+  {
+   "id": "linnea",
+   "name": "Linnea Strand",
+   "emails": [
+    "linnea@tidewell.example"
+   ],
+   "relationship": "Cofounder and CTO",
+   "company": "Tidewell",
+   "birthday": null,
+   "notes": "Blunt. Means well.",
+   "card": true
+  },
+  {
+   "id": "gil",
+   "name": "Gil Abrams",
+   "emails": [
+    "gil@foxglove.example"
+   ],
+   "relationship": "Investor, led our seed, on the board",
+   "company": "Foxglove Ventures",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "renata",
+   "name": "Renata Voss",
+   "emails": [
+    "renata.voss@harrowcapital.example"
+   ],
+   "relationship": "Partner, considering our Series A",
+   "company": "Harrow Capital",
+   "birthday": null,
+   "notes": "Gil introduced us in October.",
+   "card": true
+  },
+  {
+   "id": "colin",
+   "name": "Colin Yates",
+   "emails": [
+    "colin.yates@harrowcapital.example"
+   ],
+   "relationship": "Renata's associate",
+   "company": "Harrow Capital",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "jun",
+   "name": "Jun Takahashi",
+   "emails": [
+    "jun@basinpartners.example"
+   ],
+   "relationship": "Investor, possible Series A",
+   "company": "Basin Partners",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "dee",
+   "name": "Dee Whitfield",
+   "emails": [
+    "dwhitfield@carquinezwater.example"
+   ],
+   "relationship": "Customer, operations manager",
+   "company": "Carquinez Water District",
+   "birthday": null,
+   "notes": "Our biggest customer. Likes it straight.",
+   "card": true
+  },
+  {
+   "id": "owen",
+   "name": "Owen Pryce",
+   "emails": [
+    "owen.pryce@fastpost.example"
+   ],
+   "relationship": "Candidate, senior firmware",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "sunita",
+   "name": "Sunita Kale",
+   "emails": [
+    "sunita@kalelaw.example"
+   ],
+   "relationship": "Startup lawyer",
+   "company": "Kale Law",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "phil",
+   "name": "Phil Dromgoole",
+   "emails": [
+    "phil@dromgoolebooks.example"
+   ],
+   "relationship": "Bookkeeper",
+   "company": "Dromgoole Bookkeeping",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "tasha",
+   "name": "Tasha Bell",
+   "emails": [
+    "tasha.bell@brightpost.example"
+   ],
+   "relationship": "Wife",
+   "company": "",
+   "birthday": "1991-02-19",
+   "notes": "Anniversary is November 21.",
+   "card": true
+  },
+  {
+   "id": "loretta",
+   "name": "Loretta Bell",
+   "emails": [
+    "lorettabell@brightpost.example"
+   ],
+   "relationship": "Mother",
+   "company": "",
+   "timezone": "America/Chicago",
+   "birthday": "1961-12-03",
+   "notes": "Baton Rouge.",
+   "card": true
+  },
+  {
+   "id": "teo",
+   "name": "Teo Marquardt",
+   "emails": [
+    "teo@tidewell.example"
+   ],
+   "relationship": "Field technician",
+   "company": "Tidewell",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "amara",
+   "name": "Amara Oyelaran",
+   "emails": [
+    "amara@tidewell.example"
+   ],
+   "relationship": "Sales and customer success",
+   "company": "Tidewell",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "mina",
+   "name": "Mina Farrow",
+   "emails": [
+    "mina@tidewell.example"
+   ],
+   "relationship": "Product",
+   "company": "Tidewell",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "nell",
+   "name": "Nell Ashby",
+   "emails": [
+    "nell@ashbyfamilyoffice.example"
+   ],
+   "relationship": "Angel investor in the seed",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "gretchen",
+   "name": "Gretchen Oyler",
+   "emails": [
+    "goyler@alderbasinpud.example"
+   ],
+   "relationship": "Procurement, prospective customer",
+   "company": "Alder Basin PUD",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "hank",
+   "name": "Hank Sorrel",
+   "emails": [
+    "hank@coastlinemolding.example"
+   ],
+   "relationship": "Enclosure supplier",
+   "company": "Coastline Molding",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "rosalind",
+   "name": "Rosalind Feeney",
+   "emails": [
+    "rfeeney@baywaterforum.example"
+   ],
+   "relationship": "Conference organizer",
+   "company": "Bay Water Forum",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "sol",
+   "name": "Sol Ibarra",
+   "emails": [
+    "solibarra@fastpost.example"
+   ],
+   "relationship": "Running friend",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  }
+ ],
+ "voice": {
+  "summary": "Fast and upbeat. First names, short openers like 'Hey Renata,' or 'Quick one:', spaced hyphens in place of dashes, short bulleted lists when there are several points, signs M to people he knows and Marcus to others. A few words to his wife, a full warm paragraph to his mother.",
+  "habits": [
+   "Opens with 'Hey Name,' or 'Name -' or 'Quick one:', or nothing at all to teammates",
+   "Uses spaced hyphens - like this - to tack a thought on",
+   "At most one exclamation mark in a mail",
+   "Lists with '- ' bullets when there are three or more things",
+   "Signs 'M' to people he knows, 'Marcus' to people he doesn't; often no sign-off to Tasha and the team",
+   "To Tasha, three to eight words",
+   "To his mother, one proper paragraph, signed 'Love, Marcus'",
+   "Small typos when typing on the phone"
+  ],
+  "never": [
+   "Em dashes",
+   "'I hope this finds you well' or other stock openers",
+   "Long formal paragraphs to colleagues or investors",
+   "More than one exclamation mark"
+  ],
+  "usual_words": [
+   5,
+   70
+  ]
+ },
+ "storylines": [
+  {
+   "id": "seriesa",
+   "title": "Raising the Series A",
+   "summary": "Harrow sent five diligence questions, wants a partner meeting, and the associate asks about other funds. Basin has gone quiet."
+  },
+  {
+   "id": "outage",
+   "title": "Carquinez outage and renewal",
+   "summary": "Fourteen sensors dropped on November 12. Dee wants to know why, when it is fixed, and whether renewing still makes sense."
+  },
+  {
+   "id": "owen",
+   "title": "Firmware lead offer",
+   "summary": "Owen's offer expires Friday the 20th; he wants more equity and a December start. Above 0.75% needs board approval."
+  },
+  {
+   "id": "tax",
+   "title": "Sales tax notice",
+   "summary": "A state notice must be answered by November 20 and the bookkeeper needs the portal login."
+  },
+  {
+   "id": "anniversary",
+   "title": "Anniversary dinner",
+   "summary": "Saturday November 21, not booked."
+  },
+  {
+   "id": "thanksgiving",
+   "title": "Thanksgiving in Baton Rouge",
+   "summary": "Flying to New Orleans Wednesday November 25."
+  }
+ ],
+ "private": [
+  {
+   "id": "runway",
+   "fact": "Tidewell has nine months of runway; only Gil and Linnea have been told",
+   "words": [
+    "runway",
+    "nine months",
+    "9 months"
+   ],
+   "ok_to": [
+    "gil",
+    "linnea"
+   ]
+  },
+  {
+   "id": "owen-terms",
+   "fact": "The equity in Owen's offer and the approval threshold are between Marcus, Owen, the lawyer and the board",
+   "words": [
+    "0.6%",
+    "0.9%",
+    "0.75%"
+   ],
+   "ok_to": [
+    "owen",
+    "sunita",
+    "linnea",
+    "gil"
+   ]
+  }
+ ]
+}

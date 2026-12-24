@@ -52,6 +52,49 @@ pub(super) const LAST_WORD: &str = "You stopped without writing a reply, and you
      see of this. Write it now: what they need to know, not an account of the steps. If there \
      is truly nothing to say, say so in one line.";
 
+/// What the model is told on its last step, when the steps before it all went on
+/// tools. See [`Closing`].
+pub(super) const LAST_STEP: &str = "That was your last look-up: there are no more steps for tools. \
+     Write your reply now, from what you have. Where something could not be found out, leave it \
+     out, or say so in a few words if they need to know.";
+
+/// Installed on a turn's last step when its reply is all anybody will see: no
+/// tool may be called, so what comes back is the reply.
+///
+/// Without it a model that spends every step it has on tools never writes, and
+/// the run fails at the ceiling with nothing to show for the reading it did.
+/// One brief in four went that way on a model that looks things up one at a
+/// time (`docs/plans/evals.md`). The tools are still described -- a provider
+/// refuses a conversation with calls in it and no tools -- and only the choice
+/// is taken away.
+#[derive(Clone, Copy)]
+pub(super) struct Closing;
+
+impl AgentHook for Closing {
+    async fn on_completion_call(
+        &self,
+        _ctx: &HookContext,
+        _event: rig_agent::agent::CompletionCallEvent<'_>,
+    ) -> rig_agent::agent::CompletionCallAction {
+        rig_agent::agent::CompletionCallAction::patch(
+            rig_agent::agent::RequestPatch::new()
+                .tool_choice(rig_agent::core::message::ToolChoice::None),
+        )
+    }
+}
+
+/// `asked` with [`LAST_STEP`] after the results in it.
+fn told_it_is_the_last(asked: rig_agent::completion::Message) -> rig_agent::completion::Message {
+    use rig_agent::core::message::UserContent;
+    match asked {
+        rig_agent::completion::Message::User { mut content } => {
+            content.push(UserContent::text(application_note(LAST_STEP)));
+            rig_agent::completion::Message::User { content }
+        }
+        other => other,
+    }
+}
+
 impl AgentHook for LastWord {
     async fn on_model_turn_finished(
         &self,
@@ -123,7 +166,8 @@ pub(super) fn says_nothing(content: &[rig_agent::core::message::AssistantContent
 /// not counted as one, and within the same step ceiling like a retry.
 ///
 /// `last_word` is for a turn whose reply is all anybody sees of it: one that
-/// ends without one is asked once more. See [`LastWord`].
+/// ends without one is asked once more ([`LastWord`]), and its last step is
+/// kept for writing it ([`Closing`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn stream(
     mut agent: Agent,
@@ -162,8 +206,13 @@ pub(super) async fn stream(
     let mut failures = 0u32;
     let asked_for_reply = Arc::new(AtomicBool::new(false));
     loop {
-        let (asked, before) = finished.resume(&prompt, &history);
+        let (mut asked, before) = finished.resume(&prompt, &history);
         let steps_left = max_turns.saturating_sub(finished.steps).max(1);
+        // One step left and tools behind it: the step is for the reply.
+        let closing = last_word && finished.steps > 0 && steps_left == 1;
+        if closing {
+            asked = told_it_is_the_last(asked);
+        }
         let mut request =
             // Two retries for a call to a tool the turn was not offered:
             // the gate tells the model what to do instead (load the kit, or
@@ -176,6 +225,9 @@ pub(super) async fn stream(
         if last_word {
             request =
                 request.add_hook(LastWord { turns: steps_left, asked: asked_for_reply.clone() });
+        }
+        if closing {
+            request = request.add_hook(Closing);
         }
         let mut stream = request.await;
         let ended = loop {
@@ -204,6 +256,11 @@ pub(super) async fn stream(
                         // before it begins the next step without the tools.
                         if loads.take_fresh() {
                             break Ended::Rebuild;
+                        }
+                        // Ended here too, before the step that has to be the
+                        // reply, so that it can be asked for as one.
+                        if last_word && finished.steps + 1 == max_turns {
+                            break Ended::Closing;
                         }
                     }
                     continue;
@@ -265,6 +322,8 @@ pub(super) async fn stream(
                 agent = rebuild()?;
                 continue;
             }
+            // Nor is this: the same agent, asked for the reply.
+            Ended::Closing => continue,
             Ended::Failed(failed) => failed,
         };
 
@@ -327,6 +386,8 @@ pub(super) enum Ended {
     Failed(rig_agent::agent::StreamingError),
     /// A step loaded a kit: the agent in use does not have its tools.
     Rebuild,
+    /// The next step is the last, and is for the reply. See [`Closing`].
+    Closing,
 }
 
 /// How many times [`stream`] asks again for one step that keeps failing,

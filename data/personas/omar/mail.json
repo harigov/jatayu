@@ -1,0 +1,1828 @@
+{
+ "threads": [
+  {
+   "id": "gord-door",
+   "account": "personal",
+   "subject": "front door and hall light",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "gord-door-1",
+     "at": "2026-10-03T10:15",
+     "from": "me",
+     "to": [
+      "gord"
+     ],
+     "body": "Hi Gord,\n\nThe light in the third floor hallway has been out since Monday and the front door isn't catching unless you pull it hard. Last night it was just open. Could someone look at both this week? The door is the one that bothers me.\n\nThanks,\nOmar (3B)"
+    },
+    {
+     "id": "gord-door-2",
+     "at": "2026-10-03T17:02",
+     "from": "gord",
+     "to": [
+      "me"
+     ],
+     "body": "OMAR  got it. guy coming TUESDAY for the door. THE BULB IS NOT MY GUY ITS ME i will do it sunday.  pls tell the girl in 2A to STOP proping it with a brick THAT IS WHY it dont catch"
+    },
+    {
+     "id": "gord-door-3",
+     "at": "2026-10-03T17:20",
+     "from": "me",
+     "to": [
+      "gord"
+     ],
+     "body": "Thanks Gord. I'm not getting between you and 2A but I'll move the brick if I see it."
+    }
+   ]
+  },
+  {
+   "id": "maqluba",
+   "account": "personal",
+   "subject": "maqluba report",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "maqluba-1",
+     "at": "2026-10-04T20:30",
+     "from": "me",
+     "to": [
+      "samira"
+     ],
+     "body": "mama I made maqluba. It did not flip. Photo attached so you can tell me what i did (please be nice)",
+     "attachments": [
+      "IMG_2088.jpg"
+     ]
+    },
+    {
+     "id": "maqluba-2",
+     "at": "2026-10-05T01:40",
+     "from": "samira",
+     "to": [
+      "me"
+     ],
+     "body": "Habibi that is not maqluba that is a hill. Too much water and not enough waiting. Let it rest twenty minutes before you turn it. Your teta is looking down and she is not happy. But the colour of the chicken is good, I give you that"
+    }
+   ]
+  },
+  {
+   "id": "steph-leave",
+   "account": "work",
+   "subject": "Leave over new year",
+   "storyline": "wedding",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "steph-leave-1",
+     "at": "2026-10-06T10:42",
+     "from": "me",
+     "to": [
+      "steph"
+     ],
+     "body": "Hey Steph,\n\nCan I take Mon 28 Dec to Fri 8 Jan off? My sister's getting married in Amman on the 2nd.\n\nChecked the rota, I'm not primary for any of it.\n\nOmar"
+    },
+    {
+     "id": "steph-leave-2",
+     "at": "2026-10-06T13:05",
+     "from": "steph",
+     "to": [
+      "me"
+     ],
+     "body": "yes of course. put it in the leave thing so hollis stops asking me who's around. congrats to your sister"
+    },
+    {
+     "id": "steph-leave-3",
+     "at": "2026-10-06T13:09",
+     "from": "me",
+     "to": [
+      "steph"
+     ],
+     "body": "done, thank you!"
+    }
+   ]
+  },
+  {
+   "id": "lina-venue",
+   "account": "personal",
+   "subject": "LOOK",
+   "storyline": "wedding",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "lina-venue-1",
+     "at": "2026-10-10T12:02",
+     "from": "lina",
+     "to": [
+      "me"
+     ],
+     "body": "ok LOOK. the garden place in Abdoun said yes for the 2nd!!!! Sami's mum wants inside because january. I want the lemon trees. vote",
+     "attachments": [
+      "venue_garden.jpg",
+      "venue_hall.jpg"
+     ]
+    },
+    {
+     "id": "lina-venue-2",
+     "at": "2026-10-10T12:30",
+     "from": "me",
+     "to": [
+      "lina"
+     ],
+     "body": "Lemon trees. Obviously. Rent heaters and tell Sami's mum they're a family tradition on our side, she can't check."
+    }
+   ]
+  },
+  {
+   "id": "theo-cabin",
+   "account": "personal",
+   "subject": "cabin",
+   "storyline": "climbing",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "theo-cabin-1",
+     "at": "2026-10-08T19:05",
+     "from": "theo",
+     "to": [
+      "me"
+     ],
+     "body": "cabin. thanksgiving weekend. my aunt's place, there's a sauna that mostly works. you in?"
+    },
+    {
+     "id": "theo-cabin-2",
+     "at": "2026-10-08T20:11",
+     "from": "me",
+     "to": [
+      "theo"
+     ],
+     "body": "can't, I'm covering on call that weekend and there's no signal up there. next time for sure. send photos"
+    },
+    {
+     "id": "theo-cabin-3",
+     "at": "2026-10-12T11:40",
+     "from": "theo",
+     "to": [
+      "me"
+     ],
+     "body": "sauna worked. sort of. you missed jess falling in the lake"
+    }
+   ]
+  },
+  {
+   "id": "cold-priscilla",
+   "account": "personal",
+   "subject": ".NET Developer, hybrid, great team",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "cold-priscilla-1",
+     "at": "2026-10-13T10:20",
+     "from": "Priscilla Oyelaran <p.oyelaran@northbeam-search.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Omar,\n\nI came across your impressive background in C# and cloud services and believe you would be an excellent fit for a Senior .NET Developer position with our client in Markham. They require 5+ years of ASP.NET experience, which I see you have in abundance.\n\nCould you send me your updated resume and your expected rate?\n\nKind regards,\nPriscilla Oyelaran\nNorthbeam Search Partners"
+    },
+    {
+     "id": "cold-priscilla-2",
+     "at": "2026-10-13T12:05",
+     "from": "me",
+     "to": [
+      "Priscilla Oyelaran <p.oyelaran@northbeam-search.example>"
+     ],
+     "body": "Hi Priscilla,\n\nI think this was meant for someone else. I work in Go and haven't used C# or .NET. Good luck with the search.\n\nOmar"
+    }
+   ]
+  },
+  {
+   "id": "steph-sick",
+   "account": "work",
+   "subject": "not coming in",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "steph-sick-1",
+     "at": "2026-10-15T08:05",
+     "from": "me",
+     "to": [
+      "steph"
+     ],
+     "body": "Hey, I've got whatever Devon had. Skipping standup, I'll do the migration review from bed this afternoon if I can look at a screen. If not, it can wait till tomorrow, nothing is on fire."
+    },
+    {
+     "id": "steph-sick-2",
+     "at": "2026-10-15T08:31",
+     "from": "steph",
+     "to": [
+      "me"
+     ],
+     "body": "go to sleep. devon has the review. don't you dare open that laptop"
+    }
+   ]
+  },
+  {
+   "id": "kitewire",
+   "account": "personal",
+   "subject": "Internet dropping all day, account KW-55817",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "kitewire-1",
+     "at": "2026-10-14T13:02",
+     "from": "me",
+     "to": [
+      "Kitewire Support <support@kitewire.example>"
+     ],
+     "body": "Hi,\n\nMy connection has dropped 6 times since 9 this morning, each time for 2 to 5 minutes. I've restarted the modem, swapped the ethernet cable and checked with my own router out of the loop, same thing. I work from home and I've now been kicked out of the same meeting three times.\n\nPlease send a technician rather than asking me to restart it again.\n\nOmar Haddad\naccount KW-55817"
+    },
+    {
+     "id": "kitewire-2",
+     "at": "2026-10-14T15:47",
+     "from": "Dale at Kitewire <support@kitewire.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar,\n\nThank you for the details, and sorry for the trouble. I can see the drops on our side and your signal levels are out of range, so you don't need to restart anything.\n\nThe earliest technician visit is Friday, October 16 between 8 am and 12 pm. I have booked it for you. Someone over 18 needs to be home. I've also put a $20 credit on your next bill.\n\nYour ticket number is 4471902.\n\nDale\nKitewire Support"
+    },
+    {
+     "id": "kitewire-3",
+     "at": "2026-10-16T11:40",
+     "from": "me",
+     "to": [
+      "Kitewire Support <support@kitewire.example>"
+     ],
+     "body": "Dale, tech came, it was a corroded splitter in teh basement. Solid since 11. Thanks for not making me restart it."
+    }
+   ]
+  },
+  {
+   "id": "lg-screen",
+   "account": "personal",
+   "subject": "Senior Backend Engineer at Lumen Grid",
+   "storyline": "lumen",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "lg-screen-1",
+     "at": "2026-10-14T11:12",
+     "from": "naomi",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar,\n\nI'm Naomi, I look after engineering hiring at Lumen Grid. Your application for the senior backend role came to me on Friday and I'd love to set up a 30 minute call. I'd like to hear more about what you're building at Parcelwise (your CV doesn't say much!) and take you through our process.\n\nWould Friday at 12:30 work? If not, Monday after 4.\n\nNaomi"
+    },
+    {
+     "id": "lg-screen-2",
+     "at": "2026-10-14T19:40",
+     "from": "me",
+     "to": [
+      "naomi"
+     ],
+     "body": "Hi Naomi,\n\nFriday 12:30 is good, that's my lunch. Could you call my cell instead of a video link? 416-555-0148.\n\nBest,\nOmar"
+    },
+    {
+     "id": "lg-screen-3",
+     "at": "2026-10-16T14:05",
+     "from": "naomi",
+     "to": [
+      "me"
+     ],
+     "body": "Lovely talking!\n\nSo, next steps: a 60 min technical with Piotr Zielinski, who runs the platform team, then a final round of about three hours. Piotr has almost nothing free until early November, I'm afraid, so you won't hear much from me until then. That's only scheduling, please don't read anything into it.\n\nNaomi"
+    },
+    {
+     "id": "lg-screen-4",
+     "at": "2026-10-16T18:22",
+     "from": "me",
+     "to": [
+      "naomi"
+     ],
+     "body": "Hi Naomi,\n\nEarly November is fine, no rush on my side. That could stop being true, and if it does I'll tell you.\n\nBest,\nOmar"
+    }
+   ]
+  },
+  {
+   "id": "tidepool-heartbeat",
+   "account": "personal",
+   "subject": "lease heartbeat",
+   "storyline": "oss",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "tidepool-heartbeat-1",
+     "at": "2026-10-17T06:14",
+     "from": "bjarke",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar,\n\nI read your issue about leases expiring under slow handlers. You are right, it is a bug, and your patch is mostly right also. One thing: the heartbeat goroutine should stop when the context is cancelled, not only when the handler returns, or we hold a lease on a dead job for one more tick. Do you want to change it or shall I?\n\nCheers\nbjarke"
+    },
+    {
+     "id": "tidepool-heartbeat-2",
+     "at": "2026-10-17T14:05",
+     "from": "me",
+     "to": [
+      "bjarke"
+     ],
+     "body": "Hey bjarke,\n\nGood catch, I'll do it. I'll select on both, ctx.Done() and a done channel from the handler, so whichever fires first kills the ticker. Should be up tonight.\n\nCheers,\nOmar"
+    },
+    {
+     "id": "tidepool-heartbeat-3",
+     "at": "2026-10-19T03:12",
+     "from": "bjarke",
+     "to": [
+      "me"
+     ],
+     "body": "Merged. Nice and small.\n\nIf you want another one, the claim query does a seq scan over 2M rows for one of our users and I have been pretending not to see it."
+    },
+    {
+     "id": "tidepool-heartbeat-4",
+     "at": "2026-10-19T19:30",
+     "from": "me",
+     "to": [
+      "bjarke"
+     ],
+     "body": "oh, I see it. Partial index on (queue, run_at) where state = 'ready' takes my local plan from 400ms to 3ms. PR this week or next, depending on my pager."
+    }
+   ]
+  },
+  {
+   "id": "devon-swap",
+   "account": "work",
+   "subject": "sat the 24th?",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "devon-swap-1",
+     "at": "2026-10-20T11:16",
+     "from": "me",
+     "to": [
+      "devon"
+     ],
+     "body": "Hey Devon,\n\nAny chance you could hold my pager Saturday the 24th, noon till 8ish? I have a thing. I'll take any evening of yours in return.\n\nCheers,\nOmar"
+    },
+    {
+     "id": "devon-swap-2",
+     "at": "2026-10-20T14:30",
+     "from": "devon",
+     "to": [
+      "me"
+     ],
+     "body": "yeah np. I want a weds eve off you tho, my cousins in town the 28th"
+    },
+    {
+     "id": "devon-swap-3",
+     "at": "2026-10-20T14:33",
+     "from": "me",
+     "to": [
+      "devon"
+     ],
+     "body": "deal, the 28th is mine. you're a good man"
+    }
+   ]
+  },
+  {
+   "id": "northline",
+   "account": "personal",
+   "subject": "Your Northline bill is ready",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "northline-1",
+     "at": "2026-10-28T04:02",
+     "from": "Northline Mobile <ebill@northline.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar,\n\nYour October bill is ready.\n\nNumber ending in: 0148\nAmount: $47.46\nPayment: automatic, November 12, 2026\nData used: 6.1 GB of 20 GB\n\nView or download your bill: https://account.northline.example/bills\n\nThis is an automated message. Please do not reply, this mailbox is not read.\nNorthline Mobile, PO Box 880 Station B, Toronto ON\nChange how we contact you: https://account.northline.example/notify",
+     "headers": {
+      "auto_submitted": "auto-generated",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "hl-onsite",
+   "account": "personal",
+   "subject": "Harbourline: next conversation",
+   "storyline": "offer",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "hl-onsite-1",
+     "at": "2026-10-21T11:30",
+     "from": "tess",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar!\n\nThe take-home went down really well, so we'd love to do the onsite! Tuesday the 27th, 1pm to 4pm, Mississauga office or video, your call. Which do you prefer?\n\nTess"
+    },
+    {
+     "id": "hl-onsite-2",
+     "at": "2026-10-21T12:52",
+     "from": "me",
+     "to": [
+      "tess"
+     ],
+     "body": "Hey Tess,\n\nVideo please, if that's really all the same to you. 1 to 4 on the 27th works.\n\nCheers,\nOmar"
+    },
+    {
+     "id": "hl-onsite-3",
+     "at": "2026-10-28T17:45",
+     "from": "tess",
+     "to": [
+      "me"
+     ],
+     "body": "Omar!! I'm not supposed to say much until approvals are through, but I didn't want you sitting there wondering. They really liked you. Kofi in particular. Expect a call next week!!\n\nT"
+    },
+    {
+     "id": "hl-onsite-4",
+     "at": "2026-10-28T21:06",
+     "from": "me",
+     "to": [
+      "tess"
+     ],
+     "body": "that's a nice thing to read at 9pm. thank you, talk next week"
+    }
+   ]
+  },
+  {
+   "id": "slab-news",
+   "account": "personal",
+   "subject": "November at Slab Yard",
+   "storyline": "climbing",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "slab-news-1",
+     "at": "2026-11-01T10:00",
+     "from": "Slab Yard <news@slabyard.example>",
+     "to": [
+      "me"
+     ],
+     "body": "NOVEMBER AT THE YARD\n\nSlab wall reset: closed Nov 23 and 24.\nIntro to lead: two spots left on the 28th.\nLost and found is overflowing. If you own a single blue sock, come get it.\nMembers get 10% off chalk all month, the loose kind only.\n\nSee the calendar: https://slabyard.example/events\nYou get this because you're a member. Unsubscribe: https://slabyard.example/unsub",
+     "headers": {
+      "list_unsubscribe": "<https://slabyard.example/unsub>",
+      "list_id": "news.slabyard.example",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bank",
+   "account": "personal",
+   "subject": "Your October statement is ready",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "bank-1",
+     "at": "2026-11-02T05:30",
+     "from": "Maplecrest Bank <statements@maplecrestbank.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Your statement for chequing account ending 0937 is now available.\n\nFor your security we do not attach statements to email. Sign in to view it: https://online.maplecrestbank.example\n\nThis mailbox is not monitored. Maplecrest Bank will never ask for your password by email.",
+     "headers": {
+      "auto_submitted": "auto-generated",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "corvo",
+   "account": "personal",
+   "subject": "Your fitting is booked: Saturday, November 21",
+   "storyline": "wedding",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "corvo-1",
+     "at": "2026-11-03T12:19",
+     "from": "Corvo Tailoring <bookings@corvotailoring.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hello Omar,\n\nYour appointment is confirmed.\n\nSuit fitting\nSaturday, November 21 at 10:00 am (60 minutes)\n88 Harbord Street\n\nPlease bring the shoes and shirt you plan to wear. To change or cancel, use this link at least 24 hours ahead: https://corvotailoring.example/b/71QX\n\nCorvo Tailoring, 416-555-0172",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cold-tyrell",
+   "account": "personal",
+   "subject": "{{first_name}}, your next move?",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "cold-tyrell-1",
+     "at": "2026-11-05T06:00",
+     "from": "Tyrell Moss <tyrell@codecartel.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hi {{first_name}},\n\nI noticed you've been at {{current_company}} for a while now. Developers like you are in HUGE demand. I'd love to share some roles matched to your {{top_skill}} skills.\n\nBook here: https://codecartel.example/meet/tyrell\n\nCheers,\nTyrell\n\nUnsubscribe: https://codecartel.example/u/99a1"
+    }
+   ]
+  },
+  {
+   "id": "lina-secret",
+   "account": "personal",
+   "subject": "dont tell mama",
+   "storyline": "offer",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "lina-secret-1",
+     "at": "2026-11-05T00:12",
+     "from": "me",
+     "to": [
+      "lina"
+     ],
+     "body": "dont tell mama yet but I got an offer. Harbourline. it's out in Mississauga so I'd be commuting like an adult. still talking to another place too, so nothing is decided\n\n<3"
+    },
+    {
+     "id": "lina-secret-2",
+     "at": "2026-11-05T03:25",
+     "from": "lina",
+     "to": [
+      "me"
+     ],
+     "body": "OMG OMAR. ok she won't hear it from me but you know she can smell these things. also does this mean you're paying for the band"
+    },
+    {
+     "id": "lina-secret-3",
+     "at": "2026-11-05T08:15",
+     "from": "me",
+     "to": [
+      "lina"
+     ],
+     "body": "it means I'm paying for about half a drummer"
+    }
+   ]
+  },
+  {
+   "id": "lg-technical",
+   "account": "personal",
+   "subject": "Technical with Piotr",
+   "storyline": "lumen",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "lg-technical-1",
+     "at": "2026-11-05T10:02",
+     "from": "naomi",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar, finally! Piotr can do Tuesday the 10th at 12:00, one hour, video. Link to follow. Does that work or is noon on a Tuesday impossible for you?"
+    },
+    {
+     "id": "lg-technical-2",
+     "at": "2026-11-05T12:41",
+     "from": "me",
+     "to": [
+      "naomi"
+     ],
+     "body": "Hi Naomi,\n\nTuesday at noon works. I'll take it from somewhere that isn't the office, so if the video is bad I'll switch to audio.\n\nBest,\nOmar"
+    }
+   ]
+  },
+  {
+   "id": "cold-gemma",
+   "account": "personal",
+   "subject": "Platform Engineer role (Toronto)",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "cold-gemma-1",
+     "at": "2026-10-30T11:31",
+     "from": "Gemma Ashdown <gemma@lanternhire.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar, I recruit platform engineers in Toronto and your Postgres work caught my eye. I have a team building event pipelines who want someone who has actually been paged by one. Open to a short call? Gemma, Lanternhire"
+    },
+    {
+     "id": "cold-gemma-2",
+     "at": "2026-11-06T11:34",
+     "from": "Gemma Ashdown <gemma@lanternhire.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Omar, did my last note get buried? No pressure at all. If the timing's wrong just say \"later\" and I'll leave you be until spring. Gemma"
+    }
+   ]
+  },
+  {
+   "id": "theo-photo",
+   "account": "personal",
+   "subject": "evidence",
+   "storyline": "climbing",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "theo-photo-1",
+     "at": "2026-11-06T12:48",
+     "from": "theo",
+     "to": [
+      "me"
+     ],
+     "body": "you on the orange one wednesday. look at that elbow. chicken wing of the year",
+     "attachments": [
+      "IMG_2291.jpg"
+     ]
+    },
+    {
+     "id": "theo-photo-2",
+     "at": "2026-11-06T13:02",
+     "from": "me",
+     "to": [
+      "theo"
+     ],
+     "body": "that's not a chicken wing, that's technique you haven't unlocked yet"
+    }
+   ]
+  },
+  {
+   "id": "cold-jaxon",
+   "account": "personal",
+   "subject": "gm Omar (protocol engineer, fully remote)",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "cold-jaxon-1",
+     "at": "2026-11-08T02:44",
+     "from": "Jaxon Pryde <jaxon@hyperscout.example>",
+     "to": [
+      "me"
+     ],
+     "body": "gm Omar\n\nstealth L2, tier 1 backers, need a protocol eng who actually gets distributed systems. base in stables + tokens, 100% async, no standups ever\n\nwagmi. dm me\njaxon"
+    }
+   ]
+  },
+  {
+   "id": "mama-police",
+   "account": "personal",
+   "subject": "paper from Jordan",
+   "storyline": "pr",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "mama-police-1",
+     "at": "2026-10-22T23:50",
+     "from": "me",
+     "to": [
+      "samira"
+     ],
+     "body": "ya mama, the immigration woman says I need a new shahadet 3adam mahkoumiyeh from Jordan. Any chance you or baba can get it? I can sign a wakala if they need one. No rush but also a bit of rush.\n\nlove you"
+    },
+    {
+     "id": "mama-police-2",
+     "at": "2026-10-23T04:12",
+     "from": "samira",
+     "to": [
+      "me"
+     ],
+     "body": "Habibi of course. Your father says you must send wakala or they will say no, send it TODAY not tomorrow. And why you write me at midnight, you should be sleeping. Are you eating"
+    },
+    {
+     "id": "mama-police-3",
+     "at": "2026-10-23T08:20",
+     "from": "me",
+     "to": [
+      "samira"
+     ],
+     "body": "I am eating. I had eggs. Wakala is signed and attached, the original is in the post.\n\nshukran <3",
+     "attachments": [
+      "wakala_signed.pdf"
+     ]
+    },
+    {
+     "id": "mama-police-4",
+     "at": "2026-11-08T07:14",
+     "from": "samira",
+     "to": [
+      "me"
+     ],
+     "body": "Habibi I HAVE IT!! The man at the office wanted another photo of you, I gave him the one from Lina's graduation where you look like a lawyer. Translated, stamped, everything. Tomorrow I give it to the courier, he says by Friday it reaches you. We talk at nine your time, don't be late"
+    },
+    {
+     "id": "mama-police-5",
+     "at": "2026-11-08T09:52",
+     "from": "me",
+     "to": [
+      "samira"
+     ],
+     "body": "you're the best person in Jordan. Friday is perfect. now go eat something yourself, I saw you yawning. love you"
+    }
+   ]
+  },
+  {
+   "id": "gord-radiator",
+   "account": "personal",
+   "subject": "bedroom radiator, 3B",
+   "storyline": "lease",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "gord-radiator-1",
+     "at": "2026-11-09T07:30",
+     "from": "me",
+     "to": [
+      "gord"
+     ],
+     "body": "Morning Gord,\n\nThe bedroom radiator has been stone cold since the heat came on. The living room one is fine, so it isn't the boiler. It probably just needs bleeding but I don't have the key. Could you or your guy come by? Any evening after 6 is easiest.\n\nOmar (3B)"
+    }
+   ]
+  },
+  {
+   "id": "benefits",
+   "account": "work",
+   "subject": "Benefits enrolment is open until December 4",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "benefits-1",
+     "at": "2026-11-09T11:00",
+     "from": "Parcelwise People <people-noreply@parcelwise.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Open enrolment for 2027 benefits is now live.\n\nACTION REQUIRED: review your health, dental and vision selections and enter your 2027 health spending account amount by Friday, December 4 at 11:59 pm.\n\nIf you take no action, your health, dental and vision elections roll over. Health spending account amounts do not roll over and will be set to $0.\n\nOpen the portal: https://benefits.parcelwise.example/enrol\n\nThis is an automated message. Replies to this address are not monitored.",
+     "headers": {
+      "auto_submitted": "auto-generated",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "devon-401",
+   "account": "work",
+   "subject": "401s on staging",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "devon-401-1",
+     "at": "2026-11-09T17:20",
+     "from": "me",
+     "to": [
+      "devon"
+     ],
+     "body": "is staging throwing 401s on the webhook callbacks for you or is it just me being cursed? started sometime after lunch. ive checked my signing secret three times and its the same one"
+    }
+   ]
+  },
+  {
+   "id": "confirm-email",
+   "account": "personal",
+   "subject": "Please confirm your email address",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "confirm-email-1",
+     "at": "2026-11-09T21:02",
+     "from": "BoulderBook <no-reply@boulderbook.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar,\n\nThanks for signing up to BoulderBook. Please confirm your email address to start booking classes.\n\nConfirm email: https://boulderbook.example/confirm?t=a81f30\n\nThis link expires in 24 hours. If you didn't create an account, you can ignore this message.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cold-brandon",
+   "account": "personal",
+   "subject": "Omar!! Senior Go role, $170K-$210K",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "cold-brandon-1",
+     "at": "2026-11-03T07:02",
+     "from": "Brandon Vell <brandon@talentforge.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Omar!! 🔥 Your profile is FIRE.\n\nI'm working with a Series B that is absolutely CRUSHING it and they need a Go wizard like yesterday. $170K-$210K + equity, remote-first, unlimited PTO, the whole deal.\n\nGot 15 mins this week? Grab a slot: https://talentforge.example/brandon\n\nLet's GOOO\nBrandon"
+    },
+    {
+     "id": "cold-brandon-2",
+     "at": "2026-11-10T07:02",
+     "from": "Brandon Vell <brandon@talentforge.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Omar! Just following up 👆 They're moving FAST and I'd hate for you to miss the rocket ship. Even a \"not now\" helps me out!\n\nB"
+    }
+   ]
+  },
+  {
+   "id": "farida-employer",
+   "account": "personal",
+   "subject": "A separate question",
+   "storyline": "pr",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "farida-employer-1",
+     "at": "2026-11-09T22:10",
+     "from": "me",
+     "to": [
+      "farida"
+     ],
+     "body": "Hi Farida,\n\nSeparate question, not urgent. Hypothetically, if I changed employers in January, does that do anything to the application? Asking for a friend who is me.\n\nBest,\nOmar"
+    },
+    {
+     "id": "farida-employer-2",
+     "at": "2026-11-10T09:02",
+     "from": "farida",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Omar,\n\nIt does not undo it. Your application rests on skilled work you have already completed, and your work permit is an open one. What I must ask is that you tell me if you do move, with the new employment letter, so that the file stays accurate. An omission is far more trouble than a change.\n\nKind regards,\nFarida"
+    },
+    {
+     "id": "farida-employer-3",
+     "at": "2026-11-10T09:20",
+     "from": "me",
+     "to": [
+      "farida"
+     ],
+     "body": "Hi Farida,\n\nThat's a relief, thank you. I'll tell you as soon as anything is real.\n\nBest,\nOmar"
+    }
+   ]
+  },
+  {
+   "id": "payroll-t4",
+   "account": "work",
+   "subject": "T4 slips for 2024 and 2025",
+   "storyline": "pr",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "payroll-t4-1",
+     "at": "2026-11-10T09:32",
+     "from": "me",
+     "to": [
+      "payroll"
+     ],
+     "body": "Hi,\n\nCould you send me my T4 slips for 2024 and 2025? PDF is fine. I need them for my permanent residence file, which has to be complete by the 23rd, so sometime this week or early next would be great.\n\nThanks,\nOmar Haddad"
+    }
+   ]
+  },
+  {
+   "id": "forkconf",
+   "account": "personal",
+   "subject": "Early bird ends Friday (really this time)",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "forkconf-1",
+     "at": "2026-11-10T10:15",
+     "from": "ForkConf <hello@forkconf.example>",
+     "to": [
+      "me"
+     ],
+     "body": "LAST CHANCE FOR EARLY BIRD\n\nForkConf 2027. Montreal, April 14 and 15.\n\nEarly bird tickets are C$349 until this Friday, then C$449.\n\n* 40 talks across two tracks\n* Workshops on April 13 (sold separately)\n* Group rate for teams of 5 or more\n\nGET YOUR TICKET: https://forkconf.example/tickets\n\nSee the first speakers: https://forkconf.example/speakers\n\nForkConf Events Inc., Montreal QC\nYou signed up for updates at forkconf.example. Unsubscribe: https://forkconf.example/unsub/77310",
+     "headers": {
+      "list_unsubscribe": "<https://forkconf.example/unsub/77310>",
+      "list_id": "news.forkconf.example",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cold-work",
+   "account": "work",
+   "subject": "Confidential: Staff-track role (your eyes only)",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "cold-work-1",
+     "at": "2026-11-10T13:44",
+     "from": "Dario Fenn <dario@apexhands.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar,\n\nReaching you here as I couldn't find a personal address. I have a confidential mandate for a Staff Engineer at a well funded logistics disruptor, total comp north of 220. I think you're closer to ready than you believe.\n\nTen minutes this week? Totally discreet.\n\nDario Fenn\nApexhands Executive Search\nIf you'd rather not hear from me, reply STOP."
+    }
+   ]
+  },
+  {
+   "id": "meetup-news",
+   "account": "personal",
+   "subject": "Backend Toronto, Nov 25: Postgres when it stops being small",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "meetup-news-1",
+     "at": "2026-11-10T17:00",
+     "from": "Backend Toronto <news@backendto.example>",
+     "to": [
+      "me"
+     ],
+     "body": "BACKEND TORONTO, NOVEMBER MEETUP\n\nWhen: Wednesday, November 25, 6:30 pm (doors and pizza from 6:00)\nWhere: Rowan Hall, 2nd floor\nCost: free\n\nTalks\n1. Partitioning a 4 TB table without a maintenance window\n2. What we learned from turning autovacuum up\n\nRSVP so we order enough food: https://backendto.example/rsvp/nov\n\nWant to speak in 2027? Reply to Rui or fill in the form: https://backendto.example/speak\n\nYou are getting this because you joined the Backend Toronto list.\nUnsubscribe: https://backendto.example/u/220",
+     "headers": {
+      "list_unsubscribe": "<https://backendto.example/u/220>",
+      "list_id": "list.backendto.example",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "lg-thanks",
+   "account": "personal",
+   "subject": "Today",
+   "storyline": "lumen",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "lg-thanks-1",
+     "at": "2026-11-10T18:20",
+     "from": "me",
+     "to": [
+      "piotr"
+     ],
+     "body": "Hi Piotr,\n\nThanks for today. I kept thinking about your drain question afterwards. I'd still throttle the consumers first, but I was wrong to wave off ordering. Replay two events for one shipment in the wrong order and a delivered parcel goes back to 'in transit'. Partition by shipment id and most of that goes away.\n\nBest,\nOmar"
+    },
+    {
+     "id": "lg-thanks-2",
+     "at": "2026-11-11T08:03",
+     "from": "piotr",
+     "to": [
+      "me"
+     ],
+     "body": "Omar,\n\nYes. That is the answer I was waiting for. It came five hours late but it counts.\n\nP."
+    }
+   ]
+  },
+  {
+   "id": "slab-freeze",
+   "account": "personal",
+   "subject": "freezing my membership",
+   "storyline": "climbing",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "slab-freeze-1",
+     "at": "2026-11-11T08:50",
+     "from": "me",
+     "to": [
+      "slabyard"
+     ],
+     "body": "Hi,\n\nI'm going to be away from Dec 27 to about Jan 9. Can I freeze my membership for that stretch, or for January if you only do whole months?\n\nThanks,\nOmar Haddad"
+    }
+   ]
+  },
+  {
+   "id": "devon-cert",
+   "account": "work",
+   "subject": "your 401 thing",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "devon-cert-1",
+     "at": "2026-11-11T10:31",
+     "from": "devon",
+     "to": [
+      "me"
+     ],
+     "body": "found it. cert on the staging gateway expired monday at noon, nothing to do with your secret. rotated it, should be fine now\n\nu owe me a coffee for making me read nginx logs"
+    },
+    {
+     "id": "devon-cert-2",
+     "at": "2026-11-11T10:40",
+     "from": "me",
+     "to": [
+      "devon"
+     ],
+     "body": "legend, thank you. coffee's on me thursday"
+    }
+   ]
+  },
+  {
+   "id": "rui-talk",
+   "account": "personal",
+   "subject": "January talk?",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "rui-talk-1",
+     "at": "2026-11-11T20:15",
+     "from": "rui",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar,\n\nRui from Backend Toronto. Your five minutes on idempotency keys at the September open mic went over really well, and a few people have asked for the longer version. Would you do a 20 minute talk at the January meetup? It's Thursday the 21st, same place.\n\nI can go through slides with you beforehand if that helps. Please let me know either way, I'm filling January and February now.\n\nThanks,\nRui"
+    }
+   ]
+  },
+  {
+   "id": "streamly",
+   "account": "personal",
+   "subject": "Your Streamly trial has ended",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "streamly-1",
+     "at": "2026-11-12T00:05",
+     "from": "Streamly <billing@streamly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Thanks for trying Streamly!\n\nYour 30 day free trial ended on November 11 and your Standard plan is now active.\n\nPlan: Standard, monthly\nCharged today: $12.99\nNext charge: December 12\nOrder: ST-90341-22\n\nYou can manage or cancel your plan any time: https://streamly.example/account\n\nQuestions? Visit the Help Centre: https://streamly.example/help\nYou are receiving this email because you have a Streamly account. Email preferences: https://streamly.example/prefs",
+     "headers": {
+      "auto_submitted": "auto-generated",
+      "list_unsubscribe": "<https://streamly.example/email>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "alert-lag",
+   "account": "work",
+   "subject": "[Alertline] TRIGGERED: webhook-consumer lag above 10,000",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "alert-lag-1",
+     "at": "2026-11-12T02:10",
+     "from": "Alertline <alerts@alertline.example>",
+     "to": [
+      "me"
+     ],
+     "body": "TRIGGERED  SEV-2\n\nService: webhook-consumer (prod)\nCondition: consumer lag > 10000 for 5m (current 48,212)\nOn call: Omar Haddad (primary)\n\nAcknowledge: https://alertline.example/i/PW-2291/ack\nRunbook: https://docs.parcelwise.example/runbooks/consumer-lag\n\nYou will be escalated to the secondary in 15 minutes if unacknowledged.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cold-mireille",
+   "account": "personal",
+   "subject": "quick question",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "cold-mireille-1",
+     "at": "2026-11-12T09:11",
+     "from": "Mireille Coutu <mireille@talentarbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar, open to hearing about a backend role? Mireille"
+    }
+   ]
+  },
+  {
+   "id": "scam-tax",
+   "account": "personal",
+   "subject": "Your tax refund of $486.20 is pending",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "scam-tax-1",
+     "at": "2026-11-12T15:23",
+     "from": "Revenue Services Canada <refund-desk@rsc-refunds-gov.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Dear taxpayer,\n\nAfter the last annual calculation of your fiscal activity we have determined you are eligible to receive a refund of $486.20.\n\nTo release the funds you must confirm your Social Insurance Number and banking details within 48 hours or the refund will be cancelled.\n\nCONFIRM MY REFUND: http://rsc-refunds-gov.example/claim/8812\n\nDo not reply to this email."
+    }
+   ]
+  },
+  {
+   "id": "gord-renewal",
+   "account": "personal",
+   "subject": "LEASE 3B",
+   "storyline": "lease",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "gord-renewal-1",
+     "at": "2026-11-12T19:41",
+     "from": "gord",
+     "to": [
+      "me"
+     ],
+     "body": "OMAR\nyour lease is up JAN 31. I am doing the renewals now. rent goes up 6% on renewal, that is $2,173 a month from FEB 1.  taxes gas insurance all up, i dont make it up.\n\nNEED TO KNOW BY END OF MONTH if your staying so i can list it if not. dont leave me guessing like 2A did\n\nGord"
+    }
+   ]
+  },
+  {
+   "id": "steph-pagewrite",
+   "account": "work",
+   "subject": "last night",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "steph-pagewrite-1",
+     "at": "2026-11-12T09:05",
+     "from": "steph",
+     "to": [
+      "me"
+     ],
+     "body": "saw the 2am page. sorry. can you write it up today? short is fine, I need something for hollis by friday"
+    },
+    {
+     "id": "steph-pagewrite-2",
+     "at": "2026-11-12T22:45",
+     "from": "me",
+     "to": [
+      "steph"
+     ],
+     "body": "Written up here: https://docs.parcelwise.example/pm/webhook-backlog-1112\n\nShort version: one carrier started sending about 40x their normal volume, our consumer has no per-carrier limit, so everybody else queued behind them. Nothing lost, worst delay 38 min. Fix is a limiter per carrier, ticket filed, not urgent unless they do it again (they might)."
+    },
+    {
+     "id": "steph-pagewrite-3",
+     "at": "2026-11-13T08:50",
+     "from": "steph",
+     "to": [
+      "me"
+     ],
+     "body": "great, that's all I needed. sending it to hollis"
+    }
+   ]
+  },
+  {
+   "id": "power",
+   "account": "personal",
+   "subject": "Your Lakeshore Power bill",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "power-1",
+     "at": "2026-11-06T06:15",
+     "from": "Lakeshore Power <billing@lakeshorepower.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Account 30-55821-7\n\nAmount due: $64.18\nDue date: November 20, 2026\nUsage this period: 212 kWh\n\nView your bill: https://my.lakeshorepower.example/bills\n\nPlease do not reply to this message.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    },
+    {
+     "id": "power-2",
+     "at": "2026-11-13T12:31",
+     "from": "Lakeshore Power <billing@lakeshorepower.example>",
+     "to": [
+      "me"
+     ],
+     "body": "We received your payment of $64.18 on November 13, 2026 for account 30-55821-7.\n\nConfirmation number LP-2209-77140. Your balance is $0.00.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ch-419",
+   "account": "work",
+   "subject": "[parcelwise/dispatch] Bump the Postgres driver to 5.8 (#419)",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "ch-419-1",
+     "at": "2026-11-11T13:02",
+     "from": "Codeharbor <notifications@codeharbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "depbot opened this pull request.\n\nBumps the postgres driver from 5.6.1 to 5.8.0. Release notes and changelog are in the description.\n\n@omarh you are listed as code owner for /internal/store.\n\nhttps://codeharbor.example/parcelwise/dispatch/pull/419",
+     "headers": {
+      "list_id": "dispatch.parcelwise.codeharbor.example",
+      "auto_submitted": "auto-generated",
+      "precedence": "list",
+      "list_unsubscribe": "<https://codeharbor.example/notifications/unsubscribe/8fk2>"
+     }
+    },
+    {
+     "id": "ch-419-2",
+     "at": "2026-11-13T17:30",
+     "from": "Codeharbor <notifications@codeharbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "devon-a merged commit 91bb0c4 into main.\n\nhttps://codeharbor.example/parcelwise/dispatch/pull/419\n\nYou are receiving this because you are a code owner.",
+     "headers": {
+      "list_id": "dispatch.parcelwise.codeharbor.example",
+      "auto_submitted": "auto-generated",
+      "precedence": "list",
+      "list_unsubscribe": "<https://codeharbor.example/notifications/unsubscribe/8fk2>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "courier",
+   "account": "personal",
+   "subject": "Sandline Courier: shipment SL-4471-9920",
+   "storyline": "pr",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "courier-1",
+     "at": "2026-11-09T03:16",
+     "from": "Sandline Courier <no-reply@sandline.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Your shipment is on its way.\n\nTracking number: SL-4471-9920\nFrom: S. HADDAD, Amman, JO\nTo: O. HADDAD, Toronto, ON\nService: International Documents\nEstimated delivery: Friday, November 13\n\nTrack it: https://sandline.example/t/SL44719920\n\nSandline Courier will never ask for payment by email.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    },
+    {
+     "id": "courier-2",
+     "at": "2026-11-13T17:52",
+     "from": "Sandline Courier <no-reply@sandline.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Delivered.\n\nTracking number: SL-4471-9920\nDelivered: Friday, November 13 at 5:47 PM\nSigned for by: O HADDAD\n\nHow did we do? https://sandline.example/feedback",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ch-88",
+   "account": "personal",
+   "subject": "[tidepool-queue/tidepool] Partial index for claim query (#88)",
+   "storyline": "oss",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "ch-88-1",
+     "at": "2026-10-26T21:18",
+     "from": "Codeharbor <notifications@codeharbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "All checks have passed on commit 4a0b51d (omarh: partial index on ready jobs).\n\ntest (pg14)  ok\ntest (pg16)  ok\n\nhttps://codeharbor.example/tidepool-queue/tidepool/pull/88",
+     "headers": {
+      "list_id": "tidepool.tidepool-queue.codeharbor.example",
+      "auto_submitted": "auto-generated",
+      "precedence": "list",
+      "list_unsubscribe": "<https://codeharbor.example/notifications/unsubscribe/2mc9>"
+     }
+    },
+    {
+     "id": "ch-88-2",
+     "at": "2026-10-30T11:47",
+     "from": "Codeharbor <notifications@codeharbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "kmbuthia commented on this pull request.\n\n\"+1, we are running this patch in production since Tuesday and the claim query vanished from our slow log. @omarh thank you!\"\n\nView it on Codeharbor:\nhttps://codeharbor.example/tidepool-queue/tidepool/pull/88#issuecomment-5510\n\nYou are receiving this because you were mentioned.",
+     "headers": {
+      "list_id": "tidepool.tidepool-queue.codeharbor.example",
+      "auto_submitted": "auto-generated",
+      "precedence": "list",
+      "list_unsubscribe": "<https://codeharbor.example/notifications/unsubscribe/2mc9>"
+     }
+    },
+    {
+     "id": "ch-88-3",
+     "at": "2026-11-14T05:09",
+     "from": "Codeharbor <notifications@codeharbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "bjarke commented on this pull request.\n\n\"@omarh conflicts with main after #90. Writing you.\"\n\nhttps://codeharbor.example/tidepool-queue/tidepool/pull/88#issuecomment-5702\n\nYou are receiving this because you were mentioned.",
+     "headers": {
+      "list_id": "tidepool.tidepool-queue.codeharbor.example",
+      "auto_submitted": "auto-generated",
+      "precedence": "list",
+      "list_unsubscribe": "<https://codeharbor.example/notifications/unsubscribe/2mc9>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "tidepool-rebase",
+   "account": "personal",
+   "subject": "#88 needs a rebase",
+   "storyline": "oss",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "tidepool-rebase-1",
+     "at": "2026-11-14T05:22",
+     "from": "bjarke",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar\n\nI tagged you on the PR but I think you get 400 of those a day. #88 no longer applies, sorry, this is my fault, I moved the lease code into claim.go. Can you rebase? And please add one test for an empty batch, the cursor should not advance. Then I merge, and tag 0.9 next weekend if it is in.\n\nNo stress.\n\nbjarke"
+    }
+   ]
+  },
+  {
+   "id": "trellis-still",
+   "account": "personal",
+   "subject": "Are you still interested in Backend Engineer at Quillmark Health?",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "trellis-still-1",
+     "at": "2026-11-14T09:00",
+     "from": "Trellis Jobs <no-reply@trellisjobs.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar,\n\nYou saved Backend Engineer at Quillmark Health on October 2 but haven't applied. Are you still interested?\n\nYes, keep it saved: https://trellisjobs.example/s/yes/88213\nNo, remove it: https://trellisjobs.example/s/no/88213\n\nJobs you don't respond to are removed after 14 days.\n\nYou're receiving this because of your alert settings. Unsubscribe: https://trellisjobs.example/unsubscribe/oh-4471",
+     "headers": {
+      "list_unsubscribe": "<https://trellisjobs.example/unsubscribe/oh-4471>",
+      "precedence": "bulk",
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "farewatch",
+   "account": "personal",
+   "subject": "Price drop: Toronto to Amman, Dec 27 to Jan 9",
+   "storyline": "wedding",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "farewatch-1",
+     "at": "2026-11-15T04:10",
+     "from": "Farewatch <alerts@farewatch.example>",
+     "to": [
+      "me"
+     ],
+     "body": "The fare you're watching dropped.\n\nToronto (YYZ) to Amman (AMM)\nOut Sun Dec 27, back Sat Jan 9\n1 stop, from C$1,684 (was C$1,826)\n\nPrices can change at any time and are not held until booked.\nSee flights: https://farewatch.example/t/yyz-amm-1227\n\nStop watching this fare: https://farewatch.example/stop/7731",
+     "headers": {
+      "list_unsubscribe": "<https://farewatch.example/stop/7731>",
+      "precedence": "bulk",
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "commitlog",
+   "account": "personal",
+   "subject": "The Commit Log #212: your retry loop is a denial of service",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "commitlog-1",
+     "at": "2026-11-15T07:00",
+     "from": "The Commit Log <weekly@commitlog.example>",
+     "to": [
+      "me"
+     ],
+     "body": "THE COMMIT LOG\nIssue 212, November 15, 2026. Read by 41,300 developers.\n\nTOP STORY\nYour retry loop is a denial of service. On jitter, retry budgets and when to give up. (9 min)\nhttps://commitlog.example/212/retries\n\nDATABASES\nPostgres 19 beta: what changed in the planner. (6 min)\nShould queues live in your database? Two teams, two answers. (12 min)\n\nTOOLS\nA one-line shell script for finding what is eating your disk. (2 min)\n\nSPONSOR\nHosted CI that starts in under a second. First 3,000 minutes free.\n\nJOBS\nPost a job from $199: https://commitlog.example/jobs\n\nRead online: https://commitlog.example/212\nForwarded this? Subscribe: https://commitlog.example\nUnsubscribe: https://commitlog.example/unsubscribe",
+     "headers": {
+      "list_unsubscribe": "<https://commitlog.example/unsubscribe>",
+      "list_id": "weekly.commitlog.example",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ch-91",
+   "account": "personal",
+   "subject": "[tidepool-queue/tidepool] Panic when queue name is empty (#91)",
+   "storyline": "oss",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "ch-91-1",
+     "at": "2026-11-15T16:33",
+     "from": "Codeharbor <notifications@codeharbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "vpetrenko opened this issue.\n\nCalling Enqueue with an empty queue name panics in validate() instead of returning an error. Stack trace below.\n\npanic: runtime error: index out of range [0] with length 0\n\n@bjarke @omarh\n\nhttps://codeharbor.example/tidepool-queue/tidepool/issues/91",
+     "headers": {
+      "list_id": "tidepool.tidepool-queue.codeharbor.example",
+      "auto_submitted": "auto-generated",
+      "precedence": "list",
+      "list_unsubscribe": "<https://codeharbor.example/notifications/unsubscribe/2mc9>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "trellis-weekly",
+   "account": "personal",
+   "subject": "9 new jobs for \"backend engineer go toronto\"",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "trellis-weekly-1",
+     "at": "2026-11-16T07:00",
+     "from": "Trellis Jobs <alerts@trellisjobs.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Omar, 9 new jobs match your alert \"backend engineer go toronto\"\n\nSenior Backend Engineer\nFerrostack, Toronto (hybrid). Posted 2 days ago. 41 applicants\n\nGo Developer\nMunicipal Data Co-op, remote in Canada. Posted 3 days ago\n\nSoftware Engineer II\nPinefold, Toronto. Posted 5 days ago. Easy apply\n\nPlatform Engineer\nOrchard Freight, Mississauga. Posted 6 days ago\n\nSee all 9 jobs: https://trellisjobs.example/a/31877\n\nYou set this alert to weekly. Change or turn it off: https://trellisjobs.example/prefs",
+     "headers": {
+      "list_unsubscribe": "<https://trellisjobs.example/unsubscribe/oh-4471>",
+      "precedence": "bulk",
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "allhands",
+   "account": "work",
+   "subject": "All-hands Wednesday 3pm: bring questions",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "allhands-1",
+     "at": "2026-11-16T09:00",
+     "from": "hollis",
+     "to": [
+      "me"
+     ],
+     "body": "Team,\n\nAll-hands is this Wednesday at 3:00 in the big room. Agenda: Q3 numbers, the two new carrier contracts, the hiring pause and what it means for next year, and the holiday party. There's a vote on the party, so please vote.\n\nIf you'd rather ask something anonymously, the form is here: https://docs.parcelwise.example/allhands/questions\n\nHollis"
+    }
+   ]
+  },
+  {
+   "id": "farida-docs",
+   "account": "personal",
+   "subject": "Outstanding items for your file",
+   "storyline": "pr",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "farida-docs-1",
+     "at": "2026-11-06T17:48",
+     "from": "farida",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Omar,\n\nThank you for your time just now. As discussed, two items remain before I can assemble the file.\n\n1. Your police certificate from Jordan, with a certified translation.\n2. Your T4 slips for the last two tax years (2024 and 2025).\n\nI need both in hand no later than Monday, November 23, which leaves one week for review before we submit on the 30th. Please upload them to your client folder rather than attaching them to email.\n\nKind regards,\nFarida"
+    },
+    {
+     "id": "farida-docs-2",
+     "at": "2026-11-06T19:30",
+     "from": "me",
+     "to": [
+      "farida"
+     ],
+     "body": "Hi Farida,\n\nUnderstood. My mother is picking the certificate up in Amman on Sunday and sending it by courier, so it should land next week. I'll ask payroll for the slips.\n\nBest,\nOmar"
+    },
+    {
+     "id": "farida-docs-3",
+     "at": "2026-11-16T09:15",
+     "from": "farida",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Omar,\n\nA brief reminder that the 23rd is one week from today. I do not yet see either the police certificate or the tax slips in your folder. Could you let me know where each stands? If the certificate has not reached you I would like to know now, as a replacement takes many weeks.\n\nKind regards,\nFarida"
+    }
+   ]
+  },
+  {
+   "id": "mama-call",
+   "account": "personal",
+   "subject": "the envelope + Saturday",
+   "storyline": "wedding",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "mama-call-1",
+     "at": "2026-11-16T13:55",
+     "from": "samira",
+     "to": [
+      "me"
+     ],
+     "body": "Omar habibi, did the paper arrive?? I look on the courier website and it says something in English that I don't trust.\n\nAnd Saturday I want to see your face. Your khalto Rima is coming for dinner and she wants to ask you about the wedding and also to show you her knee. So 6 o'clock our time. That is 10 in your morning, I checked, don't argue\n\nAnd did you do the suit? Lina says you did not do the suit\n\nMama"
+    }
+   ]
+  },
+  {
+   "id": "hl-offer",
+   "account": "personal",
+   "subject": "Your offer from Harbourline",
+   "storyline": "offer",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "hl-offer-1",
+     "at": "2026-11-04T13:15",
+     "from": "tess",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar!\n\nSO good to talk just now. Your offer letter is attached (yay!). Headlines so you don't have to dig: Backend Developer II, $132,000 base, start date Monday January 11, three weeks vacation, benefits from day one.\n\nThe offer is open until 5pm on Wednesday November 18. Questions welcome any time, silly ones especially.\n\nTess",
+     "attachments": [
+      "Harbourline_offer_O_Haddad.pdf"
+     ]
+    },
+    {
+     "id": "hl-offer-2",
+     "at": "2026-11-04T18:47",
+     "from": "me",
+     "to": [
+      "tess"
+     ],
+     "body": "Hi Tess,\n\nThank you, really. I've got it and I'll read it properly this weekend.\n\nOne I already have: is the office 2 days a week or 3? The posting said 2, Kofi said 3.\n\nCheers,\nOmar"
+    },
+    {
+     "id": "hl-offer-3",
+     "at": "2026-11-05T09:30",
+     "from": "tess",
+     "to": [
+      "me"
+     ],
+     "body": "Great catch!! It's 3 for the first two months while you settle in, then 2. Kofi only told you half the story :)\n\nT"
+    },
+    {
+     "id": "hl-offer-4",
+     "at": "2026-11-09T21:14",
+     "from": "me",
+     "to": [
+      "tess"
+     ],
+     "body": "Hey Tess,\n\nOne more. My sister's getting married in Amman on Jan 2 and I'm planning to be back on the 9th, so starting on the 11th is fine. I'll just be landing Saturday night and may look like it on Monday. Flagging in case anyone minds.\n\nOmar"
+    },
+    {
+     "id": "hl-offer-5",
+     "at": "2026-11-10T10:05",
+     "from": "tess",
+     "to": [
+      "me"
+     ],
+     "body": "Nobody minds!! Congratulations to your sister!! Half the team will still be in a holiday fog anyway. Start date stays the 11th."
+    },
+    {
+     "id": "hl-offer-6",
+     "at": "2026-11-16T15:40",
+     "from": "tess",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar!\n\nChecking in since it's offer week (eek). Do you have any questions at all, about the letter, benefits, the team? And when can we expect the signed letter from you? I'm putting the laptop order in this week and Kofi keeps asking :)\n\nFriendly reminder it's open until Wednesday at 5.\n\nTess"
+    }
+   ]
+  },
+  {
+   "id": "ch-412",
+   "account": "work",
+   "subject": "[parcelwise/dispatch] Dead-letter view with requeue (#412)",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "ch-412-1",
+     "at": "2026-11-10T15:48",
+     "from": "Codeharbor <notifications@codeharbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "devon-a commented on this pull request.\n\nIn web/deadletter/Row.tsx:\n\n\"@omarh nit: disable requeue while the request is in flight, otherwise I will personally click it eleven times\"\n\nReply to this email directly or view it on Codeharbor:\nhttps://codeharbor.example/parcelwise/dispatch/pull/412#discussion-8821\n\nYou are receiving this because you were mentioned.",
+     "headers": {
+      "list_id": "dispatch.parcelwise.codeharbor.example",
+      "auto_submitted": "auto-generated",
+      "precedence": "list",
+      "list_unsubscribe": "<https://codeharbor.example/notifications/unsubscribe/8fk2>"
+     }
+    },
+    {
+     "id": "ch-412-2",
+     "at": "2026-11-13T14:12",
+     "from": "Codeharbor <notifications@codeharbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "smarchetti approved this pull request.\n\n\"lgtm once devon's nit is in. @omarh can you also add the carrier filter before the demo if it's cheap, not a blocker\"\n\nView it on Codeharbor:\nhttps://codeharbor.example/parcelwise/dispatch/pull/412\n\nYou are receiving this because you authored the thread.",
+     "headers": {
+      "list_id": "dispatch.parcelwise.codeharbor.example",
+      "auto_submitted": "auto-generated",
+      "precedence": "list",
+      "list_unsubscribe": "<https://codeharbor.example/notifications/unsubscribe/8fk2>"
+     }
+    },
+    {
+     "id": "ch-412-3",
+     "at": "2026-11-16T16:05",
+     "from": "Codeharbor <notifications@codeharbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "All checks have passed on commit 7c19ae2 (omarh: disable requeue while pending).\n\nbuild  ok  2m 14s\ntest  ok  6m 41s\nlint  ok  48s\n\nhttps://codeharbor.example/parcelwise/dispatch/pull/412/checks",
+     "headers": {
+      "list_id": "dispatch.parcelwise.codeharbor.example",
+      "auto_submitted": "auto-generated",
+      "precedence": "list",
+      "list_unsubscribe": "<https://codeharbor.example/notifications/unsubscribe/8fk2>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "lg-final",
+   "account": "personal",
+   "subject": "Lumen Grid final round",
+   "storyline": "lumen",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "lg-final-1",
+     "at": "2026-11-13T16:50",
+     "from": "naomi",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar, good news before the weekend! Piotr was really happy with Tuesday and we'd like you in for the final round.\n\nI'm waiting on three people's calendars, so I'll send you times on Monday.\n\nNaomi"
+    },
+    {
+     "id": "lg-final-2",
+     "at": "2026-11-13T18:01",
+     "from": "me",
+     "to": [
+      "naomi"
+     ],
+     "body": "Hi Naomi,\n\nThat's great, thank you. Monday's fine.\n\nOmar"
+    },
+    {
+     "id": "lg-final-3",
+     "at": "2026-11-16T17:05",
+     "from": "naomi",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Omar!\n\nTwo options for the final: Thursday the 19th, 2:00 to 5:00, or Friday the 20th, 9:00 to 12:00. Same format either way: system design with Piotr, then two conversations with people on the team. It's in person, our office on Adelaide, 4th floor.\n\nCould you tell me which by end of day tomorrow so I can hold the panel?\n\nAlso, what salary are you looking for? I have to put something in the system before we go any further.\n\nThanks!\nNaomi"
+    }
+   ]
+  },
+  {
+   "id": "devon-review",
+   "account": "work",
+   "subject": "#431 before thurs",
+   "storyline": "oncall",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "devon-review-1",
+     "at": "2026-11-16T17:34",
+     "from": "devon",
+     "to": [
+      "me"
+     ],
+     "body": "yo can you look at #431 by end of wednesday? its the retries one, I'm showing it thurs and I dont want to find out in front of hollis that the jitter is wrong. test is kind of ugly, sorry in advance\n\nalso do you know if the hdmi in the big room works again"
+    }
+   ]
+  },
+  {
+   "id": "steph-december",
+   "account": "work",
+   "subject": "December",
+   "storyline": "oncall",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "steph-december-1",
+     "at": "2026-11-16T18:12",
+     "from": "steph",
+     "to": [
+      "me"
+     ],
+     "body": "omar, quick one before I forget (again)\n\nwould you lead the on-call rotation for december? means owning the schedule, running monday handover, being the escalation for whoever's primary. not more pages, honestly. you know the queue stuff better than anyone and I can't do this AND the audit\n\nalso is everything ok? you seem quiet. not a telling off, just checking\n\nS"
+    }
+   ]
+  },
+  {
+   "id": "theo-wed",
+   "account": "personal",
+   "subject": "wed?",
+   "storyline": "climbing",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "theo-wed-1",
+     "at": "2026-11-16T18:40",
+     "from": "theo",
+     "to": [
+      "me"
+     ],
+     "body": "wed 7? slab yard. the orange one misses you. I can also be talked into ramen after"
+    }
+   ]
+  },
+  {
+   "id": "forkful",
+   "account": "personal",
+   "subject": "Your Forkful receipt: Shawarma Barn",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "forkful-1",
+     "at": "2026-11-16T21:52",
+     "from": "Forkful <receipts@forkful.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Thanks for your order, Omar.\n\nOrder FK-7720-4418 from Shawarma Barn\n1 x Chicken shawarma plate   $16.50\n1 x Extra garlic sauce   $1.25\nDelivery and service   $5.87\nTip   $4.00\nTotal   $27.62, paid with card ending 4410\n\nSomething wrong? https://forkful.example/help",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ch-431",
+   "account": "work",
+   "subject": "[parcelwise/dispatch] Retry webhook deliveries with backoff and jitter (#431)",
+   "storyline": "oncall",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "ch-431-1",
+     "at": "2026-11-16T17:29",
+     "from": "Codeharbor <notifications@codeharbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "devon-a requested your review on this pull request.\n\nRetry webhook deliveries with backoff and jitter\n+318 -74 across 9 files\n\n\"Caps at 8 attempts, then dead-letters. @omarh the dead-letter row has a new `attempts` column, your view might want it.\"\n\nhttps://codeharbor.example/parcelwise/dispatch/pull/431\n\nYou are receiving this because your review was requested.",
+     "headers": {
+      "list_id": "dispatch.parcelwise.codeharbor.example",
+      "auto_submitted": "auto-generated",
+      "precedence": "list",
+      "list_unsubscribe": "<https://codeharbor.example/notifications/unsubscribe/8fk2>"
+     }
+    },
+    {
+     "id": "ch-431-2",
+     "at": "2026-11-17T00:41",
+     "from": "Codeharbor <notifications@codeharbor.example>",
+     "to": [
+      "me"
+     ],
+     "body": "devon-a pushed 1 commit.\n\n3e0d9f1  make the jitter test less flaky (i hope)\n\nhttps://codeharbor.example/parcelwise/dispatch/pull/431/files\n\nYou are receiving this because your review was requested.",
+     "headers": {
+      "list_id": "dispatch.parcelwise.codeharbor.example",
+      "auto_submitted": "auto-generated",
+      "precedence": "list",
+      "list_unsubscribe": "<https://codeharbor.example/notifications/unsubscribe/8fk2>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "lina-dates",
+   "account": "personal",
+   "subject": "dates!! and things",
+   "storyline": "wedding",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "lina-dates-1",
+     "at": "2026-11-15T13:12",
+     "from": "lina",
+     "to": [
+      "me"
+     ],
+     "body": "omar!!! three things dont ignore me\n\nwhen are you landing. baba wants to know for the airport and Sami's cousins want the spare room so I need actual dates\n\nhave you done the suit fitting. if you turn up in the grey one from my graduation I will seat you with the children\n\nand will you say something at the dinner?? a little speech. like 2 min. not a ted talk. you're the only one who can make baba laugh and cry in the same minute and I'm not asking him"
+    },
+    {
+     "id": "lina-dates-2",
+     "at": "2026-11-17T01:30",
+     "from": "lina",
+     "to": [
+      "me"
+     ],
+     "body": "also if you say no to the speech I'm asking Ziad and you know what he'll do. wallah he'll bring slides"
+    }
+   ]
+  },
+  {
+   "id": "cold-kasimir",
+   "account": "personal",
+   "subject": "Referred to me: you",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "cold-kasimir-1",
+     "at": "2026-11-17T06:05",
+     "from": "Kasimir Dole <kasimir@vantrellis-recruit.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Omar,\n\nYour name came up twice this month, which in my line of work means something. I place backend people into payments firms. I don't do spray and pray.\n\nIf you are content where you are, ignore me and I won't write again. If you aren't, send me two times next week.\n\nKasimir Dole"
+    }
+   ]
+  }
+ ]
+}

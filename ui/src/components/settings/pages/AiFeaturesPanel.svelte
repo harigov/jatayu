@@ -138,7 +138,7 @@
       case 'writing':
         return {
           hint: 'Drafts and polishes mail in your voice. Uses the Everyday model.',
-          info: 'Suggests replies, drafts from a few words and polishes, using your calendar for times. About once a day it reads recent replies to learn your style. Turn that off in Mail writing.',
+          info: 'Suggests replies as mail arrives, drafts from a few words and polishes, using your calendar for times. About once a day it reads recent replies to learn your style. Change what it reads in Mail writing.',
         }
     }
   }

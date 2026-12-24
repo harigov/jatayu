@@ -1,0 +1,1449 @@
+{
+ "threads": [
+  {
+   "id": "truss-question",
+   "account": "school",
+   "subject": "Question about problem 4.18",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "truss-1",
+     "at": "2026-10-05T21:48",
+     "from": "me",
+     "to": [
+      "albrecht"
+     ],
+     "body": "Dear Professor Albrecht,\n\nI hope you are doing well. I have been working on problem 4.18 and I do not understand why member CD is a zero force member, since there is a load on the truss. I have redone the joint equations several times and I keep getting a value for it. Would it be possible to ask you about this at your office hours on Wednesday?\n\nSincerely,\nTyler Nguyen"
+    },
+    {
+     "id": "truss-2",
+     "at": "2026-10-06T07:12",
+     "from": "albrecht",
+     "to": [
+      "me"
+     ],
+     "body": "Mr. Nguyen,\n\nIsolate joint C. Two members are collinear, the third is not, and nothing is applied at C. Sum forces perpendicular to the collinear pair. The load you are worried about is at another joint and does not appear in that equation.\n\nIf you are still unconvinced, Wednesday at 10. Bring the drawing, not only the algebra.\n\nRA"
+    },
+    {
+     "id": "truss-3",
+     "at": "2026-10-06T12:30",
+     "from": "me",
+     "to": [
+      "albrecht"
+     ],
+     "body": "Dear Professor Albrecht,\n\nThank you, I see it now. I was including the load at B in the equations for joint C, which was my mistake.\n\nSincerely,\nTyler Nguyen"
+    }
+   ]
+  },
+  {
+   "id": "probation-plan",
+   "account": "school",
+   "subject": "Our plan for this term",
+   "storyline": "advising",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "plan-1",
+     "at": "2026-10-07T16:22",
+     "from": "denise",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Tyler,\n\nGood to see you yesterday. Putting what we discussed in writing so neither of us has to remember it.\n\nYou are on academic probation for the fall term. Your cumulative is 2.4. To come off you need a term GPA of 2.5 or better AND no grade below a C in any CE course. If you get stuck in Statics, go to Kenji or Prof. Albrecht early, not in December.\n\nThere will be an advising hold on your account before spring registration. It comes off after we meet, not before.\n\nPlease reply so I know you've read this.\n\nMs. Fowler"
+    },
+    {
+     "id": "plan-2",
+     "at": "2026-10-07T23:05",
+     "from": "me",
+     "to": [
+      "denise"
+     ],
+     "body": "Dear Ms. Fowler,\n\nThank you for sending this. I have read it and I understand what I need to do to come off probation. I will go to the Statics TA if I fall behind, and I will meet with you before registration.\n\nSincerely,\nTyler Nguyen"
+    },
+    {
+     "id": "plan-3",
+     "at": "2026-10-08T08:40",
+     "from": "denise",
+     "to": [
+      "me"
+     ],
+     "body": "Perfect, thank you. You've got this.\n\nMs. F"
+    }
+   ]
+  },
+  {
+   "id": "parking-citation",
+   "account": "school",
+   "subject": "Parking Citation PK-55821 issued",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "cite-1",
+     "at": "2026-10-09T11:17",
+     "from": "Austin Poly Parking <no-reply@parking.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "A citation has been issued to a vehicle registered to your account.\n\nCitation: PK-55821\nLocation: Lot 7 (Harwell)\nViolation: No valid permit displayed\nAmount: $40.00\n\nPay or appeal within 14 days: https://parking.austinpoly.example/citations/PK-55821\n\nUnpaid citations are posted to your student account and may result in a registration hold. This mailbox is not monitored.",
+     "headers": {
+      "auto_submitted": "auto-generated",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "eweek-table",
+   "account": "school",
+   "subject": "E-Week table thurs??",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "eweek-1",
+     "at": "2026-10-12T13:05",
+     "from": "Odalys Ferrer <oferrer@austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hiii Tyler!! You came to the first Steel Bridge meeting so you're on my list, sorry lol. We're really short for the table on Thursday Oct 15, 5-7pm, outside Harwell. You basically just stand there and hand out stickers. Could you do even one hour?"
+    },
+    {
+     "id": "eweek-2",
+     "at": "2026-10-12T15:41",
+     "from": "me",
+     "to": [
+      "Odalys Ferrer <oferrer@austinpoly.example>"
+     ],
+     "body": "hey sorry i cant, i work tuesday and thursday nights. hope it goes good"
+    },
+    {
+     "id": "eweek-3",
+     "at": "2026-10-12T15:44",
+     "from": "Odalys Ferrer <oferrer@austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "no worries!! next time"
+    }
+   ]
+  },
+  {
+   "id": "parking-appeal",
+   "account": "school",
+   "subject": "Appeal for citation PK-55821",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "appeal-1",
+     "at": "2026-10-09T18:34",
+     "from": "me",
+     "to": [
+      "Parking Appeals <appeals@parking.austinpoly.example>"
+     ],
+     "attachments": [
+      "permit.jpg"
+     ],
+     "body": "Hello,\n\nI got citation PK-55821 today in Lot 7. My permit was in the car, it slid under the sunshade when I closed the door. I attached a picture of where it was.\n\nI would like to appeal this. $40 is a lot when I already paid for the permit that was sitting right there.\n\nThank you,\nTyler Nguyen"
+    },
+    {
+     "id": "appeal-2",
+     "at": "2026-10-14T10:02",
+     "from": "R. Galindo <appeals@parking.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Tyler,\n\nWe have reviewed your appeal. Your permit is valid but was not displayed, so the citation stands. As a one-time courtesy it has been reduced to $10.00. Please make sure the permit is affixed to the windshield and not left loose.\n\nR. Galindo\nParking Services"
+    },
+    {
+     "id": "appeal-3",
+     "at": "2026-10-14T12:19",
+     "from": "me",
+     "to": [
+      "Parking Appeals <appeals@parking.austinpoly.example>"
+     ],
+     "body": "Ok, thank you for reducing it. I will stick it on the windshield today.\n\nTyler"
+    }
+   ]
+  },
+  {
+   "id": "soccer-season",
+   "account": "school",
+   "subject": "season fee",
+   "storyline": "soccer",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "fee-1",
+     "at": "2026-10-14T16:50",
+     "from": "drew",
+     "to": [
+      "me"
+     ],
+     "body": "NGUYEN. fall 2 season. 20 bucks a head by friday or the rec office eats our spot. you back or did the last game scare you off"
+    },
+    {
+     "id": "fee-2",
+     "at": "2026-10-14T17:03",
+     "from": "me",
+     "to": [
+      "drew"
+     ],
+     "body": "yeah im down. ill send it tonight\n\nthe last game was the refs fault"
+    }
+   ]
+  },
+  {
+   "id": "smoke-alarm",
+   "account": "school",
+   "subject": "last night",
+   "storyline": "apartment",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "smoke-1",
+     "at": "2026-10-19T09:58",
+     "from": "caleb",
+     "to": [
+      "me"
+     ],
+     "body": "Question for you. Was somebody cooking at 2am or did I dream the smoke alarm"
+    },
+    {
+     "id": "smoke-2",
+     "at": "2026-10-19T10:12",
+     "from": "me",
+     "to": [
+      "caleb"
+     ],
+     "body": "u dreamed it"
+    },
+    {
+     "id": "smoke-3",
+     "at": "2026-10-19T10:15",
+     "from": "caleb",
+     "to": [
+      "me"
+     ],
+     "body": "THE POT IS IN THE SINK TYLER. there is a BLACK CIRCLE of what used to be rice in it. I am looking at it right now with my eyes"
+    },
+    {
+     "id": "smoke-4",
+     "at": "2026-10-19T10:31",
+     "from": "me",
+     "to": [
+      "caleb"
+     ],
+     "body": "ok my bad. learning experience\n\nill scrub it when i get back"
+    }
+   ]
+  },
+  {
+   "id": "keystone-applied",
+   "account": "school",
+   "subject": "We've received your application - Civil Engineering Intern (Summer 2027)",
+   "storyline": "keystone",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "kapp-1",
+     "at": "2026-10-20T19:52",
+     "from": "Keystone Civil Careers <no-reply@careers.keystonecivil.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Tyler,\n\nThank you for your interest in Keystone Civil. This message confirms that we have received your application for the position of Civil Engineering Intern (Summer 2027), requisition KC-2027-014.\n\nYou can view the status of your application at https://careers.keystonecivil.example/status. If your background matches our needs, a member of our recruiting team will contact you.\n\nPlease do not reply to this message.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "diffeq-notes",
+   "account": "school",
+   "subject": "diff eq notes",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "notes-1",
+     "at": "2026-10-20T22:16",
+     "from": "me",
+     "to": [
+      "ravi"
+     ],
+     "body": "hey did u go to diff eq today? any chance u could send me ur notes, i was there but i fully spaced after like 10 min ngl"
+    },
+    {
+     "id": "notes-2",
+     "at": "2026-10-21T08:03",
+     "from": "ravi",
+     "to": [
+      "me"
+     ],
+     "attachments": [
+      "1020_notes.pdf"
+     ],
+     "body": "Attached. The quiz only covers page 2."
+    },
+    {
+     "id": "notes-3",
+     "at": "2026-10-21T08:20",
+     "from": "me",
+     "to": [
+      "ravi"
+     ],
+     "body": "ur a lifesaver ty"
+    }
+   ]
+  },
+  {
+   "id": "mom-box",
+   "account": "school",
+   "subject": "package",
+   "storyline": "thanksgiving",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "box-1",
+     "at": "2026-10-24T14:06",
+     "from": "me",
+     "to": [
+      "linh"
+     ],
+     "body": "got the box. the mango is already half gone. thank u mom love u"
+    },
+    {
+     "id": "box-2",
+     "at": "2026-10-24T16:31",
+     "from": "linh",
+     "to": [
+      "me"
+     ],
+     "body": "Good. Con share with Caleb, not eat all by yourself nhé. Inside also vitamin, you take.\n\nMẹ"
+    },
+    {
+     "id": "box-3",
+     "at": "2026-10-24T16:40",
+     "from": "me",
+     "to": [
+      "linh"
+     ],
+     "body": "ok mom"
+    }
+   ]
+  },
+  {
+   "id": "bike-ticket",
+   "account": "school",
+   "subject": "is this even legal",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "bike-1",
+     "at": "2026-10-27T23:12",
+     "from": "dex",
+     "to": [
+      "me"
+     ],
+     "body": "dude i got a parking ticket. on my bike"
+    },
+    {
+     "id": "bike-2",
+     "at": "2026-10-27T23:20",
+     "from": "me",
+     "to": [
+      "dex"
+     ],
+     "body": "lmao what"
+    },
+    {
+     "id": "bike-3",
+     "at": "2026-10-27T23:26",
+     "from": "dex",
+     "to": [
+      "me"
+     ],
+     "body": "15 bucks. racks were full so i locked it to the handrail by the science building. didnt even know they could ticket a bike"
+    },
+    {
+     "id": "bike-4",
+     "at": "2026-10-27T23:33",
+     "from": "me",
+     "to": [
+      "dex"
+     ],
+     "body": "appeal it. i got mine knocked down to 10\n\ntell them ur sunshade ate it"
+    }
+   ]
+  },
+  {
+   "id": "heater",
+   "account": "school",
+   "subject": "heater in 4C",
+   "storyline": "apartment",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "heat-1",
+     "at": "2026-10-30T08:14",
+     "from": "me",
+     "to": [
+      "Bluebonnet Commons Leasing <leasing@bluebonnetcommons.example>"
+     ],
+     "body": "hi this is tyler nguyen in 4C. the heater has been making a banging noise every time it kicks on since like monday and last night it smelled like something burning. can someone come look at it soon? we dont really want to use it rn. thank you"
+    },
+    {
+     "id": "heat-2",
+     "at": "2026-10-30T11:42",
+     "from": "Bluebonnet Commons Leasing <leasing@bluebonnetcommons.example>",
+     "to": [
+      "me"
+     ],
+     "cc": [
+      "caleb"
+     ],
+     "body": "Hi Tyler,\n\nThanks for letting us know! I've opened work order 2291. Maintenance is pretty backed up so realistically you're looking at the week of the 9th. If you smell burning again, please shut it off at the thermostat and call the after hours line at (512) 555-0147.\n\nTamsin\nBluebonnet Commons"
+    }
+   ]
+  },
+  {
+   "id": "gym-promo",
+   "account": "school",
+   "subject": "November is free at Iron Barn (no, really)",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "barn-1",
+     "at": "2026-11-01T09:00",
+     "from": "Iron Barn Fitness <hello@news.ironbarnfit.example>",
+     "to": [
+      "me"
+     ],
+     "body": "STUDENTS: JOIN BY NOV 8 AND YOUR FIRST MONTH IS $0\n\nOpen 24 hours on Guadalupe\nNo contract, cancel any time*\nFree towel service in November\n\nCLAIM YOUR MONTH: https://ironbarnfit.example/join?c=NOVFREE\n\n*$19.99/month after the first 30 days. $25 card fee applies. New members only, valid student ID required.\n\nYou are receiving this because you signed up at a campus event.\nView in browser: https://news.ironbarnfit.example/v/88213 | Unsubscribe: https://news.ironbarnfit.example/u/88213",
+     "headers": {
+      "list_unsubscribe": "<https://news.ironbarnfit.example/u/88213>",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "library-flu",
+   "account": "school",
+   "subject": "My shift tonight",
+   "storyline": "library",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "libflu-1",
+     "at": "2026-11-03T14:16",
+     "from": "me",
+     "to": [
+      "gail"
+     ],
+     "body": "Dear Mrs. Prewitt,\n\nI am very sorry for the short notice. I was diagnosed with the flu today and I will not be able to work my shift tonight or on Thursday. I can make up hours later in the month if that helps.\n\nThank you,\nTyler Nguyen"
+    },
+    {
+     "id": "libflu-2",
+     "at": "2026-11-03T14:40",
+     "from": "gail",
+     "to": [
+      "me"
+     ],
+     "body": "Marisol can do tonight. I'll find somebody for Thursday. Leave both off your timesheet.\n\nG."
+    },
+    {
+     "id": "libflu-3",
+     "at": "2026-11-03T14:52",
+     "from": "me",
+     "to": [
+      "gail"
+     ],
+     "body": "Thank you, Mrs. Prewitt. I am sorry again."
+    }
+   ]
+  },
+  {
+   "id": "soccer-flu",
+   "account": "school",
+   "subject": "thursday",
+   "storyline": "soccer",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "sflu-1",
+     "at": "2026-11-04T11:20",
+     "from": "me",
+     "to": [
+      "drew"
+     ],
+     "body": "cant make thurs man, got the flu. my bad"
+    },
+    {
+     "id": "sflu-2",
+     "at": "2026-11-04T11:48",
+     "from": "drew",
+     "to": [
+      "me"
+     ],
+     "body": "noooo. ok get better man. hollis in goal i guess, god help us"
+    }
+   ]
+  },
+  {
+   "id": "group-flu",
+   "account": "school",
+   "subject": "footbridge - heads up",
+   "storyline": "flu",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "gflu-1",
+     "at": "2026-11-04T12:02",
+     "from": "me",
+     "to": [
+      "jasmine",
+      "ravi",
+      "cole"
+     ],
+     "body": "heads up i have the flu so im gonna be pretty useless until next week. ill catch up on my stuff after, sorry"
+    },
+    {
+     "id": "gflu-2",
+     "at": "2026-11-04T13:15",
+     "from": "jasmine",
+     "to": [
+      "me"
+     ],
+     "cc": [
+      "ravi",
+      "cole"
+     ],
+     "body": "Oh no, feel better! Nothing of yours is due before Tuesday the 10th anyway. We're meeting at 4 in the library that day and we can split up the sections then."
+    },
+    {
+     "id": "gflu-3",
+     "at": "2026-11-04T13:22",
+     "from": "me",
+     "to": [
+      "jasmine"
+     ],
+     "cc": [
+      "ravi",
+      "cole"
+     ],
+     "body": "bet. thank u"
+    }
+   ]
+  },
+  {
+   "id": "quiz6-grade",
+   "account": "school",
+   "subject": "Grade posted: CE 220 Quiz 6",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "q6-1",
+     "at": "2026-11-06T18:00",
+     "from": "Coursehub <notifications@coursehub.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "A grade has been posted in CE 220 Statics.\n\nAssignment: Quiz 6\nScore: 13 / 20\n\nView feedback: https://coursehub.austinpoly.example/ce220/grades\n\nYou are receiving this because grade notifications are on. Change your settings at https://coursehub.austinpoly.example/notifications",
+     "headers": {
+      "auto_submitted": "auto-generated",
+      "list_unsubscribe": "<https://coursehub.austinpoly.example/notifications>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "resume-pitch",
+   "account": "school",
+   "subject": "Tyler, is your resume costing you interviews?",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "pitch-1",
+     "at": "2026-11-07T10:22",
+     "from": "Grant Pellerin <grant@hireready.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Tyler,\n\nI work with engineering sophomores at Austin Polytechnic and I'll be honest, most of the resumes I see get about six seconds before they're tossed.\n\nI'm offering five students a free 15 minute teardown this month. After that our full rewrite package is $149.\n\nWorth a look? Grab a time: https://hireready.example/grant\n\nGrant\n\nNot interested? https://hireready.example/optout/5521",
+     "headers": {
+      "list_unsubscribe": "<https://hireready.example/optout/5521>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "parking-news",
+   "account": "school",
+   "subject": "Parking & Transportation: November updates",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "pnews-1",
+     "at": "2026-11-09T07:00",
+     "from": "Parking & Transportation <news@parking.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "PARKING & TRANSPORTATION | November 2026\n\nIN THIS ISSUE\n\n- Lot 4 closed Nov 16 - Dec 4 for resurfacing. Lot 4 permits are honored in Lots 6 and 9.\n- Thanksgiving shuttle to the airport: Tue 11/24 and Wed 11/25, every 45 minutes from the Union, $8\n- Spring permits go on sale Dec 1\n- Bike registration is free. Register yours before winter break.\n\nRead more: https://parking.austinpoly.example/news\n\nYou are subscribed because you hold a 2026-27 parking permit.\nUnsubscribe from this newsletter: https://parking.austinpoly.example/unsubscribe",
+     "headers": {
+      "list_unsubscribe": "<https://parking.austinpoly.example/unsubscribe>",
+      "list_id": "news.parking.austinpoly.example",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "health-note",
+   "account": "school",
+   "subject": "Your visit documentation is ready",
+   "storyline": "makeup",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "health-1",
+     "at": "2026-11-09T12:00",
+     "from": "Student Health Services <no-reply@health.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Documentation you requested for your visit on 11/03/2026 is now available in the patient portal under Documents.\n\nhttps://health.austinpoly.example/portal\n\nAny charges for your visit will post to your student account. Questions about billing: billing@health.austinpoly.example\n\nPlease do not reply. This inbox is not monitored.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "verification",
+   "account": "school",
+   "subject": "Action required: 2026-27 aid verification documents due November 20",
+   "storyline": "finaid",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "verify-1",
+     "at": "2026-11-09T13:00",
+     "from": "finaid",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Tyler Nguyen,\n\nYour 2026-27 financial aid application has been selected for verification. Selection does not mean you have done anything wrong.\n\nPlease submit the following through the Aid Portal by Friday, November 20, 2026:\n\n1. Parent federal tax return transcript for tax year 2024 (a transcript, not a copy of the return)\n2. Signed Verification Worksheet (your section completed)\n\nAid for the spring term cannot be disbursed until verification is complete. Incomplete files may result in cancellation of pending awards.\n\nAid Portal: https://finaid.austinpoly.example/portal\n\nOffice of Student Financial Aid\nHarwell Annex, Room 12\n(512) 555-0182",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "health-charge",
+   "account": "school",
+   "subject": "$35 charge from Nov 3 visit",
+   "storyline": "flu",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "charge-1",
+     "at": "2026-11-09T13:08",
+     "from": "me",
+     "to": [
+      "Student Health Billing <billing@health.austinpoly.example>"
+     ],
+     "body": "hi, theres a $35 charge on my student account for my visit on Nov 3. i thought flu visits were covered by the health fee we already pay? can you check and take it off if it shouldnt be there\n\nthank you\nTyler Nguyen"
+    }
+   ]
+  },
+  {
+   "id": "jerseys",
+   "account": "school",
+   "subject": "jerseys",
+   "storyline": "soccer",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "jersey-1",
+     "at": "2026-11-09T20:41",
+     "from": "me",
+     "to": [
+      "drew"
+     ],
+     "body": "yo did the jerseys ever come in? lmk, i can grab mine whenever"
+    }
+   ]
+  },
+  {
+   "id": "registration",
+   "account": "school",
+   "subject": "Your Spring 2027 registration time ticket",
+   "storyline": "advising",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "reg-1",
+     "at": "2026-11-10T08:00",
+     "from": "Office of the Registrar <no-reply@registrar.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Your registration window for Spring 2027 opens:\n\nWednesday, November 18, 2026 at 7:00 a.m.\n\nHolds on your record: 1\n  - Academic Advising Hold (College of Engineering)\n\nYou will not be able to add courses until all holds are removed. Contact the office that placed the hold.\n\nhttps://registrar.austinpoly.example/myrecord\n\nThis is an automated message.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "quiz6-regrade",
+   "account": "school",
+   "subject": "Quiz 6, problem 2",
+   "storyline": "makeup",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "regrade-1",
+     "at": "2026-11-10T10:58",
+     "from": "me",
+     "to": [
+      "kenji"
+     ],
+     "body": "Hi Kenji,\n\nI hope you are doing well. I had a question about problem 2 on Quiz 6. I lost 4 points, but I believe my reaction at B is correct and matches what we went over yesterday. Could you take another look at it when you have a chance?\n\nThank you,\nTyler"
+    }
+   ]
+  },
+  {
+   "id": "flights",
+   "account": "school",
+   "subject": "Booking confirmed: LK7Q2M, Austin to San Jose, Nov 25",
+   "storyline": "thanksgiving",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "flt-1",
+     "at": "2026-11-10T21:31",
+     "from": "Larkspur Air <no-reply@booking.larkspurair.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Thanks for booking with Larkspur Air.\n\nConfirmation: LK7Q2M\nPassenger: TYLER NGUYEN\n\nOUTBOUND  Wed, Nov 25\nLK 418  Austin (AUS) 11:00 AM  ->  San Jose (SJC) 1:05 PM\n\nRETURN  Sun, Nov 29\nLK 425  San Jose (SJC) 2:20 PM  ->  Austin (AUS) 7:55 PM\n\nAll times are local. Basic fare: one personal item. Carry-on $45 each way. Check in opens 24 hours before departure.\n\nManage trip: https://larkspurair.example/trips/LK7Q2M",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "heater-caleb",
+   "account": "school",
+   "subject": "heater",
+   "storyline": "apartment",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "hc-1",
+     "at": "2026-11-10T22:05",
+     "from": "me",
+     "to": [
+      "caleb"
+     ],
+     "body": "did maintenance ever say when theyre comign for the heater? im wearing 2 hoodies rn"
+    }
+   ]
+  },
+  {
+   "id": "ta-survey",
+   "account": "school",
+   "subject": "RATE YOUR TA: CE 220 mid-semester feedback is open",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "rate-1",
+     "at": "2026-11-11T06:00",
+     "from": "Austin Poly Course Surveys <surveys@evals.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Your voice matters!\n\nMid-semester TA feedback is now open for CE 220 (TA: K. Mori). It takes about 4 minutes and responses are anonymous.\n\nRATE YOUR TA: https://evals.austinpoly.example/s/ce220-ta\n\nThe survey closes Sunday, November 22.\n\nYou will receive reminders until you respond.",
+     "headers": {
+      "auto_submitted": "auto-generated",
+      "precedence": "bulk",
+      "list_unsubscribe": "<https://evals.austinpoly.example/optout>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "mom-transcript",
+   "account": "school",
+   "subject": "tax transcript for school",
+   "storyline": "finaid",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "tax-1",
+     "at": "2026-11-11T12:40",
+     "from": "me",
+     "to": [
+      "linh"
+     ],
+     "body": "mom can u send me your 2024 tax transcript? the school picked me to get verified and they need it by friday the 20th or my spring money gets held. its the transcript not the actual tax return. love you"
+    }
+   ]
+  },
+  {
+   "id": "jerseys-in",
+   "account": "school",
+   "subject": "JERSEYS",
+   "storyline": "soccer",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "jin-1",
+     "at": "2026-11-11T15:20",
+     "from": "drew",
+     "to": [
+      "me",
+      "Hollis Grady <hgrady@austinpoly.example>",
+      "Beto Arriaga <barriaga@austinpoly.example>"
+     ],
+     "body": "JERSEYS ARE IN. they are a very aggressive orange. pick up at the rec center front desk, say the team name, do not let them give you a small unless you are actually small (Beto)"
+    }
+   ]
+  },
+  {
+   "id": "scam-remote",
+   "account": "school",
+   "subject": "SELECTED: Remote Internship Position ($450 Weekly)",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "scam-1",
+     "at": "2026-11-05T03:12",
+     "from": "Brightpath Virtual Staffing <hr.desk@brightpath-careers.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Student,\n\nYour resume was SELECTED from the university career portal for our REMOTE Data Assistant Internship. $450 weekly for only 8 hours per week. No interview is required.\n\nAs a new intern you will receive a check of $2,350 by mail to purchase your office equipment from our approved vendor.\n\nTo secure your slot kindly reply with your Full Name, Mailing Address, Mobile Number and Bank Name within 48 hours.\n\nRegards,\nHR Department\nBrightpath Virtual Staffing"
+    },
+    {
+     "id": "scam-2",
+     "at": "2026-11-12T02:47",
+     "from": "Brightpath Virtual Staffing <hr.desk@brightpath-careers.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Student,\n\nWe are yet to receive your details. Your check of $2,350 is prepared and positions CLOSE FRIDAY.\n\nOnce the check arrives, deposit it with your mobile app and forward $1,900 to the equipment vendor the same day. The remainder is your first week payment.\n\nAct now to avoid cancellation.\n\nHR Department"
+    }
+   ]
+  },
+  {
+   "id": "it-password",
+   "account": "school",
+   "subject": "Your AustinPoly password expires in 14 days",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "pw-1",
+     "at": "2026-11-12T04:00",
+     "from": "IT Service Desk <no-reply@it.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "The password for your AustinPoly account expires in 14 days, on 11/26/2026.\n\nChange it before then at https://account.austinpoly.example\nIT will never ask for your password by email.\n\nIf your password expires you will lose access to email, Coursehub and campus Wi-Fi until it is reset.\n\nService Desk: (512) 555-0110",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "work-order",
+   "account": "school",
+   "subject": "Work order #2291 has been completed",
+   "storyline": "apartment",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "wo-1",
+     "at": "2026-11-12T16:30",
+     "from": "Bluebonnet Commons <no-reply@residents.bluebonnetcommons.example>",
+     "to": [
+      "me"
+     ],
+     "cc": [
+      "caleb"
+     ],
+     "body": "Work order #2291 (Unit 4C, HVAC - noise/odor) was marked COMPLETE on 11/12/2026.\n\nTechnician notes: Replaced blower wheel, cleared debris from burner. Tested ok.\n\nIf the issue continues, submit a new request at https://residents.bluebonnetcommons.example",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "job-alert",
+   "account": "school",
+   "subject": "12 new internships match \"civil engineering\"",
+   "storyline": "keystone",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "job-1",
+     "at": "2026-11-13T07:30",
+     "from": "Hornworks Job Board <alerts@hornworks-jobs.example>",
+     "to": [
+      "me"
+     ],
+     "body": "New this week for you:\n\nField Engineering Intern - Calder & Voss Builders - Austin\nTransportation Planning Intern - Tri-County Mobility Authority - Round Rock\nSurvey Crew Assistant (Summer) - Pardee Land Services - Georgetown\n+ 9 more\n\nSee all matches: https://hornworks-jobs.example/matches\n\nChange alert frequency or unsubscribe: https://hornworks-jobs.example/alerts",
+     "headers": {
+      "list_unsubscribe": "<https://hornworks-jobs.example/alerts>",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "timesheet",
+   "account": "school",
+   "subject": "Reminder: timesheets due today at 5pm",
+   "storyline": "library",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "time-1",
+     "at": "2026-11-13T08:00",
+     "from": "Student Employment <no-reply@payroll.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "This is a reminder that timesheets for the pay period Nov 1 - Nov 14 are due TODAY by 5:00 p.m.\n\nSubmit: https://payroll.austinpoly.example/timesheets\n\nLate timesheets will be paid on the following cycle.",
+     "headers": {
+      "auto_submitted": "auto-generated",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ce220-announce",
+   "account": "school",
+   "subject": "[CE 220] HW 9 posted, office hours, quiz 7",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "ann-1",
+     "at": "2026-11-13T11:36",
+     "from": "kenji",
+     "to": [
+      "CE 220 Section 002 <ce220-002@lists.austinpoly.example>",
+      "me"
+     ],
+     "body": "Hey all,\n\nHW 9 is up on Coursehub, due Fri 11/20 at the start of class, not midnight. My office hours are still Monday 3pm in Harwell 009, both next week and Thanksgiving week. Quiz 7 is friction only, wedges and belts included.\n\nI don't know if there is a curve on the midterm. That's a question for Prof. Albrecht.\n\nAny questions?\n\nCheers,\nKenji",
+     "headers": {
+      "list_id": "ce220-002.lists.austinpoly.example",
+      "precedence": "list"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cole-section",
+   "account": "school",
+   "subject": "your section for the footbridge deck",
+   "storyline": "bridge",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "cole-1",
+     "at": "2026-11-10T17:22",
+     "from": "me",
+     "to": [
+      "cole"
+     ],
+     "body": "so u have cost estimate + construction schedule, like 6 slides. if u can get it to me thursday night that would be sick so i can put it all together"
+    },
+    {
+     "id": "cole-2",
+     "at": "2026-11-10T19:02",
+     "from": "cole",
+     "to": [
+      "me"
+     ],
+     "body": "yeah ill have it dude no worries"
+    },
+    {
+     "id": "cole-3",
+     "at": "2026-11-13T14:31",
+     "from": "me",
+     "to": [
+      "cole"
+     ],
+     "body": "hey did u get to the cost + schedule stuff? nothing came thru last night. its due wed and i need to put it in the deck"
+    }
+   ]
+  },
+  {
+   "id": "lab5-grade",
+   "account": "school",
+   "subject": "Grade posted: CE 231 Lab Report 5",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "lab5-1",
+     "at": "2026-11-13T17:40",
+     "from": "Coursehub <notifications@coursehub.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "A grade has been posted in CE 231 Materials of Construction.\n\nAssignment: Lab Report 5 - Aggregate Gradation\nScore: 78 / 100\n\nView feedback: https://coursehub.austinpoly.example/ce231/grades",
+     "headers": {
+      "auto_submitted": "auto-generated",
+      "list_unsubscribe": "<https://coursehub.austinpoly.example/notifications>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "air-sale",
+   "account": "school",
+   "subject": "Winter break from $59 one way",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "sale-1",
+     "at": "2026-11-14T07:05",
+     "from": "Larkspur Air <deals@email.larkspurair.example>",
+     "to": [
+      "me"
+     ],
+     "body": "48 HOURS ONLY | FARES FROM $49*\n\nAustin to San Jose from $59*\nAustin to Denver from $49*\nAustin to Seattle from $74*\n\nBOOK BY SUNDAY: https://larkspurair.example/sale\n\nEarn 2X Larkspur Points when you pay with your Larkspur card.\n\n*One way, Basic fare, select dates Dec 8 - Jan 20. Blackout dates apply. Seats limited. Taxes included. Fares subject to change until ticketed.\n\nDo not reply to this email. Unsubscribe: https://email.larkspurair.example/u/tn",
+     "headers": {
+      "list_unsubscribe": "<https://email.larkspurair.example/u/tn>",
+      "list_id": "deals.larkspurair.example",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "textbook",
+   "account": "school",
+   "subject": "Overdue: your rental was due 11/13 (Order RB-448127)",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "book-1",
+     "at": "2026-11-14T09:00",
+     "from": "Longhall Textbook Rentals <no-reply@longhallbooks.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Order RB-448127\n\n\"Engineering Mechanics: Statics, 6th ed.\" (rental) was due back on 11/13/2026.\n\nExtend for the rest of the term for $18.50 or ship it back with your prepaid label. If we do not hear from you by 11/27 the card on file will be charged the replacement fee of $112.00.\n\nExtend: https://longhallbooks.example/orders/RB-448127",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "study-room",
+   "account": "school",
+   "subject": "room for monday?",
+   "storyline": "bridge",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "room-1",
+     "at": "2026-11-13T11:52",
+     "from": "jasmine",
+     "to": [
+      "me"
+     ],
+     "body": "Can you book us a study room for Monday at 3? You work there so I figured it's easier for you than for me"
+    },
+    {
+     "id": "room-2",
+     "at": "2026-11-14T10:06",
+     "from": "jasmine",
+     "to": [
+      "me"
+     ],
+     "cc": [
+      "ravi",
+      "cole"
+     ],
+     "body": "Never mind, Ravi already got 2B for 3:00. Cole, please actually come to this one."
+    }
+   ]
+  },
+  {
+   "id": "dex-friday",
+   "account": "school",
+   "subject": "tgiving",
+   "storyline": "thanksgiving",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "dex-1",
+     "at": "2026-11-14T22:48",
+     "from": "dex",
+     "to": [
+      "me"
+     ],
+     "body": "yooo u home for tgiving?? we got a pickup game the fri after, 3 at the park, need one more. low standards"
+    }
+   ]
+  },
+  {
+   "id": "dining-news",
+   "account": "school",
+   "subject": "This week at Campus Dining: Friendsgiving Night + late hours",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "dine-1",
+     "at": "2026-11-16T07:00",
+     "from": "Campus Dining <news@dining.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "THIS WEEK AT CAMPUS DINING\n\nFRIENDSGIVING NIGHT\nWednesday 11/18, 5-8pm at Pecan Hall. One swipe, all the stuffing.\n\nNOW OPEN LATE\nThe Union grill serves until 1am Sun-Thu through finals.\n\nBREAK HOURS\nPecan Hall closes after lunch Wed 11/25 and reopens for dinner Sun 11/29.\n\nBALANCE CHECK\nUnused Dining Dollars do not roll over after spring term.\n\nMenus, hours and allergens: https://dining.austinpoly.example\nManage preferences or unsubscribe: https://dining.austinpoly.example/prefs",
+     "headers": {
+      "list_unsubscribe": "<https://dining.austinpoly.example/prefs>",
+      "list_id": "news.dining.austinpoly.example",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "kenji-hw8",
+   "account": "school",
+   "subject": "HW 8 page 3",
+   "storyline": "makeup",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "hw8-1",
+     "at": "2026-11-16T11:05",
+     "from": "kenji",
+     "to": [
+      "me"
+     ],
+     "body": "hey Tyler, your HW 8 upload only has pages 1, 2 and 4. Problem 4 stops halfway through the free body diagram and the next thing I see is problem 6. Can you send me page 3 by Thursday (11/19)? After that I have to grade what's there.\n\nKenji",
+     "read": true
+    }
+   ]
+  },
+  {
+   "id": "shifts",
+   "account": "school",
+   "subject": "two open shifts",
+   "storyline": "library",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "shift-1",
+     "at": "2026-11-16T14:30",
+     "from": "gail",
+     "to": [
+      "me"
+     ],
+     "body": "Tyler,\n\nTwo holes in the schedule.\n\nSat 11/21, 12-4\nSun 11/29, 5-9 pm\n\nTake either, both, or neither, but I need to know by Wednesday.\n\nG."
+    }
+   ]
+  },
+  {
+   "id": "keystone-interview",
+   "account": "school",
+   "subject": "Great meeting you at the fair!",
+   "storyline": "keystone",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "andrea-1",
+     "at": "2026-10-22T09:30",
+     "from": "andrea",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Tyler!\n\nAndrea from Keystone Civil. It was great chatting at the fair last week (you were the one asking about culverts, which almost nobody does!). I see your application came through. We review through early November, so sit tight and you'll hear from me either way.\n\nHave a great rest of the semester!\nAndrea"
+    },
+    {
+     "id": "andrea-2",
+     "at": "2026-10-22T13:47",
+     "from": "me",
+     "to": [
+      "andrea"
+     ],
+     "body": "Dear Ms. Pohl,\n\nThank you for your message. It was a pleasure to meet you at the career fair, and I am very interested in the drainage and small bridge work that you described. The application form did not ask about work authorization, so I would also like to mention that I am a U.S. citizen and would not need sponsorship.\n\nI look forward to hearing from you.\n\nSincerely,\nTyler Nguyen"
+    },
+    {
+     "id": "andrea-3",
+     "at": "2026-11-16T16:05",
+     "from": "andrea",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Tyler!\n\nGood news, we'd love to have you interview for the summer spot. It's a 30 minute video call with me and one of our project engineers from the Round Rock office.\n\nI've got Monday 11/23, Tuesday 11/24 or Wednesday 11/25, any time 9 to 4 Central. Just tell me what works around class. Can you also send me your current GPA and confirm your work authorization? Need both in the file before I can book it.\n\nIf you can get back to me by Thursday the 19th I'll send the invite out before the holiday scramble!\n\nAndrea",
+     "read": true
+    }
+   ]
+  },
+  {
+   "id": "club-tonight",
+   "account": "school",
+   "subject": "are you coming tonight??",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "club-1",
+     "at": "2026-11-16T17:05",
+     "from": "Odalys Ferrer <oferrer@austinpoly.example>",
+     "to": [
+      "Steel Bridge Club <steelbridge@lists.austinpoly.example>",
+      "me"
+     ],
+     "body": "are you coming tonight?? 7pm Harwell basement. we're cutting the first stringers and I'm ordering pizza at 5:30 so reply if yes!! also whoever has the orange extension cord please bring it back, no questions asked",
+     "headers": {
+      "list_id": "steelbridge.lists.austinpoly.example",
+      "precedence": "list",
+      "list_unsubscribe": "<mailto:steelbridge-leave@lists.austinpoly.example>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "makeup",
+   "account": "school",
+   "subject": "CE 220 midterm - I have the flu",
+   "storyline": "makeup",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "makeup-1",
+     "at": "2026-11-03T14:05",
+     "from": "me",
+     "to": [
+      "albrecht"
+     ],
+     "body": "Dear Professor Albrecht,\n\nI hope you are doing well. I am writing to inform you that I was diagnosed with the flu at Student Health this morning, and I will not be able to take the midterm tomorrow. I apologize for the short notice. Please let me know what I should do.\n\nSincerely,\nTyler Nguyen"
+    },
+    {
+     "id": "makeup-2",
+     "at": "2026-11-03T16:31",
+     "from": "albrecht",
+     "to": [
+      "me"
+     ],
+     "body": "Mr. Nguyen,\n\nDo not come to class with that. We will arrange a make-up once you are well. Obtain documentation from the clinic and keep it.\n\nRA"
+    },
+    {
+     "id": "makeup-3",
+     "at": "2026-11-03T16:58",
+     "from": "me",
+     "to": [
+      "albrecht"
+     ],
+     "body": "Dear Professor Albrecht,\n\nThank you for understanding. I will get the documentation.\n\nSincerely,\nTyler Nguyen"
+    },
+    {
+     "id": "makeup-4",
+     "at": "2026-11-16T17:42",
+     "from": "albrecht",
+     "to": [
+      "me"
+     ],
+     "body": "Mr. Nguyen,\n\nYou looked sufficiently alive in the third row this morning.\n\nI can give you the make-up on Thursday, November 19 at 8:00 a.m. or on Friday, November 20 at 4:00 p.m., Harwell 120 in either case. Seventy-five minutes, same coverage, different problems. Tell me which.\n\nSend me the clinic note before you sit it. Without it I have to record a zero for the midterm.\n\nRA",
+     "read": true
+    }
+   ]
+  },
+  {
+   "id": "thanksgiving-mom",
+   "account": "school",
+   "subject": "Thanksgiving",
+   "storyline": "thanksgiving",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "tg-1",
+     "at": "2026-11-16T19:12",
+     "from": "linh",
+     "to": [
+      "me"
+     ],
+     "body": "Con, Thanksgiving you want eat what? Mẹ go to the market Saturday so tell early nhé.\n\nAnd what time the plane land? I need to tell my boss.\n\nBà ngoại ask why you not call."
+    }
+   ]
+  },
+  {
+   "id": "jasmine-cole",
+   "account": "school",
+   "subject": "cole (again) + rehearsal",
+   "storyline": "bridge",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "jas-1",
+     "at": "2026-11-16T22:47",
+     "from": "jasmine",
+     "to": [
+      "me"
+     ],
+     "body": "So Cole didn't show and he hasn't answered me either. I'm done waiting on him.\n\nCan you take cost + schedule? I know you already have two sections. I've got the intro, community need and the template and I can't fit it in.\n\nAnd we need to rehearse before Monday, one full run with a timer. When can you do it?",
+     "read": true
+    }
+   ]
+  },
+  {
+   "id": "caleb-bills",
+   "account": "school",
+   "subject": "electric + THE QUESTION",
+   "storyline": "apartment",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "bill-1",
+     "at": "2026-11-16T23:41",
+     "from": "caleb",
+     "to": [
+      "me"
+     ],
+     "attachments": [
+      "electric_november.pdf"
+     ],
+     "body": "Ok SO the electric came in and it's $143.18?? which I am blaming 100% on your space heater. Half is 71.59, it's due Tuesday the 24th so just send it before then."
+    },
+    {
+     "id": "bill-2",
+     "at": "2026-11-16T23:49",
+     "from": "caleb",
+     "to": [
+      "me"
+     ],
+     "body": "Also. Bluebonnet keeps emailing me about renewing and they want a yes or no by Dec 1. Are we doing this again next year or are you sick of me lol. No pressure. Some pressure. I don't want to do the random roommate thing again Tyler I lived with a guy who kept a ferret"
+    }
+   ]
+  },
+  {
+   "id": "lab6-missing",
+   "account": "school",
+   "subject": "Missing submission: CE 231 Lab Report 6",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "lab6-1",
+     "at": "2026-11-17T00:05",
+     "from": "Coursehub <notifications@coursehub.austinpoly.example>",
+     "to": [
+      "me"
+     ],
+     "body": "No submission was received for the following assignment before its due date.\n\nCourse: CE 231 Materials of Construction\nAssignment: Lab Report 6 - Cylinder Compression\nDue: 11/16/2026 11:59 PM\n\nLate work is accepted with a penalty of 10% per day, up to 3 days.\n\nSubmit: https://coursehub.austinpoly.example/ce231/assignments/6",
+     "headers": {
+      "auto_submitted": "auto-generated",
+      "list_unsubscribe": "<https://coursehub.austinpoly.example/notifications>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "playoffs",
+   "account": "school",
+   "subject": "PLAYOFFS",
+   "storyline": "soccer",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "play-1",
+     "at": "2026-11-17T07:32",
+     "from": "drew",
+     "to": [
+      "me"
+     ],
+     "body": "WE ARE IN. thursday 9pm field 3, we play the guys from the concrete canoe team who are all weirdly jacked\n\nneed a head count by tomorrow or they might make us forfeit. you in?",
+     "read": false
+    }
+   ]
+  },
+  {
+   "id": "advising",
+   "account": "school",
+   "subject": "Advising hold before registration",
+   "storyline": "advising",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "adv-1",
+     "at": "2026-11-10T09:05",
+     "from": "denise",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Tyler,\n\nAs we discussed in October, your advising hold is on. Registration for you opens Wednesday the 18th. We MUST meet before then or you'll be registering after the good sections are gone. I'll send times early next week.\n\nMs. Fowler"
+    },
+    {
+     "id": "adv-2",
+     "at": "2026-11-10T12:24",
+     "from": "me",
+     "to": [
+      "denise"
+     ],
+     "body": "Dear Ms. Fowler,\n\nThank you for the reminder. I will watch for the times and make sure to meet with you before Wednesday.\n\nSincerely,\nTyler Nguyen"
+    },
+    {
+     "id": "adv-3",
+     "at": "2026-11-17T08:14",
+     "from": "denise",
+     "to": [
+      "me"
+     ],
+     "body": "Tyler,\n\nI have two openings TODAY, 2:00 or 3:30, Mabry 118. Registration opens at 7 tomorrow morning and I can't lift the hold until we've sat down. Which one? If I don't hear from you I'll give them away, there's a line.\n\nMs. F",
+     "read": true
+    }
+   ]
+  },
+  {
+   "id": "deck-load",
+   "account": "school",
+   "subject": "deck load",
+   "storyline": "bridge",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "load-1",
+     "at": "2026-11-11T19:14",
+     "from": "ravi",
+     "to": [
+      "me"
+     ],
+     "body": "What deck live load are you using? I need it before I run the girders."
+    },
+    {
+     "id": "load-2",
+     "at": "2026-11-11T19:30",
+     "from": "me",
+     "to": [
+      "ravi"
+     ],
+     "body": "90 psf. its in the project handout, page 3 i think"
+    },
+    {
+     "id": "load-3",
+     "at": "2026-11-17T09:52",
+     "from": "ravi",
+     "to": [
+      "me"
+     ],
+     "body": "Your slide 6 in the shared deck says 85 psf. My girder check uses 90. Which is correct? I would prefer not to redo the check.",
+     "read": false
+    }
+   ]
+  }
+ ]
+}

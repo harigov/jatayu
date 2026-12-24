@@ -1005,6 +1005,36 @@ async fn a_routine_on_its_last_step_is_not_asked_past_it() {
 }
 
 #[tokio::test]
+async fn a_routine_that_spends_its_steps_on_tools_still_writes_its_reply() {
+    // A brief that looked things up one at a time reached its ceiling and was
+    // kept as "failed", with everything it had read thrown away.
+    let look = |name| (200, reply("", Some((name, "{}"))));
+    let model = fake_model(Script::Replies(vec![
+        look("list_tasks"),
+        look("list_projects"),
+        (200, reply("Two things are due.", None)),
+    ]))
+    .await;
+    let (svc, _dir) = service(&model.endpoint);
+    let mut routine = due_now(&svc, "Say what is due.");
+    routine.max_steps = Some(3);
+    svc.get().unwrap().save_routine(&routine).unwrap();
+
+    jatayu_service::scheduler::tick(&svc).await;
+
+    let vault = svc.get().unwrap();
+    let run = &vault.runs(&RunQuery::default()).unwrap()[0];
+    assert_eq!(run.outcome, Outcome::Done, "failed with {:?}", run.reason);
+    assert_eq!(run.summary, "Two things are due.");
+    let asked = model.asked.lock().unwrap();
+    assert_eq!(asked.len(), 3);
+    assert!(asked[2].contains("That was your last look-up"), "and told so");
+    assert!(asked[2].contains(r#""tool_choice":"none""#), "{}", asked[2]);
+    assert!(!asked[1].contains("That was your last look-up"), "not before");
+    assert!(!asked[1].contains(r#""tool_choice":"none""#));
+}
+
+#[tokio::test]
 async fn a_run_is_pointed_at_the_page_its_own_journal_has_for_today() {
     let model = fake_model(says("Two things from Sunday's plan.")).await;
     let (svc, _dir) = service(&model.endpoint);

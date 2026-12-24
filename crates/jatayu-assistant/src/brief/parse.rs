@@ -261,7 +261,7 @@ mod tests {
         assert!(BriefSection::Growth.offered(BriefKind::Evening));
         assert!(!BriefSection::Growth.offered(BriefKind::Podcast));
         let guidance = BriefSection::Growth.guidance(BriefKind::Morning);
-        assert!(guidance.contains("never invent feedback"), "{guidance}");
+        assert!(guidance.contains("nothing it does not say"), "{guidance}");
         let parsed = parse("# H\n\n## One thing to try {growth}\nTry three lines.\n");
         assert_eq!(parsed.parts[0].section, Some(BriefSection::Growth));
     }

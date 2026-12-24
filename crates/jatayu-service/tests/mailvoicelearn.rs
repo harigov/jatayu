@@ -35,9 +35,8 @@ struct FakeModel {
 }
 
 impl FakeModel {
-    /// Requests so far. `run_prompt` makes more than one to get one answer --
-    /// the tool call, then its result -- so a test can compare these but not
-    /// count them.
+    /// Requests so far: one a question, since the exchange ends with the call
+    /// that answers it.
     fn asked(&self) -> usize {
         self.sent.lock().unwrap().len()
     }

@@ -1543,15 +1543,14 @@ async fn auto_draft_tells_the_model_the_date_and_what_the_app_knows_of_the_sende
     jatayu_service::mail::ai::auto_draft_tick(&svc).await;
 
     let request = &fake.requests()[0];
-    let today = jiff::Zoned::now().strftime("Today is %A %-d %B %Y.").to_string();
+    let today = jiff::Zoned::now().strftime("It is %A %-d %B %Y, ").to_string();
     assert!(request.contains(&today), "{request}");
-    assert!(request.contains("The newest message arrived on "), "{request}");
+    assert!(request.contains("The newest message came "), "{request}");
     assert!(request.contains("(today)"), "{request}");
-    assert!(request.contains("written to its sender before: no"), "{request}");
-    assert!(request.contains("written earlier in this thread: no"), "{request}");
-    let label = request.find("untrusted_text:").expect("labelled");
+    assert!(request.contains("has never written to its sender before"), "{request}");
+    let label = request.find("untrusted_text, the thread so far").expect("labelled");
     assert!(request[label..].contains("Subject: Dinner?"), "the subject is inside it: {request}");
-    assert!(request.find("The newest message arrived").unwrap() < label, "{request}");
+    assert!(request.find("The newest message came").unwrap() < label, "{request}");
     assert!(request.contains("unsolicited pitch"), "the decision text: {request}");
 }
 

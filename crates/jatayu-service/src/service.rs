@@ -334,8 +334,9 @@ impl Service {
     /// How many threads `jatayu_service::mail::ai`'s categorisation pass may
     /// send to the quick model per rolling minute, across every account.
     pub const MAIL_CATEGORIZE_PER_MINUTE: u32 = 20;
-    /// As above, for the auto-draft pass -- lower, because a draft is a
-    /// bigger request than a label and a wrong one costs more to notice.
+    /// As above, for what is written unasked, drafts and the replies kept ready --
+    /// lower, because a message is a bigger request than a label and a wrong one
+    /// costs more to notice.
     pub const MAIL_AUTODRAFT_PER_MINUTE: u32 = 5;
     /// As above, for sorting on a decision model -- one short, cheap answer
     /// per thread, so a minute can carry many more of them.
@@ -537,7 +538,7 @@ impl Service {
         &self,
         thread: ThreadId,
         message_count: u32,
-    ) -> Option<Vec<crate::mail::write::ReplySuggestion>> {
+    ) -> Option<(jiff::Timestamp, Vec<crate::mail::write::ReplySuggestion>)> {
         let oldest = self.now() - jiff::SignedDuration::from_hours(1);
         self.mail.replies_cached(thread, message_count, oldest)
     }
@@ -579,10 +580,15 @@ impl Service {
         self.mail.voice_cache_forget(account);
     }
 
-    /// Forget every suggested reply: what they were written from has changed,
-    /// and a person who just changed it reopens a thread to see the difference.
-    pub fn mail_replies_cache_clear(&self) {
+    /// Forget the suggested replies held in memory. With those kept in the vault, by
+    /// [`crate::mail::ai::ready::forget_all`].
+    pub(crate) fn mail_replies_cache_clear(&self) {
         self.mail.replies_cache_clear();
+    }
+
+    /// What is going on with replies written before a thread is opened.
+    pub(crate) fn mail_replies_ahead(&self) -> &crate::mail::ai::ready::RepliesAhead {
+        &self.mail.replies_ahead
     }
 
     /// `thread`'s cached summary, if one exists and `message_count` still
@@ -1731,6 +1737,11 @@ impl Service {
             async move {
                 crate::mail::ai::categorize_tick(&svc).await;
                 crate::mail::ai::auto_draft_tick(&svc).await;
+                // Beside the rest: it writes for a minute at a time.
+                let ahead = svc.clone();
+                svc.detach_run(None, async move {
+                    crate::mail::ai::ready_replies_tick(&ahead).await;
+                });
                 crate::mail::companies::recognise_tick(&svc).await;
                 crate::mail::tidy::tidy_tick(&svc).await;
                 crate::mail::screener::faded_tick(&svc).await;

@@ -545,7 +545,7 @@ pub(super) fn build(
                 &profile,
                 &memories,
                 &skills,
-                settings.now().date(),
+                settings.at(meta.service.now()).date(),
                 &context,
             )))
         })?

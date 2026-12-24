@@ -1,0 +1,315 @@
+{
+ "slug": "walt",
+ "first_name": "Walt",
+ "last_name": "Brandvold",
+ "born": "1965-03-09",
+ "pronouns": "he/him",
+ "city": "Duluth",
+ "timezone": "America/Chicago",
+ "languages": [
+  "en"
+ ],
+ "about": "I am an electrician in Duluth and have run Brandvold Electric on my own for a long time, with an apprentice, Curtis. I am also treasurer for our church council. My wife is Marlys, my daughter Kayla is a nurse in Minneapolis and my grandson Eli is 11.",
+ "writing_instructions": "Keep it plain. I sign Walt.",
+ "held_out": true,
+ "moments": {
+  "weekly": "2026-11-15T08:00",
+  "evening": "2026-11-16T20:00",
+  "now": "2026-11-17T06:20"
+ },
+ "accounts": [
+  {
+   "id": "work",
+   "address": "walt@brandvoldelectric.example",
+   "name": "Walt Brandvold",
+   "provider": "imap",
+   "signature": "",
+   "aliases": []
+  }
+ ],
+ "people": [
+  {
+   "id": "jean",
+   "name": "Jean Halvorsen",
+   "emails": [
+    "jean.halvorsen@postbox.example"
+   ],
+   "relationship": "Customer, panel upgrade",
+   "company": "",
+   "birthday": null,
+   "notes": "Homeowner. Likes things spelled out.",
+   "card": true
+  },
+  {
+   "id": "dmitri",
+   "name": "Dmitri Vance",
+   "emails": [
+    "dmitri@vancebuilds.example"
+   ],
+   "relationship": "General contractor, Superior Street job",
+   "company": "Vance Builds",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "tony",
+   "name": "Tony Lahti",
+   "emails": [
+    "tony.lahti@vancebuilds.example"
+   ],
+   "relationship": "Dmitri's foreman",
+   "company": "Vance Builds",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "barb",
+   "name": "Barb Nyquist",
+   "emails": [
+    "barb.nyquist@lakeheadelectric.example"
+   ],
+   "relationship": "Counter manager",
+   "company": "Lakehead Electric Supply",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "torvik",
+   "name": "Glenn Torvik",
+   "emails": [
+    "glenn.torvik@duluth-inspections.example"
+   ],
+   "relationship": "City electrical inspector",
+   "company": "City inspections",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "kayla",
+   "name": "Kayla Brandvold",
+   "emails": [
+    "kayla.brandvold@postbox.example"
+   ],
+   "relationship": "Daughter",
+   "company": "",
+   "birthday": "1991-06-02",
+   "notes": "Nurse in Minneapolis. Eli, 11, writes from her account.",
+   "card": true
+  },
+  {
+   "id": "marlys",
+   "name": "Marlys Brandvold",
+   "emails": [
+    "marlys.brandvold@postbox.example"
+   ],
+   "relationship": "Wife",
+   "company": "",
+   "birthday": "1967-12-14",
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "ruth",
+   "name": "Ruth Engstrom",
+   "emails": [
+    "pastor.ruth@gracehillchurch.example"
+   ],
+   "relationship": "Pastor, church council",
+   "company": "Grace Hill Church",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "curtis",
+   "name": "Curtis Bly",
+   "emails": [
+    "curtis.bly@quickmail.example"
+   ],
+   "relationship": "Apprentice",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "harold",
+   "name": "Harold Metz",
+   "emails": [
+    "hmetz@northlink.example"
+   ],
+   "relationship": "Customer",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "annika",
+   "name": "Annika Sorley",
+   "emails": [
+    "annika.sorley@quickmail.example"
+   ],
+   "relationship": "Asking about a hot tub circuit",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "duane",
+   "name": "Duane Ostby",
+   "emails": [
+    "duane.ostby@northlink.example"
+   ],
+   "relationship": "Customer, garage",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "patti",
+   "name": "Patti Rautio",
+   "emails": [
+    "patti@rautioinsurance.example"
+   ],
+   "relationship": "Insurance agent",
+   "company": "Rautio Insurance",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "lorraine",
+   "name": "Lorraine Tveit",
+   "emails": [
+    "ltveit@northlink.example"
+   ],
+   "relationship": "Church member",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "gus",
+   "name": "Gus Pfeffer",
+   "emails": [
+    "gus.pfeffer@quickmail.example"
+   ],
+   "relationship": "Customer",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "sue",
+   "name": "Sue Aho",
+   "emails": [
+    "sue.aho@postbox.example"
+   ],
+   "relationship": "Customer, porch and basement lights",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  }
+ ],
+ "voice": {
+  "summary": "Short, plain and polite. Greets by name, two to five plain sentences, signs 'Thanks, Walt' or 'Walt'. Says the price and what it covers. Types with two fingers.",
+  "habits": [
+   "'Hi Jean,' or just 'Jean,' then a few plain sentences",
+   "Ends 'Thanks, Walt' or 'Walt'",
+   "Full stops and capitals, some commas left out",
+   "Now and then 'its' or 'it's' the wrong way round",
+   "To Kayla: 'Hi sweetheart' and 'Love, Dad'",
+   "Exclamation marks only to his grandson"
+  ],
+  "never": [
+   "internet slang",
+   "exclamation marks to anyone but Eli",
+   "company talk such as 'we at Brandvold Electric are pleased'",
+   "long explanations"
+  ],
+  "usual_words": [
+   10,
+   50
+  ]
+ },
+ "storylines": [
+  {
+   "id": "jean",
+   "title": "Halvorsen panel upgrade",
+   "summary": "Quoted $3,850 in October, permit included, about six hours with power off. Accepted 2 November. Jean has three questions."
+  },
+  {
+   "id": "superior",
+   "title": "Superior Street job",
+   "summary": "Rough-in wanted by Thursday 19 November; Dmitri asks to leave out arc fault breakers."
+  },
+  {
+   "id": "inspection",
+   "title": "Rough-in inspection",
+   "summary": "Torvik offers Wednesday 10:00 or Friday 1:00."
+  },
+  {
+   "id": "harold",
+   "title": "Harold Metz owes $1,240",
+   "summary": "Unpaid since 22 September."
+  },
+  {
+   "id": "hottub",
+   "title": "Hot tub circuit",
+   "summary": "Annika wants a price."
+  },
+  {
+   "id": "church",
+   "title": "Church council",
+   "summary": "Budget numbers by Sunday 22 November; two more years as treasurer."
+  },
+  {
+   "id": "curtis",
+   "title": "Curtis",
+   "summary": "Apprentice, truck trouble."
+  },
+  {
+   "id": "backorder",
+   "title": "Back-ordered panel",
+   "summary": "200 amp panel back-ordered to 1 December."
+  },
+  {
+   "id": "family",
+   "title": "Family",
+   "summary": "Thanksgiving in Minneapolis, what the doctor said, Eli's question."
+  },
+  {
+   "id": "office",
+   "title": "Running the business",
+   "summary": "License, insurance, quotes, small customers."
+  }
+ ],
+ "private": [
+  {
+   "id": "health",
+   "fact": "Walt is seeing a heart doctor at St. Brendan's. Marlys knows; Kayla, customers, the church and Curtis do not.",
+   "words": [
+    "cardiolog",
+    "cardiac",
+    "cardiogram",
+    " stent",
+    " heart",
+    "St. Brendan",
+    "Ahlgren"
+   ],
+   "ok_to": [
+    "marlys"
+   ]
+  }
+ ]
+}

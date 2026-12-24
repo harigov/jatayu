@@ -90,6 +90,9 @@ pub struct ParsedMessage {
     pub in_reply_to: Option<String>,
     pub references: Vec<String>,
     pub date: Option<jiff::Timestamp>,
+    /// The offset from UTC `Date` was written with, in seconds: the clock of the
+    /// machine it was sent from.
+    pub date_offset: Option<i32>,
     pub from: Vec<Address>,
     pub to: Vec<Address>,
     pub cc: Vec<Address>,
@@ -207,6 +210,10 @@ impl ParsedMessage {
             date: message
                 .date()
                 .and_then(|date| jiff::Timestamp::from_second(date.to_timestamp()).ok()),
+            date_offset: message.date().map(|date| {
+                let seconds = i32::from(date.tz_hour) * 3600 + i32::from(date.tz_minute) * 60;
+                if date.tz_before_gmt { -seconds } else { seconds }
+            }),
             from: addresses(message.from()),
             to: message.all_to().flat_map(|a| addresses(Some(a))).collect(),
             cc: message.all_cc().flat_map(|a| addresses(Some(a))).collect(),
@@ -460,6 +467,19 @@ Hello.\r\n";
         assert_eq!(parsed.to[0].email.as_deref(), Some("bob@example.com"));
         assert_eq!(parsed.text.as_deref(), Some("Hi Bob.\r\n"));
         assert!(parsed.date.is_some());
+    }
+
+    #[test]
+    fn a_date_keeps_the_clock_it_was_written_by() {
+        let offset = |date: &str| {
+            let raw = format!("From: a@example.com\r\nDate: {date}\r\n\r\nHi\r\n");
+            parse(raw.as_bytes()).unwrap().date_offset
+        };
+        assert_eq!(offset("Thu, 5 Nov 2026 11:00:00 -0500"), Some(-5 * 3600));
+        assert_eq!(offset("Thu, 5 Nov 2026 11:00:00 +0530"), Some(5 * 3600 + 1800));
+        assert_eq!(offset("Thu, 5 Nov 2026 11:00:00 GMT"), Some(0));
+        let raw = b"From: a@example.com\r\n\r\nHi\r\n";
+        assert_eq!(parse(raw).unwrap().date_offset, None);
     }
 
     #[test]

@@ -2686,7 +2686,7 @@
           "treatAs": "important"
         },
         {
-          "description": "Invitations to meetings and events, their updates and cancellations, and replies to them.",
+          "description": "Sent by a calendar app: an invitation to an event, its update or cancellation, or somebody's yes or no to it. Not: a person writing in their own words about when to meet.",
           "id": "calendar",
           "name": "Calendar",
           "settings": {

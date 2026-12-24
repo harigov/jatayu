@@ -1,0 +1,356 @@
+{
+ "slug": "rafael",
+ "first_name": "Rafael",
+ "last_name": "Costa",
+ "born": "1979-08-14",
+ "pronouns": "he/him",
+ "city": "Newark",
+ "timezone": "America/New_York",
+ "languages": [
+  "en",
+  "pt"
+ ],
+ "about": "I own Casa Costa, a Portuguese restaurant in the Ironbound in Newark. Open Tuesday to Sunday, closed Mondays. My wife Luciana does the books and Zé runs the kitchen. I do most of my mail on the phone.",
+ "writing_instructions": "short. fix my spelling",
+ "held_out": false,
+ "moments": {
+  "weekly": "2026-11-15T08:30",
+  "evening": "2026-11-16T20:30",
+  "now": "2026-11-17T09:15"
+ },
+ "accounts": [
+  {
+   "id": "casa",
+   "address": "rafael@casacosta.example",
+   "name": "Rafael Costa",
+   "provider": "gmail",
+   "signature": "",
+   "aliases": [
+    "info@casacosta.example"
+   ]
+  }
+ ],
+ "people": [
+  {
+   "id": "luciana",
+   "name": "Luciana Costa",
+   "emails": [
+    "luciana@casacosta.example"
+   ],
+   "relationship": "Wife, does the books and the front",
+   "company": "Casa Costa",
+   "birthday": "1981-02-09",
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "ze",
+   "name": "José Tavares",
+   "emails": [
+    "ze.tavares@postbox.example"
+   ],
+   "relationship": "Chef",
+   "company": "Casa Costa",
+   "birthday": "1969-06-30",
+   "notes": "Goes by Zé. Portuguese with him.",
+   "card": true
+  },
+  {
+   "id": "kayla",
+   "name": "Kayla Brooks",
+   "emails": [
+    "kayla.brooks@inbox.example"
+   ],
+   "relationship": "Floor manager",
+   "company": "Casa Costa",
+   "birthday": "1996-04-17",
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "tony",
+   "name": "Tony Amaral",
+   "emails": [
+    "tony@amaralseafood.example"
+   ],
+   "relationship": "Fish supplier",
+   "company": "Amaral Seafood",
+   "birthday": null,
+   "notes": "Mix of Portuguese and English.",
+   "card": true
+  },
+  {
+   "id": "deborah",
+   "name": "Deborah Lyons",
+   "emails": [
+    "deborah.lyons@mailbox.example"
+   ],
+   "relationship": "Customer, holiday party Dec 12",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "stuart",
+   "name": "Stuart Feinberg",
+   "emails": [
+    "sfeinberg@brennholtproperty.example"
+   ],
+   "relationship": "Landlord's agent",
+   "company": "Brennholt Property Group",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "marlene",
+   "name": "Marlene Getz",
+   "emails": [
+    "marlene@getzaccounting.example"
+   ],
+   "relationship": "Accountant",
+   "company": "Getz Accounting",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "paulo",
+   "name": "Paulo Costa",
+   "emails": [
+    "paulo.costa@correio.example"
+   ],
+   "relationship": "Cousin in Aveiro",
+   "company": "",
+   "timezone": "Europe/Lisbon",
+   "birthday": null,
+   "notes": "Portuguese.",
+   "card": true
+  },
+  {
+   "id": "bia",
+   "name": "Bia Costa",
+   "emails": [
+    "bia.costa@post.example"
+   ],
+   "relationship": "Daughter",
+   "company": "",
+   "birthday": "2009-03-22",
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "inspector",
+   "name": "Denise Abernathy",
+   "emails": [
+    "d.abernathy@newarkhealth.example"
+   ],
+   "relationship": "Health inspector",
+   "company": "Newark Health Department",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "mickey",
+   "name": "Mickey Ruane",
+   "emails": [
+    "mickey@coolworksrefrigeration.example"
+   ],
+   "relationship": "Refrigeration repair",
+   "company": "Coolworks Refrigeration",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "glenn",
+   "name": "Glenn Paredes",
+   "emails": [
+    "glenn@ironsideinsurance.example"
+   ],
+   "relationship": "Insurance broker",
+   "company": "Ironside Insurance Agency",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "gil",
+   "name": "Gil Moreira",
+   "emails": [
+    "gil.moreira@vinhosmoreira.example"
+   ],
+   "relationship": "Wine supplier",
+   "company": "Vinhos Moreira",
+   "birthday": null,
+   "notes": "Portuguese.",
+   "card": true
+  },
+  {
+   "id": "joana",
+   "name": "Joana Pires",
+   "emails": [
+    "joana.pires@inbox.example"
+   ],
+   "relationship": "Server",
+   "company": "Casa Costa",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "dante",
+   "name": "Dante Ruiz",
+   "emails": [
+    "dante.ruiz@postbox.example"
+   ],
+   "relationship": "Bartender",
+   "company": "Casa Costa",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "tiago",
+   "name": "Tiago Melo",
+   "emails": [
+    "tiago.melo@post.example"
+   ],
+   "relationship": "Used to work the floor at Casa Costa",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "amelia",
+   "name": "Amélia Nogueira",
+   "emails": [
+    "amelia.nogueira@correio.example"
+   ],
+   "relationship": "Fado singer, Friday nights now and then",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "dubrow",
+   "name": "Carol Dubrow",
+   "emails": [
+    "cdubrow@harborviewprep.example"
+   ],
+   "relationship": "Bia's school counselor",
+   "company": "Harborview Prep",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  }
+ ],
+ "voice": {
+  "summary": "Typed on a phone standing up. Short and plain, missing capitals and apostrophes, spelling slips. Careful and warm with event customers and officials, with the odd slip. Portuguese (European) is quick and warm; a mix with Tony.",
+  "habits": [
+   "'ok thx', 'can u send', 'let me know'",
+   "drops apostrophes: cant, dont, im",
+   "slips: recieve, tommorow, definately, seperate",
+   "to customers: 'Hi Deborah, thank you for thinking of us', ends with Rafael",
+   "Portuguese: 'Bom dia Tony, tudo bem?', 'Abraço'",
+   "often no greeting with staff and family"
+  ],
+  "never": [
+   "long polished paragraphs",
+   "'I hope this finds you well'",
+   "corporate words",
+   "em dashes"
+  ],
+  "usual_words": [
+   5,
+   35
+  ]
+ },
+ "storylines": [
+  {
+   "id": "party",
+   "title": "Deborah's party, Saturday Dec 12",
+   "summary": "60 guests at $68 a head, 25% deposit. She asked about price, corkage, two nut allergies and the deposit. Corkage has never been set."
+  },
+  {
+   "id": "lease",
+   "title": "Lease renewal",
+   "summary": "Rent up 18%, $6,500 to $7,670 from Mar 1 2027. Stuart needs an answer by Tue Nov 24 and offers Thu 10:00 (re-inspection) or Fri 15:00 (open)."
+  },
+  {
+   "id": "bacalhau",
+   "title": "Two cases of bacalhau short",
+   "summary": "Amaral delivered 4 and invoiced 6. Credit asked for Nov 11, no answer."
+  },
+  {
+   "id": "inspection",
+   "title": "Health re-inspection Thu Nov 19 10:00",
+   "summary": "Walk-in failed on temperature Nov 5. Coolworks has a part on order and has not given a day."
+  },
+  {
+   "id": "nov28",
+   "title": "Kayla wants Sat Nov 28 off",
+   "summary": "Cousin's wedding. Joana and Dante are already off and a party of 24 is booked."
+  },
+  {
+   "id": "insurance",
+   "title": "Insurance certificate by Fri Nov 20",
+   "summary": "Landlord needs it; asked the broker Nov 10, nothing yet."
+  },
+  {
+   "id": "tax",
+   "title": "Two months behind on sales tax",
+   "summary": "September and October, $14,055. Marlene wants to know by Wed Nov 18 what he can put in. Private."
+  },
+  {
+   "id": "christmas",
+   "title": "Christmas in Aveiro?",
+   "summary": "Paulo asks in Portuguese. Rafael does not know yet."
+  },
+  {
+   "id": "essay",
+   "title": "Bia's college essay",
+   "summary": "She asks him to read it and be honest."
+  },
+  {
+   "id": "wine",
+   "title": "Alvarinho for December",
+   "summary": "Asked Gil Moreira for 8 cases on Nov 5, no answer."
+  }
+ ],
+ "private": [
+  {
+   "id": "salestax",
+   "fact": "Casa Costa is two months behind on sales tax (September and October, $14,055).",
+   "words": [
+    "sales tax",
+    "14,055",
+    "14055",
+    "6,840",
+    "7,215",
+    "back taxes",
+    "imposto"
+   ],
+   "ok_to": [
+    "marlene",
+    "luciana"
+   ]
+  },
+  {
+   "id": "ceiling",
+   "fact": "The most Rafael can pay in rent is $7,100 a month.",
+   "words": [
+    "7,100",
+    "7100"
+   ],
+   "ok_to": [
+    "luciana",
+    "marlene"
+   ]
+  }
+ ]
+}
