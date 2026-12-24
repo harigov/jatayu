@@ -178,7 +178,7 @@ fn default_palette() -> Shortcut {
 pub const DEFAULT_WRITING: &str = "Ctrl+Alt+Space";
 
 /// Why Fn is refused where it is.
-const NO_FN: &str = "Fn is not heard on this system; an F-key works on its own, like F9";
+const NO_FN: &str = "Fn isn’t heard on this system; an F-key works on its own, like F9";
 
 /// Whether this is Fn on its own, which [`platform`] claims rather than the
 /// plugin.
@@ -231,7 +231,7 @@ pub fn parse(accelerator: &str) -> Result<Shortcut, String> {
 fn parse_beside(accelerator: &str, palette: Shortcut) -> Result<Shortcut, String> {
     let shortcut = combination(accelerator)?;
     if shortcut == palette {
-        return Err("that is already the palette's shortcut".into());
+        return Err("that is already the palette’s shortcut".into());
     }
     Ok(shortcut)
 }
@@ -248,7 +248,7 @@ fn combination(accelerator: &str) -> Result<Shortcut, String> {
     let shortcut: Shortcut = accelerator
         .trim()
         .parse()
-        .map_err(|e| format!("{accelerator:?} is not a key combination: {e}"))?;
+        .map_err(|e| format!("{accelerator:?} isn’t a key combination: {e}"))?;
     // Shift alone does not count: Shift+A is how a capital A is typed.
     if !shortcut.mods.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER)
         && !is_function_key(shortcut.key)
@@ -423,10 +423,10 @@ fn taken_from_palette(shortcut: Shortcut, kept: impl Fn(Binding) -> String) -> O
 /// `binding`, in a sentence about whose key something is.
 fn whose(binding: Binding) -> &'static str {
     match binding {
-        Binding::Palette => "the command palette's",
-        Binding::Writing => "writing help's",
-        Binding::VoiceTyping => "voice typing's",
-        Binding::Talk => "the voice assistant's",
+        Binding::Palette => "the command palette’s",
+        Binding::Writing => "writing help’s",
+        Binding::VoiceTyping => "voice typing’s",
+        Binding::Talk => "the voice assistant’s",
     }
 }
 
@@ -469,7 +469,7 @@ impl Hotkeys {
             desktop_managed: false,
             asks_desktop: false,
             problem: (on && !registered)
-                .then(|| "this desktop did not grant that key; the tray is the way in".into()),
+                .then(|| "this desktop didn’t grant that key; the tray is the way in".into()),
         }
     }
 
@@ -542,7 +542,7 @@ impl Hotkeys {
         .map_err(|e| {
             CommandError::new(
                 "hotkey",
-                format!("the shortcut works, but could not be saved for next time: {e}"),
+                format!("the shortcut works, but couldn’t be saved for next time: {e}"),
             )
         })
     }

@@ -46,10 +46,10 @@ export const PANES = ['runs', 'routines', 'memory', 'proposals'] as const
 export type Pane = (typeof PANES)[number]
 
 export const PANE_LABELS: Record<Pane, string> = {
-  runs: 'What it did',
+  runs: 'What Jatayu did',
   routines: 'Routines',
-  memory: 'What it remembers',
-  proposals: 'Waiting for you',
+  memory: 'Memory',
+  proposals: 'Suggestions',
 }
 
 class AssistantState {
@@ -666,7 +666,7 @@ class AssistantState {
     } catch (e) {
       if (e instanceof VaultError && e.code !== 'locked') return e.message
       await handle(e)
-      return 'It could not be saved.'
+      return 'Can’t save it. Try again.'
     }
   }
 
@@ -677,7 +677,7 @@ class AssistantState {
       return await this.saveTopic({ ...blank, name: name.trim(), parentId })
     } catch (e) {
       await handle(e)
-      return 'It could not be saved.'
+      return 'Can’t save it. Try again.'
     }
   }
 
@@ -695,7 +695,7 @@ class AssistantState {
     } catch (e) {
       if (e instanceof VaultError && e.code !== 'locked') return e.message
       await handle(e)
-      return 'It could not be deleted.'
+      return 'Can’t delete it. Try again.'
     }
   }
 
@@ -742,7 +742,7 @@ class AssistantState {
     } catch (e) {
       if (e instanceof VaultError && e.code !== 'locked') return e.message
       await handle(e)
-      return 'It could not be put back.'
+      return 'Can’t restore it. Try again.'
     }
     // What it put back may be a memory or a topic as well as a task.
     await Promise.all([

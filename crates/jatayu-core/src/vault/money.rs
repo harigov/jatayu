@@ -133,10 +133,10 @@ impl Vault {
             return Err(Error::Invalid("Plaid needs both a client id and a secret".into()));
         }
         if creds.client_id.len() > 200 || creds.secret.len() > 200 {
-            return Err(Error::Invalid("that does not look like a Plaid key".into()));
+            return Err(Error::Invalid("that doesn’t look like a Plaid key".into()));
         }
         let bytes = serde_json::to_vec(&creds)
-            .map_err(|e| Error::Invalid(format!("the Plaid keys could not be sealed: {e}")))?;
+            .map_err(|e| Error::Invalid(format!("couldn’t encrypt your Plaid keys. {e}")))?;
         self.with_secrets(|s| s.put_secret(PLAID_KEYS_OWNER_KIND, PLAID_KEYS_OWNER_ID, &bytes))
     }
 
@@ -164,7 +164,7 @@ impl Vault {
             bytes.ok_or_else(|| Error::Invalid("this bank needs to be connected again".into()))?;
         String::from_utf8(bytes)
             .map(AccessToken)
-            .map_err(|_| Error::Invalid("a stored bank token could not be read".into()))
+            .map_err(|_| Error::Invalid("a stored bank token couldn’t be read".into()))
     }
 
     // ---- links ----------------------------------------------------------
@@ -213,12 +213,12 @@ impl Vault {
         self.writable()?;
         validate_link(link)?;
         if token.expose().trim().is_empty() {
-            return Err(Error::Invalid("Plaid did not hand over an access token".into()));
+            return Err(Error::Invalid("Plaid didn’t hand over an access token".into()));
         }
         // Plaid's are well under a hundred characters; anything far longer
         // is not one, and is not worth sealing.
         if token.expose().len() > MAX_TOKEN_LEN {
-            return Err(Error::Invalid("Plaid handed over something that is not a token".into()));
+            return Err(Error::Invalid("Plaid handed over something that isn’t a token".into()));
         }
         self.write_in(&self.gates.money, |u| {
             let store = u.store.as_ref();
@@ -361,7 +361,7 @@ impl Vault {
     /// draw a flat step on the net-worth line.
     pub fn save_bank_account(&self, account: &BankAccount) -> Result<()> {
         self.writable()?;
-        let name = name_text("an account's name", &account.name)?;
+        let name = name_text("an account’s name", &account.name)?;
         let today = self.today();
         self.write_in(&self.gates.money, |u| {
             let money = u.money()?;
@@ -373,7 +373,7 @@ impl Vault {
             let mut snapshot = None;
             if stored.is_manual() {
                 stored.kind = account.kind;
-                stored.subtype = person_text("an account's type", &account.subtype, MAX_NAME)?;
+                stored.subtype = person_text("an account’s type", &account.subtype, MAX_NAME)?;
                 stored.currency = currency_code(&account.currency)?;
                 if let Some(balance) = account.balance {
                     sane_amount("that balance", balance)?;
@@ -408,7 +408,7 @@ impl Vault {
         currency: &str,
     ) -> Result<BankAccount> {
         self.writable()?;
-        let name = name_text("an account's name", name)?;
+        let name = name_text("an account’s name", name)?;
         let currency = currency_code(currency)?;
         let account = BankAccount::manual(name, kind, currency);
         self.write_in(&self.gates.money, |u| u.money()?.put_account(&account))?;
@@ -425,8 +425,7 @@ impl Vault {
             let money = u.money()?;
             if !money.get_account(id)?.is_manual() {
                 return Err(Error::Invalid(
-                    "an account from a connected bank cannot be deleted -- the next sync would \
-                     bring it back; hide it, or disconnect the bank"
+                    "the bank would bring it back. Hide the account, or disconnect the bank."
                         .into(),
                 ));
             }
@@ -598,7 +597,7 @@ impl Vault {
             if !account.is_manual() {
                 return Err(Error::Invalid(
                     "transactions can only be typed into an account kept by hand; a connected \
-                     bank's come from the bank"
+                     bank’s come from the bank"
                         .into(),
                 ));
             }
@@ -658,9 +657,7 @@ impl Vault {
             let found = money.get_txns(&ids)?;
             if found.iter().any(|t| linked.contains(&t.account_id)) {
                 return Err(Error::Invalid(
-                    "a transaction from a connected bank cannot be deleted -- the next sync would \
-                     bring it back; exclude it instead"
-                        .into(),
+                    "the bank would bring it back. Leave it out of reports instead.".into(),
                 ));
             }
             let found: Vec<TxnId> = found.into_iter().map(|t| t.id).collect();
@@ -705,7 +702,7 @@ impl Vault {
             if !target.is_manual() {
                 return Err(Error::Invalid(
                     "a file can only be imported into an account kept by hand; a connected \
-                     bank's transactions come from the bank"
+                     bank’s transactions come from the bank"
                         .into(),
                 ));
             }
@@ -875,20 +872,20 @@ impl Vault {
     pub fn save_money_category(&self, category: &MoneyCategory) -> Result<()> {
         self.writable()?;
         let mut category = category.clone();
-        category.name = name_text("a category's name", &category.name)?;
-        category.group = person_text("a category's group", &category.group, MAX_NAME)?;
-        category.color = person_text("a category's colour", &category.color, MAX_COLOR)?;
+        category.name = name_text("a category’s name", &category.name)?;
+        category.group = person_text("a category’s group", &category.group, MAX_NAME)?;
+        category.color = person_text("a category’s color", &category.color, MAX_COLOR)?;
         // Drawn straight into a style attribute, so only a hex colour --
         // never something a `;` could add a second declaration to.
         if !category.color.is_empty() && !is_hex_colour(&category.color) {
-            return Err(Error::Invalid("a category's colour must be like #c2410c".into()));
+            return Err(Error::Invalid("a category’s color must be like #c2410c".into()));
         }
         if let Some(budget) = category.budget {
             if category.kind != CategoryKind::Expense {
                 return Err(Error::Invalid("only a spending category can have a budget".into()));
             }
             if budget < 0 {
-                return Err(Error::Invalid("a budget cannot be negative".into()));
+                return Err(Error::Invalid("a budget can’t be negative".into()));
             }
         }
         self.write_in(&self.gates.money, |u| {
@@ -1076,7 +1073,7 @@ impl Vault {
             match self.with_money(|m| m.get_category(category)) {
                 Ok(_) => {}
                 Err(Error::NotFound { .. }) => {
-                    return Err(Error::Invalid("that category does not exist".into()));
+                    return Err(Error::Invalid("that category doesn’t exist".into()));
                 }
                 Err(e) => return Err(e),
             }
@@ -1260,7 +1257,7 @@ fn with_holdings(points: Vec<NetWorthPoint>, holdings: &[PortfolioPoint]) -> Vec
         .collect()
 }
 
-/// `#rgb` or `#rrggbb`: the only shape a category's colour may take.
+/// `#rgb` or `#rrggbb`: the only shape a category’s color may take.
 fn is_hex_colour(value: &str) -> bool {
     let Some(hex) = value.strip_prefix('#') else { return false };
     matches!(hex.len(), 3 | 6) && hex.bytes().all(|b| b.is_ascii_hexdigit())
@@ -1291,7 +1288,7 @@ fn put_txns_checked(money: &dyn MoneyStore, txns: &[Txn]) -> Result<()> {
         |k: &str| k.len() == 32 && k.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     if let Some(bad) = txns.iter().find(|t| !hashed(&t.key)) {
         return Err(Error::Invalid(format!(
-            "transaction {} has a dedupe key that is not a keyed hash",
+            "transaction {} has a dedupe key that isn’t a keyed hash",
             bad.id
         )));
     }
@@ -1316,7 +1313,7 @@ fn read_plaid(store: &dyn JournalStore) -> Result<Option<PlaidCredentials>> {
         Some(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
             // A fixed message: serde's own would quote the decrypted bytes.
-            .map_err(|_| Error::Invalid("the stored Plaid keys could not be read".into())),
+            .map_err(|_| Error::Invalid("the stored Plaid keys couldn’t be read".into())),
         None => Ok(None),
     }
 }
@@ -1343,7 +1340,7 @@ fn person_text(what: &str, text: &str, max: usize) -> Result<String> {
 fn name_text(what: &str, text: &str) -> Result<String> {
     let name = person_text(what, text, MAX_NAME)?;
     if name.is_empty() {
-        return Err(Error::Invalid(format!("{what} cannot be blank")));
+        return Err(Error::Invalid(format!("{what} can’t be blank")));
     }
     Ok(name)
 }
@@ -1352,7 +1349,7 @@ fn name_text(what: &str, text: &str) -> Result<String> {
 fn currency_code(text: &str) -> Result<String> {
     crate::money::text::currency_code(text).ok_or_else(|| {
         Error::Invalid(format!(
-            "a currency is a three-letter code, like USD -- not {:?}",
+            "a currency is a three-letter code, like USD, not {:?}",
             text.trim()
         ))
     })
@@ -1417,7 +1414,7 @@ fn batch_ids(ids: &[TxnId]) -> Result<Vec<TxnId>> {
 fn existing_category(money: &dyn MoneyStore, id: MoneyCategoryId) -> Result<MoneyCategory> {
     match money.get_category(id) {
         Err(Error::NotFound { .. }) => {
-            Err(Error::Invalid("that category does not exist; it may have been deleted".into()))
+            Err(Error::Invalid("that category doesn’t exist; it may have been deleted".into()))
         }
         other => other,
     }

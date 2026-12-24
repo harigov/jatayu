@@ -102,17 +102,17 @@
 </script>
 
 <SettingsSection
-  title="Standing requests"
-  note="Ask the assistant, “keep me posted by voice until I’m back”, or add one here."
-  info="Something you asked for that keeps holding until the time you gave."
+  title="Keep me posted"
+  note="Say “keep me posted by voice until I’m back”, or add one here."
+  info="Updates you asked for, until the time you choose."
 >
   {#snippet aside()}
     {#if active.length > 0}{active.length}{/if}
   {/snippet}
   {#if active.length === 0}
-    <p class="set-pad set-empty">No standing requests. Everything reaches you as set above.</p>
+    <p class="set-pad set-empty">Nothing extra. Notifications reach you as set above.</p>
   {:else}
-    <ul class="set-list" aria-label="Standing requests">
+    <ul class="set-list" aria-label="Keep me posted">
       {#each active as r (r.id)}
         {@const words = requestText(r, notices.sources)}
         <li>
@@ -160,7 +160,7 @@
     <div class="set-pad set-buttons end">
       {#if said}<span class="said-now" role="status">{said}</span>{/if}
       <button class="btn btn-outline" type="submit" disabled={!canAdd}>
-        {adding ? 'Adding…' : 'Add standing request'}
+        {adding ? 'Adding…' : 'Add'}
       </button>
     </div>
   </form>

@@ -460,8 +460,8 @@ pub async fn disable_remote_unlock(state: State<'_, AppState>) -> CommandResult<
 //
 // On a server holding several people's vaults a restart leaves every vault
 // locked until somebody unlocks it, and a phone with its app closed is told
-// nothing. The server can send one fixed sentence -- "<server> restarted. Please
-// unlock your diary." -- to a topic of the person's own on an ntfy server the
+// nothing. The server can send one fixed sentence -- "<server> restarted. Unlock
+// your journal." -- to a topic of the person's own on an ntfy server the
 // administrator runs, or to an address they give. The contact is kept by the
 // *server*, in its directory, because it has to be there while the person's vault
 // is locked; so these are calls the server answers itself, ahead of the vault
@@ -478,7 +478,7 @@ fn this_person_remote(state: &AppState) -> CommandResult<Arc<Remote>> {
         crate::state::SessionHandle::Local(_) => {
             return Err(CommandError::new(
                 jatayu_service::error::codes::UNSUPPORTED,
-                "this window is looking at a vault on this computer, which is not restarted \
+                "this window is looking at a vault on this computer, which isn’t restarted \
                  from somewhere else",
             ));
         }
@@ -486,7 +486,7 @@ fn this_person_remote(state: &AppState) -> CommandResult<Arc<Remote>> {
     if remote.client.connection().user.is_empty() {
         return Err(CommandError::new(
             jatayu_service::error::codes::UNSUPPORTED,
-            "only a server holding several people's vaults sends a notice when it restarts",
+            "only a server holding several people’s vaults sends a notice when it restarts",
         ));
     }
     Ok(remote)
@@ -526,7 +526,7 @@ pub async fn set_wake_contact(
         if email.len() > 254 || email.chars().any(char::is_control) {
             return Err(CommandError::new(
                 jatayu_service::error::codes::INVALID,
-                "that is not an email address",
+                "that isn’t an email address",
             ));
         }
         args.insert("email".into(), Value::String(email));
@@ -606,7 +606,7 @@ pub(crate) async fn attach(
     client: RemoteClient,
 ) -> CommandResult<Connected> {
     let sink =
-        state.sink().ok_or_else(|| CommandError::new("internal", "the window is not ready yet"))?;
+        state.sink().ok_or_else(|| CommandError::new("internal", "the window isn’t ready yet"))?;
     let connection = client.connection().clone();
     shell::attaching(app, &connection.id).await;
     // Apps open in windows of their own close first, writing what was typed
@@ -626,7 +626,7 @@ pub(crate) async fn attach(
     state.connect(remote).await;
     let status =
         state.session().as_session().status().await.ok_or_else(|| {
-            CommandError::new("network", "that computer did not say what it holds")
+            CommandError::new("network", "that computer didn’t say what it holds")
         })?;
     Ok(Connected { status, connection })
 }
@@ -658,7 +658,7 @@ pub async fn put_blob(
         // entirely in that configuration would be a worse outcome than the
         // allocation this exists to avoid.
         tauri::ipc::InvokeBody::Json(value) => serde_json::from_value::<Vec<u8>>(value.clone())
-            .map_err(|_| CommandError::new("invalid", "attachment payload was not a buffer"))?,
+            .map_err(|_| CommandError::new("invalid", "attachment payload wasn’t a buffer"))?,
     };
     let ctx = shell::ctx_for(webview.label());
     state.session().as_session().put_blob(&ctx, bytes).await
@@ -684,7 +684,7 @@ pub async fn upload_chunk(
         // `postMessage` when a webview blocks its custom protocol, and there a
         // buffer arrives as an array of numbers.
         tauri::ipc::InvokeBody::Json(value) => serde_json::from_value::<Vec<u8>>(value.clone())
-            .map_err(|_| CommandError::new(codes::INVALID, "upload payload was not a buffer"))?,
+            .map_err(|_| CommandError::new(codes::INVALID, "upload payload wasn’t a buffer"))?,
     };
     let upload = header(&request, "x-jatayu-upload")?;
     let offset = offset_from(&header(&request, "x-jatayu-offset")?)?;
@@ -701,7 +701,7 @@ fn header(request: &tauri::ipc::Request<'_>, name: &str) -> CommandResult<String
 fn offset_from(text: &str) -> CommandResult<u64> {
     text.trim()
         .parse()
-        .map_err(|_| CommandError::new(codes::INVALID, "an upload chunk's offset was not a number"))
+        .map_err(|_| CommandError::new(codes::INVALID, "an upload chunk’s offset wasn’t a number"))
 }
 
 /// Say something to the assistant, and stream what it says back.

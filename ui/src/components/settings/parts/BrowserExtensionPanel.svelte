@@ -111,7 +111,7 @@
       {#if screentime.statusError}
         <!-- The ask failed: there is nothing here for a browser to send to,
              which is an answer, not a wait. -->
-        This device can’t connect a browser. Connect one on the computer that holds your vault.
+        Connect a browser on the computer that holds your vault.
       {:else}
         <Loading label="Asking this computer…" />
       {/if}
@@ -121,13 +121,13 @@
   <SettingsSection
     title="Browser extension"
     note="Saves pages to Jatayu and counts time on each website."
-    info="Each website is counted as its own app in Screen time, but only for the tab in front, in the browser window in front. The two switches set what the next browser you connect may do."
+    info="Screen time counts only the active tab of the active window. The switches below apply to the next browser you connect."
   >
     <FactRow label="This computer">
       {#if status.listening}
-        Listening for extensions on <code>{status.listening}</code>
+        Ready to connect on <code>{status.listening}</code>
       {:else}
-        Not listening for extensions just now.
+        Can’t connect right now. Restart Jatayu.
       {/if}
     </FactRow>
     <ChoiceRow
@@ -139,7 +139,7 @@
     />
     {#if browser === 'firefox'}
       <FactRow label="Extension">
-        A zip on the release page, updated by hand. Firefox has no automatic update yet.
+        Download it from the releases page. Firefox needs manual updates.
       </FactRow>
     {:else if folder?.state === 'none'}
       <ActionRow
@@ -205,9 +205,9 @@
       onchange={(on: boolean) => (clip = on)}
     />
     <SwitchRow
-      label="Ask the assistant about pages"
-      hint="Reads notes and mail, and can act in pages. Anyone on that browser profile can ask."
-      info="A chat beside the page. It reads notes, tasks, calendar and mail, never money, health, files or screen time. When asked, it clicks, types and opens pages, asking before anything sends, buys or deletes. Never types passwords or card numbers, or changes Jatayu."
+      label="Ask Jatayu about pages"
+      hint="Can read your notes and mail and act on pages. Anyone using that browser can ask."
+      info="A panel beside the page. It reads notes, tasks, calendar and mail, never money, health, files or screen time. It asks before sending, buying or deleting, and never types passwords or card numbers."
       checked={ask}
       disabled={connecting}
       onchange={(on: boolean) => (ask = on)}
@@ -237,7 +237,7 @@
           </button>
         </div>
         <p class="small">
-          It sends to <code>{connection.endpoint}</code> as {connection.device}.
+          Connects to <code>{connection.endpoint}</code> as {connection.device}.
         </p>
       </div>
     {/if}
@@ -250,7 +250,7 @@
           <li>
             <Icon name="globe" size={14} />
             <span class="set-item name">{c.collector}</span>
-            <span class="seen">heard from {relativeTime(c.lastSeen)}</span>
+            <span class="seen">last seen {relativeTime(c.lastSeen)}</span>
           </li>
         {/each}
       </ul>

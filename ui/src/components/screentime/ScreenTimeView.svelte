@@ -159,11 +159,11 @@
       step: dated
         ? {
             prev: {
-              label: view === 'timeline' ? 'The day before' : 'The one before',
+              label: view === 'timeline' ? 'Previous day' : 'Previous',
               run: () => step(-1),
             },
             next: {
-              label: view === 'timeline' ? 'The day after' : 'The one after',
+              label: view === 'timeline' ? 'Next day' : 'Next',
               run: () => step(1),
               disabled: atPresent,
             },
@@ -211,7 +211,7 @@
 
   {#if status?.tracking === false && !blank}
     <p class="note" role="status">
-      This computer is not recording its screen time.
+      This computer isn’t recording screen time.
       <button class="inline" onclick={openSettings}>Turn it on</button>
     </p>
   {/if}
@@ -221,19 +221,16 @@
       {#snippet icon()}<Icon name="monitor" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         {#if elsewhere}
-          Nothing has been recorded yet. Turn on screen time on the computer that holds your vault
-          (Settings → Screen time).
+          Turn on recording on your computer, in Settings → Screen time.
         {:else if status?.tracking === false}
-          Recording is switched off on this computer. Turn it on in Settings → Screen time and the
-          app in front of you is counted from then on, minus any time away from the keyboard.
+          See which apps and sites take your time. Turn on recording in Settings → Screen time to
+          start.
         {:else if gnomeWaiting}
-          On GNOME, the window in front of you can only be seen from inside the desktop, so a small
-          Shell extension does the watching. Install it from Settings → Screen time, then log out
-          and back in. Websites count once a browser is connected too.
+          To see which app you’re using, GNOME needs a small extension. Install it, then log out and
+          back in. Connect a browser to count websites.
         {:else}
-          This computer records which app is in front of you by itself while Jatayu is open, leaving
-          out time away from the keyboard. Websites count as their own apps once a browser is
-          connected. Nothing is ever blocked.
+          Jatayu records the app you’re using while it’s open, and skips time you’re away. Connect a
+          browser to count websites.
         {/if}
       {/snippet}
       {#snippet action()}

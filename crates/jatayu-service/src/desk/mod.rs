@@ -117,7 +117,7 @@ pub trait Desk: Send + Sync + 'static {
         &self,
         _area: Option<screen::Area>,
     ) -> BoxFuture<'static, Result<screen::Sight, String>> {
-        Box::pin(async { Err("This computer's screen can't be seen.".to_string()) })
+        Box::pin(async { Err("This computer’s screen can’t be seen.".to_string()) })
     }
 
     /// Do `acts` with the mouse and keyboard, in order, stopping at the first
@@ -128,7 +128,7 @@ pub trait Desk: Send + Sync + 'static {
         _acts: Vec<screen::Act>,
         _start: screen::Start,
     ) -> BoxFuture<'static, Result<(), String>> {
-        Box::pin(async { Err("This computer's mouse and keyboard can't be used.".to_string()) })
+        Box::pin(async { Err("This computer’s mouse and keyboard can’t be used.".to_string()) })
     }
 
     /// Stop whatever [`Desk::act`] is in the middle of: the turn it was for

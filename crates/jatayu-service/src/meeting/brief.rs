@@ -203,7 +203,7 @@ impl Outside for Live {
     ) -> Fut<'a, Result<Value, String>> {
         Box::pin(async move {
             let client = crate::llm::client_for(access)
-                .map_err(|e| format!("could not reach the model: {e}"))?;
+                .map_err(|e| format!("couldn’t reach your AI provider: {e}"))?;
             crate::quick::run_prompt_within(
                 client,
                 &access.config.model,
@@ -737,16 +737,14 @@ impl Setup {
             Err(e) => {
                 let off = vault.agent_settings().map(|s| !s.enabled).unwrap_or(false);
                 Err(if off {
-                    "the assistant is switched off, so no model wrote this".to_string()
+                    "Assistant is off, so this wasn’t written up".to_string()
                 } else {
                     match jatayu_core::usage::plain_from_text(&e.to_string()) {
                         // Used up for the month, not missing: the sentence says when
                         // it starts again, and the next meeting's brief is written
                         // as usual once it has.
-                        Some(sentence) => format!("{sentence} So no model wrote this."),
-                        None => format!(
-                            "no model is set up for the assistant ({e}), so none wrote this"
-                        ),
+                        Some(sentence) => format!("{sentence} So this wasn’t written up."),
+                        None => format!("no AI model is set up, so this wasn’t written up ({e})"),
                     }
                 })
             }
@@ -842,9 +840,9 @@ pub(crate) async fn make_with(
             Ok(written) => Some(written),
             Err(why) => {
                 facts.gaps.push(match jatayu_core::usage::plain_from_text(&why.to_string()) {
-                    Some(sentence) => format!("{sentence} This is the facts alone."),
+                    Some(sentence) => format!("{sentence} These are just the facts."),
                     None => {
-                        format!("A model could not write it up ({why}); this is the facts alone.")
+                        format!("Couldn’t write it up ({why}). These are just the facts.")
                     }
                 });
                 None
@@ -940,9 +938,7 @@ fn gather(
         if inputs.model_gap.is_some() {
             facts.gaps.push("Mail was not read: no model is set up to write the brief.".into());
         } else if inputs.readable.is_empty() {
-            facts.gaps.push(
-                "Mail is not shared with the assistant on this model, so none was read.".into(),
-            );
+            facts.gaps.push("Mail isn’t shared with this model, so none was read.".into());
         } else if let Some(index) = index {
             facts.mail = mail_with(vault, index, inputs.readable, &everyone, inputs.owners, &zone);
         } else {
@@ -1561,7 +1557,7 @@ mod tests {
         assert_eq!(brief.agenda, ["Roadmap", "Hiring"]);
         assert_eq!(brief.people.len(), 1);
         assert!(
-            brief.gaps.iter().any(|g| g.contains("could not write it up") && g.contains("180s")),
+            brief.gaps.iter().any(|g| g.contains("Couldn’t write it up") && g.contains("180s")),
             "{:?}",
             brief.gaps
         );
@@ -1654,7 +1650,7 @@ mod tests {
             "Topics: Pricing for the Acme renewal",
             "Decided: no paid placements for now",
             "Open: who owns the migration",
-            "- **You:** Send Acme the revised pricing deck, by 21 Nov (still open in your tasks)",
+            "- **You:** Send Acme the revised pricing deck, by Nov 21 (still open in your tasks)",
             "- **You:** Book the room\n",
             "- **Jake Smith:** Get legal sign-off\n",
         ] {
@@ -1665,13 +1661,13 @@ mod tests {
         assert_eq!(
             brief.open,
             [
-                "You still owe: Send Acme the revised pricing deck (said by 21 Nov; from the \
-                 18 Nov meeting)",
-                "Jake Smith took on: Get legal sign-off (from the 18 Nov meeting)",
+                "You still owe: Send Acme the revised pricing deck (said by Nov 21; from the \
+                 Nov 18 meeting)",
+                "Jake Smith took on: Get legal sign-off (from the Nov 18 meeting)",
                 "Still open from last time: who owns the migration",
             ]
             .iter()
-            .map(|l| l.replace("18 Nov", &expected_day()))
+            .map(|l| l.replace("Nov 18", &expected_day()))
             .collect::<Vec<_>>()
         );
         assert_eq!(brief.tz, "UTC");
@@ -1680,7 +1676,7 @@ mod tests {
     /// The day `earlier_meeting` was held, as a brief writes it: six days ago.
     fn expected_day() -> String {
         let at = Timestamp::from_second(Timestamp::now().as_second() - 6 * 86_400).unwrap();
-        at.to_zoned(TimeZone::UTC).strftime("%-d %b").to_string()
+        at.to_zoned(TimeZone::UTC).strftime("%b %-d").to_string()
     }
 
     #[tokio::test]

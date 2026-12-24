@@ -66,7 +66,7 @@ export const VIEW_ICONS: Record<MoneyView, IconName> = {
 }
 
 export const ACCOUNT_KIND_LABELS: Record<AccountKind, string> = {
-  cash: 'Cash',
+  cash: 'Checking or savings',
   credit: 'Credit card',
   loan: 'Loan',
   investment: 'Investment',
@@ -614,7 +614,7 @@ export function syncNote(reports: MoneySyncReport[]): string {
     login > 0
       ? `${plural(login, 'bank')} ${login === 1 ? 'wants' : 'want'} you to sign in again`
       : '',
-    failed > 0 ? `${plural(failed, 'bank')} could not be reached` : '',
+    failed > 0 ? `${plural(failed, 'bank')} couldn’t be reached` : '',
   ]
     .filter(Boolean)
     .join(' and ')
@@ -632,9 +632,7 @@ export function importNote(report: MoneyImportReport): string {
       : 'Nothing new to import.',
     // "3 were already here": the count and the verb agreeing, from `plural`.
     report.skipped > 0 ? `${plural(report.skipped, 'was', 'were')} already here.` : '',
-    report.problems.length > 0
-      ? `${plural(report.problems.length, 'line')} could not be read.`
-      : '',
+    report.problems.length > 0 ? `${plural(report.problems.length, 'line')} couldn’t be read.` : '',
   ]
   return parts.filter(Boolean).join(' ')
 }

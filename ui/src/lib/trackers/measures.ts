@@ -26,7 +26,7 @@ import type {
 } from '../types'
 
 /** What is said of a tracker whose source this build cannot read. */
-export const UNKNOWN_SOURCE_WORDS = 'Counts something a newer version knows about'
+export const UNKNOWN_SOURCE_WORDS = 'Update Jatayu to see this tracker'
 
 const KNOWN: ReadonlySet<string> = new Set<TrackerSource['type']>([
   'manual',

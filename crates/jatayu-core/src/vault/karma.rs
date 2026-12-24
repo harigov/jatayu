@@ -152,7 +152,7 @@ impl Vault {
             }
         };
         earn(Siddhi::FirstGoodDay, net >= GOOD_DAY, &|| {
-            format!("{} came to {net}", date.strftime("%-d %b"))
+            format!("{} came to {net}", date.strftime("%b %-d"))
         });
         earn(Siddhi::ThreeReturns, counts.returns >= 3, &|| format!("{} returns", counts.returns));
         earn(Siddhi::ThirtyEntries, counts.journal_days >= 30, &|| {

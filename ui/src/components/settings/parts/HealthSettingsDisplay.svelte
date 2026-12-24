@@ -53,7 +53,7 @@
       key: 'distance',
       label: 'Distance',
       options: [
-        { value: 'km', label: 'Kilometres (km)' },
+        { value: 'km', label: 'Kilometers (km)' },
         { value: 'mi', label: 'Miles (mi)' },
       ],
     },
@@ -77,7 +77,7 @@
       key: 'length',
       label: 'Height and length',
       options: [
-        { value: 'cm', label: 'Centimetres (cm)' },
+        { value: 'cm', label: 'Centimeters (cm)' },
         { value: 'in', label: 'Inches (in)' },
       ],
     },
@@ -126,10 +126,10 @@
 <SettingsSection
   title="Food lookup"
   note="Only the words you search for, or the barcode, leave this computer."
-  info="Food searches use the USDA’s FoodData Central, barcodes use Open Food Facts. The shared key allows only a few searches an hour. A key of your own is free and removes that limit."
+  info="Food search uses USDA FoodData Central; barcodes use Open Food Facts. Without your own free key, you get only a few searches an hour."
 >
   <SecretRow
-    label="FoodData Central key"
+    label="USDA food search key"
     stored={keys?.fdcKeySet ?? false}
     storedNote={keys?.fdcKeyHint ? `Ends …${keys.fdcKeyHint}` : null}
     link={{

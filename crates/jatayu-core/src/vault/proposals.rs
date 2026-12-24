@@ -58,8 +58,7 @@ impl Vault {
             })?;
             if !exists && self.with_proposals(|p| p.count_pending())? >= MAX_PENDING_PROPOSALS {
                 return Err(Error::Invalid(format!(
-                    "{MAX_PENDING_PROPOSALS} proposals are already waiting for an answer; \
-                     no more will be made until some are accepted or declined"
+                    "{MAX_PENDING_PROPOSALS} suggestions are waiting. Accept or dismiss some to get more."
                 )));
             }
         }
@@ -154,16 +153,16 @@ impl Vault {
         self.writable()?;
         let mut proposal = self.with_proposals(|p| p.get_proposal(id))?;
         if !proposal.is_pending() {
-            return Err(Error::Invalid("this proposal has already been answered".into()));
+            return Err(Error::Invalid("You already answered this suggestion.".into()));
         }
         if proposal.expires_at <= now {
             proposal.close(Outcome::Expired { at: now }, now);
             self.save_proposal(&proposal)?;
-            return Err(Error::Invalid("this proposal has expired".into()));
+            return Err(Error::Invalid("That suggestion has expired".into()));
         }
         if matches!(proposal.payload, Payload::SendMail { .. }) {
             return Err(Error::Invalid(
-                "a mail proposal is sent through the outbox, not accepted here".into(),
+                "a suggested message is sent from Mail, not accepted here".into(),
             ));
         }
         // The shape of `edited` is a caller question, not a "did the world
@@ -179,7 +178,7 @@ impl Vault {
             && log.candidates.len() > 1
         {
             return Err(Error::Invalid(format!(
-                "this needs to say which {} it was, from its own card",
+                "say which {} you mean on its card first",
                 log.asked_as
             )));
         }
@@ -190,9 +189,8 @@ impl Vault {
             && !self.this_computer_on()
         {
             return Err(Error::Invalid(
-                "this computer is switched off as a calendar, so new time is not put on it. \
-                 Decline this, or switch this computer back on under \"New events go to\" in \
-                 the Calendar app."
+                "This computer is turned off as a calendar. Dismiss this, or turn it back on under \
+                 “New events go to” in Calendar."
                     .into(),
             ));
         }
@@ -236,7 +234,7 @@ impl Vault {
         self.writable()?;
         let mut proposal = self.with_proposals(|p| p.get_proposal(id))?;
         if !proposal.is_pending() {
-            return Err(Error::Invalid("this proposal has already been answered".into()));
+            return Err(Error::Invalid("You already answered this suggestion.".into()));
         }
         if let Payload::Create { record: ProposedRecord::Memory(memory) } = &proposal.payload
             && !matches!(reason, Some(DeclineReason::NotNow))
@@ -267,13 +265,11 @@ impl Vault {
         let Some(edited) = edited else { return Ok(()) };
         let Some(record) = payload.record() else {
             return Err(Error::Invalid(
-                "an edit only applies to a proposal that creates or replaces a record".into(),
+                "only a suggestion that adds or changes something can be edited".into(),
             ));
         };
         if edited.kind() != record.kind() || edited.id() != record.id() {
-            return Err(Error::Invalid(
-                "the edited record does not match what was proposed".into(),
-            ));
+            return Err(Error::Invalid("the edit doesn’t match what was suggested".into()));
         }
         Ok(())
     }
@@ -293,7 +289,7 @@ impl Vault {
         let edited_given = edited.is_some();
         match payload {
             Payload::SendMail { .. } => {
-                Err("a mail proposal is sent through the outbox, not accepted here".into())
+                Err("a suggested message is sent from Mail, not accepted here".into())
             }
             Payload::Delete { kind, id } => self.accept_delete(*kind, id),
             Payload::Create { record } => {
@@ -311,10 +307,12 @@ impl Vault {
                 record.validate().map_err(|e| e.to_string())?;
                 let current = self.current_updated_at(&record)?;
                 if current != *expected_updated_at {
-                    return Err("it changed since this was proposed".into());
+                    return Err("it changed since this was suggested".into());
                 }
                 if self.shipped_text_moved_on(&record) {
-                    return Err("Jatayu's own version of it changed since this was proposed".into());
+                    return Err(
+                        "Jatayu’s own version of it changed since this was suggested".into()
+                    );
                 }
                 self.save_record(record, confirm, edited_given, now)
             }
@@ -539,7 +537,7 @@ impl Vault {
                 let routine_id = RoutineId::parse(id).map_err(|_| gone())?;
                 let routine = self.routine(routine_id).map_err(|_| gone())?;
                 if routine.kind.is_dream() {
-                    return Err("a dream routine cannot be deleted".into());
+                    return Err("a built-in review can’t be deleted".into());
                 }
                 self.delete_routine(routine_id).map_err(|e| e.to_string())?;
             }
@@ -555,8 +553,8 @@ impl Vault {
                 }
                 self.delete_skill(skill_id).map_err(|e| e.to_string())?;
             }
-            ProposalKind::Mail => return Err("a mail proposal cannot delete anything".into()),
-            ProposalKind::Log => return Err("a catch-up proposal cannot delete anything".into()),
+            ProposalKind::Mail => return Err("a suggested message can’t delete anything".into()),
+            ProposalKind::Log => return Err("a suggested catch-up can’t delete anything".into()),
         }
         Ok(id.to_string())
     }

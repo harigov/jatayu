@@ -74,10 +74,10 @@
 {:else}
   <SettingsSection
     title="You"
-    note="Used for nutrient figures, heart-rate zones and the dashboard body. Nothing is guessed."
+    note="Used for daily nutrient amounts, healthy ranges, heart-rate zones and the 3D figure."
   >
     <ChoiceRow
-      label="Sex for reference values"
+      label="Sex used for calculations"
       value={profile?.sex ?? ''}
       options={[
         { value: '', label: 'Not set' },
@@ -99,7 +99,7 @@
     <NumberRow
       label="Height"
       hint={heightReading !== null
-        ? `From your readings: ${Math.round(heightReading * 100)} cm. Leave empty to use it.`
+        ? `Leave empty to use your latest reading: ${Math.round(heightReading * 100)} cm.`
         : 'Leave empty to use your latest height reading.'}
       value={profile?.heightCm ?? null}
       min={50}
@@ -112,16 +112,16 @@
     />
   </SettingsSection>
 
-  <SettingsSection title="Body look">
-    <SettingRow label="Skin tone" hint="Fitzpatrick I–VI." stack>
-      <div class="skin-tones" role="group" aria-label="Skin tone, Fitzpatrick scale">
+  <SettingsSection title="3D figure">
+    <SettingRow label="Skin tone" hint="Only changes how the figure looks." stack>
+      <div class="skin-tones" role="group" aria-label="Skin tone">
         {#each SKIN_TONES as tone (tone.tone)}
           <button
             type="button"
             class="tone"
             class:on={profile?.skinTone === tone.tone}
             aria-pressed={profile?.skinTone === tone.tone}
-            aria-label="Fitzpatrick type {tone.label}"
+            aria-label="Skin tone {tone.label}"
             onclick={() =>
               saveProfile({ skinTone: profile?.skinTone === tone.tone ? null : tone.tone })}
           >
@@ -132,37 +132,35 @@
       </div>
     </SettingRow>
     <SettingRow
-      label="Build"
-      hint={profile?.look.build == null
-        ? 'Following sex'
-        : `${Math.round(profile.look.build * 100)}% masculine`}
+      label="Figure shape"
+      hint={profile?.look.build == null ? 'Matches your sex setting' : 'Set by you'}
       stack
     >
       <div class="slider-row">
-        <span>Feminine</span>
+        <span>Wider hips</span>
         <input
           type="range"
           min="0"
           max="1"
           step="0.01"
-          aria-label="Body build, from feminine to masculine"
+          aria-label="Figure shape, from wider hips to broader shoulders"
           value={profile?.look.build ?? defaultBuild(profile?.sex)}
           onchange={(e) => saveLook({ build: e.currentTarget.valueAsNumber })}
         />
-        <span>Masculine</span>
+        <span>Broader shoulders</span>
         <button
           type="button"
           class="btn btn-sm"
           disabled={profile?.look.build == null}
           onclick={() => saveLook({ build: null })}
         >
-          Follow sex
+          Use default
         </button>
       </div>
     </SettingRow>
     <SwitchRow
-      label="Shape the body from my weight"
-      hint="Uses measured weight and body fat."
+      label="Match the figure to my weight"
+      hint="Uses your latest weight and body fat."
       checked={profile?.look.shapeFromWeight ?? false}
       onchange={(shapeFromWeight: boolean) => saveLook({ shapeFromWeight })}
     />

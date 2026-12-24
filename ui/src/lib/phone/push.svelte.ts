@@ -202,13 +202,13 @@ class PushStore {
       if (this.permission !== 'granted') {
         this.error =
           this.permission === 'denied'
-            ? 'Notifications are blocked for this site. Allow them in the browser’s (or the phone’s) settings, then try again.'
-            : 'Notifications were not allowed.'
+            ? 'Notifications are blocked for this site. Allow them in your browser’s settings, then try again.'
+            : 'Notifications aren’t allowed yet. Try again and choose Allow.'
         return
       }
       const registration = await this.register()
       if (!registration) {
-        this.error = 'This browser could not start what shows notifications.'
+        this.error = 'This browser can’t show notifications.'
         return
       }
       const key = keyBytes(await api.pushPublicKey())
@@ -223,7 +223,7 @@ class PushStore {
       })
       const keys = keysOf(subscription)
       if (!keys) {
-        this.error = 'This browser did not give a key to send notifications with.'
+        this.error = 'This browser can’t receive notifications. Try another browser.'
         return
       }
       this.endpoint = subscription.endpoint

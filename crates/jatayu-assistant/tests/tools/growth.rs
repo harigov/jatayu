@@ -81,7 +81,7 @@ fn a_note_is_offered_once_a_day_read_back_and_settled() {
         "settle_feedback",
         json!({ "id": "nope", "verdict": "helped", "outcome": "x" }),
     );
-    assert!(missing.contains("not found") || missing.contains("feedback"), "{missing}");
+    assert!(missing.contains("no longer here") || missing.contains("feedback"), "{missing}");
 }
 
 #[test]

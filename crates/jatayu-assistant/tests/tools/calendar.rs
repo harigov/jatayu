@@ -315,7 +315,7 @@ fn with_this_computer_switched_off_the_assistant_is_never_offered_it() {
     );
     vault.save_proposal(&proposal).unwrap();
     let refused = vault.accept_proposal(proposal.id, None, false, jiff::Timestamp::now());
-    assert!(refused.unwrap_err().to_string().contains("switched off"));
+    assert!(refused.unwrap_err().to_string().contains("turned off"));
     assert!(vault.proposal(proposal.id).unwrap().is_pending(), "left for later");
     assert!(vault.blocks(&BlockQuery::default()).unwrap().is_empty());
 

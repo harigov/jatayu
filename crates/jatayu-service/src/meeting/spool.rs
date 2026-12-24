@@ -907,7 +907,7 @@ pub fn retry(svc: &Arc<Service>, id: RecordingId) -> CommandResult<Recording> {
         if carried_on {
             return Err(CommandError::new(
                 codes::INVALID,
-                "this recording's words were already carried on in the meeting's note; \
+                "this recording’s words were already carried on in the meeting’s note; \
                  there is nothing to retry",
             ));
         }
@@ -921,7 +921,7 @@ pub fn retry(svc: &Arc<Service>, id: RecordingId) -> CommandResult<Recording> {
         {
             return Err(CommandError::new(
                 codes::INVALID,
-                "this recording has no audio left to summarise -- it most likely already has a \
+                "this recording has no audio left to summarize. It most likely already has a \
                  note; check the recording history before retrying or discarding it",
             ));
         }

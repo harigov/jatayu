@@ -381,7 +381,7 @@ pub(in crate::screen) async fn press(control: Control) -> Result<(), String> {
     let found = matches.pop().ok_or_else(nothing)?;
     let refused = || {
         format!(
-            "\u{201c}{}\u{201d} did not respond to being pressed. Click where it is instead.",
+            "\u{201c}{}\u{201d} didn’t respond to being pressed. Click where it is instead.",
             control.name
         )
     };

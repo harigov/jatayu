@@ -48,7 +48,7 @@
   const tabs = $derived(
     settingsParts('profile')
       .filter((p) => settingsPartShown('profile', p.id))
-      .map((p) => (p.id === 'you' && unsaved ? { ...p, label: `${p.label} (unsaved)` } : p)),
+      .map((p) => (p.id === 'you' && unsaved ? { ...p, label: `${p.label} (not saved)` } : p)),
   )
   let picked = $state('you')
   takesPart(
@@ -109,9 +109,9 @@
 
   {#if shown === 'you'}
     <SettingsSection
-      title="About you"
-      note="The assistant reads this every time you talk to it and in every routine."
-      info="For the handful of things that do not change. Anything that does, tell it and it will remember."
+      title="Your details"
+      note="Jatayu reads this in every chat and routine."
+      info="For things that rarely change. Tell Jatayu anything else and it will remember."
     >
       <TextRow
         label="First name"
@@ -134,7 +134,7 @@
       <TextRow
         label="Born"
         type="date"
-        hint="Your age is worked out from this, not guessed by the model."
+        hint="Used to work out your age."
         value={draft.born ?? ''}
         oninput={(v: string) => {
           draft!.born = v || null
@@ -143,7 +143,7 @@
       />
       <TextRow
         label="Gender"
-        hint="However you would put it. Nothing in Jatayu branches on it."
+        hint="Write it your way. It only helps Jatayu address you."
         value={draft.gender}
         oninput={(v: string) => {
           draft!.gender = v
@@ -164,7 +164,7 @@
           id="profile-about"
           class="field area"
           rows="12"
-          placeholder="Your work, your family, what you are trying to do this year, what you care about. Written as you would say it."
+          placeholder="Your work, your family, what you want this year, what you care about."
           bind:value={draft.about}
           oninput={touched}
         ></textarea>

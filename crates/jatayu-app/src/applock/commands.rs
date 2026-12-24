@@ -129,7 +129,7 @@ pub async fn app_lock_set(app: AppHandle, on: bool, after_seconds: u32) -> Comma
         if turned {
             let _ = watch(&app, !on).await;
         }
-        return Err(CommandError::new(codes::IO, format!("The setting was not saved: {e}")));
+        return Err(CommandError::new(codes::IO, format!("The setting wasn’t saved: {e}")));
     }
     lock.with(|gate| gate.set(settings));
     Ok(view(&app).await)
@@ -169,7 +169,7 @@ async fn prompt(app: &AppHandle, reason: &'static str) -> CommandResult<bool> {
         LockAnswer { outcome: LockOutcome::Cancelled, .. } => Ok(false),
         LockAnswer { outcome: LockOutcome::No, why } => Err(CommandError::new(
             codes::FORBIDDEN,
-            why.unwrap_or_else(|| "The phone did not say it was you".into()),
+            why.unwrap_or_else(|| "The phone didn’t say it was you".into()),
         )),
     }
 }

@@ -750,12 +750,12 @@ fn circle_field() -> FieldDef {
 
 fn every_days_field() -> FieldDef {
     FieldDef::new(crate::keepintouch::FACT_EVERY_DAYS, "Or every (days)", FieldType::Number)
-        .with_placeholder("Their circle's; 0 for never")
+        .with_placeholder("Their circle’s; 0 for never")
 }
 
 fn aliases_field() -> FieldDef {
     FieldDef::new(crate::keepintouch::FACT_ALIASES, "Also known as", FieldType::List)
-        .with_placeholder("Amma\nMum")
+        .with_placeholder("Amma\nMom")
 }
 
 fn celebrates_field() -> FieldDef {
@@ -777,8 +777,8 @@ fn contacts_kind() -> Kind {
         .with_source(NO_SOURCE)
         .with_fields(vec![
             FieldDef::new("relationship", "How you know them", FieldType::Text)
-                .with_placeholder("Friend, colleague, neighbour…")
-                .with_suggestions(&["Family", "Friend", "Colleague", "Neighbour", "Client"]),
+                .with_placeholder("Friend, colleague, neighbor…")
+                .with_suggestions(&["Family", "Friend", "Colleague", "Neighbor", "Client"]),
             circle_field(),
             every_days_field(),
             FieldDef::new("email", "Email", FieldType::Text),

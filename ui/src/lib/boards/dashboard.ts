@@ -275,7 +275,7 @@ export const GROUPS = [
   'Today',
   'Your time',
   'Goals',
-  'Stats & check-ins',
+  'Habits and trackers',
   'Tasks',
   'Meetings',
   'Mail',
@@ -284,7 +284,7 @@ export const GROUPS = [
   'Screen time',
   'Feed',
   'Money',
-  'Everything else',
+  'Library, journal and notes',
 ] as const
 export type Group = (typeof GROUPS)[number]
 
@@ -338,7 +338,7 @@ export const WIDGETS = {
   // full brief opens as an expandable panel inside it.
   brief: {
     label: 'Brief',
-    note: 'The newest brief the assistant wrote: the day in a sentence, its counts and timeline, and the full brief in an expandable panel.',
+    note: 'Your day in a sentence, with a timeline. Open it to read the whole brief.',
     group: 'Today',
     app: 'assistant',
     icon: 'newspaper',
@@ -348,7 +348,7 @@ export const WIDGETS = {
   },
   karma: {
     label: 'Karma',
-    note: 'What each day came to, a square a day: earned for what you did, lost for the habits you are breaking.',
+    note: 'Karma for each day, a square a day. Habits you’re breaking take it away.',
     group: 'Today',
     app: 'overview',
     icon: 'sparkle',
@@ -358,7 +358,7 @@ export const WIDGETS = {
   },
   practice: {
     label: 'Practice',
-    note: 'The cards to go over today, and the cases you have open.',
+    note: 'Flashcards due today, and the cases you have open.',
     group: 'Today',
     app: 'practice',
     icon: 'flashcards',
@@ -371,7 +371,7 @@ export const WIDGETS = {
   // protect, which the person writes and may change here as readily as in chat.
   priorities: {
     label: 'Priorities',
-    note: 'What matters this month, this week and today, in your own words. Click one to change it.',
+    note: 'What matters this month, this week and today, in your own words.',
     group: 'Today',
     app: 'assistant',
     icon: 'flag',
@@ -383,7 +383,7 @@ export const WIDGETS = {
   // day, beside the priorities it is meant to serve.
   growth: {
     label: 'One thing to try',
-    note: 'The one small thing the assistant suggests today, with what it noticed -- and, when it is due, how the last one went.',
+    note: 'One small thing to try today, and later, how it went.',
     group: 'Today',
     app: 'assistant',
     icon: 'target',
@@ -392,8 +392,8 @@ export const WIDGETS = {
     needs: ['growth'],
   },
   todayEvents: {
-    label: "Today's events",
-    note: 'What is on the calendar today, with the one under way picked out.',
+    label: 'Today’s events',
+    note: 'Today’s events, with the one happening now highlighted.',
     group: 'Today',
     app: 'calendar',
     icon: 'calendar',
@@ -403,7 +403,7 @@ export const WIDGETS = {
   },
   todayTasks: {
     label: 'Tasks for today',
-    note: 'Open tasks due today and the ones that have slipped, each ready to tick off.',
+    note: 'Tasks due today and overdue ones, ready to check off.',
     group: 'Today',
     app: 'todo',
     icon: 'taskList',
@@ -412,8 +412,8 @@ export const WIDGETS = {
     needs: ['todayTasks'],
   },
   whatsGoingOn: {
-    label: "What's going on",
-    note: 'What you are in the middle of these days: projects, what you are reading and watching, the goals you are working on.',
+    label: 'What’s going on',
+    note: 'Projects, goals, books and shows you’re in the middle of.',
     group: 'Today',
     app: 'overview',
     icon: 'compass',
@@ -422,8 +422,8 @@ export const WIDGETS = {
     needs: ['going', 'purpose'],
   },
   onNow: {
-    label: 'On now',
-    note: 'What is being tracked this minute, and a way to stop it.',
+    label: 'Timer',
+    note: 'The timer that’s running, and a button to stop it.',
     group: 'Today',
     app: 'calendar',
     icon: 'clock',
@@ -433,7 +433,7 @@ export const WIDGETS = {
   },
   dueToday: {
     label: 'Due today',
-    note: 'Open tasks dated today, and whether any have already slipped.',
+    note: 'How many tasks are due today, and how many are overdue.',
     group: 'Today',
     app: 'todo',
     icon: 'sun',
@@ -443,7 +443,7 @@ export const WIDGETS = {
   },
   recordedToday: {
     label: 'Time logged today',
-    note: 'Hours you have logged so far, against the hours you set aside.',
+    note: 'Time you’ve logged today, next to the time you planned.',
     group: 'Today',
     app: 'calendar',
     icon: 'day',
@@ -452,8 +452,8 @@ export const WIDGETS = {
     needs: ['today'],
   },
   habitsToday: {
-    label: "Today's habits",
-    note: 'Every tracker as a chip, ticked or not, with its streak.',
+    label: 'Today’s habits',
+    note: 'Check off today’s habits and see your streaks.',
     group: 'Today',
     app: 'overview',
     icon: 'tick',
@@ -464,7 +464,7 @@ export const WIDGETS = {
   },
   planTomorrow: {
     label: 'Plan for tomorrow',
-    note: "Tomorrow's proposed tasks and time, so you can answer them all before bed.",
+    note: 'Tasks and time blocks Jatayu suggests for tomorrow.',
     group: 'Today',
     app: 'calendar',
     icon: 'sparkle',
@@ -474,7 +474,7 @@ export const WIDGETS = {
   },
   weather: {
     label: 'Weather',
-    note: 'Current conditions where you live, with air quality and the next couple of days.',
+    note: 'Weather and air quality where you live, and the next few days.',
     group: 'Today',
     app: 'overview',
     icon: 'cloud',
@@ -486,7 +486,7 @@ export const WIDGETS = {
   // ── Your time ──────────────────────────────────────────────────────
   areaBalance: {
     label: 'Where the week went',
-    note: 'One bar per area: what you recorded, against what you planned.',
+    note: 'Time logged against time planned, for each area of your life.',
     group: 'Your time',
     app: 'calendar',
     icon: 'week',
@@ -495,8 +495,8 @@ export const WIDGETS = {
     needs: ['balance', 'purpose'],
   },
   weekInWords: {
-    label: 'The week, in words',
-    note: 'Two sentences about what changed, written by the quick model from the totals above.',
+    label: 'Week in words',
+    note: 'Two sentences on what changed this week, written by a small AI model.',
     group: 'Your time',
     app: 'overview',
     icon: 'sparkle',
@@ -506,7 +506,7 @@ export const WIDGETS = {
   },
   areaShare: {
     label: 'Share of your week',
-    note: 'The same hours as a single bar, so the proportions are the point.',
+    note: 'How your week’s hours divide between your areas.',
     group: 'Your time',
     app: 'calendar',
     icon: 'grid',
@@ -515,8 +515,8 @@ export const WIDGETS = {
     needs: ['balance', 'purpose'],
   },
   neglected: {
-    label: 'Gone quiet',
-    note: 'Areas with a goal still open and nothing recorded against it.',
+    label: 'Quiet areas',
+    note: 'Areas with an open goal and no time logged for two weeks.',
     group: 'Your time',
     app: 'calendar',
     icon: 'alert',
@@ -528,7 +528,7 @@ export const WIDGETS = {
   // ── Goals ──────────────────────────────────────────────────────────
   goalProgress: {
     label: 'Goals under way',
-    note: 'How far through each open goal its tasks have got.',
+    note: 'How many of each goal’s tasks are done.',
     group: 'Goals',
     app: 'overview',
     icon: 'target',
@@ -537,8 +537,8 @@ export const WIDGETS = {
     needs: ['purpose', 'goalActivity'],
   },
   goalTally: {
-    label: 'Goals, counted',
-    note: 'How many you are pursuing, and how many you have finished.',
+    label: 'Goal count',
+    note: 'Goals you have open, and how many you’ve finished.',
     group: 'Goals',
     app: 'overview',
     icon: 'flag',
@@ -550,8 +550,8 @@ export const WIDGETS = {
   // ── Habits ─────────────────────────────────────────────────────────
   habitStreaks: {
     label: 'Streaks',
-    note: 'Every tracker, longest chain first, with how often it is kept.',
-    group: 'Stats & check-ins',
+    note: 'Your longest streaks first, and how often you keep each habit.',
+    group: 'Habits and trackers',
     app: 'overview',
     icon: 'refresh',
     size: 'medium',
@@ -560,9 +560,9 @@ export const WIDGETS = {
     needs: ['trackerDays', 'assistantDay'],
   },
   habitHeatmap: {
-    label: 'A habit, day by day',
-    note: 'Four months of one tracker, a square a day.',
-    group: 'Stats & check-ins',
+    label: 'Tracker by day',
+    note: 'One habit or tracker over four months, a square a day.',
+    group: 'Habits and trackers',
     app: 'overview',
     icon: 'grid',
     size: 'large',
@@ -571,9 +571,9 @@ export const WIDGETS = {
     subject: 'tracker',
   },
   trackerChart: {
-    label: 'A number over time',
-    note: 'Pages, minutes, glasses — one tracker plotted day by day.',
-    group: 'Stats & check-ins',
+    label: 'Tracker over time',
+    note: 'One tracker charted by day: pages, minutes, glasses.',
+    group: 'Habits and trackers',
     app: 'overview',
     icon: 'board',
     size: 'medium',
@@ -585,8 +585,8 @@ export const WIDGETS = {
 
   // ── Tasks ──────────────────────────────────────────────────────────
   weekTasks: {
-    label: 'This week, in tasks',
-    note: 'What was dated to this week, and how much of it is done.',
+    label: 'Tasks this week',
+    note: 'Tasks due this week, and how many are done.',
     group: 'Tasks',
     app: 'todo',
     icon: 'check',
@@ -595,8 +595,8 @@ export const WIDGETS = {
     needs: ['weekTasks'],
   },
   taskTally: {
-    label: 'Tasks, counted',
-    note: 'Open, finished, and how many hours have gone into them.',
+    label: 'Task count',
+    note: 'Open and finished tasks, and the time logged on them.',
     group: 'Tasks',
     app: 'todo',
     icon: 'list',
@@ -624,7 +624,7 @@ export const WIDGETS = {
   },
   meetingLoad: {
     label: 'Time in meetings',
-    note: 'Hours under a calendar event, a day or a week at a time, overlaps counted once.',
+    note: 'Hours in meetings by day or week. Overlaps count once.',
     group: 'Meetings',
     app: 'calendar',
     icon: 'clock',
@@ -635,8 +635,8 @@ export const WIDGETS = {
     window: 30,
   },
   speaking: {
-    label: 'Speaking',
-    note: 'How you spoke in each recorded meeting: pace, pauses, loudness and more, a dot a meeting.',
+    label: 'How you speak',
+    note: 'Pace, pauses, loudness and more in your recorded meetings.',
     group: 'Meetings',
     app: 'calendar',
     icon: 'mic',
@@ -655,7 +655,7 @@ export const WIDGETS = {
   // matters should not make you pick an account first.
   importantMail: {
     label: 'Important mail',
-    note: 'Priority and important mail that is unread or waiting on your reply.',
+    note: 'Priority and important mail that’s unread or waiting on your reply.',
     group: 'Mail',
     app: 'mail',
     icon: 'inbox',
@@ -665,7 +665,7 @@ export const WIDGETS = {
   },
   mailFollowUps: {
     label: 'Mail to follow up',
-    note: 'Who is waiting on your reply, whose reply you are waiting on, and for how long.',
+    note: 'Who’s waiting on your reply, whose you’re waiting on, and for how long.',
     group: 'Mail',
     app: 'mail',
     icon: 'reply',
@@ -675,7 +675,7 @@ export const WIDGETS = {
   },
   snoozedMail: {
     label: 'Snoozed mail',
-    note: 'What you put off, soonest back first, and when each one returns.',
+    note: 'Snoozed mail, and when each one comes back.',
     group: 'Mail',
     app: 'mail',
     icon: 'hourglass',
@@ -724,7 +724,7 @@ export const WIDGETS = {
   // thread is open) is a board of these (`mailBoard`).
   mailCounts: {
     label: 'Mail at a glance',
-    note: 'Waiting on you, to follow up, in the Screener and unread, each opening its list.',
+    note: 'Counts of mail to answer, follow up, screen and read. Select one to see it.',
     group: 'Mail',
     app: 'mail',
     icon: 'inbox',
@@ -734,7 +734,7 @@ export const WIDGETS = {
   },
   mailArrivals: {
     label: 'Mail arriving',
-    note: 'What reached the Inbox each day of the last fortnight, personal and bulk.',
+    note: 'Mail that reached your Inbox in the last two weeks, personal and bulk.',
     group: 'Mail',
     app: 'mail',
     icon: 'mail',
@@ -744,7 +744,7 @@ export const WIDGETS = {
   },
   mailNoisy: {
     label: 'Noisy senders',
-    note: 'Who sent the most this week and how much of it you opened; click one to see their mail.',
+    note: 'Who sent the most this week, and how much of it you opened.',
     group: 'Mail',
     app: 'mail',
     icon: 'alert',
@@ -754,7 +754,7 @@ export const WIDGETS = {
   },
   mailSuggestions: {
     label: 'Mail suggestions',
-    note: 'One-click ways to clear the Inbox out; click one to see the mail it is about.',
+    note: 'Quick ways to clear out your Inbox.',
     group: 'Mail',
     app: 'mail',
     icon: 'sparkle',
@@ -764,7 +764,7 @@ export const WIDGETS = {
   },
   mailWorthALook: {
     label: 'Worth a look',
-    note: 'A few threads worth opening that are not waiting on you.',
+    note: 'A few conversations worth opening that aren’t waiting on you.',
     group: 'Mail',
     app: 'mail',
     icon: 'flag',
@@ -788,7 +788,7 @@ export const WIDGETS = {
   },
   peopleDue: {
     label: 'Who to get in touch with',
-    note: 'Contacts past due for a catch-up, by how often you meant to.',
+    note: 'People you’re overdue to catch up with.',
     group: 'People',
     app: 'library',
     icon: 'people',
@@ -798,7 +798,7 @@ export const WIDGETS = {
   },
   meetWith: {
     label: 'Who you meet with most',
-    note: 'Hours in meetings with each person. An all-hands is not time with anybody.',
+    note: 'Hours in meetings with each person. Big meetings are left out.',
     group: 'People',
     app: 'calendar',
     icon: 'people',
@@ -860,7 +860,7 @@ export const WIDGETS = {
   },
   healthTrends: {
     label: 'Health trends',
-    note: 'How the measures you follow have moved over recent weeks.',
+    note: 'How your readings have moved over recent weeks.',
     group: 'Health',
     app: 'health',
     icon: 'board',
@@ -870,7 +870,7 @@ export const WIDGETS = {
   },
   healthInsights: {
     label: 'Health insights',
-    note: 'What changed between the last week and the weeks before it.',
+    note: 'What changed in your health in the last week.',
     group: 'Health',
     app: 'health',
     icon: 'sparkle',
@@ -930,7 +930,7 @@ export const WIDGETS = {
   },
   healthGlucose: {
     label: 'Glucose today',
-    note: 'Time in range and the day split by band.',
+    note: 'Time in your target range, and the rest of the day around it.',
     group: 'Health',
     app: 'health',
     icon: 'board',
@@ -939,7 +939,7 @@ export const WIDGETS = {
     needs: ['healthPanels'],
   },
   healthTiming: {
-    label: 'Medicine timing',
+    label: 'Medication timing',
     note: 'Notes on doses taken early, late or close together.',
     group: 'Health',
     app: 'health',
@@ -978,7 +978,7 @@ export const WIDGETS = {
   // current one, and say which.
   screenToday: {
     label: 'Screen time today',
-    note: 'How long you have been at a screen so far today, and what took most of it.',
+    note: 'How long you’ve been at a screen today, and what took most of it.',
     group: 'Screen time',
     app: 'screentime',
     icon: 'hourglass',
@@ -989,7 +989,7 @@ export const WIDGETS = {
   },
   screenGlance: {
     label: 'Screen time at a glance',
-    note: 'How long you were at a screen, against the stretch before, and what a day comes to.',
+    note: 'Your screen time compared with the period before, and your daily average.',
     group: 'Screen time',
     app: 'screentime',
     icon: 'hourglass',
@@ -999,7 +999,7 @@ export const WIDGETS = {
   },
   screenWhen: {
     label: 'When you were at a screen',
-    note: 'A day hour by hour, or a week or month day by day, in the colours of what it went on.',
+    note: 'Hour by hour or day by day, colored by what you were doing.',
     group: 'Screen time',
     app: 'screentime',
     icon: 'chart',
@@ -1009,7 +1009,7 @@ export const WIDGETS = {
   },
   screenCategories: {
     label: 'Screen time by category',
-    note: 'How the time divides between work, news, video and the rest. Click one to see only it.',
+    note: 'How the time divides between work, news, video and the rest. Select one to see only it.',
     group: 'Screen time',
     app: 'screentime',
     icon: 'tag',
@@ -1045,8 +1045,8 @@ export const WIDGETS = {
   // Feed's home (what the reading pane shows when no story is open) is a
   // board of these (`feedBoard`).
   reading: {
-    label: 'Reading',
-    note: 'What is unread in the Feed, folder by folder, and the few stories to open first.',
+    label: 'Unread in the Feed',
+    note: 'Unread stories by folder, and a few to start with.',
     group: 'Feed',
     app: 'feed',
     icon: 'rss',
@@ -1056,7 +1056,7 @@ export const WIDGETS = {
   },
   feedGlance: {
     label: 'Feed at a glance',
-    note: 'Unread, lined up, in progress, and how much you read this week.',
+    note: 'Unread, Up Next, in progress and this week’s reading.',
     group: 'Feed',
     app: 'feed',
     icon: 'rss',
@@ -1066,7 +1066,7 @@ export const WIDGETS = {
   },
   feedActivity: {
     label: 'Reading and listening',
-    note: 'Stories read and episodes heard, a day at a time over the last fortnight.',
+    note: 'Stories read and episodes played each day for two weeks.',
     group: 'Feed',
     app: 'feed',
     icon: 'board',
@@ -1085,8 +1085,8 @@ export const WIDGETS = {
     needs: ['feedHome'],
   },
   feedBacklog: {
-    label: 'Piling up',
-    note: 'The sources with the most unread, and how old their oldest unread story is.',
+    label: 'Unread piling up',
+    note: 'Sources with the most unread, and the oldest story in each.',
     group: 'Feed',
     app: 'feed',
     icon: 'inbox',
@@ -1101,7 +1101,7 @@ export const WIDGETS = {
   // it.
   moneyMonth: {
     label: 'Money this month',
-    note: 'What came in, what went out, and what is left over so far this month.',
+    note: 'What came in, what went out and what’s left over so far this month.',
     group: 'Money',
     app: 'money',
     icon: 'wallet',
@@ -1164,7 +1164,7 @@ export const WIDGETS = {
   },
   moneyCategories: {
     label: 'Spending by category',
-    note: 'This month, the biggest category first. Click one to see its transactions.',
+    note: 'This month, the biggest category first. Select one to see its transactions.',
     group: 'Money',
     app: 'money',
     icon: 'chart',
@@ -1184,7 +1184,7 @@ export const WIDGETS = {
   },
   moneyMerchants: {
     label: 'Who you paid most',
-    note: 'The shops and companies the most went to.',
+    note: 'Where most of your money went.',
     group: 'Money',
     app: 'money',
     icon: 'receipt',
@@ -1196,7 +1196,7 @@ export const WIDGETS = {
   },
   moneyHeatmap: {
     label: 'Spending by day',
-    note: 'A square a day, darker the more was spent.',
+    note: 'A square a day. Darker means you spent more.',
     group: 'Money',
     app: 'money',
     icon: 'calendar',
@@ -1246,7 +1246,7 @@ export const WIDGETS = {
   },
   moneySubscriptions: {
     label: 'Subscriptions',
-    note: 'What they come to a month, the dearest, and any that are new or went up.',
+    note: 'Monthly total, the most expensive, and any new or raised prices.',
     group: 'Money',
     app: 'money',
     icon: 'repeat',
@@ -1318,7 +1318,7 @@ export const WIDGETS = {
   readingNow: {
     label: 'Reading now',
     note: 'The books you have started and not finished, with how far in you are.',
-    group: 'Everything else',
+    group: 'Library, journal and notes',
     app: 'library',
     icon: 'book',
     size: 'small',
@@ -1328,7 +1328,7 @@ export const WIDGETS = {
   watchingNow: {
     label: 'Watching now',
     note: 'The shows you are part-way through.',
-    group: 'Everything else',
+    group: 'Library, journal and notes',
     app: 'library',
     icon: 'film',
     size: 'small',
@@ -1338,7 +1338,7 @@ export const WIDGETS = {
   playingNow: {
     label: 'Playing now',
     note: 'The games you are in the middle of.',
-    group: 'Everything else',
+    group: 'Library, journal and notes',
     app: 'library',
     icon: 'play',
     size: 'small',
@@ -1348,7 +1348,7 @@ export const WIDGETS = {
   shelves: {
     label: 'On the shelves',
     note: 'What you are part-way through, and what you finished this year.',
-    group: 'Everything else',
+    group: 'Library, journal and notes',
     app: 'library',
     icon: 'book',
     size: 'small',
@@ -1358,7 +1358,7 @@ export const WIDGETS = {
   writing: {
     label: 'What you have written',
     note: 'Entries and words over the last few weeks.',
-    group: 'Everything else',
+    group: 'Library, journal and notes',
     app: 'journal',
     icon: 'quote',
     size: 'medium',
@@ -1369,7 +1369,7 @@ export const WIDGETS = {
   recentNotes: {
     label: 'Notes you touched last',
     note: 'The handful you were most recently in.',
-    group: 'Everything else',
+    group: 'Library, journal and notes',
     app: 'notes',
     icon: 'pencil',
     size: 'medium',
@@ -1446,15 +1446,13 @@ export interface Widget {
  * Ordered as the page you open to see what matters right now reads: the
  * brief, which says it in a sentence; what is on and what is due, side by
  * side; then the mail that is waiting on you, three narrow cards to a row;
- * then what you are in the middle of. Each row closes on six columns, so
- * nothing on a first run is stretched to fill a gap -- but for the last
- * card, which is alone on its row on purpose and takes the width
+ * then what you are in the middle of, and Karma last, being a year of blank
+ * squares to somebody new. A card left alone on its row takes the width
  * (`fillRows`).
  */
 export function defaultLayout(): Widget[] {
   return [
     widget('brief'),
-    widget('karma'),
     widget('todayEvents'),
     widget('todayTasks'),
     widget('importantMail'),
@@ -1462,6 +1460,7 @@ export function defaultLayout(): Widget[] {
     widget('snoozedMail'),
     widget('whatsGoingOn'),
     widget('habitsToday'),
+    widget('karma'),
   ]
 }
 

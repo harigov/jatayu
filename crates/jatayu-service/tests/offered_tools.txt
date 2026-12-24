@@ -77,6 +77,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -364,6 +365,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -663,6 +665,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -967,6 +970,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -1255,6 +1259,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -1527,6 +1532,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -1826,6 +1832,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -2069,6 +2076,7 @@ time_by_area
 goal_progress
 experiment_numbers
 calculate
+search_help
 list_routines
 list_runs
 get_brief
@@ -2191,6 +2199,7 @@ time_by_area
 goal_progress
 experiment_numbers
 calculate
+search_help
 list_routines
 list_runs
 get_brief
@@ -2352,6 +2361,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -2625,6 +2635,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -2853,6 +2864,7 @@ time_by_area
 goal_progress
 experiment_numbers
 calculate
+search_help
 list_routines
 list_runs
 get_brief
@@ -3009,14 +3021,15 @@ set_attention d9ee24c25084c71d
 write_plan 0fe6e5b60f5579ef
 set_plan_facts c8bd6fd24240373e
 plan_sessions 87a00306a0a1825f
-review_goal 7edf6d891d40b411
+review_goal c3d0a4ea6a92ddd6
 start_experiment eb3d94a443fdfd38
 experiment_numbers
 conclude_experiment e6b7dc7e53875fd9
 calculate
+search_help
 list_routines
-create_routine bb51f11f79c96a9d
-update_routine ac1ad3ad391fc00a
+create_routine 6937420083145467
+update_routine 2347d1d7259a455c
 delete_routine 0cf5393eb6183e91
 run_routine 7496898b8c714252
 list_runs
@@ -3029,7 +3042,7 @@ list_proposals
 get_proposal
 accept_proposal 17c1c758824307c6
 decline_proposal d7c48c6926e68954
-remember 943d489023055c0c
+remember d7761ede95119634
 list_memories
 confirm_memory 7957f0259009c792
 forget c79f81300e86ac9c
@@ -3051,7 +3064,7 @@ create_skill 8c7f0dc980b76358
 update_skill d9b632edc25d811c
 delete_skill e503dba6cde5df87
 show_board
-arrange_board 22838b7f2d755682
+arrange_board 86f2114d9ea134a4
 list_accounts
 search_mail
 find_address
@@ -3118,7 +3131,7 @@ file_info
 read_file
 save_file 1fff18c08784dea9
 organize_files a994643f7c7eabc3
-trash_files c6db5149e3c9fcbd
+trash_files 29ec55992f16bd04
 document_outline
 read_document
 search_document
@@ -3260,14 +3273,15 @@ set_attention d9ee24c25084c71d
 write_plan 0fe6e5b60f5579ef
 set_plan_facts c8bd6fd24240373e
 plan_sessions 87a00306a0a1825f
-review_goal 7edf6d891d40b411
+review_goal c3d0a4ea6a92ddd6
 start_experiment eb3d94a443fdfd38
 experiment_numbers
 conclude_experiment e6b7dc7e53875fd9
 calculate
+search_help
 list_routines
-create_routine bb51f11f79c96a9d
-update_routine ac1ad3ad391fc00a
+create_routine 6937420083145467
+update_routine 2347d1d7259a455c
 delete_routine 0cf5393eb6183e91
 run_routine 7496898b8c714252
 list_runs
@@ -3280,7 +3294,7 @@ list_proposals
 get_proposal
 accept_proposal 17c1c758824307c6
 decline_proposal d7c48c6926e68954
-remember 943d489023055c0c
+remember d7761ede95119634
 list_memories
 confirm_memory 7957f0259009c792
 forget c79f81300e86ac9c
@@ -3302,7 +3316,7 @@ create_skill 8c7f0dc980b76358
 update_skill d9b632edc25d811c
 delete_skill e503dba6cde5df87
 show_board
-arrange_board 22838b7f2d755682
+arrange_board 86f2114d9ea134a4
 list_accounts
 search_mail
 find_address
@@ -3369,7 +3383,7 @@ file_info
 read_file
 save_file 1fff18c08784dea9
 organize_files a994643f7c7eabc3
-trash_files c6db5149e3c9fcbd
+trash_files 29ec55992f16bd04
 document_outline
 read_document
 search_document
@@ -3511,14 +3525,15 @@ set_attention d9ee24c25084c71d
 write_plan 0fe6e5b60f5579ef
 set_plan_facts c8bd6fd24240373e
 plan_sessions 87a00306a0a1825f
-review_goal 7edf6d891d40b411
+review_goal c3d0a4ea6a92ddd6
 start_experiment eb3d94a443fdfd38
 experiment_numbers
 conclude_experiment e6b7dc7e53875fd9
 calculate
+search_help
 list_routines
-create_routine bb51f11f79c96a9d
-update_routine ac1ad3ad391fc00a
+create_routine 6937420083145467
+update_routine 2347d1d7259a455c
 delete_routine 0cf5393eb6183e91
 run_routine 7496898b8c714252
 list_runs
@@ -3531,7 +3546,7 @@ list_proposals
 get_proposal
 accept_proposal 17c1c758824307c6
 decline_proposal d7c48c6926e68954
-remember 943d489023055c0c
+remember d7761ede95119634
 list_memories
 confirm_memory 7957f0259009c792
 forget c79f81300e86ac9c
@@ -3553,7 +3568,7 @@ create_skill 8c7f0dc980b76358
 update_skill d9b632edc25d811c
 delete_skill e503dba6cde5df87
 show_board
-arrange_board 22838b7f2d755682
+arrange_board 86f2114d9ea134a4
 list_accounts
 search_mail
 find_address
@@ -3620,7 +3635,7 @@ file_info
 read_file
 save_file 1fff18c08784dea9
 organize_files a994643f7c7eabc3
-trash_files c6db5149e3c9fcbd
+trash_files 29ec55992f16bd04
 document_outline
 read_document
 search_document
@@ -3768,6 +3783,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -3906,6 +3922,7 @@ time_by_area
 goal_progress
 experiment_numbers
 calculate
+search_help
 list_routines
 list_runs
 get_brief
@@ -4020,6 +4037,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -4205,6 +4223,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -4337,6 +4356,7 @@ summarize_thread
 meeting_brief
 
 == a caller that holds only the assistant ==
+search_help
 accept_proposal
 decline_proposal
 remember
@@ -4716,6 +4736,7 @@ browser_look
 browser_close
 find_connection_tools
 use_connection_tool
+search_help
 list_proposals
 get_proposal
 accept_proposal
@@ -5109,6 +5130,7 @@ browser_scroll
 browser_back
 browser_look
 browser_close
+search_help
 list_proposals
 get_proposal
 accept_proposal
@@ -6412,6 +6434,7 @@ cancel_timer
 look_at_screen
 use_computer
 load_tools
+search_help
 list_proposals
 get_proposal
 accept_proposal
@@ -6790,6 +6813,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -7072,6 +7096,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -7362,6 +7387,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -7649,6 +7675,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -7946,6 +7973,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -8244,6 +8272,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -8533,6 +8562,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -8808,6 +8838,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -9046,6 +9077,7 @@ start_experiment
 experiment_numbers
 conclude_experiment
 calculate
+search_help
 list_routines
 create_routine
 update_routine
@@ -9233,7 +9265,7 @@ add_to_up_next fb3fb702b8b1215d 68f9068c8c7e87c6
 agree_period_plan ea5fab04dd2bd4aa 41c707f7fc41f770
 answer_notice f029618c2f0fb722
 archive_thread 87b4cc9d46c1a553 ca4b6c8d1c5f53bf
-arrange_board 4f75e29f655aded9 22838b7f2d755682
+arrange_board d98461ec14ed12c6 86f2114d9ea134a4
 ask_owner 0eda2c4a1caf2c72
 body_checkins b62771621c0804c7
 body_composition 3e2e98d3a02e2943
@@ -9263,7 +9295,7 @@ create_item 90197ac62b57a279 622454dbbdbd6580
 create_money_rule 879824093140d9ba ee6f5e160e26c1cf
 create_note 75ac96102bbdefe8 f5f29104a8b04bcd
 create_project 30f3e98725805376 d2868b60f4598b57
-create_routine 632e73131751ab31 bb51f11f79c96a9d
+create_routine e9f3907782f27c72 6937420083145467
 create_skill e50c1329c98dda91 8c7f0dc980b76358
 create_task d036b53187bfd8b9 a5495ec7c750e9b8
 create_time_block 759b468a6c2610b4 c01b6638551ad5d9
@@ -9433,7 +9465,7 @@ readiness c9bc3f4cd2edce53
 recall 5a0f14fe518de518
 record_practice_answer 54e3dfba5a1a8ee9 2eda382a729c0051
 reject_memory 0257abfe8a27b5f5 a89642e1087ee872
-remember 4c307cbb2e2ec763 943d489023055c0c
+remember 7e4b82ed7a4de0d2 d7761ede95119634
 remember_pronunciation 1d4a12e53d4f537d
 remove_from_up_next 60dab22ed9eb5a7c a4b4fa59a985502e
 remove_memory_topic 751ebf999c53a681 e6cd5cfba0016fab
@@ -9442,7 +9474,7 @@ report_progress eb3d818ddfa99455
 respond_to_invite 53a8596348e1c136 1cfb3d16ce6d46f3
 restore_deleted a6cfb9efea115491 7645fc99d06272be
 retire_memory 0f5cb49e1c94d3b7 7a0d304cd0bfafcf
-review_goal 77546db3de8dfdc7 7edf6d891d40b411
+review_goal 4d2f6ce6e4269548 c3d0a4ea6a92ddd6
 review_period_plan f78bfe7240870a2c 4358b5884f902130
 rewrite_selection fa672b5c23c589bf
 run_routine c2c7f9e169bede81 7496898b8c714252
@@ -9456,6 +9488,7 @@ search 85ae6124d8ecf294
 search_conversations c6fd8bc49f34812a
 search_document 75f5cd90e00f4fa7
 search_documents 760a0784a6063a9f
+search_help f6c3839dbc0d9e01
 search_images 566967c1c2283a7a
 search_mail 105b834fa029d29c
 search_places 4345cffeb9ac2ca2
@@ -9478,7 +9511,7 @@ set_volume 7013bf3e304e7a5f
 set_week_theme 9ad9f58235991afc 900f9049fb3ec065
 settle_feedback dafd8e387af40c0a 36e33014cd3d9c72
 shelve_file 31e1210a5802bfd8 2bcf71d0537dcdc4
-show_board f0004f23d4e93a70
+show_board a29253a82ac6eaf6
 sleep_report c7d6b8645d734a35
 snooze_thread 87dc3da5b93be7f4 93a698139d3b1399
 spending_by_payee 369bea85088f0cf3
@@ -9505,7 +9538,7 @@ test_prediction f7de4b145f7c9f77 3aa652420758a21a
 time_by_area fdccd06652d9c215
 tracker_summary ca7330be3c8154fd
 training 45e4a2a4d28aaa1f
-trash_files f96e44e988d69f23 c6db5149e3c9fcbd
+trash_files adc29aaf83f68778 29ec55992f16bd04
 trash_thread 4b708c41b2ad4a26 8706251cd9b67c7e
 type_text f5b52338d83b4388
 unfollow_source 76e920ef52af286b ff50ea61bf7c5bb4
@@ -9522,7 +9555,7 @@ update_plan 4a4607f46ac18216
 update_profile af5f5a820d8426c4 386146e73ec62836
 update_project 57ae1198000397dc e6d075801243b055
 update_reading 8d8e287084c37e3f 35900fcab09cd125
-update_routine e2b42e4e61c9acd5 ac1ad3ad391fc00a
+update_routine 48f2a6e474629ba3 2347d1d7259a455c
 update_skill 02be5f32010b976e d9b632edc25d811c
 update_task c2d980448887fc92 41c2a2f865f5bb3c
 update_time_block f597cf1cbeda684e e14b8be18d25b7aa

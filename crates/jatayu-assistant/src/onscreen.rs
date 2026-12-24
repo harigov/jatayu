@@ -110,9 +110,9 @@ pub enum App {
 impl App {
     fn phrase(self) -> &'static str {
         match self {
-            App::Overview => "their Overview page",
+            App::Overview => "their Home page",
             App::Notes => "the notes app",
-            App::Todo => "the todo app",
+            App::Todo => "the Tasks app",
             App::Calendar => "the calendar",
             App::Library => "the library",
             App::Mail => "the mail app",
@@ -1053,7 +1053,7 @@ fn line(ctx: &ToolContext<'_>, tz: &TimeZone, shown: Shown) -> Option<Said> {
             let state = match file.status {
                 FileStatus::Present => "",
                 FileStatus::Missing { .. } => " It is missing from its folder at the moment.",
-                FileStatus::Trashed { .. } => " It is in the trash.",
+                FileStatus::Trashed { .. } => " It is in Recently deleted.",
             };
             Said::with_id(format!(
                 "the file {} (id {id}), {what} dated {when}{place}.{state}",

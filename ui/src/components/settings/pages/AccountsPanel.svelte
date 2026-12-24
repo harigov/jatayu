@@ -55,8 +55,8 @@
 </script>
 
 <SettingsSection
-  title="Mailboxes"
-  info="An account holds how to reach a mailbox and how to sign in to it. Mail and Calendar both ask it, so signing in once is enough for both."
+  title="Accounts"
+  info="Sign in once and both Mail and Calendar can use the account."
 >
   <!-- The button up here, and solid: below the list it read as a stray line
        of text, and a long list pushed it out of sight. -->
@@ -70,7 +70,7 @@
     <div class="set-pad"><Loading label="Loading accounts…" /></div>
   {:else if accounts.list.length === 0}
     <p class="set-pad set-empty">
-      No mailboxes yet. Add one to read its mail offline and see its calendar alongside your own.
+      No accounts yet. Add one to read its mail offline and see its calendar with yours.
     </p>
   {:else}
     <ul class="rows set-rows">
@@ -134,7 +134,7 @@
 {#if pendingDelete}
   <ConfirmDialog
     title={'Remove ' + pendingDelete.address + '?'}
-    detail="The local copy of its mail is deleted from this vault. Nothing changes on the server itself — signing in again later starts a fresh copy."
+    detail="The copy of its mail in your vault is deleted. Nothing changes at your email provider."
     confirmLabel="Remove account"
     onconfirm={confirmRemove}
     oncancel={() => (pendingDelete = null)}

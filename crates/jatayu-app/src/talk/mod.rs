@@ -1132,7 +1132,7 @@ fn say(app: &AppHandle, text: Option<String>) {
     if !voice::shell_heard(app, text) {
         let mut inner = lock();
         if let Some(live) = active_mut(&mut inner) {
-            live.card.typed_refused("The conversation isn't open any more.".to_string());
+            live.card.typed_refused("The conversation isn’t open any more.".to_string());
             queue_draw(app, live);
         }
     }
@@ -1413,10 +1413,10 @@ pub async fn set_talk_settings(
         None
     };
     if claim.is_some() && crate::writing::configured_shortcut() == claim {
-        return Err(CommandError::new("invalid", "that is already writing help's shortcut"));
+        return Err(CommandError::new("invalid", "that is already writing help’s shortcut"));
     }
     if claim.is_some() && crate::voicetyping::claimed_shortcut() == claim {
-        return Err(CommandError::new("invalid", "that is already voice typing's shortcut"));
+        return Err(CommandError::new("invalid", "that is already voice typing’s shortcut"));
     }
     save_config(&config).map_err(|e| CommandError::new("talk", e))?;
     // A key switched off ends the conversation it started: nobody has the key
@@ -1523,7 +1523,7 @@ mod tests {
         assert_eq!(live.card.hint, card::Hint::Say);
         assert_eq!(
             card::build(&live.card).body.as_deref(),
-            Some("Say “that's all” when you're done")
+            Some("Say “that’s all” when you’re done")
         );
         // The mute button changes nothing about it: the card falls back to the
         // key itself, which is the only thing a muted microphone leaves.

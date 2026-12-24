@@ -83,8 +83,8 @@
       <div class="keys-text">
         <b>Add your Plaid keys first</b>
         <span>
-          Banks are connected through Plaid, with keys from your own Plaid account — none are set
-          yet. They go under Settings → Money and are sealed in the vault.
+          Plaid is the service that connects to your bank. Jatayu uses keys from your own free Plaid
+          account. Add them in Settings → Money.
         </span>
       </div>
       <button class="btn btn-sm btn-outline" onclick={openSettings}>Open Settings → Money</button>
@@ -104,9 +104,8 @@
       </div>
       {#if money.linkOpened}
         <p class="hint">
-          A page from Plaid has opened in your browser. Choose your bank and sign in there — your
-          bank password goes to Plaid and your bank, never to Jatayu. This closes by itself when you
-          are done.
+          Plaid opened in your browser. Choose your bank and sign in there. Your bank password never
+          reaches Jatayu. This closes when you’re done.
         </p>
         {#if safeUrl}
           <details class="fallback">
@@ -117,18 +116,16 @@
         {/if}
       {:else if safeUrl}
         <p class="hint">
-          This window cannot open a browser itself. Open this page from Plaid in your browser and
-          sign in to your bank there — your bank password goes to Plaid and your bank, never to
-          Jatayu. This closes by itself when you are done.
+          Open this Plaid page in your browser and sign in to your bank there. Your bank password
+          never reaches Jatayu. This closes when you’re done.
         </p>
         <SignInLink url={safeUrl} />
       {:else}
-        <p class="error">The sign-in page could not be opened.</p>
+        <p class="error">Couldn’t open the sign-in page. Close this and try again.</p>
       {/if}
     {:else if keysMissing}
       <p class="hint">
-        Banks are connected through Plaid, with keys from your own Plaid account. None are set yet:
-        add your client id and secret under Settings → Money, then connect again.
+        Add your Plaid client ID and secret in Settings → Money, then connect again.
       </p>
     {:else if error}
       <p class="error">{error}</p>

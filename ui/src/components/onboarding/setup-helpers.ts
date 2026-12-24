@@ -77,9 +77,11 @@ export function shellQuote(text: string): string {
 /** The commands that turn this vault into a household server, in order. */
 export function householdCommands(vaultPath: string, handle: string, root: string): string[] {
   const vault = vaultPath.trim() || '<path to this vault>'
+  // On every one of them: without it `admin` and `users` don't know the server.
+  const at = `--root ${root.trim() || '<server folder>'}`
   return [
-    `jatayu admin init --adopt ${vault.startsWith('<') ? `"${vault}"` : shellQuote(vault)} --handle ${handle.trim() || '<a sign-in name>'}`,
-    `jatayu serve --multi-user --root ${root.trim() || '<server folder>'}`,
-    'jatayu users add <name>',
+    `jatayu ${at} admin init --adopt ${vault.startsWith('<') ? `"${vault}"` : shellQuote(vault)} --handle ${handle.trim() || '<a sign-in name>'}`,
+    `jatayu ${at} serve --multi-user`,
+    `jatayu ${at} users add <name>`,
   ]
 }

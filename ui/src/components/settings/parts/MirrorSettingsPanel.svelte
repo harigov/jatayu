@@ -72,16 +72,16 @@
         {#if mirror.error}
           <p>{mirror.error}</p>
         {:else}
-          <Loading label="Looking at the copy…" />
+          <Loading label="Checking your files…" />
         {/if}
       </div>
     {:else}
       <SwitchRow
         label="Keep a copy of my files on this computer"
         hint={status.includesSealed
-          ? 'Sealed on the server, but ordinary files here, readable by whoever uses this account.'
+          ? 'Encrypted on the server, but not here: anyone using this computer account can open them.'
           : 'Ordinary files here, readable by anyone who can open this account on this computer.'}
-        info="Files you add here go up, and the server’s come down into a folder you can see. Changes in both places are kept as two files. Files removed on the server wait in .jatayu/trash for 30 days."
+        info="Syncs both ways. A file changed in both places is kept twice. Files deleted on the server are kept here for 30 days."
         checked={settings.enabled}
         disabled={mirror.busy}
         onchange={(enabled: boolean) => mirror.change({ enabled })}
@@ -118,8 +118,8 @@
             </span>
             {#if pass.kind === 'unavailable'}
               <span class="set-hint">
-                Nothing is changed while the folder is away, so a drive that is not plugged in is
-                never read as files that were deleted.
+                Nothing changes while the folder is away, so an unplugged drive isn’t taken for
+                deleted files.
               </span>
             {/if}
           </div>
@@ -162,7 +162,7 @@
         {/if}
         {#if report?.errors && report.errors.length > 0}
           <details class="set-pad">
-            <summary>{plural(report.errors.length, 'file')} could not be synced</summary>
+            <summary>{plural(report.errors.length, 'file')} couldn’t be synced</summary>
             <ul>
               {#each report.errors.slice(0, 20) as problem, i (i)}<li>{problem}</li>{/each}
             </ul>
@@ -173,7 +173,7 @@
           <div>
             <div class="set-group">Folders to keep</div>
             <p class="set-pad note">
-              Untick a folder to leave it on the server only. Nothing is deleted.
+              Uncheck a folder to keep it on the server only. Nothing is deleted.
             </p>
             <div class="set-ticks">
               {#each kept as f (f.name)}

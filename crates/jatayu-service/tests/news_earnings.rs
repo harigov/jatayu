@@ -28,7 +28,7 @@ const FOLDER: &str = "https://www.sec.gov/Archives/edgar/data/320193/00003201932
 fn the_contact_follows_the_apps_own_name_when_one_is_given() {
     assert_eq!(user_agent(""), USER_AGENT);
     assert_eq!(user_agent("someone@example.com"), format!("{USER_AGENT} someone@example.com"));
-    assert!(refusal(false).contains("add a contact email in Money's settings"));
+    assert!(refusal(false).contains("add a contact email in Settings → Money"));
     assert_eq!(refusal(true), "The SEC refused the request for now.");
 }
 

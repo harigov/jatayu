@@ -12,7 +12,7 @@
 {#if phone.on}
   <div class="phone-home-row">
     <button class="btn btn-sm btn-outline" onclick={onopen}>
-      <Icon name="grid" size={14} /> Home
+      <Icon name="grid" size={14} /> Overview
     </button>
   </div>
 {/if}

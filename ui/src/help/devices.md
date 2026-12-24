@@ -1,0 +1,71 @@
+---
+title: Your phone and other computers
+about: Use the same Jatayu on a phone, in a browser or on a second computer.
+group: Your data and devices
+settings: devices
+order: 3
+related: sharing, backup, notifications, troubleshooting
+words: iphone, android, ipad, mobile, pair, pairing, sync, qr code, remote, tailscale, web access, laptop, second computer
+---
+
+Your vault stays on one computer. A phone, a browser or a second computer can open it from there, with the same mail, notes and assistant. They don’t keep a copy of the vault, so that computer has to be on, running Jatayu and reachable.
+
+## Connecting a phone
+
+On your computer:
+
+1. Open [Settings → Devices](settings:devices).
+2. Turn on **Let other computers use this vault**.
+3. Press **Add a phone or computer…**. A QR code and a link appear. They work once, for five minutes.
+
+On your phone, open the Jatayu app, choose **Connect to my computer**, and scan the code or paste the link. Then type the vault’s password.
+
+At home the phone needs to be on the same network as the computer. To reach it from elsewhere, put both on [Tailscale](https://tailscale.com), a private network between your own devices.
+
+## Starting on a phone alone
+
+**Start on this phone** keeps the vault on the phone. It is then the only copy, it can’t be moved to a computer later, and other devices can’t reach it. Nothing syncs between two vaults. If you use a computer, set up there first and connect the phone to it.
+
+A phone with its own vault does less than a computer: no meeting notes, no models running on the device and no browser control. Background work happens when the phone allows it, so it can be hours late. Set up [Backup](help:backup) early.
+
+## Connecting a second computer
+
+On the computer that has the vault, make a link as above. On the second computer:
+
+- On a new install, choose **I already use Jatayu** and paste the link.
+- On one that has its own vault, open [Settings → Devices](settings:devices) and use **Use Jatayu from another computer**.
+
+That window then shows the other computer’s Jatayu. Its own vault is kept, but closed to other devices meanwhile. To come back, press **Ctrl+K** (**⌘K** on a Mac) and choose **Stop using the other computer**.
+
+To also keep your files on the second computer, turn on **Keep a copy of my files on this computer** in [Settings → Files](settings:files) there. Those copies aren’t encrypted.
+
+**Connect a computer Jatayu can use…** is a different thing: it lets Jatayu use that computer’s screen and keyboard while you’re there.
+
+## Opening it in a browser
+
+This works through Tailscale only, and your vault needs a password.
+
+1. Install Tailscale on the computer and turn on MagicDNS and HTTPS certificates for your Tailscale network.
+2. On Linux, run `sudo tailscale set --operator=$USER` once.
+3. In [Settings → Devices](settings:devices), turn on **Open in a browser through Tailscale**.
+4. Scan the code shown there, or open the address, and sign in with your password.
+
+Locking the vault signs every browser out. Windows and the Mac App Store version of Tailscale aren’t supported for this. You can’t add a Google or Microsoft account from the browser.
+
+## Removing a device
+
+Under **Connected devices** in [Settings → Devices](settings:devices), press **Remove**. It can no longer open your vault until you give it a new link. A device that hasn’t been used for a month has to be connected again.
+
+## Unlocking from a phone
+
+If your vault is locked, a connected device can unlock it with your password. To allow that only at the computer itself, turn off **Let a connected computer unlock this vault**.
+
+On a phone you can also ask for your face or fingerprint before Jatayu opens, in [Settings → Security](settings:vault). That guards the phone’s screen only.
+
+## Questions
+
+**Why does my phone show nothing when the computer is off?** The phone holds no copy. Turn the computer on, or check that Jatayu is still running in the tray.
+
+**Why do both need updating?** Devices on different versions may refuse each other. Jatayu says which side is older.
+
+**Can my family use this?** Connected devices open your vault. To give each person their own, see [Sharing a server with your household](help:sharing).

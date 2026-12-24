@@ -1253,7 +1253,7 @@ fn recover_valid_len(path: &Path) -> Result<u64> {
     if scan.desynced {
         return Err(Error::Invalid(format!(
             "pack at {} has a frame length prefix that cannot be a torn tail from a \
-             crash -- refusing to truncate a pack that may still hold intact frames \
+             crash. Refusing to truncate a pack that may still hold intact frames \
              past the point where the frame walk desynchronised; this pack needs \
              manual recovery before this account can append to it again",
             path.display()

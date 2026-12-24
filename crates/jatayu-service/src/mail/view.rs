@@ -1102,7 +1102,7 @@ async fn resolve_and_check(host: &str, port: u16, allow_loopback: bool) -> Comma
     // being private.
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let addrs = tokio::net::lookup_host((host, port)).await.map_err(|_| {
-        CommandError::new(codes::NETWORK, "that image's address could not be resolved")
+        CommandError::new(codes::NETWORK, "that image’s address could not be resolved")
     })?;
     let mut saw_any = false;
     for addr in addrs {
@@ -1117,7 +1117,7 @@ async fn resolve_and_check(host: &str, port: u16, allow_loopback: bool) -> Comma
     if !saw_any {
         return Err(CommandError::new(
             codes::NETWORK,
-            "that image's address did not resolve to anything",
+            "that image’s address did not resolve to anything",
         ));
     }
     Ok(())

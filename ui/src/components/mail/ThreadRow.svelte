@@ -202,7 +202,7 @@
       {@render threadButton(followUp)}
       <IconButton
         icon="close"
-        label="Not needed — take it off the top"
+        label="Remove from follow-ups"
         size="small"
         class="follow-done"
         onclick={() => void mail.dismissFollowUp(t.id)}

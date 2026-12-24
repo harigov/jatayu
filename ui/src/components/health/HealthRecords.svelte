@@ -222,10 +222,10 @@
         cancel()
         health.openDocument(made.id)
       } else {
-        problem = 'The document could not be added.'
+        problem = 'Couldn’t add the document. Try again.'
       }
     } catch {
-      problem = 'The document could not be added.'
+      problem = 'Couldn’t add the document. Try again.'
     } finally {
       saving = false
     }
@@ -344,8 +344,8 @@
         <EmptyState lead="No documents yet.">
           {#snippet icon()}<Icon name="paperclip" size={30} weight={1.3} />{/snippet}
           {#snippet note()}
-            Lab reports, visit notes, scans and the records in an Apple Health export are kept here,
-            sealed in this vault. Drop a PDF or a picture anywhere on this page, or add one.
+            Lab reports, visit notes and scans, encrypted in your vault. Drop a PDF or picture here,
+            or add one.
           {/snippet}
           {#snippet action()}
             <button class="btn btn-primary" onclick={openForm}>Add a document</button>

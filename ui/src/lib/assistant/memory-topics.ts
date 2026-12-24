@@ -8,10 +8,10 @@ import type { Memory, MemoryKind, MemoryTopic, MemoryTopicId } from '../types'
 export const MEMORY_KIND_LABELS: Record<MemoryKind, string> = {
   fact: 'Fact',
   instruction: 'Instruction',
-  pattern: 'Pattern',
+  pattern: 'Habit',
   taste: 'Taste',
   value: 'Value',
-  judgment: 'Judgment',
+  judgment: 'Opinion',
 }
 
 /** The kinds that are worked out from the rest, drawn above plain facts. */
@@ -119,12 +119,12 @@ export function groupByKind(memories: Memory[]): KindGroups {
   }
 }
 
-/** "Held 2 of 3 times", or `null` when its prediction has not been tried. */
+/** "Right 2 of 3 times", or `null` when its prediction has not been tried. */
 export function trackRecord(m: Memory): string | null {
   const tests = m.tests ?? []
   if (tests.length === 0) return null
   const held = tests.filter((t) => t.held).length
-  return `Held ${held} of ${tests.length} ${tests.length === 1 ? 'time' : 'times'}`
+  return `Right ${held} of ${tests.length} ${tests.length === 1 ? 'time' : 'times'}`
 }
 
 /** Whether a memory has anything to show beneath its text. */

@@ -544,15 +544,15 @@ impl fmt::Debug for Credential {
 ///   tells the person which admin setting to ask about.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MailError {
-    #[error("sign-in failed: {0}")]
+    #[error("Sign-in failed. {0}")]
     Auth(String),
-    #[error("network error: {0}")]
+    #[error("Can’t reach the mail server. {0}")]
     Network(String),
-    #[error("protocol error: {0}")]
+    #[error("Something went wrong with the mail server. {0}")]
     Protocol(String),
     #[error("{0}")]
     Server(String),
-    #[error("the server does not support {0}")]
+    #[error("The mail server doesn’t support {0}.")]
     Unsupported(&'static str),
 }
 

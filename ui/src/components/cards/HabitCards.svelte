@@ -12,6 +12,7 @@
   import type { Widget } from '../../lib/boards/dashboard'
   import type { Tracker } from '../../lib/types'
   import TrackerIcon from '../trackers/TrackerIcon.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
 
   const { widget }: { widget: Widget } = $props()
 
@@ -90,9 +91,7 @@
 <!-- ── Today's habits ────────────────────────────────────────────── -->
 {#if widget.type === 'habitsToday'}
   {#if tracking.loggable.length === 0}
-    <p class="dim">
-      Nothing is tracked yet. “Log a habit” at the top of this page makes one out of what you type.
-    </p>
+    <p class="dim">No habits yet. Choose Log a habit and type one, like “walk”.</p>
   {:else}
     <div class="habits">
       {#each tracking.loggable as tracker (tracker.id)}
@@ -107,8 +106,8 @@
             style="--c: {tracker.color}"
             title={done
               ? tracker.kind === 'check'
-                ? `${tracker.name} — done today. Tap to take it back`
-                : `${tracker.name} — logged today. Tap to log another`
+                ? `${tracker.name}: done today. Select to undo.`
+                : `${tracker.name}: logged today. Select to log again.`
               : `Log ${tracker.name}`}
             aria-pressed={tracker.kind === 'check' ? done : undefined}
             onclick={() => void tapHabit(tracker, done)}
@@ -130,10 +129,7 @@
           {#if tiny != null && !done}
             <button
               class="tiny-act"
-              title="The tiny version, {formatValue(
-                tracker,
-                tiny,
-              )}: it counts as kept on a hard day"
+              title="Tiny version, {formatValue(tracker, tiny)}. It still counts on a hard day."
               aria-label="Log the tiny version of {tracker.name}"
               onclick={() => void tapTiny(tracker, tiny)}
             >
@@ -147,7 +143,7 @@
   <!-- ── Streaks ───────────────────────────────────────────────────── -->
 {:else if widget.type === 'habitStreaks'}
   {#if streaks.length === 0}
-    <p class="dim">Nothing is tracked yet.</p>
+    <p class="dim">No habits yet. Log one and its streak shows here.</p>
   {:else}
     <ul class="plain">
       {#each streaks as row (row.tracker.id)}
@@ -186,9 +182,10 @@
               {#if c && c.shields > 0}
                 <span
                   class="shields"
-                  title="{c.shields} of {MAX_SHIELDS} shields: a missed {c.unit === 'days'
+                  title="{c.shields} of {MAX_SHIELDS} shields. A shield covers one missed {c.unit ===
+                  'days'
                     ? 'day'
-                    : 'week'} is covered"
+                    : 'week'}."
                   role="img"
                   aria-label="{c.shields} shield{c.shields === 1 ? '' : 's'} held"
                 >
@@ -200,12 +197,23 @@
                 </span>
               {/if}
               {#if c && c.best > 0}<span>best {c.best}</span>{/if}
-              {#if c && c.returns > 0}<span>came back {c.returns}×</span>{/if}
+              {#if c && c.returns > 0}
+                <span>came back {c.returns === 1 ? 'once' : `${c.returns} times`}</span>
+              {/if}
             </span>
           </li>
         {/if}
       {/each}
     </ul>
+    {#if streaks.some((row) => (overview.consistency(row.tracker.id)?.shields ?? 0) > 0)}
+      <p class="footnote">
+        Shields
+        <InfoTip
+          label="shields"
+          text="A shield is earned by 7 kept days in a row, or 4 kept weeks. It covers one miss so your streak survives. You can hold {MAX_SHIELDS}."
+        />
+      </p>
+    {/if}
   {/if}
 {/if}
 

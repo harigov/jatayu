@@ -739,9 +739,9 @@ enum Verdict {
 /// The heading over what the checks found: what the warning in compose says.
 fn findings_heading(findings: &Findings) -> String {
     match findings.failed.len() {
-        0 => "Checks couldn't run".into(),
-        1 => "1 check didn't pass".into(),
-        n => format!("{n} checks didn't pass"),
+        0 => "Checks couldn’t run".into(),
+        1 => "1 check didn’t pass".into(),
+        n => format!("{n} checks didn’t pass"),
     }
 }
 
@@ -848,7 +848,7 @@ fn mail_card(held: &Held, now: Timestamp, zone: &TimeZone) -> Panel {
             }
         }
         Stage::Stopped => {
-            panel.body = Some("Sending stopped \u{2014} the draft is in Mail".into());
+            panel.body = Some("Sending stopped. The draft is in Mail.".into());
             panel.actions = vec![Action::new("open", "Open").icon("open")];
             panel.expires = Some(expiry(u64::from(held.seconds.max(LEAST_SECONDS)) * 1000));
         }
@@ -1087,7 +1087,7 @@ fn day_words(day: Date, today: Date) -> String {
     } else if today.tomorrow().ok() == Some(day) {
         "Tomorrow".into()
     } else {
-        day.strftime("%a %-d %b").to_string()
+        day.strftime("%a, %b %-d").to_string()
     }
 }
 
@@ -1424,7 +1424,7 @@ mod tests {
         held.reply_error = None;
         held.stage = Stage::Stopped;
         let panel = draw(&held);
-        assert_eq!(panel.body.as_deref(), Some("Sending stopped \u{2014} the draft is in Mail"));
+        assert_eq!(panel.body.as_deref(), Some("Sending stopped. The draft is in Mail."));
         assert_eq!(ids(&panel), ["open"]);
         assert!(panel.expires.is_some());
     }
@@ -1544,7 +1544,7 @@ mod tests {
         let today = jiff::civil::date(2023, 11, 14);
         assert_eq!(day_words(today, today), "Today");
         assert_eq!(day_words(jiff::civil::date(2023, 11, 15), today), "Tomorrow");
-        assert_eq!(day_words(jiff::civil::date(2023, 11, 23), today), "Thu 23 Nov");
+        assert_eq!(day_words(jiff::civil::date(2023, 11, 23), today), "Thu, Nov 23");
         assert_eq!(received_words(ts(NOW - 600), ts(NOW), &TimeZone::UTC), "10:03 pm");
         assert_eq!(received_words(ts(NOW - 86_400), ts(NOW), &TimeZone::UTC), "Mon 10:13 pm");
 
@@ -1756,7 +1756,7 @@ mod tests {
             text: "Yes, thanks".into()
         }));
         assert!(panel.blocks.contains(&Block::Text {
-            heading: Some("1 check didn't pass".into()),
+            heading: Some("1 check didn’t pass".into()),
             text: "Mentions the attachment \u{2014} Say which file.\nYour reply is kept as a draft."
                 .into(),
             folded: false,
@@ -1784,13 +1784,13 @@ mod tests {
             failed: vec![("Friendly".into(), None), ("Has a date".into(), Some("Add one.".into()))],
             skipped: None,
         };
-        assert_eq!(findings_heading(&two), "2 checks didn't pass");
+        assert_eq!(findings_heading(&two), "2 checks didn’t pass");
         assert_eq!(
             findings_text(&two),
             "Friendly\nHas a date \u{2014} Add one.\nYour reply is kept as a draft."
         );
         let skipped = Findings { failed: Vec::new(), skipped: Some("Too slow.".into()) };
-        assert_eq!(findings_heading(&skipped), "Checks couldn't run");
+        assert_eq!(findings_heading(&skipped), "Checks couldn’t run");
         assert_eq!(findings_text(&skipped), "Too slow.\nYour reply is kept as a draft.");
     }
 

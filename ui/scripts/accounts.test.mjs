@@ -86,7 +86,7 @@ assert.equal(
 
 // ── statusLabel ───────────────────────────────────────────────────────
 
-assert.deepEqual(statusLabel({ type: 'ok' }), { label: 'Ok', detail: null, tone: 'ok' })
+assert.deepEqual(statusLabel({ type: 'ok' }), { label: 'Connected', detail: null, tone: 'ok' })
 assert.deepEqual(statusLabel({ type: 'needsSignIn', reason: 'not yet signed in' }), {
   label: 'Needs sign-in',
   detail: 'not yet signed in',

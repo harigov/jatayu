@@ -496,7 +496,7 @@ pub fn from_transcript_markdown(markdown: &str, probed: Option<&Probed>) -> DocT
         })
         .filter(|t| !t.text.trim().is_empty())
         .collect();
-    let mut text = assemble(&said, &probed.chapters, probed, "The Feed's transcript", None);
+    let mut text = assemble(&said, &probed.chapters, probed, "The Feed’s transcript", None);
     if probed.facts.duration_ms.is_none()
         && let Some(media) = text.media.as_mut()
     {
@@ -732,7 +732,7 @@ mod tests {
         assert_eq!(shape[0], (Some(0), "Welcome to the show."));
         assert_eq!(shape[1].0, Some(65_000));
         assert!(shape[1].1.starts_with("Ann: And here is Ann."), "{shape:?}");
-        assert_eq!(text.media.as_ref().unwrap().source, "The Feed's transcript");
+        assert_eq!(text.media.as_ref().unwrap().source, "The Feed’s transcript");
         assert!(text.media.as_ref().unwrap().complete);
         assert_eq!(text.media.unwrap().duration_ms, Some(130_000));
         // And without a probe it is still a recording's text.

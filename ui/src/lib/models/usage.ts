@@ -76,13 +76,13 @@ export interface UsageSummary {
 }
 
 const KIND_LABELS: Record<UsageKind, string> = {
-  large: 'Large model',
-  medium: 'Medium model',
-  small: 'Small model',
-  decision: 'Mail sorting model',
-  speech: 'Speech recognition',
+  large: 'Deep model',
+  medium: 'Everyday model',
+  small: 'Fast model',
+  decision: 'Sorting model',
+  speech: 'Speech to text',
   voice: 'Voice',
-  image: 'Pictures',
+  image: 'Images',
 }
 
 /** What a kind is called on the card. */

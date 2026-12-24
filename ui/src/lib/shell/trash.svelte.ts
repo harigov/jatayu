@@ -8,7 +8,7 @@
 // anything has asked it is not read at all: the list is never drawn by the
 // apps themselves, only by those two places.
 //
-// The words ("deleted 3 days ago", "goes for good in 27 days") are pure
+// The words ("Deleted 3 days ago", "gone for good in 27 days") are pure
 // functions below, taking the clock as an argument, so they are checked
 // without drawing a row.
 
@@ -34,7 +34,7 @@ export const KIND_LABELS: Record<TrashKind, string> = {
   memory: 'Memory',
   skill: 'Skill',
   routine: 'Routine',
-  conversation: 'Conversation',
+  conversation: 'Chat',
   shelf: 'Shelf',
   item: 'Library item',
   log: 'Library log',
@@ -66,18 +66,18 @@ export const KINDS_BY_APP = {
 
 const DAY_MS = 86_400_000
 
-/** "today", "yesterday", "3 days ago", "2 months ago": how long ago it went. */
+/** "Deleted today", "Deleted yesterday", "Deleted 3 days ago". */
 export function deletedAgo(deletedAt: string, now = Date.now()): string {
   const at = Date.parse(deletedAt)
   if (Number.isNaN(at)) return ''
   const days = Math.floor((now - at) / DAY_MS)
-  if (days <= 0) return 'deleted today'
-  if (days === 1) return 'deleted yesterday'
-  return `deleted ${days} days ago`
+  if (days <= 0) return 'Deleted today'
+  if (days === 1) return 'Deleted yesterday'
+  return `Deleted ${days} days ago`
 }
 
 /**
- * "goes for good in 27 days", or `null` when nothing is ever purged (the
+ * "gone for good in 27 days", or `null` when nothing is ever purged (the
  * vault keeps deleted things until they are deleted by hand).
  */
 export function goesForGood(purgeAt: string | undefined, now = Date.now()): string | null {
@@ -85,9 +85,9 @@ export function goesForGood(purgeAt: string | undefined, now = Date.now()): stri
   const at = Date.parse(purgeAt)
   if (Number.isNaN(at)) return null
   const days = Math.ceil((at - now) / DAY_MS)
-  if (days <= 0) return 'goes for good today'
-  if (days === 1) return 'goes for good tomorrow'
-  return `goes for good in ${days} days`
+  if (days <= 0) return 'deleted forever today'
+  if (days === 1) return 'deleted forever tomorrow'
+  return `deleted forever in ${days} days`
 }
 
 class TrashState {

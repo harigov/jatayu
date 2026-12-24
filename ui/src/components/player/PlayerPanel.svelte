@@ -176,7 +176,7 @@
           run: () => void topics.find(),
         },
         agent.supported && {
-          label: 'Chat about this',
+          label: 'Ask about this',
           icon: 'wing',
           run: () => void chatAbout(),
         },
@@ -424,7 +424,7 @@
       { label: 'Move down', disabled: at === upnext.items.length - 1, run: () => moveDown(at) },
       SEP,
       {
-        label: 'Take it out of Up Next',
+        label: 'Remove from Up Next',
         icon: 'close',
         run: () => void upnext.remove(item.entry.id),
       },
@@ -635,8 +635,8 @@
               disabled={voice.active}
               aria-label="Ask about this"
               title={voice.active
-                ? 'You are talking to the assistant'
-                : 'Pause this and ask the assistant about it, out loud'}
+                ? 'You’re talking to Jatayu'
+                : 'Pause and ask about this by voice'}
               onclick={() => void voice.askAboutPlaying()}
             >
               <span class="sign"><Icon name="mic" size={22} /></span>
@@ -654,18 +654,16 @@
         </div>
       {:else}
         <div class="extras">
-          <div class="speeds" role="group" aria-label="Speed">
-            {#each PLAYER_SPEEDS as s (s)}
-              <button
-                class="chip"
-                class:on={player.speed === s}
-                aria-pressed={player.speed === s}
-                onclick={() => player.setSpeed(s)}
-              >
-                {s}×
-              </button>
-            {/each}
-          </div>
+          <button
+            class="btn btn-sm btn-outline"
+            data-menu-trigger
+            aria-haspopup="menu"
+            title="Speed"
+            aria-label="Speed {player.speed}×, change"
+            onclick={speedMenu}
+          >
+            {player.speed}×
+          </button>
           <div class="volume">
             <IconButton
               icon={player.muted || player.volume === 0 ? 'volume-off' : 'volume'}
@@ -687,7 +685,7 @@
           </div>
           <button
             class="btn btn-sm btn-outline"
-            title="Mark it played and go on to the next"
+            title="Mark played and play next"
             onclick={() => void player.finish()}
           >
             <Icon name="tick" size={14} /> Mark played
@@ -695,7 +693,7 @@
           {#if storyId}
             <button
               class="btn btn-sm btn-outline"
-              title="Show it in its show's list in the Feed"
+              title="Show this episode in the Feed"
               onclick={() => void showInFeed()}
             >
               <Icon name="rss" size={14} /> Show in Feed
@@ -724,8 +722,8 @@
               class="btn btn-sm btn-outline"
               disabled={voice.active}
               title={voice.active
-                ? 'You are talking to the assistant'
-                : 'Pause this and ask the assistant about it, out loud'}
+                ? 'You’re talking to Jatayu'
+                : 'Pause and ask about this by voice'}
               onclick={() => void voice.askAboutPlaying()}
             >
               <Icon name="mic" size={14} /> Ask about this
@@ -734,9 +732,7 @@
         </div>
       {/if}
     {:else}
-      <p class="hint idle">
-        Nothing is playing. Press play on anything below, or on an episode, a recording or a film.
-      </p>
+      <p class="hint idle">Nothing playing. Press play on an episode, a recording or a video.</p>
     {/if}
 
     <section class="lower" bind:this={lower} aria-label={NAMES[section]}>
@@ -767,9 +763,9 @@
           {#if upnext.loading}
             <Loading label="Loading Up Next" />
           {:else}
-            <EmptyState lead="Nothing is queued." centred={false}>
+            <EmptyState lead="Nothing in Up Next." centred={false}>
               {#snippet note()}
-                Add episodes, articles and files from the Feed, the Library or Files.
+                Add episodes, articles and files from the Feed, Library or Files.
               {/snippet}
             </EmptyState>
           {/if}
@@ -882,7 +878,7 @@
   {#if agent.supported && !phone.on}
     <button
       class="ask-float"
-      aria-label="Ask the assistant about what is playing"
+      aria-label="Ask about what’s playing"
       onclick={() => void chatAbout()}
     >
       <Symbol name="wing" size={22} />
@@ -1174,34 +1170,6 @@
     justify-content: space-between;
     gap: var(--sp-2) var(--sp-3);
     padding: 0 var(--sp-4) var(--sp-3);
-  }
-  .speeds {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 3px;
-    padding: 3px;
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-  }
-  .chip {
-    height: 24px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-sm);
-    font-size: var(--text-xs);
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    color: var(--fg-subtle);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .chip:hover {
-    color: var(--fg);
-  }
-  .chip.on {
-    background: var(--bg-raised);
-    color: var(--fg);
-    box-shadow: var(--shadow-sm);
   }
   .volume {
     display: flex;

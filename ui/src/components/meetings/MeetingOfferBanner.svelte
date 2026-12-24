@@ -144,7 +144,7 @@
           >{offer.autoRecord || offer.continues ? headline : `Take notes for ${headline}?`}</strong
         >
       {:else}
-        <strong>{offer.autoRecord ? 'Start recording?' : 'Taking a call? Take notes'}</strong>
+        <strong>{offer.autoRecord ? 'Start recording?' : 'On a call? Take notes'}</strong>
       {/if}
       <span>{detail}</span>
       {#if briefLine}<span class="brief">{briefLine}</span>{/if}

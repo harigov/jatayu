@@ -139,10 +139,10 @@ impl Vault {
         match entry.status {
             FileStatus::Present => {}
             FileStatus::Missing { .. } => {
-                return Err(Error::Invalid(format!("{} is not in the folder", entry.name)));
+                return Err(Error::Invalid(format!("{} isn’t in the folder", entry.name)));
             }
             FileStatus::Trashed { .. } => {
-                return Err(Error::Invalid(format!("{} is in the trash", entry.name)));
+                return Err(Error::Invalid(format!("{} is in Recently deleted", entry.name)));
             }
         }
         let pending = self.uploads.get(upload).ok_or_else(|| Error::not_found("upload", upload))?;

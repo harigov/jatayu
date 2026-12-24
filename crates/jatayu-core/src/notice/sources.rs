@@ -25,30 +25,30 @@ pub struct SourceInfo {
 pub const SOURCES: &[SourceInfo] = &[
     SourceInfo {
         key: "helpers",
-        name: "Agents and helpers",
+        name: "Coding tools and helpers",
         urgency: Urgency::Normal,
-        about: "Coding agents and other helpers on your connections: when one finishes, fails or needs you.",
+        about: "Connected coding tools and helpers: when one finishes, fails or needs you.",
         own_action: false,
     },
     SourceInfo {
         key: "questions",
         name: "Questions for you",
         urgency: Urgency::High,
-        about: "What the assistant needs you to approve or answer before it can go on.",
+        about: "Questions Jatayu needs answered before it can carry on.",
         own_action: false,
     },
     SourceInfo {
         key: "jobs",
         name: "Background work",
         urgency: Urgency::Normal,
-        about: "Watches, projects and research the assistant is doing for you.",
+        about: "Research and things Jatayu is keeping an eye on for you.",
         own_action: false,
     },
     SourceInfo {
         key: "practice",
         name: "Practice",
         urgency: Urgency::Normal,
-        about: "A case is ready or has been marked.",
+        about: "A practice case is ready or has been scored.",
         own_action: false,
     },
     SourceInfo {
@@ -60,9 +60,9 @@ pub const SOURCES: &[SourceInfo] = &[
     },
     SourceInfo {
         key: "assistant",
-        name: "The assistant",
+        name: "Assistant",
         urgency: Urgency::Normal,
-        about: "When the assistant reaches out on its own.",
+        about: "When Jatayu reaches out on its own.",
         own_action: false,
     },
     SourceInfo {
@@ -76,7 +76,7 @@ pub const SOURCES: &[SourceInfo] = &[
         key: "mail-waiting",
         name: "Replies you were waiting for",
         urgency: Urgency::High,
-        about: "A reply on a thread you were waiting on.",
+        about: "A reply in a conversation you were waiting on.",
         own_action: false,
     },
     SourceInfo {
@@ -111,7 +111,7 @@ pub const SOURCES: &[SourceInfo] = &[
         key: "money",
         name: "Money",
         urgency: Urgency::Low,
-        about: "Bank links and accounts.",
+        about: "Bank connections and accounts.",
         own_action: false,
     },
     SourceInfo {
@@ -125,7 +125,7 @@ pub const SOURCES: &[SourceInfo] = &[
         key: "sync",
         name: "Sync and connections",
         urgency: Urgency::Low,
-        about: "Mail, calendars, the server and your phone's health data when they stop or come back.",
+        about: "When mail, calendar, server or health syncing stops or comes back.",
         own_action: false,
     },
     SourceInfo {
@@ -146,7 +146,7 @@ pub const SOURCES: &[SourceInfo] = &[
         key: "app",
         name: "What you just did",
         urgency: Urgency::Low,
-        about: "Feedback on something you did yourself, like a file imported.",
+        about: "Messages about your own actions, like a file import.",
         own_action: true,
     },
     SourceInfo {

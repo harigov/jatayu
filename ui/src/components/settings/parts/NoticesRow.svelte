@@ -89,7 +89,7 @@
     if (notice.state === 'answered') return answeredText(notice) || stateLabel('answered')
     if (notice.state === 'open') {
       if (notice.held) return 'Held for later'
-      if (needsYou(notice)) return 'Waiting for you'
+      if (needsYou(notice)) return 'Needs you'
     }
     return stateLabel(notice.state)
   })
@@ -179,7 +179,7 @@
           class:best
           disabled={busy}
           aria-label={best ? `${a.label} (recommended)` : a.label}
-          title={best ? 'What Jatayu would pick' : undefined}
+          title={best ? 'Jatayu’s suggestion' : undefined}
           onclick={() => void answer(a.label, a.value)}
         >
           {#if pressed === a.value}<span class="spinner" aria-hidden="true"></span>
@@ -191,7 +191,7 @@
       {/each}
     </div>
     {#if recommended}
-      <p class="rec">Jatayu would pick “{recommended.label}”.</p>
+      <p class="rec">Jatayu suggests “{recommended.label}”.</p>
     {/if}
     {#if way?.way === 'buttons' && way.words}{@render wordsForm()}{/if}
   {:else if way?.way === 'words'}
@@ -200,7 +200,7 @@
     <p class="rec">
       {way.note}
       {#if thread}
-        <button class="link" onclick={() => void openThread(thread)}>Open the conversation</button>
+        <button class="link" onclick={() => void openThread(thread)}>Open the chat</button>
       {/if}
     </p>
   {/if}
@@ -209,7 +209,7 @@
       <button
         class="btn btn-sm btn-outline"
         disabled={acknowledging}
-        title="Stops it being carried on to your phone and a call"
+        title="Stops it going on to your phone or calling you"
         onclick={() => void acknowledge()}
       >
         Got it

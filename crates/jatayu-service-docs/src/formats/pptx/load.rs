@@ -35,7 +35,7 @@ use crate::formats::zipped::{
     rel_of_kind, rels,
 };
 
-const DESIGN: &str = "its design (backgrounds, fonts, colours and where things sit)";
+const DESIGN: &str = "its design (backgrounds, fonts, colors and where things sit)";
 /// The longest first line without a placeholder that is taken for a title.
 const TITLE_CHARS: usize = 100;
 

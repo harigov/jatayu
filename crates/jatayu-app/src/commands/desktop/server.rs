@@ -74,7 +74,7 @@ fn this_admin_remote(state: &AppState) -> CommandResult<Arc<Remote>> {
     if remote.client.connection().user.is_empty() {
         return Err(CommandError::new(
             jatayu_service::error::codes::UNSUPPORTED,
-            "only a server holding several people's vaults has an administrator's page",
+            "only a server holding several people’s vaults has an administrator’s page",
         ));
     }
     Ok(remote)
@@ -93,7 +93,7 @@ pub async fn set_admin_token(state: State<'_, AppState>, token: String) -> Comma
     if token.is_empty() || token.len() > 512 || token.chars().any(char::is_control) {
         return Err(CommandError::new(
             jatayu_service::error::codes::INVALID,
-            "that is not an administrator's token",
+            "that isn’t an administrator’s token",
         ));
     }
     let client = Arc::new(remote.client.admin(token.clone()));

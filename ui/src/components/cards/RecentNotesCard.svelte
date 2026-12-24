@@ -17,7 +17,7 @@
 
 <!-- ── Notes you touched last ────────────────────────────────────── -->
 {#if overview.notes.length === 0}
-  <p class="dim">No notes yet.</p>
+  <p class="dim">No notes yet. The ones you write show here.</p>
 {:else}
   <ul class="plain">
     {#each overview.notes as note (note.id)}

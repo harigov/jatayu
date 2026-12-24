@@ -293,7 +293,7 @@
           <div class="step" role="group" aria-label="Brief history">
             <IconButton
               icon="chevron"
-              label="An older brief"
+              label="Previous brief"
               size="small"
               class="back"
               disabled={!older}
@@ -302,7 +302,7 @@
             <span class="when">{brief ? friendlyDate(brief.day) : ''}</span>
             <IconButton
               icon="chevron"
-              label="A newer brief"
+              label="Next brief"
               size="small"
               disabled={!newer}
               onclick={() => newer && (picked = newer.id)}
@@ -321,8 +321,8 @@
               title={listening.available
                 ? hearing
                   ? 'Stop reading it aloud'
-                  : 'Hear it, as it was written to be heard'
-                : 'Listening works on your computer for now.'}
+                  : 'Hear this brief read aloud'
+                : 'You can’t listen in this window.'}
               onclick={listen}
             >
               <Icon name={hearing ? 'stop' : 'play'} size={13} />
@@ -356,7 +356,7 @@
               <span class="word">Ask</span>
             </button>
           {/if}
-          <button class="btn btn-sm" aria-label="Settings" onclick={openSettings}>
+          <button class="btn btn-sm" aria-label="Brief settings" onclick={openSettings}>
             <Icon name="settings" size={13} />
             <span class="word">Settings</span>
           </button>
@@ -374,7 +374,7 @@
     {#if run && kind !== 'podcast' && !listening.available}
       <!-- Said on the page, not only in the disabled button's tooltip, which a
            phone has no way to show. -->
-      <p class="hint text listen-note">Listening works on your computer for now.</p>
+      <p class="hint text listen-note">You can’t listen in this window.</p>
     {/if}
 
     {#if !briefs.enabled}
@@ -513,10 +513,6 @@
           <footer class="foot text">
             <p class="made">
               {#if madeAt}<span>Made at {timeOfDay(new Date(madeAt))}</span>{/if}
-              {#if run.steps > 0}
-                <span class="sep-dot" aria-hidden="true">·</span>
-                <span>{run.steps} {run.steps === 1 ? 'step' : 'steps'}</span>
-              {/if}
               {#if run.conversationId}
                 <span class="sep-dot" aria-hidden="true">·</span>
                 <button class="link" onclick={() => void openTranscript(run)}>
@@ -549,9 +545,8 @@
       <EmptyState lead="A brief is your day on one page, ready before it starts.">
         {#snippet icon()}<Icon name="sun" size={28} />{/snippet}
         {#snippet note()}
-          Each morning the assistant reads your calendar, tasks, mail, goals and the weather, and
-          writes up only what matters, to read in a few minutes or to hear. Every time and number in
-          it comes from your vault, and it changes nothing while it writes.
+          Each morning Jatayu writes what matters from your calendar, tasks, mail, goals and the
+          weather. Your AI provider reads them to write it, unless the model runs on your computer.
         {/snippet}
         {#snippet action()}
           <button class="btn btn-primary" disabled={making} onclick={() => makeNow('morning')}>
@@ -573,13 +568,13 @@
           : when
             ? `Your first ${KIND_INFO[kind].name.toLowerCase()} arrives ${when}.`
             : routine && !routine.enabled
-              ? `The ${KIND_INFO[kind].name.toLowerCase()} is switched off.`
+              ? `The ${KIND_INFO[kind].name.toLowerCase()} is turned off.`
               : `There is no ${KIND_INFO[kind].name.toLowerCase()} yet.`}
       >
         {#snippet icon()}<Icon name={emptyIcon} size={28} />{/snippet}
         {#snippet note()}
           {#if making}
-            It takes a minute or two, and appears here when it is done.
+            It appears here in a minute or two.
           {:else}
             {KIND_INFO[kind].blurb}
           {/if}
@@ -592,7 +587,7 @@
               Make one now
             {/if}
           </button>
-          <button class="btn" onclick={openSettings}>Settings</button>
+          <button class="btn" onclick={openSettings}>Brief settings</button>
         {/snippet}
       </EmptyState>
     {/if}

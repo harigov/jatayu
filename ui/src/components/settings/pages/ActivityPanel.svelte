@@ -181,18 +181,18 @@
 {#if sub === 'needs'}
   <SettingsSection
     title="Questions"
-    info="What the assistant and the helpers it follows are waiting on you for. An answer given here counts the same as one aloud, on your phone or on the panel. The first one wins."
+    info="Questions Jatayu and other AI tools need you to answer. Answer anywhere; the first answer counts."
     plain
   >
     <div class="stack">
-      {#if gone}<p class="said" role="status">That notice is no longer kept.</p>{/if}
+      {#if gone}<p class="said" role="status">That notification is no longer here.</p>{/if}
       {#if answered}<p class="said" role="status">{answered}</p>{/if}
       {#if !notices.loaded}
         <Loading />
       {:else if waiting.length === 0}
         <div class="set-card">
           <p class="set-pad set-empty">
-            Nothing needs you. A question waits here, as well as wherever it reached you.
+            Nothing needs you right now. When Jatayu has a question, it waits here.
           </p>
         </div>
       {:else}
@@ -205,7 +205,7 @@
     </div>
   </SettingsSection>
   {#if agent.supported && app.supportsProposals}
-    <SettingsSection title="Proposals" plain>
+    <SettingsSection title="Suggestions" plain>
       <AssistantPanes pane="proposals" />
     </SettingsSection>
   {/if}
@@ -225,27 +225,27 @@
   {#if ownMail === null || agentMail === null}
     <Loading />
   {:else if ownMail + agentMail === 0}
-    <EmptyState lead="Nothing done with mail yet." centred={false}>
+    <EmptyState lead="Nothing done with your mail yet." centred={false}>
       {#snippet note()}
-        Whatever the assistant or a connected agent does with your mail is listed here, newest
-        first, each with a way into the thread.
+        When Jatayu or another AI tool reads or changes your mail, it shows here with a link to the
+        conversation.
       {/snippet}
     </EmptyState>
   {/if}
 {:else}
   <SettingsSection
-    title="Recent notices"
-    note="From every source, with where each went and how it ended."
+    title="Recent notifications"
+    note="Where each notification went and what happened to it."
     plain
   >
     <div class="stack">
-      {#if gone}<p class="said" role="status">That notice is no longer kept.</p>{/if}
+      {#if gone}<p class="said" role="status">That notification is no longer here.</p>{/if}
       {#if !notices.loaded}
         <Loading />
       {:else if recent.length === 0}
         <EmptyState lead="Nothing yet." centred={false}>
           {#snippet note()}
-            What the assistant, your routines and the helpers it follows tell you is listed here.
+            Notifications from Jatayu, your routines and other AI tools show here.
           {/snippet}
         </EmptyState>
       {:else}

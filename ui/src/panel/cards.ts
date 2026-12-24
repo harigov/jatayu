@@ -88,11 +88,11 @@ export function closeLabel(card: Pick<Panel, 'owner' | 'actions'>): string {
   const offers = (id: string) => (card.actions ?? []).some((a) => a.id === id)
   switch (card.owner) {
     case 'recording':
-      return 'Hide this card — the recording goes on'
+      return 'Hide card. Recording continues.'
     case 'talk':
       return 'End the conversation'
     case 'ask':
-      return offers('deny') ? 'Close — the same as Don’t allow' : 'Close without answering'
+      return offers('deny') ? 'Close (same as Don’t allow)' : 'Close without answering'
     case 'voiceTyping':
       return 'Stop without typing'
     case 'meeting':
@@ -671,7 +671,7 @@ export function modeLook(mode: PanelMode): ModeLook {
     case 'muted':
       return { word: 'Muted', motion: 'none', glyph: 'mic-off', colour: 'var(--fg-muted)' }
     case 'waiting':
-      return look('Waiting for you', 'pulse', 'var(--accent)')
+      return look('Waiting on you', 'pulse', 'var(--accent)')
     case 'recording':
       return look('Recording', 'rec', 'var(--danger)')
     case 'sending':

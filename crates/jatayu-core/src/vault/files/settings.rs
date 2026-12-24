@@ -32,7 +32,7 @@ impl Vault {
         self.writable()?;
         let mut settings = settings.clone();
         if settings.trash_days > 3650 {
-            return Err(Error::Invalid("trash days must be at most 3650".into()));
+            return Err(Error::Invalid("deleted files can be kept for 3650 days at most".into()));
         }
         // What a client cannot have chosen is kept as stored: the empty
         // folders of a server's people ([`FilesSettings::empty_folders`]).
@@ -61,7 +61,7 @@ impl Vault {
                 return Err(Error::Invalid("the files folder must not be empty".into()));
             }
             if trimmed.len() > 4096 || trimmed.contains('\0') {
-                return Err(Error::Invalid("that is not a folder path".into()));
+                return Err(Error::Invalid("that isn’t a folder path".into()));
             }
             if !Path::new(&trimmed).is_absolute() {
                 return Err(Error::Invalid(format!(
@@ -125,7 +125,7 @@ impl Vault {
         }
         let text = path
             .to_str()
-            .ok_or_else(|| Error::Invalid("the files folder's path is not valid text".into()))?;
+            .ok_or_else(|| Error::Invalid("the files folder’s path isn’t valid text".into()))?;
         Folder::new(&path).set_up()?;
         let mut settings = self.files_settings()?;
         settings.folder = Some(text.to_string());
@@ -145,7 +145,7 @@ impl Vault {
             None => {
                 self.set_up_files_folder(None)?;
                 self.files_folder()?
-                    .ok_or_else(|| Error::Invalid("the files folder could not be set up".into()))?
+                    .ok_or_else(|| Error::Invalid("the files folder couldn’t be set up".into()))?
             }
         };
         // A person's place on a server is the server's to make: it is always
@@ -167,7 +167,7 @@ impl Vault {
             }
             FolderState::Unavailable { path, reason } => Err(unavailable(&path, &reason)),
             FolderState::NotSetUp { .. } => {
-                Err(Error::Invalid("the files folder has not been set up".into()))
+                Err(Error::Invalid("the files folder hasn’t been set up".into()))
             }
         }
     }
@@ -178,13 +178,13 @@ impl Vault {
     /// check would make is skipped -- a film is read in many ranges.
     pub(super) fn available_folder(&self) -> Result<Folder> {
         let Some(folder) = self.files_folder()? else {
-            return Err(Error::Invalid("the files folder has not been set up".into()));
+            return Err(Error::Invalid("the files folder hasn’t been set up".into()));
         };
         match folder.state(true) {
             FolderState::Available { .. } => Ok(folder),
             FolderState::Unavailable { path, reason } => Err(unavailable(&path, &reason)),
             FolderState::NotSetUp { .. } => {
-                Err(Error::Invalid("the files folder has not been set up".into()))
+                Err(Error::Invalid("the files folder hasn’t been set up".into()))
             }
         }
     }
@@ -209,7 +209,7 @@ impl Vault {
 fn chosen_elsewhere() -> Error {
     Error::Invalid(
         "on this server your files are kept in a folder it looks after; a different folder \
-         cannot be chosen"
+         can’t be chosen"
             .into(),
     )
 }

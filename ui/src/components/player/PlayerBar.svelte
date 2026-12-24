@@ -190,7 +190,7 @@
       <button
         class="ctl"
         disabled={voice.active}
-        title={voice.active ? 'You are talking to the assistant' : 'Ask about this'}
+        title={voice.active ? 'You’re talking to Jatayu' : 'Ask about this'}
         aria-label="Ask about this"
         onclick={() => void voice.askAboutPlaying()}
       >

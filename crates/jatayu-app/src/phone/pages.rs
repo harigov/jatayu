@@ -38,7 +38,7 @@ fn failed(what: &str, error: jatayu_phone::Error) -> CommandError {
         jatayu_phone::Error::Native(message) | jatayu_phone::Error::Locked(message) => {
             CommandError::new(
                 codes::INTERNAL,
-                format!("the phone could not {what} that page: {message}"),
+                format!("the phone couldn’t {what} that page: {message}"),
             )
         }
     }
@@ -46,7 +46,7 @@ fn failed(what: &str, error: jatayu_phone::Error) -> CommandError {
 
 fn decoded(what: &str, text: &str) -> CommandResult<Vec<u8>> {
     base64::engine::general_purpose::STANDARD.decode(text).map_err(|e| {
-        CommandError::new(codes::INTERNAL, format!("the phone's {what} was garbled: {e}"))
+        CommandError::new(codes::INTERNAL, format!("the phone’s {what} was garbled: {e}"))
     })
 }
 

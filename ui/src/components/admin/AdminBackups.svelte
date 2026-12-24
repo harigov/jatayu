@@ -23,24 +23,23 @@
   {#if !overview}
     {#if admin.systemLocked}
       <div class="banner" role="alert">
-        The server’s own vault is locked, so its backup settings cannot be read. Run
-        <code>jatayu admin unlock</code> on the server.
+        The server is locked, so backup settings can’t be shown. On the server, run
+        <code>jatayu admin unlock</code>.
       </div>
     {:else}
-      <Loading label="Reading the backups…" />
+      <Loading label="Loading backups…" />
     {/if}
   {:else if !overview.configured}
     <p class="hint">
-      No backups are set up on this server. Copies of people’s vaults are made only when a
-      destination is chosen with <code>jatayu admin backup</code> on the server.
+      Backups aren’t set up. To choose where they go, run <code>jatayu admin backup</code> on the server.
     </p>
   {:else}
     <div class="facts">
-      <div><span>Goes to</span><b>{overview.destination ?? 'Not named'}</b></div>
+      <div><span>Saved to</span><b>{overview.destination ?? 'Not named'}</b></div>
       <div>
-        <span>Made</span><b>{overview.enabled ? everyLabel(overview.everyHours) : 'Off'}</b>
+        <span>How often</span><b>{overview.enabled ? everyLabel(overview.everyHours) : 'Off'}</b>
       </div>
-      {#if overview.keep}<div><span>Kept</span><b>{overview.keep} copies each</b></div>{/if}
+      {#if overview.keep}<div><span>Copies kept</span><b>{overview.keep} each</b></div>{/if}
     </div>
 
     <table>
@@ -62,7 +61,7 @@
             </td>
             <td>{p.lastAttempt ? relativeTime(p.lastAttempt) : 'Never'}</td>
             <td>
-              {p.open ? 'Open' : 'Not open since restart'}
+              {p.open ? 'Unlocked' : 'Locked since restart'}
               {#if !p.open && p.lastSuccess}<small>Last copy {shortDate(p.lastSuccess)}</small>{/if}
             </td>
           </tr>
@@ -83,10 +82,12 @@
     </div>
   {/if}
 
-  <p class="hint">
-    Change where copies go with <code>jatayu admin backup</code> on the server. Copies are sealed under
-    each person’s own key: you can restore them but not read them.
-  </p>
+  {#if overview?.configured}
+    <p class="hint">
+      Change where backups go with <code>jatayu admin backup</code>. Each is encrypted with its
+      owner’s key: you can restore it, not read it.
+    </p>
+  {/if}
 </div>
 
 <style>

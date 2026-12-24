@@ -133,8 +133,8 @@ export function scoreMethod(e: Pick<Eloquence, 'model' | 'rubric'>): string {
 
 /** What the scores are, said under them; `checked` once they are trusted. */
 export function opinionLine(checked: boolean): string {
-  const opinion = 'These are a model’s opinion of your words.'
-  return checked ? opinion : `${opinion} They have not been checked against your own ratings.`
+  const opinion = 'These are an AI’s opinion of your words.'
+  return checked ? opinion : `${opinion} They haven’t been checked against your own ratings.`
 }
 
 /** Whether two chosen models are one and the same. `null` is the assistant's. */
@@ -146,7 +146,7 @@ export function sameModel(a: LLMConfig | null | undefined, b: LLMConfig | null |
 export function checkCost(view: EloquenceCheckView): string {
   const calls = view.meetings.filter((m) => !m.scored).length * 2
   if (calls === 0) return 'Every meeting here is scored.'
-  return `About ${calls} calls to the model, two for each meeting.`
+  return `About ${calls} requests to your AI model, two per meeting.`
 }
 
 /** "12 of 30 scored · 5 rated". */
@@ -162,7 +162,7 @@ function agreementWords(agreement: number | null | undefined): string {
   if (agreement >= 0.7) return 'The scores put meetings in much the order you did.'
   if (agreement >= 0.4) return 'The scores broadly agree with your order.'
   if (agreement > 0.1) return 'The scores only loosely agree with your order.'
-  return 'The scores do not agree with your order.'
+  return 'The scores don’t agree with your order.'
 }
 
 /**
@@ -190,14 +190,14 @@ export function reportLines(report: EloquenceReport): string[] {
 /** Why the scores cannot be put in charts yet; `null` when they can. */
 export function trustBlocked(view: EloquenceCheckView): string | null {
   if (view.trusted) return null
-  if (!view.method) return 'Set up a model under Models first.'
+  if (!view.method) return 'Set up an AI model in Settings → Models first.'
   if (!view.report) return 'Run the check and rate at least 12 of its meetings first.'
-  return view.report.passed ? null : 'The check has not passed.'
+  return view.report.passed ? null : 'The check hasn’t passed.'
 }
 
 /** Why these settings cannot be saved, or null. A vault served by an older
  *  version has none, which stops nothing. */
 export function eloquenceProblem(settings: EloquenceSettings | undefined): string | null {
   const model = settings?.model
-  return model && !model.model.trim() ? 'Name the eloquence model, or use the assistant’s.' : null
+  return model && !model.model.trim() ? 'Choose a model for scores, or use Jatayu’s.' : null
 }

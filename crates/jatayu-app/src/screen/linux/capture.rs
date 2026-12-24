@@ -30,7 +30,7 @@ use pw::stream::{StreamFlags, StreamState};
 const WITHIN: Duration = Duration::from_secs(3);
 
 /// What is said when no picture came.
-const FAILED: &str = "The screen could not be pictured.";
+const FAILED: &str = "The screen couldn’t be pictured.";
 
 /// `SPA_PARAM_BUFFERS_dataType` in `spa/param/buffers.h`: which kinds of
 /// memory the stream may be given buffers in, as a mask of `1 << SPA_DATA_*`.
@@ -198,7 +198,7 @@ fn run(fd: OwnedFd, node: u32) -> Result<RgbaImage, String> {
         .register()
         .map_err(failed("listener"))?;
 
-    let params = params().ok_or("could not describe the format wanted")?;
+    let params = params().ok_or("couldn’t describe the format wanted")?;
     let (format_bytes, buffers_bytes) = (params.0, params.1);
     let mut pods = [
         Pod::from_bytes(&format_bytes).ok_or("bad format pod")?,

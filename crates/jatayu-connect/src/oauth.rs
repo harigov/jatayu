@@ -190,7 +190,7 @@ fn random_token(n: usize) -> String {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum OAuthError {
     /// The server's metadata could not be found or read.
-    #[error("could not find how this server signs in: {0}")]
+    #[error("couldn’t find how this server signs in: {0}")]
     Discovery(String),
     /// The server does not register clients itself, and none was given.
     #[error("this service needs a client ID of your own")]
@@ -215,9 +215,9 @@ pub enum OAuthError {
 /// into any log that keeps the error, so it is taken off.
 fn describe(error: reqwest::Error) -> String {
     if error.is_timeout() {
-        "the server did not answer in time".to_string()
+        "the server didn’t answer in time".to_string()
     } else if error.is_connect() {
-        "could not connect to the server".to_string()
+        "couldn’t connect to the server".to_string()
     } else {
         error.without_url().to_string()
     }
@@ -277,7 +277,7 @@ async fn fetch_json(http: &reqwest::Client, url: &str, gate: UrlGate<'_>) -> Res
         return Err(format!("HTTP {}", status.as_u16()));
     }
     let body = read_capped(response, MAX_BODY).await?;
-    serde_json::from_slice::<Value>(&body).map_err(|_| "the answer was not JSON".to_string())
+    serde_json::from_slice::<Value>(&body).map_err(|_| "the answer wasn’t JSON".to_string())
 }
 
 /// Whether two addresses are the same place: scheme, host, port and path
@@ -415,7 +415,7 @@ pub async fn discover_gated(
         .ok()
         .filter(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
         .ok_or_else(|| {
-            OAuthError::Discovery("the server's address is not a web address".to_string())
+            OAuthError::Discovery("the server’s address isn’t a web address".to_string())
         })?;
     let origin = server.origin().ascii_serialization();
 
@@ -451,7 +451,7 @@ pub async fn discover_gated(
         Some(found) => {
             if !resource_covers(&server, &found.resource) {
                 return Err(OAuthError::Discovery(
-                    "the server's sign-in details are for a different address than the one \
+                    "the server’s sign-in details are for a different address than the one \
                      it was reached at, so they were not trusted"
                         .to_string(),
                 ));
@@ -505,7 +505,7 @@ fn check_server_gated(server: &AuthServer, gate: UrlGate<'_>) -> Result<(), OAut
         && !server.code_challenge_methods.iter().any(|m| m == "S256")
     {
         return Err(OAuthError::Discovery(
-            "the service does not support PKCE with S256, which signing in here requires"
+            "the service doesn’t support PKCE with S256, which signing in here requires"
                 .to_string(),
         ));
     }
@@ -534,7 +534,7 @@ async fn discover_server(
         .filter(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
         .ok_or_else(|| {
             OAuthError::Discovery(format!(
-                "the authorization server \"{issuer}\" is not a web address"
+                "the authorization server \"{issuer}\" isn’t a web address"
             ))
         })?;
     let origin = parsed.origin().ascii_serialization();
@@ -635,7 +635,7 @@ pub async fn register(
         )));
     }
     let Some(map) = map else {
-        return Err(OAuthError::Http("the server's registration answer was not JSON".to_string()));
+        return Err(OAuthError::Http("the server’s registration answer wasn’t JSON".to_string()));
     };
     let Some(client_id) = text_of(map, "client_id") else {
         return Err(OAuthError::Provider {
@@ -1192,7 +1192,7 @@ mod tests {
             if u.host_str() == Some("as.example") {
                 Ok(())
             } else {
-                Err("is not allowed".to_string())
+                Err("isn’t allowed".to_string())
             }
         };
         assert!(check_server_gated(&ok, &only_as_example).is_ok());
@@ -1200,7 +1200,7 @@ mod tests {
             server("https://as.example/authorize", "https://169.254.169.254/token", &[]);
         assert!(matches!(
             check_server_gated(&elsewhere, &only_as_example),
-            Err(OAuthError::Discovery(m)) if m.contains("is not allowed")
+            Err(OAuthError::Discovery(m)) if m.contains("isn’t allowed")
         ));
     }
 

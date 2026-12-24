@@ -460,7 +460,7 @@ class PracticeState {
     const cards = counts && counts.cards > 0 ? `, with its ${plural(counts.cards, 'card')}` : ''
     this.#ask(
       `Delete “${topic.name}”?`,
-      `The topic goes to the Trash${cards} and its cases. They can be put back together.`,
+      `The topic${cards} and its cases move to Recently deleted. You can restore them together.`,
       'Delete',
       async () => {
         await this.#writes.track(api.deletePracticeTopic(topic.id))
@@ -490,7 +490,7 @@ class PracticeState {
       return true
     } catch (e) {
       if (isLocked(e)) await handle(e)
-      else notify.error('That could not be kept', { body: errorMessage(e) })
+      else notify.error('Couldn’t save that', { body: errorMessage(e) })
       return false
     }
   }
@@ -810,7 +810,7 @@ class PracticeState {
     return this.#changed(async () => {
       const { cards, cases } = await api.importPracticeText(text, topicId)
       const said = [cards && plural(cards, 'card'), cases && plural(cases, 'case')]
-      notify.success(`Brought in ${said.filter(Boolean).join(' and ')}`)
+      notify.success(`Imported ${said.filter(Boolean).join(' and ')}`)
     })
   }
 

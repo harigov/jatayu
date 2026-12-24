@@ -26,6 +26,18 @@
     )
   }
 
+  /** What went wrong, in plain words, for the refusals mail servers make
+   *  most; `''` for anything else, which is then said as it came. */
+  function plainly(error: string): string {
+    if (/\b5\.1\.1\b|user (address )?unknown|no such user|does not exist/i.test(error))
+      return 'That address doesn’t exist.'
+    if (/\b[45]\.2\.2\b|mailbox (is )?full|over quota/i.test(error)) return 'Their mailbox is full.'
+    if (/\b5\.3\.4\b|\b552\b|too large|size limit/i.test(error)) return 'The message is too large.'
+    if (/\b535\b|authentication (failed|unsuccessful)/i.test(error))
+      return 'Your mail provider didn’t accept the password.'
+    return ''
+  }
+
   function status(item: OutboxItem): string {
     // Queued and due a while ago, never tried: its account has not got to
     // it. Not an error -- nothing has refused it -- but not on its way either.
@@ -42,7 +54,7 @@
 
 {#if items.length === 0}
   <EmptyState lead="Nothing in the Outbox">
-    {#snippet note()}A message the server will not take waits here until it goes or you change it.{/snippet}
+    {#snippet note()}Messages that couldn’t be sent wait here.{/snippet}
   </EmptyState>
 {:else}
   <div class="scroll outbox-rows">
@@ -62,7 +74,10 @@
           </div>
           <div class="state">{status(item)}</div>
           {#if item.draft.sendError}
-            <div class="why" title={item.draft.sendError}>{item.draft.sendError}</div>
+            {@const plain = plainly(item.draft.sendError)}
+            <div class="why" title={item.draft.sendError}>
+              {plain ? `${plain} ${item.draft.sendError}` : item.draft.sendError}
+            </div>
           {/if}
           <div class="actions">
             {#if item.waiting}

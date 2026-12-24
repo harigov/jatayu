@@ -228,15 +228,15 @@
       <SwitchRow
         label="Take meeting notes"
         hint={meetings.view?.usable
-          ? 'Offers to take notes when a meeting starts, and writes a note from the call.'
-          : (meetings.view?.problem ?? 'Choose a speech model under Models first.')}
+          ? 'Offers to record when a meeting starts, then writes the notes.'
+          : (meetings.view?.problem ?? 'Choose a speech model in Settings → Models first.')}
         checked={draft.enabled}
         disabled={!meetings.view?.usable && !draft.enabled}
         onchange={(on: boolean) => draft && (draft.enabled = on)}
       />
       <LinkRow
         label="Speech model"
-        hint="Shared with anything else that turns speech into text."
+        hint="Also used for voice typing and talking."
         value={speechLine}
         tab="models"
         part="speech"
@@ -245,11 +245,11 @@
         {#if !meetings.view?.speech}
           Nothing is recorded until a speech model is chosen, so no audio goes anywhere yet.
         {:else if meetings.view?.remote}
-          Audio is sent to the speech model's provider while a call records, and deleted once the
-          note is written. The transcript stays: text, timings and speakers.
+          Audio is sent to your speech provider and deleted after the notes are written. The
+          transcript is kept.
         {:else}
-          Audio never leaves this computer, and is deleted once the note is written. The transcript
-          stays: text, timings and speakers.
+          Audio stays on this computer and is deleted after the notes are written. The transcript is
+          kept.
         {/if}
       </p>
     </SettingsSection>
@@ -259,13 +259,13 @@
         label="Write notes from"
         value={draft.defaultTemplate ?? null}
         options={meetingTemplates.length === 0
-          ? [{ value: null, label: 'The built-in meeting notes' }]
+          ? [{ value: null, label: 'Built-in meeting notes' }]
           : meetingTemplates.map((t) => ({ value: t.id, label: t.name }))}
         onchange={(id: string | null) => draft && (draft.defaultTemplate = id)}
       />
       <LinkRow
         label="Edit templates"
-        hint="Headings are kept. The text under each tells the model what to write there."
+        hint="Headings stay. The text under each says what Jatayu writes there."
         tab="templates"
       />
     </SettingsSection>
@@ -273,8 +273,8 @@
     <SettingsSection title="Before a meeting">
       <SwitchRow
         label="Prepare a brief before each meeting with other people"
-        hint="Uses your mail and notes. Written by the medium model; without one, facts only."
-        info="The agenda, who is coming and who they are, what you have on them and meant to raise. It shows on the corner card as the meeting starts, and on the event in Calendar."
+        hint="Uses your mail and notes. Written by your Everyday model; without one, facts only."
+        info="Agenda, who’s coming, and what you meant to raise. Shown in a mini window as the meeting starts, and on the event in Calendar."
         checked={draft.brief.enabled}
         onchange={(on: boolean) => draft && (draft.brief.enabled = on)}
       />
@@ -288,9 +288,9 @@
         />
         <SwitchRow
           child
-          label="Look up organisations on the web"
-          hint="Sends only the organisation's name, when nothing here mentions it."
-          info="One web search for a guest from such an organisation. Never anybody's name, and nothing from your mail, notes or the invite."
+          label="Look up organizations on the web"
+          hint="Only the organization’s name is sent, when you have nothing on it."
+          info="One web search per unknown organization. Never anyone’s name or anything from your mail or notes."
           checked={draft.brief.web}
           onchange={(on: boolean) => draft && (draft.brief.web = on)}
         />
@@ -310,10 +310,10 @@
       <ChoiceRow
         label="When calls start"
         hint={draft.offer === 'off'
-          ? 'Meeting notes are never offered, for a calendar meeting or a call.'
+          ? 'Never offers to record.'
           : draft.offer === 'ask'
             ? 'Offers about a minute before a meeting with others. Nothing records until you say.'
-            : 'Records every calendar meeting with other people, on these calendars, unasked.'}
+            : 'Records every meeting with others on these calendars without asking. Tell them.'}
         info={draft.offer === 'ask'
           ? 'The offer is a banner here, and a notification if the app is behind other windows.'
           : null}
@@ -325,7 +325,7 @@
         <SwitchRow
           child
           label="Start recording automatically after you join"
-          hint="A corner card offers to join and record. Joined another way, it starts in 15 s."
+          hint="A mini window offers to join and record. Joined another way, recording starts in 15 s."
           info="Recording starts after 15 seconds unless you cancel."
           checked={draft.autoRecord}
           onchange={(on: boolean) => draft && (draft.autoRecord = on)}
@@ -335,7 +335,7 @@
         <SwitchRow
           child
           label="Also offer when another app starts using the microphone"
-          hint="Catches calls not on your calendar, like Zoom in a browser. Linux only for now."
+          hint="For calls not on your calendar, like Zoom in a browser. Linux only."
           checked={draft.micOffer}
           onchange={(on: boolean) => draft && (draft.micOffer = on)}
         />
@@ -351,8 +351,8 @@
     {#if calendar.calendars.length > 0 || purpose.areas.length > 0}
       <SettingsSection
         title="Which calendars"
-        note="Nothing ticked means every calendar."
-        info="Ticking any narrows it to those, and to any area whose calendars are not individually ticked."
+        note="None checked means all calendars."
+        info="Check some to limit to them, or check an area to include its calendars."
       >
         {#if calendar.calendars.length > 0}
           <div>
@@ -400,7 +400,7 @@
               <span class="set-item">{uid}</span>
               <button
                 class="btn btn-sm btn-ghost-danger"
-                aria-label="Remove {uid}"
+                aria-label="Remove this meeting"
                 onclick={() => removeSkipped(uid)}>Remove</button
               >
             </li>
@@ -428,7 +428,7 @@
             Microphone offer during a meeting
           </button>
           <button class="btn btn-outline" onclick={() => void meetings.mockTriggerStillOn()}>
-            Trigger "still on the call?"
+            Trigger “still on the call?”
           </button>
           <button class="btn btn-outline" onclick={() => void meetings.mockTriggerSystemSilent()}>
             Simulate a silent call
@@ -440,15 +440,15 @@
     <SettingsSection title="Voices">
       <SwitchRow
         label="Match voices to names"
-        hint="Biometric data, kept only in this vault and never sent anywhere."
-        info="Off by default. On, a voice is matched against the event's attendees, and asked about once when no match can be made."
+        hint="Voiceprints are biometric data. They stay in your vault and are never sent anywhere."
+        info="Matches voices to the people invited. If there’s no match, Jatayu asks you once."
         checked={draft.voiceprints}
         onchange={(on: boolean) => draft && (draft.voiceprints = on)}
       />
       {#if draft.voiceprints}
         <ActionRow
           label="Your voice"
-          button={enrolling ? 'Recording…' : 'Record my voice (20s)'}
+          button={enrolling ? 'Recording…' : 'Record my voice (20 s)'}
           busy={enrolling}
           onclick={enrol}
         />
@@ -473,7 +473,7 @@
             {/each}
           </ul>
           <ActionRow
-            label="Every voice learned"
+            label="All learned voices"
             button="Delete all voices"
             danger
             onclick={() => (confirmingDeleteAll = true)}
@@ -489,7 +489,7 @@
 {#if pendingVoiceDelete}
   <ConfirmDialog
     title="Delete this voice?"
-    detail={`"${pendingVoiceDelete.name}" will no longer be recognised in a call. Nothing already written is changed.`}
+    detail={`“${pendingVoiceDelete.name}” won’t be recognized again. Existing notes don’t change.`}
     confirmLabel="Delete voice"
     onconfirm={deleteVoiceprint}
     oncancel={() => (pendingVoiceDelete = null)}
@@ -499,7 +499,7 @@
 {#if confirmingDeleteAll}
   <ConfirmDialog
     title="Delete all voices?"
-    detail="Every voice this vault has learned is removed. Future calls will show 'Unknown 1', 'Unknown 2' and so on until they are named again."
+    detail="All learned voices are deleted. New calls show “Unknown 1” and so on until you name them."
     confirmLabel="Delete all voices"
     onconfirm={() => void deleteAllVoiceprints()}
     oncancel={() => (confirmingDeleteAll = false)}

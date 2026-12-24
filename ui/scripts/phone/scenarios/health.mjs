@@ -298,10 +298,10 @@ export default {
         await settle()
       }),
     },
-    { name: 'reading', run: steps(vitals, tapText('Weight'), bar('add', 'Add reading')) },
+    { name: 'reading', run: steps(vitals, tapText('Weight'), bar('add', 'Add a reading')) },
     {
       name: 'reading-pressure',
-      run: steps(openBloodPressure, bar('add', 'Add reading'), async ({ page, settle }) => {
+      run: steps(openBloodPressure, bar('add', 'Add a reading'), async ({ page, settle }) => {
         // Both numbers' fields, one over the other.
         await page.getByLabel('What was measured').selectOption({ label: 'Blood pressure' })
         await settle()
@@ -310,7 +310,7 @@ export default {
 
     // Nutrition: the day, a meal edited, a food found.
     { name: 'nutrition', run: nutrition },
-    { name: 'nutrition-glucose', run: steps(nutrition, tapText('Glucose response')) },
+    { name: 'nutrition-glucose', run: steps(nutrition, tapText('Show blood sugar')) },
     { name: 'meal-new', run: openMealEditor },
     { name: 'meal-edit', run: openMeal },
     { name: 'meal-edit-bottom', run: steps(openMeal, scrollEnd) },
@@ -439,7 +439,7 @@ export default {
         // A row of the ⋯ menu.
         const strip = desktop() ? '.listbar' : 'header.strip'
         await press(page.locator(`${strip} [data-action="more"]`))
-        await menuRow(page, 'A blank one')
+        await menuRow(page, 'Start from scratch')
         await settle()
       }),
     },

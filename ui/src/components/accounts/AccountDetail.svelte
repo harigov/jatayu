@@ -70,6 +70,7 @@
     RemoteCalendarInfo,
     SortCategory,
   } from '../../lib/types'
+  import AddCalendar from '../calendar/AddCalendar.svelte'
   import AgentAccessGrid from './AgentAccessGrid.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -103,8 +104,8 @@
     providerAck
       ? null
       : models.error
-        ? `Where the models are could not be read: ${models.error}`
-        : 'Reading where the models are…',
+        ? `Couldn’t check the AI settings: ${models.error}`
+        : 'Checking AI settings…',
   )
 
   // ── Calendars ────────────────────────────────────────────────────────
@@ -113,6 +114,14 @@
   // `draft.services.calendar` is what a half-finished edit says, and
   // ticking it here does nothing until Save is pressed and a sync has
   // somewhere to read from.
+
+  let addingCalendar = $state(false)
+  /** Whether this way of signing in reaches a calendar at all: `has_calendars`
+   *  in `account.rs`. A password opens Google's and Microsoft's mail only. */
+  const hasCalendar = $derived(
+    original?.auth.type === 'oAuth' ||
+      !(original?.provider === 'google' || original?.provider === 'microsoft'),
+  )
 
   /** An OAuth account signed in before calendar scopes existed needs a
    *  fresh consent before any of this can work at all. */
@@ -580,7 +589,7 @@
     if (original?.auth.type === 'password' && draft?.services.mail)
       tabs.push({ id: 'servers', label: 'Servers' })
     if (original?.services.calendar) tabs.push({ id: 'calendars', label: 'Calendars' })
-    tabs.push({ id: 'agents', label: 'Agents' })
+    tabs.push({ id: 'agents', label: 'AI access' })
     return tabs
   })
 
@@ -637,7 +646,7 @@
       </p>
       <p class="status tone-{st.tone}">
         <span class="dot"></span>
-        {st.label}{#if st.detail}<span> — {st.detail}</span>{/if}
+        {st.label}{#if st.detail}<span>. {st.detail}</span>{/if}
       </p>
       <SubTabs
         tabs={subTabs}
@@ -660,10 +669,7 @@
             />
           {:else if signInPhase === 'clientSecret'}
             <div class="set-pad flow">
-              <p>
-                Google and Microsoft do not hand a client secret back once it is set the first time.
-                Type it again to continue.
-              </p>
+              <p>Enter the client secret again to continue. It can’t be shown once saved.</p>
               <input
                 class="field"
                 type="password"
@@ -708,8 +714,7 @@
                   Finish signing in in the browser window that just opened. If none did, open this
                   link:
                 {:else if signIn}
-                  This build cannot open a browser itself. Open this link and finish signing in
-                  there:
+                  Open this link in your browser to finish signing in:
                 {/if}
               </p>
               {#if signIn}
@@ -726,8 +731,8 @@
             <div class="set-pad flow">
               {#if original.services.calendar && calendarScopesMissing}
                 <p class="error">
-                  Signed in, but without permission to change calendars. The consent page gives each
-                  permission its own checkbox: sign in again and tick the calendar ones too.
+                  Signed in, but without permission to change calendars. Sign in again and check the
+                  calendar boxes too.
                 </p>
                 <div>
                   <button class="btn btn-outline" onclick={startSignIn}>Sign in again</button>
@@ -737,7 +742,7 @@
               {/if}
             </div>
           {:else if signInPhase === 'cancelled'}
-            <ActionRow label="Cancelled." button="Try again" onclick={startSignIn} />
+            <ActionRow label="Canceled." button="Try again" onclick={startSignIn} />
           {:else if signInPhase === 'error'}
             <div class="set-pad flow">
               <p class="error" role="alert">{signInError}</p>
@@ -754,17 +759,28 @@
           />
         </SettingsSection>
 
-        <SettingsSection title="Services" note="Saved with Save changes, which adds their tabs.">
+        <SettingsSection title="Services" note="Save changes to see their tabs.">
           <SwitchRow
             label="Mail"
             checked={draft.services.mail}
             onchange={(on: boolean) => draft && (draft.services.mail = on)}
           />
-          <SwitchRow
-            label="Calendar"
-            checked={draft.services.calendar}
-            onchange={(on: boolean) => draft && (draft.services.calendar = on)}
-          />
+          {#if hasCalendar}
+            <SwitchRow
+              label="Calendar"
+              checked={draft.services.calendar}
+              onchange={(on: boolean) => draft && (draft.services.calendar = on)}
+            />
+          {:else}
+            <SettingRow
+              label="Calendar"
+              hint="A password brings only the mail. The calendar has a private address of its own."
+            >
+              <button class="btn btn-outline btn-sm" onclick={() => (addingCalendar = true)}
+                >Add calendar</button
+              >
+            </SettingRow>
+          {/if}
         </SettingsSection>
       {:else if shownSub === 'mail'}
         <SettingsSection title="New mail">
@@ -826,7 +842,7 @@
 
         <SettingsSection
           title="Signature"
-          info="Starts off every new message, reply and forward from this account, above the quote. It is ordinary text there: change or delete it for one message."
+          info="Added to new messages, replies and forwards from this account. You can edit it in any one message."
         >
           <div class="set-pad">
             <SignatureField label="Signature" bind:value={draft.signatureHtml} />
@@ -834,9 +850,9 @@
         </SettingsSection>
 
         <SettingsSection
-          title="Identities"
-          note="Other addresses this account can send as, chosen under From."
-          info="An identity with no signature of its own uses the account's."
+          title="Other addresses"
+          note="Other addresses you can send from, chosen in From."
+          info="An address with no signature of its own uses the account’s."
         >
           {#each draft.identities as identity, i (i)}
             <div class="set-pad flow">
@@ -855,12 +871,12 @@
                 />
                 <button
                   class="btn btn-sm btn-ghost-danger"
-                  aria-label="Remove this identity"
+                  aria-label="Remove this address"
                   onclick={() => removeIdentity(i)}>Remove</button
                 >
               </div>
               <SignatureField
-                label="This identity's signature"
+                label="This address’s signature"
                 placeholder="Signature"
                 bind:value={identity.signatureHtml}
               />
@@ -868,15 +884,15 @@
           {/each}
           <div class="set-pad">
             <button class="btn btn-outline" onclick={addIdentity}>
-              <Icon name="plus" size={13} /> Add an identity
+              <Icon name="plus" size={13} /> Add address
             </button>
           </div>
         </SettingsSection>
 
         <SettingsSection title="Attachments">
           <SwitchRow
-            label="Cap how large an attachment is kept"
-            hint="Larger ones stay on the server. Off, every attachment is kept in full."
+            label="Limit attachment size"
+            hint="Bigger files stay with your provider and aren’t downloaded."
             checked={draft.capEnabled}
             onchange={(on: boolean) => draft && (draft.capEnabled = on)}
           />
@@ -902,7 +918,7 @@
         {#each [{ key: 'imap', label: 'Incoming (IMAP)' }, { key: 'smtp', label: 'Outgoing (SMTP)' }] as const as server (server.key)}
           <SettingsSection title={server.label}>
             <TextRow
-              label="{server.label} host"
+              label="{server.label} server"
               value={draft[server.key].host}
               oninput={(v: string) => draft && (draft[server.key].host = v)}
             />
@@ -927,7 +943,7 @@
         <SettingsSection
           title="Connection"
           note="Most servers use 465 with TLS and 587 with STARTTLS."
-          info="Saving new settings connects again and retries any message waiting to be sent."
+          info="Saving reconnects and retries unsent messages."
         >
           {#if draft.username !== null}
             <TextRow
@@ -939,7 +955,7 @@
           {/if}
           <ActionRow
             label="Check sending"
-            hint={serversEdited ? 'Save first: this checks the saved settings.' : null}
+            hint={serversEdited ? 'Save first. This checks the saved settings.' : null}
             button={checkingSend ? 'Checking…' : 'Check sending'}
             busy={checkingSend}
             disabled={serversEdited}
@@ -953,16 +969,16 @@
         <SettingsSection title="Calendars">
           {#if calendarScopesMissing}
             <ActionRow
-              label="Signed in before calendar access was requested"
+              label="Calendar access not yet allowed"
               button="Sign in again to allow calendar access"
               onclick={signInForCalendarAccess}
             />
           {:else if remoteLoading}
-            <div class="set-pad"><Loading label="Looking…" /></div>
+            <div class="set-pad"><Loading label="Loading calendars…" /></div>
           {:else if remoteError}
             <p class="set-pad set-problem" role="alert">{remoteError}</p>
           {:else if remoteCalendars && remoteCalendars.length === 0}
-            <p class="set-pad set-empty">This account has no calendars to offer.</p>
+            <p class="set-pad set-empty">This account has no calendars.</p>
           {:else if remoteCalendars}
             <ul class="set-list" aria-label="Calendars">
               {#each remoteCalendars as r (r.remoteId)}
@@ -971,7 +987,7 @@
                   ></span>
                   <span class="set-item">{r.name}</span>
                   {#if r.subscribed}
-                    <span class="set-unit">Subscribed</span>
+                    <span class="set-unit">Added</span>
                   {:else}
                     <button
                       class="btn btn-sm btn-outline"
@@ -987,7 +1003,7 @@
           {/if}
         </SettingsSection>
       {:else}
-        <SettingsSection title="What agents may do">
+        <SettingsSection title="What AI may do">
           <div class="set-pad">
             <AgentAccessGrid
               assistantAccess={original.assistantAccess}
@@ -1020,8 +1036,8 @@
             label="AI features"
             hint={dirty
               ? 'Save or undo your changes first.'
-              : 'Switched on there for every account. Each still waits for “I understand” above.'}
-            info="Categorising, drafting ahead, summaries and writing help. Except sorting on a decision model on this computer, they wait for this account's “I understand” box before reading its mail."
+              : 'Turned on there for all accounts. Each still needs “I understand” above.'}
+            info="Sorting, drafts, summaries and writing help. Unless sorting runs on this computer, check “I understand” first."
             button="Open AI features"
             disabled={dirty}
             onclick={() => {
@@ -1038,12 +1054,14 @@
 {#if pendingRemove && original}
   <ConfirmDialog
     title={'Remove ' + original.address + '?'}
-    detail="The local copy of its mail is deleted from this vault. Nothing changes on the server itself — signing in again later starts a fresh copy."
+    detail="The copy of its mail in your vault is deleted. Nothing changes at your email provider."
     confirmLabel="Remove account"
     onconfirm={confirmRemove}
     oncancel={() => (pendingRemove = false)}
   />
 {/if}
+
+{#if addingCalendar}<AddCalendar onclose={() => (addingCalendar = false)} />{/if}
 
 <style>
   /* A fixed height rather than one fitted to the tab: switching from a short

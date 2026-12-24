@@ -409,7 +409,7 @@
                 {/if}
                 <span class="marks">
                   {#if file.favourite}
-                    <span class="mark star" title="Favourite"
+                    <span class="mark star" title="Favorite"
                       ><Icon name="star" size={11} filled /></span
                     >
                   {/if}
@@ -432,7 +432,7 @@
                   {/if}
                 </span>
                 {#if missing}
-                  <span class="mark gone-mark" title="Missing from the folder">
+                  <span class="mark gone-mark" title="Not found in your folder">
                     <Icon name="alert" size={12} /> Missing
                   </span>
                 {:else if length}

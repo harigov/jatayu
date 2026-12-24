@@ -38,6 +38,7 @@
   import { topbar } from '../../lib/ui/topbar.svelte'
   import CommandBar from './CommandBar.svelte'
   import GlanceStrip from './GlanceStrip.svelte'
+  import HelpButton from '../help/HelpButton.svelte'
   import Icon from '../ui/Icon.svelte'
   import ListenPlayer from '../player/ListenPlayer.svelte'
   import Logo from '../ui/Logo.svelte'
@@ -154,6 +155,7 @@
          beside the window's own buttons. -->
     <GlanceStrip />
     <UpdatePill />
+    {#if !phone.on}<HelpButton />{/if}
     <WindowControls />
   </div>
 </header>

@@ -85,7 +85,7 @@
   ]
 
   const DATE_ORDERS: { value: DateOrder; label: string }[] = [
-    { value: 'auto', label: 'Work it out' },
+    { value: 'auto', label: 'Detect' },
     { value: 'monthFirst', label: 'Month first (11/05/2026)' },
     { value: 'dayFirst', label: 'Day first (05/11/2026)' },
   ]
@@ -132,7 +132,7 @@
     if (!file) return
     error = null
     if (file.size > MAX_BYTES) {
-      error = `${file.name} is larger than a statement can be here (over 5 MB).`
+      error = `${file.name} is over 5 MB. Download a shorter date range and try again.`
       return
     }
     busy = true
@@ -140,7 +140,7 @@
       const text = await file.text()
       const read = await money.previewImport(text)
       if (!read) {
-        error = `${file.name} could not be read as a bank statement.`
+        error = `${file.name} isn’t a statement Jatayu can read. Try OFX, QFX or CSV.`
         return
       }
       fileName = file.name
@@ -152,7 +152,7 @@
       if (!newName) newName = file.name.replace(/\.[^.]+$/, '')
       step = 'preview'
     } catch {
-      error = `${file.name} could not be opened.`
+      error = `Couldn’t open ${file.name}. Choose it again.`
     } finally {
       busy = false
     }
@@ -242,7 +242,7 @@
           newCurrency.trim().toUpperCase(),
         )
         if (!made) {
-          error = 'The new account could not be made.'
+          error = 'The account couldn’t be added. Try again.'
           return
         }
         into = made.id
@@ -255,7 +255,7 @@
         isCsv && mapping ? $state.snapshot(mapping) : null,
       )
       if (!done) {
-        error = 'Nothing was imported: the file was refused.'
+        error = 'Nothing was imported. Jatayu couldn’t read the file.'
         return
       }
       report = done
@@ -277,7 +277,7 @@
 </script>
 
 <Sheet
-  title="Import a file"
+  title="Import a statement"
   size="large"
   onclose={close}
   locked={busy}
@@ -288,8 +288,8 @@
 >
   {#if step === 'pick'}
     <p class="hint">
-      A statement downloaded from your bank's website: OFX or QFX (often called “Quicken” or “Money”
-      format), or a CSV. It is read on this device and goes into an account you keep by hand.
+      Download a statement from your bank: OFX, QFX (“Quicken” or “Money” format) or CSV. It’s read
+      on this device and goes into an account you add by hand.
     </p>
     <label class="file btn btn-outline" class:busy>
       <input
@@ -324,7 +324,7 @@
 
     {#if isCsv && mapping}
       <fieldset class="mapping">
-        <legend class="field-label">Which column is which</legend>
+        <legend class="field-label">Match the columns</legend>
         <div class="grid">
           <label for="imp-date">Date</label>
           <select
@@ -345,7 +345,7 @@
           </select>
 
           <span class="lab">Amount</span>
-          <div class="modes" role="radiogroup" aria-label="How amounts are written">
+          <div class="modes" role="radiogroup" aria-label="Amount format">
             <label>
               <input
                 type="radio"
@@ -362,7 +362,7 @@
                 checked={amountMode === 'split'}
                 onchange={() => setAmountMode('split')}
               />
-              Money out and in apart
+              Separate in and out
             </label>
           </div>
 
@@ -426,7 +426,7 @@
               checked={mapping.hasHeader}
               onchange={(e) => setFlag('hasHeader', e.currentTarget.checked)}
             />
-            The first line is column names
+            First row has column names
           </label>
           {#if amountMode === 'one'}
             <label>
@@ -435,7 +435,7 @@
                 checked={mapping.negate}
                 onchange={(e) => setFlag('negate', e.currentTarget.checked)}
               />
-              This bank writes money out as a positive number
+              Spending shows as a positive number
             </label>
           {/if}
         </div>
@@ -469,7 +469,7 @@
 
     {#if preview.sample.length > 0 && !mappingChanged}
       <div class="sample">
-        <span class="field-label">How it reads</span>
+        <span class="field-label">Preview</span>
         {#each preview.sample.slice(0, SHOWN_ROWS) as t, i (i)}
           <div class="sample-row">
             <span class="d">{t.date}</span>
@@ -479,10 +479,10 @@
         {/each}
       </div>
     {:else if mappingChanged}
-      <p class="hint">The columns have changed; the import reads them as chosen above.</p>
+      <p class="hint">The import uses the columns you chose above.</p>
     {/if}
 
-    <label class="field-label spaced" for="imp-account">Into</label>
+    <label class="field-label spaced" for="imp-account">Add to account</label>
     <select id="imp-account" class="field" bind:value={target}>
       {#each manual as a (a.id)}
         <option value={a.id}>{a.name}{a.mask ? ` ··${a.mask}` : ''} ({a.currency})</option>
@@ -533,7 +533,7 @@
 
   {#snippet footer()}
     {#if step === 'preview' && preview}
-      <button class="btn" disabled={busy} onclick={() => (step = 'pick')}>Another file</button>
+      <button class="btn" disabled={busy} onclick={() => (step = 'pick')}>Import another</button>
       <span class="spacer"></span>
       <button class="btn" disabled={busy} onclick={close}>Cancel</button>
       <button class="btn btn-primary" disabled={!ready} onclick={() => void run()}>
@@ -543,7 +543,7 @@
       <span class="spacer"></span>
       <button class="btn" onclick={close}>Done</button>
       <button class="btn btn-primary" use:focusOnMount onclick={() => void seeThem()}>
-        See them
+        Show transactions
       </button>
     {:else}
       <span class="spacer"></span>

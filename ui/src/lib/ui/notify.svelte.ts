@@ -161,6 +161,12 @@ const osChannel: Promise<OsChannel> = mobileShell
     ? tauriChannel().catch(() => NO_OS)
     : Promise.resolve(webChannel())
 
+/** Ask to be allowed to notify, where it has not been asked: for a screen that
+ *  has just said what the notifications would be about. */
+export async function mayNotify(): Promise<boolean> {
+  return (await osChannel).ready().catch(() => false)
+}
+
 /** Options a caller may add to the level shorthands. */
 type Options = Omit<NotifySpec, 'title' | 'level'>
 

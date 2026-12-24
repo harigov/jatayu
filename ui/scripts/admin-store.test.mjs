@@ -167,7 +167,7 @@ api.adminCall = async () => {
   throw new VaultError('boom', 'something broke')
 }
 await admin.loadUsers()
-assert.equal(admin.error, 'something broke', 'any other failure is said')
+assert.equal(admin.error, 'Something broke', 'any other failure is said')
 api.adminCall = async () => {
   throw new VaultError('not_found', 'no such route')
 }
@@ -186,7 +186,7 @@ assert.deepEqual(admin.users, [], 'forgetting clears what was read')
 await admin.loadUsers()
 assert.equal(admin.needsToken, true, 'an unauthorized answer asks for a token')
 assert.equal(await admin.setToken('wrong'), null)
-assert.equal(admin.tokenError, 'The server does not accept that token.')
+assert.equal(admin.tokenError, 'The server didn’t accept that token. Check it and try again.')
 assert.equal(admin.held, false, 'a refused token is not kept')
 assert.ok(await admin.setToken('mock-admin-token'))
 assert.equal(admin.held, true)

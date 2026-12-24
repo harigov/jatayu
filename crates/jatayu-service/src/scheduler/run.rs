@@ -287,7 +287,7 @@ async fn run_brief(
         .await
         .unwrap_or(false);
         if weekly {
-            skip_dream(service, vault, routine, slot, "today's weekly brief covers the day").await;
+            skip_dream(service, vault, routine, slot, "today’s weekly brief covers the day").await;
             return;
         }
     }

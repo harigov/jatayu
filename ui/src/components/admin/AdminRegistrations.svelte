@@ -66,21 +66,19 @@
 
 <div class="registrations">
   <p class="hint">
-    Register one client with each provider and everyone on this server can connect their accounts
-    with it. Choose “Desktop app” for Google and “Mobile and desktop applications” for Microsoft:
-    these accept a return address on the device itself, on any port, so one registration serves
-    every phone and computer. People may still bring their own.
+    Register Jatayu once with Google or Microsoft, and everyone here can add those accounts. Pick
+    the application type shown on each card. People can still use their own.
   </p>
 
   {#if admin.systemLocked}
     <div class="banner" role="alert">
-      The server’s own vault is locked, so the registrations cannot be read or changed. Run
-      <code>jatayu admin unlock</code> on the server.
+      The server is locked, so sign-in settings can’t be shown or changed. On the server, run
+      <code>jatayu admin unlock</code>.
     </div>
   {/if}
 
   {#if !view}
-    {#if !admin.systemLocked}<Loading label="Reading the registrations…" />{/if}
+    {#if !admin.systemLocked}<Loading label="Loading sign-in settings…" />{/if}
   {:else}
     {#each PROVIDERS as p (p.id)}
       {@const was = held(p.id)}
@@ -91,7 +89,7 @@
         </div>
         <p class="hint">Application type: {p.kind}.</p>
 
-        <label class="field-label" for="reg-{p.id}-id">Client id</label>
+        <label class="field-label" for="reg-{p.id}-id">Client ID</label>
         <input
           id="reg-{p.id}-id"
           class="field"
@@ -108,7 +106,7 @@
           class="field"
           type="password"
           autocomplete="off"
-          placeholder={was?.hasSecret ? 'A secret is kept' : ''}
+          placeholder={was?.hasSecret ? 'A secret is saved' : ''}
           bind:value={secrets[p.id]}
         />
 

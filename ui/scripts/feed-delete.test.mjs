@@ -126,11 +126,11 @@ await feed.setFilter('all')
   assert.equal(target.articles, radio.total, 'the question can say how many')
   assert.equal(
     clearTitle(target.names, target.label),
-    'Delete all articles from “The Old Radio Blog”?',
+    'Delete all stories from “The Old Radio Blog”?',
   )
   assert.match(
     clearDetail(3, true),
-    /Saved articles are kept\. A newsletter’s emails stay in Mail\./,
+    /Saved stories are kept\. A newsletter’s messages stay in Mail\./,
   )
 
   assert.equal(

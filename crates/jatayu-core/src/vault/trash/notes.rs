@@ -232,7 +232,7 @@ impl TrashPayload for TrashedEntry {
         // which step is missing, as a goal does for its area.
         if vault.journal(entry.journal_id).is_err() {
             return Err(Error::Invalid(
-                "this entry's journal has been deleted; put the journal back first".into(),
+                "this entry’s journal has been deleted; restore the journal first".into(),
             ));
         }
         put_back(vault, &entry)?;

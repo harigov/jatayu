@@ -223,9 +223,9 @@ const report = {
   seconds: 172,
   skipped: [],
 }
-assert.equal(b.reportSummary(report), '1.2 GB sent of 24.0 GB · 3 min')
-assert.equal(b.reportDetail(report), '812 files · 2 older copies let go')
-assert.equal(b.reportDetail({ ...report, removedSnapshots: 1 }), '812 files · 1 older copy let go')
+assert.equal(b.reportSummary(report), '1.2 GB of 24.0 GB · 3 min')
+assert.equal(b.reportDetail(report), '812 files · 2 older copies removed')
+assert.equal(b.reportDetail({ ...report, removedSnapshots: 1 }), '812 files · 1 older copy removed')
 assert.equal(b.reportDetail({ ...report, removedSnapshots: 0 }), '812 files')
 
 const progress = {
@@ -240,11 +240,11 @@ const progress = {
   started: '2026-11-14T03:05:12Z',
 }
 assert.equal(b.progressValue(progress), 0, 'nothing to divide by before the files are counted')
-assert.equal(b.progressNote(progress), '0 B sent')
+assert.equal(b.progressNote(progress), '0 B uploaded')
 assert.equal(b.progressValue({ ...progress, bytesDone: 50, bytesTotal: 200 }), 0.25)
 assert.equal(
   b.progressNote({ ...progress, uploadedBytes: 2048, filesDone: 12, filesTotal: 300 }),
-  '2.0 KB sent · 12 of 300 files',
+  '2.0 KB uploaded · 12 of 300 files',
 )
 
 assert.equal(

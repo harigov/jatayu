@@ -38,7 +38,7 @@ fn decode_record(bytes: &[u8]) -> Result<ServerBackupKey> {
     let record: StoredKey = serde_json::from_slice(bytes)?;
     if record.generation != GENERATION {
         return Err(Error::Invalid(format!(
-            "the server's backup key is generation {}; this build understands generation \
+            "the server’s backup key is generation {}; this build understands generation \
              {GENERATION}",
             record.generation
         )));
@@ -47,7 +47,7 @@ fn decode_record(bytes: &[u8]) -> Result<ServerBackupKey> {
     let bytes: [u8; 32] = raw
         .as_slice()
         .try_into()
-        .map_err(|_| Error::Invalid("the server's backup key is not 32 bytes".into()))?;
+        .map_err(|_| Error::Invalid("the server’s backup key isn’t 32 bytes".into()))?;
     Ok(ServerBackupKey::from_bytes(bytes))
 }
 
@@ -72,7 +72,7 @@ impl Vault {
         self.writable()?;
         if !tail_matches(&key.to_code(), confirm_tail) {
             return Err(Error::Invalid(
-                "what was typed is not the end of the backup code that was shown; check it \
+                "what was typed isn’t the end of the backup code that was shown; check it \
                  and try again"
                     .into(),
             ));
@@ -82,7 +82,7 @@ impl Vault {
                 return Ok(());
             }
             return Err(Error::Invalid(
-                "this server already has a backup key, and backups made under it could not be \
+                "this server already has a backup key, and backups made under it couldn’t be \
                  opened with another"
                     .into(),
             ));

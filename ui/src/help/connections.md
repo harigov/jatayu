@@ -1,0 +1,84 @@
+---
+title: Connections and the web
+about: Let Jatayu use other services and the web, and let other tools use Jatayu.
+group: What Jatayu does for you
+settings: connections, web
+order: 9
+related: assistant, routines, privacy, ai-models
+words: integrations, mcp, slack, github, linear, google drive, datadog, claude code, claude desktop, browser extension, web clipper, search engine, brave, exa, duckduckgo, internet, plugins
+---
+
+A connection lets Jatayu look things up and act in a service you use elsewhere, such as Slack or GitHub. Web search lets it find things online. Both are off until you set them up.
+
+## Connecting a service
+
+1. Open [Settings → Connections](settings:connections), on the **Services** tab.
+2. Choose **Add connection** and pick a service. For one that isn’t listed, pick **Other server (web address)** or **Other server (command)**.
+3. Fill in the details and choose **Add connection**. **Where to find this** helps with keys.
+4. Choose **Sign in** if the service has it, then **Check connection** to see its tools.
+
+Add a service twice for two accounts. A connection works through MCP, a common standard.
+
+## Choosing what it may do
+
+Each tool of a connection is set to one of these:
+
+- **Allow** runs without asking.
+- **Ask** checks with you each time.
+- **Off** is never used.
+
+Tools that only read start on **Allow**. The rest start on **Ask**. After Jatayu has read something written by somebody else, such as a mail or a web page, only an **Allow** you chose yourself runs without asking.
+
+**Let routines and background work use it** is separate. There, tools set to **Ask** are usually blocked, because nobody is present to answer. A routine with **Ask me when it needs me** can ask on your phone.
+
+**Remove this connection** deletes its sign-in and keys from your vault. Nothing changes in the service.
+
+## Turning on web search
+
+In [Settings → Web search](settings:web), turn on **Let Jatayu use the web**. Your searches, web addresses, places and meeting guests’ names then leave your computer.
+
+**Let Jatayu use a browser** is for sites that need a click or a form. It uses a separate, signed-out Chrome that is thrown away afterwards.
+
+Leave **Ask before opening unfamiliar web addresses** on. Jatayu then asks before opening an address it put together that could carry your information, so a harmful page can’t quietly take it. Add trusted sites under **Safe websites**.
+
+## Choosing a search engine
+
+- **DuckDuckGo** needs no setup. It sometimes refuses searches for hours.
+- **Brave Search** needs your own key, and a payment card to get one.
+- **Exa** needs your own key, and uses your searches to train its models.
+
+If Brave or Exa fails, Jatayu uses DuckDuckGo and tells you.
+
+## Letting other AI tools use Jatayu
+
+On a computer, the **Other AI tools** tab lets a tool such as Claude Desktop or Claude Code read your day, add tasks or write notes.
+
+1. Turn on **Let other AI tools use this vault**.
+2. Check what the tool can reach. Money is shared only if you check it.
+3. Choose **Create access key…**.
+4. Copy the address and the key into the tool. The key is shown once.
+
+What a tool reads is shared with it and its provider. Deleting is off unless you turn on **Let it delete things**. Before turning it on, you can open **Advanced** to see **Answer on**. Keep it at **This computer only** unless you know the network is safe.
+
+## Adding the browser extension
+
+The **Browser** tab gets you an extension that saves pages to Jatayu and counts time on websites.
+
+1. Choose **Get the extension** and follow the steps shown. For Firefox, download it from the releases page.
+2. To ask Jatayu about the page you’re on, turn on **Ask Jatayu about pages**. It can read your notes and mail, and anyone using that browser can ask.
+3. Choose **Connect a browser** and paste the code into the extension’s options.
+
+## What Jatayu does here
+
+It uses a connection for what you ask, and for routines and background work you allow. With the web on, it also searches when the Library can’t find an item and when it prepares you for a meeting. To stop it, turn off **Let Jatayu use it** on a connection, or **Let Jatayu use the web**.
+
+## Questions
+
+**Why did Jatayu say it can’t search?**
+**Let Jatayu use the web** is off. Turn it on in [Settings → Web search](settings:web).
+
+**Why did a routine skip a Slack step?**
+The connection isn’t allowed for routines, or the tool is set to **Ask** and nobody could be asked.
+
+**Are my keys safe?**
+They are encrypted in your vault and not shown again in full.

@@ -120,7 +120,7 @@
       note &&
         canSendByMail() && {
           id: 'mail',
-          label: 'Send by email…',
+          label: 'Send by mail…',
           icon: 'mail',
           run: () => void notes.sendByMail(note.id),
         },
@@ -377,7 +377,7 @@
       <EmptyState lead="Pick a note">
         {#snippet icon()}<Icon name="pencil" size={34} weight={1.4} />{/snippet}
         {#snippet note()}
-          A note is a recipe, a reading list, the notes from a call — anything that is not a day.
+          For anything that isn’t about one day: a recipe, a list, notes from a call.
         {/snippet}
         {#snippet action()}
           <button class="btn btn-outline" onclick={() => void notes.create()}>New note</button>
@@ -399,9 +399,11 @@
       {#if notes.conflict}
         <div class="conflict">
           <span>
-            This note was changed somewhere else while you were editing it. Keep which one?
+            This note changed somewhere else while you were editing. Which version do you want?
           </span>
-          <button class="btn btn-sm" onclick={() => void notes.takeTheirs()}>Take theirs</button>
+          <button class="btn btn-sm" onclick={() => void notes.takeTheirs()}
+            >Use the other one</button
+          >
           <button class="btn btn-outline btn-sm" onclick={() => void notes.keepMine()}>
             Keep mine
           </button>
@@ -446,7 +448,7 @@
               <Suggestions
                 scope={note.id}
                 items={[{ key: 'title', label: titleIdea }]}
-                label="Call it:"
+                label="Title:"
                 onaccept={() => {
                   notes.setTitle(titleIdea)
                   titleIdea = ''
@@ -487,11 +489,11 @@
                 <button
                   class="quick-btn"
                   disabled={scanning}
-                  title="Your quick model offers a title, tasks and tags. Nothing changes until you accept."
+                  title="Jatayu suggests a title, tasks and tags. You choose what to keep."
                   onclick={() => void readTheNote()}
                 >
                   <Icon name="sparkle" size={12} />
-                  What is in here?
+                  Suggest tasks and tags
                 </button>
               {/if}
             </div>
@@ -519,7 +521,7 @@
               <Suggestions
                 scope={note.id}
                 items={[{ key: 'p', label: purposeStore.describe(pendingPurpose).name }]}
-                label="File it under:"
+                label="Goal or area:"
                 onaccept={() => {
                   setPurpose(pendingPurpose)
                   pendingPurpose = null
@@ -534,14 +536,14 @@
               {#if draftFailed}
                 <Icon name="alert" size={14} />
                 <span class="draft-text">
-                  The summary could not be written{draftReason ? `: ${draftReason}` : '.'}
+                  Couldn’t write the summary{draftReason ? `: ${draftReason}` : '.'}
                 </span>
                 <button
                   class="btn btn-outline btn-sm"
                   disabled={retrying}
                   onclick={() => void retryDraft()}
                 >
-                  Retry
+                  Try again
                 </button>
               {:else}
                 <span class="spinner" aria-hidden="true"></span>
@@ -590,7 +592,7 @@
       title="Delete this note?"
       detail={'“' +
         (note.title || 'Untitled note') +
-        '” and anything attached to it will be removed. It goes to Recently deleted first, where it can be put back.'}
+        '” and its attachments go to Recently deleted, where you can restore them.'}
       confirmLabel="Delete note"
       onconfirm={remove}
       oncancel={() => (confirmingDelete = false)}

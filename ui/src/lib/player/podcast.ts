@@ -87,7 +87,7 @@ export function downloadPolicyLabel(policy: DownloadPolicy): string {
 export function keepPolicyLabel(policy: KeepPolicy): string {
   if (policy.type === 'forever') return 'Keep forever'
   if (policy.type === 'afterPlayed') {
-    return policy.days === 1 ? '1 day after played' : `${policy.days} days after played`
+    return policy.days === 1 ? '1 day after playing' : `${policy.days} days after playing`
   }
   if (policy.type === 'newest') return `Keep newest ${policy.count}`
   return ''
@@ -335,7 +335,7 @@ export function addedByLabel(by: AddedBy): string {
   if (by === 'show') return 'New episode'
   if (by === 'recommended') return 'Recommended'
   if (by === 'daily') return 'From your daily podcast'
-  if (by === 'assistant') return 'Added by the assistant'
+  if (by === 'assistant') return 'Added by Jatayu'
   return ''
 }
 
@@ -457,23 +457,23 @@ export function workLine(
   const rate = pct === null ? '' : ` ${pct}%`
   if (item.kind === 'transcript') {
     if (item.state === 'waiting') return 'Waiting to transcribe'
-    return item.state === 'failed' ? 'Transcription failed' : `Transcribing${rate}`
+    return item.state === 'failed' ? 'Couldn’t transcribe' : `Transcribing${rate}`
   }
   if (item.kind === 'article') {
     if (item.state === 'waiting') return 'Waiting to write the article'
-    if (item.state === 'failed') return 'The article could not be written'
+    if (item.state === 'failed') return 'Couldn’t write the article'
     return `Writing the article${rate}`
   }
   if (item.kind === 'summary') {
-    if (item.state === 'waiting') return 'Waiting to summarise'
-    return item.state === 'failed' ? 'The summary could not be written' : `Summarising${rate}`
+    if (item.state === 'waiting') return 'Waiting to summarize'
+    return item.state === 'failed' ? 'Couldn’t write the summary' : `Summarizing${rate}`
   }
   if (item.kind === 'topics') {
     if (item.state === 'waiting') return 'Waiting to find topics'
-    return item.state === 'failed' ? 'Topics could not be found' : 'Finding topics'
+    return item.state === 'failed' ? 'Couldn’t find topics' : 'Finding topics'
   }
   if (item.state === 'waiting') return 'Waiting to save as audio'
-  return item.state === 'failed' ? 'Saving as audio failed' : `Saving as audio${rate}`
+  return item.state === 'failed' ? 'Couldn’t save as audio' : `Saving as audio${rate}`
 }
 
 /** The property the service puts on a recording once it has been transcribed. */

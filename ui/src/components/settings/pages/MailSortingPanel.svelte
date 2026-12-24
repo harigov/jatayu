@@ -444,7 +444,7 @@
     if (!view) return
     const domain = cleanPublicDomain(newPublicDomain)
     if (!domain) {
-      screenerNotice = 'That does not look like a mail domain.'
+      screenerNotice = 'That doesn’t look like a mail domain.'
       return
     }
     newPublicDomain = ''
@@ -461,7 +461,7 @@
     if (!view) return
     const domain = cleanPublicDomain(newOrganisationDomain)
     if (!domain) {
-      screenerNotice = 'That does not look like a mail domain.'
+      screenerNotice = 'That doesn’t look like a mail domain.'
       return
     }
     newOrganisationDomain = ''
@@ -497,7 +497,7 @@
   const dirty = $derived(!!draft && baseline !== null && JSON.stringify(draft) !== baseline)
 
   const NOTIFY: { value: NonNullable<CategorySettings['notify']>; label: string }[] = [
-    { value: 'account', label: 'As the account is set' },
+    { value: 'account', label: 'Same as the account' },
     { value: 'always', label: 'Always' },
     { value: 'never', label: 'Never' },
   ]
@@ -511,7 +511,7 @@
 {#if sub === 'pictures'}
   <MailPictures />
 {:else if !draft && sorting.error}
-  <p class="set-problem" role="alert">Mail sorting could not be read: {sorting.error}</p>
+  <p class="set-problem" role="alert">Can’t load mail sorting. {sorting.error}</p>
 {:else if !draft}
   <Loading />
 {:else}
@@ -520,11 +520,11 @@
       <ActionRow label="Changed elsewhere" button="Reload" onclick={reloadFromSaved} />
     </div>
   {/if}
-  {#if !sorting.view?.decisionModel}
+  {#if !sorting.view?.decisionModel && sub === 'categories'}
     <div class="set-card set-notice">
       <LinkRow
-        label="No decision model"
-        hint="Only Calendar, Sign-in codes and fallback categories fill until one is on."
+        label="No sorting model"
+        hint="Your Fast model uses the standard categories, and your own stay empty."
         tab="models"
         part="decision"
       />
@@ -535,7 +535,7 @@
     <SettingsSection
       title="Categories"
       note={sortingOn}
-      info="New mail is filed by the names and descriptions here, into that category's inbox tab. Say what belongs and what does not, and keep a catch-all such as Other. Mail you file yourself stays put."
+      info="Mail is sorted by each category’s name and description. Say what belongs and what doesn’t, and keep one like Other. Mail you move yourself stays."
     >
       <ol class="categories set-rows">
         {#each draft.categories as category, i (category.id)}
@@ -603,7 +603,7 @@
                   onchange={(on: boolean) => (settingsOf(category).tab = on)}
                 />
                 <ChoiceRow
-                  label="Works like"
+                  label="Behaves like"
                   hint={category.treatAs === 'priority'
                     ? 'Mail sorted here shows under Priority, ahead of everything else.'
                     : null}
@@ -613,7 +613,7 @@
                 />
                 <SwitchRow
                   label="Skip the Inbox"
-                  hint="Mail filed here is archived as soon as it is filed."
+                  hint="Mail sorted here is archived right away."
                   checked={settings.skipInbox ?? false}
                   onchange={(on: boolean) => (settingsOf(category).skipInbox = on)}
                 />
@@ -626,7 +626,7 @@
                 />
                 <SwitchRow
                   label="Hold new senders in the Screener"
-                  hint="On by default, except for categories that work like Notifications."
+                  hint="Holds first-time senders until you allow them."
                   checked={settings.screenNewSenders ?? category.treatAs !== 'notification'}
                   onchange={(on: boolean) => (settingsOf(category).screenNewSenders = on)}
                 />
@@ -711,15 +711,15 @@
     <SettingsSection title="Which mail">
       <ChoiceRow
         label="Sort without asking"
-        hint="New mail, and unsorted Inbox mail from this far back."
-        info="Older mail is left alone unless you ask, under Older mail."
+        hint="New mail, and mail in your Inbox from this far back."
+        info="To sort older mail, use the Older mail tab."
         value={draft.windowDays}
         options={WINDOWS.map((w) => ({ value: w.days, label: w.label }))}
         onchange={(days: number) => draft && (draft.windowDays = days)}
       />
       <LinkRow
         label="Which accounts are sorted"
-        hint="Those with sorting switched on in AI features."
+        hint="Accounts with sorting on in AI features."
         tab="ai"
         part="mail"
       />
@@ -727,9 +727,9 @@
   {:else if sub === 'followups'}
     <SettingsSection title="Follow-ups">
       <SwitchRow
-        label="Show mail that needs your reply, and mail to nudge, at the top of the Inbox"
-        hint="Read by your sorting model, or your smaller model when none is set up."
-        info="It reads what sorting reads, and for a nudge your own last message too. Cold outreach, newsletters and automated mail are left out: a stranger's pitch ends in a question, but is not waiting on you."
+        label="Show follow-ups at the top of the Inbox"
+        hint="Mail you owe a reply, and mail to nudge. Read by your sorting or Fast model."
+        info="Uses the same text as sorting, plus your last message for nudges. Skips sales pitches, newsletters and automated mail."
         checked={draft.followUp.on}
         onchange={(on: boolean) => draft && (draft.followUp.on = on)}
       />
@@ -751,7 +751,7 @@
       {#if problems.windowDays}
         <p class="set-pad set-problem" id="follow-up-window-problem">{problems.windowDays}</p>
       {/if}
-      <SettingRow label="Offer a nudge after" for="follow-up-nudge">
+      <SettingRow label="Suggest a nudge after" for="follow-up-nudge">
         <input
           id="follow-up-nudge"
           class="field set-number"
@@ -771,16 +771,16 @@
       {/if}
       <LinkRow
         label="Which accounts are followed up"
-        hint="Those with sorting switched on in AI features."
+        hint="Accounts with sorting on in AI features."
         tab="ai"
         part="mail"
       />
     </SettingsSection>
 
     {#if followUps && followUpsOn}
-      <SettingsSection title="Progress">
+      <SettingsSection title="Status">
         {#if followUpBlocked}
-          <LinkRow label="Follow-ups are not running" hint={followUpBlocked} tab="models" />
+          <LinkRow label="Follow-ups aren’t running" hint={followUpBlocked} tab="models" />
         {:else}
           {#if modelLine}<p class="set-pad">{modelLine}</p>{/if}
           {#each followUps.accounts as account (account.accountId)}
@@ -808,18 +808,18 @@
 
     <SettingsSection title="Automatic">
       <SwitchRow
-        label="Make time-sensitive tasks from mail with a deadline"
+        label="Make tasks from mail with deadlines"
         hint={draft.followUp.on
-          ? 'Bills, renewals, forms: anything due by a date that cannot move.'
-          : 'Needs follow-ups on.'}
+          ? 'Turns bills, renewals and forms with a fixed date into tasks.'
+          : 'Turn on follow-ups first.'}
         info="Uses the same model and window as follow-ups."
         checked={draft.followUp.deadlines ?? true}
         disabled={!draft.followUp.on}
         onchange={(on: boolean) => draft && (draft.followUp.deadlines = on)}
       />
       <SwitchRow
-        label="Archive an invite once you've answered it"
-        hint="One you accept, maybe or decline here leaves the Inbox."
+        label="Archive an invite once you’ve answered it"
+        hint="Invites you answer here leave the Inbox."
         checked={draft.invites.archiveAnswered}
         onchange={(on: boolean) => draft && (draft.invites.archiveAnswered = on)}
       />
@@ -829,7 +829,7 @@
       {#if !screener.view}
         {#if screener.error}
           <p class="set-pad set-problem" role="alert">
-            The Screener settings could not be read: {screener.error}
+            Can’t load Screener settings. {screener.error}
           </p>
         {:else}
           <div class="set-pad"><Loading /></div>
@@ -844,28 +844,27 @@
         />
         <SwitchRow
           label="Let urgent mail from new senders through"
-          hint="An urgent-looking message reaches the Inbox. You are still asked about the sender."
+          hint="Urgent-looking mail still reaches the Inbox, and you’re still asked about the sender."
           checked={screener.view.letUrgentThrough}
           onchange={(letUrgentThrough: boolean) => updateScreener({ letUrgentThrough })}
         />
-        <Advanced label="Public mail domains">
+        <Advanced label="Personal email services">
           <p class="set-pad">
-            Addresses at these domains never count as an organisation. The built-in list can be
-            corrected here.
+            Addresses at these services, like gmail.com, aren’t treated as one company.
           </p>
           <Advanced label="Built-in list, {plural(domains.builtIn.length, 'domain')}">
             <p class="set-pad builtin">{domains.builtIn.join(', ')}</p>
           </Advanced>
           <div>
-            <div class="set-group">Added as public</div>
+            <div class="set-group">Added as personal services</div>
             {#if domains.added.length > 0}
-              <ul class="set-list" aria-label="Added as public">
+              <ul class="set-list" aria-label="Added as personal services">
                 {#each domains.added as domain (domain)}
                   <li>
                     <span class="set-item">{domain}</span>
                     <button
                       class="btn btn-sm btn-ghost-danger"
-                      aria-label="Stop treating {domain} as a public mail domain"
+                      aria-label="Stop treating {domain} as a personal email service"
                       onclick={() => removeAddedDomain(domain)}>Remove</button
                     >
                   </li>
@@ -881,7 +880,7 @@
             >
               <input
                 class="field"
-                aria-label="Add a public mail domain"
+                aria-label="Add a personal email service"
                 bind:value={newPublicDomain}
                 placeholder="example.com"
                 spellcheck="false"
@@ -893,15 +892,15 @@
             </form>
           </div>
           <div>
-            <div class="set-group">Built-in domains treated as organisations</div>
+            <div class="set-group">Built-in services treated as companies</div>
             {#if domains.removed.length > 0}
-              <ul class="set-list" aria-label="Treated as organisations">
+              <ul class="set-list" aria-label="Treated as companies">
                 {#each domains.removed as domain (domain)}
                   <li>
                     <span class="set-item">{domain}</span>
                     <button
                       class="btn btn-sm btn-ghost-danger"
-                      aria-label="Treat {domain} as a public mail domain again"
+                      aria-label="Treat {domain} as a personal email service again"
                       onclick={() => removeOrganisationDomain(domain)}>Remove</button
                     >
                   </li>
@@ -917,7 +916,7 @@
             >
               <input
                 class="field"
-                aria-label="Treat a built-in domain as an organisation"
+                aria-label="Treat a built-in service as a company"
                 bind:value={newOrganisationDomain}
                 placeholder="gmail.com"
                 spellcheck="false"
@@ -980,13 +979,15 @@
       />
       <SwitchRow
         label="Sort again what was already sorted"
-        hint="For after you change the categories. Mail you filed yourself is left alone."
+        hint="Use after changing categories. Mail you moved yourself stays."
         checked={olderAgain}
         onchange={(on: boolean) => (olderAgain = on)}
       />
       <ActionRow
         label="Sort in the background"
-        hint="A few hundred messages a minute, using the saved categories."
+        hint={sorting.view?.decisionModel
+          ? 'A few hundred messages a minute, using the saved categories.'
+          : 'Needs a sorting model. Choose one in Settings → Models.'}
         button="Sort older mail"
         disabled={!sorting.view?.decisionModel}
         onclick={sortOlder}
@@ -1013,7 +1014,7 @@
       dirty={dirty && !followUpsWrong}
       {saving}
       {notice}
-      problem={followUpsWrong ? 'Put the numbers under Follow-ups right first' : problem}
+      problem={followUpsWrong ? 'Fix the numbers in Follow-ups first' : problem}
       onsave={save}
     />
   {/if}

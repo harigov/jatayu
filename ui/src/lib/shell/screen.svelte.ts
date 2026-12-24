@@ -53,20 +53,20 @@ export const deps: AppDeps = {
  *  which page it is. */
 const SETTINGS_PAGES: Record<SettingsTab, string> = {
   activity:
-    'the Activity page, what waits for their answer (questions and proposals), what the assistant did on its own, what it changed, and what they were told lately',
+    'the Activity page, what waits for their answer (questions and suggestions), what the assistant did on its own, what it changed, and what they were told lately',
   general: 'the General page, which apps are on, the tray, their time zone, setup and updates',
   appearance: 'the Appearance page, the theme and the bird',
   notices:
     'the Notifications page, reminders, how each source reaches them, quiet times and their devices',
-  keys: 'the Keyboard & voice page, shortcuts, voice typing, the voice assistant key, the wake word and the microphone',
+  keys: 'the Keyboard & voice page, shortcuts, voice typing, the voice assistant key, calling Jatayu by name and the microphone',
   profile:
     'the About you page, their profile, areas, what matters to them this month, week and today, feedback, and the days the assistant leaves them be',
   accounts: 'the Accounts page, their mailboxes and calendars',
   models: 'the Models page, which model each kind of work runs on',
   web: 'the Web search page, the search engine, what the assistant may do on the web, and the websites it can search by name',
-  ai: 'the AI features page, what the models are used for: mail sorting and drafting, filing, and the quick asks in each app',
+  ai: 'the AI features page, what the models are used for: mail sorting and drafting, filing, and the little things done inside each app',
   assistant:
-    "the Assistant page, the assistant's own settings, including dreaming, whether and how hard it reaches out to them, and what it may do on this computer",
+    "the Assistant page, the assistant's own settings, including the nightly review, whether and how hard it reaches out to them, and what it may do on this computer",
   memory: 'what the assistant remembers about them, and its picture of their life',
   skills: "the assistant's skills",
   routines: "the assistant's routines",
@@ -89,7 +89,7 @@ const SETTINGS_PAGES: Record<SettingsTab, string> = {
     'the Templates page, the shapes their journal entries, notes and meeting notes start from',
   vault: 'the Security page, how the vault is locked and opened',
   devices: 'the Devices page, the phones, browsers and computers that can reach this vault',
-  backup: 'the Backup page, where sealed copies of the vault go and how the last one went',
+  backup: 'the Backup page, where encrypted copies of the vault go and how the last one went',
   data: 'the Import & export page',
   trash: 'the Recently deleted page, what they deleted lately and can still put back',
   server:

@@ -344,8 +344,9 @@ async fn draft_for_thread(
         },
     )
     .await?;
-    let client = crate::llm::client_for(small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+    let client = crate::llm::client_for(small).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let model = to_write(&small.config.model);
     let system = material.system(&auto_draft_system(decide));
     let first = "Write the reply to the newest message of the thread below.";

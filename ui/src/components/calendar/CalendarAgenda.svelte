@@ -97,7 +97,7 @@
         const { mark } = item
         return {
           key: mark.key,
-          when: ['Noted'],
+          when: ['Logged'],
           label: mark.label,
           sub: '',
           color: mark.tracker.color,
@@ -128,7 +128,7 @@
           key: slot.key,
           when: slot.live ? ['Now'] : [clockOf(slot.start), clockOf(slot.end)],
           label: slot.reading ? `${slot.title} · ${slot.subtitle}` : slot.title,
-          sub: slot.reading ? '' : proposal ? 'Proposed' : slot.subtitle,
+          sub: slot.reading ? '' : proposal ? 'Suggested' : slot.subtitle,
           color: slot.color,
           kind: slot.kind,
           muted: slot.cancelled,

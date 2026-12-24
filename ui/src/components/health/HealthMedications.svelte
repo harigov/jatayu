@@ -131,7 +131,7 @@
     return `${amount}${m.doseUnit ? ` ${m.doseUnit}` : ''} each time`
   }
 
-  const nameOf = (id: string) => health.medications.find((m) => m.id === id)?.name ?? 'A medicine'
+  const nameOf = (id: string) => health.medications.find((m) => m.id === id)?.name ?? 'A medication'
 
   // ── Timing notes ────────────────────────────────────────────────────────
 
@@ -214,7 +214,7 @@
               : ''}"
           />
         {:else}
-          <p class="side-line">Too new to show how steadily it is taken.</p>
+          <p class="side-line">Too new to show how often you take it on time.</p>
         {/if}
         {#if m.supply}
           {@const low = left !== null && left <= m.supply.refillDays}
@@ -237,7 +237,9 @@
     <!-- Due today -->
     {#if due.length > 0}
       <section class="card page-card" aria-labelledby="med-due">
-        <h2 class="eyebrow" id="med-due">Due {friendlyDate(date).toLowerCase()}</h2>
+        <h2 class="eyebrow" id="med-due">
+          Due {friendlyDate(date).replace(/^(Today|Yesterday|Tomorrow)$/, (w) => w.toLowerCase())}
+        </h2>
         <ul class="dues">
           {#each due as d (rowKey(d))}
             <li class="due">
@@ -296,8 +298,7 @@
       <h2 class="eyebrow" id="med-list">Medications</h2>
       {#if health.medications.length === 0}
         <p class="quiet">
-          Nothing here yet. Add what you take, with when, and the app can remind you and keep a
-          record to show your clinician.
+          Add what you take and when. Jatayu reminds you and keeps a history for your doctor.
         </p>
       {:else}
         <ul class="list">
@@ -324,7 +325,7 @@
     <!-- Timing notes -->
     {#if alerts.length > 0}
       <section class="card page-card" aria-labelledby="med-alerts">
-        <h2 class="eyebrow" id="med-alerts">Timing notes</h2>
+        <h2 class="eyebrow" id="med-alerts">Timing slips</h2>
         <ul class="notes">
           {#each alerts as a (a.medicationId + a.at + a.message)}
             <li>
@@ -341,8 +342,8 @@
           {/each}
         </ul>
         <p class="foot">
-          These are notes after the fact, not alarms. Your timing rules are yours to set with your
-          clinician. This is not medical advice.
+          Noticed after the fact, not alarms. Set your timing rules with your doctor. Not medical
+          advice.
         </p>
       </section>
     {/if}
@@ -395,7 +396,7 @@
     title="Delete this dose entry?"
     detail="{nameOf(deleting.medicationId)}, {friendlyDate(
       isoDate(new Date(deleting.at)),
-    )} at {formatInstantTime(deleting.at)}. Use this for an entry made by mistake."
+    )} at {formatInstantTime(deleting.at)}. Delete only an entry logged by mistake."
     onconfirm={() => {
       const doomed = deleting
       deleting = null

@@ -44,7 +44,7 @@ impl Vault {
                 secrets.delete_secret(WEB_SEARCH_OWNER_KIND, WEB_SEARCH_OWNER_ID)?;
             } else {
                 let bytes = serde_json::to_vec(&setup)
-                    .map_err(|_| Error::Invalid("the keys could not be sealed".into()))?;
+                    .map_err(|_| Error::Invalid("couldn’t encrypt the keys".into()))?;
                 secrets.put_secret(WEB_SEARCH_OWNER_KIND, WEB_SEARCH_OWNER_ID, &bytes)?;
             }
             Ok(setup.info())

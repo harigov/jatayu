@@ -137,7 +137,7 @@ impl Vault {
         self.writable()?;
         let key = key.trim();
         if key.is_empty() {
-            return Err(Error::Invalid("an API key cannot be blank".into()));
+            return Err(Error::Invalid("an API key can’t be empty".into()));
         }
         self.write(|u| {
             let store = u.store.as_ref();
@@ -289,7 +289,7 @@ impl Vault {
                 .ok_or_else(|| switched_off(ModelSlot::Decision))?;
             config.validate().map_err(|e| match e {
                 Error::Invalid(why) => Error::Invalid(format!(
-                    "the decision model cannot be used: {why}; fix it in Settings → Models"
+                    "The sorting model isn’t working: {why}. Check it in Settings → Models."
                 )),
                 other => other,
             })?;
@@ -298,8 +298,7 @@ impl Vault {
             let key = endpoint.and_then(|e| models.key_for(e)).map(str::to_string);
             if key.is_none() && config.needs_key() {
                 return Err(Error::Invalid(format!(
-                    "no API key is set for the decision model's endpoint ({}); add one in \
-                     Settings → Models",
+                    "Add an API key for {} in Settings → Models.",
                     endpoint.unwrap_or_default()
                 )));
             }
@@ -507,15 +506,14 @@ fn llm_access(
 ) -> Result<ModelAccess> {
     config.validate().map_err(|e| match e {
         Error::Invalid(why) => Error::Invalid(format!(
-            "the {name} model cannot be used: {why}; fix it in Settings → Models"
+            "The {name} model isn’t working: {why}. Check it in Settings → Models."
         )),
         other => other,
     })?;
     let key = models.key_for(config.endpoint()).map(str::to_string);
     if key.is_none() && config.needs_key() {
         return Err(Error::Invalid(format!(
-            "no API key is set for the {name} model's endpoint ({}); add one in Settings → \
-             Models",
+            "Add an API key for {} in Settings → Models.",
             config.endpoint()
         )));
     }
@@ -540,7 +538,7 @@ fn own_voice_mode_access(models: &Models) -> Result<ModelAccess> {
             if config.model.reasoning_effort.is_some_and(|effort| effort > cap) {
                 config.model.reasoning_effort = Some(cap);
             }
-            llm_access(models, &config, "medium".into(), ModelTier::Medium)
+            llm_access(models, &config, "everyday".into(), ModelTier::Medium)
         }
     }
 }
@@ -597,7 +595,7 @@ fn read_keys(store: &dyn JournalStore) -> Result<ModelKeys> {
     let Some(secrets) = store.secrets() else { return Ok(BTreeMap::new()) };
     match secrets.get_secret(MODEL_KEYS_OWNER_KIND, MODEL_KEYS_OWNER_ID)? {
         Some(bytes) => serde_json::from_slice(&bytes)
-            .map_err(|e| Error::Invalid(format!("the stored model keys could not be read: {e}"))),
+            .map_err(|e| Error::Invalid(format!("couldn’t read your API keys. {e}"))),
         None => Ok(BTreeMap::new()),
     }
 }
@@ -610,7 +608,7 @@ fn write_keys(store: &dyn JournalStore, keys: &ModelKeys) -> Result<()> {
         return secrets.delete_secret(MODEL_KEYS_OWNER_KIND, MODEL_KEYS_OWNER_ID);
     }
     let bytes = serde_json::to_vec(keys)
-        .map_err(|e| Error::Invalid(format!("the model keys could not be sealed: {e}")))?;
+        .map_err(|e| Error::Invalid(format!("couldn’t encrypt your API keys. {e}")))?;
     secrets.put_secret(MODEL_KEYS_OWNER_KIND, MODEL_KEYS_OWNER_ID, &bytes)
 }
 
@@ -639,7 +637,7 @@ pub(super) fn forget_unused_keys(store: &dyn JournalStore) -> Result<()> {
 /// rather than reading as switched off.
 fn key_endpoint(settings: &ModelSettings, slot: ModelSlot) -> Result<&str> {
     if slot == ModelSlot::Decision && settings.decision.as_ref().is_some_and(|d| d.is_local()) {
-        return Err(Error::Invalid("a decision model on this computer needs no key".into()));
+        return Err(Error::Invalid("the sorting model on this computer needs no key".into()));
     }
     if slot == ModelSlot::Speech
         && settings.speech.as_ref().is_some_and(|s| s.transcriber.local_model().is_some())
@@ -719,18 +717,16 @@ fn card_access<C: Card>(
 ) -> Result<(C, Option<String>)> {
     let config = card.ok_or_else(|| switched_off(slot))?;
     config.validate().map_err(|e| match e {
-        Error::Invalid(why) => Error::Invalid(format!(
-            "{} cannot be used: {why}; fix it in Settings → Models",
-            C::WHAT
-        )),
+        Error::Invalid(why) => {
+            Error::Invalid(format!("Check {} in Settings → Models: {why}.", C::WHAT))
+        }
         other => other,
     })?;
     let endpoint = config.endpoint();
     let key = endpoint.and_then(|e| models.key_for(e)).map(str::to_string);
     if key.is_none() && config.needs_key() {
         return Err(Error::Invalid(format!(
-            "no API key is set for {}'s endpoint ({}); add one in Settings → Models",
-            C::WHAT,
+            "Add an API key for {} in Settings → Models.",
             endpoint.unwrap_or_default()
         )));
     }
@@ -740,12 +736,12 @@ fn card_access<C: Card>(
 /// Deferred to the server's models when there are none: cannot happen, as a
 /// door defers only when it holds them, but a door never panics.
 fn no_server_models() -> Error {
-    Error::Invalid("the server's models are not available".into())
+    Error::Invalid("the server’s models aren’t available".into())
 }
 
 fn switched_off(slot: ModelSlot) -> Error {
     Error::Invalid(format!(
-        "no {} model is configured; set one in Settings → Models",
+        "Set up the {} model first, in Settings → Models.",
         slot.label().to_lowercase()
     ))
 }
@@ -815,9 +811,9 @@ mod tests {
     fn without_a_server_every_door_answers_from_the_vault_alone() {
         let dir = tempfile::tempdir().unwrap();
         let v = vault(dir.path());
-        assert!(message(v.model_access(ModelTier::Small)).contains("no small model"));
-        assert!(message(v.decision_access()).contains("no decision model"));
-        assert!(message(v.speech_access()).contains("no speech model"));
+        assert!(message(v.model_access(ModelTier::Small)).contains("Set up the fast model"));
+        assert!(message(v.decision_access()).contains("Set up the sorting model"));
+        assert!(message(v.speech_access()).contains("Set up the speech model"));
         let sources = v.model_sources().unwrap();
         assert!(!sources.shared && sources.slots.is_empty() && sources.settings.is_none());
     }

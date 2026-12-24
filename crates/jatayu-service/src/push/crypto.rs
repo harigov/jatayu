@@ -78,10 +78,10 @@ pub(crate) fn encode_b64(bytes: &[u8]) -> String {
 /// request body, header and ciphertext.
 pub(crate) fn encrypt(ua_public: &[u8], auth: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, String> {
     if ua_public.len() != PUBLIC_KEY_LEN || ua_public[0] != 0x04 {
-        return Err("the phone's push key is not a P-256 public key".into());
+        return Err("the phone’s push key is not a P-256 public key".into());
     }
     if auth.len() != 16 {
-        return Err("the phone's push secret is not 16 bytes".into());
+        return Err("the phone’s push secret is not 16 bytes".into());
     }
     let rng = SystemRandom::new();
     let ephemeral = EphemeralPrivateKey::generate(&ECDH_P256, &rng)
@@ -93,7 +93,7 @@ pub(crate) fn encrypt(ua_public: &[u8], auth: &[u8], plaintext: &[u8]) -> Result
         .to_vec();
     let ecdh_secret =
         agree_ephemeral(ephemeral, &UnparsedPublicKey::new(&ECDH_P256, ua_public), |s| s.to_vec())
-            .map_err(|_| "the phone's push key was refused".to_string())?;
+            .map_err(|_| "the phone’s push key was refused".to_string())?;
     let mut salt = [0u8; 16];
     rng.fill(&mut salt).map_err(|_| "could not make a salt for the push".to_string())?;
     Ok(seal(&ecdh_secret, ua_public, &as_public, auth, &salt, plaintext))

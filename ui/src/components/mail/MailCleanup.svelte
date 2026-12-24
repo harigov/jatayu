@@ -193,7 +193,10 @@
   /** What an unsubscribe left over: pages to open, and senders it could not
    *  reach. Listed until the person says they are done. */
   let leftOver = $state.raw<UnsubscribeOutcome[] | null>(null)
-  /** "Remove all…" for a row's sender: every account the row names, asked in
+  /** An action here took senders off the list: an empty list then means the
+   *  work is done, not that nothing matched. */
+  let cleared = $state(false)
+  /** "Remove all…" for a row’s sender: every account the row names, asked in
    *  MailRemoveAll's own dialog, since its counts are the whole mailbox's. */
   let removingAll = $state<SenderRef[] | null>(null)
 
@@ -294,6 +297,7 @@
       // last year's mail, say, where it named the old -- so no tick
       // carries over.
       selected = new Set()
+      cleared = false
     }
     try {
       // Rows already saying what was counted go on saying it: asked again
@@ -558,7 +562,7 @@
     if (ok && deed === 'read') {
       const read = new Set(list.map((s) => s.email))
       senders = senders.map((s) => (read.has(s.email) ? { ...s, unread: 0 } : s))
-      notify.success(`Marked ${plural(ids.length, 'conversation')} read`, {
+      notify.success(`Marked ${plural(ids.length, 'conversation')} as read`, {
         body: `From ${namesOf(list)}.`,
       })
     } else if (ok) {
@@ -575,6 +579,7 @@
     const gone = new Set(ids)
     const acted = new Set(list.map((s) => s.email))
     senders = senders.filter((s) => !acted.has(s.email) && !s.threads.every((t) => gone.has(t)))
+    cleared = true
     dropHidden()
     // The button just pressed may have gone with its row; focus would
     // otherwise fall out of the dialog to the page behind it.
@@ -654,7 +659,7 @@
       case 'oneClick':
         return 'Unsubscribe in one click'
       case 'mail':
-        return 'Unsubscribe by sending them an email'
+        return 'Unsubscribe by sending them a message'
       case 'web':
         return 'Unsubscribe on their website'
     }
@@ -667,11 +672,11 @@
       case 'oneClick':
         return `${name} is asked to take you off their list, in one click. Nothing opens in your browser.`
       case 'mail':
-        return `An email asking ${name} to take you off their list goes from your address.`
+        return `A message goes from your address asking ${name} to take you off their list.`
       case 'web':
-        return `${name} only unsubscribes on their website, so their page opens in your browser for you to finish there.`
+        return `${name} only unsubscribes on their website, so it opens in your browser for you to finish there.`
       default:
-        return `${name}'s mail names no way to unsubscribe.`
+        return `${name} gives no way to unsubscribe.`
     }
   }
 
@@ -684,13 +689,13 @@
     if (list.length === 1 && only) {
       const name = nameOf(only)
       const asked = askedLine(only.unsubscribedAt)
-      const how = `${wayDetail(only.unsubscribe, name)} Their emails already in your inbox stay there unless you archive them too.`
+      const how = `${wayDetail(only.unsubscribe, name)} Messages already in your Inbox stay there unless you archive them too.`
       const web = only.unsubscribe === 'web'
       return {
         title: asked ? `Unsubscribe from ${name} again?` : `Unsubscribe from ${name}?`,
         detail: asked ? `${asked}. ${how}` : how,
-        plain: web ? 'Open their page' : 'Unsubscribe only',
-        archive: web ? 'Open their page and archive' : 'Unsubscribe and archive',
+        plain: web ? 'Open their website' : 'Unsubscribe only',
+        archive: web ? 'Open website and archive' : 'Unsubscribe and archive',
       }
     }
     // Senders whose mail names no way out are still handed over: the
@@ -699,13 +704,11 @@
     const parts = [manyDetail(list.length - without)]
     if (without > 0) {
       parts.push(
-        `${plural(without, 'other sender offers', 'other senders offer')} no way to unsubscribe.`,
+        `${plural(without, 'other sender gives', 'other senders give')} no way to unsubscribe.`,
       )
     }
     if (unseen > 0) {
-      parts.push(
-        `${plural(unseen, 'of those senders is', 'of those senders are')} on other pages, not on the one showing.`,
-      )
+      parts.push(`${plural(unseen, 'of them is', 'of them are')} on other pages.`)
     }
     return {
       title: `Unsubscribe from ${plural(list.length, 'sender')}?`,
@@ -782,6 +785,7 @@
       if (archived) {
         const gone = new Set(ids)
         senders = senders.filter((s) => !acted.has(s.email) && !s.threads.every((t) => gone.has(t)))
+        cleared = true
       } else if (token === generation) {
         const asked = new Set(outcomes.filter((o) => o.done).map((o) => o.email))
         const now = new Date().toISOString()
@@ -812,7 +816,7 @@
   async function report(outcomes: UnsubscribeOutcome[], promised: boolean) {
     const [web] = sortOutcomes(outcomes).pages
     if (promised && outcomes.length === 1 && web?.url && (await openExternal(web.url))) {
-      notify.success(`Finish unsubscribing from ${web.name || web.email} on their page`, {
+      notify.success(`Finish unsubscribing from ${web.name || web.email} on their website`, {
         body: 'It is open in your browser.',
       })
       return
@@ -860,7 +864,10 @@
     }
     if (moved) {
       const acted = new Set(list.map((s) => s.email))
-      if (inCategory) senders = senders.filter((s) => !acted.has(s.email))
+      if (inCategory) {
+        senders = senders.filter((s) => !acted.has(s.email))
+        cleared = true
+      }
       selected = new Set([...selected].filter((email) => !acted.has(email)))
       notify.success(`Moved ${plural(list.length, 'sender')} to ${to.name || 'that category'}`, {
         body: 'Their new mail goes there too.',
@@ -884,17 +891,15 @@
     if (deed === 'block' || deed === 'spam' || deed === 'domain') {
       const where = deed === 'spam' ? 'Spam' : 'Trash'
       parts.push(
-        `All their mail goes to ${where}, and so does what they send next. Conversations you replied to or starred stay.`,
+        `All their mail moves to ${where}, including new mail. Conversations you replied to or starred stay.`,
       )
     }
-    if (known > 0) parts.push(`You have written to ${known.toLocaleString()} of them.`)
+    if (known > 0) parts.push(`You’ve written to ${known.toLocaleString()} of them.`)
     if (deed === 'domain') {
-      parts.push('That includes somebody you have written to, or keep in Contacts.')
+      parts.push('That includes somebody you’ve written to, or keep in Contacts.')
     }
     if (unseen > 0) {
-      parts.push(
-        `${plural(unseen, 'of those senders is', 'of those senders are')} on other pages, not on the one showing.`,
-      )
+      parts.push(`${plural(unseen, 'of them is', 'of them are')} on other pages.`)
     }
     const [title, yes] = (() => {
       switch (asking.deed) {
@@ -929,7 +934,7 @@
    *  room for the first four, and the rest under ⋯. */
   const deeds = $derived.by(() => {
     const mails = plural(chosenThreads.length, 'conversation')
-    const none = 'Tick a sender first'
+    const none = 'Select a sender first'
     const any = chosen.length > 0
     const stop = blockable.length > 0
     const blocked = any && !stop ? 'Already blocked' : none
@@ -961,7 +966,7 @@
       {
         label: 'Mark as spam',
         icon: 'alert',
-        title: stop ? 'All their mail to Spam, now and from now on' : blocked,
+        title: stop ? 'Move their mail to Spam, including new mail' : blocked,
         ready: stop,
         danger: true,
         run: () => bulk('spam'),
@@ -969,7 +974,7 @@
       {
         label: 'Block',
         icon: 'ban',
-        title: stop ? 'All their mail to Trash, now and from now on' : blocked,
+        title: stop ? 'Move their mail to Trash, including new mail' : blocked,
         ready: stop,
         danger: true,
         run: () => bulk('block'),
@@ -1006,7 +1011,7 @@
       {
         label: 'Move to…',
         icon: 'tag',
-        title: any ? 'File their mail, and what they send next, under a category' : none,
+        title: any ? 'Move their mail, old and new, to a category' : none,
         ready: any && ownCategories.length > 0,
         menu: true,
         run: (e) =>
@@ -1019,7 +1024,7 @@
           unsubscribable.length > 0
             ? `Ask ${plural(unsubscribable.length, 'sender')} to take you off their list`
             : any
-              ? 'None of these senders says how to unsubscribe'
+              ? 'None of these senders gives a way to unsubscribe'
               : none,
         ready: unsubscribable.length > 0,
         run: () => askUnsubscribe(chosen),
@@ -1036,10 +1041,11 @@
         ? ` from ${period.within}`
         : ''
     const under = sortLabel ? ` under ${sortLabel}` : ''
-    if (on.size > 0 && matching.length > 0) return 'Nobody here passes those filters.'
-    if (words) return `Nobody matching “${words}” in your inbox${under}${within}.`
-    if (sortLabel) return `Nothing in your inbox${under}${within}.`
-    return `Nothing in your inbox${within}.`
+    if (cleared && !words) return 'All done.'
+    if (on.size > 0 && matching.length > 0) return 'No senders match these filters.'
+    if (words) return `No sender in your Inbox matches “${words}”${under}${within}.`
+    if (sortLabel) return `Nothing in your Inbox${under}${within}.`
+    return `Nothing in your Inbox${within}.`
   })
 
   /** Why a list under one of the person's own categories can come up
@@ -1050,11 +1056,11 @@
     if (!sort.startsWith('own:')) return ''
     const view = sorting.view
     if (!view?.decisionModel) {
-      return 'Only mail a decision model has sorted is counted, and none is sorting now. Switch one on in Settings → Models.'
+      return 'No mail is being sorted by category. Choose a Sorting model in Settings → Models.'
     }
     const reach = view.sorting.windowDays
     if (!older && days !== null && days <= reach) return ''
-    return `Only mail sorted so far is counted: the last ${plural(reach, 'day')}, and older mail you asked to sort in Settings → Mail.`
+    return `Only sorted mail is counted: the last ${plural(reach, 'day')}, plus older mail you asked Jatayu to sort.`
   })
 </script>
 
@@ -1090,11 +1096,12 @@
 >
   <div class="cleanup" tabindex="-1" bind:this={dialog}>
     <p class="lead" id="mail-cleanup-lead" use:describesDialog>
+      Clear out many senders at once.
       {#if older}
-        Who has the most mail older than {period.label} in your inbox, leaving out conversations with
-        anything newer.
+        These have the most mail older than {period.label} in your Inbox. Conversations with newer messages
+        are left out.
       {:else}
-        Who filled your inbox most{period.within ? ` in ${period.within}` : ''}, counting what is
+        These filled your Inbox most{period.within ? ` in ${period.within}` : ''}, counting what’s
         still there.
       {/if}
     </p>
@@ -1171,7 +1178,7 @@
         class="kind"
         class:on={sort !== ''}
         bind:value={sort}
-        aria-label="Which kind of mail"
+        aria-label="Category"
         disabled={busy}
         onchange={restart}
       >
@@ -1190,18 +1197,25 @@
     <div class="controls chips" role="group" aria-label="Only senders who are">
       {#each SENDER_FILTERS as f (f.id)}
         {@const known = counted || !f.history}
-        <button
-          class="chip"
-          class:on={on.has(f.id)}
-          aria-pressed={on.has(f.id)}
-          title={known ? f.title : counting ? 'Counting their mail…' : 'Could not count their mail'}
-          disabled={busy || (!on.has(f.id) && (!known || counts[f.id] === 0))}
-          onclick={() => filterBy(f.id)}
-        >
-          {f.label}
-          {#if known && senders.length > 0}<span class="n">{counts[f.id].toLocaleString()}</span
-            >{/if}
-        </button>
+        <!-- A filter nobody passes is left out rather than shown with a 0. -->
+        {#if !known || senders.length === 0 || counts[f.id] > 0 || on.has(f.id)}
+          <button
+            class="chip"
+            class:on={on.has(f.id)}
+            aria-pressed={on.has(f.id)}
+            title={known
+              ? f.title
+              : counting
+                ? 'Counting their mail…'
+                : 'Couldn’t count their mail'}
+            disabled={busy || (!on.has(f.id) && !known)}
+            onclick={() => filterBy(f.id)}
+          >
+            {f.label}
+            {#if known && senders.length > 0}<span class="n">{counts[f.id].toLocaleString()}</span
+              >{/if}
+          </button>
+        {/if}
       {/each}
       {#if on.size > 0}
         <button class="every" disabled={busy} onclick={clearFilters}>Clear filters</button>
@@ -1276,11 +1290,11 @@
         {:else if waiting && counting}
           <Loading label="Counting each sender’s mail…" centred />
         {:else if failed}
-          <EmptyState lead="Could not ask just now.">
-            {#snippet note()}Try another period, or again in a moment.{/snippet}
+          <EmptyState lead="Couldn’t load senders.">
+            {#snippet note()}Try another period, or try again in a moment.{/snippet}
           </EmptyState>
         {:else if loaded && (on.size > 0 || words)}
-          <EmptyState lead={waiting ? 'Could not count their mail just now.' : emptyHint}>
+          <EmptyState lead={waiting ? 'Couldn’t count their mail just now.' : emptyHint}>
             {#snippet action()}
               <button class="btn btn-outline" onclick={clearFilters}>Clear filters</button>
             {/snippet}
@@ -1312,7 +1326,7 @@
                   </span>
                   <span class="facts">
                     {[
-                      plural(s.messages, 'email'),
+                      plural(s.messages, 'message'),
                       `${s.unread.toLocaleString()} unread`,
                       ...(order === 'space' ? [humanBytes(s.bytes)] : []),
                       threadListDate(s.latest),
@@ -1335,7 +1349,7 @@
                   {#if s.unsubscribe}
                     <button
                       class="act out asked"
-                      title="{asked}. Press to ask again."
+                      title="{asked}. Select to ask again."
                       disabled={busy || loading}
                       onclick={() => askUnsubscribe([s])}
                     >
@@ -1443,6 +1457,7 @@
     ondone={() => {
       const acted = new Set(removingAll?.map((r) => r.email) ?? [])
       selected = new Set([...selected].filter((email) => !acted.has(email)))
+      cleared = true
       void load(filters(), true)
     }}
     onclose={() => {

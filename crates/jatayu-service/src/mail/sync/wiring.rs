@@ -295,7 +295,7 @@ impl Opening {
         let opened = if vault_folder_gone(&vault) {
             // Deleted while this waited its turn (a test's temporary vault,
             // most likely): opening would create the folder all over again.
-            Err(Error::Invalid("the vault's folder is gone".into()))
+            Err(Error::Invalid("the vault’s folder is gone".into()))
         } else {
             open_index(&vault)
         };

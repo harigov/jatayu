@@ -518,7 +518,7 @@ async fn read(response: reqwest::Response, cap: usize) -> Result<Vec<u8>, FetchE
 /// Turn a status code into something worth reading.
 fn explain_status(status: StatusCode) -> String {
     match status.as_u16() {
-        401 | 403 => "the site refused the request. A private feed's address is secret and \
+        401 | 403 => "the site refused the request. A private feed’s address is secret and \
              can be revoked; it may need copying again."
             .to_string(),
         404 | 410 => "there is nothing at that address any more. The feed may have moved, \

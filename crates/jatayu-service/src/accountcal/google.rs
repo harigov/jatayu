@@ -83,7 +83,7 @@ use crate::service::{Service, blocking};
 pub(super) const GOOGLE: RestApi = RestApi {
     base: Cow::Borrowed("https://www.googleapis.com/calendar/v3"),
     name: "Google Calendar",
-    possessive: "Google's",
+    possessive: "Google’s",
     writer: "Google",
     product: "Google",
     signer: "Google",
@@ -97,7 +97,7 @@ pub(super) const GOOGLE: RestApi = RestApi {
         matches!(status, 429 | 503) || (status == 403 && is_rate_limit_reason(answer))
     },
     gave_up: |_| {
-        "Google Calendar is turning this account's requests away for now; try again in a minute"
+        "Google Calendar is turning this account’s requests away for now; try again in a minute"
             .to_string()
     },
 };
@@ -446,7 +446,7 @@ async fn list_events(
         }
         let bytes = get_bytes(&url, token).await?;
         let mut page: EventsResponse = serde_json::from_slice(&bytes).map_err(|e| {
-            CommandError::new(codes::NETWORK, format!("could not read Google's answer: {e}"))
+            CommandError::new(codes::NETWORK, format!("could not read Google’s answer: {e}"))
         })?;
         for item in &mut page.items {
             item.calendar_reminders = page.default_reminders.clone();
@@ -628,7 +628,7 @@ fn rfc3339_start(d: jiff::civil::Date) -> String {
 async fn get_json<T: serde::de::DeserializeOwned>(url: &str, token: &str) -> CommandResult<T> {
     let bytes = get_bytes(url, token).await?;
     serde_json::from_slice(&bytes).map_err(|e| {
-        CommandError::new(codes::NETWORK, format!("could not read Google's answer: {e}"))
+        CommandError::new(codes::NETWORK, format!("could not read Google’s answer: {e}"))
     })
 }
 
@@ -659,7 +659,7 @@ async fn get_bytes(url: &str, token: &str) -> CommandResult<Vec<u8>> {
         if status == 401 {
             return Err(CommandError::new(
                 codes::FORBIDDEN,
-                "Google refused this account's credential",
+                "Google refused this account’s credential",
             ));
         }
         // Google's own "too many requests", and the outage that passes:
@@ -686,7 +686,7 @@ async fn get_bytes(url: &str, token: &str) -> CommandResult<Vec<u8>> {
             ));
         }
         if status == 410 {
-            return Err(CommandError::new(codes::CONFLICT, "Google's sync token has expired"));
+            return Err(CommandError::new(codes::CONFLICT, "Google’s sync token has expired"));
         }
         if !response.status().is_success() {
             return Err(CommandError::new(
@@ -695,7 +695,7 @@ async fn get_bytes(url: &str, token: &str) -> CommandResult<Vec<u8>> {
             ));
         }
         http::read_capped(response, MAX_API_BYTES, || {
-            "Google's answer was larger than this app will read".to_string()
+            "Google’s answer was larger than this app will read".to_string()
         })
         .await
         .map(Step::Done)

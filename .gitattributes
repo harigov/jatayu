@@ -1,3 +1,6 @@
 # Raw float32 test fixtures and the wake word model: bytes, never text.
 *.f32 binary
 *.jww binary
+# The help pages are compiled into the assistant and read by the interface, and
+# both look for a plain newline after each page's head.
+ui/src/help/*.md text eol=lf

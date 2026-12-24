@@ -300,7 +300,7 @@ impl AudioEngine {
         let join = std::thread::Builder::new()
             .name("audio-engine".into())
             .spawn(move || run(options, cleanup, sink, ready_tx, control_rx, held))
-            .map_err(|e| AudioError(format!("could not start the audio thread: {e}")))?;
+            .map_err(|e| AudioError(format!("couldn’t start the audio thread: {e}")))?;
         // From here a failure drops `engine`, which reaps the thread.
         let engine = AudioEngine {
             control,
@@ -721,8 +721,8 @@ fn build_speaker(
         }
         other => return Err(AudioError(format!("unsupported speaker sample format {other}"))),
     }
-    .map_err(|e| AudioError(format!("could not open the speaker: {e}")))?;
-    stream.play().map_err(|e| AudioError(format!("could not start the speaker: {e}")))?;
+    .map_err(|e| AudioError(format!("couldn’t open the speaker: {e}")))?;
+    stream.play().map_err(|e| AudioError(format!("couldn’t start the speaker: {e}")))?;
     Ok(Side { stream, rate: config.sample_rate(), pool: free_tx })
 }
 
@@ -1008,7 +1008,7 @@ impl Pipeline {
         match spawned {
             Ok(join) => self.worker = Some(Worker { batches: Some(tx), join: Some(join), flags }),
             Err(e) => {
-                cleanup_failed(format!("could not start the microphone's models: {e}"));
+                cleanup_failed(format!("couldn’t start the microphone’s models: {e}"));
                 self.suppress_noise(true);
             }
         }
@@ -1499,7 +1499,7 @@ fn clean(
         running.process(&batch, &mut out);
         if pace.behind(batch.len(), started.elapsed()) {
             cleanup_failed(
-                "This computer could not keep up with taking other voices and noise out of the \
+                "This computer couldn’t keep up with taking other voices and noise out of the \
                  microphone, so they were turned off until it next opens."
                     .into(),
             );

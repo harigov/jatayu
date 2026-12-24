@@ -99,14 +99,14 @@ impl QuickApp {
     pub fn label(&self) -> &'static str {
         match self {
             Self::Library => "Library",
-            Self::Todo => "Todo",
+            Self::Todo => "Tasks",
             Self::Calendar => "Calendar",
             Self::Journal => "Journal",
-            Self::Tracking => "Tracking",
+            Self::Tracking => "Trackers",
             Self::Notes => "Notes",
-            Self::Purpose => "Areas and goals",
-            Self::Overview => "Overview",
-            Self::Data => "Data",
+            Self::Purpose => "Goals",
+            Self::Overview => "Home",
+            Self::Data => "Import",
             Self::Assistant => "Assistant",
         }
     }
@@ -1124,7 +1124,7 @@ fn is_clock(text: &str) -> bool {
 
 pub static LIBRARY_FIELDS: QuickAsk = QuickAsk {
     name: "library.fields",
-    label: "Fill in a shelf's fields",
+    label: "Fill in details for a Library item",
     blurb: "Sends the title you looked up and the search results it found.",
     app: QuickApp::Library,
     default_on: true,
@@ -1168,7 +1168,7 @@ pub static LIBRARY_KIND: QuickAsk = QuickAsk {
 
 pub static LIBRARY_IMPORT_MAP: QuickAsk = QuickAsk {
     name: "library.import_map",
-    label: "Map an imported list's columns",
+    label: "Match columns when you import a list",
     blurb: "Sends the column names of the file you are importing, and one example row.",
     app: QuickApp::Library,
     default_on: true,
@@ -1199,8 +1199,8 @@ pub static TODO_PURPOSE: QuickAsk = QuickAsk {
 
 pub static TODO_PARSE: QuickAsk = QuickAsk {
     name: "todo.parse",
-    label: "Read a task written as a sentence",
-    blurb: "Sends the line you typed into the capture box.",
+    label: "Turn a typed sentence into a task",
+    blurb: "Sends the line you typed to add a task.",
     app: QuickApp::Todo,
     default_on: true,
     system: "You turn one line somebody typed into a task. The title keeps \
@@ -1250,8 +1250,8 @@ pub static TODO_ESTIMATE: QuickAsk = QuickAsk {
 
 pub static CALENDAR_PARSE: QuickAsk = QuickAsk {
     name: "calendar.parse",
-    label: "Read an appointment written as a sentence",
-    blurb: "Sends the line you typed into the capture box.",
+    label: "Turn a typed sentence into an event",
+    blurb: "Sends the line you typed to add an event.",
     app: QuickApp::Calendar,
     default_on: true,
     system: "You turn one line somebody typed into one appointment. title: \
@@ -1381,7 +1381,7 @@ pub static NOTES_LABELS: QuickAsk = QuickAsk {
 
 pub static TRACKER_PARSE: QuickAsk = QuickAsk {
     name: "tracker.parse",
-    label: "Read a reading written as a sentence",
+    label: "Turn a typed sentence into a tracker value",
     blurb: "Sends the line you typed, and the names of your trackers.",
     app: QuickApp::Tracking,
     default_on: true,
@@ -1396,8 +1396,8 @@ pub static TRACKER_PARSE: QuickAsk = QuickAsk {
 
 pub static TRACKER_DRAFT: QuickAsk = QuickAsk {
     name: "tracker.draft",
-    label: "Propose a new tracker's settings",
-    blurb: "Sends the tracker name and the line you first recorded against it.",
+    label: "Suggest settings for a new tracker",
+    blurb: "Sends the tracker’s name and the first line you logged to it.",
     app: QuickApp::Tracking,
     default_on: true,
     system: "You propose how a new tracker should be set up, from its \
@@ -1431,8 +1431,8 @@ pub static PURPOSE_GOAL: QuickAsk = QuickAsk {
 
 pub static PURPOSE_BACKFILL: QuickAsk = QuickAsk {
     name: "purpose.backfill",
-    label: "Match existing records to a new goal",
-    blurb: "Sends the goal's name and the titles of records that have no purpose yet.",
+    label: "Find past items that fit a new goal",
+    blurb: "Sends the goal’s name and the titles of items with no goal yet.",
     app: QuickApp::Purpose,
     default_on: true,
     system: "You say which of somebody's existing records serve a goal \
@@ -1463,8 +1463,8 @@ pub static OVERVIEW_WEEK: QuickAsk = QuickAsk {
 
 pub static DATA_IMPORT_MAP: QuickAsk = QuickAsk {
     name: "data.import_map",
-    label: "Map an imported folder's front matter",
-    blurb: "Sends the front-matter keys found in the files you are importing.",
+    label: "Match details when you import a folder",
+    blurb: "Sends the field names found at the top of your imported files.",
     app: QuickApp::Data,
     default_on: true,
     system: "You map the front-matter keys of somebody's exported notes \
@@ -1477,7 +1477,7 @@ pub static DATA_IMPORT_MAP: QuickAsk = QuickAsk {
 
 pub static ASSISTANT_TITLE: QuickAsk = QuickAsk {
     name: "assistant.title",
-    label: "Name a new conversation",
+    label: "Name a new chat",
     blurb: "Sends the start of your first few messages in it. Never the replies, which may \
             quote what is yours.",
     app: QuickApp::Assistant,
@@ -1904,8 +1904,8 @@ pub const MAX_PAGE_CHARS: usize = 20_000;
 
 pub static RESEARCH_EXTRACT: QuickAsk = QuickAsk {
     name: "research.extract",
-    label: "Read pages for a research job",
-    blurb: "Sends a web page a research job opened, and the question it is researching.",
+    label: "Read pages while researching",
+    blurb: "Sends each web page opened during research, and the question being researched.",
     app: QuickApp::Assistant,
     // A public page and a question the person asked the assistant to look
     // into. Off, a research job still works; it reads fewer pages.

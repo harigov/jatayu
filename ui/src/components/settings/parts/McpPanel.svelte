@@ -47,7 +47,7 @@
     { scope: 'tasks', label: 'Tasks' },
     { scope: 'calendars', label: 'Calendar' },
     { scope: 'library', label: 'Library' },
-    { scope: 'trackers', label: 'Tracking' },
+    { scope: 'trackers', label: 'Trackers' },
     { scope: 'purpose', label: 'Areas and goals' },
     { scope: 'agent', label: 'Assistant' },
   ]
@@ -114,7 +114,7 @@
   /** `lastSeen` is an instant and `friendlyDate` wants a day. */
   const used = (device: DeviceInfo) =>
     device.expired
-      ? 'Not used for a month. Issue a new one.'
+      ? 'Not used for a month. Create a new one.'
       : `Last used ${friendlyDate(isoDate(new Date(device.lastSeen)))}`
 
   async function revoke(id: string) {
@@ -186,18 +186,18 @@
 </script>
 
 {#if mcp}
-  <SettingsSection title="Other agents">
+  <SettingsSection title="Other AI tools">
     <SwitchRow
-      label="Let an AI agent use this vault"
-      hint="What it reads goes into that program, which is somebody else's."
-      info="Claude Code, Claude Desktop or anything else that speaks the Model Context Protocol can read a day, add a task or write a note. A locked vault offers it nothing; a listening client gets the tools once you unlock, with no restart."
+      label="Let other AI tools use this vault"
+      hint="What a tool reads is shared with it and its provider."
+      info="Tools like Claude Desktop can read your day, add tasks or write notes through MCP, a common standard. Nothing is available while the vault is locked."
       checked={mcp.running}
       disabled={busy}
       onchange={toggle}
     />
 
     {#if mcp.running}
-      <FactRow label="Answering on"><code>{mcp.address}</code></FactRow>
+      <FactRow label="Address"><code>{mcp.address}</code></FactRow>
 
       <div class="set-pad row">
         <code class="link">{endpoint}</code>
@@ -208,14 +208,11 @@
 
       {#if token}
         <div class="set-pad stack">
-          <p>
-            This is shown once. Paste it into the client's configuration now. It will not be shown
-            again, and there is no way to ask for it a second time except issuing a new one.
-          </p>
+          <p>Copy this key into the other tool now. You won’t see it again.</p>
           <code class="link">{token}</code>
           <div>
             <button class="btn btn-sm btn-outline" onclick={copyToken}>
-              {copiedToken ? 'Copied' : 'Copy token'}
+              {copiedToken ? 'Copied' : 'Copy key'}
             </button>
           </div>
         </div>
@@ -248,10 +245,7 @@
           </div>
           <div class="set-pad stack issue">
             {#if app.supportsMoney}
-              <p>
-                Money is never included unless ticked here: a token for everything else still cannot
-                read your accounts or transactions.
-              </p>
+              <p>Money is shared only if you check it.</p>
             {/if}
             <div>
               <button
@@ -259,29 +253,23 @@
                 disabled={busy || noScopesTicked}
                 onclick={issueToken}
               >
-                <span class="spark"><Icon name="sparkle" /></span> Issue a token…
+                <span class="spark"><Icon name="sparkle" /></span> Create access key…
               </button>
             </div>
             {#if noScopesTicked}
-              <p>
-                Tick at least one app. A token has to reach something, and an empty list is refused
-                rather than quietly handed the whole vault.
-              </p>
+              <p>Check at least one app.</p>
             {/if}
             {#if mcp.hasToken}
-              <p>
-                A token has already been issued for this vault. Issuing another adds a second one
-                rather than replacing it.
-              </p>
+              <p>You already have a key. A new one is added alongside it.</p>
             {/if}
           </div>
         </div>
       {/if}
 
       <SwitchRow
-        label="Let the agent delete things"
-        hint="Deletes are then approved in the client's own app, not here."
-        info="Off by default, and then a tool that removes something is left out of the list rather than offered and refused. Claude Code and Claude Desktop both ask before running one."
+        label="Let it delete things"
+        hint="The other tool asks you before deleting, not Jatayu."
+        info="Off by default. Claude Code and Claude Desktop ask you before they delete."
         checked={mcp.allowDestructive}
         disabled={busy}
         onchange={(on: boolean) => run(() => api.mcpSetDestructive(on))}
@@ -290,7 +278,7 @@
       <Advanced>
         <ChoiceRow
           label="Answer on"
-          hint="An address other than this computer lets other machines reach it."
+          hint="Choosing a network address lets other computers connect."
           value={address}
           options={[
             { value: '', label: 'This computer only' },
@@ -314,8 +302,8 @@
 {/if}
 
 {#if tokens.length > 0}
-  <SettingsSection title="Tokens">
-    <ul class="set-list" aria-label="Tokens">
+  <SettingsSection title="Access keys">
+    <ul class="set-list" aria-label="Access keys">
       {#each tokens as device (device.id)}
         <li>
           <span class="set-item">
@@ -325,10 +313,10 @@
           <button
             class="btn btn-sm btn-ghost-danger"
             disabled={busy}
-            aria-label="Revoke {device.name}"
+            aria-label="Remove {device.name}"
             onclick={() => void revoke(device.id)}
           >
-            Revoke
+            Remove
           </button>
         </li>
       {/each}

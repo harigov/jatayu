@@ -163,11 +163,11 @@ export function panelFor(kind: TabKind, tab: StoryTab, facts: TabFacts): TabPane
 export function offerLabel(action: TabAction, failed: boolean): string {
   switch (action) {
     case 'transcribe':
-      return failed ? 'Transcription failed, try again' : 'Transcribe'
+      return failed ? 'Couldn’t transcribe. Try again' : 'Transcribe'
     case 'write':
-      return failed ? 'Writing failed, try again' : 'Write the article'
+      return failed ? 'Couldn’t write it. Try again' : 'Write the article'
     case 'summarise':
-      return failed ? 'Summarising failed, try again' : 'Summarise'
+      return failed ? 'Couldn’t summarize. Try again' : 'Summarize'
   }
 }
 
@@ -175,9 +175,9 @@ export function offerLabel(action: TabAction, failed: boolean): string {
 export function offerText(action: TabAction): string {
   switch (action) {
     case 'transcribe':
-      return 'This episode has no transcript yet. Transcribing it writes down what was said, and keeps it in Files.'
+      return 'No transcript yet. Transcribe to read what was said. It’s saved in Files.'
     case 'write':
-      return 'An article written from what was said in the episode. If it has not been transcribed yet, that is done first.'
+      return 'Turn the episode into an article. Jatayu transcribes it first if needed.'
     case 'summarise':
       return 'A short summary of this story, kept in Files.'
   }

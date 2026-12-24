@@ -249,7 +249,7 @@ impl Vault {
             let health = health_of(u.store.as_ref())?;
             let Some(mut medication) = existing(health.get_medication(dose.medication_id))? else {
                 return Err(Error::Invalid(
-                    "that medication does not exist; it may have been deleted".into(),
+                    "that medication doesn’t exist; it may have been deleted".into(),
                 ));
             };
             let now = Timestamp::now();
@@ -528,11 +528,11 @@ pub(super) fn clean_rules(rules: &mut [MedRule]) -> Result<()> {
         match rule {
             MedRule::EmptyStomach { minutes } | MedRule::WithFood { minutes } => {
                 if *minutes > MAX_RULE_MINUTES {
-                    return Err(Error::Invalid("a timing rule cannot be longer than a day".into()));
+                    return Err(Error::Invalid("a timing rule can’t be longer than a day".into()));
                 }
             }
             MedRule::ApartFrom { tags: wanted, hours } => {
-                *wanted = clean_tags("a rule's tag", wanted)?;
+                *wanted = clean_tags("a rule’s tag", wanted)?;
                 if wanted.is_empty() {
                     return Err(Error::Invalid(
                         "a rule about keeping apart needs at least one tag".into(),
@@ -551,11 +551,11 @@ pub(super) fn clean_rules(rules: &mut [MedRule]) -> Result<()> {
 }
 
 fn clean_medication(medication: &mut Medication) -> Result<()> {
-    medication.name = name_text("a medication's name", &medication.name)?;
+    medication.name = name_text("a medication’s name", &medication.name)?;
     medication.form = person_text("a form", &medication.form, MAX_NAME)?;
     medication.strength = person_text("a strength", &medication.strength, MAX_NAME)?;
     medication.dose = positive("a dose", medication.dose)?;
-    medication.dose_unit = person_text("a dose's unit", &medication.dose_unit, MAX_SHORT)?;
+    medication.dose_unit = person_text("a dose’s unit", &medication.dose_unit, MAX_SHORT)?;
     clean_schedule(&mut medication.schedule)?;
     clean_rules(&mut medication.rules)?;
     medication.tags = clean_tags("a tag", &medication.tags)?;

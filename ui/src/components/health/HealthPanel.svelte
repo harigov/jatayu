@@ -28,7 +28,6 @@
   import {
     activityName,
     durationText,
-    formatNumber,
     GLUCOSE_BANDS,
     GLUCOSE_COLORS,
     glucoseBandName,
@@ -195,13 +194,17 @@
       {
         key: 'mood',
         label: 'Mood',
-        value: latestMood ? formatNumber(latestMood.mean, 1) : '—',
-        note: latestMood ? moodWord(latestMood.mean) : 'No mood logged',
+        value: latestMood ? moodWord(latestMood.mean) : '—',
+        note: !latestMood
+          ? 'No mood logged'
+          : latestMood.date === day.date
+            ? ''
+            : friendlyDate(latestMood.date),
         view: 'mind',
       },
       {
         key: 'medicines',
-        label: 'Medicines due',
+        label: 'Medications due',
         value: String(waiting),
         note:
           waiting > 0
@@ -291,7 +294,7 @@
       steps.more = health.display('walking_running_distance', act.distanceM)
     }
     return [
-      measure('move', 'Move', MOVE, act.activeKcal, goals?.moveKcal, (n) =>
+      measure('move', 'Active energy', MOVE, act.activeKcal, goals?.moveKcal, (n) =>
         health.display('active_energy', n),
       ),
       measure('exercise', 'Exercise', EXERCISE, act.exerciseMin, goals?.exerciseMin, durationText),
@@ -442,7 +445,7 @@
       },
       {
         key: 'carbs',
-        label: 'Carbohydrate',
+        label: 'Carbs',
         metric: 'dietary_carbs',
         value: eaten.carbsG,
         target: t?.carbsG ?? null,
@@ -514,6 +517,13 @@
   const labs = $derived(day?.labsDue ?? [])
   const workouts = $derived(day?.workouts ?? [])
 
+  /** A due day inside a sentence: "today", "Dec 2". */
+  function dueDay(iso: string): string {
+    const near = friendlyDate(iso)
+    if (/^(Today|Yesterday|Tomorrow)$/.test(near)) return near.toLowerCase()
+    return dateFormat({ month: 'short', day: 'numeric' }).format(new Date(`${iso}T12:00:00`))
+  }
+
   const workoutDay = (start: string) =>
     dateFormat({ weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(start))
 </script>
@@ -554,7 +564,7 @@
                 <StatTile
                   label={tile.label}
                   value={tile.value}
-                  units
+                  units={tile.key !== 'mood'}
                   note={tile.note}
                   onpick={() => inHealth(() => health.setView(tile.view))}
                 />
@@ -591,9 +601,7 @@
           {/each}
         </div>
       {:else}
-        <p class="quiet">
-          Not enough days to compare yet: each comparison needs a week on both sides.
-        </p>
+        <p class="quiet">Nothing to compare yet. This needs about two weeks of data.</p>
       {/if}
     {:else if type === 'healthDoses'}
       {#if due.length > 0}
@@ -817,7 +825,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="quiet">Nothing to note about when medicines were taken.</p>
+        <p class="quiet">Nothing to note about when medications were taken.</p>
       {/if}
     {:else if type === 'healthLabs'}
       {#if labs.length > 0}
@@ -829,7 +837,7 @@
                 {#if l.reason}<span class="why">{l.reason}</span>{/if}
               </span>
               <span class="when" class:late={l.overdue}>
-                {l.overdue ? 'Overdue' : l.due ? `Due ${friendlyDate(l.due)}` : 'Due'}
+                {l.overdue ? 'Overdue' : l.due ? `Due ${dueDay(l.due)}` : 'Due'}
               </span>
             </li>
           {/each}

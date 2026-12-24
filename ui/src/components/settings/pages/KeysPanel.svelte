@@ -58,8 +58,7 @@
       if (on && !hotkey.registered) {
         hotkeyAvailable = false
         hotkeyNotice =
-          'This desktop did not grant that key. On Wayland it needs a portal the ' +
-          'compositor may not provide; the tray is the way in instead.'
+          'Your computer didn’t allow that shortcut. Open Jatayu from its tray icon instead.'
       }
     } catch (e) {
       hotkeyNotice = errorMessage(e)
@@ -108,12 +107,12 @@
 
   /** What the (i) adds, by desktop. */
   function writingInfo(w: WritingSettings): string {
-    const what = 'Improves, corrects or shortens the selection. Every use is kept in this vault.'
+    const what = 'Improve, correct or shorten selected text. Each use is saved in your vault.'
     switch (w.platform) {
       case 'wayland':
-        return `${what} The desktop asks once for the key and once to allow pasting. Switched off, the key stays reserved and does nothing.`
+        return `${what} Your computer asks once for the shortcut and once to allow pasting.`
       case 'macos':
-        return `${what} macOS asks once for Accessibility access, which is how text is copied and pasted.`
+        return `${what} macOS asks once for Accessibility access so Jatayu can copy and paste.`
       default:
         return what
     }
@@ -142,9 +141,9 @@
   function talkingKeyInfo(): string | null {
     switch (platform) {
       case 'wayland':
-        return 'An F-key works on its own, which is easier to hold. Fn cannot be a shortcut here, but a remapper such as keyd can make it send F16 on keyboards that report it. GNOME calls that key Launch7.'
+        return 'A single F-key is easy to hold. Fn can’t be used here, but a tool such as keyd can turn it into F16, which GNOME calls Launch7.'
       case 'macos':
-        return 'To use Fn, first set “Press 🌐 key to” to Do Nothing in System Settings, under Keyboard. macOS asks for Accessibility access to hear it.'
+        return 'To use Fn, first set “Press 🌐 key to” to Do Nothing in System Settings, under Keyboard. macOS also asks for Accessibility access.'
       default:
         return null
     }
@@ -178,10 +177,10 @@
 
   /** Where words go in as they are said, by desktop. */
   const LIVE_HINTS: Record<VoiceTypingSettings['platform'], string> = {
-    wayland: 'On GNOME, the words show where you are typing as you say them.',
-    x11: 'Hands-free, the words are typed as you say them.',
-    windows: 'Hands-free, the words are typed as you say them.',
-    macos: 'Hands-free, the words are typed as you say them.',
+    wayland: 'On GNOME, words appear where you’re typing as you say them.',
+    x11: 'Hands-free, words are typed as you say them.',
+    windows: 'Hands-free, words are typed as you say them.',
+    macos: 'Hands-free, words are typed as you say them.',
   }
 
   // A menu keeps showing what was picked, so after a refused change these are
@@ -221,12 +220,12 @@
 
   /** What the (i) adds, by desktop. */
   function voiceTypingInfo(d: VoiceTypingSettings): string {
-    const what = 'What is heard is typed where the cursor is. Every use is kept in this vault.'
+    const what = 'Your words are typed where the cursor is. Each use is saved in your vault.'
     switch (d.platform) {
       case 'wayland':
-        return `${what} The desktop asks once for the key and once to allow pasting.`
+        return `${what} Your computer asks once for the shortcut and once to allow pasting.`
       case 'macos':
-        return `${what} macOS asks once for Accessibility access, which is how text is pasted.`
+        return `${what} macOS asks once for Accessibility access so Jatayu can paste.`
       default:
         return what
     }
@@ -294,7 +293,7 @@
   /** Why the key is not working, while it is wanted. */
   const talkKeyProblem = $derived(
     talk?.enabled && !talk.key.registered
-      ? talk.key.problem || 'The desktop has not taken the key yet.'
+      ? talk.key.problem || 'Your computer hasn’t accepted the shortcut yet.'
       : null,
   )
 
@@ -324,7 +323,7 @@
   function wakeHint(w: WakeSettings): string {
     if (w.enabled && w.problem) return w.problem
     if (w.enabled && !w.listening && w.waiting) return w.waiting
-    const kept = 'Heard on this computer. Nothing said without the name is kept or sent.'
+    const kept = 'Listens on this computer. Nothing said without the name is saved or sent.'
     return w.enabled && w.listening ? `Listening now. ${kept}` : kept
   }
 
@@ -405,7 +404,7 @@
 {#snippet speechModel()}
   <LinkRow
     label="Speech model"
-    hint="Which model turns what you say into words."
+    hint="The model that turns your speech into text."
     tab="models"
     part="speech"
   />
@@ -427,7 +426,7 @@
       {#if hotkey}
         <SwitchRow
           label="Open Jatayu from anywhere"
-          hint={`${hotkey.shortcut} raises the window with the command palette open.`}
+          hint={`${hotkey.shortcut} brings up Jatayu, ready to search.`}
           checked={hotkey.registered}
           disabled={!hotkey.registered && !hotkeyAvailable}
           onchange={setHotkey}
@@ -450,7 +449,7 @@
       {/if}
       <ActionRow
         label="Keys inside Jatayu"
-        hint="G then J for the journal, C to start the next thing, / to search."
+        hint="G then J opens the journal, C creates something new, / searches."
         button="Show every shortcut"
         onclick={() => {
           panels.closeSettings()
@@ -463,7 +462,7 @@
       <SettingsSection title="Writing help">
         <SwitchRow
           label="Rewrite selected text anywhere"
-          hint={`Select text, press ${writing.key.shortcut || writing.shortcut}. The medium model rewrites it.`}
+          hint={`Select text, press ${writing.key.shortcut || writing.shortcut}. Jatayu rewrites it.`}
           info={writingInfo(writing)}
           checked={writing.enabled}
           disabled={writingBusy}
@@ -490,7 +489,7 @@
     <SettingsSection title="Voice typing">
       <SwitchRow
         label="Type what you say anywhere"
-        hint={`${voiceTyping.mode === 'hold' ? 'Hold' : 'Press'} ${voiceTyping.key.shortcut || voiceTyping.shortcut} and speak. Your speech model hears it.`}
+        hint={`${voiceTyping.mode === 'hold' ? 'Hold' : 'Press'} ${voiceTyping.key.shortcut || voiceTyping.shortcut} and speak. Jatayu types what you say.`}
         info={voiceTypingInfo(voiceTyping)}
         checked={voiceTyping.enabled}
         disabled={voiceTypingBusy}
@@ -501,7 +500,7 @@
         {#key refusals}
           <ChoiceRow
             label="How the voice typing key works"
-            hint="Held, it types when you let go. A quick tap is hands-free."
+            hint="Hold to talk, let go to type. A quick tap is hands-free."
             value={voiceTyping.mode}
             options={VOICE_TYPING_MODES}
             disabled={voiceTypingBusy}
@@ -525,7 +524,7 @@
         {#key refusals}
           <ChoiceRow
             label="Type it when you stop talking"
-            hint="After this much quiet. Never waits for the key."
+            hint="Types after this much quiet. With Never, you press the key to finish."
             value={voiceTyping.finishAfterPause}
             options={voiceTypingPauses}
             disabled={voiceTypingBusy}
@@ -537,17 +536,17 @@
           label="Type while you speak"
           hint={LIVE_HINTS[voiceTyping.platform]}
           info={voiceTyping.platform === 'wayland'
-            ? 'Needs the GNOME extension from Settings → Screen time, and you must log out and back in once after installing or updating it. In other apps and desktops, the words show in the corner of the screen until you finish.'
-            : 'While you hold the key to talk, the words show in the corner of the screen and are typed when you let go. Words typed as you speak are not written up.'}
+            ? 'On GNOME, install the extension in Settings → Screen time, then log out and back in. Elsewhere, words show in a corner until you finish.'
+            : 'While you hold the key, words show in a corner and are typed when you let go. Words typed as you speak aren’t cleaned up.'}
           checked={voiceTyping.live}
           disabled={voiceTypingBusy}
           child
           onchange={(on: boolean) => saveVoiceTyping(true, null, null, null, null, on)}
         />
         <SwitchRow
-          label="Write it up with the medium model"
-          hint="Cleans up and punctuates. Off, it types exactly what was heard."
-          info="Takes out the ums and false starts, applies your own corrections and punctuates."
+          label="Clean up the text"
+          hint="Punctuates and tidies. When off, your words are typed exactly."
+          info="Removes ums and false starts, applies your corrections and punctuates."
           checked={voiceTyping.clean}
           disabled={voiceTypingBusy}
           child
@@ -559,11 +558,11 @@
   {:else if sub === 'talk'}
     <AssistantOff />
     {#if talk}
-      <SettingsSection title="Voice assistant">
+      <SettingsSection title="Talk to Jatayu">
         <SwitchRow
-          label="Talk to the assistant from anywhere"
-          hint={`${talk.mode === 'hold' ? 'Hold' : 'Press'} ${talk.key.shortcut || talk.shortcut}. Your speech and assistant models hear and answer.`}
-          info="The answer is spoken and shown in the corner of the screen, and the conversation carries on in a chat of its own."
+          label="Talk to Jatayu from anywhere"
+          hint={`${talk.mode === 'hold' ? 'Hold' : 'Press'} ${talk.key.shortcut || talk.shortcut}. Jatayu listens and answers.`}
+          info="Jatayu speaks the answer, shows it in a corner and keeps it in a chat of its own."
           checked={talk.enabled}
           disabled={talkBusy}
           onchange={(on: boolean) => saveTalk(on)}
@@ -573,8 +572,8 @@
         {#if talk.enabled}
           {#key refusals}
             <ChoiceRow
-              label="How the voice assistant key works"
-              hint="Held, it mutes when you let go. A quick tap is hands-free."
+              label="How the talk key works"
+              hint="Hold to talk, let go to mute. A quick tap is hands-free."
               value={talk.mode}
               options={TALK_MODES}
               disabled={talkBusy}
@@ -583,7 +582,7 @@
             />
           {/key}
           <KeysShortcutRow
-            name="Voice assistant shortcut"
+            name="Talk shortcut"
             binding="talk"
             keyStatus={talk.key}
             current={talk.shortcut}
@@ -597,15 +596,15 @@
           />
           <SwitchRow
             label="Keep ready"
-            hint="Answers at once. The speech models stay in memory while unlocked."
+            hint="Answers faster. Uses more memory while your vault is unlocked."
             checked={talk.keepReady}
             disabled={talkBusy}
             child
             onchange={(on: boolean) => saveTalk(true, null, null, on)}
           />
           <ChoiceRow
-            label="Carry on the last conversation"
-            hint="If it ended within this long."
+            label="Carry on the last chat"
+            hint="If it ended less than this long ago."
             value={talk.continueMinutes}
             options={talkContinue}
             disabled={talkBusy}
@@ -613,8 +612,8 @@
             onchange={(minutes: number) => saveTalk(true, null, null, null, minutes)}
           />
           <ActionRow
-            label="Start a conversation now"
-            hint="As the key would. Press it again to end the conversation."
+            label="Start talking now"
+            hint="Same as the shortcut. Press again to end."
             button="Try it"
             disabled={talkTrying}
             child
@@ -626,11 +625,11 @@
     {/if}
 
     {#if wake}
-      <SettingsSection title="Wake word">
+      <SettingsSection title="Call by name">
         <SwitchRow
-          label={`Answer when called by name: “${wake.name}”`}
+          label={`Answer when you say “${wake.name}”`}
           hint={wakeHint(wake)}
-          info={`Say “${wake.name}” and then what you want, like “${wake.name}, type I won’t be available tomorrow”. It answers as the talk key would, and listens whenever nothing else is using the microphone.`}
+          info={`Say “${wake.name}” and what you want, like “${wake.name}, type I won’t be free tomorrow”. Jatayu listens whenever no other app is using the microphone.`}
           checked={wake.enabled}
           disabled={wakeBusy}
           onchange={(on: boolean) => saveWake(on)}
@@ -639,7 +638,7 @@
         {#if wake.enabled}
           <SwitchRow
             label="Stop listening during calls"
-            hint="While another app has the microphone, what is said is for the call."
+            hint="Ignores you while another app is using the microphone."
             checked={wake.pauseInCalls}
             disabled={wakeBusy}
             child

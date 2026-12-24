@@ -97,11 +97,11 @@ pub const MAX_NOTE_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_ASK_BYTES: usize = 1024 * 1024;
 
 /// What the refusal says when a token may not save links and pages.
-pub(crate) const CLIP_REFUSAL: &str = "this token may not save links or pages; connect the \
-     browser again in Settings → Connections with \"Save links and pages\" ticked";
+pub(crate) const CLIP_REFUSAL: &str = "this browser may not save links or pages. Connect it again in \
+     Settings → Connections with “Save links and pages to Jatayu” turned on.";
 /// What the refusal says when a token may not ask the assistant.
-pub(crate) const ASK_REFUSAL: &str = "this token may not ask the assistant; connect the browser \
-     again in Settings → Connections with \"Ask the assistant\" ticked";
+pub(crate) const ASK_REFUSAL: &str = "this browser may not ask Jatayu. Connect it again in Settings → \
+     Connections with “Ask Jatayu about pages” turned on.";
 
 /// Which of the extension's routes a request is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,7 +193,7 @@ pub(crate) struct Asked {
 pub(crate) async fn read_ask(body: Body) -> CommandResult<Asked> {
     let bytes = crate::routes::read_body(body, MAX_ASK_BYTES).await?;
     let given: Value = serde_json::from_slice(&bytes)
-        .map_err(|e| invalid(format!("that is not a question for the assistant: {e}")))?;
+        .map_err(|e| invalid(format!("that isn’t a question Jatayu can answer: {e}")))?;
     let object = given.as_object().ok_or_else(|| invalid("that is not an object"))?;
     let prompt = object
         .get("prompt")

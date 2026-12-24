@@ -192,7 +192,7 @@ pub(crate) async fn email_self(
         move || {
             let account = vault.account(account)?;
             if !account.services.mail {
-                return Ok(Err(format!("mail is switched off for {}", account.address)));
+                return Ok(Err(format!("mail is off for {}", account.address)));
             }
             let mut draft = Draft::new(account.id, account.address.clone(), origin.clone());
             draft.to = vec![Address::new(account.display_name.clone(), account.address.clone())];
@@ -244,8 +244,8 @@ async fn push_result(
     waiting: usize,
 ) -> Delivered {
     let body = match (run.outcome, waiting) {
-        (Outcome::Failed, _) => "It didn't finish.".to_string(),
-        (_, 0) => "It's ready to read.".to_string(),
+        (Outcome::Failed, _) => "It didn’t finish.".to_string(),
+        (_, 0) => "It’s ready to read.".to_string(),
         (_, n) => waiting_words(n),
     };
     let payload = crate::push::Payload {
@@ -279,8 +279,8 @@ async fn push_result(
 /// without what the run decided about.
 fn waiting_words(waiting: usize) -> String {
     match waiting {
-        1 => "One thing is waiting for you to decide in the Assistant app.".to_string(),
-        n => format!("{n} things are waiting for you to decide in the Assistant app."),
+        1 => "One thing is waiting on you in the Assistant.".to_string(),
+        n => format!("{n} things are waiting on you in the Assistant."),
     }
 }
 
@@ -333,10 +333,8 @@ pub(crate) fn spoken(name: &str, run: &RoutineRun, waiting: usize) -> String {
     }
     match waiting {
         0 => {}
-        1 => out.push_str("\n\nOne thing is waiting for you to decide in the Assistant app."),
-        n => out.push_str(&format!(
-            "\n\n{n} things are waiting for you to decide in the Assistant app."
-        )),
+        1 => out.push_str("\n\nOne thing is waiting on you in the Assistant."),
+        n => out.push_str(&format!("\n\n{n} things are waiting on you in the Assistant.")),
     }
     out.push_str("\n\nAsk me anything about it, or say goodbye to hang up.");
     out
@@ -360,9 +358,7 @@ pub(crate) fn report(name: &str, run: &RoutineRun, waiting: usize) -> Option<Str
                 out.push_str("\n\n");
                 out.push_str(said);
             } else if waiting == 0 {
-                out.push_str(
-                    "\n\nIt finished without a word. What it did is in the Assistant app.",
-                );
+                out.push_str("\n\nIt finished without a reply. The details are in the Assistant.");
             }
             if waiting > 0 {
                 let what = if waiting == 1 {
@@ -370,9 +366,7 @@ pub(crate) fn report(name: &str, run: &RoutineRun, waiting: usize) -> Option<Str
                 } else {
                     format!("{waiting} things are")
                 };
-                out.push_str(&format!(
-                    "\n\n_{what} waiting for you to decide in the Assistant app._"
-                ));
+                out.push_str(&format!("\n\n_{what} waiting on you in the Assistant._"));
             }
             Some(out)
         }
@@ -632,12 +626,9 @@ mod tests {
     #[test]
     fn what_it_left_for_a_decision_is_mentioned() {
         let said = report("Tidy", &run(Outcome::Done, "Done.", 1), 2).unwrap();
-        assert!(said.ends_with("_2 things are waiting for you to decide in the Assistant app._"));
+        assert!(said.ends_with("_2 things are waiting on you in the Assistant._"));
         let said = report("Tidy", &run(Outcome::Done, "", 1), 1).unwrap();
-        assert_eq!(
-            said,
-            "**Tidy**\n\n_One thing is waiting for you to decide in the Assistant app._"
-        );
+        assert_eq!(said, "**Tidy**\n\n_One thing is waiting on you in the Assistant._");
     }
 
     #[test]
@@ -645,8 +636,8 @@ mod tests {
         let said = spoken("Morning brief", &run(Outcome::Done, "Three things are due.", 2), 1);
         assert_eq!(
             said,
-            "This is your Morning brief.\n\nThree things are due.\n\nOne thing is waiting for \
-             you to decide in the Assistant app.\n\nAsk me anything about it, or say goodbye \
+            "This is your Morning brief.\n\nThree things are due.\n\nOne thing is waiting on \
+             you in the Assistant.\n\nAsk me anything about it, or say goodbye \
              to hang up."
         );
     }
@@ -656,7 +647,7 @@ mod tests {
         let said = report("Tidy", &run(Outcome::Done, "", 3), 0).unwrap();
         assert_eq!(
             said,
-            "**Tidy**\n\nIt finished without a word. What it did is in the Assistant app."
+            "**Tidy**\n\nIt finished without a reply. The details are in the Assistant."
         );
     }
 

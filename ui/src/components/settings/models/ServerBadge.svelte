@@ -2,7 +2,7 @@
   export { serverBadge }
 </script>
 
-{#snippet serverBadge()}<span class="server-badge">The server’s</span>{/snippet}
+{#snippet serverBadge()}<span class="server-badge">From your server</span>{/snippet}
 
 <style>
   /* Whose the model is, when it is the server's: said next to the title, and

@@ -215,7 +215,7 @@ pub fn never_saved(skill: &Skill) -> bool {
 pub fn refuse_deleting(skill: &Skill) -> Result<()> {
     if shipped_as(skill).is_some() {
         return Err(Error::Invalid(format!(
-            "{:?} comes with Jatayu, so it cannot be deleted. It can be switched off in \
+            "{:?} comes with Jatayu, so it can’t be deleted. You can turn it off in \
              Settings \u{2192} Skills.",
             skill.name
         )));

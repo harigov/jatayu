@@ -9,12 +9,16 @@
   import { mail } from '../../lib/mail/mail.svelte'
   import { sendLaterChoices } from '../../lib/mail/mailwrite'
   import { toLocalInputValue } from '../../lib/format'
+  import { accounts } from '../../lib/accounts/accounts.svelte'
   import type { AccountId, ScheduledSend } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
 
-  let { accountId }: { accountId: AccountId } = $props()
+  /** One account’s Scheduled list, or every account’s (`null`). */
+  let { accountId }: { accountId: AccountId | null } = $props()
 
-  const sends = $derived(mail.scheduled.filter((s) => s.draft.accountId === accountId))
+  const sends = $derived(
+    mail.scheduled.filter((s) => accountId === null || s.draft.accountId === accountId),
+  )
 
   /** The row whose reschedule picker is open, or `null`. Component-local,
    *  unlike `mail.wantsSnooze`: nothing but this component ever needs to
@@ -44,7 +48,7 @@
 
 {#if sends.length === 0}
   <EmptyState lead="Nothing scheduled">
-    {#snippet note()}A message sent later shows up here until it goes.{/snippet}
+    {#snippet note()}Choose Send later when writing, and the message waits here.{/snippet}
   </EmptyState>
 {:else}
   <div class="scroll scheduled-rows">
@@ -53,6 +57,9 @@
         <div class="body">
           <div class="line1">
             <span class="from">{recipientsOf(s)}</span>
+            {#if accountId === null}
+              <span class="sender">{accounts.account(s.draft.accountId)?.address ?? ''}</span>
+            {/if}
           </div>
           <div class="line2">
             <span class="subject">{s.draft.subject || '(no subject)'}</span>
@@ -65,7 +72,7 @@
               Send now
             </button>
             <button class="link danger" onclick={() => void mail.cancelScheduled(s.draft.id)}>
-              Cancel
+              Cancel send
             </button>
           </div>
           {#if reschedulingId === s.draft.id}
@@ -78,7 +85,7 @@
               <div class="custom">
                 <input type="datetime-local" bind:value={customAt} aria-label="Send at" />
                 <button class="btn" disabled={!customAt} onclick={() => rescheduleCustom(s)}>
-                  Set
+                  Reschedule
                 </button>
               </div>
             </div>
@@ -103,6 +110,7 @@
     flex: 1;
     min-width: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
   .line1,
@@ -120,6 +128,10 @@
     white-space: nowrap;
     font-size: var(--text-sm);
     color: var(--fg);
+  }
+  .sender {
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
   }
   .subject {
     flex: 1;
@@ -220,6 +232,7 @@
   }
   :global([data-phone]) .custom {
     flex: 1 1 100%;
+    min-width: 0;
     gap: var(--sp-2);
   }
   :global([data-phone]) .custom input {

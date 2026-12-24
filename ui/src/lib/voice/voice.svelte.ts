@@ -169,8 +169,8 @@ class VoiceSession {
     this.error = null
     if (!this.available) {
       this.error = isWeb
-        ? 'This browser cannot use the microphone here.'
-        : 'Talking to the assistant needs the Jatayu app.'
+        ? 'This browser can’t use the microphone here.'
+        : 'Voice chat needs the Jatayu app.'
       return
     }
     if (!(await microphoneAllowed())) {
@@ -179,13 +179,13 @@ class VoiceSession {
     }
     const conversation = agent.conversationId
     if (!conversation) {
-      this.error = 'No conversation is open. Try again in a moment.'
+      this.error = 'No chat is open. Try again in a moment.'
       return
     }
     // A typed turn is mid-flight: its reply is streaming into the thread, and
     // a spoken one beside it would interleave with it.
     if (agent.busy) {
-      this.error = 'Wait for the assistant to finish answering first.'
+      this.error = 'Wait for Jatayu to finish answering first.'
       return
     }
 

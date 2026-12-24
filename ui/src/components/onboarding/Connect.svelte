@@ -15,7 +15,9 @@
   import type { FoundServer } from '../../lib/types'
   import { foundServerLink } from './setup-helpers'
   import { friendlyDate } from '../../lib/format'
+  import { userAgentMac } from '../../lib/platform'
   import { isoDate } from '../../lib/time'
+  import { keysLabel } from '../../lib/ui/keys'
   import { isPairingLink, parseEnrollLink } from '../../lib/onboarding/pairing'
   import Icon from '../ui/Icon.svelte'
   import SettingsSection from '../settings/SettingsSection.svelte'
@@ -82,7 +84,7 @@
       if (!text) return
       if (!isPairingLink(text)) {
         scanProblem =
-          'That code is not a Jatayu link. Scan the one under Settings → Devices → Share on your network on your computer.'
+          'That isn’t a Jatayu code. On your computer, open Settings → Devices and choose Add a phone or computer.'
         return
       }
       link = text.trim()
@@ -144,7 +146,7 @@
   const loginReady = $derived(ready && user.trim().length > 0 && password.length > 0)
   const joinProblem = $derived.by(() => {
     if (password.length > 0 && password.length < 8) return 'Use at least 8 characters.'
-    if (repeat && password !== repeat) return 'The two passwords are not the same.'
+    if (repeat && password !== repeat) return 'The two passwords don’t match.'
     return null
   })
   const joinReady = $derived(
@@ -216,12 +218,12 @@
 </script>
 
 {#snippet body()}
-  <p class="lead">
-    Open <strong>Settings → Devices → Share on your network</strong> on the computer that holds your
-    vault, then {mobileShell
-      ? 'scan the code it shows, or paste its link here.'
-      : 'paste the link it shows here.'}
-  </p>
+  {#if inSettings}
+    <p class="lead">
+      On the other computer, open <strong>Settings → Devices</strong> and choose
+      <strong>Add a phone or computer</strong>. Then paste the link it shows here.
+    </p>
+  {/if}
 
   {#if known.length > 0}
     <ul class="known">
@@ -235,7 +237,7 @@
                    the instant it drew an invalid date and threw, taking the
                    whole list down with it. -->
               <span class="host"
-                >{connection.host} · paired {friendlyDate(
+                >{connection.host} · connected {friendlyDate(
                   isoDate(new Date(connection.paired)),
                 )}</span
               >
@@ -245,7 +247,7 @@
             class="forget"
             onclick={() => app.forgetRemote(connection.id)}
             disabled={busy}
-            title="Forget this computer">Forget</button
+            title="Remove this computer. You’ll need a new link to connect again.">Remove</button
           >
         </li>
       {/each}
@@ -270,15 +272,16 @@
             <span class="name">{server.name}</span>
             <span class="host"
               ><span class="addr">{server.host}</span> · {server.via === 'tailnet'
-                ? 'on your tailnet'
+                ? 'yours, on Tailscale'
                 : server.via === 'tailnet-other'
-                  ? "on someone else's tailnet device"
+                  ? 'somebody else’s, on Tailscale'
                   : 'on this network'}</span
             >
             {#if server.multiUser || server.locked}
               <span class="badges">
-                {#if server.multiUser}<span class="badge">Household server</span>{/if}
-                {#if server.locked}<span class="badge">Locked</span>{/if}
+                {[server.multiUser ? 'Shared server' : '', server.locked ? 'Locked' : '']
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
             {/if}
           </span>
@@ -289,21 +292,21 @@
 
   {#if unverified}
     <p class="lead" role="status">
-      <strong>{unverified.name}</strong> was found on this network, but anybody on the same Wi-Fi
-      could pretend to be it. To connect safely, copy the pairing link from that computer (<strong
-        >Settings → Devices → Share on your network</strong
-      >) and {mobileShell ? 'scan or paste it below' : 'paste it below'}.
+      <strong>{unverified.name}</strong> is on this network, but anyone here could pretend to be it.
+      To be sure, copy the link from that computer itself:
+      <strong>Settings → Devices → Add a phone or computer</strong>. Then {mobileShell
+        ? 'scan or paste it below'
+        : 'paste it below'}.
     </p>
   {/if}
 
   {#if picked}
     <p class="lead">
-      <strong>{picked.name}</strong> is ready to be paired with. On that computer, open
-      <strong>Settings → Devices → Share on your network</strong> and choose
-      <strong>Add a phone or computer</strong>; type the code it shows.
+      On <strong>{picked.name}</strong>, open <strong>Settings → Devices</strong> and choose
+      <strong>Add a phone or computer</strong>. Then type the code it shows.
     </p>
     <label class="linkfield">
-      <span>Code shown on that computer</span>
+      <span>Code from that computer</span>
       <input
         type="text"
         bind:value={code}
@@ -329,7 +332,7 @@
   {/if}
 
   <label class="linkfield">
-    <span>{mobileShell ? 'Or paste the pairing link' : 'Pairing link'}</span>
+    <span>{mobileShell ? 'Or paste the link' : 'Link from that computer'}</span>
     <input
       type="text"
       bind:value={link}
@@ -345,12 +348,12 @@
 
   {#if way === 'pair'}
     <label class="linkfield">
-      <span>That vault's password</span>
+      <span>That computer’s Jatayu password</span>
       <input
         type="password"
         bind:value={vaultPassword}
         bind:this={passwordInput}
-        placeholder="Leave empty if it has none"
+        placeholder="Leave empty if there isn’t one"
         autocomplete="current-password"
         disabled={busy}
         onkeydown={(e) => e.key === 'Enter' && connect()}
@@ -360,10 +363,12 @@
       {busy ? 'Connecting…' : 'Connect'}
     </button>
     <p class="ways">
-      On a server shared by several people?
-      <button class="linkish" onclick={() => choose('login')}>Sign in with a name instead</button>
+      On a server you share with others?
+      <button type="button" class="linkish" onclick={() => choose('login')}>Sign in</button>
       or
-      <button class="linkish" onclick={() => choose('join')}>join with an invitation</button>.
+      <button type="button" class="linkish" onclick={() => choose('join')}
+        >join with an invitation</button
+      >.
     </p>
   {:else if way === 'login'}
     <form
@@ -397,8 +402,8 @@
       <label class="check-row">
         <input type="checkbox" bind:checked={desk} />
         <span>
-          <b>This computer is a desk of mine</b>
-          <small>The assistant may use its screen and keys while I am sitting at it.</small>
+          <b>Let Jatayu use this computer</b>
+          <small>Its screen and keyboard, only while you’re here and ask it to.</small>
         </span>
       </label>
       <button class="primary" type="submit" disabled={!loginReady || busy}>
@@ -406,7 +411,7 @@
       </button>
       <p class="ways">
         <button type="button" class="linkish" onclick={() => choose('pair')}
-          >Pair with a code</button
+          >Connect with a code</button
         >
         or
         <button type="button" class="linkish" onclick={() => choose('join')}>
@@ -439,19 +444,19 @@
         <input type="password" bind:value={password} autocomplete="new-password" disabled={busy} />
       </label>
       <label class="linkfield">
-        <span>Repeat the password</span>
+        <span>Password again</span>
         <input type="password" bind:value={repeat} autocomplete="new-password" disabled={busy} />
       </label>
       <p class="lead">
         {#if joinProblem}{joinProblem}{:else}At least 8 characters.{/if}
-        This password locks your vault, and the server does not keep it. Forget it and the recovery code
-        you are shown next is the only other way in.
+        It opens what’s yours, and the server never sees it. If you forget it, the recovery code you get
+        next is the only other way in.
       </p>
       <label class="check-row">
         <input type="checkbox" bind:checked={desk} />
         <span>
-          <b>This computer is a desk of mine</b>
-          <small>The assistant may use its screen and keys while I am sitting at it.</small>
+          <b>Let Jatayu use this computer</b>
+          <small>Its screen and keyboard, only while you’re here and ask it to.</small>
         </span>
       </label>
       <button class="primary" type="submit" disabled={!joinReady || busy}>
@@ -459,7 +464,7 @@
       </button>
       <p class="ways">
         <button type="button" class="linkish" onclick={() => choose('pair')}
-          >Pair with a code</button
+          >Connect with a code</button
         >
         or
         <button type="button" class="linkish" onclick={() => choose('login')}
@@ -472,22 +477,23 @@
 
 {#if inSettings}
   <SettingsSection
-    title="Use another vault"
-    note="This window then shows that vault, and closes and stops sharing this one."
-    info="Nothing is copied here: your entries, key and search index stay on that computer, so this window shows nothing when it is unreachable. Choose Stop using the other computer in the command palette to come back."
+    title="Use Jatayu from another computer"
+    note="This window shows that computer’s Jatayu instead of this one’s."
+    info="Nothing is copied here, so that computer has to be on and reachable. While you’re connected, this computer’s own Jatayu is closed to other devices too. To come back, press {keysLabel(
+      'mod+k',
+      userAgentMac,
+    )} and choose Stop using the other computer."
   >
     <div class="set-pad connect in-settings">{@render body()}</div>
   </SettingsSection>
 {:else}
   <section class="connect">
-    <h2>{mobileShell ? 'Connect to your computer' : 'Use a vault on another computer'}</h2>
     {@render body()}
 
     <p class="caveat">
-      Nothing is copied to this {mobileShell ? 'phone' : 'computer'}. Your entries, your key and
-      your search index stay on the machine that holds them, so this {mobileShell
-        ? 'phone'
-        : 'window'} shows nothing at all when that machine is unreachable.
+      {mobileShell
+        ? 'Nothing is copied to this phone. Your computer has to be on and reachable.'
+        : 'Nothing is copied to this computer. Your other computer has to be on and reachable.'}
     </p>
   </section>
 {/if}
@@ -506,12 +512,6 @@
     max-width: none;
     gap: var(--sp-3);
     min-width: 0;
-  }
-
-  h2 {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: 600;
   }
 
   .lead,
@@ -585,8 +585,7 @@
     border-color: var(--accent);
   }
 
-  .badge {
-    flex: none;
+  .badges {
     color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
@@ -620,7 +619,6 @@
     border-radius: var(--radius);
     background: var(--bg-raised);
     color: inherit;
-    font-family: var(--font-mono, monospace);
     font-size: var(--text-sm);
   }
 
@@ -728,9 +726,6 @@
     white-space: nowrap;
   }
   :global([data-phone]) .badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
     margin-top: 2px;
   }
 </style>

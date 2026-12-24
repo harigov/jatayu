@@ -203,12 +203,12 @@ impl Kit {
                 you have prepared"
             }
             Kit::Notices => {
-                "standing requests (keep me informed), being away, and following the helpers \
+                "Keep me posted requests, being away, and following the helpers \
                  (coding agents) on their connections"
             }
             Kit::Pages => {
-                "the Overview and the apps' own pages of cards (Health's dashboard, the mail \
-                 home, the Feed's home): what is on them, and adding, moving, removing and \
+                "Home and the apps' own overviews, their pages of cards (Health's, Mail's, \
+                 the Feed's, Money's): what is on them, and adding, moving, removing and \
                  resizing cards"
             }
             Kit::Planning => {

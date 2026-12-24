@@ -41,9 +41,7 @@ const EXCEPT = {
     'components/ui/ChoiceDialog.svelte': 'a question: Cancel is its way out',
   },
   local: {},
-  segments: {
-    'components/onboarding/AiStep.svelte': 'not moved to Segmented yet',
-  },
+  segments: {},
   sidebar: {
     'components/assistant/MemoryView.svelte': 'a list inside a page, not moved yet',
     'components/calendar/CalendarNav.svelte': 'a calendar row carries its switch and a refresh',

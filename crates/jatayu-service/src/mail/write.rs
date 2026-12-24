@@ -869,8 +869,9 @@ pub(crate) async fn write_replies(
     .await?;
 
     let model = to_write(&chosen.config.model);
-    let client = crate::llm::client_for(&chosen)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+    let client = crate::llm::client_for(&chosen).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
 
     let system = material.system(&suggest_replies_system());
     let first = "Write the three replies to the newest message of the thread below.";
@@ -1127,8 +1128,9 @@ pub async fn draft_with_ai(
     )
     .await?;
 
-    let client = crate::llm::client_for(&medium)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+    let client = crate::llm::client_for(&medium).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
 
     let system = material.system(&draft_system(spoken, wants_subject));
     let user = material.user(&draft_ask(&instruction, current_text.as_deref()));
@@ -1331,8 +1333,9 @@ pub async fn improve_writing(
 
     let medium =
         crate::mail::ai::mail_model(&vault, &account, MailAiFeature::Writing, ModelTier::Medium)?;
-    let client = crate::llm::client_for(&medium)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+    let client = crate::llm::client_for(&medium).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
 
     let (system, user) = improve_prompts(mode, custom, &text, voice_ctx.as_ref());
 
@@ -2074,6 +2077,6 @@ mod tests {
                 .await
                 .expect_err("writing help is off by default");
         assert_eq!(err.code, codes::FORBIDDEN);
-        assert!(err.message.contains("writing help"), "{}", err.message);
+        assert!(err.message.contains("Writing help"), "{}", err.message);
     }
 }

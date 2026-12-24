@@ -56,5 +56,5 @@ export async function lookupFiles(
  */
 export function whyNotAdded(file: File): string {
   const row = [...files.uploads].reverse().find((u) => u.name === file.name)
-  return row?.error ?? `${file.name} could not be added.`
+  return row?.error ?? `Couldn’t add ${file.name}.`
 }

@@ -1,24 +1,32 @@
 <script lang="ts">
-  // "Help me write this", over the Assistant's settings: the interview and its
-  // review in a sheet, with only the soul ticked, so a person who came for the
-  // soul changes nothing else. What the sheet saved is told to `onapplied`, so
-  // the panel behind can take it in rather than send a stale record over it.
+  // The interview and its review in a sheet. From Jatayu's own settings only
+  // the way it speaks is ticked, so a person who came for that changes nothing
+  // else; from Home ("Tell Jatayu more about you") everything is. What the
+  // sheet saved is told to `onapplied`, so the panel behind can take it in
+  // rather than send a stale record over it.
 
   import Sheet from '../ui/Sheet.svelte'
   import type { Applied } from './apply'
   import InterviewFlow from './InterviewFlow.svelte'
 
   let {
+    mode = 'settings',
     onclose,
     onapplied,
   }: {
+    mode?: 'wizard' | 'settings'
     onclose: () => void
     onapplied: (results: Applied[]) => void
   } = $props()
 </script>
 
-<Sheet title="Help me write my assistant's soul" size="medium" {onclose} sheetClass="soul">
-  <InterviewFlow mode="settings" {onapplied} ondone={onclose} oncancel={onclose} />
+<Sheet
+  title={mode === 'wizard' ? 'Tell Jatayu more about you' : 'How Jatayu should be with you'}
+  size="medium"
+  {onclose}
+  sheetClass="soul"
+>
+  <InterviewFlow {mode} {onapplied} ondone={onclose} oncancel={onclose} />
 </Sheet>
 
 <style>

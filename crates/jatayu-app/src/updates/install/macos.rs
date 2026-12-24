@@ -20,7 +20,7 @@ pub(super) fn place(kind: Kind, _env: &tauri::Env) -> Result<PathBuf, String> {
 pub(super) fn now(kind: Kind, file: &Path, place: &Path) -> Result<Finish, String> {
     match kind {
         Kind::App => replace(file, place)?,
-        _ => return Err("This kind of installer is not for this system.".into()),
+        _ => return Err("This kind of installer isn’t for this system.".into()),
     }
     Ok(Finish::run("/usr/bin/open", vec![OsString::from(place)]))
 }
@@ -63,12 +63,12 @@ fn run(program: &str, arguments: &[&std::ffi::OsStr]) -> Result<(), String> {
 /// Unpack the new app into a folder beside `place`, check it is whole, and
 /// have the two change places. The old one goes with the folder.
 fn replace(archive: &Path, place: &Path) -> Result<(), String> {
-    let folder = place.parent().ok_or("Jatayu is not in a folder.")?;
+    let folder = place.parent().ok_or("Jatayu isn’t in a folder.")?;
     let beside = folder.join(format!(".jatayu-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&beside);
     std::fs::create_dir(&beside).map_err(|e| {
         format!(
-            "Jatayu cannot change what is in {}: {e}. Download the new version and put it \
+            "Jatayu can’t change what is in {}: {e}. Download the new version and put it \
              there yourself.",
             folder.display()
         )
@@ -84,7 +84,7 @@ fn replace(archive: &Path, place: &Path) -> Result<(), String> {
 
 fn unpack(archive: &Path, beside: &Path) -> Result<PathBuf, String> {
     run("/usr/bin/tar", &["-xzf".as_ref(), archive.as_os_str(), "-C".as_ref(), beside.as_os_str()])
-        .map_err(|why| format!("The new version could not be unpacked: {why}"))?;
+        .map_err(|why| format!("The new version couldn’t be unpacked: {why}"))?;
     let new = std::fs::read_dir(beside)
         .map_err(|e| e.to_string())?
         .filter_map(|entry| Some(entry.ok()?.path()))
@@ -105,7 +105,7 @@ fn exchange(new: &Path, place: &Path, beside: &Path) -> Result<(), String> {
     // A disk that cannot swap: the old one aside, the new one in, and the
     // old one back if that fails.
     let old = beside.join("previous.app");
-    let failed = |e: std::io::Error| format!("{} could not be replaced: {e}", place.display());
+    let failed = |e: std::io::Error| format!("{} couldn’t be replaced: {e}", place.display());
     std::fs::rename(place, &old).map_err(failed)?;
     std::fs::rename(new, place).map_err(|e| {
         let _ = std::fs::rename(&old, place);

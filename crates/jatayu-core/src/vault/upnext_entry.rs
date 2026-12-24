@@ -153,8 +153,8 @@ fn story_facts(
 fn file_facts(file: &FileEntry) -> Result<ContentFacts> {
     if file.origin == FileOrigin::Health {
         return Err(Error::Invalid(
-            "that file is one of Health's -- a clinical document's page or a meal's \
-             photograph -- and is not something to play or read here"
+            "That file belongs to Health (a clinical document’s page or a meal’s \
+             photo), so it can’t be played or read here."
                 .into(),
         ));
     }
@@ -461,7 +461,7 @@ mod tests {
         let mut labs = file("labs.pdf", "", FileKind::Document, None);
         labs.origin = FileOrigin::Health;
         let err = file_facts(&labs).unwrap_err().to_string();
-        assert!(err.contains("Health's"), "{err}");
+        assert!(err.contains("belongs to Health"), "{err}");
 
         let mut trashed = file("a.mp3", "", FileKind::Audio, None);
         trashed.status = FileStatus::Trashed {

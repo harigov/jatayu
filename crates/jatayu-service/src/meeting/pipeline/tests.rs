@@ -2075,7 +2075,7 @@ async fn the_assistant_being_off_still_leaves_the_draft_and_its_transcript() {
 
     let note_id = vault.recording(id).unwrap().note_id.expect("a draft was written");
     let body = vault.note(note_id).unwrap().body.to_markdown();
-    assert!(body.contains("the assistant is not configured"), "{body}");
+    assert!(body.contains("no AI model is set up"), "{body}");
     assert!(vault.transcript_for_note(note_id).unwrap().is_some());
 }
 

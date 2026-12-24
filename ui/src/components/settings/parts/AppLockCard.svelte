@@ -29,8 +29,8 @@
        rather than waiting on the person. -->
   <SwitchRow
     label="Ask for {methodName(view?.method)} to open Jatayu"
-    hint="Covers Jatayu until it knows it is you. Your vault password is unchanged."
-    info="Once you leave Jatayu, the app switcher has no picture of it. Your vault's password is not used for this."
+    hint="Covers Jatayu until you unlock it. Your vault password stays the same."
+    info="The app switcher won’t show your screen either."
     checked={on}
     disabled={!view || appLock.busy || cannot}
     onchange={() => void appLock.set(!on, after)}
@@ -51,6 +51,6 @@
     <p class="set-pad set-problem" role="alert">{appLock.error}</p>
   {/if}
   <p class="set-pad">
-    Notifications still show on the phone's lock screen. Change that in the phone's settings.
+    Notifications still show on the lock screen. Change that in your phone’s settings.
   </p>
 </SettingsSection>

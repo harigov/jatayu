@@ -52,7 +52,7 @@
   /** Devices narrow Summary and Timeline only; the other two panes count
    *  every device, so the block is dimmed there and says so. */
   const devicesApply = $derived(screentime.view === 'summary' || screentime.view === 'timeline')
-  const devicesTitle = 'Applies to Summary and Timeline'
+  const devicesTitle = 'Filters Summary and Timeline'
 
   /** A computer's row and a phone's. The phone's is the tall page: of the
    *  shapes the icon set has, the nearest to a phone held upright. */
@@ -97,7 +97,7 @@
       selected={picked === d.device}
       also={{ dim: !devicesApply }}
       aria-pressed={picked === d.device}
-      title="{d.device} — last heard from {relativeTime(d.lastSeen)}"
+      title="{d.device} · last seen {relativeTime(d.lastSeen)}"
       onclick={() => screentime.setDevices(picked === d.device ? [] : [d.device])}
     >
       {#if screentime.status && d.device === screentime.status.device}
@@ -106,11 +106,11 @@
     </SideRow>
   {/each}
   {#if screentime.knownDevices.length === 0}
-    <p class="hint">None has reported yet.</p>
+    <p class="hint">No devices yet.</p>
   {/if}
 
   <SideRow
-    label={elsewhere ? 'Screen time settings…' : 'This computer…'}
+    label={elsewhere ? 'Screen time settings…' : 'Recording settings…'}
     icon="settings"
     size={16}
     class="settings"

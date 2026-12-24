@@ -81,8 +81,8 @@ export function groupMemories(memories: Memory[]): MemoryGroups {
  *  "Waiting for you" pane. Order follows `PROPOSAL_KINDS`. */
 export const PROPOSAL_KIND_LABELS: Record<ProposalKind, string> = {
   task: 'Tasks',
-  block: 'Time on the calendar',
-  memory: 'Memories',
+  block: 'Time blocks',
+  memory: 'Things to remember',
   routine: 'Routines',
   note: 'Notes',
   mail: 'Mail to send',

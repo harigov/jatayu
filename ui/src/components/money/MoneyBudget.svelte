@@ -18,7 +18,7 @@
   // transactions.
 
   import { money, type CategoryFilter } from '../../lib/money/money.svelte'
-  import { formatMoney, monthLabel, parseMoney, plainMoney } from '../../lib/money/money'
+  import { formatMoney, parseMoney, plainMoney } from '../../lib/money/money'
   import { DEFAULT_COLORS, colorName } from '../../lib/colors'
   import { plural } from '../../lib/format'
   import { focusOnMount } from '../../lib/ui/focus'
@@ -27,6 +27,7 @@
   import { alsoInTopBar } from '../../lib/ui/topbar.svelte'
   import type { CategoryKind, CategorySpend, MoneyCategory, MoneyCategoryId } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Sheet from '../ui/Sheet.svelte'
@@ -65,14 +66,11 @@
     })
   })
 
-  const totals = $derived.by(() => {
-    let spent = 0
-    let budget = 0
-    for (const g of groups) {
-      spent += g.spent
-      budget += g.budget
-    }
-    return { spent, budget }
+  /** The same two figures the line under the title gives: everything spent,
+   *  with a category or without, against everything budgeted. */
+  const totals = $derived({
+    spent: summary?.spending ?? groups.reduce((n, g) => n + g.spent, 0),
+    budget: summary?.budgeted ?? groups.reduce((n, g) => n + g.budget, 0),
   })
 
   /** Spending in a category, signed as the core gives it: a month of refunds
@@ -205,12 +203,12 @@
   function categoryMenu(c: MoneyCategory): MenuItem[] {
     return tidyMenu([
       {
-        label: 'Show its transactions',
+        label: 'Show transactions',
         icon: 'list',
         run: () => showTransactions(c.id),
       },
       {
-        label: c.budget != null ? 'Change the budget' : 'Set a budget',
+        label: c.budget != null ? 'Change budget' : 'Set budget',
         icon: 'target',
         run: () => startEdit(c),
       },
@@ -235,10 +233,9 @@
 
 <div class="budget scroll">
   {#if groups.length === 0}
-    <EmptyState lead="No spending categories yet.">
+    <EmptyState lead="No categories yet">
       {#snippet note()}
-        Categories are what a budget is set on. Make the first one, and the rest as transactions
-        need them.
+        Make a category, then give it a monthly budget.
       {/snippet}
       {#snippet action()}
         <button class="btn" onclick={() => (addingName = '')}>New category</button>
@@ -250,8 +247,11 @@
         <div class="total-figures">
           <span class="total-spent">{fmt(totals.spent)}</span>
           <span class="total-of">
-            spent in {monthLabel(money.month)}{#if totals.budget > 0}&nbsp;of
-              {fmt(totals.budget)} budgeted{/if}
+            spent{#if totals.budget > 0}&nbsp;of {fmt(totals.budget)} budgeted{/if}
+            <InfoTip
+              label="Budget"
+              text="A monthly limit for each category. Transfers and income aren’t counted."
+            />
           </span>
         </div>
         {#if totals.budget > 0}
@@ -389,12 +389,13 @@
             </button>
             <span class="bar">
               <span class="nudge">
-                {plural(uncategorized.count, 'transaction')} to sort
+                {plural(uncategorized.count, 'transaction needs', 'transactions need')} a category
               </span>
             </span>
             <span class="spent">{fmt(uncategorized.spent)}</span>
             <span class="limit">
-              <button class="figure set" onclick={() => showTransactions('none')}>Sort them</button>
+              <button class="figure set" onclick={() => showTransactions('none')}>Categorize</button
+              >
             </span>
             <span class="more-gap"></span>
           </div>
@@ -403,8 +404,7 @@
 
       {#if summary && summary.otherCurrencies.length > 0}
         <p class="hint">
-          Counted in {summary.currency}. Spending in {summary.otherCurrencies.join(', ')} is not in these
-          figures.
+          {summary.currency} only. {summary.otherCurrencies.join(', ')} spending isn’t counted.
         </p>
       {/if}
     </div>
@@ -452,7 +452,7 @@
       <label class="field-label" for="cat-name">Name</label>
       <input id="cat-name" class="field" bind:value={catName} use:focusOnMount autocomplete="off" />
 
-      <label class="field-label" for="cat-group">Heading</label>
+      <label class="field-label" for="cat-group">Group</label>
       <input
         id="cat-group"
         class="field"
@@ -465,15 +465,15 @@
         {#each groupNames as name (name)}<option value={name}></option>{/each}
       </datalist>
 
-      <label class="field-label" for="cat-kind">Counts as</label>
+      <label class="field-label" for="cat-kind">Type</label>
       <select id="cat-kind" class="field" bind:value={catKind}>
         <option value="expense">Spending</option>
         <option value="income">Income</option>
-        <option value="transfer">A transfer between your accounts</option>
+        <option value="transfer">Transfer between your accounts</option>
       </select>
 
-      <span class="field-label">Colour</span>
-      <div class="swatches" role="radiogroup" aria-label="Colour">
+      <span class="field-label">Color</span>
+      <div class="swatches" role="radiogroup" aria-label="Color">
         {#each DEFAULT_COLORS as color (color)}
           <button
             type="button"

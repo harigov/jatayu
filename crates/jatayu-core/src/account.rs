@@ -137,7 +137,11 @@ impl Provider {
                     ],
                 }),
                 needs_client_secret: true,
-                app_password_help_url: None,
+                // Its mail servers take an app password as well as a sign-in,
+                // on any account with 2-Step Verification that its
+                // organisation has not told otherwise. The page that makes
+                // one, rather than an article about them.
+                app_password_help_url: Some("https://myaccount.google.com/apppasswords"),
             },
             Provider::Microsoft => Preset {
                 imap: Endpoint::tls("outlook.office365.com", 993),
@@ -581,6 +585,21 @@ pub const GOOGLE_CALENDAR_WRITE_SCOPE: &str = "https://www.googleapis.com/auth/c
 pub const MICROSOFT_CALENDAR_WRITE_SCOPE: &str = "Calendars.ReadWrite";
 
 impl Account {
+    /// Whether this account's own calendars can be read at all with the way it
+    /// signs in.
+    ///
+    /// Google's and Microsoft's are reached over their own APIs, which take a
+    /// sign-in's token and nothing else. An app password opens the mail of a
+    /// Google account and not its calendar, and asking anyway would be
+    /// refused in a way that reads as the password having gone bad. Such a
+    /// calendar is followed by its private address instead.
+    pub fn has_calendars(&self) -> bool {
+        !matches!(
+            (self.provider, &self.auth),
+            (Provider::Google | Provider::Microsoft, AuthMethod::Password { .. })
+        )
+    }
+
     /// Did this account's sign-in ask for permission to write events?
     ///
     /// An account signed in before calendars could be written to holds a
@@ -592,7 +611,7 @@ impl Account {
     /// may do is between its owner and their server.
     pub fn can_write_calendars(&self) -> bool {
         let AuthMethod::OAuth { scopes, .. } = &self.auth else {
-            return true;
+            return self.has_calendars();
         };
         let wanted: &[&str] = match self.provider {
             Provider::Google => {
@@ -1069,13 +1088,24 @@ mod tests {
     }
 
     #[test]
-    fn app_password_providers_link_to_a_help_page_and_oauth_providers_do_not() {
-        for p in [Provider::ICloud, Provider::Fastmail, Provider::Yahoo] {
-            assert!(p.preset().app_password_help_url.is_some(), "{p:?} needs an app password");
+    fn providers_that_take_an_app_password_link_to_a_page_about_one() {
+        for p in [Provider::Google, Provider::ICloud, Provider::Fastmail, Provider::Yahoo] {
+            assert!(p.preset().app_password_help_url.is_some(), "{p:?} takes an app password");
         }
-        for p in [Provider::Google, Provider::Microsoft, Provider::Custom] {
+        // Microsoft stopped taking passwords in 2024.
+        for p in [Provider::Microsoft, Provider::Custom] {
             assert!(p.preset().app_password_help_url.is_none(), "{p:?} should not link one");
         }
+    }
+
+    #[test]
+    fn a_google_password_opens_its_mail_and_not_its_calendars() {
+        let mut a = Account::new(Provider::Google, "me@gmail.com");
+        assert!(a.has_calendars(), "a sign-in reaches them");
+        a.auth = AuthMethod::Password { username: "me@gmail.com".into() };
+        assert!(!a.has_calendars());
+        assert!(!a.can_write_calendars());
+        assert!(Account::new(Provider::ICloud, "me@icloud.com").has_calendars());
     }
 
     #[test]

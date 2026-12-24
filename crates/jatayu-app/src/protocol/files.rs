@@ -96,10 +96,10 @@ pub(super) async fn serve_page(
                 .header(header::REFERRER_POLICY, "no-referrer")
                 .body(part.bytes)
                 .unwrap_or_else(|_| {
-                    error(StatusCode::INTERNAL_SERVER_ERROR, "could not build a response")
+                    error(StatusCode::INTERNAL_SERVER_ERROR, "couldn’t build a response")
                 })
         }
-        Ok(_) => error(StatusCode::NOT_FOUND, "that file is not a page"),
+        Ok(_) => error(StatusCode::NOT_FOUND, "that file isn’t a page"),
         Err(refused) => *refused,
     }
 }
@@ -236,7 +236,7 @@ fn respond_file(
 
     builder
         .body(bytes)
-        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "could not build a response"))
+        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "couldn’t build a response"))
 }
 
 pub(super) fn error_from(e: &jatayu_service::error::CommandError) -> Response<Vec<u8>> {

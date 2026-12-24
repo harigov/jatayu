@@ -18,6 +18,7 @@ import type {
 import { VaultError } from '../types'
 import { addDays, isoDate } from '../time'
 import { str, fakeResults, sleep } from './mock-db'
+import { mockFreshVault } from './mock-setup'
 
 /** Which engine the web is searched with, and the keys, for this visit. */
 let searchEngine: SearchEngine = 'duckduckgo'
@@ -175,18 +176,28 @@ function fakeWeather(place: string): WeatherReport {
  * Who the demo vault belongs to.
  *
  * Filled in, unlike a real new vault, so the assistant tab and the prompt it
- * describes can be seen doing something on `make ui`.
+ * describes can be seen doing something on `make ui`. Empty with `?fresh`.
  */
-let profile: Profile = {
-  firstName: 'Sam',
-  lastName: 'Weatherby',
-  born: '1988-06-02',
-  gender: 'they/them',
-  location: 'Lisbon',
-  about:
-    'Freelance illustration, one daughter, learning to sail. Trying to swim three times a week.',
-  updatedAt: null,
-}
+let profile: Profile = mockFreshVault()
+  ? {
+      firstName: '',
+      lastName: '',
+      born: null,
+      gender: '',
+      location: '',
+      about: '',
+      updatedAt: null,
+    }
+  : {
+      firstName: 'Sam',
+      lastName: 'Weatherby',
+      born: '1988-06-02',
+      gender: 'they/them',
+      location: 'Lisbon',
+      about:
+        'Freelance illustration, one daughter, learning to sail. Trying to swim three times a week.',
+      updatedAt: null,
+    }
 
 export const MOCK_WEB_COMMANDS: ReadonlySet<string> = new Set([
   'profile',

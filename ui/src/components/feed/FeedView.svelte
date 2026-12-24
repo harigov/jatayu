@@ -110,12 +110,11 @@
     <EmptyState lead="Nothing followed yet.">
       {#snippet icon()}<Icon name="rss" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
-        Follow a site, a podcast, Hacker News, or the newsletters already arriving in your mail.
-        Everything is kept on this device and can be read with no network.
+        News, blogs, podcasts and newsletters in one place, readable offline. Follow your first one.
       {/snippet}
       {#snippet action()}
         <div class="actions">
-          <button class="btn btn-primary" onclick={() => feed.openAdd()}>Add a feed</button>
+          <button class="btn btn-primary" onclick={() => feed.openAdd()}>Follow something</button>
           <button class="btn" onclick={() => feed.openDirectory('podcasts')}>
             Browse podcasts
           </button>

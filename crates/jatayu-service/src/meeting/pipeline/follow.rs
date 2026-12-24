@@ -257,11 +257,11 @@ async fn judge(
             Ok(Err(e)) => tracing::warn!(
                 recording = %id,
                 error = %e.message,
-                "the decision model could not say whether a call was carried on"
+                "the Sorting model could not say whether a call was carried on"
             ),
             Err(_) => tracing::warn!(
                 recording = %id,
-                "the decision model took too long to say whether a call was carried on"
+                "the Sorting model took too long to say whether a call was carried on"
             ),
         }
     }

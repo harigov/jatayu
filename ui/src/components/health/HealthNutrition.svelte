@@ -92,8 +92,8 @@
     label: string
     target: Exclude<keyof NutritionTargets, 'dailyValues'>
   }[] = [
-    { key: 'kcal', metric: 'dietary_energy', label: 'Energy', target: 'kcal' },
-    { key: 'carbsG', metric: 'dietary_carbs', label: 'Carbohydrate', target: 'carbsG' },
+    { key: 'kcal', metric: 'dietary_energy', label: 'Calories', target: 'kcal' },
+    { key: 'carbsG', metric: 'dietary_carbs', label: 'Carbs', target: 'carbsG' },
     { key: 'proteinG', metric: 'dietary_protein', label: 'Protein', target: 'proteinG' },
     { key: 'fatG', metric: 'dietary_fat', label: 'Fat', target: 'fatG' },
   ]
@@ -305,8 +305,8 @@
             percent === null
               ? ''
               : m.kind === 'limit'
-                ? `${percentText(percent)} of the most`
-                : `${percentText(percent)} of daily`
+                ? `${percentText(percent)} of the daily limit`
+                : `${percentText(percent)} of daily value`
           const warning = overUpper
             ? `Above the upper limit${
                 m.upper?.scope === 'supplementsOnly' ? ' from supplements' : ''
@@ -400,12 +400,11 @@
       </div>
       {#if imported && imported.kcal > 0}
         <p class="foot">
-          Includes {health.display('dietary_energy', imported.kcal)} another app on your phone wrote for
-          the day.
+          Includes {health.display('dietary_energy', imported.kcal)} from another app on your phone.
         </p>
       {/if}
       <p class="foot">
-        Targets are yours to set with your clinician. This is not medical advice.
+        Set targets with your doctor. Not medical advice.
         {#if !anyTarget}Daily targets can be set in Settings → Health.{/if}
       </p>
     </section>
@@ -484,7 +483,7 @@
                     aria-expanded={!!shown[meal.id]}
                     onclick={() => void toggleResponse(meal)}
                   >
-                    {shown[meal.id] ? 'Hide glucose response' : 'Glucose response'}
+                    {shown[meal.id] ? 'Hide blood sugar' : 'Show blood sugar after this meal'}
                   </button>
                 </div>
 
@@ -524,7 +523,7 @@
                           {/if}
                           {#if r.peak != null}
                             <div>
-                              <dt>Back to where it began</dt>
+                              <dt>Back to before</dt>
                               <dd>
                                 {r.recoveredAfterMin != null
                                   ? `${durationText(r.recoveredAfterMin)} after`
@@ -580,7 +579,7 @@
       {#if microPeriod.items > 0}
         <p class="micro-sub">
           From {microPeriod.itemsWithMicros} of {microPeriod.items} foods{#if microPeriod.itemsWithMicros < microPeriod.items}.
-            Foods without a match are not counted.{/if}
+            Foods Jatayu couldn’t match aren’t counted.{/if}
         </p>
       {/if}
 
@@ -648,7 +647,7 @@
             class="filter"
             class:on={measure === 'kcal'}
             aria-pressed={measure === 'kcal'}
-            onclick={() => (measure = 'kcal')}>Energy</button
+            onclick={() => (measure = 'kcal')}>Calories</button
           >
           <button
             class="filter"
@@ -692,11 +691,11 @@
         </div>
       </div>
       {#if !anyLogged}
-        <p class="quiet">Nothing logged in this stretch yet.</p>
+        <p class="quiet">Nothing logged in this period yet.</p>
       {:else}
         <div class="chart">
           <p class="chart-name">
-            {measure === 'kcal' ? 'Energy' : 'Carbohydrate'}, {rangeUnit} a day
+            {measure === 'kcal' ? 'Calories' : 'Carbs'}, {rangeUnit} a day
             {#if goalShown}
               <span class="chart-goal">· target {Math.round(goalShown).toLocaleString()}</span>
             {/if}
@@ -713,7 +712,7 @@
         </div>
         {#if anyImported}
           <div class="chart">
-            <p class="chart-name">Of that, written by another app on your phone</p>
+            <p class="chart-name">From other apps on your phone</p>
             <HealthBars
               points={importedBars}
               unit={rangeUnit}
@@ -724,7 +723,7 @@
             />
           </div>
         {/if}
-        <p class="foot">The first chart counts everything. Pick a day to open it above.</p>
+        <p class="foot">Pick a day to open it above.</p>
       {/if}
     </section>
   </div>

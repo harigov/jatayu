@@ -135,7 +135,7 @@ impl Vault {
     pub fn log_meditation(&self, at: Timestamp, minutes: f64) -> Result<()> {
         if !minutes.is_finite() || minutes <= 0.0 || minutes > 24.0 * 60.0 {
             return Err(Error::Invalid(
-                "a meditation session's length must be between 0 and 1440 minutes".into(),
+                "a meditation session’s length must be between 0 and 1440 minutes".into(),
             ));
         }
         let tz = zone_of("", &self.zone())?;

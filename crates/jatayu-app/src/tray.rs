@@ -456,9 +456,9 @@ impl Tray {
         // enough together (recording something unrelated while another
         // meeting looms) that showing only one is no real loss.
         let tooltip = match &recording {
-            Some(title) => format!("Jatayu \u{2014} Recording \u{201c}{title}\u{201d}"),
+            Some(title) => format!("Jatayu: recording \u{201c}{title}\u{201d}"),
             None => match &meeting {
-                Some(m) => format!("Jatayu \u{2014} {}", m.text),
+                Some(m) => format!("Jatayu: {}", m.text),
                 None => "Jatayu".to_string(),
             },
         };
@@ -624,7 +624,7 @@ impl Tray {
 const NO_ACCEL: Option<&str> = None;
 
 fn menu_error(e: tauri::Error) -> CommandError {
-    CommandError::new("tray", format!("the tray menu could not be built: {e}"))
+    CommandError::new("tray", format!("the tray menu couldn’t be built: {e}"))
 }
 
 /// Reject ids in the shell's own namespace, at any depth.

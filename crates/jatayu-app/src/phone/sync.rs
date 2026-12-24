@@ -719,7 +719,7 @@ pub(super) async fn connect_now(app: &AppHandle) -> CommandResult<()> {
     let SessionHandle::Remote(remote) = app.state::<AppState>().session() else {
         return Err(CommandError::new(
             codes::NO_VAULT,
-            "This phone is not connected to a computer yet",
+            "This phone isn’t connected to a computer yet",
         ));
     };
     let shell = app.state::<Shell>();

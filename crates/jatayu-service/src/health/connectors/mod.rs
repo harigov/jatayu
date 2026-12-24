@@ -398,7 +398,7 @@ fn native_infos() -> Vec<ConnectorInfo> {
         native(
             Connector::HEALTH_AUTO_EXPORT,
             "Health Auto Export",
-            "Retired — use the Jatayu iPhone app; delete this source and its automations",
+            "No longer used. Use the Jatayu iPhone app, then delete this source.",
             "globe",
         ),
         native(Connector::MANUAL, "Typed in here", "Typed in here", "pencil"),

@@ -116,8 +116,8 @@ impl Vault {
             .map(|c| c.id);
         if !on && default.is_none() {
             return Err(Error::Invalid(
-                "this computer can only be switched off as a calendar while new events go to one \
-                 of an account's calendars that can take them: choose that first"
+                "this computer can only be turned off as a calendar while new events go to one \
+                 of an account’s calendars that can take them: choose that first"
                     .into(),
             ));
         }
@@ -159,9 +159,7 @@ impl Vault {
         let off = calendars.iter().any(|c| c.is_default && c.this_computer_off);
         if off && id.is_none() {
             return Err(Error::Invalid(
-                "this computer is switched off as a calendar, so new events cannot go to it; \
-                 switch it back on first"
-                    .into(),
+                "this computer is turned off as a calendar. Turn it back on first.".into(),
             ));
         }
         if let Some(id) = id {
@@ -171,7 +169,7 @@ impl Vault {
                 .ok_or_else(|| Error::not_found("calendar", id))?;
             if !target.takes_new_events() {
                 return Err(Error::Invalid(format!(
-                    "{} cannot take new events, so it cannot be where they go",
+                    "{} can’t take new events, so it can’t be where they go",
                     target.name
                 )));
             }
@@ -268,7 +266,7 @@ impl Vault {
         // meaning "nothing on here" -- and it is written.
         if !ics.to_ascii_uppercase().contains("BEGIN:VCALENDAR") {
             return Err(Error::Invalid(
-                "that address did not return a calendar; the events already here have been kept"
+                "that address didn’t return a calendar; the events already here have been kept"
                     .into(),
             ));
         }
@@ -348,8 +346,7 @@ impl Vault {
         let mut calendar = self.calendar(id)?;
         if !matches!(calendar.origin, CalendarOrigin::Account { .. }) {
             return Err(Error::Invalid(
-                "sync_account_calendar was asked to sync a calendar that is not an account's"
-                    .into(),
+                "sync_account_calendar was asked to sync a calendar that isn’t an account’s".into(),
             ));
         }
         self.with_calendars(|c| c.upsert_events(id, upsert, remove))?;

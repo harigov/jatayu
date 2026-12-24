@@ -42,8 +42,8 @@
     {#if admin.held && !refused}
       <ActionRow
         label="This computer administers this server"
-        hint="Its token is in the keychain. Forgetting it does not revoke it on the server."
-        button="Forget the token"
+        hint="Its token is saved in your system’s password store. Removing it here doesn’t revoke it."
+        button="Remove token"
         onclick={() => admin.forget()}
       />
     {:else}
@@ -52,8 +52,9 @@
           {#if refused}
             The server no longer accepts the token this computer holds. Paste a new one.
           {:else}
-            Paste an administrator’s token to manage who is on this server. Make one on the server
-            with <code>jatayu admin token</code>.
+            To manage people here, paste an administrator token. Make one on the server with <code
+              >jatayu admin token</code
+            >.
           {/if}
         </p>
         <form class="set-inline" onsubmit={submit}>
@@ -62,8 +63,8 @@
             type="password"
             autocomplete="off"
             spellcheck="false"
-            placeholder="Administrator’s token"
-            aria-label="Administrator’s token"
+            placeholder="Administrator token"
+            aria-label="Administrator token"
             bind:value={token}
             disabled={admin.busy}
           />

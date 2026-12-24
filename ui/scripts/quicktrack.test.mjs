@@ -175,47 +175,47 @@ check('...and neither does whitespace', parseQuickTrack('   ').target, null)
 check(
   'an existing amount reads with its unit',
   describeQuickTrack(parseQuickTrack('swimming 45min', [tracker()])),
-  'Swimming — 45 min',
+  'Swimming: 45 min',
 )
 check(
   'an existing check reads as done',
   describeQuickTrack(parseQuickTrack('floss', [tracker({ name: 'Floss', kind: 'check' })])),
-  'Floss — done',
+  'Floss: done',
 )
 check(
   'a scale reads out of its ceiling',
   describeQuickTrack(
     parseQuickTrack('mood 7', [tracker({ name: 'Mood', kind: 'scale', scaleMax: 10 })]),
   ),
-  'Mood — 7 out of 10',
+  'Mood: 7 out of 10',
 )
 // A new tracker says so, and says what it will be. This is the one moment
 // to catch a wrong guess -- afterwards it is a merge in the Overview.
 check(
   'a new amount announces itself',
   describeQuickTrack(parseQuickTrack('swim 60min')),
-  'New tracker “swim” (in min) — 60',
+  'New tracker “swim” (in min): 60',
 )
 check(
   'a new habit announces itself',
   describeQuickTrack(parseQuickTrack('floss')),
-  'New tracker “floss” (a habit) — done',
+  'New tracker “floss” (a habit): done',
 )
 check(
   'a new scale says its ceiling',
   describeQuickTrack(parseQuickTrack('pain 3/5')),
-  'New tracker “pain” (out of 5) — 3',
+  'New tracker “pain” (out of 5): 3',
 )
 check('an empty line previews nothing', describeQuickTrack(parseQuickTrack('')), '')
 check(
   'a nameless number says what is wrong',
   describeQuickTrack(parseQuickTrack('42')),
-  'No tracker named in that',
+  'Add a name, like “swim 60min”',
 )
 check(
   'a decimal loses no precision and gains no zeroes',
   describeQuickTrack(parseQuickTrack('weight 78.40kg')),
-  'New tracker “weight” (in kg) — 78.4',
+  'New tracker “weight” (in kg): 78.4',
 )
 
 // ── a tracker the vault works out for itself ───────────────────────────
@@ -232,7 +232,7 @@ check(
   check(
     '...and says why rather than offering to record it',
     describeQuickTrack(parsed),
-    '“Time on piano” is worked out for you, not recorded by hand',
+    'Jatayu works out “Time on piano” for you. You can’t log it.',
   )
   check(
     'a tracker kept by hand still is',

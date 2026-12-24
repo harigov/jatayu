@@ -33,14 +33,14 @@
   const look = $derived(lookOf(agent.settings?.companion) ?? lookOf(undefined)!)
 
   const QUESTIONS = [
-    'What should I call you, and where are you?',
-    'How would you like me to talk to you?',
+    'What should Jatayu call you, and where are you?',
+    'How should Jatayu talk to you?',
     'What do you like to read about?',
     'What does your week look like?',
     'Who matters most to you?',
     'What matters most right now?',
-    'What do you do when you are not working?',
-    'Anything else you want true of me?',
+    'What do you do when you’re not working?',
+    'Anything else Jatayu should know?',
   ]
   let at = $state(0)
   const last = $derived(at === QUESTIONS.length - 1)
@@ -70,7 +70,7 @@
 
   /** Three lines, because the answer is one thing to a line. */
   const PRIORITY_EXAMPLE =
-    'Finish the budget proposal\nRun a half marathon in spring\nSpend more evenings with the kids'
+    'Finish the budget\nRun a half marathon in spring\nSpend more evenings with the kids'
 </script>
 
 <section class="interview">
@@ -93,7 +93,7 @@
       <label class="q">
         <span class="field-label">Your city</span>
         <input class="field" bind:value={a.city} placeholder="Lisbon" maxlength="200" />
-        <span class="hint">Roughly is fine. It is what the weather in your day is read for.</span>
+        <span class="hint">A rough answer is fine. It sets your local weather.</span>
       </label>
     {:else if at === 1}
       <div class="q">
@@ -110,7 +110,7 @@
         </div>
       </div>
       <div class="q">
-        <span class="field-label" id="q-push">When you put something off, I should</span>
+        <span class="field-label" id="q-push">When you put something off, Jatayu should</span>
         <Segmented
           value={a.push}
           options={PUSHES.map((p) => ({ value: p.id, label: p.label }))}
@@ -130,7 +130,7 @@
         />
       </label>
       <label class="q">
-        <span class="field-label">The language I should answer in</span>
+        <span class="field-label">The language Jatayu should answer in</span>
         <input class="field" bind:value={a.language} placeholder="English" maxlength="60" />
       </label>
     {:else if at === 2}
@@ -155,21 +155,21 @@
           bind:value={a.interestsMore}
           placeholder="Arsenal, Nils Frahm, Severance"
         ></textarea>
-        <span class="hint">Commas or new lines. They steer what the Feed puts first.</span>
+        <span class="hint">Use commas or new lines. The Feed puts these first.</span>
       </label>
     {:else if at === 3}
       <div class="times">
         <label class="q">
-          <span class="field-label">I wake up around</span>
+          <span class="field-label">You wake up around</span>
           <input class="field" type="time" bind:value={a.wake} />
         </label>
         <label class="q">
-          <span class="field-label">I go to bed around</span>
+          <span class="field-label">You go to bed around</span>
           <input class="field" type="time" bind:value={a.sleep} />
         </label>
       </div>
       <div class="q">
-        <span class="field-label" id="q-days">I work on</span>
+        <span class="field-label" id="q-days">You work on</span>
         <div class="chips" role="group" aria-labelledby="q-days">
           {#each WEEKDAYS as d (d.id)}
             <button
@@ -237,7 +237,7 @@
           <button
             class="btn btn-outline btn-sm"
             onclick={() => a.family.push({ name: '', relationship: '', birthday: '' })}
-            >Add somebody</button
+            >Add person</button
           >
         </div>
         <span class="hint">
@@ -246,16 +246,16 @@
         </span>
       </div>
       <label class="q">
-        <span class="field-label">Anything else I should know about them</span>
+        <span class="field-label">Anything else Jatayu should know about them</span>
         <textarea class="field" rows="2" bind:value={a.familyMore}></textarea>
       </label>
     {:else if at === 5}
       <label class="q">
-        <span class="field-label">One thing to a line</span>
+        <span class="field-label">One per line</span>
         <textarea class="field" rows="5" bind:value={a.priorities} placeholder={PRIORITY_EXAMPLE}
         ></textarea>
         <span class="hint">
-          The first line becomes this month's priority; the lines become goals you can change later.
+          The first line is this month’s priority. Each line becomes a goal you can change.
         </span>
       </label>
     {:else if at === 6}
@@ -288,9 +288,9 @@
           class="field"
           rows="5"
           bind:value={a.soulMore}
-          placeholder="Tell me when I am wrong. Do not flatter me. Treat my mornings as quiet."
+          placeholder="Tell me when I’m wrong. Don’t flatter me. Keep my mornings quiet."
         ></textarea>
-        <span class="hint">It goes into my soul as written.</span>
+        <span class="hint">It goes into Jatayu’s personality as written.</span>
       </label>
     {/if}
   </div>

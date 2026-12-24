@@ -1,0 +1,80 @@
+---
+title: AI providers and models
+about: Choose who runs the AI, which model does what, and what it costs.
+group: What Jatayu does for you
+settings: models, ai
+order: 8
+related: assistant, privacy, voice, troubleshooting
+words: model, llm, openai, anthropic, claude, gemini, google, openrouter, ollama, lm studio, gpt, api key, token, price, cost, billing, subscription, offline, local ai
+---
+
+Assistant runs on an AI model: either at a company you choose and pay directly, or on your own computer. Everything else in Jatayu works without one. You set this up in [Settings → Models](settings:models).
+
+## Choosing a provider
+
+- **OpenRouter** is the quickest. Choose **Connect OpenRouter**, sign in in your browser and add a few dollars of credit. There is no key to copy. Jatayu only uses OpenRouter providers that don’t keep your data or train on it.
+- **OpenAI**, **Google** and **Anthropic** need an API key. Anthropic can’t do speech or pictures.
+- **Ollama** and **LM Studio** run models on your computer.
+- Another server that works like OpenAI’s: enter its **Server address**, under **Advanced**.
+
+## What an API key is
+
+An API key is a password from your AI provider that lets Jatayu use it. You make one on the provider’s website and paste it into **API key**. It is stored encrypted in your vault.
+
+A ChatGPT or Claude subscription doesn’t include an API key. The two are billed separately. With a key you pay for what you use.
+
+## Which model does what
+
+Under **Language**, set up **Everyday** first. The others are optional.
+
+| Model    | What it does                                           | If it’s off                             |
+| -------- | ------------------------------------------------------ | --------------------------------------- |
+| Deep     | Long research, the weekly brief and the nightly review | Everyday does it                        |
+| Everyday | Chats, routines, meeting notes, mail writing           | Assistant can’t run                     |
+| Fast     | Quick help as you type, sorting mail                   | That help doesn’t happen                |
+| Sorting  | Files mail into your own categories                    | Fast sorts into the standard categories |
+
+**Sorting** has its own tab. The **Voice mode** model, under **Language**, answers when you talk. **Speech**, **Voice** and **Image** turn speech into text, give Jatayu a voice and make pictures.
+
+A smarter model costs more for each answer. **Thinking time** also adds to the cost.
+
+## Turning single features on
+
+[Settings → AI features](settings:ai) has one switch for each thing AI does inside an app, and says what each one sends. **As you work** helpers use your Fast model and work even with Assistant off.
+
+## Models on your own computer
+
+What you ask then stays on your computer. It costs nothing to run, and is slower and usually less capable.
+
+For language:
+
+1. Install Ollama or LM Studio and download a model in it.
+2. In [Settings → Models](settings:models), choose it as the **Provider** for **Everyday**.
+3. Enter the **Model name** and choose **Save**.
+
+For speech, voice, pictures and sorting, turn on the model on its tab, choose the option that runs on this computer, and download it there. Speech also needs the **Speech kit** download. The built-in voice speaks English only.
+
+## When credit runs out
+
+With OpenRouter, a chat says “Your OpenRouter account has no credit” and offers **Open Models**. Chats, briefs, routines and other AI help stop working until you add credit. Your apps keep working.
+
+1. Open [Settings → Models](settings:models).
+2. Check **Credit left**.
+3. Choose **Add credit**.
+4. Ask again, or use **Run now** or **Make one now** for what was missed.
+
+With another provider, add credit on its website, then try again. A chat may say “Your AI provider says this account is out of credit”. A new OpenAI account with no billing set up says the same.
+
+## Questions
+
+**What does it cost?**
+You pay for what you use, to your provider. Chatting now and then costs little. Research, long routines and nightly reviews cost more. A few dollars of credit is enough to try it.
+
+**Can Jatayu read what I send?**
+Jatayu has no server in between. Your computer sends it to the provider you chose. See [what leaves your computer](help:privacy#what-leaves-your-computer).
+
+**I changed provider and mail stopped sorting. Why?**
+Each account asks you to check **I understand** again. Find it in [Settings → Accounts](settings:accounts).
+
+**The provider says it doesn’t have this model.**
+Check the **Model name** against the provider’s own list.

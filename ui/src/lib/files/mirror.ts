@@ -159,7 +159,7 @@ export function statusLine(status: MirrorStatus): string {
     case 'off':
       return 'Off.'
     case 'unavailable':
-      return `Not available: ${st.reason ?? 'the folder cannot be reached'}.`
+      return st.reason ? `Can’t reach the folder: ${st.reason}.` : 'Can’t reach the folder.'
     case 'error':
       return st.message ? `It stopped: ${st.message}` : 'It stopped with an error.'
     case 'syncing': {

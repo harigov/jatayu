@@ -149,7 +149,7 @@ async fn weather(
     };
     let place = profile.location.trim().to_string();
     if place.is_empty() {
-        return Err("no home town is set in Settings \u{2192} About you".into());
+        return Err("add your home town in Settings \u{2192} About you".into());
     }
     // The weekly brief wants today and the seven days after it; the cached
     // forecast the Overview's card asked for may hold only three.

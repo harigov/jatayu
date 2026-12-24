@@ -232,14 +232,14 @@
 
   {#if lastNight > 0}
     <p class="note" role="status">
-      Changed last night: {lastNight}
-      {lastNight === 1 ? 'thing' : 'things'} in what it remembers.
-      <button class="link" onclick={() => assistant.showChanges('memory')}>See what it did</button>
+      {lastNight}
+      {lastNight === 1 ? 'memory' : 'memories'} changed last night.
+      <button class="link" onclick={() => assistant.showChanges('memory')}>See what changed</button>
     </p>
   {/if}
 
   {#if memoryProposals.length > 0}
-    <SettingsSection title="What it would like to remember" plain>
+    <SettingsSection title="Should Jatayu remember this?" plain>
       <div class="proposals">
         {#each memoryProposals as p (p.id)}
           <ProposalGhost proposal={p} confirm={true} color="var(--accent)">
@@ -252,7 +252,7 @@
 
   <SettingsSection
     title="Topics"
-    info="Kept in topics. It reads each topic’s summary at the start of every conversation and opens the rest when you get onto it."
+    info="Jatayu reads each topic’s summary when a chat starts, and the details when the subject comes up."
     plain
   >
     <div class="split" class:phone={phone.on}>
@@ -269,7 +269,7 @@
               {' '.repeat(r.depth)}{r.topic.name} · {counts.get(r.topic.id) ?? 0}
             </option>
           {/each}
-          {#if struck.length > 0}<option value="struck">Struck out · {struck.length}</option>{/if}
+          {#if struck.length > 0}<option value="struck">Marked wrong · {struck.length}</option>{/if}
         </select>
         <button class="btn btn-sm btn-outline newtopic" onclick={() => beginMake(null)}
           >New topic</button
@@ -306,7 +306,7 @@
               aria-current={current === 'struck' ? 'true' : undefined}
               onclick={() => (picked = 'struck')}
             >
-              <span class="side-text">Struck out</span>
+              <span class="side-text">Marked wrong</span>
               <span class="side-count">{struck.length}</span>
             </button>
           {/if}
@@ -385,14 +385,14 @@
                 <p class="gist">{topic.summary}</p>
               {:else}
                 <p class="dim">
-                  No summary yet. It writes one when it has enough to say, or you can write it.
+                  No summary yet. Jatayu writes one as it learns, or write your own.
                 </p>
               {/if}
               <div class="meta">
                 {#if topic.pinned}
-                  <span class="dim">Yours: the assistant adds beside it</span>
+                  <span class="dim">Yours. Jatayu adds beside it, never over it.</span>
                   <button class="btn btn-sm btn-outline" onclick={() => void handBack(topic)}>
-                    Let it keep this up to date
+                    Let Jatayu update it
                   </button>
                 {:else if topic.summary}
                   <span class="dim">Last rewritten {relativeTime(topic.updatedAt)}</span>
@@ -407,19 +407,20 @@
         {:else if current === 'inbox'}
           <h3 class="pane-title">Not yet filed</h3>
           <p class="hint">
-            Things it knows that have no topic yet. It files them as it goes; you can move them
-            yourself.
+            Memories without a topic. Jatayu files them over time, or move them yourself.
           </p>
         {:else}
-          <h3 class="pane-title">What it won’t assume</h3>
-          <p class="hint">Struck out, and kept — so a later dream cannot learn them again.</p>
+          <h3 class="pane-title">Marked wrong</h3>
+          <p class="hint">
+            You said these are wrong. They’re kept so Jatayu doesn’t learn them again.
+          </p>
         {/if}
 
         {#if current !== 'struck'}
           {#if adding}
             <input
               class="field"
-              aria-label="A fact to remember"
+              aria-label="Something to remember"
               placeholder="Plans the week on Sunday evening"
               bind:value={newFact}
               use:focusOnMount
@@ -435,7 +436,7 @@
           {:else}
             <div class="tools">
               <button class="btn btn-sm btn-outline" onclick={() => (adding = true)}
-                >Add a fact</button
+                >Add a memory</button
               >
               {#if topic && (row?.depth ?? 0) < MAX_DEPTH - 1}
                 <button class="btn btn-sm btn-outline" onclick={() => beginMake(topic.id)}>
@@ -494,8 +495,8 @@
         {:else}
           {#if groups.worked.length > 0}
             <SettingsSection
-              title="What it has worked out"
-              note="Worked out, not told. It may be wrong: say so, and it stops assuming it."
+              title="What Jatayu has noticed"
+              note="Jatayu worked these out itself. Mark any that are wrong."
             >
               {#each groups.worked as m (m.id)}
                 <MemoryItem memory={m} {rows} onforget={askForget} />
@@ -521,7 +522,7 @@
             <p class="hint">
               {topic
                 ? 'Nothing filed here yet.'
-                : 'Nothing yet. It will remember things as you talk to it.'}
+                : 'Nothing yet. Jatayu remembers things as you talk.'}
             </p>
           {/if}
         {/if}
@@ -544,7 +545,7 @@
   <div class="set-card">
     <LinkRow
       label="About you"
-      hint="What will not change, like your name or where you live, belongs there."
+      hint="Put lasting facts, like your name and city, there."
       tab="profile"
     />
   </div>
@@ -553,9 +554,7 @@
 {#if pendingForget}
   <ConfirmDialog
     title="Forget this?"
-    detail={'“' +
-      pendingForget.text +
-      '” will be removed. It goes to Recently deleted first, where it can be put back.'}
+    detail={'“' + pendingForget.text + '” goes to Recently deleted, where you can restore it.'}
     confirmLabel="Forget"
     onconfirm={forget}
     oncancel={() => (pendingForget = null)}
@@ -565,7 +564,7 @@
 {#if confirming && topic}
   <ConfirmDialog
     title="Delete “{topic.name}”?"
-    detail={`Its ${counts.get(topic.id) ?? 0} ${(counts.get(topic.id) ?? 0) === 1 ? 'memory' : 'memories'} and any subtopics move to ${intoName}. Nothing it knows is lost.`}
+    detail={`Its ${counts.get(topic.id) ?? 0} ${(counts.get(topic.id) ?? 0) === 1 ? 'memory' : 'memories'} and any subtopics move to ${intoName}. Nothing is lost.`}
     confirmLabel="Delete topic"
     onconfirm={() => void removeTopic()}
     oncancel={() => (confirming = false)}

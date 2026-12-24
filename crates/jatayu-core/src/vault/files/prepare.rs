@@ -44,7 +44,7 @@ impl<'a> Prepared<'a> {
                 let p = p.trim();
                 if p.chars().count() > MAX_PLACE_LEN {
                     return Err(Error::Invalid(format!(
-                        "a place's name is at most {MAX_PLACE_LEN} characters"
+                        "a place’s name is at most {MAX_PLACE_LEN} characters"
                     )));
                 }
                 Some((!p.is_empty()).then(|| p.to_string()))
@@ -61,7 +61,7 @@ impl<'a> Prepared<'a> {
         for (key, value) in &update.properties {
             if !valid_property_key(key) {
                 return Err(Error::Invalid(format!(
-                    "{key:?} is not a property key: lowercase words joined by dots, at least two"
+                    "{key:?} isn’t a property key: lowercase words joined by dots, at least two"
                 )));
             }
             if let Some(value) = value {
@@ -85,10 +85,10 @@ impl<'a> Prepared<'a> {
             people: update
                 .people
                 .as_deref()
-                .map(|l| clean_list(l, MAX_TAG_LEN, "a person's name"))
+                .map(|l| clean_list(l, MAX_TAG_LEN, "a person’s name"))
                 .transpose()?,
-            add_people: clean_list(&update.add_people, MAX_TAG_LEN, "a person's name")?,
-            remove_people: clean_list(&update.remove_people, MAX_TAG_LEN, "a person's name")?,
+            add_people: clean_list(&update.add_people, MAX_TAG_LEN, "a person’s name")?,
+            remove_people: clean_list(&update.remove_people, MAX_TAG_LEN, "a person’s name")?,
             place,
             rating,
             taken_at,
@@ -211,7 +211,7 @@ pub(super) fn check_property(key: &str, value: &PropValue) -> Result<()> {
         }
     };
     if bad {
-        return Err(Error::Invalid(format!("{key}: that value is not allowed")));
+        return Err(Error::Invalid(format!("{key}: that value isn’t allowed")));
     }
     Ok(())
 }
@@ -234,6 +234,6 @@ pub(super) fn parse_taken(text: &str, zone: &TimeZone) -> Result<Timestamp> {
         return Ok(z.timestamp());
     }
     Err(Error::Invalid(format!(
-        "{text:?} is not a time: use YYYY-MM-DD, YYYY-MM-DDTHH:MM:SS or an RFC 3339 time"
+        "{text:?} isn’t a time: use YYYY-MM-DD, YYYY-MM-DDTHH:MM:SS or an RFC 3339 time"
     )))
 }

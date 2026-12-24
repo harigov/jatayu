@@ -599,7 +599,7 @@ const MEDIA_ACTIONS = new Map<string, Tenses>([
   ['toggle', ['Playing or pausing', 'Played or paused', 'Play or pause']],
   ['next', ['Skipping to the next track', 'Skipped to the next track', 'Skip to the next track']],
   ['previous', ['Going back a track', 'Went back a track', 'Go back a track']],
-  ['status', ["Checking what's playing", "Checked what's playing", "Check what's playing"]],
+  ['status', ['Checking what’s playing', 'Checked what’s playing', 'Check what’s playing']],
 ])
 
 /** Where a page lives, for a card too narrow for a whole address. */
@@ -633,7 +633,7 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
     // step, asked once instead of card by card. The subject says how many,
     // and lists them.
     case 'confirm_together':
-      return { text: done ? 'Agreed to' : 'All at once:', detail: null }
+      return { text: done ? 'Agreed to' : 'All together:', detail: null }
     case 'web_search':
       return {
         text: running
@@ -658,10 +658,20 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
         detail: place,
       }
     }
+    case 'search_help':
+      return {
+        text: running ? 'Looking in Help' : done ? 'Looked in Help' : 'Look in Help',
+        detail: arg(args, 'query'),
+      }
     case 'look_up_item':
       return {
         text: running ? 'Looking up' : done ? 'Looked up' : 'Look up',
         detail: arg(args, 'title'),
+      }
+    case 'list_blocks':
+      return {
+        text: running ? 'Checking' : done ? 'Checked' : 'Check',
+        detail: 'your time blocks',
       }
     case 'update_plan':
       return {
@@ -674,7 +684,7 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
       const raw = args && typeof args === 'object' ? (args as Record<string, unknown>).kits : null
       const kits = Array.isArray(raw) ? raw.filter((k): k is string => typeof k === 'string') : []
       return {
-        text: running ? 'Getting tools for' : done ? 'Got tools for' : 'Get tools for',
+        text: running ? 'Opening' : done ? 'Opened' : 'Open',
         detail: kits.length ? kits.join(', ') : null,
       }
     }
@@ -682,7 +692,7 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
     // Summarise does.
     case 'summarize_thread':
       return {
-        text: running ? 'Summarising' : done ? 'Summarised' : 'Summarise',
+        text: running ? 'Summarizing' : done ? 'Summarized' : 'Summarize',
         detail: null,
       }
     // Read out in full after the reply, in a spoken conversation.
@@ -998,7 +1008,7 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
       const id = count(args, 'id')
       const which = flag(args, 'all') ? 'all timers' : id !== null ? `timer ${id}` : 'a timer'
       return {
-        text: running ? `Cancelling ${which}` : done ? `Cancelled ${which}` : `Cancel ${which}`,
+        text: running ? `Canceling ${which}` : done ? `Canceled ${which}` : `Cancel ${which}`,
         detail: null,
       }
     }
@@ -1020,10 +1030,10 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
     case 'list_practice_topics':
       return {
         text: running
-          ? 'Looking at what you are practising'
+          ? 'Looking at what you are practicing'
           : done
-            ? 'Looked at what you are practising'
-            : 'Look at what you are practising',
+            ? 'Looked at what you are practicing'
+            : 'Look at what you are practicing',
         detail: null,
       }
     case 'list_practice_cards':
@@ -1210,7 +1220,7 @@ export function workSummary(turn: Turn): string {
     parts.push(`Worked for ${elapsed(turn.endedAt - turn.startedAt)}`)
   }
   parts.push(`${steps} ${steps === 1 ? 'step' : 'steps'}`)
-  if (failed > 0) parts.push(`${failed} did not work`)
+  if (failed > 0) parts.push(`${failed} failed`)
   return parts.join(' · ')
 }
 

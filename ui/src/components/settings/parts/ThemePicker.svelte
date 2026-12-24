@@ -6,6 +6,7 @@
   // drawn from the same tokens as the window itself (see `themes.ts`), and a
   // theme added to `themes.css` and `THEMES` appears here without anything
   // in this file changing.
+  import { mobileShell } from '../../../lib/api'
   import { app } from '../../../lib/state.svelte'
   import { THEMES, type ThemeChoice, type ThemeId } from '../../../lib/ui/themes'
   import Icon from '../../ui/Icon.svelte'
@@ -105,7 +106,7 @@
       {@render mini('dark')}
     </span>
     <span class="label">
-      <span class="name">Match desktop</span>
+      <span class="name">Match this {mobileShell ? 'phone' : 'computer'}</span>
       {#if app.theme === 'system'}<span class="tick"><Icon name="check" size={13} /></span>{/if}
     </span>
   </button>

@@ -22,7 +22,7 @@
 </script>
 
 <!-- `Sheet` puts the picker away on Escape and a phone's back button, as Cancel does. -->
-<Sheet title="Label this thread as…" label="Label this thread" onclose={oncancel} onsubmit={submit}>
+<Sheet title="Label as…" label="Label this conversation" onclose={oncancel} onsubmit={submit}>
   <form
     onsubmit={(e) => {
       e.preventDefault()
@@ -33,7 +33,7 @@
       class="field"
       use:focusOnMount
       bind:value={text}
-      placeholder="Label"
+      placeholder="Label name"
       aria-label="Label"
       autocomplete="off"
       spellcheck="false"
@@ -43,7 +43,7 @@
   {#snippet footer()}
     <span class="spacer"></span>
     <button class="btn" onclick={oncancel}>Cancel</button>
-    <button class="btn btn-primary" disabled={!text.trim()} onclick={submit}>Apply</button>
+    <button class="btn btn-primary" disabled={!text.trim()} onclick={submit}>Add label</button>
   {/snippet}
 </Sheet>
 

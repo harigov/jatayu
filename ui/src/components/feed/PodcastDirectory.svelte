@@ -42,7 +42,7 @@
   type Tab = 'podcasts' | 'feeds'
   const TABS: { id: Tab; label: string }[] = [
     { id: 'podcasts', label: 'Podcasts' },
-    { id: 'feeds', label: 'Feeds' },
+    { id: 'feeds', label: 'Sites' },
   ]
 
   const tab = $derived<Tab>(feed.directoryTab === 'feeds' ? 'feeds' : 'podcasts')
@@ -282,8 +282,8 @@
       <input
         class="field"
         type="search"
-        placeholder="Search feeds, or paste an address"
-        aria-label="Search feeds, or paste an address"
+        placeholder="Search, or paste an address"
+        aria-label="Search, or paste an address"
         spellcheck="false"
         autocomplete="off"
         bind:value={feedQuery}
@@ -301,8 +301,8 @@
       <button class="address" onclick={lookAtAddress}>
         <span class="address-icon"><Icon name="globe" size={16} /></span>
         <span class="who">
-          <b>Look for a feed at {addressHost}</b>
-          <small>The page is read, and what feeds it has are offered to follow.</small>
+          <b>Look at {addressHost}</b>
+          <small>Jatayu checks that page for something to follow.</small>
         </span>
         <Icon name="chevron" size={14} />
       </button>
@@ -375,18 +375,20 @@
           {/each}
         </ul>
       {/if}
-      <p class="hint source">Podcasts are from Apple's directory.</p>
+      <p class="hint source">
+        From Apple’s podcast directory. Your search words are sent to Apple.
+      </p>
     {:else}
       {#if typed === ''}
-        <p class="hint">Search for a feed by name, or paste the address of a site or a feed.</p>
+        <p class="hint">Search by name, or paste a site or feed address.</p>
       {:else if feed.directoryError}
         <p class="error">{feed.directoryError}</p>
       {:else if feed.directoryLoading && feedRows.length === 0}
         <Loading label="Searching…" />
       {:else if feedRows.length === 0}
-        <EmptyState lead={`No feed matches “${typed}”.`} centred={false} />
+        <EmptyState lead={`Nothing matches “${typed}”.`} centred={false} />
       {:else}
-        <ul class="hits" aria-label="Feeds found">
+        <ul class="hits" aria-label="Sources found">
           {#each feedRows as hit (hit.feedUrl)}
             {@const picture = pictureOf(hit.icon)}
             {@const done = followed(hit.feedUrl, hit.followed)}
@@ -418,7 +420,7 @@
           {/each}
         </ul>
       {/if}
-      <p class="hint source">Feeds are found with Feedly's search.</p>
+      <p class="hint source">Search by Feedly. Your search words are sent to them.</p>
     {/if}
   </div>
 </Sheet>

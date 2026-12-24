@@ -172,7 +172,7 @@ pub async fn with_files(
             if file.status.is_trashed() {
                 return Err(CommandError::new(
                     codes::INVALID,
-                    format!("{} is in the trash, so it cannot be sent.", file.name),
+                    format!("{} is in Recently deleted, so it can’t be sent.", file.name),
                 ));
             }
             // A clinical document's page or a meal's photograph is Health's,
@@ -182,7 +182,7 @@ pub async fn with_files(
             if file.origin == jatayu_core::files::FileOrigin::Health {
                 return Err(CommandError::new(
                     codes::FORBIDDEN,
-                    format!("{} is one of Health's files and cannot be sent here.", file.name),
+                    format!("{} is one of Health’s files and cannot be sent here.", file.name),
                 ));
             }
             // A picture the interface already made ready from this very file

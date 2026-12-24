@@ -173,7 +173,7 @@
       <button
         class="ctl"
         disabled={voice.active}
-        title={voice.active ? 'You are talking to the assistant' : 'Ask about this'}
+        title={voice.active ? 'You’re talking to Jatayu' : 'Ask about this'}
         aria-label="Ask about this"
         onclick={() => void voice.askAboutPlaying()}
       >
@@ -184,7 +184,7 @@
       class="ctl phone-more"
       data-menu-trigger
       aria-haspopup="menu"
-      aria-label="Skip, speed, sleep timer and more"
+      aria-label="Skip, speed and sleep timer"
       onclick={moreMenu}
     >
       <Icon name="more" size={16} weight={1.6} />

@@ -40,7 +40,7 @@
       ? 'The Feed isn’t available on this device.'
       : overview.loading
         ? 'Looking at what is unread…'
-        : 'Nothing followed yet.',
+        : 'Follow a source in the Feed and its unread stories show here.',
   )
 
   const folderRows = $derived(
@@ -78,7 +78,7 @@
     value={readingTotal.toLocaleString()}
     note={readingTotal > 0
       ? `unread in ${plural(overview.newsSources.length, 'source')}`
-      : 'unread — you are all caught up'}
+      : 'unread: you’re all caught up'}
   />
 {/snippet}
 

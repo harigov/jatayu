@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What the assistant is waiting on you for, at the top of the Overview.
+  // What the assistant is waiting on you for, at the top of Home.
   //
   // Everything it prepared and did not do is a proposal -- a task, time on
   // the calendar, a note, a routine, a skill, a memory, mail to send -- and
@@ -17,7 +17,6 @@
 
   import { assistant } from '../../lib/assistant/assistant.svelte'
   import { groupMemories, PROPOSAL_KIND_LABELS } from '../../lib/assistant/dream'
-  import { phone } from '../../lib/phone/phone.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import { library } from '../../lib/library/library.svelte'
   import { proposals, recordAs } from '../../lib/assistant/proposals.svelte'
@@ -27,6 +26,7 @@
   import type { Proposal, ProposalKind } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import OutboxAlert from '../mail/OutboxAlert.svelte'
   import ProposalGhost from '../assistant/ProposalGhost.svelte'
 
@@ -66,7 +66,7 @@
   /** Rows drawn before "Show all": enough to answer a few on the way past, and
    *  not so many that a night's worth of proposals is the whole of the page.
    *  Each group gives its first before any gives its second. */
-  const most = $derived(phone.on ? 3 : 6)
+  const most = 3
   const folded = $derived(!all && count > most + 1)
   const shares = $derived.by(() => {
     const sizes: number[] = [...groups.map((g) => g.rows.length), noticed.length]
@@ -141,9 +141,13 @@
 <OutboxAlert />
 
 {#if proposals.enabled && count > 0}
-  <section class="attention" aria-label="Needs attention">
+  <section class="attention" aria-label="Needs you">
     <header>
-      <h2>Needs attention</h2>
+      <h2>Needs you</h2>
+      <InfoTip
+        label="Needs you"
+        text="What Jatayu suggests or wants to check with you. Suggestions wait until you accept them."
+      />
       <span class="count">{count}</span>
       <span class="spacer"></span>
       <button class="link answered" onclick={() => panels.openSettings('proposals')}>
@@ -154,7 +158,7 @@
         class={hidden ? 'fold' : 'fold down'}
         size="small"
         icon="chevron"
-        label={hidden ? 'Show what needs attention' : 'Hide what needs attention'}
+        label={hidden ? 'Show suggestions' : 'Hide suggestions'}
         aria-expanded={!hidden}
         onclick={() => (hidden = !hidden)}
       />
@@ -178,7 +182,7 @@
 
         {#if noticedDrawn.length > 0}
           <div class="group">
-            <h3>What it has noticed about you</h3>
+            <h3>What Jatayu noticed about you</h3>
             {#each noticedDrawn as memory (memory.id)}
               <div class="noticed">
                 <span class="spark"><Icon name="sparkle" size={14} /></span>
@@ -186,7 +190,7 @@
                 <span class="answers">
                   <button
                     class="answer yes"
-                    aria-label="True"
+                    aria-label="That’s true"
                     onclick={() => void assistant.answerNoticed(memory.id, 'confirmed')}
                   >
                     <Icon name="tick" size={15} />

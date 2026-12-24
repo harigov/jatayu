@@ -55,7 +55,7 @@ impl BackupSettings {
     pub fn validate(&self) -> Result<()> {
         if !FREQUENCIES.contains(&self.every_hours) {
             return Err(Error::Invalid(format!(
-                "a backup can be made every {} hours; {} is not one of them",
+                "a backup can be made every {} hours; {} isn’t one of them",
                 FREQUENCIES.map(|h| h.to_string()).join(", "),
                 self.every_hours
             )));
@@ -233,7 +233,7 @@ impl Destination {
                 }
                 if !std::path::Path::new(path).is_absolute() {
                     return Err(Error::Invalid(format!(
-                        "{path} is not a full path; choose the folder again"
+                        "{path} isn’t a full path; choose the folder again"
                     )));
                 }
                 Ok(())
@@ -244,18 +244,17 @@ impl Destination {
                 if let Some(e) = endpoint.as_deref().map(str::trim).filter(|e| !e.is_empty()) {
                     if !e.starts_with("https://") && !e.starts_with("http://") {
                         return Err(Error::Invalid(
-                            "the endpoint must start with https:// or http://".into(),
+                            "the address must start with https:// or http://".into(),
                         ));
                     }
                     if e.starts_with("http://") && !crate::llm::is_loopback(e) {
                         return Err(Error::Invalid(
-                            "an endpoint off this computer must be https:// -- the requests \
-                             carry your access key's signature"
+                            "use an https:// address, so your access key is protected on the way"
                                 .into(),
                         ));
                     }
                     if e.contains(char::is_whitespace) {
-                        return Err(Error::Invalid("the endpoint cannot contain spaces".into()));
+                        return Err(Error::Invalid("the address can’t contain spaces".into()));
                     }
                 }
                 Ok(())
@@ -279,7 +278,7 @@ fn check_bucket(bucket: &str) -> Result<()> {
         Ok(())
     } else {
         Err(Error::Invalid(format!(
-            "{b:?} is not a bucket name: lowercase letters, digits, dots and dashes"
+            "{b:?} isn’t a bucket name: lowercase letters, digits, dots and dashes"
         )))
     }
 }
@@ -287,10 +286,10 @@ fn check_bucket(bucket: &str) -> Result<()> {
 fn check_prefix(prefix: &str) -> Result<()> {
     let p = prefix.trim().trim_matches('/');
     if p.split('/').any(|part| part == ".." || part == ".") || p.contains("//") {
-        return Err(Error::Invalid(format!("{p:?} is not a folder name inside a bucket")));
+        return Err(Error::Invalid(format!("{p:?} isn’t a folder name inside a bucket")));
     }
     if p.chars().any(|c| c.is_control()) {
-        return Err(Error::Invalid("the folder name cannot contain control characters".into()));
+        return Err(Error::Invalid("the folder name can’t contain control characters".into()));
     }
     Ok(())
 }

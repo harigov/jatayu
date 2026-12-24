@@ -17,7 +17,7 @@
   import SideRow from '../ui/sidebar/SideRow.svelte'
 
   const LABELS: Record<HealthView, string> = {
-    today: 'Dashboard',
+    today: 'Overview',
     activity: 'Activity',
     training: 'Training',
     sleep: 'Sleep',

@@ -392,8 +392,7 @@
 
 {#if mine.length === 0 && !adding}
   <p class="dim small">
-    How you would know it is happening: an hour or two a week on it, twelve books this year, no more
-    than an hour of TV a day.
+    How you’ll know it’s working: 2 hours a week, 12 books a year, under 1 hour of TV a day.
   </p>
   {#if tracking.enabled}
     <button class="btn btn-sm btn-outline" disabled={!writable} onclick={startAdding}>
@@ -517,12 +516,11 @@
         {/each}
       </select>
       <p class="dim small">
-        Counted on the day each workout started, from what Health has recorded.
+        Counted on the day each workout started, from your workouts in Health.
       </p>
     {:else if adding.measure.startsWith('measure:')}
       <p class="dim small">
-        Worked out from the notes of recorded meetings. A week or a month is judged on the middle
-        value, or the total for minutes.
+        From your recorded meetings. A week or month uses the typical meeting; minutes are added up.
       </p>
     {:else if adding.measure === 'tasksDone'}
       <p class="dim small">Tasks you finish under this goal, counted on the day you finish them.</p>

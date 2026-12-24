@@ -77,9 +77,9 @@ export const UNTIL_CHOICES: readonly NoticeUntil[] = [
 ]
 
 const CHANNEL_LABELS: Record<NoticeChannel, string> = {
-  thread: 'The thread',
+  thread: 'The chat',
   desktop: 'Desktop',
-  panel: 'Panel',
+  panel: 'Mini window',
   voice: 'Voice',
   call: 'A call',
   email: 'Email',
@@ -100,10 +100,10 @@ const CHANNEL_HOW: Record<NoticeChannel, string> = {
   voice: 'by voice',
   call: 'by calling you',
   desktop: 'on the desktop',
-  panel: 'on the panel',
+  panel: 'in the mini window',
   email: 'by email',
   brief: 'in your brief',
-  thread: 'in the thread',
+  thread: 'in the chat',
   push: 'on your phone',
 }
 
@@ -116,17 +116,17 @@ const TOLD: Record<NoticeChannel, string> = {
   voice: 'Told by voice',
   call: 'Told on a call',
   desktop: 'Shown on the desktop',
-  panel: 'Shown on the panel',
+  panel: 'Shown in the mini window',
   email: 'Sent by email',
   brief: 'Kept for your brief',
-  thread: 'Written in the thread',
+  thread: 'Written in the chat',
   push: 'Sent to your phone',
 }
 
 const URGENCY_LABELS: Record<NoticeUrgency, string> = {
   low: 'Low',
   normal: 'Normal',
-  high: 'Needs you',
+  high: 'High',
   critical: 'Must reach you',
 }
 
@@ -136,10 +136,10 @@ export function urgencyLabel(urgency: NoticeUrgency | null | undefined): string 
 }
 
 const URGENCY_HINTS: Record<NoticeUrgency, string> = {
-  low: 'Never interrupts. Kept for your brief or for when you are back.',
-  normal: 'Told when you asked to hear about it; otherwise gathered up.',
+  low: 'Never interrupts. Saved for your brief or your return.',
+  normal: 'Sent right away, unless you’re away or it’s a busy hour. Then it’s bundled.',
   high: 'A question, a decision or something stuck.',
-  critical: 'Goes from the desktop to your phone, then a call, until you answer.',
+  critical: 'Computer, then phone, then a call if you allow calls, until you answer.',
 }
 
 /** What choosing an urgency does, in one line, for under a picker. */
@@ -194,13 +194,13 @@ function untilTime(iso: string, now: Date): string {
 export function untilText(until: NoticeUntil, now = new Date()): string {
   switch (until.type) {
     case 'stop':
-      return 'until you tell me to stop'
+      return 'until you stop it'
     case 'endOfDay':
       return 'until the end of your day'
     case 'voiceEnds':
       return 'until you end voice mode'
     case 'backAtDesk':
-      return "until you're back at your desk"
+      return 'until you’re back at your desk'
     case 'at':
       return untilTime(until.at, now)
   }
@@ -270,7 +270,7 @@ function newest(list: NoticeDelivery[]): NoticeDelivery | undefined {
 /**
  * Where a notice went, for the row under it: "Told by voice · 2 min ago",
  * "Kept for your brief", "Delivered as before" (today's own path delivered
- * it and recorded nowhere in particular), "Could not reach you by voice".
+ * it and recorded nowhere in particular), "Couldn’t reach you by voice".
  *
  * The newest place that counts as telling them wins (a thread line and the
  * brief do not, as in `Notice::reached`). Only then is a notice still held
@@ -287,7 +287,7 @@ export function deliveryLine(n: Notice, now = new Date()): string {
   const failed = newest(deliveries.filter((d) => !d.ok))
   if (failed) {
     const why = failed.detail?.trim()
-    return `Could not reach you ${CHANNEL_HOW[failed.channel]}${why ? `: ${why}` : ''}`
+    return `Couldn’t reach you ${CHANNEL_HOW[failed.channel]}${why ? `: ${why}` : ''}`
   }
   const thread = newest(ok)
   if (thread) return `${TOLD[thread.channel]} · ${whenText(thread.at, now)}`
@@ -385,19 +385,19 @@ export function answerWay(n: Pick<Notice, 'answers' | 'reply'>): AnswerWay {
         ? { way: 'words' }
         : {
             way: 'none',
-            note: 'Answer it where it was asked: on its notification, or in the app.',
+            note: 'Answer on the notification, or in Jatayu.',
           }
     case 'question':
-      return { way: 'none', note: 'Answer it where it was asked: on its card, or in the app.' }
+      return { way: 'none', note: 'Answer on the card, or in Jatayu.' }
     case 'conversation':
-      return { way: 'none', note: 'It carries on in its conversation: answer it there.' }
+      return { way: 'none', note: 'Answer in its chat.' }
     case 'job':
       return {
         way: 'none',
-        note: 'It is about a job: reply to its message in the app, or say what to do about it.',
+        note: 'It’s about background work. Reply in Jatayu and say what to do.',
       }
     default:
-      return { way: 'none', note: 'Nothing to answer: it clears by itself once it is over.' }
+      return { way: 'none', note: 'Nothing to answer. It clears on its own.' }
   }
 }
 

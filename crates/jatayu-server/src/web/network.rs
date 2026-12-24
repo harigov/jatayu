@@ -121,7 +121,7 @@ fn judge(
             Some(Owner::Tagged) => {
                 return Err(format!(
                     "this computer is tagged in Tailscale, so it has no owner to compare {device} \
-                     with -- name the logins allowed in web.json instead"
+                     with. Name the logins allowed in web.json instead."
                 ));
             }
             None => false,
@@ -388,7 +388,7 @@ mod tests {
         let refused =
             judge(&TailnetPeers::SameUser, Some(Owner::Tagged), &who("me@example.com", 42, None))
                 .unwrap_err();
-        assert!(refused.contains("name the logins"), "{refused}");
+        assert!(refused.contains("Name the logins"), "{refused}");
         // Naming the logins is how a tagged server admits its owner.
         let logins = TailnetPeers::Logins(vec!["Me@Example.com".into()]);
         assert!(judge(&logins, Some(Owner::Tagged), &who("me@example.com", 42, None)).is_ok());

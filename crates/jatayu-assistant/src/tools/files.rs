@@ -319,17 +319,14 @@ pub(super) static TOOLS: &[Tool] = &[
             Destructive,
             Files,
             schema(
-                vec![(
-                    "ids",
-                    list("Ids of the files to move to the trash, from find_files. At most 200.")
-                )],
+                vec![("ids", list("Ids of the files to delete, from find_files. At most 200."))],
                 &["ids"]
             ),
-            "Move files to the trash. They stay there for the number of days their settings say \
+            "Move files to Recently deleted. They stay there for the number of days their settings say \
              and can be put back from the Files app, but a file taken out of its folder is gone \
              from every device the folder is synced to in the meantime. Only do this when they \
              have asked to get rid of those specific files, and never to tidy up on your own \
-             account. You cannot empty the trash or delete a file for good.",
+             account. You cannot empty it or delete a file for good.",
             run_trash_files,
             Some(describe_trash_files)
         )
@@ -572,7 +569,7 @@ fn row(file: &FileEntry, tz: &str) -> Map<String, Value> {
             m.insert("status".into(), json!("missing from its folder"));
         }
         FileStatus::Trashed { .. } => {
-            m.insert("status".into(), json!("in the trash"));
+            m.insert("status".into(), json!("in Recently deleted"));
         }
     }
     if !file.tags.is_empty() {
@@ -1078,8 +1075,8 @@ fn run_organize_files(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             None => {}
         }
         match update.favourite {
-            Some(true) => said.push("marked as a favourite".to_string()),
-            Some(false) => said.push("unmarked as a favourite".to_string()),
+            Some(true) => said.push("marked as a favorite".to_string()),
+            Some(false) => said.push("unmarked as a favorite".to_string()),
             None => {}
         }
         if !update.add_people.is_empty() {
@@ -1155,7 +1152,7 @@ fn describe_trash_files(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String
     let ids = file_ids(args, "ids").ok()?;
     let names: Vec<String> =
         ids.iter().filter_map(|id| ctx.vault.file(*id).ok()).map(|f| one_line(&f.name)).collect();
-    (!names.is_empty()).then(|| format!("{} (moved to the trash)", names_of(&names)))
+    (!names.is_empty()).then(|| format!("{} (moved to Recently deleted)", names_of(&names)))
 }
 
 fn run_trash_files(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
@@ -1168,10 +1165,10 @@ fn run_trash_files(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let trashed = ctx.vault.trash_files(&ids)?;
     let days = ctx.vault.files_settings()?.trash_days;
     let note = match days {
-        0 => "They stay in the trash until it is emptied, and can be put back from the Files app."
+        0 => "They stay in Recently deleted until you empty it, and can be put back from the Files app."
             .to_string(),
         n => format!(
-            "They stay in the trash for {n} days, and can be put back from the Files app until then."
+            "They stay in Recently deleted for {n} days, and can be put back from the Files app until then."
         ),
     };
     Ok(json!({

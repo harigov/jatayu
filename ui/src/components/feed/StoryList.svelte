@@ -86,13 +86,12 @@
   /** Newest or For me on every list; Points as well where a source has them. No choice under In progress. */
   const sortable = $derived(feed.filter !== 'progress')
   const sortLabel = $derived(
-    feed.sort === 'forme' ? 'For me' : feed.sort === 'points' ? 'Points' : 'Newest',
+    feed.sort === 'forme' ? 'Best for you' : feed.sort === 'points' ? 'Points' : 'Newest',
   )
   const forMe = $derived(feed.sort === 'forme' && feed.filter !== 'progress')
   const sub = $derived.by(() => {
     if (feed.sources.length === 0) return ''
-    if (forMe && feed.forMeWaiting > 0)
-      return `Ordering ${feed.forMeWaiting.toLocaleString()} more…`
+    if (forMe && feed.forMeWaiting > 0) return `Sorting ${feed.forMeWaiting.toLocaleString()} more…`
     return unread > 0 ? `${unread.toLocaleString()} unread` : 'Nothing unread'
   })
   /** Points only mean something on a Hacker News source, so only there can they sort. */
@@ -116,7 +115,7 @@
   const searchNote = $derived(
     feed.filter === 'all'
       ? 'Try fewer words.'
-      : 'Try fewer words, or choose All to look through what you have read.',
+      : 'Try fewer words, or choose All to include what you’ve read.',
   )
 
   /** Ask the network for what is in view: a source, a folder's worth, or everything. */
@@ -135,7 +134,7 @@
   function sortItems(): MenuItem[] {
     return [
       { label: 'Newest', checked: feed.sort === 'newest', run: () => feed.setSort('newest') },
-      { label: 'For me', checked: feed.sort === 'forme', run: () => feed.setSort('forme') },
+      { label: 'Best for you', checked: feed.sort === 'forme', run: () => feed.setSort('forme') },
       ...(canSortByPoints
         ? [{ label: 'Points', checked: feed.sort === 'points', run: () => feed.setSort('points') }]
         : []),
@@ -205,7 +204,7 @@
   /** Open a transcript from a menu; one that is gone is said under the list. */
   async function openFromMenu(file: FileId) {
     if (!(await openTranscript(file))) {
-      feed.note = 'That transcript is no longer in Files. Transcribe the episode to make it again.'
+      feed.note = 'That transcript was deleted. Transcribe the episode again.'
     }
   }
 
@@ -214,7 +213,7 @@
     const ref: ContentRef = { type: 'story', id: story.id }
     const queued = upnext.isQueued(ref)
     const queueItem: MenuItem = queued
-      ? { label: 'Take out of Up Next', icon: 'queue-add', run: () => void upnext.removeFor(ref) }
+      ? { label: 'Remove from Up Next', icon: 'queue-add', run: () => void upnext.removeFor(ref) }
       : { label: 'Add to Up Next', icon: 'queue-add', run: () => void upnext.add(ref) }
     if (!story.media) {
       // An article: it can be saved as audio, and played once it has been.
@@ -339,7 +338,7 @@
       SEP,
       // Opens it on its Summary tab and starts one if there is none.
       !story.expired && {
-        label: 'Summarise',
+        label: 'Summarize',
         icon: 'sparkle',
         run: () => void feed.summarise(story.id),
       },
@@ -415,7 +414,7 @@
     // so while it goes.
     more: () => [
       { label: 'Refresh', icon: 'refresh', hint: 'R', run: () => void refreshScope() },
-      { label: 'Add source', icon: 'plus', run: () => feed.openAdd() },
+      { label: 'Follow something', icon: 'plus', run: () => feed.openAdd() },
     ],
   })
 
@@ -446,22 +445,22 @@
         {/snippet}
       </EmptyState>
     {:else if feed.filter === 'progress'}
-      <EmptyState lead="Nothing partway through here.">
+      <EmptyState lead="Nothing in progress here.">
         {#snippet note()}
-          Episodes, articles and documents you start show here until you finish them.
+          Episodes, articles and documents you start stay here until you finish.
         {/snippet}
         {#snippet action()}
           <button class="btn" onclick={() => void feed.select({ kind: 'inprogress' })}>
-            See everything in progress
+            See all in progress
           </button>
         {/snippet}
       </EmptyState>
     {:else if feed.filter === 'saved'}
       <EmptyState lead="Nothing saved here.">
-        {#snippet note()}The star on a story keeps it for good, whatever its age.{/snippet}
+        {#snippet note()}Save a story to keep it here forever.{/snippet}
       </EmptyState>
     {:else if feed.filter === 'unread'}
-      <EmptyState lead="You are all caught up.">
+      <EmptyState lead="You’re all caught up.">
         {#snippet note()}{caughtUpNote}{/snippet}
         {#snippet action()}
           <button class="btn" onclick={() => void feed.setFilter('all')}>Show everything</button>
@@ -469,7 +468,7 @@
       </EmptyState>
     {:else}
       <EmptyState lead={feed.refreshing ? 'Fetching stories…' : 'Nothing here yet.'}>
-        {#snippet note()}Stories appear once a source has been refreshed.{/snippet}
+        {#snippet note()}New stories show up after the next refresh.{/snippet}
         {#snippet action()}
           <button class="btn" disabled={feed.refreshing} onclick={() => void refreshScope()}>
             Refresh

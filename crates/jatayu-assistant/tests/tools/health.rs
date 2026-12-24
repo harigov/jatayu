@@ -1156,7 +1156,7 @@ fn a_meals_glucose_response_is_read_out() {
     assert!(response["curve"].as_array().unwrap().len() <= 24);
 
     let err = call_err(&vault, "meal_response", json!({ "meal_id": MealId::new().to_string() }));
-    assert!(err.contains("not found") || err.contains("meal"), "{err}");
+    assert!(err.contains("no longer here") || err.contains("meal"), "{err}");
 }
 
 // ---- body check-ins -----------------------------------------------------------

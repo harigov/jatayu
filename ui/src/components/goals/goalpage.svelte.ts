@@ -35,15 +35,15 @@ export async function talkAbout(message: string): Promise<boolean> {
 // Both say "goal" on purpose: the word is what brings the assistant's goal
 // tools into the conversation from its first step.
 export function planMessage(goal: Goal): string {
-  return `Let's make a plan for my goal “${goal.title}”. Ask me what you need to know first.`
+  return `Let’s make a plan for my goal “${goal.title}”. Ask me what you need to know first.`
 }
 
 export function reviseMessage(goal: Goal): string {
-  return `Let's talk about the plan for my goal “${goal.title}”: how it is going, and whether it still fits.`
+  return `Let’s talk about the plan for my goal “${goal.title}”: how it is going, and whether it still fits.`
 }
 
 export function talkMessage(goal: Goal): string {
-  return `Let's talk about my goal “${goal.title}”: how it is going, and what to do next.`
+  return `Let’s talk about my goal “${goal.title}”: how it is going, and what to do next.`
 }
 
 export function experimentMessage(goal: Goal): string {

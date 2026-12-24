@@ -40,7 +40,7 @@
             label: 'Can use the microphone',
             todo:
               status.microphone === 'denied'
-                ? 'The phone refuses it. Allow the microphone for Jatayu in the phone’s settings.'
+                ? 'Allow the microphone for Jatayu in your phone’s settings.'
                 : 'Set up the keyboard, and allow the microphone when the phone asks.',
           },
         ]
@@ -91,13 +91,13 @@
 
 <SettingsSection
   title="Jatayu keyboard"
-  note="Dictate, rewrite and ask the assistant from any text field."
-  info="The keyboard gets its own narrow connection, good only for writing help, and is revoked with this phone."
+  note="Dictate, rewrite and ask Jatayu from any text field."
+  info="The keyboard can only use writing help. Removing this phone removes its access too."
 >
   {#if status && !status.computer}
     <p class="set-pad">
-      This phone keeps its vault by itself, and dictating, rewriting and Ask need a computer to do
-      them. The keys work without one.
+      Dictate, rewrite and Ask need a computer, and this phone keeps its own vault. The keys still
+      work.
     </p>
   {:else if status}
     <ul class="set-list">
@@ -135,7 +135,7 @@
         disabled={busy}
         onclick={() => void run(() => api.keyboardClear())}
       >
-        Forget
+        Remove
       </button>
     {/if}
   </div>
@@ -143,7 +143,7 @@
   {#if ready}
     <p class="set-pad">
       {ios
-        ? 'Hold the globe key in any app to switch to it. It needs Full Access to reach your computer.'
+        ? 'Hold the globe key in any app to switch to it. Turn on Full Access so it can reach your computer.'
         : 'Tap the keyboard button at the bottom of the screen in any app to switch to it.'}
     </p>
   {/if}

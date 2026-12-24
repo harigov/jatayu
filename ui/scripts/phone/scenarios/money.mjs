@@ -63,7 +63,7 @@ const toEnd = async ({ page, settle }) => {
 }
 
 /** One month back: the arrows in the top bar, the month pill's on a desktop. */
-const monthBefore = (page) => press(page.getByRole('button', { name: 'The month before' }).first())
+const monthBefore = (page) => press(page.getByRole('button', { name: 'Previous month' }).first())
 
 /** Do something from the list bar: the top bar's button on a phone, the same
  *  button in the bar over the list on a desktop. */
@@ -79,7 +79,7 @@ const openFirst = async (ctx) => {
 
 /** A transaction to tick: its box, which a desktop shows on hover. */
 const tick = async (ctx, n) => {
-  const box = ctx.page.getByRole('checkbox', { name: /^Tick / }).nth(n)
+  const box = ctx.page.getByRole('checkbox', { name: /^Select / }).nth(n)
   if (desktop()) await box.click({ force: true })
   else await press(box)
   await ctx.settle()
@@ -102,8 +102,8 @@ const STATEMENT = [
 
 const openImport = async (ctx) => {
   await goTo('Accounts')(ctx)
-  await barAction(ctx.page, 'import', 'Import a file', () =>
-    press(ctx.page.getByRole('button', { name: /Import a file/ }).first()),
+  await barAction(ctx.page, 'import', 'Import a statement', () =>
+    press(ctx.page.getByRole('button', { name: /Import a statement/ }).first()),
   )
   await ctx.settle()
 }
@@ -438,8 +438,8 @@ export default {
       name: 'accounts-new',
       run: async (ctx) => {
         await goTo('Accounts')(ctx)
-        await barAction(ctx.page, 'new-account', 'New manual account', () =>
-          press(ctx.page.getByRole('button', { name: 'New manual account' })),
+        await barAction(ctx.page, 'new-account', 'New account', () =>
+          press(ctx.page.getByRole('button', { name: 'New account' })),
         )
         await ctx.settle()
       },

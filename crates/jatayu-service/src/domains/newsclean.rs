@@ -113,9 +113,9 @@ const SAMPLE: usize = 5;
 /// computer answers one at a time whatever is asked of it, so it is asked one.
 const IN_FLIGHT: usize = 4;
 
-const NOT_A_NEWSLETTER: &str = "Only a newsletter can be sorted into Mail's categories.";
-const NO_ISSUES: &str = "None of this newsletter's issues is in Mail to ask about.";
-const NO_ANSWER: &str = "The decision model gave no answer for this newsletter's issues.";
+const NOT_A_NEWSLETTER: &str = "Only a newsletter can be sorted into Mail’s categories.";
+const NO_ISSUES: &str = "None of this newsletter’s issues is in Mail to ask about.";
+const NO_ANSWER: &str = "The Sorting model gave no answer for this newsletter’s issues.";
 const GONE: &str = "That source is no longer followed.";
 
 // ---- deleting stories -----------------------------------------------------
@@ -315,7 +315,7 @@ fn no_decision_model(e: jatayu_core::Error) -> CommandError {
         jatayu_core::Error::Invalid(why) => why,
         other => other.to_string(),
     };
-    CommandError::new(codes::INVALID, format!("Sorting newsletters needs a decision model: {why}"))
+    CommandError::new(codes::INVALID, format!("Sorting newsletters needs a Sorting model: {why}"))
 }
 
 /// First letter capitalised, for a refusal that is a clause.
@@ -424,7 +424,7 @@ async fn suggest_news_categories(
                 Err(r) => {
                     refusal.get_or_insert_with(|| {
                         format!(
-                            "Mail sorting by the models is not allowed for this newsletter's account. {}",
+                            "Mail sorting by the models is not allowed for this newsletter’s account. {}",
                             sentence(&r.message(account, MailAiFeature::Categorize))
                         )
                     });
@@ -706,7 +706,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(e.code, codes::INVALID);
         assert!(
-            e.message.starts_with("Sorting newsletters needs a decision model"),
+            e.message.starts_with("Sorting newsletters needs a Sorting model"),
             "{}",
             e.message
         );

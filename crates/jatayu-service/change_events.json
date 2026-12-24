@@ -4860,6 +4860,10 @@
       "reason": "connects to an MCP server; see tests/connections_commands.rs"
     },
     {
+      "name": "check_receiving",
+      "reason": "signs in to the account's real incoming mail server"
+    },
+    {
       "name": "check_sending",
       "reason": "signs in to the account's real outgoing mail server"
     },

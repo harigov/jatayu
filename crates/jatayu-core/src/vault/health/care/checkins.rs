@@ -211,14 +211,14 @@ fn clean_entry(entry: &mut HealthEntry) -> Result<()> {
             if *intensity > 10 {
                 return Err(Error::Invalid("pain intensity runs from 0 to 10".into()));
             }
-            *quality = person_text("a pain's quality", quality, MAX_NAME)?;
+            *quality = person_text("a pain’s quality", quality, MAX_NAME)?;
         }
         EntryKind::Injury { name, since, healed, .. } => {
-            *name = name_text("an injury's name", name)?;
+            *name = name_text("an injury’s name", name)?;
             if let Some(healed) = healed
                 && healed < since
             {
-                return Err(Error::Invalid("an injury cannot heal before it began".into()));
+                return Err(Error::Invalid("an injury can’t heal before it began".into()));
             }
         }
     }
@@ -253,7 +253,7 @@ fn entry_title(entry: &HealthEntry) -> String {
 }
 
 fn clean_body_checkin(checkin: &mut BodyCheckin) -> Result<()> {
-    checkin.summary = person_text("a check-in's summary", &checkin.summary, MAX_NOTES)?;
+    checkin.summary = person_text("a check-in’s summary", &checkin.summary, MAX_NOTES)?;
     checkin.note = person_text("a note", &checkin.note, MAX_NOTES)?;
     if checkin.offset_min.unsigned_abs() > MAX_OFFSET_MIN {
         return Err(Error::Invalid("a time zone is at most 18 hours from UTC".into()));

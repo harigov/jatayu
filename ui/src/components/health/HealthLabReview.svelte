@@ -124,10 +124,10 @@
     if (r.name.trim() === '') return 'Needs a name.'
     if (r.result.trim() === '') return 'Needs a result.'
     if (r.refLow.trim() !== '' && parseNumber(r.refLow) === null) {
-      return 'The low end is not a number.'
+      return 'The low end isn’t a number.'
     }
     if (r.refHigh.trim() !== '' && parseNumber(r.refHigh) === null) {
-      return 'The high end is not a number.'
+      return 'The high end isn’t a number.'
     }
     if (!DATE.test(r.collected)) return 'Needs the date it was collected.'
     return null
@@ -220,8 +220,7 @@
   </div>
 
   <p class="lead">
-    These were read from the page by the model, which can misread a number, a unit or a range. Check
-    each one against the page. Nothing is saved until you press Save results.
+    Jatayu read these from the page and can get them wrong. Check each one, then press Save results.
   </p>
 
   {#if hasScanFigures}
@@ -232,9 +231,7 @@
   {/if}
 
   {#if rows.length === 0}
-    <p class="hint">
-      Every result has been left out. Save nothing by discarding them, or read the document again.
-    </p>
+    <p class="hint">You’ve left out every result. Discard them, or read the document again.</p>
   {/if}
 
   <ul class="rows">
@@ -305,7 +302,7 @@
             <input type="date" bind:value={row.collected} />
           </label>
           <label class="f wider">
-            <span>LOINC code</span>
+            <span>Test code</span>
             <input bind:value={row.code} autocomplete="off" placeholder="If the page prints one" />
           </label>
         </div>

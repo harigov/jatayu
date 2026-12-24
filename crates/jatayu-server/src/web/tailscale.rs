@@ -267,9 +267,9 @@ impl LocalApi {
             let hint = if error.message.contains("access denied")
                 || error.message.contains("permission")
             {
-                " -- run `sudo tailscale set --operator=$USER` once so this app may ask for one"
+                ". Run `sudo tailscale set --operator=$USER` once so this app may ask for one."
             } else if error.message.contains("not enabled") || error.message.contains("HTTPS") {
-                " -- turn on HTTPS certificates in the Tailscale admin console (DNS page)"
+                ". Turn on HTTPS certificates in the Tailscale admin console (DNS page)."
             } else {
                 ""
             };

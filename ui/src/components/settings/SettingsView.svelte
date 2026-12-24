@@ -282,7 +282,7 @@
       />
     </div>
     {#if query.trim()}
-      <div class="scroll side-nav tabs" role="group" aria-label="Settings found">
+      <div class="scroll side-nav tabs" role="group" aria-label="Search results">
         {#each found as entry (`${entry.tab}/${entry.label}`)}
           <button class="side-row hit" onclick={() => goTo(entry)}>
             <span class="side-icon"
@@ -294,7 +294,7 @@
             </span>
           </button>
         {:else}
-          <p class="hint none" role="status">Nothing called that.</p>
+          <p class="hint none" role="status">No setting by that name. Try another word.</p>
         {/each}
       </div>
     {:else}

@@ -253,11 +253,11 @@ assert.deepEqual(
     ...none,
     summarising: job('summary', 'working', { progress: 0.5 }),
   }),
-  { type: 'working', kind: 'summary', line: 'Summarising 50%' },
+  { type: 'working', kind: 'summary', line: 'Summarizing 50%' },
 )
 assert.deepEqual(
   panelFor('article', 'summary', { ...none, summarising: job('summary', 'waiting') }),
-  { type: 'working', kind: 'summary', line: 'Waiting to summarise' },
+  { type: 'working', kind: 'summary', line: 'Waiting to summarize' },
 )
 assert.deepEqual(
   panelFor('article', 'summary', {
@@ -286,19 +286,19 @@ assert.notEqual(panelFor('episode', 'summary', none).action, 'summarise')
 
 // The words on the buttons and under them.
 assert.equal(offerLabel('transcribe', false), 'Transcribe')
-assert.equal(offerLabel('transcribe', true), 'Transcription failed, try again')
+assert.equal(offerLabel('transcribe', true), 'Couldn’t transcribe. Try again')
 assert.equal(offerLabel('write', false), 'Write the article')
-assert.equal(offerLabel('write', true), 'Writing failed, try again')
-assert.equal(offerLabel('summarise', false), 'Summarise')
-assert.equal(offerLabel('summarise', true), 'Summarising failed, try again')
+assert.equal(offerLabel('write', true), 'Couldn’t write it. Try again')
+assert.equal(offerLabel('summarise', false), 'Summarize')
+assert.equal(offerLabel('summarise', true), 'Couldn’t summarize. Try again')
 for (const action of ['transcribe', 'write', 'summarise']) {
   assert.ok(offerText(action).length > 0, `${action} says what it does`)
 }
 
 // `workLine` knows three kinds of work; a summary's words are this file's.
-assert.equal(workStatus(job('summary', 'working')), 'Summarising')
-assert.equal(workStatus(job('summary', 'working', { progress: 0.999 })), 'Summarising 99%')
-assert.equal(workStatus(job('summary', 'failed')), 'The summary could not be written')
+assert.equal(workStatus(job('summary', 'working')), 'Summarizing')
+assert.equal(workStatus(job('summary', 'working', { progress: 0.999 })), 'Summarizing 99%')
+assert.equal(workStatus(job('summary', 'failed')), 'Couldn’t write the summary')
 assert.equal(workStatus(job('transcript', 'working', { progress: 0.5 })), 'Transcribing 50%')
 assert.equal(workStatus(job('article', 'waiting')), 'Waiting to write the article')
 

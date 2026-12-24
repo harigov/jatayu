@@ -69,7 +69,7 @@
     class="field"
     use:focusOnMount
     bind:value={name}
-    placeholder="Find an album or start one"
+    placeholder="Find or name an album"
     aria-label="Album name"
     autocomplete="off"
     spellcheck="false"

@@ -123,8 +123,7 @@
     if (!upnext.settings) void upnext.loadSettings()
   })
   const defaults = $derived(upnext.settings?.podcasts ?? null)
-  const useDefault = (label: string | null) =>
-    label ? `Use the Feed's default (${label})` : "Use the Feed's default"
+  const useDefault = (label: string | null) => (label ? `Default (${label})` : 'Default')
 
   // ── What is done with each new story ───────────────────────────────────
 
@@ -170,9 +169,9 @@
       : kind.type === 'mail'
         ? `${kind.name?.trim() || 'Newsletters'} from ${kind.sender}, read in Mail`
         : kind.type === 'newsletters'
-          ? 'Every newsletter in Mail, but for senders you follow on their own'
+          ? 'All newsletters in Mail, except senders followed separately'
           : kind.type === 'earnings'
-            ? 'Filings at the SEC'
+            ? 'Company results filed with the US SEC'
             : kind.minPoints > 0
               ? `Hacker News, above ${kind.minPoints} points`
               : 'Hacker News'
@@ -184,7 +183,7 @@
       : isShow
         ? 'Podcast'
         : kind.type === 'web'
-          ? 'Feed'
+          ? 'Blog or site'
           : kind.type === 'earnings'
             ? 'Company results'
             : 'Hacker News',
@@ -196,7 +195,7 @@
   let tab = $state<Tab>('general')
   const tabs = $derived<{ id: Tab; label: string }[]>([
     { id: 'general', label: 'General' },
-    { id: 'automation', label: 'Automation' },
+    { id: 'automation', label: 'New stories' },
     ...(isShow ? [{ id: 'podcast' as const, label: 'Podcast' }] : []),
     { id: 'cleanup', label: 'Clean-up' },
   ])
@@ -319,14 +318,14 @@
         </div>
         {#if isWeb}
           <div class="cell">
-            <label class="field-label" for="src-category">Categorize as</label>
+            <label class="field-label" for="src-category">Show as</label>
             <select
               id="src-category"
               class="field"
               value={category}
               onchange={(e) => chooseCategory(e.currentTarget.value as 'feed' | 'podcast')}
             >
-              <option value="feed">Feed</option>
+              <option value="feed">Blog or site</option>
               <option value="podcast">Podcast</option>
             </select>
           </div>
@@ -335,16 +334,14 @@
       {#if isWeb}
         <p class="hint under">
           {#if isShow}
-            A show: its episodes can be downloaded, lined up in Up Next and transcribed.
+            Episodes can be downloaded, queued in Up Next and transcribed.
           {:else}
-            A feed of articles. Choose Podcast for a show whose stories are audio or video.
+            Choose Podcast if the stories are audio or video.
           {/if}
         </p>
       {/if}
       {#if kind.type === 'earnings'}
-        <p class="hint under">
-          The companies are chosen in Money: turn on Follow results on a stock.
-        </p>
+        <p class="hint under">In Money, turn on Follow results for each stock you want.</p>
       {/if}
 
       <div class="switches">
@@ -352,10 +349,7 @@
           <input type="checkbox" bind:checked={images} />
           <span>
             <b>Load pictures</b>
-            <small>
-              Fetched when a story is opened and kept on this device. The site that published them
-              sees the request.
-            </small>
+            <small> Pictures load when you open a story. The site can see that you did. </small>
           </span>
         </label>
 
@@ -364,10 +358,7 @@
             <input type="checkbox" bind:checked={fullText} />
             <span>
               <b>Always fetch the full article</b>
-              <small>
-                For feeds that carry only a few lines. Each new story's page is fetched and read for
-                you; otherwise the button on a story does it when you ask.
-              </small>
+              <small> For sources that send only a few lines. Visits each new story’s page. </small>
             </span>
           </label>
         {/if}
@@ -377,10 +368,7 @@
             <input type="checkbox" bind:checked={keepOutOfInbox} />
             <span>
               <b>Keep these out of the inbox</b>
-              <small>
-                New issues are archived in your mail as they arrive, so they live here and not in
-                your inbox. Your mail server sees that move.
-              </small>
+              <small> New issues are archived in your mail account and read here instead. </small>
             </span>
           </label>
         {/if}
@@ -389,7 +377,7 @@
           <input type="checkbox" bind:checked={paused} />
           <span>
             <b>Pause</b>
-            <small>A paused source is not refreshed. What it already fetched stays readable.</small>
+            <small>Stops checking for new stories. Old ones stay.</small>
           </span>
         </label>
       </div>
@@ -402,14 +390,12 @@
             onchange={() => (autoEdited = true)}
           />
           <span>
-            <b>{isShow ? 'Write an article from each transcript' : 'Summarise new stories'}</b>
+            <b>{isShow ? 'Write an article from each transcript' : 'Summarize new stories'}</b>
             <small>
               {#if isShow}
-                Once an episode has a transcript, an article is written from it and kept in Files:
-                the Summary tab. A show does this unless it is turned off.
+                Each transcript becomes an article in the Summary tab, saved in Files.
               {:else}
-                Each new story is summarised as it arrives, and the summary is kept in Files.
-                Otherwise the Summary tab makes it when you ask.
+                Saves a summary of each new story in Files. Off: ask in the Summary tab.
               {/if}
             </small>
           </span>
@@ -420,10 +406,7 @@
             <input type="checkbox" bind:checked={auto.audio} />
             <span>
               <b>Make each new article into audio</b>
-              <small>
-                Each new article is recorded and kept in Files, so it plays from Up Next without
-                asking.
-              </small>
+              <small> Saves each new article as audio in Files, ready to play. </small>
             </span>
           </label>
         {/if}
@@ -472,7 +455,7 @@
                 type="number"
                 min="1"
                 max="365"
-                aria-label="Days to keep an episode after it is played to the end"
+                aria-label="Days to keep an episode after you finish it"
                 bind:value={form.keepNumber}
               />
               <span class="hint">days</span>
@@ -490,10 +473,7 @@
           </div>
         </div>
       </div>
-      <p class="hint under">
-        An episode is fetched into your files folder, and plays from there. Favourites, saved
-        stories and what is in Up Next are never removed. Transcripts are kept.
-      </p>
+      <p class="hint under">Favorites, saved stories, Up Next and transcripts are never removed.</p>
 
       <div class="pair spaced">
         <div class="cell grow">
@@ -524,7 +504,7 @@
         <div class="cell grow">
           <label class="field-label" for="pod-speed">Speed</label>
           <select id="pod-speed" class="field" bind:value={form.speed}>
-            <option value={null}>The player's own</option>
+            <option value={null}>The player’s speed</option>
             {#each PLAYER_SPEEDS as speed (speed)}
               <option value={speed}>{speedLabel(speed)}</option>
             {/each}
@@ -542,11 +522,11 @@
               max="600"
               bind:value={form.skipIntroS}
             />
-            <span class="hint">seconds. 0 plays from the start.</span>
+            <span class="hint">seconds (0 starts at the beginning)</span>
           </div>
         </div>
       </div>
-      <p class="hint under">Skipping applies to an episode not started yet.</p>
+      <p class="hint under">Only for episodes you haven’t started.</p>
     {:else}
       <label class="field-label" for="src-clean">Clean up after</label>
       <div class="choice">
@@ -579,14 +559,13 @@
       </div>
       <p class="hint under">
         {#if fromSender}
-          An old issue is removed from the Feed; its email stays in Mail unless you say otherwise
-          below.
+          Old issues leave the Feed. Their messages stay in Mail unless you choose otherwise below.
         {:else if isMail}
-          An old issue is removed from the Feed; its email stays in Mail.
+          Old issues leave the Feed. Their messages stay in Mail.
         {:else}
-          An old story is removed from the Feed.
+          Old stories leave the Feed.
         {/if}
-        Saved stories are kept for good.
+        Saved stories are kept forever.
       </p>
 
       {#if fromSender}
@@ -594,11 +573,8 @@
           <label class="check-row">
             <input type="checkbox" bind:checked={trashMail} />
             <span>
-              <b>Also move each issue’s email to Trash when it is cleaned up</b>
-              <small>
-                Starred ones stay. The email goes to Trash in Mail like any other you delete, where
-                it can be got back.
-              </small>
+              <b>Also move each issue’s message to Trash on clean-up</b>
+              <small> Starred messages stay. You can recover the others from Trash in Mail. </small>
             </span>
           </label>
         </div>
@@ -613,7 +589,7 @@
         bind:value={mute}
       />
       <p class="hint under">
-        Separated by commas. A story with one of them in its title is dropped as it arrives.
+        Separate with commas. Stories with these words in the title are skipped.
       </p>
     {/if}
 

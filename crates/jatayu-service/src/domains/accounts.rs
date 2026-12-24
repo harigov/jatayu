@@ -182,6 +182,11 @@ async fn save_account(svc: Arc<Service>, ctx: Ctx, args: SaveAccount) -> Command
             if let jatayu_core::account::AuthMethod::Password { username } = &mut account.auth {
                 *username = username.trim().to_string();
             }
+            // Calendars this sign-in cannot reach are not switched on: every
+            // sync would be refused, and the account's mail marked with it.
+            if !account.has_calendars() {
+                account.services.calendar = false;
+            }
             let stored = vault.account(account_id).ok();
             if stored.as_ref().is_some_and(|old| retargets_credential(old, &account)) {
                 may_retarget?;
@@ -326,6 +331,20 @@ async fn check_sending(svc: Arc<Service>, _ctx: Ctx, args: AccountRef) -> Comman
     sender.check().await.map_err(|e| CommandError::new(codes::INVALID, e.to_string()))
 }
 
+/// The same for the incoming server, opening no mailbox: `Ok` or the server's
+/// own words. Adding an account asks both before it says "connected".
+async fn check_receiving(svc: Arc<Service>, _ctx: Ctx, args: AccountRef) -> CommandResult<()> {
+    let vault = svc.require()?;
+    let account = blocking({
+        let vault = vault.clone();
+        move || Ok(vault.account(args.id)?)
+    })
+    .await?;
+    crate::mail::sync::task::check(&svc, &vault, account)
+        .await
+        .map_err(|e| CommandError::new(codes::INVALID, e.to_string()))
+}
+
 /// Refuse an assistant acknowledgement this save gives that does not name
 /// the model endpoints configured right now.
 ///
@@ -361,8 +380,8 @@ fn check_acknowledgement(
         return Ok(());
     }
     Err(jatayu_core::Error::Invalid(format!(
-        "the models are now at {current}, not {given}: open the account again and tick the \
-         box for the assistant's provider once more"
+        "your AI provider is now {current}, not {given}. Open the account again and check the \
+         box once more."
     )))
 }
 
@@ -578,6 +597,14 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "account_presets", scope: Accounts, effect: Read,
         args: Nothing, returns: "MailProviderInfo[]", signature: &[],
         run: account_presets,
+    },
+    command! {
+        name: "check_receiving", scope: Accounts, effect: Write,
+        // As `check_sending`, at the incoming server.
+        unannounced: true,
+        args: AccountRef, returns: "void",
+        signature: &[("id", "AccountId", true)],
+        run: check_receiving,
     },
     command! {
         name: "check_sending", scope: Accounts, effect: Write,

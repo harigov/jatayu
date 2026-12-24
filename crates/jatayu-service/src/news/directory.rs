@@ -77,7 +77,7 @@ const MOST_CHART: u32 = 100;
 /// those.
 const CHART_LENGTHS: [u32; 4] = [10, 25, 50, 100];
 
-const APPLE: &str = "Apple's podcast directory";
+const APPLE: &str = "Apple’s podcast directory";
 const FEEDLY: &str = "Feedly";
 
 /// One show the directory knows.
@@ -762,7 +762,7 @@ mod tests {
             [StatusCode::NOT_FOUND, StatusCode::BAD_GATEWAY, StatusCode::TOO_MANY_REQUESTS]
         {
             let e = refused(APPLE, status);
-            assert!(e.message.contains("Apple's podcast directory"), "{}", e.message);
+            assert!(e.message.contains("Apple’s podcast directory"), "{}", e.message);
             assert!(!e.message.contains("http"), "{}", e.message);
         }
         assert_eq!(refused(FEEDLY, StatusCode::TOO_MANY_REQUESTS).code, codes::RATE_LIMITED);

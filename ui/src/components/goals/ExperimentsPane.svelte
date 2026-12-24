@@ -82,8 +82,8 @@
       <EmptyState lead="Nothing tried yet">
         {#snippet icon()}<Icon name="chart" size={28} />{/snippet}
         {#snippet note()}
-          An experiment finds out whether a change helps: magnesium and sleep, a later bedtime and
-          your mood. Open a goal and choose Experiments to try something.
+          Try a change for a few weeks, like magnesium for sleep, and see whether it helps. Open a
+          goal and choose Experiments.
         {/snippet}
       </EmptyState>
     {:else}

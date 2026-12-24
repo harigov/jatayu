@@ -119,12 +119,12 @@
       // The two kinds of disconnecting, each asked about by the store with
       // what it will do spelt out.
       {
-        label: 'Disconnect, keeping the history…',
+        label: 'Disconnect, keep history…',
         icon: 'close',
         run: () => void money.disconnect(link.id, true),
       },
       {
-        label: 'Disconnect and delete the history…',
+        label: 'Disconnect, delete history…',
         icon: 'trash',
         danger: true,
         run: () => void money.disconnect(link.id, false),
@@ -138,11 +138,11 @@
     return tidyMenu([
       { label: 'Rename', icon: 'pencil', run: () => startRename(`account:${a.id}`, a.name) },
       {
-        label: a.hidden ? 'Show it again' : 'Hide from lists and net worth',
+        label: a.hidden ? 'Show account' : 'Hide account',
         icon: a.hidden ? 'eye' : 'hidden',
         run: () => void money.saveAccount({ ...$state.snapshot(a), hidden: !a.hidden }),
       },
-      !a.linkId && { label: 'Import into it…', icon: 'upload', run: () => openImport(a.id) },
+      !a.linkId && { label: 'Import a statement…', icon: 'upload', run: () => openImport(a.id) },
       SEP,
       !a.linkId && {
         label: 'Delete…',
@@ -173,16 +173,16 @@
     const name = newName.trim()
     const currency = newCurrency.trim().toUpperCase()
     if (!name) {
-      createError = 'Give it a name.'
+      createError = 'Give the account a name.'
       return
     }
     if (!/^[A-Z]{3}$/.test(currency)) {
-      createError = 'The currency is a three-letter code, like USD or EUR.'
+      createError = 'Use a three-letter currency code, like USD or EUR.'
       return
     }
     const made = await money.createManualAccount(name, newKind, currency)
     if (!made) {
-      createError = 'It could not be made.'
+      createError = 'The account couldn’t be added. Try again.'
       return
     }
     creating = false
@@ -203,8 +203,8 @@
       disabled: money.linking !== null,
       run: connect,
     },
-    { id: 'new-account', label: 'New manual account', icon: 'wallet', run: startCreate },
-    { id: 'import', label: 'Import a file', icon: 'upload', run: () => openImport() },
+    { id: 'new-account', label: 'New account', icon: 'wallet', run: startCreate },
+    { id: 'import', label: 'Import a statement', icon: 'upload', run: () => openImport() },
   ])
 
   function openImport(id: BankAccountId | null = null) {
@@ -218,10 +218,9 @@
     <MoneyConnect inline />
 
     {#if nothing && !creating}
-      <EmptyState lead="No accounts yet." centred={false}>
+      <EmptyState lead="No accounts yet" centred={false}>
         {#snippet note()}
-          Connect a bank to have transactions arrive by themselves, or keep an account by hand and
-          import the statements your bank lets you download.
+          Connect a bank and its transactions arrive on their own, or add an account by hand.
         {/snippet}
       </EmptyState>
     {/if}
@@ -254,14 +253,16 @@
             <span class="status" class:bad={s.needsLogin || !!s.lastError}>
               {#if s.needsLogin}
                 <Icon name="alert" size={13} />
-                <span>Wants you to sign in again. Nothing syncs until you do.</span>
+                <span>Your bank wants you to sign in again. Nothing syncs until you do.</span>
               {:else if s.lastError}
                 <Icon name="alert" size={13} />
-                <span>Could not sync: {s.lastError}</span>
+                <span>Couldn’t sync: {s.lastError}</span>
               {:else if link.paused}
-                Paused — not syncing.
+                Paused. Nothing syncs until you resume.
               {:else if s.lastOk}
-                Synced {relativeTime(s.lastOk)}{#if s.nextAt}, next {relativeTime(s.nextAt)}{/if}.
+                Last synced {relativeTime(s.lastOk)}.{#if s.nextAt}&#32;Next sync {relativeTime(
+                    s.nextAt,
+                  )}.{/if}
               {:else}
                 Not synced yet.
               {/if}
@@ -299,19 +300,20 @@
           {#each accountsOf(s) as a (a.id)}
             {@render accountRow(a)}
           {:else}
-            <li class="empty-accts">No accounts reported by this bank.</li>
+            <li class="empty-accts">This bank sent no accounts. Try Sync now.</li>
           {/each}
         </ul>
       </section>
     {/each}
 
     {#if manual.length > 0 || creating}
-      <section class="card page-card" aria-label="Kept by hand">
+      <section class="card page-card" aria-label="Added by hand">
         <div class="card-head">
           <span class="bank-mark" aria-hidden="true"><Icon name="pencil" size={16} /></span>
           <div class="titles">
-            <span class="name">Kept by hand</span>
-            <span class="status">Filled by importing statements, or by typing transactions in.</span
+            <span class="name">Added by hand</span>
+            <span class="status"
+              >You fill these by importing statements or typing transactions.</span
             >
           </div>
         </div>
@@ -383,7 +385,7 @@
       {:else}
         <button
           class="acct-name"
-          title="Show its transactions"
+          title="Show transactions"
           onclick={() => {
             money.setView('transactions')
             void money.setAccount(a.id)
@@ -393,9 +395,12 @@
         </button>
       {/if}
       <span class="acct-meta">
-        {KIND_LABELS[a.kind]}{a.subtype && a.subtype !== a.kind ? ` · ${a.subtype}` : ''}{a.mask
-          ? ` · ··${a.mask}`
-          : ''}{a.hidden ? ' · hidden from lists and net worth' : ''}
+        {KIND_LABELS[a.kind]}{a.subtype &&
+        !KIND_LABELS[a.kind].toLowerCase().includes(a.subtype.toLowerCase())
+          ? ` · ${a.subtype}`
+          : ''}{a.mask ? ` · ··${a.mask}` : ''}{a.hidden
+          ? ' · hidden from lists and net worth'
+          : ''}
       </span>
     </div>
     <div class="acct-balance">

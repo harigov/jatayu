@@ -569,7 +569,7 @@ pub fn parse_choice(name: &str) -> Result<bool, String> {
     match name.trim().to_ascii_lowercase().as_str() {
         "yes" => Ok(true),
         "no" => Ok(false),
-        other => Err(format!("the decision model answered {other:?}, which is not yes or no")),
+        other => Err(format!("the Sorting model answered {other:?}, which is not yes or no")),
     }
 }
 

@@ -147,7 +147,7 @@
         const audio = new Audio(url)
         await new Promise<void>((resolve, reject) => {
           audio.onended = () => resolve()
-          audio.onerror = () => reject(new Error('The sample could not be played.'))
+          audio.onerror = () => reject(new Error('Can’t play the sample.'))
           audio.play().catch(reject)
         })
       } finally {
@@ -175,7 +175,7 @@
         label="{kind === 'speech' ? 'Speech' : 'Voice'} on this {device}"
         hint={value === 'builtin' && kind === 'speech'
           ? `Nothing leaves this ${device}.`
-          : `What it uses, if not what is chosen above.`}
+          : `Only if this ${device} should differ from the choice above.`}
         {value}
         {options}
         disabled={saving}
@@ -199,11 +199,11 @@
               disabled={saving}
               onchange={pickBuiltin}
             >
-              <option value="">This {device}'s usual voice</option>
+              <option value="">This {device}’s usual voice</option>
               {#each groups as g (g.language)}
                 <optgroup label={g.language}>
                   {#each g.voices as v (v.id)}
-                    <option value={v.id}>{v.name}{v.natural ? ' · natural' : ''}</option>
+                    <option value={v.id}>{v.name}{v.natural ? ' · natural sounding' : ''}</option>
                   {/each}
                 </optgroup>
               {/each}

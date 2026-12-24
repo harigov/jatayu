@@ -63,7 +63,7 @@
     }
     if (!can(config, what)) {
       throw new Error(
-        "This connection can't save links and pages. Connect again with “Save links and pages” ticked in Jatayu (Settings → Connections → Browser).",
+        "This connection can't save links and pages. Connect again with “Save links and pages to Jatayu” checked in Jatayu (Settings → Connections → Browser).",
       );
     }
     return config;

@@ -4,7 +4,6 @@
   import { friendlyDate, plural } from '../../lib/format'
   import { KARMA_DAYS, overview } from '../../lib/overview/overview.svelte'
   import {
-    DEED_LABELS,
     karmaSummary,
     RANK_NAMES,
     RANK_THRESHOLDS,
@@ -20,6 +19,7 @@
   import Gauge from '../ui/charts/Gauge.svelte'
   import KarmaHeatmap from '../trackers/KarmaHeatmap.svelte'
   import Loading from '../ui/Loading.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
 
   const { widget }: { widget: Widget } = $props()
 
@@ -43,7 +43,7 @@
   {#if overview.loading}
     <Loading label="Adding up your Karma…" />
   {:else}
-    <p class="dim">Karma has not been worked out yet.</p>
+    <p class="dim">No Karma yet.</p>
   {/if}
 {:else}
   {@const k = overview.karma}
@@ -79,7 +79,13 @@
             />
           {/if}
           <div>
-            <p class="karma-rank">{RANK_NAMES[stand.rank]}</p>
+            <p class="karma-rank">
+              {RANK_NAMES[stand.rank]}
+              <InfoTip
+                label="ranks"
+                text="Seven ranks, from Shishya to Siddha, mark your lifetime total. A rank is never lost."
+              />
+            </p>
             {#if !stand.next}
               <p class="karma-since">The highest rank</p>
             {:else if stand.toNext != null && !overview.hidePoints}
@@ -113,7 +119,7 @@
           </dl>
         {/if}
         {#if earned.length > 0 || SIDDHIS.length > 0}
-          <ul class="siddhis" aria-label="Siddhis earned">
+          <ul class="siddhis" aria-label="Milestones earned">
             {#each earned as s (s.siddhi)}
               <li
                 class="siddhi"
@@ -126,11 +132,14 @@
           </ul>
           <p class="karma-since found">
             {#if earned.length >= SIDDHIS.length}
-              Every Siddhi earned.
+              Every milestone earned.
             {:else}
-              {earned.length === 0 ? '' : `${earned.length} earned, `}{SIDDHIS.length -
-                earned.length} Siddhis to find
+              {earned.length} of {SIDDHIS.length} milestones earned
             {/if}
+            <InfoTip
+              label="milestones"
+              text="Milestones are one-time marks for real changes, such as four weeks of one habit. Once earned, you keep them."
+            />
           </p>
         {/if}
         <label class="karma-hide">
@@ -150,19 +159,19 @@
           since={k.since}
           {weekStart}
         />
-        <!-- Always there, and short: what Karma counts is the question a
-             total with no explanation raises, and the long answer below
-             only shows while the page is new. -->
+        <!-- Always there, and short: what Karma is, the question a total with
+             no explanation raises. What earns it is behind the (i). -->
         <p class="footnote">
-          What counts: {Object.values(DEED_LABELS).join(' · ')}. A habit you are breaking costs
-          Karma.
+          How much of what you meant to do you did, as one number a day.
+          <InfoTip
+            label="what earns Karma"
+            text="Tasks, habits, journal entries, time on goals, finished Library items and coming back after a miss earn it. Habits you’re breaking cost it. Set what a habit is worth on its goal, or in journal settings."
+          />
         </p>
         {#if k.days.length === 0 || k.since === today}
           <p class="footnote">
-            Karma started {k.since === today ? 'today' : friendlyDate(k.since)}, at zero. Tasks
-            finished, habits kept, a journal entry and time on your goals earn it; a habit you are
-            breaking, like a drink, costs it. Set what each habit is worth on the goal it belongs
-            to.
+            Karma started {k.since === today ? 'today' : friendlyDate(k.since)} at zero. Finish tasks,
+            keep habits, write in your journal or spend time on goals to earn it.
           </p>
         {/if}
       </div>

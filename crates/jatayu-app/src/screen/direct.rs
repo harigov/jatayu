@@ -232,6 +232,6 @@ pub(super) async fn front_app() -> Option<String> {
 }
 
 pub(super) async fn press(_control: Control) -> Result<(), String> {
-    Err("Pressing something by name isn't available on this computer yet: click where it is."
+    Err("Pressing something by name isn’t available on this computer yet: click where it is."
         .into())
 }

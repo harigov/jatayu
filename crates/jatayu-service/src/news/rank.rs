@@ -660,7 +660,7 @@ fn small_schema(ids: &[String]) -> Value {
 /// and would not the next time either, which is about the story.
 fn small_ask_failed(e: CommandError) -> CommandError {
     if e.code == codes::QUICK && e.message == crate::quick::NO_ANSWER {
-        CommandError::new(codes::INVALID, "the Small model replied without answering")
+        CommandError::new(codes::INVALID, "The model didn’t give an answer. Try again.")
     } else {
         e
     }
@@ -675,7 +675,7 @@ fn small_answers(answer: &Value, asked: &Asked) -> CommandResult<Vec<RankAnswer>
     let Some(listed) = answer.get("fits").and_then(Value::as_array) else {
         return Err(CommandError::new(
             codes::INVALID,
-            "the Small model's answer had no list of what the story fits",
+            "the Fast model's answer had no list of what the story fits",
         ));
     };
     let fits: HashSet<&str> = listed.iter().filter_map(Value::as_str).map(str::trim).collect();
@@ -713,8 +713,9 @@ async fn ask_small(
     asked: &Asked,
     content: &Content,
 ) -> CommandResult<Vec<RankAnswer>> {
-    let client = crate::llm::client_for(small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+    let client = crate::llm::client_for(small).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let answer = crate::quick::run_prompt_within(
         client,
         &small.config.model,
@@ -745,7 +746,7 @@ fn pick_judge(vault: &Vault) -> Result<Judge, String> {
             Err(crate::mail::followup::quota_sentence(&text))
         }
         Err(e) if vault.model_settings().is_ok_and(|m| m.decision.is_some()) => Err(format!(
-            "Recommended is ranked by the decision model, and it is not ready: {}",
+            "Recommended is ranked by the Sorting model, and it is not ready: {}",
             why_of(e)
         )),
         Err(_) => match vault.model_access(ModelTier::Small) {
@@ -754,11 +755,11 @@ fn pick_judge(vault: &Vault) -> Result<Judge, String> {
                 Err(crate::mail::followup::quota_sentence(&text))
             }
             Err(e) if vault.model_settings().is_ok_and(|m| m.small.is_some()) => Err(format!(
-                "Recommended is ranked by the Small model, and it is not ready: {}",
+                "Recommended is ranked by the Fast model, and it is not ready: {}",
                 why_of(e)
             )),
-            Err(_) => Err("No model can rank what you follow: switch on a decision model or the \
-                           Small model in Settings \u{2192} Models."
+            Err(_) => Err("No model can rank what you follow: switch on a Sorting model or the \
+                           Fast model in Settings \u{2192} Models."
                 .to_string()),
         },
     }
@@ -1575,7 +1576,7 @@ async fn ask_all(
             let (judge, asked, content) = (judge.clone(), asked.clone(), content.clone());
             Box::pin(async move {
                 let Judge::Decision(decision) = &*judge else {
-                    return (i, Err(CommandError::new(codes::INVALID, "not a decision model")));
+                    return (i, Err(CommandError::new(codes::INVALID, "not a Sorting model")));
                 };
                 let said = match asked.criteria.get(i) {
                     Some(question) => decide_criterion(decision, question, &content).await,
@@ -1980,7 +1981,7 @@ mod tests {
         assert_eq!(ranker.admit(&small, start, 10), None);
         assert!(ranker.admit(&small, start, 1).is_some());
         let state = ranker.state.lock().unwrap();
-        assert!(state.decision.tokens > 59.0, "the decision model's is untouched");
+        assert!(state.decision.tokens > 59.0, "the Sorting model's is untouched");
         drop(state);
         ranker.set_problem(Some("down".into()));
         ranker.clear();
@@ -2285,7 +2286,7 @@ mod tests {
         let yes = |criterion: &str, yes: f32| {
             Ok(vec![RankAnswer { criterion: criterion.to_string(), yes }])
         };
-        let refused = || CommandError::new(codes::INVALID, "the decision model declined to answer");
+        let refused = || CommandError::new(codes::INVALID, "the Sorting model declined to answer");
         let answers =
             answers_of(vec![(2, yes("c", 0.4)), (0, yes("a", 0.9)), (1, Err(refused()))]).unwrap();
         assert_eq!(
@@ -2307,7 +2308,7 @@ mod tests {
             [("a", 1.0), (Ranking::GOALS, 0.8), ("goal:x", 0.8)],
             "and clamped"
         );
-        let down = CommandError::new(codes::PROVIDER, "the decision model's key was refused");
+        let down = CommandError::new(codes::PROVIDER, "the Sorting model’s key was refused");
         let e = answers_of(vec![(0, yes("a", 0.9)), (1, Err(down))]).unwrap_err();
         assert_eq!(e.code, codes::PROVIDER);
         assert_eq!(answers_of(vec![(0, Err(refused()))]).unwrap(), vec![]);

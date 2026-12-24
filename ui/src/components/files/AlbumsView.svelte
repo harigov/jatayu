@@ -196,8 +196,7 @@
         <EmptyState lead="No albums yet.">
           {#snippet icon()}<Icon name="image" size={28} weight={1.2} />{/snippet}
           {#snippet note()}
-            An album gathers pictures from anywhere in your files, without moving them. Start one,
-            then add to it from Photos.
+            Albums group photos without moving them. Start one, then add from Photos.
           {/snippet}
           {#snippet action()}
             <button class="btn btn-primary" onclick={newAlbum}>
@@ -300,7 +299,7 @@
           {:else}
             <EmptyState lead="This album is empty.">
               {#snippet note()}
-                Select pictures in Photos and choose Album in the toolbar, or press A on a picture.
+                In Photos, select pictures and choose Add to album, or press A.
               {/snippet}
               {#snippet action()}
                 <button class="btn" onclick={() => files.setView('photos')}>Go to Photos</button>

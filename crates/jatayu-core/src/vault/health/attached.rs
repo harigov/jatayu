@@ -47,25 +47,25 @@ impl Vault {
                 Ok(entry) => entry,
                 Err(Error::NotFound { .. }) => {
                     return Err(Error::Invalid(
-                        "that file is not in the files catalog; add it again".into(),
+                        "that file isn’t in the files catalog; add it again".into(),
                     ));
                 }
                 Err(Error::Unsupported(_)) => {
                     return Err(Error::Unsupported(
-                        "this vault keeps no files catalog, so Health cannot keep files",
+                        "this vault keeps no files catalog, so Health can’t keep files",
                     ));
                 }
                 Err(e) => return Err(e),
             };
             if entry.origin != FileOrigin::Health {
                 return Err(Error::Invalid(format!(
-                    "{} is not one of Health's files; add it to Health itself",
+                    "{} isn’t one of Health’s files; add it to Health itself",
                     entry.name
                 )));
             }
             if entry.status.is_trashed() {
                 return Err(Error::Invalid(format!(
-                    "{} is in the trash; restore it in Files first",
+                    "{} is in Recently deleted. Restore it in Files first.",
                     entry.name
                 )));
             }

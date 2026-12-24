@@ -31,7 +31,7 @@ impl Recs {
 pub(super) fn handle(_state: &State, _kind: Kind, _req: Req, _payload: &[u8]) -> Answer {
     super::dispatch::err(
         crate::error::codes::UNSUPPORTED,
-        "this build does not include local speech",
+        "this copy of Jatayu has no built-in speech",
     )
 }
 

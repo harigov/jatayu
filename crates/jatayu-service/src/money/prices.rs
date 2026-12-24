@@ -105,7 +105,7 @@ pub async fn search(key: Option<&PricesKey>, query: &str) -> CommandResult<Vec<S
     search_at(&Origin::Real, key, query).await.map_err(|e| match e {
         PriceError::BadKey => CommandError::new(
             codes::INVALID,
-            "The price provider did not accept the key. Check it in Money's settings.",
+            "The price provider did not accept the key. Check it in Settings → Money.",
         ),
         PriceError::TooMany { today: false } => CommandError::new(
             codes::RATE_LIMITED,

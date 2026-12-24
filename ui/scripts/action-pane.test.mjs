@@ -10,13 +10,23 @@ const { module: m, close } = await load('/src/lib/ui/action-pane.ts')
 const { check, finish } = makeCheck()
 
 const act = (id) => ({ id, label: id, icon: 'trash', run: () => {} })
-const spec = { main: act('main'), actions: [act('a'), false, act('b'), act('c'), act('d')] }
+const spec = {
+  main: act('main'),
+  listen: act('listen'),
+  voice: act('voice'),
+  actions: [act('a'), false, act('b'), act('c'), act('d')],
+}
 const ids = (list) => list.map((a) => a.id).join(' ')
 
 // A phone 393 wide, less the assistant's button: three beside the fixed ones.
 check('a phone', ids(m.fitPane(spec, 304).shown), 'a b c')
 check('the rest are kept', ids(m.fitPane(spec, 304).rest), 'd')
 check('a narrower one', ids(m.fitPane(spec, 271).shown), 'a b')
+check(
+  'a slot with nothing in it is not drawn, and leaves its room',
+  ids(m.fitPane({ ...spec, listen: undefined }, 271).shown),
+  'a b c',
+)
 check('no room at all loses nothing', ids(m.fitPane(spec, 0).rest), 'a b c d')
 check('a desktop has them all', ids(m.fitPane(spec, 700).shown), 'a b c d')
 check(

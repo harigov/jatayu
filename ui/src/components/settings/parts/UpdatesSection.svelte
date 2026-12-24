@@ -59,8 +59,8 @@
     {/if}
     <SwitchRow
       label="Look for new versions"
-      hint="Asks GitHub once a day. Nothing about you or your vault is sent."
-      info="Jatayu tells you once if there is a new one. Nothing is downloaded until you say so."
+      hint="Checks GitHub once a day. Nothing about you or your vault is sent."
+      info="You’re told once about a new version. Nothing downloads until you say so."
       checked={status.check}
       onchange={(on: boolean) => updates.setCheck(on)}
     />

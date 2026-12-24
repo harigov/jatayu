@@ -107,7 +107,7 @@
    *  else about it, so a rename or a tag does not reload what is open. */
   const opened = $derived(current ? `${current.id}:${fileVersion(current)}` : null)
 
-  const COULD_NOT = 'This file could not be shown here.'
+  const COULD_NOT = 'Couldn’t show this file.'
 
   /** The start of a text file: asked for with a range, and not read past the
    *  cap even if the server sends the whole of it. */
@@ -156,11 +156,11 @@
         if (f.status.state === 'trashed') {
           next = {
             state: 'failed',
-            reason: 'This file is in the trash. Put it back to look at it.',
+            reason: 'This file was deleted. Restore it to open it.',
             restorable: true,
           }
         } else if (f.status.state === 'missing') {
-          next = { state: 'failed', reason: 'This file is missing from the folder.' }
+          next = { state: 'failed', reason: 'This file isn’t in your files folder anymore.' }
         } else {
           const url = fileUrl(f.id, fileVersion(f))
           switch (previewOf(f)) {
@@ -187,9 +187,12 @@
                 ? {
                     state: 'image',
                     url: thumb,
-                    note: 'A smaller copy: this kind of picture cannot be drawn in full here.',
+                    note: 'Showing a preview. Export the file to see it full size.',
                   }
-                : { state: 'failed', reason: 'This kind of file cannot be looked at here.' }
+                : {
+                    state: 'failed',
+                    reason: 'Can’t preview this kind of file. Export it to open it.',
+                  }
             }
           }
         }
@@ -386,7 +389,7 @@
       shown = {
         state: 'image',
         url: thumb,
-        note: 'A smaller copy: the picture could not be drawn in full.',
+        note: 'Showing a smaller copy of this picture.',
       }
       return
     }
@@ -423,7 +426,7 @@
       class="tool labelled"
       aria-label="Read"
       data-shortcut="viewer:read"
-      title="Read with its contents and the assistant beside it"
+      title="Read and ask about it"
       onclick={read}
     >
       <Icon name="book" size={16} />
@@ -441,7 +444,7 @@
   {#if current}
     <IconButton
       icon="star"
-      label={current.favourite ? 'Remove from favourites' : 'Add to favourites'}
+      label={current.favourite ? 'Remove from favorites' : 'Add to favorites'}
       on={current.favourite}
       filled={current.favourite}
       onclick={() => void store.toggleFavourite(current.id)}
@@ -465,11 +468,11 @@
   {#if current && !mobileShell}
     <button
       class="tool labelled"
-      aria-label="Save"
+      aria-label="Export"
       onclick={() => void store.exportFiles([current.id])}
     >
       <Icon name="download" size={16} />
-      <span class="lbl">Save</span>
+      <span class="lbl">Export</span>
     </button>
   {/if}
 {/snippet}
@@ -519,7 +522,7 @@
             {/if}
             {#if shown.restorable && current}
               <button class="btn btn-primary" onclick={() => void store.restore([current.id])}>
-                Put it back
+                Restore
               </button>
             {/if}
             {#if store.canPickNatively && current && current.status.state === 'present'}
@@ -533,7 +536,7 @@
                 class:btn-primary={!readable}
                 onclick={() => void store.exportFiles([current.id])}
               >
-                Save
+                Export…
               </button>
             {/if}
           </div>
@@ -545,7 +548,7 @@
             src={shown.url}
             alt={name}
             draggable="false"
-            onerror={() => failed('This picture could not be shown here.')}
+            onerror={() => failed('Couldn’t show this picture.')}
           />
           {#if shown.note}<p class="quiet small">{shown.note}</p>{/if}
         </div>
@@ -564,7 +567,7 @@
           {/if}
           <span class="file">{name}</span>
           {#if !request}
-            <p class="quiet">This {shown.video ? 'video' : 'recording'} can't be played here.</p>
+            <p class="quiet">This {shown.video ? 'video' : 'recording'} can’t play here.</p>
           {:else if shown.video}
             <div class="row">
               <button class="btn btn-primary" onclick={watch}>
@@ -643,7 +646,7 @@
             <pre>{shown.text}</pre>
           {/if}
           {#if shown.truncated}
-            <p class="cut">Only the first megabyte is shown. Save the file to read the rest.</p>
+            <p class="cut">Showing the first 1 MB. Export the file to read the rest.</p>
           {/if}
         </div>
       {/if}

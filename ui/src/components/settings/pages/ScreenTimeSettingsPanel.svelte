@@ -59,13 +59,12 @@
   const settings = $derived(screentime.settings)
 
   const BACKENDS: Record<string, string> = {
-    gnome: 'GNOME Shell, through a small extension that runs inside the desktop',
-    kde: 'KDE Plasma, through a KWin script',
-    wlroots: 'the Wayland compositor’s list of windows (Sway, Hyprland, river and others)',
-    x11: 'the X11 window manager’s active window',
-    windows: 'Windows’ foreground window',
-    macos: 'macOS’s frontmost app',
-    unsupported: 'nothing yet: this desktop is not one Jatayu can watch',
+    gnome: 'a small GNOME extension',
+    kde: 'a KDE Plasma script',
+    wlroots: 'your window manager’s list of windows',
+    x11: 'your window manager',
+    windows: 'Windows itself',
+    macos: 'macOS itself',
   }
 
   const KEEP: { days: number; label: string }[] = [
@@ -122,27 +121,27 @@
     },
     overlay: {
       name: 'Display over other apps',
-      why: 'Lets the guard cover an app that is out of time.',
+      why: 'Lets Jatayu cover an app when its time is up.',
       go: 'Open settings',
     },
     notifications: {
       name: 'Notifications',
-      why: 'For the guard’s ongoing notice, which keeps it running.',
+      why: 'Shows a notification that keeps the focus guard running.',
       go: 'Allow',
     },
     battery: {
       name: 'Battery use',
-      why: 'Optional: leaves the guard out of battery saving, so Android does not stop it.',
+      why: 'Optional. Stops battery saver from turning off the focus guard.',
       go: 'Open settings',
     },
     familyControls: {
       name: 'Screen Time access',
-      why: 'Lets Screen Time share your app usage with Jatayu and keep your limits on this iPhone.',
+      why: 'Lets Jatayu see app usage and enforce limits on this iPhone.',
       go: 'Allow',
     },
     health: {
       name: 'Health data',
-      why: 'Lets Jatayu read what it sends to the Health app.',
+      why: 'Lets Jatayu read your health data for the Health app.',
       go: 'Allow',
     },
     healthMedications: {
@@ -194,18 +193,18 @@
     // `permitted`, not an empty `missing`: the list holds battery too, which
     // the guard runs without.
     if (!g.permitted) {
-      return { words: 'Not on yet: it needs what is listed above.', good: false }
+      return { words: 'Not on yet. Allow what’s listed above.', good: false }
     }
     if (!g.running) return { words: 'Not running.', good: false }
     if (g.limits === 0) {
       return {
         words: ios
-          ? 'On, but no limit has apps chosen on this iPhone yet. Choose them under Limits.'
-          : 'On, but no limit names an app yet. Add apps under Limits.',
+          ? 'On. Choose apps for a limit under Limits.'
+          : 'On. Add apps to a limit under Limits.',
         good: false,
       }
     }
-    return { words: `Keeping ${plural(g.limits, 'limit')} on this phone.`, good: true }
+    return { words: `Enforcing ${plural(g.limits, 'limit')} on this phone.`, good: true }
   })
 
   /** Empty is allowed: the phone's own name, as the shell then files it. */
@@ -280,9 +279,8 @@
 
 {#snippet restrictedNote()}
   <p class="set-pad">
-    Installed Jatayu from a file rather than a store? Android 15 and later keep usage access and
-    display over other apps switched off for it until you allow restricted settings: open Settings →
-    Apps → Jatayu, tap ⋮ at the top, and choose Allow restricted settings.
+    Installed from a file? Android 15 and later keep usage access and display over other apps off
+    until you open Settings → Apps → Jatayu → ⋮ → Allow restricted settings.
   </p>
 {/snippet}
 
@@ -316,17 +314,17 @@
         <SwitchRow
           label="Record this phone’s app usage"
           hint={!ps.usage.available && ios
-            ? 'Needs iOS 26.4 or later, and a build of Jatayu allowed to read app usage.'
+            ? 'Needs iOS 26.4 or later, and a version of Jatayu that can read app usage.'
             : !ps.usage.available
-              ? 'This phone cannot share its app usage.'
+              ? 'This phone can’t share app usage.'
               : ios
-                ? 'Sent to Screen time on the computer that holds your vault.'
-                : 'Which apps and for how long, sent to the computer that holds your vault.'}
+                ? 'Sent to your computer and shown in Screen time.'
+                : 'Sends which apps you use, and for how long, to your computer.'}
           info={!ps.usage.available
             ? undefined
             : ios
-              ? 'Screen Time’s record of the apps you used, hour by hour. iOS shares it only once you allow Jatayu to read it.'
-              : 'Which app is in front and for how long. Android keeps about ten days of it, so a day with Jatayu closed is sent the next time it opens.'}
+              ? 'Screen Time’s record of the apps you used, hour by hour. iOS shares it only after you allow Jatayu to read it.'
+              : 'Android keeps about ten days of app usage, so days when Jatayu was closed are sent the next time you open it.'}
           checked={ps.usage.enabled}
           disabled={!ps.usage.available || phoneSync.busy}
           onchange={(on: boolean) => phoneSync.enable('usage', on)}
@@ -335,9 +333,9 @@
         {#if restricted(usageNeeds)}{@render restrictedNote()}{/if}
 
         <SettingRow
-          label="Called"
+          label="Name"
           for="st-phone-name"
-          hint="This phone’s name in reports. Left empty, the phone’s own name."
+          hint="Shown in Screen time. Leave empty to use the phone’s name."
           stack
         >
           <input
@@ -361,10 +359,10 @@
             ? `Last synced ${relativeTime(lastSent)}.`
             : sends
               ? 'Not synced yet.'
-              : 'Nothing is synced until app usage or the focus guard is on.'}
+              : 'Turn on app usage or the focus guard to sync.'}
           info={ios
-            ? 'Jatayu syncs when it opens, when it comes back to the front, and every ten minutes while it is open.'
-            : 'Jatayu syncs when opened or brought to the front, and every ten minutes while open; with the focus guard on, also behind other apps. Swiped away or restarted, it syncs nothing until opened again, though limits are kept.'}
+            ? 'Jatayu syncs when you open it, and every ten minutes while it’s open.'
+            : 'Jatayu syncs when you open it and every ten minutes while open, or in the background with the focus guard on. After a swipe away or restart, open it again to sync. Limits still apply.'}
         >
           <button
             type="button"
@@ -394,8 +392,7 @@
           <!-- The ask failed: this device has no recorder to ask (a phone, or a
                browser over web access), which is an answer, not a wait. -->
           <p class="set-pad">
-            This device doesn’t record screen time. Recording is set up on the computer that holds
-            your vault.
+            This device doesn’t record screen time. Set up recording on your computer.
           </p>
         {:else}
           <div class="set-pad"><Loading label="Asking this computer…" /></div>
@@ -403,18 +400,13 @@
       {:else}
         <SwitchRow
           label="Record this computer’s screen time"
-          hint="The app or website in front, only while you use it. Nothing is blocked by it."
-          info="Not a window behind another, not while the screen is locked, and not after a few minutes with no input. A website is blocked only if you set a limit for it."
+          hint="Records the app or website you’re using."
+          info="Background windows, a locked screen and time away aren’t counted. Nothing is blocked unless you set a limit."
           checked={status.tracking}
           onchange={(on: boolean) => screentime.setTracking(on)}
         />
 
-        <SettingRow
-          label="Called"
-          for="st-name"
-          hint="This computer’s name in reports, beside your other devices."
-          stack
-        >
+        <SettingRow label="Name" for="st-name" hint="Shown next to your other devices." stack>
           <input
             id="st-name"
             class="field"
@@ -428,8 +420,10 @@
         </SettingRow>
 
         <SettingRow
-          label="How it watches"
-          hint="Through {BACKENDS[status.backend] ?? status.backend}.{status.note
+          label="How it records"
+          hint="{status.backend === 'unsupported'
+            ? 'Jatayu can’t record on this desktop yet.'
+            : `Through ${BACKENDS[status.backend] ?? status.backend}.`}{status.note
             ? ` ${status.note}`
             : ''}"
         />
@@ -439,17 +433,17 @@
           <SettingRow
             label="GNOME extension"
             hint={!ext.installed
-              ? 'Not installed. GNOME shows the window in front only to an extension.'
+              ? 'Not installed. GNOME needs it to see which app you’re using.'
               : ext.active
                 ? undefined
                 : ext.needsLogin
-                  ? 'Installed. Log out and back in to start it.'
+                  ? 'Installed. Log out and back in to finish.'
                   : !ext.enabled
-                    ? 'Installed but switched off.'
-                    : 'Installed and switched on, but not heard from in the last two minutes.'}
+                    ? 'Installed but turned off.'
+                    : 'On, but nothing received for two minutes.'}
             info={ext.installed
               ? undefined
-              : 'A small extension inside the desktop does the watching and sends it here. It also lets Jatayu put its windows back where they were each time it starts.'}
+              : 'It tells Jatayu which app you’re using, and lets Jatayu put its windows back where they were.'}
           >
             {#if !ext.installed}
               <button
@@ -477,11 +471,11 @@
 
         {#if status.lastSent}
           <p class="set-pad">
-            This computer’s own time last reached the vault {relativeTime(status.lastSent)}.
+            Last recorded {relativeTime(status.lastSent)}.
           </p>
         {/if}
         {#if status.lastError}
-          <p class="set-pad set-problem">Could not send: {status.lastError}</p>
+          <p class="set-pad set-problem">Couldn’t save screen time: {status.lastError}</p>
         {/if}
       {/if}
     </SettingsSection>
@@ -490,7 +484,7 @@
       {@const clients = status.clients.filter((c) => c.collector !== 'gnome')}
       <SettingsSection
         title="Browsers"
-        info="A browser extension counts each website as its own app, but only the tab in front, in the browser window in front."
+        info="With the extension, each website counts separately. Only the tab you’re viewing counts."
       >
         {#if clients.length > 0}
           <ul class="set-list" aria-label="Connected browsers">
@@ -498,20 +492,16 @@
               <li>
                 <Icon name="globe" size={14} />
                 <span class="set-item client">{c.collector}</span>
-                <span class="set-value">heard from {relativeTime(c.lastSeen)}</span>
+                <span class="set-value">last seen {relativeTime(c.lastSeen)}</span>
               </li>
             {/each}
           </ul>
         {:else}
           <p class="set-pad set-empty">None connected yet.</p>
         {/if}
-        <p class="set-pad">
-          {#if status.listening}
-            Extensions send to <code>{status.listening}</code>.
-          {:else}
-            Not listening for extensions just now.
-          {/if}
-        </p>
+        {#if !status.listening}
+          <p class="set-pad">Browser extensions can’t connect right now. Restart Jatayu.</p>
+        {/if}
         <LinkRow
           label="Browser extension"
           hint="Connect a browser and choose what it may do."
@@ -522,13 +512,13 @@
     {/if}
   {/if}
 
-  <SettingsSection title="For this vault">
+  <SettingsSection title="For all devices">
     {#if !settings}
       <div class="set-pad"><Loading /></div>
     {:else}
       <NumberRow
-        label="Stop counting after"
-        hint="Minutes with no input. A video playing in the front tab still counts."
+        label="Count as away after"
+        hint="Minutes without typing or mouse. Video in the front tab still counts."
         value={settings.idleMinutes}
         min={1}
         max={60}
@@ -539,10 +529,10 @@
       />
       <Advanced>
         <SettingRow
-          label="Also browsers"
+          label="Other browsers"
           for="st-browsers"
-          hint="App ids that are web browsers too, separated by commas."
-          info="Beyond the ones already known. Their time is split by the sites the browser extension reports."
+          hint="App IDs of other browsers, separated by commas."
+          info="Common browsers are already known. Time in a browser is split by website when its extension is connected."
           stack
         >
           <input
@@ -556,6 +546,9 @@
             onkeydown={blurOnEnter}
           />
         </SettingRow>
+        {#if status?.listening}
+          <p class="set-pad">Browser extensions send to <code>{status.listening}</code>.</p>
+        {/if}
       </Advanced>
     {/if}
   </SettingsSection>
@@ -568,17 +561,17 @@
         <SwitchRow
           label="Focus guard"
           hint={!ps.guard.available && ios
-            ? 'Needs iOS 16 or later, and a build of Jatayu with its Screen Time extensions.'
+            ? 'Needs iOS 16 or later, and a version of Jatayu that can limit apps.'
             : !ps.guard.available
-              ? 'This phone cannot keep your limits.'
+              ? 'This phone can’t enforce limits.'
               : ios
-                ? 'Shields the apps chosen for a limit, even while Jatayu is closed. No sessions.'
-                : 'Covers an app that is out of time, saying why and when it opens again.'}
+                ? 'Blocks the apps in a limit, even when Jatayu is closed. No session limits.'
+                : 'Covers an app when its time is up, and says when it reopens.'}
           info={!ps.guard.available
             ? undefined
             : ios
-              ? 'Choose the apps for each limit below, with Screen Time’s own picker. Sessions are not kept on an iPhone.'
-              : 'It covers the apps your limits name, below. Websites are left to the browser extension.'}
+              ? 'Choose apps for each limit below with Screen Time’s picker. Session limits don’t work on iPhone.'
+              : 'It covers the apps in your limits below. Websites need the browser extension.'}
           checked={ps.guard.enabled}
           disabled={!ps.guard.available || phoneSync.busy}
           onchange={(on: boolean) => phoneSync.enable('guard', on)}
@@ -613,14 +606,14 @@
   <SettingsSection title="Window titles">
     <SwitchRow
       label="Keep window titles"
-      hint="A page’s or document’s title, on the timeline. Off keeps only the app or site."
+      hint="Show page and document titles on the timeline. Off keeps only the app or site."
       checked={settings.keepTitles}
       onchange={(on: boolean) => save({ keepTitles: on })}
     />
     <ChoiceRow
       label="Keep titles for"
-      hint="Older titles are cleared. The time itself is always kept."
-      info="So reports and goals keep their history."
+      hint="Older titles are deleted. Times are always kept."
+      info="Times stay so reports and goals keep their history."
       value={settings.titleDays}
       options={keepOptions.map((k) => ({ value: k.days, label: k.label }))}
       onchange={(days: number) => save({ titleDays: days })}
@@ -637,7 +630,7 @@
     <!-- `deleteRange` asks before it deletes anything. -->
     <SettingRow
       label="Delete screen time"
-      hint="Everything recorded in that stretch, on every device."
+      hint="Deletes what was recorded in that period, on every device."
     >
       <button type="button" class="btn btn-outline btn-ghost-danger" onclick={deleteSpan}>
         Delete…

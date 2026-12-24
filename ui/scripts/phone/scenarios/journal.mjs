@@ -225,8 +225,8 @@ const scenarios = [
   {
     name: 'new',
     run: async ({ page, settle }) => {
-      await barAction(page, 'new', "Today's entry", () =>
-        press(page.getByRole('button', { name: "Today's entry" }).first()),
+      await barAction(page, 'new', 'Today’s entry', () =>
+        press(page.getByRole('button', { name: 'Today’s entry' }).first()),
       )
       await settle(700)
     },
@@ -278,7 +278,7 @@ const scenarios = [
       if (desktop()) return
       // The month opens on the newest entry's, a draft in December.
       await showMonth({ page, settle })
-      await press(page.getByRole('button', { name: 'The month before' }))
+      await press(page.getByRole('button', { name: 'Previous month' }))
       await settle()
       await press(page.locator('.minimonth').getByRole('button', { name: /\b24\b/ }))
       await settle(600)
@@ -289,7 +289,7 @@ const scenarios = [
     run: async ({ page, settle }) => {
       if (desktop()) return
       await showMonth({ page, settle })
-      await press(page.getByRole('button', { name: 'The month before' }))
+      await press(page.getByRole('button', { name: 'Previous month' }))
       await settle()
     },
   },

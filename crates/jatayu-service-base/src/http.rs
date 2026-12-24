@@ -122,8 +122,8 @@ pub const BROWSER_USER_AGENT: &str = concat!(
 );
 
 /// What a `402` from OpenRouter means to the person it is for.
-pub const OPENROUTER_OUT_OF_CREDIT: &str = "Your OpenRouter credit has run out. \
-     Add credit at openrouter.ai/settings/credits.";
+pub const OPENROUTER_OUT_OF_CREDIT: &str = "Your OpenRouter account has no credit. \
+     Add some at openrouter.ai/settings/credits.";
 
 /// The code for a request that failed in transport: [`codes::UNREACHABLE`]
 /// when it never reached the server -- no connection, or no answer in time --
@@ -684,7 +684,7 @@ pub fn status_error(host: &str, status: reqwest::StatusCode, service: &str) -> C
         }
         429 => CommandError::new(
             codes::RATE_LIMITED,
-            format!("the {service} service is rate limiting this key, or its quota is used up"),
+            format!("{service} is limiting this key, or its quota is used up"),
         ),
         500..=599 => CommandError::new(
             codes::NETWORK,

@@ -843,15 +843,15 @@ check('an empty list means nobody has arranged one', parseLayout('[]'), null)
   )
 }
 
-// ── the habit widgets are Stats & check-ins ───────────────────────────
+// ── the habit widgets are Habits and trackers ───────────────────────────
 
 {
-  ok('the group is named Stats & check-ins', GROUPS.includes('Stats & check-ins'))
+  ok('the group is named Habits and trackers', GROUPS.includes('Habits and trackers'))
   ok('and there is no Habits group left', !GROUPS.includes('Habits'))
   check(
     'the streaks, heatmap and chart sit in it',
     ['habitStreaks', 'habitHeatmap', 'trackerChart'].map((type) => WIDGETS[type].group),
-    ['Stats & check-ins', 'Stats & check-ins', 'Stats & check-ins'],
+    ['Habits and trackers', 'Habits and trackers', 'Habits and trackers'],
   )
   ok(
     'every widget is filed under a group that exists',

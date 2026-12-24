@@ -199,7 +199,7 @@ pub(super) fn run(program: &str, args: &[&str]) -> Result<Ran, String> {
 pub(super) fn finish(mut command: Command, program: &str, limit: Duration) -> Result<Ran, String> {
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     clean(&mut command);
-    let mut child = command.spawn().map_err(|e| format!("{program} could not be started: {e}"))?;
+    let mut child = command.spawn().map_err(|e| format!("{program} couldn’t be started: {e}"))?;
 
     let started = Instant::now();
     let status = loop {
@@ -208,10 +208,10 @@ pub(super) fn finish(mut command: Command, program: &str, limit: Duration) -> Re
             Ok(None) if started.elapsed() > limit => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("{program} did not finish in {limit:?}"));
+                return Err(format!("{program} didn’t finish in {limit:?}"));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
-            Err(e) => return Err(format!("{program} could not be waited for: {e}")),
+            Err(e) => return Err(format!("{program} couldn’t be waited for: {e}")),
         }
     };
     // What these print fits a pipe's buffer many times over, so the program

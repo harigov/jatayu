@@ -198,6 +198,9 @@ export interface AppModule {
   /** The tab's label, and the heading its quick actions are filed under --
    *  see `AppBar.svelte`'s own note on why those are one word, typed once. */
   readonly label: Group
+  /** What it is for, in a line: the first run's choice of apps and the list in
+   *  Settings → General. */
+  readonly about: string
   readonly icon: IconName
   /** The filled icon the app bar draws, in the app's own colour
    *  (`--app-<section>` in `theme.css`). See `symbols.ts`. */
@@ -223,7 +226,8 @@ const CONSTANT_ACCENT = 'var(--accent)'
 export const APPS: Record<Section, AppModule> = {
   overview: {
     section: 'overview',
-    label: 'Overview',
+    label: 'Home',
+    about: 'Your day on one page.',
     icon: 'compass',
     symbol: 'compass',
     supported: (app) => app.supportsOverview,
@@ -235,6 +239,7 @@ export const APPS: Record<Section, AppModule> = {
   notes: {
     section: 'notes',
     label: 'Notes',
+    about: 'Ideas, lists and meeting notes, with tags to find them by.',
     icon: 'pencil',
     symbol: 'note',
     supported: (app) => app.supportsNotes,
@@ -249,7 +254,8 @@ export const APPS: Record<Section, AppModule> = {
   },
   todo: {
     section: 'todo',
-    label: 'Todo',
+    label: 'Tasks',
+    about: 'What to do next, and the goals and plans behind it.',
     icon: 'check',
     symbol: 'check',
     supported: (app) => app.supportsTasks,
@@ -273,6 +279,7 @@ export const APPS: Record<Section, AppModule> = {
   calendar: {
     section: 'calendar',
     label: 'Calendar',
+    about: 'Your events, with time set aside for what matters.',
     icon: 'calendar',
     symbol: 'calendar',
     supported: (app) => app.supportsCalendar,
@@ -284,6 +291,7 @@ export const APPS: Record<Section, AppModule> = {
   library: {
     section: 'library',
     label: 'Library',
+    about: 'Shelves for books, films, recipes, people and anything else you keep track of.',
     icon: 'book',
     symbol: 'book',
     supported: (app) => app.supportsLibrary,
@@ -299,6 +307,7 @@ export const APPS: Record<Section, AppModule> = {
   mail: {
     section: 'mail',
     label: 'Mail',
+    about: 'Every inbox in one place, sorted so what matters comes first.',
     icon: 'mail',
     symbol: 'mail',
     supported: (app) => app.supportsMail,
@@ -314,6 +323,7 @@ export const APPS: Record<Section, AppModule> = {
   feed: {
     section: 'feed',
     label: 'Feed',
+    about: 'Sites, newsletters and podcasts you follow.',
     icon: 'rss',
     symbol: 'rss',
     supported: (app) => app.supportsNews,
@@ -331,6 +341,7 @@ export const APPS: Record<Section, AppModule> = {
   money: {
     section: 'money',
     label: 'Money',
+    about: 'Accounts, spending, budgets and subscriptions.',
     icon: 'wallet',
     symbol: 'wallet',
     supported: (app) => app.supportsMoney,
@@ -355,6 +366,7 @@ export const APPS: Record<Section, AppModule> = {
   screentime: {
     section: 'screentime',
     label: 'Screen time',
+    about: 'Where your time on screens goes, and limits when you want them.',
     icon: 'hourglass',
     symbol: 'hourglass',
     supported: (app) => app.supportsScreenTime,
@@ -380,6 +392,7 @@ export const APPS: Record<Section, AppModule> = {
   files: {
     section: 'files',
     label: 'Files',
+    about: 'Files and photos, in one searchable place.',
     icon: 'folder',
     symbol: 'folder',
     supported: (app) => app.supportsFiles,
@@ -401,6 +414,7 @@ export const APPS: Record<Section, AppModule> = {
   health: {
     section: 'health',
     label: 'Health',
+    about: 'Sleep, workouts, meals, medications and lab results.',
     icon: 'heart-pulse',
     symbol: 'heart-pulse',
     supported: (app) => app.supportsHealth,
@@ -417,6 +431,7 @@ export const APPS: Record<Section, AppModule> = {
   practice: {
     section: 'practice',
     label: 'Practice',
+    about: 'Cards and cases for what you want to get better at.',
     icon: 'flashcards',
     symbol: 'flashcards',
     supported: (app) => app.supportsPractice,
@@ -431,6 +446,7 @@ export const APPS: Record<Section, AppModule> = {
   assistant: {
     section: 'assistant',
     label: 'Assistant',
+    about: 'Ask Jatayu anything, and see what it did.',
     icon: 'wing',
     symbol: 'wing',
     supported: (app) => app.supportsAssistant,
@@ -447,6 +463,7 @@ export const APPS: Record<Section, AppModule> = {
   journal: {
     section: 'journal',
     label: 'Journal',
+    about: 'A page for every day.',
     icon: 'quote',
     symbol: 'notebook',
     // The one app every backend can carry: a store that cannot hold

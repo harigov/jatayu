@@ -252,7 +252,7 @@ impl WritingAssist {
         }
         if matches!(outcome, WritingOutcome::Pending | WritingOutcome::Failed) {
             let name = format!("{outcome:?}").to_lowercase();
-            return Err(Error::Invalid(format!("an assist cannot be marked {name}")));
+            return Err(Error::Invalid(format!("an assist can’t be marked {name}")));
         }
         if self.outcome.is_settled() {
             return Err(Error::Invalid("that assist has already been settled".into()));

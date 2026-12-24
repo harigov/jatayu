@@ -131,7 +131,7 @@ impl Vault {
             bytes
                 .map(|b| {
                     serde_json::from_slice(&b).map_err(|e| {
-                        Error::Invalid(format!("a stored account secret would not parse: {e}"))
+                        Error::Invalid(format!("a stored account secret wouldn’t parse: {e}"))
                     })
                 })
                 .transpose()
@@ -148,7 +148,7 @@ impl Vault {
     pub fn save_account_secret(&self, id: AccountId, secret: &AccountSecret) -> Result<()> {
         self.writable()?;
         let bytes = serde_json::to_vec(secret)
-            .map_err(|e| Error::Invalid(format!("could not encode an account secret: {e}")))?;
+            .map_err(|e| Error::Invalid(format!("couldn’t encode an account secret: {e}")))?;
         self.with_secrets(|s| s.put_secret(ACCOUNT_SECRET_OWNER_KIND, &id.to_string(), &bytes))
     }
 }

@@ -329,7 +329,7 @@ impl Reply {
         serde_json::from_value(self.header.clone()).map_err(|e| {
             CommandError::new(
                 codes::INTERNAL,
-                format!("the engine's answer was not understood: {e}"),
+                format!("the engine’s answer was not understood: {e}"),
             )
         })
     }

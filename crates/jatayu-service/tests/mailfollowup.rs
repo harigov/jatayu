@@ -1085,7 +1085,7 @@ async fn a_decision_model_that_cannot_be_used_is_not_quietly_replaced_by_the_sma
     let status = status_of(&env);
     assert_eq!(status.model, None, "no model can be asked");
     let why = status.blocked.expect("blocked");
-    assert!(why.contains("decision model") && why.contains("API key"), "{why}");
+    assert!(why.contains("Sorting model") && why.contains("API key"), "{why}");
     assert_eq!(status.accounts.len(), 1);
     assert_eq!((status.accounts[0].asked, status.accounts[0].looked_at), (0, None));
 }
@@ -1108,7 +1108,7 @@ async fn the_small_model_reads_only_the_mail_of_an_account_that_has_agreed() {
     vault.save_account(&account).unwrap();
     assert!(shown(&env.svc).await.is_empty());
     let blocked = status_of(&env).accounts[0].blocked.clone().expect("blocked");
-    assert!(blocked.contains("has not been told"), "{blocked}");
+    assert!(blocked.contains("until you allow it"), "{blocked}");
 
     // And the switch itself.
     account.assistant_provider_acknowledged = env.account.assistant_provider_acknowledged.clone();
@@ -1116,7 +1116,7 @@ async fn the_small_model_reads_only_the_mail_of_an_account_that_has_agreed() {
     vault.save_account(&account).unwrap();
     assert!(shown(&env.svc).await.is_empty());
     let blocked = status_of(&env).accounts[0].blocked.clone().expect("blocked");
-    assert!(blocked.contains("switched on"), "{blocked}");
+    assert!(blocked.contains("Turn it on"), "{blocked}");
 
     // Nothing more is asked of an account that has not agreed.
     let before = fake.seen().len();
@@ -1133,7 +1133,7 @@ async fn the_status_says_why_nothing_is_looked_at() {
     let status = status_of(&env);
     assert_eq!(status.model, None);
     let why = status.blocked.expect("blocked");
-    assert!(why.contains("decision model") && why.contains("Small model"), "{why}");
+    assert!(why.contains("Sorting model") && why.contains("Fast model"), "{why}");
     assert_eq!(status.accounts.len(), 1, "every mail account is listed all the same");
     assert_eq!(status.accounts[0].blocked, None);
 

@@ -104,14 +104,14 @@
           <Icon name="play" size={14} />
           <span class="startlabel">
             <span class="title">{current.title}</span>
-            <span class="hint">on now — start tracking it</span>
+            <span class="hint">Happening now. Track it.</span>
           </span>
         </button>
       {/if}
       <div class="noterow">
         <input
           class="notefield"
-          placeholder="…or what are you doing?"
+          placeholder="Or type what you’re doing"
           bind:value={note}
           onkeydown={(e) => {
             if (e.key === 'Enter') void startNote()

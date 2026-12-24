@@ -103,7 +103,7 @@
   }
 
   function nameOf(id: string): string {
-    return tracking.tracker(id)?.name ?? 'A stat that is gone'
+    return tracking.tracker(id)?.name ?? 'A deleted tracker'
   }
 
   /** "7.2 h (14 days)", or that there is nothing to average. */
@@ -126,17 +126,17 @@
   function changesWords(x: Experiment): string[] {
     return (x.changes ?? []).map((c) => {
       if (c.kind === 'planVersion') return `A plan change on ${friendlyDate(c.on)}`
-      if (c.kind === 'medication') return `A medicine: ${medName(c.id)}`
-      return `A to-do: ${taskName(c.id)}`
+      if (c.kind === 'medication')
+        return named('A medication', meds.find((m) => m.id === c.id)?.name)
+      return named('A task', taskList.find((t) => t.id === c.id)?.title)
     })
   }
 
-  // Medicines and to-dos are named from what the start dialog loaded, and
+  // Medications and tasks are named from what the start dialog loaded, and
   // fall back to saying what kind of thing they are.
   let meds = $state<Medication[]>([])
   let taskList = $state<Task[]>([])
-  const medName = (id: string) => meds.find((m) => m.id === id)?.name ?? 'one you take'
-  const taskName = (id: string) => taskList.find((t) => t.id === id)?.title ?? 'one you wrote'
+  const named = (kind: string, name: string | undefined) => (name ? `${kind}: ${name}` : kind)
 
   // ── the owner's call ─────────────────────────────────────────────────
 
@@ -295,16 +295,14 @@
   </button>
   {#if agent.supported}
     <button class="mini" onclick={() => void talkAbout(experimentMessage(goal))}>
-      <Icon name="sparkle" size={12} /> Set one up with the assistant
+      <Icon name="sparkle" size={12} /> Set one up with Jatayu
     </button>
   {/if}
 </div>
 
 {#if open.length === 0 && finished.length === 0}
   <p class="about">
-    An experiment finds out whether a change helps: magnesium and sleep, a later bedtime and your
-    mood. You pick what to watch and when to look again, and the app compares the days before with
-    the days after.
+    Find out if a change helps, like magnesium for sleep. Jatayu compares before with after.
   </p>
 {/if}
 
@@ -373,7 +371,7 @@
         {/if}
         {#if x.status === 'collecting'}
           <p class="line dim">
-            Collecting the days before the change
+            Collecting days before the change
             {x.baseline.kind === 'collect' ? `(${plural(x.baseline.days, 'day')})` : ''}.
           </p>
         {/if}
@@ -381,7 +379,7 @@
         {#if loading && !numbers}
           <Loading />
         {:else if failed}
-          <p class="line dim" role="status">Could not work out the numbers just now.</p>
+          <p class="line dim" role="status">Can’t work out the numbers. Try again later.</p>
         {:else if numbers}
           <p class="line dim">
             Before: {span(numbers.before)} · After: {span(numbers.during)}
@@ -401,7 +399,7 @@
           {/if}
           {#if numbers.exposure}
             <p class="line">
-              Kept up {numbers.exposure.done} of {numbers.exposure.expected} times ({Math.round(
+              Done {numbers.exposure.done} of {numbers.exposure.expected} times ({Math.round(
                 numbers.exposure.ratio * 100,
               )}%).
             </p>
@@ -415,7 +413,7 @@
           <!-- A measure with a point an event says so under its own chart. -->
           {#if numbers.inconclusiveBecause && !numbers.measures.some((m) => m.events?.tooFew === numbers?.inconclusiveBecause)}
             <p class="line caution" role="status">
-              Cannot say yet: {numbers.inconclusiveBecause}.
+              Too early to say: {numbers.inconclusiveBecause}.
             </p>
           {/if}
         {/if}
@@ -424,7 +422,7 @@
           <div class="verdict {verdictClass(x.verdict.outcome)}">
             <p class="line">
               <b>{outcomeLabel(x.verdict.outcome)}</b>
-              <span class="dim">· the assistant's read, {friendlyDate(x.verdict.on)}</span>
+              <span class="dim">· Jatayu’s verdict, {friendlyDate(x.verdict.on)}</span>
             </p>
             <p class="line">{x.verdict.text}</p>
           </div>
@@ -475,7 +473,7 @@
 {#if abandoning}
   <ConfirmDialog
     title="Stop this experiment?"
-    detail="It stays in the list as stopped, with what was counted so far. The change itself is not undone."
+    detail="It stays in the list with what was counted so far. The change isn’t undone."
     confirmLabel="Stop it"
     onconfirm={() => abandoning && void abandon(abandoning)}
     oncancel={() => (abandoning = null)}
@@ -489,7 +487,7 @@
     onclose={() => (starting = false)}
     onsubmit={() => void start()}
   >
-    <p class="hint intro">Pick a change and what to watch. The app compares before with after.</p>
+    <p class="hint intro">Pick a change and what to watch. Jatayu compares before with after.</p>
 
     <label class="field-label" for="x-question">What do you want to find out?</label>
     <input
@@ -572,20 +570,20 @@
 
     <label class="field-label gap" for="x-change">What is changing</label>
     <select id="x-change" class="field" bind:value={changeKind}>
-      <option value="none">I will say when it starts</option>
+      <option value="none">I’ll say when it starts</option>
       {#if hasPlan}<option value="plan">A change to the plan</option>{/if}
-      {#if meds.length > 0}<option value="medication">A medicine or supplement</option>{/if}
-      {#if taskList.length > 0}<option value="task">A to-do</option>{/if}
+      {#if meds.length > 0}<option value="medication">A medication or supplement</option>{/if}
+      {#if taskList.length > 0}<option value="task">A task</option>{/if}
     </select>
     {#if changeKind === 'medication'}
-      <select class="field gap-s" aria-label="Which medicine" bind:value={medicationId}>
+      <select class="field gap-s" aria-label="Which medication" bind:value={medicationId}>
         <option value="">Pick one…</option>
         {#each meds.filter((m) => m.status === 'active') as m (m.id)}
           <option value={m.id}>{m.name}</option>
         {/each}
       </select>
     {:else if changeKind === 'task'}
-      <select class="field gap-s" aria-label="Which to-do" bind:value={taskId}>
+      <select class="field gap-s" aria-label="Which task" bind:value={taskId}>
         <option value="">Pick one…</option>
         {#each taskList as t (t.id)}
           <option value={t.id}>{t.title}</option>

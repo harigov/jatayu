@@ -31,8 +31,8 @@ pub static PRACTICE: PracticePart = PracticePart;
 static SPEC: Spec = Spec {
     id: "practice",
     label: "Practice",
-    summary: "Your topics, and the cards and cases in them, with your answers and how they \
-              were marked. Pictures and recordings kept in Files are not copied.",
+    summary: "Your topics, and the cards and cases in them, with your answers and their \
+              scores. Pictures and recordings kept in Files are not copied.",
     format: "JSON, one file for the topics and one for the cards and cases",
     media: false,
     imports: true,

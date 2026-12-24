@@ -171,11 +171,11 @@ fn tidy(mut apps: Vec<InstalledApp>) -> Vec<InstalledApp> {
 pub(in crate::desk) fn launch(id: &str) -> Result<(), String> {
     let id = id.trim();
     if !is_bundle_id(id) {
-        return Err("That application isn't installed.".to_string());
+        return Err("That application isn’t installed.".to_string());
     }
     let ran = super::run("/usr/bin/open", &["-b", id]).map_err(|e| {
         tracing::warn!(error = %e, id, "an application could not be started");
-        "That application didn't start.".to_string()
+        "That application didn’t start.".to_string()
     })?;
     if ran.success {
         return Ok(());
@@ -184,9 +184,9 @@ pub(in crate::desk) fn launch(id: &str) -> Result<(), String> {
     // "Unable to find application with bundle identifier ..." and `open`'s
     // `kLSApplicationNotFoundErr`.
     if ran.stderr.contains("Unable to find application") || ran.stderr.contains("-10814") {
-        return Err("That application isn't installed.".to_string());
+        return Err("That application isn’t installed.".to_string());
     }
-    Err("That application wouldn't start.".to_string())
+    Err("That application wouldn’t start.".to_string())
 }
 
 #[cfg(test)]

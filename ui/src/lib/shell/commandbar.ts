@@ -105,10 +105,25 @@ export function headingOf(row: Row): string {
     case 'action':
       return row.action.group
     case 'capture':
-      return 'Keep what you typed'
+      return 'Add it'
     case 'ask':
       return 'Ask'
   }
+}
+
+/**
+ * The rows with each heading’s together, the headings in the order their
+ * first rows came -- so the first row, which Enter takes, stays first.
+ */
+export function gathered(rows: Row[]): Row[] {
+  const groups = new Map<string, Row[]>()
+  for (const row of rows) {
+    const heading = headingOf(row)
+    const group = groups.get(heading)
+    if (group) group.push(row)
+    else groups.set(heading, [row])
+  }
+  return [...groups.values()].flat()
 }
 
 /** A key for `{#each}` that is stable while somebody types. */

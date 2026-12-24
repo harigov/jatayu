@@ -184,7 +184,7 @@ pub async fn request(svc: &Arc<Service>, story: StoryId) -> CommandResult<()> {
         return Err(CommandError::new(
             codes::VAULT_IN_USE,
             "another copy of Jatayu has this vault open for writing, so nothing can be \
-             rendered here.",
+             made here.",
         ));
     }
     let found = blocking(move || {

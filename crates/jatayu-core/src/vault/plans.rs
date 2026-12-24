@@ -50,7 +50,7 @@ impl Vault {
         let mut goal = self.goal(id)?;
         if !goal.status.is_open() && !attention.is_quiet() {
             return Err(Error::Invalid(format!(
-                "\u{201c}{}\u{201d} is {}, so the assistant cannot take it on",
+                "\u{201c}{}\u{201d} is {}, so Jatayu can’t take it on",
                 goal.title,
                 goal.status.as_str()
             )));
@@ -91,7 +91,7 @@ impl Vault {
         let guard_chars = plan.guardrails.chars().count();
         if guard_chars > MAX_GUARDRAILS_CHARS {
             return Err(Error::Invalid(format!(
-                "a plan's guardrails are at most {MAX_GUARDRAILS_CHARS} characters; these are \
+                "a plan’s guardrails are at most {MAX_GUARDRAILS_CHARS} characters; these are \
                  {guard_chars}"
             )));
         }
@@ -139,7 +139,7 @@ impl Vault {
             }
             if key.chars().count() > MAX_FACT_KEY_CHARS {
                 return Err(Error::Invalid(format!(
-                    "a plan fact's key is at most {MAX_FACT_KEY_CHARS} characters"
+                    "a plan fact’s key is at most {MAX_FACT_KEY_CHARS} characters"
                 )));
             }
             match edit.value {
@@ -152,7 +152,7 @@ impl Vault {
                     }
                     if value.chars().count() > MAX_FACT_VALUE_CHARS {
                         return Err(Error::Invalid(format!(
-                            "a plan fact's value is at most {MAX_FACT_VALUE_CHARS} characters"
+                            "a plan fact’s value is at most {MAX_FACT_VALUE_CHARS} characters"
                         )));
                     }
                     if let Some(pos) =
@@ -307,9 +307,7 @@ impl Vault {
         let Ok(start) =
             zone.to_ambiguous_zoned(date.to_datetime(time)).later().map(|z| z.timestamp())
         else {
-            return Err(Error::Invalid(format!(
-                "could not place a session on {date} at that time"
-            )));
+            return Err(Error::Invalid(format!("couldn’t place a session on {date} at that time")));
         };
         let tz = self.zone_name();
         // A session planned on a day that has already passed is still a
@@ -329,7 +327,7 @@ impl Vault {
             || review.next.chars().count() > MAX_REVIEW_CHARS
         {
             return Err(Error::Invalid(format!(
-                "a review's summary and next step are at most {MAX_REVIEW_CHARS} characters"
+                "a review’s summary and next step are at most {MAX_REVIEW_CHARS} characters"
             )));
         }
         let mut goal = self.goal(id)?;
@@ -805,7 +803,7 @@ fn measure_words(
     };
     // Not a miss: this build cannot tell what there is to count.
     if t.source.is_unknown() {
-        return ("cannot be read here: this copy of Jatayu is out of date".into(), None);
+        return ("can’t be read here: this copy of Jatayu is out of date".into(), None);
     }
     let standing = if points == Some(0) {
         "unrecorded"

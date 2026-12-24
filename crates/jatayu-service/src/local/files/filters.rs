@@ -77,7 +77,7 @@ pub(super) const TURN_DETECTOR: ModelSpec = ModelSpec {
     id: TURN_DETECTOR_ID,
     kind: ModelKind::Speech,
     name: "Turn detection (Smart Turn v3.2)",
-    description: "Hears when you have finished speaking, so the assistant answers sooner and waits while you think. Downloaded by itself the first time you talk with the assistant.",
+    description: "Hears when you have finished speaking, so Jatayu answers sooner and waits while you think. Downloads the first time you talk to Jatayu.",
     languages: "English and 22 other languages",
     sources: TURN_DETECTOR_SOURCES,
 };

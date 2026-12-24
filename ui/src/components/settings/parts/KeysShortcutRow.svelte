@@ -203,7 +203,7 @@
 {#if keyStatus.desktopManaged && !keyStatus.asksDesktop}
   <SettingRow
     label="Shortcut"
-    hint="The desktop keeps this key. Change it in the desktop’s keyboard settings."
+    hint="Your computer manages this shortcut. Change it in your keyboard settings."
     {info}
     child
   >
@@ -213,11 +213,11 @@
   <SettingRow
     label="Shortcut"
     hint={asking
-      ? 'Confirm it in the desktop’s dialog.'
+      ? 'Confirm it in the box your computer shows.'
       : recording
         ? 'Press the new shortcut. Esc cancels.'
         : keyStatus.asksDesktop
-          ? `${hint} The desktop asks first.`
+          ? `${hint} Your computer asks first.`
           : hint}
     {info}
     child

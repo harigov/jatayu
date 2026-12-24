@@ -145,7 +145,7 @@ assert.equal(
 assert.equal((await api.mailWriting()).sendChecks.length, checksBefore + 1)
 await assert.rejects(
   growth.addSendCheck({ ...withCheck, sendCheck: null }),
-  /no check to add/,
+  /no check to add/i,
   'a note without a check is refused',
 )
 assert.equal(growth.adding, null, 'the button is free again')

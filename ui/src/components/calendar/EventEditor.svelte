@@ -123,7 +123,7 @@
         ? 'Save'
         : isNew
           ? 'Save and send invitations'
-          : 'Save and notify guests',
+          : 'Save and tell guests',
   )
 
   /** `HH:MM` to minutes since midnight, or `null` for a cleared field. */
@@ -219,15 +219,15 @@
   function problem(): string | null {
     if (!draft.title.trim()) return 'Give it a title.'
     if (!draft.allDay && Date.parse(draft.end) <= Date.parse(draft.start)) {
-      return 'It has to end after it starts.'
+      return 'Set an end time after the start.'
     }
     if (!local) {
       if (guestText.trim()) return `Finish adding “${guestText.trim()}” as a guest, or clear it.`
       const bad = draft.attendees.find((g) => !looksLikeEmail(g.email))
-      if (bad) return `“${bad.email}” is not an email address.`
+      if (bad) return `“${bad.email}” isn’t an email address.`
     }
     const until = draft.recurrence?.until
-    if (until && until < firstDay) return 'The repeat cannot end before the event first happens.'
+    if (until && until < firstDay) return 'The repeat can’t end before the first event.'
     return null
   }
 
@@ -290,7 +290,7 @@
       <!-- The second half of pressing Save, up here under the button that was
            pressed, wherever the form is scrolled to. -->
       <div class="pask phone-only">
-        <p class="ask">This is one of a series. Save the change to…</p>
+        <p class="ask">This is part of a series. Save the change to…</p>
         <button class="btn btn-primary" onclick={() => commit('occurrence')}>Only this event</button
         >
         <button class="btn btn-outline" onclick={() => commit('series')}
@@ -321,7 +321,7 @@
       <span class="lbl">Calendar</span>
       <button class="field pick choose" title="Where this is saved" onclick={chooseCalendar}>
         <span class="pdot" aria-hidden="true"></span>
-        <span class="pname">{cal?.name ?? 'This computer'}</span>
+        <span class="pname">{cal?.name ?? 'Jatayu'}</span>
         <span class="chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
       </button>
     </div>
@@ -398,8 +398,7 @@
     <label class="lbl" for="{uid}-repeat">Repeat</label>
     {#if editing?.customRecurrence}
       <p class="note">
-        This repeats in a way that can only be changed where it was made. Everything else here can
-        be.
+        Change how this repeats in the calendar it came from. You can edit the rest here.
       </p>
     {:else}
       <RepeatField
@@ -426,10 +425,7 @@
   <div class="row">
     <label class="lbl" for="{uid}-guests">Guests</label>
     {#if local}
-      <p class="note">
-        Guests need an account calendar to be invited from — this computer cannot send them
-        anything.
-      </p>
+      <p class="note">To invite guests, save this to a calendar from one of your accounts.</p>
     {:else}
       <GuestsField
         id="{uid}-guests"
@@ -440,7 +436,7 @@
       {#if hasGuests}
         <!-- What Save says on a desktop, where the button can say it. -->
         <p class="note phone-only">
-          {isNew ? 'Saving sends the invitations.' : 'Saving tells the guests about the change.'}
+          {isNew ? 'Saving sends the invitations.' : 'Guests are told when you save.'}
         </p>
       {/if}
     {/if}
@@ -465,7 +461,7 @@
       <!-- Asked here rather than in a dialog over the window: it is the
            second half of pressing Save, and the fields it is about should
            stay in view while it is answered. -->
-      <p class="ask">This is one of a series. Save the change to…</p>
+      <p class="ask">This is part of a series. Save the change to…</p>
       <button class="btn btn-primary" onclick={() => commit('occurrence')}>Only this event</button>
       <button class="btn btn-outline" onclick={() => commit('series')}
         >All events in the series</button

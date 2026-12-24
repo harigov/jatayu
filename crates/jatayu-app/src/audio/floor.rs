@@ -68,7 +68,7 @@ pub(crate) struct Guards<'a> {
 
 /// A floor that is asked for a slot it was not given is a mistake in the
 /// caller, not something to carry on from.
-const NOT_GIVEN: &str = "the floor was not given the slot being claimed";
+const NOT_GIVEN: &str = "the floor wasn’t given the slot being claimed";
 
 impl Guards<'_> {
     pub fn capture(&mut self) -> &mut Option<CaptureSlot> {
@@ -150,22 +150,21 @@ fn taken<T>(slot: Option<&Mutex<Option<T>>>) -> bool {
 fn refusal(wanted: Use, held: Use) -> Option<CommandError> {
     use Use::{Conversation, Dictation, Listening, Meeting};
     let (code, why) = match (wanted, held) {
-        (Meeting, Meeting) => ("already_running", "a recording is already in progress"),
+        (Meeting, Meeting) => ("already_running", "Already recording"),
         (Meeting, Conversation) => {
-            ("conflict", "Stop talking to the assistant before recording a meeting.")
+            ("conflict", "Stop talking to Jatayu before recording a meeting.")
         }
         (Meeting, Dictation) => ("conflict", "Finish dictating before recording a meeting."),
         (Conversation, Meeting) => (
             codes::BUSY,
-            "A meeting is being recorded, and it has the microphone. Stop recording to talk to the assistant.",
+            "A meeting is being recorded, and it has the microphone. Stop recording to talk to Jatayu.",
         ),
-        (Conversation, Conversation) => (
-            codes::BUSY,
-            "You are already talking to the assistant, or the last conversation has not quite ended.",
-        ),
+        (Conversation, Conversation) => {
+            (codes::BUSY, "You’re already talking to Jatayu, or the last chat hasn’t quite ended.")
+        }
         (Conversation, Dictation) => (
             codes::BUSY,
-            "You are dictating, and it has the microphone. Finish dictating to talk to the assistant.",
+            "You are dictating, and it has the microphone. Finish dictating to talk to Jatayu.",
         ),
         (Dictation, Meeting) => (
             codes::BUSY,
@@ -173,10 +172,10 @@ fn refusal(wanted: Use, held: Use) -> Option<CommandError> {
         ),
         (Dictation, Conversation) => (
             codes::BUSY,
-            "You are talking to the assistant, which has the microphone. End the conversation to dictate.",
+            "You’re talking to Jatayu, which has the microphone. End the chat to dictate.",
         ),
         (Dictation, Dictation) => {
-            (codes::BUSY, "You are already dictating, or the last dictation has not quite ended.")
+            (codes::BUSY, "You are already dictating, or the last dictation hasn’t quite ended.")
         }
         (Listening, Meeting) => (
             codes::BUSY,
@@ -184,7 +183,7 @@ fn refusal(wanted: Use, held: Use) -> Option<CommandError> {
         ),
         (Listening, Conversation) => (
             codes::BUSY,
-            "You are talking to the assistant, which has the speakers. End the conversation to listen to something.",
+            "You’re talking to Jatayu, which has the speakers. End the chat to listen to something.",
         ),
         (Listening, Dictation) => (
             codes::BUSY,
@@ -248,11 +247,11 @@ mod tests {
     fn each_is_refused_or_let_in_by_what_holds_the_floor() {
         use Use::{Conversation, Dictation, Listening, Meeting};
         let table: [Row; 16] = [
-            (Meeting, Meeting, Some(("already_running", "a recording is already in progress"))),
+            (Meeting, Meeting, Some(("already_running", "Already recording"))),
             (
                 Meeting,
                 Conversation,
-                Some(("conflict", "Stop talking to the assistant before recording a meeting.")),
+                Some(("conflict", "Stop talking to Jatayu before recording a meeting.")),
             ),
             (
                 Meeting,
@@ -265,7 +264,7 @@ mod tests {
                 Meeting,
                 Some((
                     "busy",
-                    "A meeting is being recorded, and it has the microphone. Stop recording to talk to the assistant.",
+                    "A meeting is being recorded, and it has the microphone. Stop recording to talk to Jatayu.",
                 )),
             ),
             (
@@ -273,7 +272,7 @@ mod tests {
                 Conversation,
                 Some((
                     "busy",
-                    "You are already talking to the assistant, or the last conversation has not quite ended.",
+                    "You’re already talking to Jatayu, or the last chat hasn’t quite ended.",
                 )),
             ),
             (
@@ -281,7 +280,7 @@ mod tests {
                 Dictation,
                 Some((
                     "busy",
-                    "You are dictating, and it has the microphone. Finish dictating to talk to the assistant.",
+                    "You are dictating, and it has the microphone. Finish dictating to talk to Jatayu.",
                 )),
             ),
             (Conversation, Listening, None),
@@ -298,7 +297,7 @@ mod tests {
                 Conversation,
                 Some((
                     "busy",
-                    "You are talking to the assistant, which has the microphone. End the conversation to dictate.",
+                    "You’re talking to Jatayu, which has the microphone. End the chat to dictate.",
                 )),
             ),
             (
@@ -306,7 +305,7 @@ mod tests {
                 Dictation,
                 Some((
                     "busy",
-                    "You are already dictating, or the last dictation has not quite ended.",
+                    "You are already dictating, or the last dictation hasn’t quite ended.",
                 )),
             ),
             (Dictation, Listening, None),
@@ -323,7 +322,7 @@ mod tests {
                 Conversation,
                 Some((
                     "busy",
-                    "You are talking to the assistant, which has the speakers. End the conversation to listen to something.",
+                    "You’re talking to Jatayu, which has the speakers. End the chat to listen to something.",
                 )),
             ),
             (

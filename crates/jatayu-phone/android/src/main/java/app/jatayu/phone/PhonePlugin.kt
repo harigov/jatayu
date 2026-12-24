@@ -615,7 +615,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
       } catch (e: SpeechException) {
         invoke.reject(e.message, if (e.unsupported) UNSUPPORTED else null)
       } catch (e: Exception) {
-        invoke.reject("Getting the phone's recogniser ready failed: ${describe(e)}")
+        invoke.reject("Getting the phone's recognizer ready failed: ${describe(e)}")
       }
     }
   }

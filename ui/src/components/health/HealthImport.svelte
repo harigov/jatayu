@@ -105,12 +105,12 @@
 
 <SettingsSection
   title="Import an Apple Health export"
-  info="Do this once for your history; the iPhone connection keeps it up to date after. Readings, workouts and clinical records, such as lab results, all come across. Importing twice is safe: readings already here are skipped."
+  info="Do this once for your history. It brings readings, workouts and lab results. Importing twice adds nothing twice."
 >
   <SettingRow
     label="Apple’s export.zip"
     hint={uploading
-      ? 'Uploaded to the vault, imported, then put in the trash in Files.'
+      ? 'Uploaded, imported, then moved to Recently deleted in Files.'
       : 'Your history from the Health app on an iPhone.'}
   >
     <div class="set-buttons">
@@ -167,12 +167,12 @@
         </p>
       {:else if status.state === 'failed'}
         <p class="set-problem" role="alert">
-          The import stopped: {status.error || 'it could not be read.'}
+          The import stopped: {status.error || 'Jatayu couldn’t read the file.'}
         </p>
       {:else if status.state === 'cancelled'}
         <p role="status">
-          Cancelled. What was read before it stopped is kept, and importing the same file again adds
-          only what is missing.
+          Canceled. What was read is kept, and importing the same file again adds only what’s
+          missing.
         </p>
       {:else if status.state === 'done'}
         <p class="done" role="status">
@@ -192,7 +192,7 @@
           </div>
           {#if report.samplesRejected > 0}
             <div>
-              <dt>Not usable</dt>
+              <dt>Couldn’t be read</dt>
               <dd>{report.samplesRejected.toLocaleString()}</dd>
             </div>
           {/if}
@@ -236,12 +236,9 @@
         label="{plural(
           skipped.length,
           'kind',
-        )} of record skipped ({skippedTotal.toLocaleString()} in all)"
+        )} of data skipped ({skippedTotal.toLocaleString()} in all)"
       >
-        <p class="set-pad">
-          Jatayu doesn’t know these yet, so they were counted and left out, not lost: they are still
-          in the export file.
-        </p>
+        <p class="set-pad">Jatayu can’t use these yet. They’re still in your export file.</p>
         <ul class="set-list skipped">
           {#each skipped as [name, count] (name)}
             <li>

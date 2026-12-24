@@ -1,7 +1,6 @@
-// The setup wizard: which step a new person is on, what they finished or
-// skipped, and the choices the wizard keeps (who uses this Jatayu, other
-// devices, apps switched off, the interview's answers). See
-// docs/plans/onboarding.md.
+// The first run: which screen a new person is on, what they finished or
+// passed over, and what is kept of it (apps switched off, the interview's
+// answers). See docs/plans/onboarding.md.
 //
 // The record itself lives on `app.setup`, because the shell decides the
 // screen from it and `canShow` reads the switched-off apps; this store is
@@ -13,33 +12,70 @@
 // complete, skip, back, goTo, finish, skipAll, rerun, pending, dismiss,
 // setAppOff, isAppOff, saveAnswers, answers, invited, household, devices}.
 
+import { tick } from 'svelte'
 import { api } from '../api'
+import { agent } from '../assistant/agent.svelte'
 import { app } from '../state.svelte'
 import { errorMessage } from '../errors'
 import type { InterviewAnswers, SetupProgress } from '../types'
 
-/** The wizard's steps after the vault exists, in order. */
-export type StepId = 'ai' | 'you' | 'accounts' | 'apps' | 'devices' | 'done'
-
-// Apps comes before Accounts: what someone picks there decides whether there
-// is a mailbox or a calendar to add at all (see `Onboarding.steps`).
-export const STEPS: { id: StepId; label: string; title: string }[] = [
-  { id: 'ai', label: 'AI', title: 'Choose your AI' },
-  { id: 'you', label: 'You', title: 'Getting to know you' },
-  { id: 'apps', label: 'Apps', title: 'Pick your apps' },
-  { id: 'accounts', label: 'Accounts', title: 'Mail and calendar' },
-  { id: 'devices', label: 'Devices', title: 'Devices and people' },
-  { id: 'done', label: 'Done', title: 'You are set up' },
-]
+/** The screens after the vault exists, in order. */
+export type StepId = 'you' | 'apps' | 'accounts' | 'ai' | 'morning' | 'goals' | 'done'
 
 /**
- * What the wizard hands every step. A step does its own saving and calls
- * `done` once what it set is kept, or `skip` to pass over it; the shell draws
- * Back, "Skip this step" and "Skip setup" around it.
+ * Each screen, with what Home's list calls it when it was passed over, and how
+ * long it takes there.
+ *
+ * The ids are kept in the vault, so an old one keeps its meaning: a setup left
+ * half done by an earlier version goes on at the first screen it has not seen.
+ * Apps comes before the rest because it decides which of them there are, and
+ * mail before AI, so that messages arrive while the rest is answered.
+ */
+export const STEPS: { id: StepId; todo: string; about: string; minutes: number }[] = [
+  {
+    id: 'you',
+    todo: 'Tell Jatayu your name',
+    about: 'And your town, for the weather.',
+    minutes: 1,
+  },
+  { id: 'apps', todo: 'Choose your apps', about: 'Only the ones you pick are shown.', minutes: 1 },
+  { id: 'accounts', todo: 'Add your mail and calendar', about: '', minutes: 3 },
+  {
+    id: 'ai',
+    todo: 'Connect an AI provider',
+    about: 'So Jatayu can answer, sort and write.',
+    minutes: 3,
+  },
+  { id: 'morning', todo: 'Set up your morning brief', about: 'Your day on one page.', minutes: 1 },
+  {
+    id: 'goals',
+    todo: 'Say what matters to you',
+    about: 'Jatayu plans your days around it.',
+    minutes: 1,
+  },
+  { id: 'done', todo: '', about: '', minutes: 0 },
+]
+
+/** In `done` once somebody has been through these screens: who the first
+ *  week's suggestions on Home are for (`more.ts`). */
+export const FIRST_RUN = 'first-run'
+
+/** In `done` once setup was asked for again: its screens then start from what
+ *  is set, not from what suits somebody new. */
+const AGAIN = 'again'
+
+/**
+ * What every screen is handed. It draws its own `Stage`, does its own saving,
+ * and calls `done` once what it set is kept or `skip` to pass over it.
  */
 export interface StepProps {
   done: () => void | Promise<void>
   skip: () => void | Promise<void>
+  /** To the screen before, or nothing on the first. */
+  onback: (() => void) | null
+  /** Which screen this is, of how many. */
+  at: number
+  of: number
 }
 
 /** An empty set of answers: every question unanswered. */
@@ -90,7 +126,7 @@ function withDefaults(p: SetupProgress | null): SetupProgress {
 
 class Onboarding {
   /** The step showing. */
-  step = $state<StepId>('ai')
+  step = $state<StepId>('you')
   /** A write in flight. */
   busy = $state(false)
   /** The step `rerun` asked for, which `load` opens instead of working one out. */
@@ -100,6 +136,11 @@ class Onboarding {
   /** The record, never null inside the wizard. */
   get progress(): SetupProgress {
     return withDefaults(app.setup)
+  }
+
+  /** Setup was asked for again, on a vault that is already lived in. */
+  get again(): boolean {
+    return this.progress.done.includes(AGAIN)
   }
 
   /** Joined somebody else's server: AI defaults to the server's models. */
@@ -122,21 +163,26 @@ class Onboarding {
     return { ...emptyAnswers(), ...(this.progress.answers ?? {}) }
   }
 
-  /** The steps this person is shown, in order: Accounts only while Mail or
-   *  the Calendar is one of their apps, since it adds nothing else. */
+  /** The screens this person is shown, in order. */
   get steps(): StepId[] {
     return this.shown.map((s) => s.id)
   }
 
-  /** `STEPS` as this person is shown them -- what the wizard's progress, its
-   *  Back and the summary count. */
+  /** `STEPS` as this person is shown them: Accounts while Mail or the Calendar
+   *  is one of their apps, the brief once there is something to write it, and
+   *  what matters while there is somewhere to keep a goal. */
   get shown(): typeof STEPS {
     const mail = this.wantsMail
     const calendar = this.wantsCalendar
-    return STEPS.filter((s) => s.id !== 'accounts' || mail || calendar).map((s) =>
+    return STEPS.filter((s) => {
+      if (s.id === 'accounts') return mail || calendar
+      if (s.id === 'morning') return agent.ready
+      if (s.id === 'goals') return app.canShow('todo')
+      return true
+    }).map((s) =>
       s.id !== 'accounts' || (mail && calendar)
         ? s
-        : { ...s, title: mail ? 'Your mail' : 'Your calendars' },
+        : { ...s, todo: mail ? 'Add your mail' : 'Add your calendar' },
     )
   }
 
@@ -156,8 +202,11 @@ class Onboarding {
     return this.steps.filter((s) => s !== 'done' && p.skipped.includes(s) && !p.done.includes(s))
   }
 
-  /** Open the wizard where it was left: the first step neither done nor skipped. */
-  load() {
+  /** Open the wizard where it was left: the first step neither done nor
+   *  skipped. Which steps there are depends on whether the assistant is on, so
+   *  that is read first: a setup closed on the brief comes back to it. */
+  async load() {
+    await agent.loadSettings()
     if (this.#asked) {
       this.step = this.#asked
       this.#asked = null
@@ -233,16 +282,20 @@ class Onboarding {
     this.step = step
   }
 
-  /** The wizard is over: land on the Overview's Home. */
-  async finish() {
-    await this.save({ finished: true })
+  /** It is over: go to Home, or to `then`, the thing chosen to start with. */
+  async finish(then?: () => unknown) {
+    await this.save((p) => ({ finished: true, done: [...new Set([...p.done, FIRST_RUN])] }))
     await this.land()
+    await then?.()
   }
 
   /** Out of the wizard, onto Home -- or the journal, which is never off. */
   private async land() {
+    // Chosen before the window is drawn, so it opens on it and nothing that
+    // starts with the window can put another app there first.
+    app.setSection(app.canShow('overview') ? 'overview' : 'journal')
     app.screen = 'main'
-    if (!(await app.goTo('overview'))) await app.goTo('journal')
+    await tick()
   }
 
   /** "Skip setup": everything not done yet is skipped, and the wizard closes. */
@@ -254,15 +307,24 @@ class Onboarding {
     await this.land()
   }
 
-  /** Settings → General → "Run setup again", or a card's "Finish": open it at `step`. */
-  async rerun(step: StepId = 'ai') {
-    await this.save({ finished: false, dismissed: false })
+  /** Settings → General → "Set up again", or a row of Home's list: open it at `step`. */
+  async rerun(step: StepId = 'you') {
+    await this.save((p) => ({
+      finished: false,
+      dismissed: false,
+      done: this.again ? p.done : [...p.done, AGAIN],
+    }))
     this.step = step
     this.#asked = step
     app.screen = 'onboarding'
   }
 
-  /** Put the "Finish setting up" card away. */
+  /** A row of Home's list has been dealt with: it does not come back. */
+  async tookUp(id: string) {
+    await this.save((p) => ({ done: p.done.includes(id) ? p.done : [...p.done, id] }))
+  }
+
+  /** Put Home's list away. */
   async dismiss() {
     await this.save({ dismissed: true })
   }

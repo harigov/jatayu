@@ -188,7 +188,7 @@ impl Vault {
     pub fn agent_credentials(&self, tier: ModelTier) -> Result<(AgentSettings, ModelAccess)> {
         let settings = self.agent_settings()?;
         if !settings.enabled {
-            return Err(Error::Invalid("the assistant is switched off".into()));
+            return Err(Error::Invalid("Assistant is turned off".into()));
         }
         settings.validate()?;
         let model = self.model_access(tier)?;
@@ -201,7 +201,7 @@ impl Vault {
     pub fn spoken_agent_credentials(&self) -> Result<(AgentSettings, ModelAccess)> {
         let settings = self.agent_settings()?;
         if !settings.enabled {
-            return Err(Error::Invalid("the assistant is switched off".into()));
+            return Err(Error::Invalid("Assistant is turned off".into()));
         }
         settings.validate()?;
         let model = self.voice_mode_access()?;
@@ -222,7 +222,7 @@ impl Vault {
     pub fn quick_credentials(&self, name: &str) -> Result<ModelAccess> {
         let settings = self.agent_settings()?;
         if !settings.quick_asks.allows(name) {
-            return Err(Error::Invalid(format!("{name} is switched off")));
+            return Err(Error::Invalid(format!("{name} is turned off")));
         }
         self.model_access(ModelTier::Small)
     }
@@ -583,7 +583,7 @@ impl Vault {
         match origin {
             MemoryOrigin::Inferred => {
                 return Err(Error::Invalid(
-                    "a memory's origin cannot be set to inferred by hand; only a dream infers"
+                    "a memory’s origin can’t be set to inferred by hand; only the nightly review does that"
                         .into(),
                 ));
             }

@@ -78,7 +78,7 @@
 {#if !form || !preset}
   <SettingsSection
     title="Choose a service"
-    note="You can change anything about it later, and add one twice for two accounts."
+    note="You can change it later. Add a service twice for two accounts."
     plain
   >
     <ul class="presets">
@@ -111,9 +111,9 @@
   >
     <TextRow
       label="Name"
-      hint="What the assistant calls it. Give two accounts of one service different names."
+      hint="Jatayu calls it this. Give two accounts different names."
       value={form.name}
-      placeholder="What you call it"
+      placeholder="Work Slack"
       oninput={(name: string) => {
         if (form) form.name = name
       }}

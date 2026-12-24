@@ -317,7 +317,7 @@
         <ul class="rows">
           {#each digest.due as t, i (i)}
             <li>
-              <button class="row task" onclick={() => void openTask(t)} title="Open in Todo">
+              <button class="row task" onclick={() => void openTask(t)} title="Open in Tasks">
                 <span class="lead">
                   {#if flagged(t)}
                     <span class="flag p-{t.priority}" title="{t.priority} priority">
@@ -348,7 +348,7 @@
           <ul class="rows">
             {#each digest.overdue as t, i (i)}
               <li>
-                <button class="row task" onclick={() => void openTask(t)} title="Open in Todo">
+                <button class="row task" onclick={() => void openTask(t)} title="Open in Tasks">
                   <span class="lead">
                     {#if flagged(t)}
                       <span class="flag p-{t.priority}" title="{t.priority} priority">
@@ -369,7 +369,7 @@
           </ul>
         {/if}
         {#if moreOverdue > 0}
-          <p class="more">and {moreOverdue} more in Todo</p>
+          <p class="more">and {moreOverdue} more in Tasks</p>
         {/if}
       {/if}
     </div>
@@ -563,8 +563,9 @@
               <span class="body">
                 <span class="title">{o.name}</span>
                 <span class="meta">
-                  {o.daysOver === 1 ? '1 day' : `${o.daysOver} days`} overdue{#if o.lastContact}
-                    · last spoke {shortDate(o.lastContact)}{/if}
+                  {o.daysOver === 1 ? '1 day' : `${o.daysOver} days`} overdue{o.lastContact
+                    ? ` · last spoke ${shortDate(o.lastContact)}`
+                    : ''}
                 </span>
               </span>
               {#if o.circle}<span class="tag">{o.circle}</span>{/if}

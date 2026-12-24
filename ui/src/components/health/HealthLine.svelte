@@ -250,12 +250,15 @@
 
   function axisText(t: number): string {
     const d = new Date(t)
-    if (spanDays <= 2) return dateFormat({ hour: 'numeric', minute: '2-digit' }).format(d)
+    if (spanDays <= 2 && !dots) return dateFormat({ hour: 'numeric', minute: '2-digit' }).format(d)
     if (spanDays > 200) return dateFormat({ month: 'short', year: '2-digit' }).format(d)
     return dateFormat({ day: 'numeric', month: 'short' }).format(d)
   }
 
   const axisLabels = $derived.by(() => {
+    // Dated results a day apart or less: one date, under the first of them.
+    const only = dots && spanDays <= 2 ? vis[0] : undefined
+    if (only) return [{ key: 0, x: xOf(only.t), text: axisText(only.t), anchor: 'middle' as const }]
     const count = bare ? 2 : Math.min(6, Math.max(2, Math.floor(plotW / 110)))
     const out: { x: number; text: string; anchor: 'start' | 'middle' | 'end'; key: number }[] = []
     for (let i = 0; i < count; i++) {
@@ -275,7 +278,7 @@
 
   function whenText(t: number): string {
     const d = new Date(t)
-    if (spanDays <= 2) {
+    if (spanDays <= 2 && !dots) {
       return dateFormat({
         weekday: 'short',
         day: 'numeric',
@@ -348,7 +351,7 @@
 </script>
 
 {#if vis.length === 0}
-  <p class="none">Nothing recorded in this window.</p>
+  <p class="none">Nothing recorded in this period.</p>
 {:else}
   <div class="chart" style="--c: {color}" bind:clientWidth={width}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->

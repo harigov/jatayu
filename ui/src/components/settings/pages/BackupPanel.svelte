@@ -166,8 +166,8 @@
   /** What each kind of destination is, said beside its dot. */
   const KIND_HINTS: Record<DestinationKind, string> = {
     folder: 'Another disk, a network share or a folder that syncs.',
-    s3: 'A bucket at Amazon, or at any service that speaks S3.',
-    gcs: 'A bucket at Google.',
+    s3: 'Amazon S3 or a service that works like it.',
+    gcs: 'Storage at Google Cloud.',
     phoneFolder: 'Google Drive, a USB stick or the phone’s own storage.',
   }
 
@@ -278,7 +278,7 @@
     const secret = secretAccessKey.trim()
     const withKey = usesStoredKey(settings.destination) && (id !== '' || secret !== '')
     if (withKey && (!id || !secret)) {
-      problem = 'An access key comes in two halves: paste both the key ID and its secret.'
+      problem = 'Paste both the access key ID and the secret access key.'
       return
     }
     saving = true
@@ -403,13 +403,12 @@
 </script>
 
 {#if !view && backup.error}
-  <p class="hint">Backups could not be read: {backup.error}</p>
+  <p class="hint">Can’t load backups. {backup.error}</p>
 {:else if !view || !draft}
   <Loading label="Loading backups…" centred />
 {:else if !view.supported}
   <p class="hint">
-    This vault’s database is on a server, so it is backed up where that server is, by whoever runs
-    it, with Postgres’s own backups or Supabase’s. There is nothing for Jatayu to copy from here.
+    This vault is kept on a database server. Back it up there; Jatayu has nothing to copy here.
   </p>
 {:else}
   {@const d = draft.destination}
@@ -417,7 +416,7 @@
     {#if !savedDestination || !status}
       <SettingRow
         label="None yet"
-        hint="Choose where copies go under Where and save. Back up now makes the first one."
+        hint="Choose a place under Where and save, then press Back up now."
       >
         <button type="button" class="btn btn-outline" disabled>Back up now</button>
       </SettingRow>
@@ -433,7 +432,7 @@
         {/if}
       </FactRow>
       {#if report}
-        <FactRow label="Sent" value="{reportSummary(report)} · {reportDetail(report)}" />
+        <FactRow label="Uploaded" value="{reportSummary(report)} · {reportDetail(report)}" />
       {/if}
       <FactRow label="Next">
         {#if running}
@@ -441,14 +440,16 @@
         {:else if view.nextDue}
           <span title={whenLabel(view.nextDue)}>{nextDueLabel(view.nextDue)}</span>
         {:else}
-          When you ask (automatic backups are off)
+          Only when you choose. Automatic backup is off.
         {/if}
       </FactRow>
 
       {#if report && report.skipped.length > 0}
         <p class="set-pad">
-          {plural(report.skipped.length, 'file')} went away while that copy was being made (an attachment
-          tidied up, mail repacked) and {report.skipped.length === 1 ? 'is' : 'are'} not in it.
+          {plural(report.skipped.length, 'file')} changed during the backup and {report.skipped
+            .length === 1
+            ? 'is'
+            : 'are'} not in it.
         </p>
       {/if}
 
@@ -476,10 +477,7 @@
           />
           <button type="button" class="btn btn-outline" onclick={() => void stop()}>Stop</button>
         </div>
-        <p class="set-pad">
-          Stopping keeps what was sent, and the next backup starts from there. A scheduled one waits
-          until its next turn rather than starting again.
-        </p>
+        <p class="set-pad">If you stop, the next backup continues where this one left off.</p>
       {:else}
         <div class="set-pad set-buttons">
           <button
@@ -491,7 +489,7 @@
             {starting ? 'Starting…' : 'Back up now'}
           </button>
           {#if dirty}
-            <span>To where it was last saved, not the changes under Where and When.</span>
+            <span>Uses your saved settings, not unsaved changes.</span>
           {/if}
         </div>
       {/if}
@@ -506,13 +504,13 @@
   {#if sub === 'where'}
     <SettingsSection
       title="Where"
-      note="Sealed copies that open with this vault’s password, and nothing else."
-      info="Date-stamped copies of this vault and this computer’s settings, made on a schedule. Each is complete on its own, and they share what did not change, so a week of them costs little more than one."
+      note="Encrypted copies that open with this vault’s password."
+      info="Dated copies of your vault and this computer’s settings, made on a schedule. Each restores on its own, and only changes take new space."
     >
       {#if !view.encrypted}
         <p class="set-pad warning" role="note">
-          This vault has no password, so its backups are no more private than it is: anybody who can
-          read the folder or the bucket they go to can read everything in them.
+          This vault has no password, so anyone who can open where its backups are kept can read
+          them.
         </p>
       {/if}
 
@@ -522,8 +520,8 @@
              administrator chooses where, and nobody else is shown a folder
              or a credential of theirs. -->
         <p class="set-pad">
-          Set by the server's administrator. Your copies go to the server's backup place, sealed
-          under your own key, so the administrator can restore them but cannot read them.
+          Your server’s administrator chose where backups go. Copies are encrypted with your key:
+          they can restore them but not read them.
         </p>
       {:else}
         <div class="set-rows" role="radiogroup" aria-label="Where copies go">
@@ -544,7 +542,7 @@
           <SettingRow
             label="Folder"
             hint={d.uri ? d.label || 'A folder on this phone' : 'None chosen yet'}
-            info="Sealed copies are written into the folder you choose. If Android takes the folder’s permission back, choose it again here."
+            info="Encrypted copies go into this folder. If Android loses access, choose it again."
           >
             <button
               type="button"
@@ -560,10 +558,8 @@
           <SettingRow
             label="Folder"
             for="backup-folder"
-            hint={app.remote
-              ? 'A path as the server sees it: the backup runs there, not on this computer.'
-              : null}
-            info="A disk that is sometimes unplugged is fine: nothing is written while it is away, backups try again every half hour, and you are told if it stays away longer than the schedule allows."
+            hint={app.remote ? 'A folder on the server, since the backup runs there.' : null}
+            info="An unplugged disk is fine. Jatayu tries again every half hour, and tells you if it’s gone too long."
             stack
           >
             <div class="set-inline">
@@ -617,8 +613,8 @@
                 <PickRow
                   group="backup-s3-credentials"
                   label="From this computer"
-                  hint="Your AWS profile or variables. Nothing is stored in the vault."
-                  info="The AWS_* variables, a profile in ~/.aws, or whatever the AWS CLI can export for it, SSO and assumed roles included."
+                  hint="Uses the AWS sign-in already on this computer."
+                  info="Uses your AWS command line setup, including single sign-on."
                   picked={d.credentials === 'thisComputer'}
                   onpick={() => (d.credentials = 'thisComputer')}
                 />
@@ -635,14 +631,14 @@
               <PickRow
                 group="backup-s3-credentials"
                 label="An access key"
-                hint="Sealed in the vault. It cannot be shown again, only replaced."
-                info="For a service whose keys are not kept in ~/.aws."
+                hint="Saved encrypted. It can’t be shown again, only replaced."
+                info="For services whose keys aren’t in ~/.aws."
                 picked={d.credentials === 'stored'}
                 onpick={() => (d.credentials = 'stored')}
               />
               {#if d.credentials === 'stored'}
                 {#if view.hasKeys}
-                  <SettingRow label="An access key is stored." child>
+                  <SettingRow label="An access key is saved." child>
                     <button
                       type="button"
                       class="btn btn-sm btn-outline btn-ghost-danger"
@@ -668,8 +664,10 @@
           {:else}
             <TextRow
               label="Key file"
-              hint="Optional. Left empty, this computer’s Google account signs in."
-              info="Run gcloud auth application-default login once. Or name a service account’s JSON key file to sign in with that instead."
+              hint="Optional. If empty, this {mobileShell
+                ? 'phone'
+                : 'computer'}’s Google sign-in is used."
+              info="Run gcloud auth application-default login once, or choose a service account’s JSON key file."
               value={d.credentialsFile ?? ''}
               placeholder="Optional"
               oninput={(v: string) => (d.credentialsFile = v)}
@@ -692,20 +690,20 @@
                 {sentence(shownCheck.message)}
               </p>
             {:else}
-              <p>Writes a small file there, reads it back and deletes it. Nothing is saved.</p>
+              <p>Writes, reads and deletes a small file. Your settings aren’t saved.</p>
             {/if}
           </div>
           {#if keyApplies && keyTyped}
-            <p class="set-pad">
-              A test signs with the key already stored. Save to try the one typed above.
-            </p>
+            <p class="set-pad">Test uses the saved key. Save first to test a new one.</p>
           {/if}
           {#if d.type === 's3'}
             <Advanced label="Another S3-compatible service" open={endpointOpen}>
               <TextRow
-                label="Endpoint"
-                hint="Leave empty for Amazon. It must be https:// unless on this computer."
-                info="The service’s address: Cloudflare R2, Backblaze B2, MinIO, Wasabi, or Google Cloud Storage with HMAC keys."
+                label="Service address"
+                hint="Leave empty for Amazon. Use https:// unless it’s on this {mobileShell
+                  ? 'phone'
+                  : 'computer'}."
+                info="For Cloudflare R2, Backblaze B2, MinIO, Wasabi or Google Cloud Storage with HMAC keys."
                 value={d.endpoint ?? ''}
                 placeholder="https://<account>.r2.cloudflarestorage.com"
                 oninput={(v: string) => (d.endpoint = v)}
@@ -721,7 +719,7 @@
         label="Back up automatically"
         hint={d ? 'While the vault is open here.' : 'Choose where copies go first.'}
         info={d
-          ? 'One that comes due while this computer is asleep or the vault is locked is made as soon as it can be.'
+          ? 'A missed backup runs once the computer is awake and your vault is unlocked.'
           : undefined}
         checked={draft.enabled}
         disabled={!d}
@@ -742,7 +740,7 @@
       <SettingRow
         label="Keep the last"
         for="backup-keep"
-        info="When a new copy is made, the oldest beyond that is let go of, and only what no other copy shares goes with it."
+        info="Older copies are deleted. Data that newer copies still use is kept."
       >
         <input
           id="backup-keep"
@@ -756,9 +754,9 @@
         <span class="set-unit">{pluralWord(draft.keep, 'copy', 'copies')}</span>
       </SettingRow>
       <SwitchRow
-        label="Include this computer’s settings"
-        hint="Paired devices, the server’s certificate and the MCP token, sealed like the rest."
-        info="Everything in {view.configDir}. Downloaded models and the mail search index are never copied: they are downloaded or rebuilt instead."
+        label="Include this {mobileShell ? 'phone' : 'computer'}’s settings"
+        hint="Connected devices, the server’s certificate and app access keys, encrypted like the rest."
+        info="Everything in {view.configDir}. Downloaded models and the mail search index aren’t copied, because they can be rebuilt."
         checked={draft.includeConfig}
         onchange={(on: boolean) => {
           if (draft) draft.includeConfig = on
@@ -768,9 +766,7 @@
   {:else}
     <SettingsSection title="Copies kept">
       {#if !savedDestination}
-        <p class="set-pad set-empty">
-          None yet. Choose where copies go under Where, and save, first.
-        </p>
+        <p class="set-pad set-empty">None yet. Choose a place under Where and save first.</p>
       {:else if !shownList?.copies}
         <div class="set-pad">
           <button
@@ -779,7 +775,7 @@
             disabled={listing}
             onclick={() => void loadCopies()}
           >
-            {listing ? 'Looking…' : 'Show the copies kept'}
+            {listing ? 'Looking…' : 'Show saved copies'}
           </button>
         </div>
       {:else}
@@ -817,15 +813,15 @@
     {#if savedDestination}
       <SettingsSection
         title="Restore"
-        info="Add --snapshot and a copy’s name for an older one (choosing one above does that), and --config to bring this computer’s settings back too, never over a file already there."
+        info="To restore an older copy, pick it above. Add --config to restore this computer’s settings too."
       >
         {#if phoneVault}
           <!-- The vault is on this phone, so there is no other computer
                holding it; but restoring is a command, and a phone has no
                terminal to type it in. -->
           <p class="set-pad">
-            Restoring a copy is done on a computer. Open Jatayu there, point Settings → Backup at
-            the same place, and it shows the command that lays the copy down as a vault.
+            Restore a copy on a computer. Open Jatayu there, set Settings → Backup to the same
+            place, and it shows you the command.
           </p>
         {:else if !canRestoreHere}
           <!-- The command has to be typed on the computer that holds the
@@ -833,9 +829,13 @@
           <div class="set-pad"><RemoteNote what="Restoring a copy" /></div>
         {:else}
           <p class="set-pad">
-            <b>Run this in a terminal on the computer that holds your vault.</b> It lays
-            {chosenCopy ? 'the copy chosen above' : 'the newest copy'} down as a vault in a new folder,
-            which opens in Jatayu with this vault’s password.
+            <b>Run this in a terminal on the computer that holds your vault.</b> It restores
+            {chosenCopy ? 'the copy chosen above' : 'the newest copy'} into a new folder. It opens with
+            the password the vault had when the copy was made.
+          </p>
+          <p class="set-pad">
+            It needs the <code>jatayu</code> command line program, which isn’t part of this app. The project’s
+            README says how to get it.
           </p>
           <div class="set-pad command">
             <code>{command}</code>
@@ -844,14 +844,13 @@
             </button>
           </div>
           <p class="set-pad">
-            The folder has to be empty or not there yet; change <code>{RESTORE_INTO}</code> to wherever
-            it should go.
+            The folder must be empty or not exist yet. Change <code>{RESTORE_INTO}</code> to where you
+            want it.
           </p>
           {#if usesStoredKey(savedDestination)}
             <p class="set-pad">
-              The access key is kept in the vault, and the vault is what is being restored: on that
-              computer, set <code>AWS_ACCESS_KEY_ID</code> and
-              <code>AWS_SECRET_ACCESS_KEY</code> first.
+              Your access key is inside the vault, so on that computer set
+              <code>AWS_ACCESS_KEY_ID</code> and <code>AWS_SECRET_ACCESS_KEY</code> first.
             </p>
           {/if}
         {/if}

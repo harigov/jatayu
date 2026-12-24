@@ -169,10 +169,10 @@ fn check(
     );
     for (wanted, can) in [(hears, hearing), (speaks, speaking)] {
         if wanted && !can.available {
-            let why = can.reason.unwrap_or_else(|| "it is not available".into());
+            let why = can.reason.unwrap_or_else(|| "it isn’t available".into());
             return Err(CommandError::new(
                 codes::UNSUPPORTED,
-                format!("This device's own speech cannot be used: {why}."),
+                format!("This device’s own speech can’t be used: {why}."),
             ));
         }
     }

@@ -15,9 +15,9 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Jatayu uses your microphone when you start meeting notes or talk to the assistant, so what you say can be transcribed. Audio never leaves this Mac unless you choose a remote speech provider in Settings.</string>
+  <string>Jatayu uses your microphone when you start meeting notes or talk to the assistant, so what you say can be transcribed. The audio stays on this Mac unless you choose an online speech provider in Settings.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
-  <string>Jatayu turns what you say into text with the recogniser built into this device, when you choose it in Settings. It runs on the device and what you say is not sent to Apple.</string>
+  <string>Jatayu turns what you say into text on this device, when you choose that in Settings. What you say isn’t sent to Apple.</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>Jatayu captures what a call plays through your speakers when you start meeting notes, so the other side of the conversation can be transcribed alongside your microphone.</string>
   <key>NSAppleEventsUsageDescription</key>

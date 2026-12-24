@@ -333,7 +333,7 @@ async fn run(
                 // has nothing more to say; there is nothing left to listen with.
                 None => break (
                     DictationEnd::Failed,
-                    Some("The speech recogniser stopped unexpectedly.".to_string()),
+                    Some("Speech recognition stopped unexpectedly. Try again.".to_string()),
                 ),
                 Some(LiveEvent::Started { .. }) => {
                     session.hearing = true;

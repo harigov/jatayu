@@ -1009,7 +1009,7 @@ async fn an_empty_summary_is_an_error_and_is_not_cached() {
     );
 
     let error = jatayu_service::mail::ai::summarize_thread(&svc, msg.thread_id).await.unwrap_err();
-    assert!(error.message.contains("wrote no summary"), "{}", error.message);
+    assert!(error.message.contains("no summary came back"), "{}", error.message);
     let asked = fake.call_count();
     assert!(asked > 0);
     assert!(jatayu_service::mail::ai::summarize_thread(&svc, msg.thread_id).await.is_err());
@@ -1038,7 +1038,7 @@ async fn a_thread_with_nothing_in_it_is_summarised_as_a_sentence() {
     );
 
     let summary = jatayu_service::mail::ai::summarize_thread(&svc, msg.thread_id).await.unwrap();
-    assert_eq!(summary, "There is nothing written in this thread to summarise.");
+    assert_eq!(summary, "There is nothing written in this conversation to summarize.");
     assert_eq!(fake.call_count(), 0);
 }
 
@@ -1158,7 +1158,7 @@ async fn summarize_thread_refuses_when_summaries_are_not_switched_on() {
     );
 
     let err = jatayu_service::mail::ai::summarize_thread(&svc, msg.thread_id).await.unwrap_err();
-    assert!(err.message.contains("AI summaries"), "{}", err.message);
+    assert!(err.message.contains("Summaries"), "{}", err.message);
 }
 
 // ---- auto-drafts ------------------------------------------------------

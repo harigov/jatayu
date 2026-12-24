@@ -141,9 +141,9 @@ impl PracticeTopic {
         if self.name.trim().is_empty() {
             return Err(Error::Invalid("a topic needs a name".into()));
         }
-        fits("a topic's name", &self.name, MAX_NAME_BYTES)?;
+        fits("a topic’s name", &self.name, MAX_NAME_BYTES)?;
         fits("what a topic is aiming at", &self.aim, MAX_AIM_BYTES)?;
-        fits("a topic's notes", &self.notes, MAX_NOTES_BYTES)?;
+        fits("a topic’s notes", &self.notes, MAX_NOTES_BYTES)?;
         if self.skills.len() > MAX_SKILLS {
             return Err(Error::Invalid(format!("a topic may have at most {MAX_SKILLS} skills")));
         }
@@ -495,7 +495,7 @@ impl PracticeItem {
     pub fn card_mut(&mut self) -> Result<&mut PracticeCard> {
         match &mut self.body {
             PracticeBody::Card(card) => Ok(card),
-            _ => Err(Error::Invalid("that is not a card".into())),
+            _ => Err(Error::Invalid("that isn’t a card".into())),
         }
     }
 
@@ -509,7 +509,7 @@ impl PracticeItem {
     pub fn case_mut(&mut self) -> Result<&mut PracticeCase> {
         match &mut self.body {
             PracticeBody::Case(case) => Ok(case),
-            _ => Err(Error::Invalid("that is not a case".into())),
+            _ => Err(Error::Invalid("that isn’t a case".into())),
         }
     }
 
@@ -523,7 +523,7 @@ impl PracticeItem {
     pub fn gaps_mut(&mut self) -> Result<&mut PracticeGaps> {
         match &mut self.body {
             PracticeBody::Gaps(gaps) => Ok(gaps),
-            _ => Err(Error::Invalid("that is not a round of questions".into())),
+            _ => Err(Error::Invalid("that isn’t a round of questions".into())),
         }
     }
 
@@ -610,7 +610,7 @@ impl PracticeItem {
             return Err(Error::Invalid(format!("at most {MAX_OFFERS} cards can be offered")));
         }
         for offer in &self.offers {
-            fits("a card's statement", &offer.statement, MAX_STATEMENT_BYTES)?;
+            fits("a card’s statement", &offer.statement, MAX_STATEMENT_BYTES)?;
             if let Some(question) = &offer.question {
                 question.validate()?;
             }
@@ -902,7 +902,7 @@ impl PracticeCard {
         if self.statement.trim().is_empty() {
             return Err(Error::Invalid("a card needs something to remember".into()));
         }
-        fits("a card's statement", &self.statement, MAX_STATEMENT_BYTES)?;
+        fits("a card’s statement", &self.statement, MAX_STATEMENT_BYTES)?;
         fits("the words around a card", &self.passage, MAX_PASSAGE_BYTES)?;
         if let Some(source) = &self.source {
             fits("where a card came from", &source.label, MAX_AIM_BYTES)?;

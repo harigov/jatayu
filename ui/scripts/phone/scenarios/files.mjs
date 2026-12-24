@@ -511,15 +511,15 @@ const scenarios = [
 
   // Every place the sidebar lists.
   { name: 'recent', run: goTo('Recent') },
-  { name: 'favourites', run: goTo('Favourites') },
+  { name: 'favourites', run: goTo('Favorites') },
   { name: 'encrypted', run: goTo('Encrypted') },
-  { name: 'unused', run: goTo('Unused') },
+  { name: 'unused', run: goTo('Not attached') },
   { name: 'missing', run: goTo('Missing') },
-  { name: 'trash', run: goTo('Trash') },
+  { name: 'trash', run: goTo('Recently deleted') },
   {
     name: 'trash-selection',
     run: async (ctx) => {
-      await goTo('Trash')(ctx)
+      await goTo('Recently deleted')(ctx)
       await pickFile('old-draft')(ctx)
     },
   },

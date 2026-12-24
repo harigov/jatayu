@@ -133,7 +133,7 @@
 
 {#snippet actions()}
   <button class="btn btn-outline" onclick={() => void copy()}>
-    {copied ? 'Copied' : 'Copy as Markdown'}
+    {copied ? 'Copied' : 'Copy'}
   </button>
   <button class="btn btn-outline" onclick={print}>Print</button>
 {/snippet}
@@ -146,8 +146,8 @@
   footer={brief ? actions : undefined}
 >
   <p class="hint">
-    A summary of what this app holds, for you to read and bring along. It is written from your own
-    readings, tests and medicines — nothing in it is added by a model.
+    A page to bring to your visit. Jatayu writes it with your AI provider, from your medications,
+    readings and test results. Read it before you share it.
   </p>
 
   <form
@@ -176,12 +176,12 @@
     {#if lastVisit && since === lastVisit}
       From your last visit note, {longDate(lastVisit)}.
     {:else if !lastVisit}
-      Three months back, until you file a visit note under Records.
+      Goes back three months, or to your last visit note in Records.
     {/if}
   </p>
 
   {#if failed}
-    <p class="error" role="alert">The summary could not be written. Try again.</p>
+    <p class="error" role="alert">Couldn’t write the summary. Try again.</p>
   {/if}
 
   {#if brief}
@@ -194,9 +194,7 @@
     </article>
   {/if}
 
-  <p class="hint small">
-    Targets are yours to set with your clinician. This is not medical advice.
-  </p>
+  <p class="hint small">Set targets with your doctor. Not medical advice.</p>
 </Sheet>
 
 <style>

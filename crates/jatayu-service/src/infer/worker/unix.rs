@@ -209,7 +209,7 @@ fn job(shared: &Arc<Shared>, frame: Frame) {
     let id = frame.id;
     let answered = id != 0;
     if answered && lock(&shared.cancelled).remove(&id) {
-        shared.fail(id, codes::CANCELLED, "cancelled before it began");
+        shared.fail(id, codes::CANCELLED, "canceled before it began");
         return;
     }
     let req: Req = match frame.header_as() {

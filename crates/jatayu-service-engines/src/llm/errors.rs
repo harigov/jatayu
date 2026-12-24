@@ -3,6 +3,10 @@
 use super::OPENROUTER_OUT_OF_CREDIT;
 use jatayu_core::llm::LLMModelConfig;
 
+/// For a provider that says the account behind the key has nothing left.
+const OUT_OF_CREDIT: &str = "Your AI provider says this account is out of credit. Add credit \
+                             there, then try again.";
+
 /// Turn a provider's error into something worth showing a person.
 ///
 /// The raw text is a transport error or a JSON body, and the three failures
@@ -21,25 +25,32 @@ pub fn friendly(raw: &str) -> String {
     let lower = raw.to_lowercase();
     if lower.contains("401") || lower.contains("unauthorized") || lower.contains("invalid_api_key")
     {
-        return "The API key was refused. Check it in Settings.".into();
+        return "The API key was refused. Check it in Settings → Models.".into();
     }
     // OpenRouter's own words for a 402 carry its address, which is how it is
     // told from another provider's.
     if lower.contains("402") && lower.contains("openrouter") {
         return OPENROUTER_OUT_OF_CREDIT.into();
     }
+    // OpenAI says a brand-new or empty account is out of quota as a 429, which
+    // would otherwise read as "try again shortly" and never come right.
+    if ["insufficient_quota", "exceeded your current quota", "credit balance is too low"]
+        .iter()
+        .any(|said| lower.contains(said))
+    {
+        return OUT_OF_CREDIT.into();
+    }
     if lower.contains("404") || lower.contains("model_not_found") {
-        return "That endpoint does not know the model you have configured. \
-                Check the model name in Settings."
+        return "That provider doesn’t have this model. Check its name in Settings → Models."
             .into();
     }
     if lower.contains("connection refused") || lower.contains("dns") || lower.contains("connect") {
-        return "Could not reach the model. If it runs on this machine, check it is started; \
-                otherwise check the base URL in Settings."
+        return "Can’t reach the model. If it runs on this computer, check it’s started. \
+                Otherwise check its address in Settings → Models."
             .into();
     }
     if lower.contains("429") || lower.contains("rate limit") {
-        return "The provider is rate limiting this key. Try again shortly.".into();
+        return "Your AI provider is limiting requests. Try again shortly.".into();
     }
     raw.to_string()
 }
@@ -64,7 +75,7 @@ pub fn refused_effort(raw: &str, model: &LLMModelConfig) -> Option<String> {
     model.reasoning_effort?;
     refuses_effort(raw).then(|| {
         "That model does not take the reasoning effort you have set. \
-         Choose another, or the provider's default, in Settings → Models."
+         Choose another, or the provider’s default, in Settings → Models."
             .into()
     })
 }
@@ -116,8 +127,8 @@ pub fn refused_pictures(raw: &str, model: &LLMModelConfig) -> Option<String> {
         || lower.split(|c: char| !c.is_alphanumeric()).any(|word| word == "vision");
     refused.then(|| {
         format!(
-            "The model the assistant runs on ({}) cannot look at pictures. Choose one that can \
-             for Medium in Settings → Models, or send the message without them.",
+            "The model Jatayu chats with ({}) can’t look at pictures. Choose one that can \
+             for Everyday in Settings → Models, or send the message without them.",
             model.model
         )
     })
@@ -141,6 +152,17 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_account_is_not_told_to_try_again_shortly() {
+        let openai = "Invalid status code 429 Too Many Requests: You exceeded your current \
+                      quota, please check your plan and billing details. insufficient_quota";
+        assert_eq!(friendly(openai), OUT_OF_CREDIT);
+        let anthropic = "Invalid status code 400: Your credit balance is too low to access the \
+                         Anthropic API.";
+        assert_eq!(friendly(anthropic), OUT_OF_CREDIT);
+        assert!(friendly("Invalid status code 429: slow down").contains("limiting requests"));
+    }
+
+    #[test]
     fn a_refused_effort_points_at_the_effort_not_the_model_name() {
         let set = thinking(Some(ReasoningEffort::High));
         for raw in [
@@ -156,7 +178,7 @@ mod tests {
             let said = friendly_for(raw, &set);
             assert!(said.contains("reasoning effort"), "{raw} -> {said}");
         }
-        assert!(friendly_for("404 model_not_found", &set).contains("model name"));
+        assert!(friendly_for("404 model_not_found", &set).contains("doesn’t have this model"));
     }
 
     #[test]

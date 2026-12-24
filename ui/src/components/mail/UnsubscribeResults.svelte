@@ -46,7 +46,7 @@
       const result = await send(o)
       if (result?.done) sent = new Set([...sent, at])
       else if (result)
-        unsent = new Map([...unsent, [at, sentence(result.error) || "It wasn't sent."]])
+        unsent = new Map([...unsent, [at, sentence(result.error) || 'It wasn’t sent.']])
     } finally {
       const rest = new Set(sending)
       rest.delete(at)
@@ -75,26 +75,26 @@
 
   const title = $derived(
     sorted.confirm.length
-      ? `${plural(sorted.confirm.length, 'sender needs', 'senders need')} an email from you`
+      ? `${plural(sorted.confirm.length, 'sender needs', 'senders need')} a message from you`
       : sorted.pages.length
         ? `${plural(sorted.pages.length, 'sender unsubscribes', 'senders unsubscribe')} on their website`
-        : `Couldn't unsubscribe from ${plural(sorted.failed.length, 'sender')}`,
+        : `Couldn’t unsubscribe from ${plural(sorted.failed.length, 'sender')}`,
   )
 </script>
 
 <Sheet {title} onclose={() => onclose()}>
   {#if sorted.done.length}
     <p class="hint">
-      {plural(sorted.done.length, 'sender')} asked to take you off their list.
+      Asked {plural(sorted.done.length, 'sender')} to take you off their
+      {sorted.done.length === 1 ? 'list' : 'lists'}.
     </p>
   {/if}
 
   {#if sorted.confirm.length}
     <p class="hint">
-      Each of these is left by an email from your address, so it is sent only when you press Send
-      for that sender.
+      Each of these needs a message from your address. Nothing goes until you press Send.
     </p>
-    <ul class="results" aria-label="Senders left by an email from you">
+    <ul class="results" aria-label="Senders that need a message from you">
       {#each sorted.confirm as o, i (i)}
         <li>
           <span class="who">
@@ -108,7 +108,7 @@
               class:btn-outline={!sent.has(i)}
               disabled={sending.has(i) || sent.has(i)}
               onclick={() => void sendOne(o, i)}
-              >{sent.has(i) ? 'Sent' : sending.has(i) ? 'Sending…' : 'Send email'}</button
+              >{sent.has(i) ? 'Sent' : sending.has(i) ? 'Sending…' : 'Send'}</button
             >
           {/if}
         </li>
@@ -117,8 +117,8 @@
   {/if}
 
   {#if sorted.pages.length}
-    <p class="hint">Open each page and finish there. Nothing is sent until you do.</p>
-    <ul class="results" aria-label="Senders with an unsubscribe page">
+    <p class="hint">Open each website and finish there. You stay subscribed until you do.</p>
+    <ul class="results" aria-label="Senders to finish on their website">
       {#each sorted.pages as o, i (i)}
         <li>
           <span class="who">
@@ -126,7 +126,7 @@
             {#if o.name && o.name !== o.email}<small>{o.email}</small>{/if}
             {#if refused.has(i) && o.url}
               <small class="copy"
-                >Your browser would not open it. Copy the link:
+                >Your browser didn’t open it. Copy the link:
                 <input
                   class="field"
                   readonly
@@ -139,7 +139,7 @@
           <button
             class="btn btn-sm"
             class:btn-outline={!opened.has(i)}
-            onclick={() => void open(o, i)}>{opened.has(i) ? 'Opened' : 'Open page'}</button
+            onclick={() => void open(o, i)}>{opened.has(i) ? 'Opened' : 'Open website'}</button
           >
         </li>
       {/each}
@@ -147,12 +147,12 @@
   {/if}
 
   {#if sorted.failed.length}
-    <ul class="results" aria-label="Senders it could not reach">
+    <ul class="results" aria-label="Senders Jatayu couldn’t reach">
       {#each sorted.failed as o, i (i)}
         <li>
           <span class="who">
             <b>{o.name || o.email}</b>
-            <small>{sentence(o.error) || 'Their mail names no way to unsubscribe.'}</small>
+            <small>{sentence(o.error) || 'They give no way to unsubscribe.'}</small>
           </span>
         </li>
       {/each}

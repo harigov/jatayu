@@ -94,11 +94,11 @@ export function trouble(code: string, message: string): Trouble {
   }
   if (/error sending request|connection refused|dns error|timed out connecting/i.test(message)) {
     return {
-      message: 'The medium model could not be reached. Check it in Settings → Models.',
+      message: 'Can’t reach your AI provider. Check it in Settings → Models.',
       openMain: true,
     }
   }
-  if (/medium model|Settings → Models|no API key/i.test(message)) {
+  if (/medium model|everyday model|AI provider|Settings → Models|no API key/i.test(message)) {
     return { message: `${message}.`.replace(/\.\.$/, '.'), openMain: true }
   }
   const said = message.charAt(0).toUpperCase() + message.slice(1)

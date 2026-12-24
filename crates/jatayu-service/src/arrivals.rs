@@ -458,7 +458,7 @@ pub fn new_mail_notice(account_id: &str, mail: &[NewMail], total: usize) -> Opti
                 .collect::<Vec<_>>()
                 .join(" · ");
             Some(
-                Notification::new(Level::Info, format!("{total} new emails"))
+                Notification::new(Level::Info, format!("{total} new messages"))
                     .body(preview)
                     .domain(Scope::Mail)
                     .for_user()
@@ -492,7 +492,7 @@ fn mail_notice(account_id: &str, mail: &NewMail) -> MailNotice {
 
 fn sender_or(mail: &NewMail) -> String {
     let from = mail.from.trim();
-    if from.is_empty() { "New email".to_string() } else { excerpt(from, 80) }
+    if from.is_empty() { "New message".to_string() } else { excerpt(from, 80) }
 }
 
 fn subject_or(mail: &NewMail) -> String {
@@ -651,9 +651,9 @@ fn calendar_label(name: &str) -> String {
 
 fn when_label(event: &FreshEvent, zone: &TimeZone) -> String {
     if event.all_day {
-        event.local_date.strftime("%a %-d %b, all day").to_string()
+        event.local_date.strftime("%a, %b %-d, all day").to_string()
     } else {
-        event.start.to_zoned(zone.clone()).strftime("%a %-d %b, %H:%M").to_string()
+        event.start.to_zoned(zone.clone()).strftime("%a, %b %-d, %H:%M").to_string()
     }
 }
 
@@ -854,7 +854,7 @@ pub fn reminders_notice(due: &[DueReminder], now: Timestamp, zone: &TimeZone) ->
 }
 
 /// "Starting now", "Starts in 10 minutes", "Starts at 3:30 pm",
-/// "Tomorrow at 9:00 am", "Fri 6 Nov at 9:00 am"; "Today" and "Tomorrow"
+/// "Tomorrow at 9:00 am", "Fri, Nov 6 at 9:00 am"; "Today" and "Tomorrow"
 /// alone for an all-day event, which has no time to give.
 fn when_it_starts(event: &ReminderEvent, now: Timestamp, zone: &TimeZone) -> String {
     let start = event.start.to_zoned(zone.clone());
@@ -862,7 +862,7 @@ fn when_it_starts(event: &ReminderEvent, now: Timestamp, zone: &TimeZone) -> Str
     let day_name = |d: Date| match d {
         d if d == today => None,
         d if today.tomorrow().ok() == Some(d) => Some("Tomorrow".to_string()),
-        d => Some(d.strftime("%a %-d %b").to_string()),
+        d => Some(d.strftime("%a, %b %-d").to_string()),
     };
     if event.all_day {
         return day_name(event.local_date).unwrap_or_else(|| "Today".to_string());
@@ -1235,7 +1235,7 @@ mod tests {
             3,
         )
         .unwrap();
-        assert_eq!(many.title, "3 new emails");
+        assert_eq!(many.title, "3 new messages");
         assert_eq!(many.key.as_deref(), Some("mail-new:acct:m1"), "one line per batch");
         assert!(many.body.unwrap().contains("Ada: One"));
         assert!(new_mail_notice("acct", &[], 0).is_none());
@@ -1271,13 +1271,13 @@ mod tests {
     #[test]
     fn a_batch_counts_the_mail_it_did_not_keep() {
         let notice = new_mail_notice("acct", &[mail("m1", "Ada", "One")], 50).unwrap();
-        assert_eq!(notice.title, "50 new emails");
+        assert_eq!(notice.title, "50 new messages");
     }
 
     #[test]
     fn a_blank_sender_still_reads_as_mail() {
         let notice = new_mail_notice("acct", &[mail("m1", "  ", "")], 1).unwrap();
-        assert_eq!(notice.title, "New email");
+        assert_eq!(notice.title, "New message");
         assert_eq!(notice.body.as_deref(), Some("(no subject)"));
     }
 
@@ -1546,7 +1546,7 @@ mod tests {
         let mut holiday = fresh("day", 1_792_713_600, 1_792_800_000);
         holiday.all_day = true;
         holiday.local_date = jiff::civil::date(2026, 10, 23);
-        assert_eq!(when_label(&holiday, &TimeZone::system()), "Fri 23 Oct, all day");
+        assert_eq!(when_label(&holiday, &TimeZone::system()), "Fri, Oct 23, all day");
     }
 
     #[test]
@@ -1662,7 +1662,7 @@ mod tests {
         assert_eq!(say(4 * 60 + 59), "Starts in 5 minutes");
         assert_eq!(say(90 * 60), "Starts at 11:43 pm");
         assert_eq!(say(3 * 60 * 60), "Tomorrow at 1:13 am");
-        assert_eq!(say(3 * 24 * 60 * 60), "Fri 17 Nov at 10:13 pm");
+        assert_eq!(say(3 * 24 * 60 * 60), "Fri, Nov 17 at 10:13 pm");
         // Across midnight, within the hour: minutes, not tomorrow.
         let late = ts(1_700_006_100); // 2023-11-14 23:55:00 UTC.
         let soon = reminding("e", ts(late.as_second() + 7 * 60), &[]);

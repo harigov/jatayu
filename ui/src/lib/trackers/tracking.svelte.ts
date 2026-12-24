@@ -288,7 +288,7 @@ class TrackingState {
         for (const r of rows) await api.deleteReading(r.id)
         await this.refresh()
         return {
-          message: `Took back ${tracker.name}`,
+          message: `Undid ${tracker.name}`,
           undo: async () => {
             try {
               for (const r of rows) {

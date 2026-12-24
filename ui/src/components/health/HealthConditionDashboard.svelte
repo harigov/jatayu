@@ -38,6 +38,7 @@
   import HealthLine from './HealthLine.svelte'
   import DetailShell from '../ui/DetailShell.svelte'
   import HealthVisitBrief from './HealthVisitBrief.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import Meter from '../ui/Meter.svelte'
@@ -105,7 +106,7 @@
         updatedAt: new Date().toISOString(),
       })
       if (saved) editing = false
-      else formError = 'It could not be saved. Try again.'
+      else formError = 'Couldn’t save the condition. Try again.'
     } finally {
       saving = false
     }
@@ -148,13 +149,13 @@
     const m = t.measure
     if (m.type === 'metric') {
       // A time-in-range target and its standing are shares, 0..=1.
-      return m.stat.type === 'inRange' ? `${Math.round(v * 100)} %` : health.display(m.metric, v)
+      return m.stat.type === 'inRange' ? `${Math.round(v * 100)}%` : health.display(m.metric, v)
     }
     const unit = labUnit(m.code)
     return `${Math.round(v * 100) / 100}${unit ? ` ${unit}` : ''}`
   }
   function targetText(t: CareTarget): string {
-    if (t.useReferenceRange) return 'within the lab’s own reference range'
+    if (t.useReferenceRange) return 'within the normal range on the report'
     const lo = t.low != null ? fmtValue(t, t.low) : null
     const hi = t.high != null ? fmtValue(t, t.high) : null
     if (lo && hi) return `${lo} to ${hi}`
@@ -435,11 +436,9 @@
           <section class="card page-card" aria-labelledby="cd-targets">
             <h2 class="eyebrow" id="cd-targets">Targets</h2>
             {#if !report}
-              <Loading label="Reading where things stand…" />
+              <Loading label="Checking your targets…" />
             {:else if report.targets.length === 0}
-              <p class="quiet">
-                No targets are set for this condition. Targets are yours to set with your clinician.
-              </p>
+              <p class="quiet">No targets are set for this condition. Set them with your doctor.</p>
             {:else}
               <ul class="targets">
                 {#each report.targets as s, i (i)}
@@ -461,9 +460,7 @@
                   </li>
                 {/each}
               </ul>
-              <p class="foot">
-                Targets are yours to set with your clinician. This is not medical advice.
-              </p>
+              <p class="foot">Set targets with your doctor. Not medical advice.</p>
             {/if}
           </section>
 
@@ -495,11 +492,10 @@
           <!-- Medicines -->
           {#if report}
             <section class="card page-card" aria-labelledby="cd-meds">
-              <h2 class="eyebrow" id="cd-meds">Medicines</h2>
+              <h2 class="eyebrow" id="cd-meds">Medications</h2>
               {#if report.medications.length === 0}
                 <p class="quiet">
-                  No medicines are linked to this condition. Link them from the medication’s own
-                  page.
+                  No medications linked. Open one under Medications and pick this condition.
                 </p>
               {:else}
                 <ul class="meds">
@@ -530,7 +526,7 @@
                 </ul>
                 {#if report.adherence.due > 0}
                   <p class="foot">
-                    Recently, {report.adherence.taken} of {report.adherence.due} due doses were taken.
+                    {report.adherence.taken} of {report.adherence.due} doses taken recently.
                   </p>
                 {/if}
               {/if}
@@ -538,7 +534,7 @@
 
             {#if report.alerts.length > 0}
               <section class="card page-card" aria-labelledby="cd-alerts">
-                <h2 class="eyebrow" id="cd-alerts">Timing notes</h2>
+                <h2 class="eyebrow" id="cd-alerts">Timing slips</h2>
                 <ul class="notes">
                   {#each report.alerts as a (a.medicationId + a.at + a.message)}
                     <li>
@@ -553,8 +549,8 @@
                   {/each}
                 </ul>
                 <p class="foot">
-                  These are notes after the fact, not alarms. Targets and rules are yours to set
-                  with your clinician. This is not medical advice.
+                  Noticed after the fact, not alarms. Set your targets and rules with your doctor.
+                  Not medical advice.
                 </p>
               </section>
             {/if}
@@ -568,8 +564,8 @@
               </h2>
               {#if !g || g.readings === 0}
                 <p class="quiet">
-                  No glucose readings in this window yet. They arrive from a sensor through a
-                  connected source, or can be added by hand under Vitals.
+                  No glucose readings in this period yet. Connect a sensor in Health settings, or
+                  add one under Vitals.
                 </p>
               {:else}
                 <div class="tiles">
@@ -584,9 +580,9 @@
                     <StatTile
                       units
                       aligned
-                      label="Glucose management indicator"
+                      label="Estimated A1c"
                       value="{g.gmi.toFixed(1)} %"
-                      note="An estimate of A1c from the average"
+                      note="From your average glucose. A lab test may differ."
                     />
                   {/if}
                   {#if g.mean != null}
@@ -602,19 +598,19 @@
                     <StatTile
                       units
                       aligned
-                      label="Variability"
+                      label="Swings"
                       value="{Math.round(g.cv)} %"
-                      note="How much it swings around the average"
+                      note="How far it moves from average. Lower is steadier."
                     />
                   {/if}
                   <StatTile
                     units
                     aligned
-                    label="Sensor coverage"
+                    label="Sensor worn"
                     value="{Math.round(g.coverage * 100)} %"
                     note={provisional
-                      ? 'Under 70% of the time was recorded, so these numbers are provisional.'
-                      : 'Of the window, with a reading'}
+                      ? 'Less than 70% recorded, so treat these as rough.'
+                      : 'Share of this period with readings'}
                     warn={provisional}
                   />
                 </div>
@@ -649,7 +645,13 @@
 
             {#if g && g.readings > 0}
               <section class="card page-card" aria-labelledby="cd-agp">
-                <h2 class="eyebrow" id="cd-agp">A typical day</h2>
+                <div class="named">
+                  <h2 class="eyebrow" id="cd-agp">A typical day</h2>
+                  <InfoTip
+                    label="A typical day"
+                    text="Every day in this period laid over each other. The line is the middle value at each time of day."
+                  />
+                </div>
                 <HealthAgp report={g} />
               </section>
 
@@ -680,7 +682,7 @@
             {/if}
 
             <section class="card page-card" aria-labelledby="cd-day">
-              <h2 class="eyebrow" id="cd-day">A day, with what shaped it</h2>
+              <h2 class="eyebrow" id="cd-day">One day in detail</h2>
               <HealthGlucoseDay />
             </section>
           {/if}
@@ -690,10 +692,7 @@
             <section class="card page-card" aria-labelledby="cd-thyroid">
               <h2 class="eyebrow" id="cd-thyroid">Thyroid tests over time</h2>
               {#if thyroidPlots.length === 0}
-                <p class="quiet">
-                  No TSH or free T4 results yet. Add them from a lab report under Records and they
-                  will appear here, against each report’s own reference range.
-                </p>
+                <p class="quiet">No thyroid results yet. Add a lab report under Records.</p>
               {:else}
                 {#each thyroidPlots as p (p.name)}
                   <div class="plot">
@@ -720,8 +719,8 @@
                   </div>
                 {/each}
                 <p class="foot">
-                  The shaded band is the reference range on the latest report.
-                  {#if doseMarks.length > 0}Vertical marks are changes of dose.{/if}
+                  Shaded: the normal range on the latest report.
+                  {#if doseMarks.length > 0}Vertical lines mark dose changes.{/if}
                 </p>
               {/if}
             </section>
@@ -737,6 +736,11 @@
 {/if}
 
 <style>
+  .named {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
   /* The page, scrolling under the action pane. */
   .conditions {
     flex: 1;

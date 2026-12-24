@@ -83,11 +83,10 @@
 
 {#if !models.supported}
   <p class="hint">
-    This vault's storage does not carry the assistant, so there is no model to configure. A SQLite
-    or Postgres vault does.
+    This vault’s storage can’t run Assistant. Use a vault stored in SQLite or Postgres.
   </p>
 {:else if !form.draft && models.error}
-  <p class="hint">Where the models are could not be read: {models.error}</p>
+  <p class="hint">Can’t load your model settings. {models.error}</p>
 {:else if !form.draft}
   <Loading centred />
 {:else}
@@ -97,8 +96,8 @@
   {#if app.onSharedServer}
     <div class="above">
       <p class="hint">
-        The administrator’s models answer for any you do not choose here. Downloading, deleting and
-        timing models on the server’s computer is the administrator’s.
+        Models you don’t choose here come from your server’s administrator, who also manages
+        downloads on the server.
       </p>
       <UsageCard />
     </div>
@@ -125,14 +124,13 @@
   {/if}
 
   <p class="hint foot">
-    Keys are encrypted with your vault, and unusable while it is locked. Moving a model to another
-    address leaves its key behind; a key no model points at is forgotten when you save.
+    API keys are encrypted in your vault. A key no model uses is removed when you save.
   </p>
 
   {#if form.confirmEverywhere}
     <ConfirmDialog
-      title="Use OpenRouter for everything?"
-      detail="The Large, Medium, Small and picture models change to OpenRouter ones and are saved at once. What they are asked is then sent to OpenRouter and billed to your account there. Voice mode, speech, voice and decision models stay. Anything here you have not saved is dropped."
+      title="Use OpenRouter for text and pictures?"
+      detail="Deep, Everyday, Fast and Image switch to OpenRouter and save now. What you ask them goes to OpenRouter and is billed there. Voice mode, Speech, Voice and Sorting don’t change. Unsaved changes are lost."
       confirmLabel="Use OpenRouter"
       danger={false}
       onconfirm={() => {

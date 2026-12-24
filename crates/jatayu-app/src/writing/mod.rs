@@ -266,11 +266,7 @@ async fn show(
     let text = captured.text.filter(|t| !t.trim().is_empty());
     let problem = match &text {
         None => Some("Select some text first, then press the shortcut again.".to_string()),
-        Some(t) => jatayu_core::writing::validate_text(t).err().map(|e| {
-            let msg = e.to_string();
-            // `Error::Invalid`'s Display carries a prefix of its own.
-            msg.strip_prefix("invalid data: ").unwrap_or(&msg).to_string()
-        }),
+        Some(t) => jatayu_core::writing::validate_text(t).err().map(|e| e.to_string()),
     };
     let selection = Selection {
         seq: writing.seq.fetch_add(1, Ordering::SeqCst) + 1,
@@ -393,7 +389,7 @@ fn notify_copied(app: &AppHandle, why: &str) {
         app,
         "writing-copied",
         "Rewritten text copied",
-        &format!("It could not be pasted ({why}). Paste it with {paste}."),
+        &format!("It couldn’t be pasted ({why}). Paste it with {paste}."),
         &[],
     );
 }
@@ -457,13 +453,13 @@ pub async fn set_writing_settings(
     // Two keys on one combination would leave one of them dead -- while both
     // are switched on.
     if claim.is_some() && crate::voicetyping::claimed_shortcut() == claim {
-        return Err(CommandError::new("invalid", "that is already voice typing's shortcut"));
+        return Err(CommandError::new("invalid", "that is already voice typing’s shortcut"));
     }
     // Nor can the talk key share it, while that is on: the desktop's claim
     // succeeds without registering anything for a combination already
     // registered, and the key would go on starting a conversation.
     if claim.is_some() && crate::voicetyping::talk_shortcut() == claim {
-        return Err(CommandError::new("invalid", "that is already the talk key's shortcut"));
+        return Err(CommandError::new("invalid", "that is already the talk key’s shortcut"));
     }
     save_config(&config).map_err(|e| CommandError::new("writing", e))?;
     let hotkeys = app.state::<Hotkeys>();

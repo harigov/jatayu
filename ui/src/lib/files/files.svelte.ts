@@ -529,11 +529,11 @@ class FilesState {
       recent: 'the files added most recently',
       photos: 'their photos, by the date taken',
       albums: this.album ? 'one of their photo albums' : 'their photo albums',
-      favourites: 'their favourite files',
+      favourites: 'their favorite files',
       encrypted: 'their encrypted files, kept inside the vault',
       unused: 'files that nothing refers to any more',
       missing: 'files that have gone missing from the folder',
-      trash: 'the files in the trash',
+      trash: 'the files in Recently deleted',
     }
     const words = [
       where[this.view],
@@ -933,7 +933,7 @@ class FilesState {
     try {
       this.indexStatus = await this.#track(api.reindexDocuments())
     } catch (e) {
-      await this.#fail(e, 'The documents could not be read again.')
+      await this.#fail(e, 'Couldn’t refresh your documents. Try again.')
     }
   }
 
@@ -981,7 +981,7 @@ class FilesState {
       this.#pollAgain(id)
       if (this.indexStatus !== null) void this.refreshIndexStatus()
     } catch (e) {
-      await this.#fail(e, 'The file could not be read.')
+      await this.#fail(e, 'Couldn’t read the file.')
     }
   }
 
@@ -1253,7 +1253,7 @@ class FilesState {
       await handle(
         new VaultError(
           'unsupported',
-          'Files can only be dropped in on the desktop app. Use Add files in the Files app instead.',
+          'Drag and drop works in the desktop app. Here, use + in Files.',
         ),
       )
       return []
@@ -1322,7 +1322,7 @@ class FilesState {
       await this.reload()
       return path
     } catch (e) {
-      await this.#fail(e, 'The folder could not be made.')
+      await this.#fail(e, 'Couldn’t create the folder.')
       return null
     }
   }
@@ -1337,7 +1337,7 @@ class FilesState {
       this.#replace(await this.#track(api.renameFile(id, trimmed)))
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The file could not be renamed.', () => this.#replace(old))
+      await this.#fail(e, 'Couldn’t rename the file.', () => this.#replace(old))
     }
   }
 
@@ -1350,7 +1350,7 @@ class FilesState {
       await this.#track(api.moveFiles(ids, to))
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The files could not be moved.', () => this.reload())
+      await this.#fail(e, 'Couldn’t move the files.', () => this.reload())
     }
   }
 
@@ -1363,7 +1363,7 @@ class FilesState {
       this.dir = moved(this.dir, path, now)
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The folder could not be renamed.')
+      await this.#fail(e, 'Couldn’t rename the folder.')
     }
   }
 
@@ -1374,7 +1374,7 @@ class FilesState {
       this.dir = moved(this.dir, path, now)
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The folder could not be moved.')
+      await this.#fail(e, 'Couldn’t move the folder.')
     }
   }
 
@@ -1390,7 +1390,7 @@ class FilesState {
       for (const file of await this.#track(api.updateFiles(ids, update))) this.#replace(file)
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The change could not be saved.', () => {
+      await this.#fail(e, 'Couldn’t save the change.', () => {
         for (const file of before) this.#replace(file)
       })
     }
@@ -1413,13 +1413,13 @@ class FilesState {
       const trashed = await this.#track(api.trashFiles(ids))
       const back = trashed.map((f) => f.id)
       // The trash is the undo: no question, a way back instead.
-      notify.info(`Moved ${plural(trashed.length, 'file')} to the trash.`, {
+      notify.info(`Moved ${plural(trashed.length, 'file')} to Recently deleted.`, {
         key: 'files-trashed',
         action: { label: 'Undo', run: () => void this.restore(back) },
       })
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The files could not be moved to the trash.', () => this.reload())
+      await this.#fail(e, 'Couldn’t delete the files.', () => this.reload())
     }
   }
 
@@ -1431,13 +1431,13 @@ class FilesState {
       if (within(this.dir, path)) this.dir = parentOf(path)
       notify.info(
         count === 0
-          ? 'The folder had no files in it. Nothing was moved to the trash.'
-          : `Moved ${plural(count, 'file')} to the trash.`,
+          ? 'That folder was empty. Nothing was deleted.'
+          : `Moved ${plural(count, 'file')} to Recently deleted.`,
         { key: 'files-trashed' },
       )
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The folder could not be moved to the trash.')
+      await this.#fail(e, 'Couldn’t delete the folder.')
     }
   }
 
@@ -1448,7 +1448,7 @@ class FilesState {
       await this.#track(api.restoreFiles(ids))
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The files could not be restored.', () => this.reload())
+      await this.#fail(e, 'Couldn’t restore the files.', () => this.reload())
     }
   }
 
@@ -1457,8 +1457,8 @@ class FilesState {
     if (ids.length === 0) return
     const n = plural(ids.length, 'file')
     this.#ask({
-      title: ids.length === 1 ? 'Delete this file for good?' : `Delete ${n} for good?`,
-      body: 'They are removed from the trash and from the disk. This cannot be undone.',
+      title: ids.length === 1 ? 'Delete this file forever?' : `Delete ${n} forever?`,
+      body: 'They’re deleted from your disk. You can’t undo this.',
       confirm: 'Delete',
       run: async () => {
         this.#dropLocal(ids)
@@ -1466,7 +1466,7 @@ class FilesState {
           await this.#track(api.deleteFilesForever(ids))
           await this.reload()
         } catch (e) {
-          await this.#fail(e, 'The files could not be deleted.', () => this.reload())
+          await this.#fail(e, 'Couldn’t delete the files.', () => this.reload())
         }
       },
     })
@@ -1476,18 +1476,18 @@ class FilesState {
   emptyTrash(): void {
     const count = this.status?.usage.trashedFiles
     this.#ask({
-      title: 'Empty the trash?',
+      title: 'Delete everything here forever?',
       body:
         (count
-          ? `${plural(count, 'file')} in the trash ${count === 1 ? 'is' : 'are'}`
-          : 'Everything in the trash is') + ' deleted from the disk. This cannot be undone.',
-      confirm: 'Empty the trash',
+          ? `${plural(count, 'file')} in Recently deleted ${count === 1 ? 'is' : 'are'}`
+          : 'Everything in Recently deleted is') + ' removed from your disk. You can’t undo this.',
+      confirm: 'Delete forever',
       run: async () => {
         try {
           await this.#track(api.emptyFilesTrash())
           await this.reload()
         } catch (e) {
-          await this.#fail(e, 'The trash could not be emptied.')
+          await this.#fail(e, 'Couldn’t delete those files.')
         }
       },
     })
@@ -1499,8 +1499,8 @@ class FilesState {
     this.#ask({
       title: ids.length === 1 ? 'Forget this missing file?' : `Forget ${ids.length} missing files?`,
       body:
-        'What was added to them -- captions, tags, albums -- is deleted with them. ' +
-        'Nothing on the disk is touched, and a file that comes back later is found as a new one.',
+        'Their captions, tags and album places are deleted. Nothing on disk changes, and ' +
+        'a file that comes back later is found as a new one.',
       confirm: 'Forget',
       run: async () => {
         this.#dropLocal(ids)
@@ -1508,7 +1508,7 @@ class FilesState {
           await this.#track(api.forgetMissingFiles(ids))
           await this.reload()
         } catch (e) {
-          await this.#fail(e, 'The files could not be forgotten.', () => this.reload())
+          await this.#fail(e, 'Couldn’t forget the files.', () => this.reload())
         }
       },
     })
@@ -1522,7 +1522,7 @@ class FilesState {
     } catch (e) {
       await this.#fail(
         e,
-        encrypted ? 'The file could not be encrypted.' : 'The file could not be decrypted.',
+        encrypted ? 'Couldn’t encrypt the file.' : 'Couldn’t store it as a plain file.',
       )
     }
   }
@@ -1533,7 +1533,7 @@ class FilesState {
       await this.#track(api.stackFiles(top, others))
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The files could not be stacked.')
+      await this.#fail(e, 'Couldn’t stack the files.')
     }
   }
 
@@ -1543,7 +1543,7 @@ class FilesState {
       await this.#track(api.unstackFiles(ids))
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The files could not be unstacked.')
+      await this.#fail(e, 'Couldn’t unstack the files.')
     }
   }
 
@@ -1552,7 +1552,7 @@ class FilesState {
     try {
       await api.openFileExternally(id)
     } catch (e) {
-      await this.#fail(e, 'The file could not be opened in another program.')
+      await this.#fail(e, 'Couldn’t open the file in another program.')
     }
   }
 
@@ -1561,7 +1561,7 @@ class FilesState {
     try {
       await api.revealFile(id)
     } catch (e) {
-      await this.#fail(e, 'The file could not be shown in the file manager.')
+      await this.#fail(e, 'Couldn’t show the file in its folder.')
     }
   }
 
@@ -1572,7 +1572,7 @@ class FilesState {
       const saved = hasShell ? await api.exportFiles(ids) : await this.#exportOrDownload(ids)
       if (saved > 0) notify.success(`Saved ${plural(saved, 'file')}.`, { key: 'files-saved' })
     } catch (e) {
-      await this.#fail(e, 'The files could not be saved.')
+      await this.#fail(e, 'Couldn’t export the files.')
     }
   }
 
@@ -1583,7 +1583,7 @@ class FilesState {
       notify.success('Restored from the backup.', { key: 'files-restored' })
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The file could not be restored from the backup.')
+      await this.#fail(e, 'Couldn’t restore the file from your backup.')
     }
   }
 
@@ -1606,7 +1606,7 @@ class FilesState {
       await this.reload()
       return saved
     } catch (e) {
-      await this.#fail(e, 'The album could not be made.', () => this.reload())
+      await this.#fail(e, 'Couldn’t create the album.', () => this.reload())
       return null
     }
   }
@@ -1615,12 +1615,12 @@ class FilesState {
     const trimmed = name.trim()
     if (!trimmed || trimmed === album.name) return
     const renamed = { ...$state.snapshot(album), name: trimmed }
-    await this.#saveAlbum(renamed, 'The album could not be renamed.')
+    await this.#saveAlbum(renamed, 'Couldn’t rename the album.')
   }
 
   async setAlbumCover(album: Album, cover: FileId): Promise<void> {
     const covered = { ...$state.snapshot(album), cover }
-    await this.#saveAlbum(covered, 'The cover could not be changed.')
+    await this.#saveAlbum(covered, 'Couldn’t change the cover.')
   }
 
   /** Asks first. */
@@ -1637,7 +1637,7 @@ class FilesState {
           await this.#track(api.deleteAlbum(id))
           await this.reload()
         } catch (e) {
-          await this.#fail(e, 'The album could not be deleted.', () => this.reload())
+          await this.#fail(e, 'Couldn’t delete the album.', () => this.reload())
         }
       },
     })
@@ -1649,7 +1649,7 @@ class FilesState {
       await this.#track(api.addToAlbum(id, files))
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The pictures could not be added to the album.')
+      await this.#fail(e, 'Couldn’t add to the album.')
     }
   }
 
@@ -1661,7 +1661,7 @@ class FilesState {
       await this.#track(api.removeFromAlbum(id, files))
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The pictures could not be taken out of the album.', () => this.reload())
+      await this.#fail(e, 'Couldn’t remove from the album.', () => this.reload())
     }
   }
 
@@ -1683,7 +1683,7 @@ class FilesState {
       // read again -- when something has asked for them at all.
       if (this.indexStatus !== null) void this.refreshIndexStatus()
     } catch (e) {
-      await this.#fail(e, 'The settings could not be saved.', () => {
+      await this.#fail(e, 'Couldn’t save the settings.', () => {
         if (before) this.status = before
         return this.#loadStatus(true)
       })
@@ -1699,7 +1699,7 @@ class FilesState {
       this.status = await this.#track(api.setUpFilesFolder(path))
       await this.#afterFolderChanged()
     } catch (e) {
-      await this.#fail(e, 'The folder could not be set up.')
+      await this.#fail(e, 'Couldn’t set up the folder.')
     } finally {
       this.busy = false
     }
@@ -1712,7 +1712,7 @@ class FilesState {
       const path = await api.pickFilesFolder()
       if (path) await this.setUpFolder(path)
     } catch (e) {
-      await this.#fail(e, 'The folder could not be chosen.')
+      await this.#fail(e, 'Couldn’t choose that folder.')
     }
   }
 
@@ -1729,13 +1729,13 @@ class FilesState {
         report.missing > 0 ? `${report.missing} missing` : null,
       ].filter(Boolean)
       if (report.unavailable) {
-        notify.warn('The files folder is not available.', {
-          body: 'Nothing was changed. Is its drive mounted, or its volume unlocked?',
+        notify.warn('Can’t reach your files folder.', {
+          body: 'Nothing changed. Check that the drive is connected and unlocked.',
           key: 'files-scan',
         })
       } else if (report.heldBack) {
-        notify.warn('So many files vanished at once that none were marked missing.', {
-          body: 'That looks like a drive that is not mounted, not files that were deleted.',
+        notify.warn('Many files disappeared at once, so none were marked missing.', {
+          body: 'It looks like a drive isn’t connected.',
           key: 'files-scan',
         })
       } else {
@@ -1744,7 +1744,7 @@ class FilesState {
       }
       await this.reload()
     } catch (e) {
-      await this.#fail(e, 'The folder could not be scanned.')
+      await this.#fail(e, 'Couldn’t scan the folder.')
     } finally {
       this.busy = false
     }
@@ -2085,7 +2085,7 @@ class FilesState {
           continue
         }
         if (stopped()) return null
-        if (next <= received) throw new VaultError('io', 'The upload did not move on.')
+        if (next <= received) throw new VaultError('io', 'The upload stalled. Try again.')
         retried = false
         received = next
         const r = row()

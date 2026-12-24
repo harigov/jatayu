@@ -168,7 +168,7 @@
   </div>
 
   {#if !view || !draft}
-    <p class="hint">This connection is gone.</p>
+    <p class="hint">This connection was removed.</p>
   {:else}
     {@const st = view.state}
     <div class="titleline">
@@ -190,10 +190,10 @@
         {#if st.server}
           <p>
             {st.server.name}
-            {st.server.version}{#if st.lastOk}, last reached {when(st.lastOk)}{/if}.
+            {st.server.version}{#if st.lastOk}. Last connected {when(st.lastOk)}{/if}.
           </p>
         {:else if !st.lastError}
-          <p>Not reached yet.</p>
+          <p>Not connected yet.</p>
         {/if}
         <div class="set-buttons">
           <button
@@ -216,7 +216,7 @@
             {#if pending}
               <p>Waiting for you to finish signing in, in your browser…</p>
               {#if pending.showUrl}
-                <p>The browser could not be opened from here. Open this address yourself:</p>
+                <p>Can’t open the browser from here. Open this address yourself:</p>
                 <SignInLink url={pending.url} />
               {/if}
               {#if pending.canPaste}
@@ -245,9 +245,7 @@
               </div>
             {:else}
               <p>
-                {st.needsSignIn
-                  ? 'Signing in again is needed before this can be used.'
-                  : 'Not signed in yet.'}
+                {st.needsSignIn ? 'Sign in again to use this.' : 'Not signed in yet.'}
               </p>
               <div class="set-buttons">
                 <button
@@ -265,19 +263,19 @@
       {/if}
 
       <!-- Who may use it -->
-      <SettingsSection title="Use">
+      <SettingsSection title="Access">
         <SwitchRow
-          label="Let the assistant use it"
-          hint="Off, it is not offered at all, and its tools are not searched."
+          label="Let Jatayu use it"
+          hint="Off: Jatayu can’t see or use it."
           checked={view.connection.enabled}
           onchange={(enabled: boolean) => setSwitch({ enabled })}
         />
         {#if view.connection.enabled}
           <SwitchRow
             child
-            label="Routines and background jobs may use it too"
-            hint="It acts as you, on text strangers may have written. Tools set to Ask are refused."
-            info="With nobody there to ask, a tool set to Ask is refused. What a run reads from this service can be written by strangers, and it acts as you."
+            label="Let routines and background work use it"
+            hint="It acts as you, even on text strangers wrote. Tools set to Ask are blocked."
+            info="A routine with “Ask me when it needs me” can ask on your phone. Otherwise Ask tools are blocked, because nobody is there to approve."
             checked={view.connection.unattended}
             onchange={(unattended: boolean) => setSwitch({ unattended })}
           />
@@ -288,7 +286,7 @@
       <SettingsSection title="Settings">
         <TextRow
           label="Name"
-          hint="The assistant refers to the connection by this name."
+          hint="Jatayu calls it by this name."
           value={draft.name}
           oninput={(name: string) => {
             if (draft) draft.name = name
@@ -324,12 +322,12 @@
       <!-- What it may do -->
       <SettingsSection
         title="Tools"
-        note="Allow runs a tool without asking, Ask stops for you, Off keeps it away."
-        info="A tool left alone follows its own hints: read-only ones run, the rest ask."
+        note="Allow runs a tool. Ask checks with you first. Off blocks it."
+        info="By default, tools that only read run freely and the rest ask."
       >
         <ConnectionTools {view} />
         {#if st.server?.instructions}
-          <Advanced label="What the server says about itself">
+          <Advanced label="About this service">
             <p class="instructions">{st.server.instructions}</p>
           </Advanced>
         {/if}
@@ -339,7 +337,7 @@
     <div class="set-card">
       <ActionRow
         label="Remove this connection"
-        hint="Its sign-in and every credential stored for it are deleted from this vault."
+        hint="Its sign-in and keys are deleted from your vault."
         button="Remove…"
         danger
         onclick={() => (confirmingRemove = true)}
@@ -351,7 +349,7 @@
 {#if confirmingRemove && view}
   <ConfirmDialog
     title={'Remove ' + view.connection.name + '?'}
-    detail="Its sign-in and every credential stored for it are deleted from this vault. Nothing changes at the service itself; signing in again later starts afresh."
+    detail="Its sign-in and keys are deleted from your vault. Nothing changes in the service itself."
     confirmLabel="Remove connection"
     onconfirm={() => void remove()}
     oncancel={() => (confirmingRemove = false)}

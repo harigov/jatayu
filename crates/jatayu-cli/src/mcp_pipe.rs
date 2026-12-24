@@ -213,8 +213,8 @@ fn mcp_transport_error(id: &serde_json::Value, detail: &str) -> String {
     reply_line(jatayu_mcp::transport_error(
         id,
         &format!(
-            "could not reach this vault's MCP listener ({detail}). Turn it \
-             on in Settings, under Connections, \"Other agents\"."
+            "couldn’t reach this vault’s MCP listener ({detail}). Turn it \
+             on in Settings, under Connections, “Other AI tools”."
         ),
     ))
 }
@@ -262,7 +262,7 @@ fn mcp_pipe_write<W: Write>(output: &std::sync::Mutex<W>, line: &str) -> std::io
 /// `.text()`, which drains to EOF -- would block on a stream that never
 /// reaches EOF, and with it the whole pipe: no ack, no later request
 /// answered, nothing but silence until the client times out and reports
-/// the misleading "could not reach this vault's MCP listener". Reading it
+/// the misleading "couldn’t reach this vault’s MCP listener". Reading it
 /// here, off [`mcp_pipe`]'s main loop, is what lets that loop carry on
 /// reading stdin while this stream stays open.
 fn mcp_pipe_stream_sse<W: Write>(
@@ -503,7 +503,7 @@ mod tests {
         // doc for why it sits outside JSON-RPC's reserved range.
         assert_eq!(reply["error"]["code"], -31000);
         assert!(
-            reply["error"]["data"]["detail"].as_str().unwrap().contains("Other agents"),
+            reply["error"]["data"]["detail"].as_str().unwrap().contains("Other AI tools"),
             "{text}"
         );
     }

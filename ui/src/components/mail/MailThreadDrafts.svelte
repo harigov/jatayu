@@ -55,7 +55,7 @@
       <button
         class="open"
         onclick={() => void mail.editThreadDraft(card)}
-        title="Carry on writing this draft"
+        title="Keep writing this draft"
       >
         <span class="line">
           <span class="word">Draft</span>
@@ -74,7 +74,7 @@
           class="btn btn-outline btn-sm discard"
           onclick={() => void mail.deleteThreadDraft(card)}
           title={card.copies.length > 1
-            ? `Delete this draft and its ${card.copies.length} copies on the server`
+            ? `Delete this draft and its ${card.copies.length} copies in your mail account`
             : 'Delete this draft'}
         >
           <Icon name="trash" size={13} /> Delete

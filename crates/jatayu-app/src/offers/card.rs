@@ -180,7 +180,7 @@ pub(super) fn day_words(start: jiff::Timestamp, now: jiff::Timestamp, zone: &Tim
     } else if today.tomorrow().is_ok_and(|t| t == day) {
         "Tomorrow".to_string()
     } else {
-        day.strftime("%a %-d %b").to_string()
+        day.strftime("%a, %b %-d").to_string()
     }
 }
 

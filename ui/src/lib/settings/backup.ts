@@ -276,21 +276,21 @@ export function durationLabel(seconds: number): string {
  * change.
  */
 export function reportSummary(r: BackupReport): string {
-  return `${humanBytes(r.uploadedBytes)} sent of ${humanBytes(r.bytes)} · ${durationLabel(r.seconds)}`
+  return `${humanBytes(r.uploadedBytes)} of ${humanBytes(r.bytes)} · ${durationLabel(r.seconds)}`
 }
 
 /** The rest of a report: how many files, and older copies let go of. */
 export function reportDetail(r: BackupReport): string {
   const parts = [plural(r.files, 'file')]
   if (r.removedSnapshots > 0) {
-    parts.push(`${plural(r.removedSnapshots, 'older copy', 'older copies')} let go`)
+    parts.push(`${plural(r.removedSnapshots, 'older copy', 'older copies')} removed`)
   }
   return parts.join(' · ')
 }
 
 /** The line under a running backup's meter: `120.0 MB sent · 812 of 4,812 files`. */
 export function progressNote(p: BackupProgress): string {
-  const sent = `${humanBytes(p.uploadedBytes)} sent`
+  const sent = `${humanBytes(p.uploadedBytes)} uploaded`
   if (p.filesTotal <= 0) return sent
   return `${sent} · ${p.filesDone.toLocaleString()} of ${p.filesTotal.toLocaleString()} ${pluralWord(p.filesTotal, 'file')}`
 }

@@ -230,7 +230,7 @@ async fn draw_with(
     let mut notes = Vec::new();
     if drawn.content_width > width + 1 {
         notes.push(format!(
-            "The page's content is {}px wide, wider than the {width}px it was drawn at; \
+            "The page’s content is {}px wide, wider than the {width}px it was drawn at; \
              what is past the right edge is cut off.",
             drawn.content_width
         ));

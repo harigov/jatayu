@@ -311,9 +311,7 @@ fn quiet_notices(
         // What usually stops it: the phone app sends while it runs (and in
         // the background when iOS allows), or its access to health data may
         // have been turned off.
-        let why = "The app on the phone sends only while it is open, or its access to health data \
-            may have been turned off. This is said once; Today keeps listing the source until \
-            it sends again, or is paused or deleted in Health.";
+        let why = "Open Jatayu on your phone and check it can still read your health data.";
         notices.push(
             Notification::new(Level::Info, format!("No health data from your phone since {since}"))
                 .body(format!("{} has sent nothing since. {why}", source.name.trim()))
@@ -526,7 +524,7 @@ mod tests {
         assert_eq!(notices[0].key, Some(format!("health-stale:{}:{spell}", iphone.id)));
         assert_eq!(notices[1].key, Some(format!("health-stale:{}:{spell}", android.id)));
         let body = notices[0].body.as_deref().unwrap_or_default();
-        assert!(body.contains("sends only while it is open"), "{body}");
+        assert!(body.contains("Open Jatayu on your phone"), "{body}");
         assert!(!body.contains("Health Auto Export"), "{body}");
     }
 

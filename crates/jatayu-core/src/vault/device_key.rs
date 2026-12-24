@@ -48,7 +48,7 @@ pub fn device_unlock_aad(vault_id: uuid::Uuid, user: &str, device_id: &str) -> V
 
 /// A device key from its hex, in a buffer that is wiped whatever happens.
 fn device_key(hex: &str) -> Result<SecretKey> {
-    let not_a_key = || Error::Invalid("that is not a device key".into());
+    let not_a_key = || Error::Invalid("that isn’t a device key".into());
     let mut decoded = from_hex(hex).map_err(|_| not_a_key())?;
     let taken = <[u8; KEY_LEN]>::try_from(decoded.as_slice());
     decoded.zeroize();
@@ -59,7 +59,7 @@ fn device_key(hex: &str) -> Result<SecretKey> {
 /// device with no name at all.
 fn check_binding(user: &str, device_id: &str) -> Result<()> {
     if device_id.is_empty() || user.contains(':') || device_id.contains(':') {
-        return Err(Error::Invalid("that device cannot be bound to an unlock key".into()));
+        return Err(Error::Invalid("that device can’t be bound to an unlock key".into()));
     }
     Ok(())
 }
@@ -84,7 +84,7 @@ impl Vault {
         };
         let dek = self.data_key(Some(password))?.ok_or_else(|| {
             Error::Invalid(
-                "this vault is not encrypted, so it already opens without a password".into(),
+                "this vault isn’t encrypted, so it already opens without a password".into(),
             )
         })?;
         let wrapped = AeadCipher::new(&kd)

@@ -282,7 +282,7 @@ enum Answer {
     Refused(String),
 }
 
-const EXPIRED: &str = "Apple said the push key's sign-in had expired";
+const EXPIRED: &str = "Apple said the push key’s sign-in had expired";
 const WRONG_KEY: &str = "Apple does not let this key send to this phone: make the key for both \
                          Sandbox and Production";
 
@@ -404,7 +404,7 @@ async fn attempt(
         Err(e) => {
             // Without the address, which is the phone's own.
             let why = e.without_url();
-            return Answer::Down(format!("Apple's push service could not be reached: {why}"));
+            return Answer::Down(format!("Apple’s push service could not be reached: {why}"));
         }
     };
     let status = response.status().as_u16();
@@ -434,11 +434,11 @@ fn explain(status: u16, reason: &str) -> String {
             "Apple did not accept the push key: check its key id and team id".to_string()
         }
         "TopicDisallowed" | "BadTopic" | "MissingTopic" => {
-            "this key is not allowed to send to this app: it must be made for the app's team \
+            "this key is not allowed to send to this app: it must be made for the app’s team \
              with push notifications on"
                 .to_string()
         }
-        "DeviceTokenNotForTopic" => "this phone's address is for another app".to_string(),
+        "DeviceTokenNotForTopic" => "this phone’s address is for another app".to_string(),
         "TooManyRequests" => "Apple asked for fewer notifications".to_string(),
         "TooManyProviderTokenUpdates" => "Apple saw the key sign in too often".to_string(),
         "PayloadTooLarge" => "the notification was too long".to_string(),

@@ -335,7 +335,7 @@ pub(crate) fn decision_not_ready(decision: &DecisionAccess) -> Option<String> {
     let model = decision.config.local_model()?;
     let why = crate::local::decide::not_ready(model)?;
     Some(format!(
-        "The decision model, {} on this computer, is {why}. Settings \u{2192} Models has more.",
+        "The Sorting model, {} on this computer, is {why}. Settings \u{2192} Models has more.",
         model.name()
     ))
 }
@@ -429,7 +429,7 @@ impl Judge {
             }
             Judge::Small(small) => {
                 let client = crate::llm::client_for(small).map_err(|e| {
-                    CommandError::new(codes::QUICK, format!("could not reach the model: {e}"))
+                    CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
                 })?;
                 let answer = crate::quick::run_prompt(
                     client,
@@ -478,7 +478,7 @@ struct Query {
 /// hour for ever, and rest the account's other threads with it.
 pub(crate) fn small_ask_failed(e: CommandError) -> CommandError {
     if e.code == codes::QUICK && e.message == crate::quick::NO_ANSWER {
-        CommandError::new(codes::INVALID, "the Small model replied without answering")
+        CommandError::new(codes::INVALID, "The model didn’t give an answer. Try again.")
     } else {
         e
     }
@@ -613,7 +613,7 @@ fn small_choice(
         None => Err(CommandError::new(
             codes::INVALID,
             format!(
-                "the Small model answered {:?}, which is not one of the answers offered",
+                "the Fast model answered {:?}, which is not one of the answers offered",
                 excerpt(said.unwrap_or_default(), 80)
             ),
         )),
@@ -636,16 +636,16 @@ pub(crate) fn pick_judge(vault: &Vault) -> Result<Judge, String> {
         // not a reason to ask the other model instead.
         Err(jatayu_core::Error::QuotaReached(text)) => Err(quota_sentence(&text)),
         Err(e) if vault.model_settings().is_ok_and(|m| m.decision.is_some()) => {
-            Err(format!("Follow-ups use the decision model, and it is not ready: {}", why_of(e)))
+            Err(format!("Follow-ups use the Sorting model, and it is not ready: {}", why_of(e)))
         }
         Err(_) => match vault.mail_ai_credentials(ModelTier::Small) {
             Ok(small) => Ok(Judge::Small(small)),
             Err(jatayu_core::Error::QuotaReached(text)) => Err(quota_sentence(&text)),
             Err(e) if vault.model_settings().is_ok_and(|m| m.small.is_some()) => {
-                Err(format!("Follow-ups use the Small model, and it is not ready: {}", why_of(e)))
+                Err(format!("Follow-ups use the Fast model, and it is not ready: {}", why_of(e)))
             }
-            Err(_) => Err("No model can read mail for follow-ups: switch on a decision model or \
-                           the Small model in Settings \u{2192} Models."
+            Err(_) => Err("No model can read mail for follow-ups: switch on a Sorting model or \
+                           the Fast model in Settings \u{2192} Models."
                 .to_string()),
         },
     }
@@ -2245,7 +2245,7 @@ mod tests {
         assert_eq!(
             plan_at(&t, &messages, place_for(decision_judge()), &own()),
             Plan::Skip,
-            "a decision model's sorting leaves its mark, and the pass waits for it"
+            "a Sorting model's sorting leaves its mark, and the pass waits for it"
         );
 
         // The rules still hold without the wait: archived is not asked about,

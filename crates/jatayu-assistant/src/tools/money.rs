@@ -1359,7 +1359,7 @@ fn run_mark_subscription(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value
     let (verdict, action) = match raw.trim().to_ascii_lowercase().as_str() {
         "confirmed" => (Some(SubscriptionVerdict::Confirmed), "marked as kept"),
         "dismissed" => (Some(SubscriptionVerdict::Dismissed), "dismissed"),
-        "cancelled" => (Some(SubscriptionVerdict::Cancelled), "marked as cancelled"),
+        "cancelled" => (Some(SubscriptionVerdict::Cancelled), "marked as canceled"),
         "clear" => (None, "unmarked"),
         _ => {
             return Err(

@@ -4616,7 +4616,7 @@
         {
           "description": "A real person directly asks you to do, answer or decide something; a deadline or a time-sensitive matter involves you; or someone is waiting on you. Not: FYI updates, anything automated even when it asks you to act, threads you are only cc'd on, or a pitch from somebody you have never written to, however personal or urgent it sounds.",
           "id": "needs-you",
-          "name": "Needs you",
+          "name": "Priority",
           "settings": {
             "archiveAfterDays": null,
             "keepNewest": null,
@@ -4644,7 +4644,7 @@
           "treatAs": "important"
         },
         {
-          "description": "Writing you subscribed to read: newsletters, digests, blog posts, columns, and updates from publications, writers, communities and organisations you follow. Not: a shop's or a brand's sales, offers and product announcements, which are Promotions.",
+          "description": "Writing you subscribed to read: newsletters, digests, blog posts, columns, and updates from publications, writers, communities and organizations you follow. Not: a shop's or a brand's sales, offers and product announcements, which are Promotions.",
           "id": "newsletters",
           "name": "Newsletters",
           "settings": {
@@ -4659,7 +4659,7 @@
           "treatAs": "newsletter"
         },
         {
-          "description": "Marketing from shops, brands and services: sales, offers, discounts, coupons and deals, product launches and new arrivals, loyalty and reward programmes, and invitations to buy, book, upgrade or come back.",
+          "description": "Marketing from shops, brands and services: sales, offers, discounts, coupons and deals, product launches and new arrivals, loyalty and reward programs, and invitations to buy, book, upgrade or come back.",
           "id": "promotions",
           "name": "Promotions",
           "settings": {

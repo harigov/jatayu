@@ -261,14 +261,14 @@ impl LLMProviderConfig {
             let url = url.trim();
             if !url.starts_with("http://") && !url.starts_with("https://") {
                 return Err(Error::Invalid(
-                    "the base URL must start with http:// or https://".into(),
+                    "the address must start with http:// or https://".into(),
                 ));
             }
             // A URL has no spaces in it, and the endpoints are joined with
             // ", " into what a mail acknowledgement names -- so one with a
             // space could be made to read as two.
             if url.contains(char::is_whitespace) {
-                return Err(Error::Invalid("the base URL cannot contain spaces".into()));
+                return Err(Error::Invalid("the address can’t contain spaces".into()));
             }
             // Plain HTTP carries the key in the clear. Fine to this machine,
             // where there is no network to read it off, and not fine to
@@ -277,8 +277,8 @@ impl LLMProviderConfig {
             // having something helpfully prepend the wrong one.
             if url.starts_with("http://") && !is_loopback(url) {
                 return Err(Error::Invalid(
-                    "an http:// endpoint would send your API key unencrypted; \
-                     use https:// unless the model runs on this machine"
+                    "use an https:// address. With http:// your API key is sent unencrypted, so that is \
+                     only for a model on this computer"
                         .into(),
                 ));
             }
@@ -526,9 +526,9 @@ impl ModelTier {
     /// As Settings → Models titles it.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Large => "Large",
-            Self::Medium => "Medium",
-            Self::Small => "Small",
+            Self::Large => "Deep",
+            Self::Medium => "Everyday",
+            Self::Small => "Fast",
         }
     }
 }
@@ -808,7 +808,7 @@ impl DecisionConfig {
             }
             if self.local_model().is_none() {
                 return Err(Error::Invalid(format!(
-                    "{:?} is not one of the models that run on this computer",
+                    "{:?} isn’t one of the models that run on this computer",
                     self.model.trim()
                 )));
             }
@@ -858,11 +858,11 @@ impl ModelSlot {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Large => "Large",
-            Self::Medium => "Medium",
-            Self::Small => "Small",
+            Self::Large => "Deep",
+            Self::Medium => "Everyday",
+            Self::Small => "Fast",
             Self::VoiceMode => "Voice mode",
-            Self::Decision => "Decision",
+            Self::Decision => "Sorting",
             Self::Speech => "Speech",
             Self::Voice => "Voice",
             Self::Image => "Image",
@@ -961,8 +961,8 @@ impl Default for ModelSettings {
 }
 
 /// What saving a built-in recogniser or voice for the whole vault is told.
-const BUILTIN_IS_A_DEVICES: &str = "what is built into this device is chosen for this device \
-    only, not for the whole vault: choose it under \"On this device\"";
+const BUILTIN_IS_A_DEVICES: &str = "what’s built into this device is chosen for this device \
+    only. Choose it under “On this device”";
 
 impl ModelSettings {
     /// Every model that is configured, with an error naming the tier it
@@ -981,8 +981,8 @@ impl ModelSettings {
             && small.model.reasoning_effort.is_some_and(|e| e > SMALL_MAX_EFFORT)
         {
             return Err(Error::Invalid(
-                "Small: a reasoning effort above Low leaves a quick ask no room to answer in; \
-                 choose Low or less, or the provider's default"
+                "Fast: choose Low reasoning effort or less, or the provider’s default. More leaves \
+                 no room to answer"
                     .into(),
             ));
         }
@@ -994,7 +994,7 @@ impl ModelSettings {
         }
         if let Some(decision) = &self.decision {
             decision.validate().map_err(|e| match e {
-                Error::Invalid(why) => Error::Invalid(format!("Decision: {why}")),
+                Error::Invalid(why) => Error::Invalid(format!("Sorting: {why}")),
                 other => other,
             })?;
         }
@@ -1779,7 +1779,7 @@ mod tests {
             assert!(with(ok).validate().is_ok(), "{ok:?}");
         }
         let err = with(ReasoningEffort::Medium).validate().unwrap_err().to_string();
-        assert!(err.contains("Small") && err.contains("Low"), "{err}");
+        assert!(err.contains("Fast") && err.contains("Low"), "{err}");
 
         // The others may think as hard as they are told to.
         let mut s = ModelSettings::default();
@@ -1804,7 +1804,7 @@ mod tests {
             ..ModelSettings::default()
         };
         let err = s.validate().unwrap_err().to_string();
-        assert!(err.contains("Small"), "{err}");
+        assert!(err.contains("Fast"), "{err}");
     }
 
     /// An account's acknowledgement stores this string -- the interface takes
@@ -1928,7 +1928,7 @@ mod tests {
             ..ModelSettings::default()
         };
         let err = s.validate().unwrap_err().to_string();
-        assert!(err.contains("Speech") && err.contains("base URL"), "{err}");
+        assert!(err.contains("Speech") && err.contains("address"), "{err}");
     }
 
     /// Unset, the speech model is not written at all, so every vault that
@@ -1991,7 +1991,7 @@ mod tests {
         s.decision =
             Some(DecisionConfig { api: DecisionApi::OpenAi, url: None, model: " ".into() });
         let err = s.validate().unwrap_err().to_string();
-        assert!(err.contains("Decision") && err.contains("model name"), "{err}");
+        assert!(err.contains("Sorting") && err.contains("model name"), "{err}");
 
         s.decision = Some(DecisionConfig {
             api: DecisionApi::OpenAi,

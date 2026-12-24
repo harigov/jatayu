@@ -94,8 +94,8 @@ impl WakeKind {
     /// The sentence, with nothing in it but the server's name.
     pub fn text(self, server: &str) -> String {
         match self {
-            Self::Restarted => format!("{server} restarted. Please unlock your diary."),
-            Self::StillLocked => format!("{server} is still locked. Please unlock your diary."),
+            Self::Restarted => format!("{server} restarted. Unlock your journal."),
+            Self::StillLocked => format!("{server} is still locked. Unlock your journal."),
             Self::Test => format!("This is a test from {server}."),
         }
     }
@@ -898,10 +898,10 @@ mod tests {
         assert_eq!(WakeKind::Restarted.title(), "Jatayu restarted");
         assert_eq!(WakeKind::StillLocked.title(), "Jatayu restarted");
         assert_eq!(WakeKind::Test.title(), "Jatayu test");
-        assert_eq!(WakeKind::Restarted.text("Home"), "Home restarted. Please unlock your diary.");
+        assert_eq!(WakeKind::Restarted.text("Home"), "Home restarted. Unlock your journal.");
         assert_eq!(
             WakeKind::StillLocked.text("Home"),
-            "Home is still locked. Please unlock your diary."
+            "Home is still locked. Unlock your journal."
         );
         assert_eq!(WakeKind::Test.text("Home"), "This is a test from Home.");
         // Nothing but the server's name goes into a sentence.
@@ -1158,7 +1158,7 @@ mod tests {
         let seen = seen.lock().unwrap();
         let (topic, headers, body) = &seen[0];
         assert_eq!(topic, "jatayu-test-topic-0123456789");
-        assert_eq!(body, "Home restarted. Please unlock your diary.");
+        assert_eq!(body, "Home restarted. Unlock your journal.");
         let header = |name: &str| {
             headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
         };

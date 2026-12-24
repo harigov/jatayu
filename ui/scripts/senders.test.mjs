@@ -123,7 +123,7 @@ assert.equal(passes(spam, on('neverRead', 'goneQuiet'), now), false)
 
 // ── what a row says ──────────────────────────────────────────────────
 
-assert.deepEqual(senderFacts(sender()), ['Read 8 of 9', 'You have written to them'])
+assert.deepEqual(senderFacts(sender()), ['Read 8 of 9', 'You’ve written to them'])
 assert.deepEqual(
   senderFacts(
     sender({
@@ -181,13 +181,13 @@ assert.equal(nameSenders(['Ann', 'Bo', 'Cy', 'Di', 'Ed']), 'Ann, Bo and 3 others
     'Show their mail',
     'Mark read',
     'Move to category',
-    'Leave off this list',
+    'Hide from this list',
     'Unsubscribe…',
     'Archive',
     'Mark as spam',
     'Block Acme',
     'Block everyone at acme.top',
-    'Remove all from Acme…',
+    'Trash all from Acme…',
     'Trash',
   ])
   assert.deepEqual(

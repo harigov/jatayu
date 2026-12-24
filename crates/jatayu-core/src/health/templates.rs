@@ -406,15 +406,15 @@ fn span_phrase(days: u32) -> String {
     if count == 1 { format!("A {unit}") } else { format!("{count} {unit}s") }
 }
 
-/// "3 Oct", with the year when it is not `today`'s.
+/// "Oct 3", with the year when it is not `today`'s.
 fn day_month(date: Date, today: Date) -> String {
     const MONTHS: [&str; 12] =
         ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let month = MONTHS[usize::from(date.month().clamp(1, 12) as u8 - 1)];
     if date.year() == today.year() {
-        format!("{} {month}", date.day())
+        format!("{month} {}", date.day())
     } else {
-        format!("{} {month} {}", date.day(), date.year())
+        format!("{month} {}, {}", date.day(), date.year())
     }
 }
 
@@ -712,7 +712,7 @@ mod tests {
         let tsh = due_of(&due, "3016-3");
         assert_eq!(tsh.last, Some(date(2026, 1, 10)));
         assert_eq!(tsh.due, Some(date(2026, 11, 14)));
-        assert_eq!(tsh.reason, "6 weeks after the dose change on 3 Oct");
+        assert_eq!(tsh.reason, "6 weeks after the dose change on Oct 3");
         assert!(tsh.overdue);
         assert_eq!(due_of(&due, "3024-7").due, Some(date(2026, 11, 14)));
 
@@ -761,7 +761,7 @@ mod tests {
         // Never measured: due since the change, not merely today.
         let tsh = due_of(&due, "3016-3");
         assert_eq!(tsh.due, Some(date(2025, 11, 14)));
-        assert_eq!(tsh.reason, "6 weeks after the dose change on 3 Oct 2025");
+        assert_eq!(tsh.reason, "6 weeks after the dose change on Oct 3, 2025");
         assert!(tsh.overdue);
     }
 

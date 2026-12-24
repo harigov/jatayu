@@ -48,7 +48,7 @@
   // A phone shows it over the list, with the way back in its top bar.
   inTopBar(() =>
     draft
-      ? { title: 'Proposed task', back: { label: 'Tasks', run: () => todo.closeProposal() } }
+      ? { title: 'Suggested task', back: { label: 'Tasks', run: () => todo.closeProposal() } }
       : null,
   )
 
@@ -90,7 +90,7 @@
     actions: [
       {
         id: 'dismiss',
-        label: 'Decline',
+        label: 'Dismiss',
         icon: 'close',
         disabled: busy,
         menu: () => declineItems(decline),
@@ -107,10 +107,10 @@
 
 {#if draft}
   <aside class="detail proposal">
-    <DetailShell {spec} label="Actions for this proposal">
+    <DetailShell {spec} label="Actions for this suggestion">
       <!-- A phone has this in its top bar. -->
       <header class="top desktop-only">
-        <span class="badge"><Icon name="sparkle" size={12} /> Proposed task</span>
+        <span class="badge"><Icon name="sparkle" size={12} /> Suggested task</span>
       </header>
 
       <div class="scroll body">
@@ -190,7 +190,7 @@
               type="number"
               min="0"
               step="15"
-              placeholder="minutes"
+              placeholder="Minutes"
               value={draft.estimateMinutes ?? ''}
               onchange={(e) => patch({ estimateMinutes: minutesFrom(e.currentTarget.value) })}
             />
@@ -199,7 +199,7 @@
             </span>
           </div>
 
-          <label class="lab" for="pd-purpose" title="Which goal or area of your life this is for"
+          <label class="lab" for="pd-purpose" title="The goal or area this is for"
             >Goal or area</label
           >
           <div id="pd-purpose">
@@ -221,7 +221,7 @@
           {/if}
           {#if draft.assignee === 'assistant'}
             <span class="lab">Done by</span>
-            <span class="ro">The assistant</span>
+            <span class="ro">Jatayu</span>
           {/if}
           {#if draft.remindAt}
             <span class="lab">{draft.assignee === 'assistant' ? 'Do at' : 'Remind'}</span>
@@ -232,7 +232,7 @@
             <span class="ro">{draft.tags.join(', ')}</span>
           {/if}
           {#if draft.raiseWith?.length}
-            <span class="lab">Bring up with</span>
+            <span class="lab">Raise with</span>
             <span class="ro">{draft.raiseWith.map((p) => p.name).join(', ')}</span>
           {/if}
         </div>
@@ -241,7 +241,7 @@
         <textarea
           class="notes field-quiet"
           rows="4"
-          placeholder="Anything worth remembering about this"
+          placeholder="Add notes"
           value={draft.notes}
           oninput={(e) => patch({ notes: e.currentTarget.value })}
         ></textarea>

@@ -103,7 +103,7 @@
     {
       key: 'meetings',
       label: 'Meetings',
-      hint: 'Your part in a meeting’s talk, and what was left without an owner.',
+      hint: 'How much you spoke, and action items with no owner.',
     },
     { key: 'reading', label: 'Reading', hint: 'What you finished or kept in Feed and Library.' },
     { key: 'people', label: 'People', hint: 'Who you have meant to be in touch with.' },
@@ -116,7 +116,7 @@
     {
       key: 'writing',
       label: 'How you write',
-      hint: 'Your words in sent mail, meetings and chats with the assistant, read nightly.',
+      hint: 'Your words in sent mail, meetings and Assistant chats, read nightly.',
       info: 'Read for patterns once a night. Mail and meetings are read only while those are on.',
     },
     {
@@ -138,13 +138,13 @@
     {
       key: 'journal',
       label: 'Journal',
-      hint: 'Only journals you have opened to the assistant, each in its own settings.',
-      info: 'It may read their entries for patterns you could see yourself, never to repeat what you confided.',
+      hint: 'Only journals you share with Jatayu, each in its own settings.',
+      info: 'Jatayu looks for patterns in them and never quotes what you confided.',
     },
     {
       key: 'health',
       label: 'Health',
-      hint: 'Off until you turn it on. Then it may read your health trackers too.',
+      hint: 'Off unless you turn it on. Jatayu then reads your health trackers too.',
     },
   ]
 
@@ -261,12 +261,12 @@
 {:else}
   <SettingsSection
     title="Feedback"
-    info="At most one thing to try at a time, grounded in what the assistant noticed, never a grade."
+    info="One thing to try at a time, based on what Jatayu noticed. Never a score."
   >
     {#if !proactive}
       <LinkRow
-        label="Needs the assistant, with dreaming"
-        hint="Feedback comes from its nightly look at your day."
+        label="Turn on Assistant and nightly review"
+        hint="Feedback comes from Jatayu’s nightly review of your day."
         tab="assistant"
         part="proactive"
       />
@@ -278,8 +278,8 @@
         disabled={savingSettings}
         onchange={(c: GrowthCadence) => setCadence(c)}
       />
-      <div role="group" aria-label="Where it may look" class="set-rows">
-        <p class="set-group">Where it may look</p>
+      <div role="group" aria-label="What Jatayu may read" class="set-rows">
+        <p class="set-group">What Jatayu may read</p>
         {#each SOURCES as s (s.key)}
           <SwitchRow
             label={s.label}
@@ -294,7 +294,7 @@
       <p class="set-pad">Money is never read.</p>
       <LinkRow
         label="Checks before sending"
-        hint="Grammar at the moment you send is checked there, in Mail writing."
+        hint="Grammar is checked as you send. Set it up in Mail writing."
         tab="writing"
         part="checks"
       />
@@ -303,9 +303,9 @@
   </SettingsSection>
 
   <SettingsSection
-    title="What it is watching for"
+    title="What you’re working on"
     note="Up to {MAX_FOCUS} things you are working on. Saved as you leave each line."
-    info="Feedback looks for these first."
+    info="Jatayu looks for these first."
   >
     <div class="set-pad lines">
       {#each lines as _, i (i)}
@@ -413,7 +413,7 @@
                   <span class="meta" role="status">
                     {growth.checks[n.id] === 'added'
                       ? 'Added to your checks before sending'
-                      : 'Already in your checks'}
+                      : 'Already checked before sending'}
                   </span>
                 {:else}
                   <button
@@ -421,7 +421,7 @@
                     disabled={growth.adding !== null}
                     onclick={() => void addCheck(n)}
                   >
-                    Check this before I send
+                    Check before sending
                   </button>
                 {/if}
               </div>
@@ -438,14 +438,13 @@
       <div class="set-pad review">
         <h4>Your writing, last seven days</h4>
         <p class="meta">
-          Read {longDate(w.day)} over {w.samples.mail + w.samples.meetings + w.samples.chat} pieces ({w
-            .samples.mail}
+          From {longDate(w.day)}: {w.samples.mail}
           {w.samples.mail === 1 ? 'email' : 'emails'}, {w.samples.meetings}
           {w.samples.meetings === 1 ? 'meeting' : 'meetings'}, {w.samples.chat}
-          {w.samples.chat === 1 ? 'chat' : 'chats'}). Only you see this.
+          {w.samples.chat === 1 ? 'chat' : 'chats'}. Only you see this.
         </p>
         {#if w.patterns.length === 0}
-          <p class="meta">No pattern came up more than once.</p>
+          <p class="meta">No repeating pattern found.</p>
         {:else}
           <ul class="notes">
             {#each w.patterns as p, i (i)}

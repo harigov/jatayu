@@ -109,9 +109,9 @@ assert.deepEqual(
 )
 
 const EXPECTED_APPS = {
-  overview: { label: 'Overview', icon: 'compass' },
+  overview: { label: 'Home', icon: 'compass' },
   notes: { label: 'Notes', icon: 'pencil' },
-  todo: { label: 'Todo', icon: 'check' },
+  todo: { label: 'Tasks', icon: 'check' },
   calendar: { label: 'Calendar', icon: 'calendar' },
   library: { label: 'Library', icon: 'book' },
   mail: { label: 'Mail', icon: 'mail' },
@@ -191,7 +191,7 @@ const EXPECTED_GROUPS = [
   'Go to',
   'Journal',
   'Notes',
-  'Todo',
+  'Tasks',
   'Calendar',
   'Library',
   'Mail',
@@ -201,7 +201,7 @@ const EXPECTED_GROUPS = [
   'Files',
   'Health',
   'Practice',
-  'Overview',
+  'Home',
   'Assistant',
   'Vault',
 ]
@@ -219,9 +219,9 @@ const actionShape = (a) => ({
 // Every app has its `g` letter, and the bar's order has the digits.
 const go = (id, keys, label) => ({ id, keys, label, group: 'Go to', tray: false, quick: false })
 const EXPECTED_GO_TO = [
-  go('go:overview', 'g o', 'Overview'),
+  go('go:overview', 'g o', 'Home'),
   go('go:notes', 'g n', 'Notes'),
-  go('go:todo', 'g t', 'Todo'),
+  go('go:todo', 'g t', 'Tasks'),
   go('go:calendar', 'g c', 'Calendar'),
   go('go:library', 'g l', 'Library'),
   go('go:mail', 'g m', 'Mail'),
@@ -233,9 +233,9 @@ const EXPECTED_GO_TO = [
   go('go:practice', 'g q', 'Practice'),
   go('go:journal', 'g j', 'Journal'),
   go('go:assistant', 'g a', 'Assistant'),
-  go('go:back', 'mod+[', 'Back to the app before'),
-  go('go:forward', 'mod+]', 'Forward again'),
-  go(null, 'mod+j', 'The next app'),
+  go('go:back', 'mod+[', 'Previous app'),
+  go('go:forward', 'mod+]', 'Next app in history'),
+  go(null, 'mod+j', 'Cycle through apps'),
 ]
 app.status = FULL_STATUS
 const goTo = ACTIONS.filter((a) => a.group === 'Go to')
@@ -253,12 +253,12 @@ assert.deepEqual(
 const tray_ = (id, label, group) => ({ id, keys: null, label, group, tray: true, quick: false })
 const EXPECTED_TRAY_ROWS = [
   tray_('journal:new-entry', 'New journal entry', 'Journal'),
-  tray_('todo:add', 'Add a task', 'Todo'),
+  tray_('todo:add', 'Add a task', 'Tasks'),
   tray_('calendar:book-now', 'New event', 'Calendar'),
   tray_('calendar:timer', 'Track time', 'Calendar'),
-  tray_('overview:log', 'Log a habit', 'Overview'),
-  tray_('library:add', 'Add to library', 'Library'),
-  tray_('mail:compose', 'Compose a message', 'Mail'),
+  tray_('overview:log', 'Log a habit', 'Home'),
+  tray_('library:add', 'Add to Library', 'Library'),
+  tray_('mail:compose', 'New message', 'Mail'),
   tray_('notes:new', 'New note', 'Notes'),
   tray_('vault:lock-all', 'Lock the vault everywhere', 'Vault'),
 ]
@@ -267,16 +267,16 @@ assert.deepEqual(ACTIONS.filter((a) => a.tray === true).map(actionShape), EXPECT
 // The rows only an app's own menu offers, in table order.
 const quick_ = (id, label, group) => ({ id, keys: null, label, group, tray: false, quick: true })
 const EXPECTED_QUICK_ROWS = [
-  quick_('todo:goals', 'Goals', 'Todo'),
-  quick_('feed:add', 'Add a feed', 'Feed'),
-  quick_('feed:refresh', 'Refresh feeds', 'Feed'),
+  quick_('todo:goals', 'Goals', 'Tasks'),
+  quick_('feed:add', 'Follow a source', 'Feed'),
+  quick_('feed:refresh', 'Refresh sources', 'Feed'),
   quick_('money:sync', 'Sync banks', 'Money'),
-  quick_('screentime:today', "Today's screen time", 'Screen time'),
+  quick_('screentime:today', 'Today’s screen time', 'Screen time'),
   quick_('files:photos', 'Photos', 'Files'),
   quick_('files:add', 'Add files', 'Files'),
-  quick_('health:today', "Today's health", 'Health'),
+  quick_('health:today', 'Today’s health', 'Health'),
   quick_('practice:start', 'Start a practice session', 'Practice'),
-  quick_('assistant:runs', 'Assistant activity', 'Assistant'),
+  quick_('assistant:runs', 'What Jatayu did', 'Assistant'),
   quick_('assistant:new-routine', 'New routine', 'Assistant'),
 ]
 assert.deepEqual(ACTIONS.filter((a) => a.quick === true).map(actionShape), EXPECTED_QUICK_ROWS)
@@ -288,7 +288,7 @@ const trayShape = (e) => ({ id: e.id, label: e.label })
 const EXPECTED_APP_MENUS = {
   Journal: [{ id: 'journal:new-entry', label: 'New journal entry' }],
   Notes: [{ id: 'notes:new', label: 'New note' }],
-  Todo: [
+  Tasks: [
     { id: 'todo:add', label: 'Add a task' },
     { id: 'todo:goals', label: 'Goals' },
   ],
@@ -296,16 +296,16 @@ const EXPECTED_APP_MENUS = {
     { id: 'calendar:book-now', label: 'New event' },
     { id: 'calendar:timer', label: 'Track time' },
   ],
-  Library: [{ id: 'library:add', label: 'Add to library' }],
-  Mail: [{ id: 'mail:compose', label: 'Compose a message' }],
+  Library: [{ id: 'library:add', label: 'Add to Library' }],
+  Mail: [{ id: 'mail:compose', label: 'New message' }],
   Feed: [
-    { id: 'feed:add', label: 'Add a feed' },
-    { id: 'feed:refresh', label: 'Refresh feeds' },
+    { id: 'feed:add', label: 'Follow a source' },
+    { id: 'feed:refresh', label: 'Refresh sources' },
   ],
   Money: [{ id: 'money:sync', label: 'Sync banks' }],
   // Glancing at today is the thing worth doing from a menu bar; whether this
   // computer records is a switch in Settings.
-  'Screen time': [{ id: 'screentime:today', label: "Today's screen time" }],
+  'Screen time': [{ id: 'screentime:today', label: 'Today’s screen time' }],
   // The Photos view is the one pane worth jumping to from outside; the rest
   // is the app's own sidebar. Adding files is the bar's "+" as well.
   Files: [
@@ -314,13 +314,13 @@ const EXPECTED_APP_MENUS = {
   ],
   // Glancing at today, as Screen time's is: a reading, a meal and a dose are
   // each entered in the pane that shows them.
-  Health: [{ id: 'health:today', label: "Today's health" }],
+  Health: [{ id: 'health:today', label: 'Today’s health' }],
   Practice: [{ id: 'practice:start', label: 'Start a practice session' }],
-  // "How things are going" is the palette's alone: here it said what "Open
-  // Overview" above it already does.
-  Overview: [{ id: 'overview:log', label: 'Log a habit' }],
+  // "Go to Home" is the palette's alone: here it said what "Open Home"
+  // above it already does.
+  Home: [{ id: 'overview:log', label: 'Log a habit' }],
   Assistant: [
-    { id: 'assistant:runs', label: 'Assistant activity' },
+    { id: 'assistant:runs', label: 'What Jatayu did' },
     { id: 'assistant:new-routine', label: 'New routine' },
   ],
   // One lock: the key, which is what the app bar's Lock drops too. Locking
@@ -353,8 +353,8 @@ assert.deepEqual(tray.menu().map(menuShape), [
   'Add a task',
   'New event',
   'Track time',
-  'Add to library',
-  'Compose a message',
+  'Add to Library',
+  'New message',
   'Log a habit',
   '---',
   'Lock the vault everywhere',

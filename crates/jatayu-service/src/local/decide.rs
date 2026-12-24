@@ -286,7 +286,7 @@ pub fn render_prompt(
     let rendered = minijinja::Environment::new().render_str(template, ctx).map_err(|e| {
         CommandError::new(
             codes::INTERNAL,
-            format!("the decision model's prompt would not render: {e}"),
+            format!("the Sorting model's prompt would not render: {e}"),
         )
     })?;
     if mark.is_empty() {
@@ -298,7 +298,7 @@ pub fn render_prompt(
         }
         _ => Err(CommandError::new(
             codes::INTERNAL,
-            "the decision model's prompt did not put the message in one place",
+            "the Sorting model's prompt did not put the message in one place",
         )),
     }
 }
@@ -375,7 +375,7 @@ fn choice_of(options: &[ChoiceOption], probs: &[f64]) -> CommandResult<Choice> {
         .map(|(i, _)| i)
         .ok_or_else(|| CommandError::new(codes::INVALID, "there was nothing to choose from"))?;
     if probs.iter().any(|p| !p.is_finite()) {
-        return Err(CommandError::new(codes::PROVIDER, "the decision model could not score this"));
+        return Err(CommandError::new(codes::PROVIDER, "the Sorting model could not score this"));
     }
     Ok(Choice {
         name: options[best].name.trim().to_string(),
@@ -588,7 +588,7 @@ pub struct DecisionBenchmark {
 pub(crate) fn unsupported() -> CommandError {
     CommandError::new(
         codes::UNSUPPORTED,
-        "this copy of Jatayu was built without decision models that run on this computer",
+        "this copy of Jatayu was built without Sorting models that run on this computer",
     )
 }
 
@@ -776,7 +776,7 @@ pub(crate) mod run {
     /// too, and cost a failed try on top of each answer.
     const CARD_REST: Duration = Duration::from_secs(2 * 60);
 
-    static DECIDERS: Resident<LocalDecisionModel, Decider> = Resident::new("decision model");
+    static DECIDERS: Resident<LocalDecisionModel, Decider> = Resident::new("Sorting model");
 
     /// How long a model that failed to load is left alone before the next
     /// try. A load reads gigabytes; trying again for every message of every
@@ -904,7 +904,7 @@ pub(crate) mod run {
 
             let arch = model
                 .meta("general.architecture")
-                .ok_or_else(|| failed("the decision model", "it names no architecture"))?;
+                .ok_or_else(|| failed("the Sorting model", "it names no architecture"))?;
             let kind = model.meta(&format!("{arch}.decision.type")).unwrap_or_default();
             if kind != DECISION_TYPE {
                 return Err(CommandError::new(
@@ -914,7 +914,7 @@ pub(crate) mod run {
             }
             let template = model
                 .meta("tokenizer.chat_template.systemone")
-                .ok_or_else(|| failed("the decision model", "it has no prompt"))?;
+                .ok_or_else(|| failed("the Sorting model", "it has no prompt"))?;
             let mode = model.meta(&format!("{arch}.decision.attention_mode"));
             let attention = Attention::from_mode(mode.as_deref()).ok_or_else(|| {
                 CommandError::new(
@@ -1060,11 +1060,11 @@ pub(crate) mod run {
                 let made = Instant::now();
                 let mut context = model
                     .context(size, threads())
-                    .map_err(|e| ("could not make room for the decision model", e))?;
+                    .map_err(|e| ("could not make room for the Sorting model", e))?;
                 let ready = made.elapsed();
                 let logits = context
                     .last_logits_after(&first, &tokens, n_vocab)
-                    .map_err(|e| ("the decision model failed", e))?;
+                    .map_err(|e| ("the Sorting model failed", e))?;
                 let scores = labels
                     .iter()
                     .map(|(token, _)| {
@@ -1131,7 +1131,7 @@ pub(crate) mod run {
                 on_gpu,
                 setup_ms = ready.as_millis() as u64,
                 decode_ms = took.saturating_sub(ready).as_millis() as u64,
-                "asked a local decision model"
+                "asked a local Sorting model"
             );
             Ok((probabilities(&scores, self.temperature(options.len())), took, on_gpu))
         }
@@ -1332,7 +1332,7 @@ pub mod samples {
     pub fn labelled() -> Vec<(&'static str, String)> {
         vec![
             (
-                "Needs you",
+                "Priority",
                 message(
                     "Petra Natarajan <petra@acme-legal.com>",
                     "to",

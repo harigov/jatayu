@@ -458,7 +458,7 @@ fn set_files(ctx: &ToolContext<'_>, args: &Args<'_>, item: &mut Item) -> Result<
         }
         if !matches!(file.status, FileStatus::Present) {
             return Err(args.bad(format!(
-                "{} is missing or in the trash, so it cannot be kept with an item.",
+                "{} is missing or in Recently deleted, so it cannot be kept with an item.",
                 file.name
             )));
         }

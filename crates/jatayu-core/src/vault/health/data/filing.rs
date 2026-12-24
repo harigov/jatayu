@@ -617,7 +617,7 @@ pub(super) fn clean_exercises(exercises: &[ExerciseLog]) -> Result<Vec<ExerciseL
             let non_negative = |what: &str, value: Option<f64>| -> Result<Option<f64>> {
                 match value {
                     Some(v) if !(v.is_finite() && v >= 0.0) => {
-                        Err(Error::Invalid(format!("a set's {what} cannot be negative")))
+                        Err(Error::Invalid(format!("a set’s {what} can’t be negative")))
                     }
                     other => Ok(other),
                 }
@@ -634,7 +634,7 @@ pub(super) fn clean_exercises(exercises: &[ExerciseLog]) -> Result<Vec<ExerciseL
         }
         cleaned.push(ExerciseLog {
             exercise: id.to_string(),
-            name: person_text("an exercise's name", &exercise.name, MAX_NAME)?,
+            name: person_text("an exercise’s name", &exercise.name, MAX_NAME)?,
             sets,
             note: person_text("a note", &exercise.note, MAX_NOTE)?,
         });
@@ -657,19 +657,19 @@ pub(super) fn cleaning_routine(routine: &TrainingRoutine) -> Result<TrainingRout
         }
         let weight_kg = match item.weight_kg {
             Some(v) if !(v.is_finite() && v >= 0.0) => {
-                return Err(Error::Invalid("a routine's weight cannot be negative".into()));
+                return Err(Error::Invalid("a routine’s weight can’t be negative".into()));
             }
             other => other,
         };
         let seconds = match item.seconds {
             Some(v) if !(v.is_finite() && v >= 0.0) => {
-                return Err(Error::Invalid("a routine's time cannot be negative".into()));
+                return Err(Error::Invalid("a routine’s time can’t be negative".into()));
             }
             other => other,
         };
         items.push(RoutineItem {
             exercise: exercise.to_string(),
-            name: person_text("an exercise's name", &item.name, MAX_NAME)?,
+            name: person_text("an exercise’s name", &item.name, MAX_NAME)?,
             sets: item.sets,
             reps: item.reps,
             weight_kg,
@@ -678,7 +678,7 @@ pub(super) fn cleaning_routine(routine: &TrainingRoutine) -> Result<TrainingRout
     }
     Ok(TrainingRoutine {
         id: routine.id.trim().to_string(),
-        name: name_text("a routine's name", &routine.name)?,
+        name: name_text("a routine’s name", &routine.name)?,
         items,
     })
 }

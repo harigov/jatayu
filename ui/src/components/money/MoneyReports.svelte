@@ -92,7 +92,7 @@
           value: Math.max(0, spent),
           cells: [fmt(spent), budget ? fmt(budget) : '—'],
           onpick: () => showCategory(c.categoryId),
-          pickLabel: `Show ${category?.name ?? 'uncategorised'} transactions`,
+          pickLabel: `Show ${category?.name ?? 'uncategorized'} transactions`,
         }
       })
       .sort((a, b) => b.value - a.value)
@@ -167,7 +167,7 @@
     <!-- Cash flow -->
     <section class="card page-card" aria-labelledby="rep-flow">
       <div class="card-head">
-        <h2 class="eyebrow" id="rep-flow">Cash flow</h2>
+        <h2 class="eyebrow" id="rep-flow">Income and spending</h2>
         <div class="legend" aria-hidden="true">
           <span class="key"><span class="swatch in"></span>In</span>
           <span class="key"><span class="swatch out"></span>Out</span>
@@ -175,13 +175,13 @@
       </div>
 
       {#if flow.length === 0}
-        <p class="none">Nothing to show yet. A month appears here once money has moved in it.</p>
+        <p class="none">Months appear here once you have income or spending.</p>
       {:else}
         <p class="sub">
           {fmt(flowTotals.income)} in and {fmt(flowTotals.spending)} out over {flow.length}
           {flow.length === 1 ? 'month' : 'months'},
           {flowTotals.income >= flowTotals.spending
-            ? `${fmt(flowTotals.income - flowTotals.spending)} kept`
+            ? `${fmt(flowTotals.income - flowTotals.spending)} left over`
             : `${fmt(flowTotals.spending - flowTotals.income)} more out than in`}.
         </p>
         <div
@@ -193,7 +193,7 @@
             <div
               class="slot"
               class:current={m.month === month}
-              title="{monthLabel(m.month)} — in {fmt(m.income)}, out {fmt(m.spending)}"
+              title="{monthLabel(m.month)}: in {fmt(m.income)}, out {fmt(m.spending)}"
             >
               <div class="bars">
                 {#if m.income > 0}
@@ -214,7 +214,7 @@
           {/each}
         </div>
         <div class="axis">
-          <span>{fmt(flowCeiling, true)} at most</span>
+          <span>Highest {fmt(flowCeiling, true)}</span>
         </div>
         <details class="twin">
           <summary>As a table</summary>
@@ -224,7 +224,7 @@
                 <th scope="col">Month</th>
                 <th scope="col" class="num">In</th>
                 <th scope="col" class="num">Out</th>
-                <th scope="col" class="num">Kept</th>
+                <th scope="col" class="num">Left over</th>
               </tr>
             </thead>
             <tbody>
@@ -256,7 +256,7 @@
         columns={['Spent', 'Budget']}
         rows={spendRows}
         limit={12}
-        empty="Nothing spent this month yet."
+        empty="No spending yet this month."
         color="var(--fg-muted)"
         figureWidth="7em"
       />
@@ -272,9 +272,7 @@
       </div>
 
       {#if worth.length === 0}
-        <p class="none">
-          Net worth is drawn from account balances as they sync. It fills in from the first one.
-        </p>
+        <p class="none">Net worth appears once an account has a balance, and grows day by day.</p>
       {:else}
         <div
           class="worth"
@@ -314,7 +312,7 @@
         </div>
         {#if worthLast}
           <p class="sub">
-            {fmt(worthLast.assets)} in what you have, less {fmt(worthLast.liabilities)} owed.
+            {fmt(worthLast.assets)} you have, minus {fmt(worthLast.liabilities)} you owe.
           </p>
         {/if}
         <details class="twin">

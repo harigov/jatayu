@@ -162,7 +162,7 @@ const APP_NAME_CHARS: usize = 60;
 
 /// What the status says on GNOME on Wayland, where this process cannot see
 /// focus at all.
-const GNOME_NOTE: &str = "On GNOME the Shell extension reports which app has focus; this app cannot see it from outside the Shell.";
+const GNOME_NOTE: &str = "On GNOME the Shell extension reports which app has focus; this app can’t see it from outside the Shell.";
 
 /// What `screentime_status` answers. Mirrors `ScreenTimeStatus` in
 /// `ui/src/lib/types.ts`.
@@ -344,10 +344,7 @@ fn clean_device(name: &str) -> CommandResult<String> {
         return Err(CommandError::new("invalid", "a machine needs a name"));
     }
     if name.chars().any(char::is_control) {
-        return Err(CommandError::new(
-            "invalid",
-            "a machine's name cannot hold control characters",
-        ));
+        return Err(CommandError::new("invalid", "a machine’s name can’t hold control characters"));
     }
     Ok(name.chars().take(jatayu_core::screentime::MAX_DEVICE).collect())
 }
@@ -364,7 +361,7 @@ fn clean_browser(browser: &str) -> CommandResult<String> {
     if ok {
         Ok(browser)
     } else {
-        Err(CommandError::new("invalid", format!("{browser:?} is not a browser's name")))
+        Err(CommandError::new("invalid", format!("{browser:?} isn’t a browser’s name")))
     }
 }
 
@@ -691,7 +688,7 @@ impl ScreenTime {
             Ok(_) => *slot = Some(stop),
             Err(e) => {
                 tracing::warn!(error = %e, "screentime: could not start the watcher thread");
-                self.shared.set_sample_error(Some(format!("could not start watching: {e}")));
+                self.shared.set_sample_error(Some(format!("couldn’t start watching: {e}")));
             }
         }
     }
@@ -747,7 +744,7 @@ impl ScreenTime {
             && watching
             && let Some(e) = self.shared.sample_error.lock().unwrap().clone()
         {
-            notes.push(format!("Could not read which app has focus: {e}."));
+            notes.push(format!("Couldn’t read which app has focus: {e}."));
         }
         notes.extend(extension_note);
         if listening.is_none() {
@@ -832,7 +829,7 @@ fn describe(watcher: &mut dyn Watcher) -> BackendInfo {
     let note = match backend {
         Backend::Gnome => GNOME_NOTE.to_string(),
         Backend::Unsupported => match watcher.focused() {
-            Err(e) => format!("Screen time cannot watch this desktop: {e}."),
+            Err(e) => format!("Screen time can’t watch this desktop: {e}."),
             Ok(_) => String::new(),
         },
         _ => String::new(),
@@ -1137,7 +1134,7 @@ impl Forward for ShellForward {
             return Box::pin(async {
                 Err(CommandError::new(
                     "invalid",
-                    "this window is looking at a vault on another computer; the assistant \
+                    "this window is looking at a vault on another computer; Jatayu \
                      in the browser works with the vault on this computer",
                 ))
             });
@@ -1153,7 +1150,7 @@ async fn start_listener(app: AppHandle) {
     let failed = |why: String| {
         tracing::warn!(%address, error = %why, "screentime: the loopback listener is not running");
         *state.listen_error.lock().unwrap() = Some(format!(
-            "Browser extensions cannot reach this app: nothing is listening on {address} ({why})."
+            "Browser extensions can’t reach this app: nothing is listening on {address} ({why})."
         ));
     };
     let registry = match app.state::<AppState>().registry() {

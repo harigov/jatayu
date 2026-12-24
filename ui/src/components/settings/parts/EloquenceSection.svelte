@@ -1,5 +1,5 @@
 <!--
-  Settings → Meetings → Eloquence: whether to score how well the person puts
+  Settings → Meetings → Speaking score: whether to score how well the person puts
   things, which model judges, and the check that says whether the scores mean
   anything. The switch and the model ride the page's draft and its Save; the
   check acts on what is saved, so it waits while the two differ.
@@ -123,7 +123,7 @@
     if (chosen && !listed.some((p) => p.value === url)) {
       listed.push({ value: url, label: providerLabel(url || null) })
     }
-    return [{ value: ASSISTANT, label: 'The assistant’s' }, ...listed]
+    return [{ value: ASSISTANT, label: 'Everyday model' }, ...listed]
   })
 
   function pickProvider(next: string) {
@@ -158,20 +158,20 @@
       ? `${judge.model.trim()} (${providerLabel(judge.baseUrl ?? null)})`
       : chosen
         ? 'the model named below'
-        : 'the assistant’s model',
+        : 'the Everyday model',
   )
   const blocked = $derived(check ? trustBlocked(check) : null)
 </script>
 
 <SettingsSection
-  title="Eloquence"
-  info="A model scores clarity, concision, structure and word choice from 1 to 10, going by described marks. The scores are for you alone, and are never brought up unasked."
+  title="Speaking score"
+  info="Your AI rates clarity, concision, structure and word choice from 1 to 10. Only you see it, and Jatayu won’t raise it unasked."
 >
   <SwitchRow
     label="Score how well you put things"
     hint={local
-      ? `Scored on your computer by ${judgeName}, so nothing is sent.`
-      : `400 to 800 of your words a meeting, and what led to them, go to ${judgeName}.`}
+      ? `Scored on this computer by ${judgeName}.`
+      : `Sends up to 800 of your words per meeting, with what led to them, to ${judgeName}.`}
     checked={value.enabled}
     onchange={(on: boolean) => onchange({ ...value, enabled: on })}
   />
@@ -204,8 +204,8 @@
     {/if}
 
     <p class="set-pad">
-      The check scores your past meetings twice and compares the scores with your own ratings, made
-      without seeing them. It says whether the scores are steady enough to chart.
+      The check scores past meetings twice and compares that with your own ratings, to see whether
+      the scores are steady enough to chart.
     </p>
     {#if unsaved || !stored?.enabled}
       <p class="set-pad">Save first, then check.</p>

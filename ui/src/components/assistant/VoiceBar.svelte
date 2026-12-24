@@ -36,7 +36,7 @@
   )
 </script>
 
-<div class="voice" role="group" aria-label="Talking to the assistant">
+<div class="voice" role="group" aria-label="Talking to Jatayu">
   <span class="light {look}" aria-hidden="true">
     {#if look === 'dots'}
       <i></i><i></i><i></i>
@@ -62,7 +62,7 @@
     on={voice.muted}
     onclick={() => void voice.toggleMute()}
   />
-  <button class="end" onclick={() => void voice.stop()} title="End the conversation">
+  <button class="end" onclick={() => void voice.stop()} title="End voice chat">
     End
     {#if !phone.on}<kbd class="esc" aria-hidden="true">Esc</kbd>{/if}
   </button>

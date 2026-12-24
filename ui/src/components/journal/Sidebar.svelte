@@ -116,7 +116,7 @@
       },
       SEP,
       {
-        label: 'Colour',
+        label: 'Color',
         dot: j.color,
         items: colourItems(j.color, (color) => app.saveJournal({ ...$state.snapshot(j), color })),
       },
@@ -200,7 +200,7 @@
         <!-- Its chunk would not load. Asked for again from here: nothing else
              will, and an empty sidebar gives no way to. -->
         <div class="side-failed" role="alert">
-          <p>This list could not be loaded.</p>
+          <p>Couldn’t load this list.</p>
           <button class="btn btn-outline btn-sm" onclick={() => views.retry(section)}
             >Try again</button
           >
@@ -283,7 +283,7 @@
           <!-- The assistant's own journal: notes it leaves itself for the day
                they are about. Theirs to read, apart from where they write. -->
           {#each app.journals.filter((j) => j.assistant) as j (j.id)}
-            <SideHead label="Kept by the assistant" />
+            <SideHead label="Kept by Jatayu" />
             {@render journalRow(j)}
           {/each}
 
@@ -302,7 +302,7 @@
       {/if}
       {#snippet failed(_error, reset)}
         <div class="side-failed" role="alert">
-          <p>Something went wrong showing this list.</p>
+          <p>Couldn’t show this list.</p>
           <button class="btn btn-outline btn-sm" onclick={reset}>Try again</button>
         </div>
       {/snippet}

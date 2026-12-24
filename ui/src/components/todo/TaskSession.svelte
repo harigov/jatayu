@@ -78,8 +78,8 @@
       <span class="eyebrow">Session</span>
       {#if session.test}<span class="badge">Test</span>{/if}
       {#if session.placeholder}
-        <span class="badge" title="Copied from last week until the next plan is written">
-          Placeholder
+        <span class="badge" title="Copied from last week until your next plan">
+          From last week
         </span>
       {/if}
       {#if session.activity}<span class="badge">{activityName(session.activity)}</span>{/if}
@@ -103,17 +103,15 @@
         {/each}
       </ul>
     {:else if session.placeholder}
-      <p class="hint">
-        Nothing planned for it yet. The assistant fills this in with the next plan.
-      </p>
+      <p class="hint">Nothing planned yet. Jatayu fills this in with your next plan.</p>
     {/if}
 
     {#if linked}
       <p class="linked">
         <Icon name="check" size={12} weight={1.8} />
         Matched to a workout from Health.
-        <button class="link" onclick={() => void openWorkout()}>See it</button>
-        <button class="link" disabled={busy} onclick={() => void unlink()}>Not this one</button>
+        <button class="link" onclick={() => void openWorkout()}>Open workout</button>
+        <button class="link" disabled={busy} onclick={() => void unlink()}>Unlink</button>
       </p>
     {/if}
 

@@ -61,7 +61,7 @@ const startNew = async ({ page, settle }) => {
 }
 
 const openNotScheduled = async ({ page, settle }) => {
-  await barAction(page, 'unscheduled', 'Not scheduled')
+  await barAction(page, 'unscheduled', 'To schedule')
   await settle()
 }
 
@@ -278,7 +278,7 @@ export default {
       run: async (ctx) => {
         if (desktop()) return
         await startNew(ctx)
-        await press(ctx.page.getByRole('button', { name: 'This computer' }).first())
+        await press(ctx.page.getByRole('button', { name: 'Jatayu' }).first())
         await ctx.settle()
         await press(ctx.page.getByRole('menu').getByText('Work', { exact: true }))
         await ctx.settle()
@@ -378,7 +378,7 @@ export default {
         if (desktop()) await ghost.click({ force: true })
         else await press(ghost)
         await ctx.settle()
-        await paneAction(ctx.page, 'dismiss', 'Decline')
+        await paneAction(ctx.page, 'dismiss', 'Dismiss')
         await ctx.settle()
       },
     },
@@ -418,7 +418,7 @@ export default {
       name: 'event-timer',
       run: async (ctx) => {
         await openEvent('Design review')(ctx)
-        await paneAction(ctx.page, 'timer', "I'm in it now")
+        await paneAction(ctx.page, 'timer', 'Track time on this')
         await ctx.settle()
         if (!desktop()) {
           await back(ctx.page)

@@ -25,7 +25,7 @@ pub(super) fn abilities() -> Abilities {
 /// offered what it cannot do -- but what a call that arrives regardless is
 /// answered with, rather than a panic or a silence.
 fn unavailable<T: Send + 'static>(what: &str) -> BoxFuture<'static, Result<T, String>> {
-    let message = format!("{what} isn't available on this computer yet.");
+    let message = format!("{what} isn’t available on this computer yet.");
     async move { Err(message) }.boxed()
 }
 
@@ -60,11 +60,11 @@ pub(super) fn lock_screen() -> BoxFuture<'static, Result<(), String>> {
 }
 
 pub(super) fn set_input_muted(_muted: bool) -> Result<(), String> {
-    Err("Muting the microphone isn't available on this computer yet.".into())
+    Err("Muting the microphone isn’t available on this computer yet.".into())
 }
 
 pub(super) fn input_muted() -> Result<bool, String> {
-    Err("Muting the microphone isn't available on this computer yet.".into())
+    Err("Muting the microphone isn’t available on this computer yet.".into())
 }
 
 /// The audio library's name for the default input is the microphone's own

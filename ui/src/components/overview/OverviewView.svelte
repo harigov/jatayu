@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Overview: a page of widgets somebody arranged themselves.
+  // Home: a page of widgets somebody arranged themselves.
   //
   // It was four fixed panes -- Today, This week, Goals, Habits -- and each of
   // them was somebody's guess at what mattered. The guesses were not bad, but
@@ -44,7 +44,8 @@
   import LogReading from '../trackers/LogReading.svelte'
   import Popover from '../ui/Popover.svelte'
   import NeedsAttention from './NeedsAttention.svelte'
-  import SetupChecklist from '../onboarding/SetupChecklist.svelte'
+  import GetMore from '../onboarding/GetMore.svelte'
+  import RecoveryOffer from '../onboarding/RecoveryOffer.svelte'
 
   // Loaded when the view appears rather than when the store is imported, so
   // a vault whose owner never opens this app never pays for the queries.
@@ -98,11 +99,11 @@
     return tidyMenu([
       { label: 'Add a card…', icon: 'plus', run: () => (adding = true) },
       {
-        label: overview.editing ? 'Stop arranging' : 'Arrange this page',
+        label: overview.editing ? 'Done arranging' : 'Arrange this page',
         icon: 'grip',
         run: () => (overview.editing = !overview.editing),
       },
-      { label: 'Log a habit…', icon: 'pencil', run: () => (logging = true) },
+      { label: 'Log a habit…', icon: 'check', run: () => (logging = true) },
       SEP,
       { label: 'Refresh', icon: 'refresh', run: () => void refresh() },
       {
@@ -111,10 +112,10 @@
         hint: 'in Settings',
         run: () => panels.openSettings('profile'),
       },
-      { label: 'Goals…', icon: 'target', hint: 'in Todo', run: () => void openGoals() },
+      { label: 'Goals…', icon: 'target', hint: 'in Tasks', run: () => void openGoals() },
       SEP,
       {
-        label: 'Put the page back as it was',
+        label: 'Restore default cards',
         icon: 'refresh',
         danger: true,
         run: () => overview.restoreDefaults(),
@@ -135,10 +136,10 @@
         hint: 'in Settings',
         run: () => panels.openSettings('profile'),
       },
-      { label: 'Goals…', icon: 'target', hint: 'in Todo', run: () => void openGoals() },
+      { label: 'Goals…', icon: 'target', hint: 'in Tasks', run: () => void openGoals() },
       SEP,
       {
-        label: 'Put the page back as it was',
+        label: 'Restore default cards',
         icon: 'refresh',
         danger: true,
         run: () => overview.restoreDefaults(),
@@ -149,19 +150,19 @@
   /** The bar over the grid. The week's arrows are there where a card cares
    *  which week it is. */
   const listSpec = $derived<ListBarSpec>({
-    title: 'Overview',
+    title: 'Home',
     detail: weekly ? weekLabel : undefined,
     step: weekly
       ? {
-          prev: { label: 'The week before', run: () => overview.goWeek(-1) },
-          next: { label: 'The week after', run: () => overview.goWeek(1) },
+          prev: { label: 'Previous week', run: () => overview.goWeek(-1) },
+          next: { label: 'Next week', run: () => overview.goWeek(1) },
           today: { label: 'Today', run: () => overview.goWeek(0), disabled: overview.thisWeek },
         }
       : undefined,
     main: {
       id: 'log',
       label: 'Log a habit',
-      icon: 'pencil',
+      icon: 'check',
       shortcut: 'app:new',
       run: (e?: MouseEvent) => {
         const at = (e?.currentTarget as HTMLElement | null | undefined)?.getBoundingClientRect()
@@ -224,20 +225,20 @@
     use:pullToRefresh={{ refresh }}
     oncontextmenu={(e) => menu.show(e, pageMenu())}
   >
-    <SetupChecklist />
+    <RecoveryOffer />
+    <GetMore />
     <NeedsAttention />
     <BoardGrid board={overview} bind:adding menu={pageMenu}>
       {#snippet empty()}
-        <EmptyState lead="This page is empty, which is a thing you are allowed to do.">
+        <EmptyState lead="Your day on one page. Add the cards you want to see.">
           {#snippet icon()}<Icon name="compass" size={28} />{/snippet}
           {#snippet note()}
-            Everything the Overview can show is behind <b>Add</b>, filed under what it is about. Add
-            the two or three you would actually look at.
+            Start with two or three: your brief, today’s events, tasks, mail or habits.
           {/snippet}
           {#snippet action()}
             <button class="btn btn-primary" onclick={() => (adding = true)}>Add a card</button>
             <button class="btn" onclick={() => overview.restoreDefaults()}>
-              Start me off with a few
+              Use the default cards
             </button>
           {/snippet}
         </EmptyState>
@@ -250,11 +251,8 @@
            application telling them who they are. Said once, under the
            cards that cannot fill themselves without it. -->
       <p class="hint">
-        Some of these are about <em>areas</em> — the parts of your life — and nothing has said what
-        yours are.
-        <button class="link" onclick={() => panels.openSettings('profile')}>
-          Set them up in About you
-        </button>
+        Some cards group by <em>area</em>, a part of your life such as Work or Family.
+        <button class="link" onclick={() => panels.openSettings('profile')}> Set up areas </button>
       </p>
     {/if}
   </div>

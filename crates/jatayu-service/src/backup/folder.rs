@@ -198,7 +198,7 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<()> 
 fn missing(root: &Path) -> TargetError {
     TargetError::new(
         TargetErrorKind::Missing,
-        format!("{} is not there -- if it is on a disk, is the disk plugged in?", root.display()),
+        format!("{} isn’t there. If it’s on a disk, is the disk plugged in?", root.display()),
     )
 }
 

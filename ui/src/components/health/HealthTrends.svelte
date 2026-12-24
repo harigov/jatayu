@@ -105,7 +105,7 @@
   </div>
 
   {#if series.length === 0}
-    <p class="quiet">Nothing recorded in this window yet.</p>
+    <p class="quiet">Nothing recorded in this period yet.</p>
   {:else}
     <div class="grid">
       {#each trends as { item, line, refs, last, stands } (item.key)}

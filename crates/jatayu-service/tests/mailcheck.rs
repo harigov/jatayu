@@ -499,7 +499,7 @@ async fn an_account_without_writing_help_is_not_read_and_the_report_says_it_is_o
     assert!(report.get("model").is_none(), "nothing was asked: {report}");
     assert!(report.get("skipped").is_none(), "not a failure of this time: {report}");
     let off = report["off"].as_str().unwrap();
-    assert!(off.contains("writing help"), "{off}");
+    assert!(off.contains("Writing help"), "{off}");
     assert!(off.contains("sam@example.com"), "{off}");
     assert_eq!((fake.asked(), decisions.asked()), (0, 0), "no request at all");
 }
@@ -517,7 +517,7 @@ async fn mail_not_acknowledged_for_the_model_is_not_sent_to_it() {
 
     assert!(report.get("skipped").is_none(), "{report}");
     let off = report["off"].as_str().unwrap();
-    assert!(off.contains("may reach"), "{off}");
+    assert!(off.contains("until you allow it"), "{off}");
     assert_eq!(fake.asked(), 0);
 }
 
@@ -533,8 +533,8 @@ async fn with_no_model_switched_on_the_report_says_which_to_switch_on() {
         report,
         json!({
             "results": [],
-            "off": "No model can check mail before it is sent: switch on a decision \
-                    model or the Small model in Settings \u{2192} Models."
+            "off": "No model can check mail before it is sent: switch on a Sorting \
+                    model or the Fast model in Settings \u{2192} Models."
         })
     );
     assert_eq!(fake.asked(), 0, "the Medium model is never asked in their place");
@@ -651,8 +651,8 @@ async fn a_decision_model_that_cannot_be_used_and_no_small_model_is_off_and_says
     assert!(report.get("model").is_none(), "nothing was asked: {report}");
     assert!(report.get("skipped").is_none(), "{report}");
     let off = report["off"].as_str().unwrap();
-    assert!(off.contains("decision model"), "{off}");
-    assert!(off.contains("no API key"), "{off}");
+    assert!(off.contains("Sorting model"), "{off}");
+    assert!(off.contains("Add an API key"), "{off}");
     assert_eq!(fake.asked(), 0);
 }
 

@@ -144,9 +144,7 @@
 >
   {#if pieces}
     <form {id} class="practice-form" bind:this={form} onsubmit={split}>
-      <p class="hint">
-        Each is asked on its own, from the start. This card goes to the Trash once they are made.
-      </p>
+      <p class="hint">Each is asked on its own. This card moves to Recently deleted.</p>
       {#each pieces as _, i (i)}
         <div class="piece">
           <textarea class="field" rows="2" aria-label="Card {i + 1}" bind:value={pieces[i]}
@@ -178,7 +176,7 @@
           Try again
         </button>
       {:else if item?.work === 'prepare'}
-        <p class="hint" role="status">Its questions are still to be written.</p>
+        <p class="hint" role="status">Questions are still being written.</p>
       {/if}
 
       <label>
@@ -202,15 +200,15 @@
         {/each}
       {:else}
         <label>
-          <span class="field-label">A question of your own, if you have one</span>
+          <span class="field-label">Your own question (optional)</span>
           <textarea class="field" rows="2" bind:value={ask}></textarea>
         </label>
         <label>
-          <span class="field-label">Its answer</span>
+          <span class="field-label">Answer</span>
           <textarea class="field" rows="2" bind:value={answer}></textarea>
         </label>
         {#if halfAsked}
-          <p class="hint">A question of your own needs its answer, and the other way round.</p>
+          <p class="hint">Fill in both the question and the answer, or neither.</p>
         {/if}
       {/if}
 
@@ -226,7 +224,7 @@
 
       {#if card?.passage}
         <div>
-          <span class="field-label">Kept from these words</span>
+          <span class="field-label">Source text</span>
           <blockquote>{card.passage}</blockquote>
         </div>
       {/if}
@@ -236,7 +234,7 @@
 
       {#if history.length > 0}
         <details>
-          <summary class="field-label">How it has gone</summary>
+          <summary class="field-label">History</summary>
           <ul>
             {#each history as review, i (i)}
               <li>
@@ -252,8 +250,8 @@
         <label class="check-row">
           <input type="checkbox" bind:checked={restart} />
           <span>
-            <b>Ask it afresh</b>
-            <small>As if it had never been asked, with its misses forgotten.</small>
+            <b>Start over</b>
+            <small>Clears its history, as if the card were new.</small>
           </span>
         </label>
       {/if}

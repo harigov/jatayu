@@ -109,23 +109,23 @@ fn sample_transcript(now: Timestamp) -> Transcript {
         },
     ];
     let lines: &[(u16, &str)] = &[
-        (0, "Let's talk through the launch plan for the new pricing page."),
+        (0, "Let’s talk through the launch plan for the new pricing page."),
         (
             1,
             "Design is done. The only open question is whether we ship the annual discount at launch or a week later.",
         ),
         (
             2,
-            "Engineering can ship either way. If we hold the discount back a week I'd rather use that week for load testing checkout.",
+            "Engineering can ship either way. If we hold the discount back a week I’d rather use that week for load testing checkout.",
         ),
         (
             0,
-            "Let's hold the discount back, then. Sam, can you own the load test and report back by Thursday?",
+            "Let’s hold the discount back, then. Sam, can you own the load test and report back by Thursday?",
         ),
-        (2, "Yes, I'll have numbers by Thursday."),
-        (1, "I'll get the launch email drafted this week so it's ready whichever day we pick."),
-        (0, "Sounds good. What's still open?"),
-        (1, "We haven't decided who announces it in the changelog."),
+        (2, "Yes, I’ll have numbers by Thursday."),
+        (1, "I’ll get the launch email drafted this week so it’s ready whichever day we pick."),
+        (0, "Sounds good. What’s still open?"),
+        (1, "We haven’t decided who announces it in the changelog."),
     ];
     let mut segments = Vec::with_capacity(lines.len());
     let mut at = 0u64;
@@ -241,7 +241,7 @@ async fn test_local(model: jatayu_core::meeting::LocalModel) -> CommandResult<()
 
 #[cfg(not(feature = "speech"))]
 async fn test_local(_model: jatayu_core::meeting::LocalModel) -> CommandResult<()> {
-    Err(CommandError::new(codes::UNSUPPORTED, "this build does not include local speech"))
+    Err(CommandError::new(codes::UNSUPPORTED, "this copy of Jatayu has no built-in speech"))
 }
 
 /// Fill `args.body` with a canned three-person transcript and run the real
@@ -705,7 +705,7 @@ fn enrol_embedding(kit: &speech::SpeechKit, samples: &[i16]) -> CommandResult<Ve
     let window_samples =
         (ENROL_WINDOW_MS * u64::from(jatayu_core::meeting::SAMPLE_RATE) / 1000) as usize;
     if samples.len() < window_samples / 3 {
-        return Err(CommandError::new(codes::INVALID, "not enough audio to enrol a voice"));
+        return Err(CommandError::new(codes::INVALID, "not enough audio to learn a voice"));
     }
     let mut sum: Option<Vec<f32>> = None;
     let mut n = 0u32;
@@ -833,7 +833,7 @@ async fn enrol_voice(
     _ctx: Ctx,
     _args: EnrolVoice,
 ) -> CommandResult<VoiceprintInfo> {
-    Err(CommandError::new(codes::UNSUPPORTED, "this build does not include local speech"))
+    Err(CommandError::new(codes::UNSUPPORTED, "this copy of Jatayu has no built-in speech"))
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[

@@ -145,7 +145,7 @@
 
     {#if areas.length === 0 && !store.loading}
       <p class="blank-note">
-        No areas yet. Type a name below to make one — an area is a part of your life, like
+        No areas yet. Type one below. An area is a part of your life, like
         <em>Family</em> or <em>Work</em>.
       </p>
     {/if}

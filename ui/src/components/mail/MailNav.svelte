@@ -143,12 +143,16 @@
     }))
     // Right after Drafts, and only while something is stuck: mail the server
     // would not take is the one thing here that needs doing something about.
-    if (mail.outbox.length > 0) {
+    const afterDrafts = () => {
       const at = rows.findIndex((r) => r.role === 'drafts')
-      rows.splice(at < 0 ? rows.length : at + 1, 0, {
-        ...outboxRow(null, mail.outbox.length),
-        unified: true,
-      })
+      return at < 0 ? rows.length : at + 1
+    }
+    // Scheduled too, so it is not left inside a folded account.
+    if (mail.scheduled.length > 0) {
+      rows.splice(afterDrafts(), 0, { ...scheduledRow(null, mail.scheduled.length), unified: true })
+    }
+    if (mail.outbox.length > 0) {
+      rows.splice(afterDrafts(), 0, { ...outboxRow(null, mail.outbox.length), unified: true })
     }
     if (screenerVisible) {
       const at = rows.findIndex((r) => r.role === 'inbox')
@@ -230,9 +234,10 @@
     screener.show()
   }
 
-  function scheduledRow(accountId: string, count: number): Row {
+  /** One account’s Scheduled list, or every account’s (`accountId` null). */
+  function scheduledRow(accountId: AccountId | null, count: number): Row {
     return {
-      id: `scheduled:${accountId}`,
+      id: `scheduled:${accountId ?? 'all'}`,
       label: 'Scheduled',
       icon: 'clock',
       onclick: () => {
@@ -244,11 +249,11 @@
         mail.sendsView?.list === 'scheduled' &&
         mail.sendsView.account === accountId,
       count,
-      accountId,
+      accountId: accountId ?? '',
     }
   }
 
-  /** One account's Outbox, or every account's (`accountId` null). */
+  /** One account’s Outbox, or every account's (`accountId` null). */
   function outboxRow(accountId: AccountId | null, count: number): Row {
     return {
       id: `outbox:${accountId ?? 'all'}`,
@@ -411,7 +416,7 @@
         run: () => mail.syncAll(mailAccounts.map((a) => a.id)),
       },
       SEP,
-      { label: 'Add an account…', icon: 'plus', run: () => panels.openSettings('accounts') },
+      { label: 'Add account…', icon: 'plus', run: () => panels.openSettings('accounts') },
     ])
   }
 
@@ -435,7 +440,7 @@
   async function markAllRead(box: Mailbox, label: string) {
     const done = await mail.markMailboxRead(box.id)
     if (done > 0) {
-      notify.success(`Marked ${done === 1 ? '1 conversation' : `${done} conversations`} read`, {
+      notify.success(`Marked ${done === 1 ? '1 conversation' : `${done} conversations`} as read`, {
         body: label,
       })
     }
@@ -491,9 +496,9 @@
    *  mirrors `MailSyncPhase` in `types.ts`. */
   const PHASE_LABEL: Record<string, string> = {
     connecting: 'Connecting',
-    headers: 'Fetching headers',
-    bodies: 'Fetching messages',
-    attachments: 'Fetching attachments',
+    headers: 'Getting new mail',
+    bodies: 'Downloading messages',
+    attachments: 'Downloading attachments',
   }
 
   function statusLine(accountId: string): { text: string; error: boolean } | null {
@@ -525,8 +530,9 @@
 >
   {#if mailAccounts.length === 0}
     <p class="hint">
-      No mail accounts yet. <button class="link" onclick={() => panels.openSettings('accounts')}
-        >Add one in Settings.</button
+      Add a mail account to read and send from here. <button
+        class="link"
+        onclick={() => panels.openSettings('accounts')}>Add account</button
       >
     </p>
   {/if}
@@ -554,7 +560,7 @@
       {#if row.role === 'drafts' && pendingSends > 0}
         <span
           class="ghost-badge"
-          title="{pendingSends} {pendingSends === 1 ? 'draft' : 'drafts'} proposed to send"
+          title="{pendingSends} {pendingSends === 1 ? 'draft' : 'drafts'} Jatayu suggests sending"
         >
           <Icon name="sparkle" size={11} />
         </span>

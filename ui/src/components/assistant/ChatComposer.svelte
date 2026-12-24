@@ -223,7 +223,7 @@
     const images = files.filter((f) => f.type.startsWith('image/'))
     pictureError = null
     if (images.length < files.length) {
-      pictureError = 'Only pictures can be sent to the assistant.'
+      pictureError = 'Only pictures can be added here.'
     }
     const room = MAX_PICTURES - picking.length
     if (images.length > room) {
@@ -520,8 +520,8 @@
       onclick={() => (withScreen = !withScreen)}
       aria-pressed={withScreen}
       title={withScreen
-        ? `Sent along, so “this” means what you see. ${phone.on ? 'Tap' : 'Click'} to leave it out.`
-        : `Left out of your next message. ${phone.on ? 'Tap' : 'Click'} to send it.`}
+        ? `Jatayu sees this, so you can say “this”. ${phone.on ? 'Tap' : 'Click'} to leave it out.`
+        : `Left out. ${phone.on ? 'Tap' : 'Click'} to include it.`}
     >
       <Icon name={withScreen ? 'eye' : 'hidden'} size={13} />
       <span class="seen-app">{appName}</span>
@@ -536,7 +536,7 @@
       {/if}
     </button>
     {#if phone.on && agent.turns.length === 0}
-      <p class="hint">What you are looking at is sent along. Tap to leave it out.</p>
+      <p class="hint">Jatayu sees what’s on screen. Tap to leave it out.</p>
     {/if}
   {/if}
   {#if picking.length || pictureError}
@@ -598,14 +598,14 @@
         bind:value={draft}
         onkeydown={onKeydown}
         onpaste={onPaste}
-        placeholder="Ask, or tell it what to do…"
+        placeholder="Ask or tell Jatayu anything…"
         rows={1}
-        aria-label="Message the assistant"
+        aria-label="Message Jatayu"
       ></textarea>
       {#if voice.available}
         <IconButton
           icon="mic"
-          label="Talk to the assistant"
+          label="Talk to Jatayu"
           onclick={() => void voice.start()}
           disabled={agent.busy}
         />

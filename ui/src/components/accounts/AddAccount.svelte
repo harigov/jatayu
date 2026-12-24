@@ -1,621 +1,342 @@
 <script lang="ts">
-  // Adding a mailbox account: pick a provider, sign in to it, and say what
-  // the assistant and MCP may do with it before it is ever saved.
-  //
-  // Two quite different endings share one sheet. Google and Microsoft sign
-  // in over OAuth, in the system browser, and end with tokens sealed onto
-  // the account. Everyone else -- iCloud, Fastmail, Yahoo, a self-hosted
-  // server -- signs in with a password typed here and stored straight away.
-  // The account record itself is saved first, with `NeedsSignIn`, in both
-  // cases: a credential that turns out to be wrong should still leave
-  // something in the list to fix, not nothing at all.
-  //
-  // `agent.loadSettings` behind "What agents may do" is not a side effect of
-  // opening the sheet touching the assistant -- it only reads the provider
-  // sentence needs, so the permission grid can say who the mail would be
-  // sent to before it saves anything.
-
-  import { agent } from '../../lib/assistant/agent.svelte'
+  // Adding a mailbox in Settings: the address, then whatever its provider
+  // needs, then what Jatayu may do with it. The first run asks the same
+  // questions in its own frame, so both read them from `Mailbox`.
+  import { accounts } from '../../lib/accounts/accounts.svelte'
+  import { providersLabel, staysHere } from '../../lib/accounts/accounts'
+  import { Mailbox, WHO } from '../../lib/accounts/mailbox.svelte'
   import { models } from '../../lib/models/models.svelte'
-  import { api } from '../../lib/api'
-  import {
-    beginAccountSignIn,
-    mintAccountId,
-    accounts,
-    type OAuthSignInHandle,
-  } from '../../lib/accounts/accounts.svelte'
-  import {
-    DEFAULT_AGENT_ACCESS,
-    providersLabel,
-    signInArgs,
-    validateCustomEndpoint,
-  } from '../../lib/accounts/accounts'
-  import { errorMessage } from '../../lib/errors'
-  import { householdProvider } from '../../lib/accounts/oauth-catch'
+  import type { MailProvider } from '../../lib/types'
   import { focusOnMount } from '../../lib/ui/focus'
-  import type {
-    Account,
-    AgentCallerKind,
-    AgentMailAccess,
-    Endpoint,
-    MailProvider,
-    Services,
-  } from '../../lib/types'
-  import AgentAccessGrid from './AgentAccessGrid.svelte'
-  import OAuthSetupGuide from './OAuthSetupGuide.svelte'
-  import Sheet from '../ui/Sheet.svelte'
-  import Icon from '../ui/Icon.svelte'
-  import SignInLink from './SignInLink.svelte'
-  import PasteSignInAddress from './PasteSignInAddress.svelte'
-  import Choice from '../settings/Choice.svelte'
+  import AddCalendar from '../calendar/AddCalendar.svelte'
   import SettingsSection from '../settings/SettingsSection.svelte'
   import SwitchRow from '../settings/SwitchRow.svelte'
+  import Sheet from '../ui/Sheet.svelte'
+  import AppPassword from './AppPassword.svelte'
+  import MailConsent from './MailConsent.svelte'
+  import MailServers from './MailServers.svelte'
+  import OAuthSetupGuide from './OAuthSetupGuide.svelte'
+  import PasteSignInAddress from './PasteSignInAddress.svelte'
+  import SignInLink from './SignInLink.svelte'
 
-  let {
-    onclose,
-    defaults = { mail: true, calendar: false },
-  }: {
-    onclose: () => void
-    /** What a new account starts with ticked -- the setup wizard's Accounts
-     *  step passes what the person picked, so a calendar-only setup does not
-     *  start syncing a mailbox it hid. */
-    defaults?: Services
-  } = $props()
+  let { onclose }: { onclose: () => void } = $props()
 
-  void accounts.loadPresets()
-  void agent.loadSettings()
+  const box = new Mailbox({ mail: true, calendar: true })
+  let who = $state<MailProvider>('google')
+  /** Google's calendar, by its private address: the step an app password leaves. */
+  let addingCalendar = $state(false)
 
-  const providerName = $derived(providersLabel(models.settings))
-  /** What a tick is stored as -- the server's own string, see `ModelSettingsView`;
-   *  `providerName` is only what it says. */
-  const providerAck = $derived(models.acknowledgement)
-  /** Why a tick cannot be taken yet -- see `AgentAccessGrid`. */
-  const ackUnavailable = $derived(
-    providerAck
-      ? null
-      : models.error
-        ? `Where the models are could not be read: ${models.error}`
-        : 'Reading where the models are…',
-  )
+  const address = $derived(box.address.trim())
+  const maker = $derived(box.provider === 'microsoft' ? 'Microsoft' : 'Google')
+  /** There is something to allow: a mailbox, and somebody to send it to. */
+  const asks = $derived(box.stage === 'connected' && box.services.mail && box.canAllow)
 
-  // Stable for the life of this sheet, so retrying a failed sign-in saves
-  // over the same record rather than minting a second one. See
-  // `mintAccountId`'s own doc for why this exists at all.
-  const draftId = mintAccountId()
-
-  let provider = $state<MailProvider>('google')
-  const preset = $derived(accounts.preset(provider))
-
-  let address = $state('')
-  let displayName = $state('')
-  let clientId = $state('')
-  let clientSecret = $state('')
-  let password = $state('')
-  let customImap = $state<Endpoint>({ host: '', port: 993, security: 'tls' })
-  let customSmtp = $state<Endpoint>({ host: '', port: 587, security: 'startTls' })
-  // Read once, as the sheet opens: the person's own ticks win from then on.
-  // svelte-ignore state_referenced_locally
-  let services = $state<Services>({ ...defaults })
-  let assistantAccess = $state<AgentMailAccess>({ ...DEFAULT_AGENT_ACCESS })
-  let mcpAccess = $state<AgentMailAccess>({ ...DEFAULT_AGENT_ACCESS })
-  let acknowledged = $state(false)
-
-  // Provider-specific fields belong to the provider that asked for them; a
-  // client id typed for Google must not be submitted for Microsoft because
-  // nobody noticed the picker moved.
-  $effect(() => {
-    void provider
-    clientId = ''
-    clientSecret = ''
-    password = ''
-    if (preset) {
-      customImap = { ...preset.imap }
-      customSmtp = { ...preset.smtp }
-    }
+  const TITLES: Record<Mailbox['stage'], string> = $derived({
+    address: 'Add account',
+    who: 'Who runs this mailbox?',
+    password: `Connect ${address}`,
+    servers: `Connect ${address}`,
+    microsoft: `Connect ${address}`,
+    calendar: `Add ${address}’s calendar`,
+    signIn: `Connect ${address}`,
+    waiting: `Connect ${address}`,
+    connected: asks ? 'Let Jatayu work with this mail?' : `${address} is connected`,
   })
 
-  // Which providers the household server holds a registration for: with one,
-  // the client id and secret are optional. Failures read as none.
-  let household = $state({ google: false, microsoft: false })
-  void api
-    .householdRegistrations()
-    .then((r) => (household = { google: !!r.google, microsoft: !!r.microsoft }))
-    .catch(() => {})
-  const householdHolds = $derived.by(() => {
-    const which = householdProvider(preset?.oauth?.authUrl)
-    return which !== null && household[which]
-  })
-
-  let formError = $state<string | null>(null)
-  let busy = $state(false)
-
-  type Phase = 'form' | 'waiting' | 'error' | 'cancelled' | 'success'
-  let phase = $state<Phase>('form')
-  let signIn = $state<OAuthSignInHandle | null>(null)
-  let openedInBrowser = $state(true)
-
-  function buildAccount(): Account {
-    const now = new Date().toISOString()
-    const trimmedAddress = address.trim()
-    const auth: Account['auth'] = preset?.oauth
-      ? {
-          type: 'oAuth',
-          clientId: clientId.trim(),
-          authUrl: preset.oauth.authUrl,
-          tokenUrl: preset.oauth.tokenUrl,
-          scopes: signInArgs(preset.oauth, services, clientId.trim(), trimmedAddress).scopes,
-        }
-      : { type: 'password', username: trimmedAddress }
-    // `$state.snapshot`, not a plain object literal: `imap`/`smtp` (from the
-    // chosen preset or the Custom fields) and `assistantAccess`/`mcpAccess`
-    // are reactive `$state` values, and a Svelte 5 proxy travels wherever a
-    // reference to it goes -- including into this "plain" object, and from
-    // there into `api.saveAccount`. The mock's `list_accounts` answers with
-    // `structuredClone(accounts)`, and `structuredClone` cannot clone a
-    // proxy, so an unsound account here does not fail loudly: it fails the
-    // *next* read, silently, inside `handle()`. Snapshotting once, at the
-    // one place this record is built, is cheaper than auditing every field.
-    return $state.snapshot({
-      id: draftId,
-      provider,
-      address: trimmedAddress,
-      displayName: displayName.trim() || trimmedAddress,
-      identities: [],
-      imap: provider === 'custom' ? customImap : (preset?.imap ?? customImap),
-      smtp: provider === 'custom' ? customSmtp : (preset?.smtp ?? customSmtp),
-      caldav: preset?.caldav ?? null,
-      auth,
-      services: { ...services },
-      assistantAccess,
-      mcpAccess,
-      assistantProviderAcknowledged: acknowledged && providerAck ? providerAck : null,
-      attachmentCapBytes: null,
-      status: { type: 'needsSignIn', reason: 'not yet signed in' },
-      lastSyncedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    })
-  }
-
-  function addressError(): string | null {
-    if (!address.trim().includes('@')) return 'Give it an email address.'
-    if (provider === 'custom') return validateCustomEndpoint(customImap, customSmtp)
-    return null
-  }
-
-  async function startOAuth() {
-    const err = addressError()
-    if (!err && !clientId.trim() && !householdHolds) formError = 'Give it a client id.'
-    else formError = err
-    if (formError) return
-    if (!preset?.oauth) return
-
-    busy = true
-    phase = 'waiting'
-    const draft = buildAccount()
-    try {
-      await api.saveAccount(draft)
-      await accounts.refresh()
-    } catch (e) {
-      formError = errorMessage(e)
-      phase = 'form'
-      busy = false
-      return
-    }
-
-    try {
-      signIn = await beginAccountSignIn(draft.id, {
-        authUrl: preset.oauth.authUrl,
-        tokenUrl: preset.oauth.tokenUrl,
-        clientId: clientId.trim(),
-        clientSecret: clientSecret.trim() || undefined,
-        scopes: draft.auth.type === 'oAuth' ? draft.auth.scopes : [],
-        loginHint: address.trim(),
-      })
-    } catch (e) {
-      formError = errorMessage(e)
-      phase = 'error'
-      busy = false
-      return
-    }
-
-    openedInBrowser = await signIn.open()
-    busy = false
-
-    try {
-      await signIn.finished
-      await accounts.refresh()
-      phase = 'success'
-    } catch (e) {
-      // `phase` can move to `'cancelled'` from `cancelSignIn`, a different
-      // handler, while this await is in flight -- TS's flow narrowing does
-      // not see across that, so the comparison is widened back to `Phase`.
-      if ((phase as Phase) !== 'cancelled') {
-        formError = errorMessage(e)
-        phase = 'error'
-      }
-    }
-  }
-
-  function cancelSignIn() {
-    signIn?.cancel()
-    phase = 'cancelled'
-  }
-
-  async function submitPassword() {
-    const err = addressError()
-    if (err) {
-      formError = err
-      return
-    }
-    if (!password.trim()) {
-      formError = 'Give it a password.'
-      return
-    }
-    formError = null
-    busy = true
-    const draft = buildAccount()
-    try {
-      await api.saveAccount(draft)
-      await api.saveAccountPassword(draft.id, password)
-      await accounts.refresh()
-      onclose()
-    } catch (e) {
-      formError = errorMessage(e)
-    } finally {
-      busy = false
-    }
-  }
-
-  const SECURITY: { value: Endpoint['security']; label: string }[] = [
-    { value: 'tls', label: 'TLS' },
-    { value: 'startTls', label: 'STARTTLS' },
-  ]
-
-  function submit() {
-    if (preset?.oauth) void startOAuth()
-    else void submitPassword()
-  }
-
-  /** A sign-in being waited on goes with the dialog. */
+  /** Leaving halfway leaves nothing behind. */
   function close() {
-    if (phase === 'waiting') cancelSignIn()
+    void box.giveUp()
     onclose()
   }
+
+  /** The question about AI is answered; a calendar still to add comes next,
+   *  whichever way it was. */
+  async function answered(allow: boolean) {
+    if (allow && !(await box.allow())) return
+    if (!box.calendarLeft) return finish()
+    void accounts.refresh()
+    addingCalendar = true
+  }
+
+  function finish() {
+    void box.bringCalendars()
+    void accounts.refresh()
+    onclose()
+  }
+
+  const next = $derived.by<{ label: string; run: () => unknown; ready: boolean } | null>(() => {
+    switch (box.stage) {
+      case 'address':
+        return { label: 'Continue', run: () => box.next(), ready: address !== '' }
+      case 'who':
+        return { label: 'Continue', run: () => box.choose(who), ready: true }
+      case 'password':
+      case 'servers':
+        return {
+          label: box.busy ? 'Signing in…' : 'Connect',
+          run: () => box.connect(),
+          ready: box.password.trim() !== '',
+        }
+      case 'calendar':
+        return { label: 'Continue', run: () => (addingCalendar = true), ready: true }
+      case 'microsoft':
+        return { label: 'Continue', run: () => (box.stage = 'signIn'), ready: true }
+      case 'signIn':
+        return {
+          label: `Sign in with ${maker}`,
+          run: () => box.signInThere(),
+          ready: box.oneTap || box.clientId.trim() !== '',
+        }
+      case 'waiting':
+        return null
+      case 'connected':
+        return asks
+          ? { label: 'Allow', run: () => answered(true), ready: true }
+          : { label: 'Done', run: finish, ready: true }
+    }
+  })
+  function go() {
+    if (next?.ready && !box.busy) void next.run()
+  }
+
+  const canGoBack = $derived(!box.busy && !['address', 'waiting', 'connected'].includes(box.stage))
 </script>
 
-<Sheet
-  title="Add account"
-  size="medium"
-  onclose={close}
-  locked={phase === 'waiting'}
-  onsubmit={() => {
-    if (phase === 'form' && !busy && address.trim()) submit()
-  }}
->
-  <div class="add">
-    {#if phase === 'waiting' || phase === 'error' || phase === 'cancelled' || phase === 'success'}
-      <div class="oauth-status">
-        {#if phase === 'waiting'}
-          <p class="hint">
-            {#if openedInBrowser}
-              Finish signing in in the browser window that just opened. If none did, open the link
-              below.
+{#if addingCalendar}
+  <AddCalendar {onclose} />
+{:else}
+  <Sheet
+    title={TITLES[box.stage]}
+    size="medium"
+    onclose={box.stage === 'connected' ? finish : close}
+    locked={box.busy || box.stage === 'waiting'}
+    onsubmit={go}
+  >
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="add"
+      onkeydown={(e) => {
+        // A step here is a question with a line to answer on, so Enter alone
+        // goes on, as it does in setup.
+        if (e.key !== 'Enter' || e.repeat || e.isComposing) return
+        if (e.ctrlKey || e.metaKey || !(e.target instanceof HTMLInputElement)) return
+        e.preventDefault()
+        go()
+      }}
+    >
+      {#if box.stage === 'address'}
+        <label class="field-label" for="acct-address">Email address</label>
+        <input
+          id="acct-address"
+          class="field"
+          type="email"
+          autocomplete="email"
+          autocapitalize="none"
+          spellcheck="false"
+          placeholder="you@example.com"
+          bind:value={box.address}
+          use:focusOnMount
+        />
+        <label class="field-label second" for="acct-name">Your name</label>
+        <input
+          id="acct-name"
+          class="field"
+          autocomplete="name"
+          placeholder="What people see on mail you send"
+          bind:value={box.name}
+        />
+        <p class="hint">
+          Works with Gmail, iCloud, Yahoo, Fastmail, and anything else with IMAP. Outlook takes some
+          setting up.
+        </p>
+        <SettingsSection title="Bring">
+          <SwitchRow
+            label="Mail"
+            checked={box.services.mail}
+            onchange={(on: boolean) => (box.services.mail = on)}
+          />
+          <SwitchRow
+            label="Calendar"
+            checked={box.services.calendar}
+            onchange={(on: boolean) => (box.services.calendar = on)}
+          />
+        </SettingsSection>
+      {:else if box.stage === 'who'}
+        <div class="who" role="radiogroup" aria-label="Who runs this mailbox">
+          {#each WHO as w (w.provider)}
+            <label>
+              <input type="radio" name="who" value={w.provider} bind:group={who} />
+              <span>{w.name}</span>
+            </label>
+          {/each}
+        </div>
+        <p class="hint">Not sure? It’s usually where you go to read your mail in a browser.</p>
+      {:else if box.stage === 'password'}
+        <p class="lead">
+          {box.guide?.maker} makes a separate password for apps like Jatayu. You can remove it there at
+          any time.
+        </p>
+        <AppPassword {box} />
+        {#if box.provider === 'google'}
+          <p class="hint other">
+            {#if box.services.calendar}
+              This brings your mail. Its calendar is one more step, after this. Signing in with
+              Google brings both, but takes about ten minutes to set up.
             {:else}
-              This build cannot open a browser itself. Open the link below and finish signing in
-              there.
+              You can also sign in with Google, which takes about ten minutes to set up.
             {/if}
           </p>
-          {#if signIn}
-            <div class="url-row">
-              <SignInLink url={signIn.url} />
-            </div>
-          {/if}
-          {#if signIn?.canPaste}
-            <PasteSignInAddress />
-          {/if}
-        {:else if phase === 'success'}
-          <p class="hint">Signed in. {address} is ready.</p>
-        {:else if phase === 'cancelled'}
-          <p class="hint">
-            Sign-in cancelled. The account is saved and waiting — try again, or close and sign in
-            later from its details.
+          <button type="button" class="btn btn-outline" onclick={() => (box.stage = 'signIn')}
+            >Sign in with Google instead</button
+          >
+        {/if}
+      {:else if box.stage === 'servers'}
+        <p class="lead">
+          Use the password you read this mail with. The servers are our best guess; your provider’s
+          help pages have the right ones.
+        </p>
+        <MailServers {box} />
+      {:else if box.stage === 'microsoft'}
+        <p class="lead">
+          Microsoft asks for Jatayu to be registered with them once before it can read your mail.
+          It’s free and takes about ten minutes. The next page has the steps.
+        </p>
+      {:else if box.stage === 'calendar'}
+        <p class="lead">
+          A password doesn’t open this calendar. It has a private address of its own that does.
+        </p>
+      {:else if box.stage === 'signIn'}
+        {#if box.oneTap}
+          <p class="lead">
+            Your browser opens {maker}’s own sign-in. Come back here when it’s done.
           </p>
         {:else}
-          <p class="error">{formError}</p>
-        {/if}
-      </div>
-    {:else}
-      <div class="provider">
-        <span class="field-label">Provider</span>
-        <Choice
-          label="Provider"
-          value={provider}
-          options={accounts.presets.map((p) => ({ value: p.provider, label: p.label }))}
-          onchange={(p: MailProvider) => (provider = p)}
-        />
-      </div>
-
-      <div class="row">
-        <div class="grow">
-          <label class="field-label" for="acct-address">Address</label>
-          <input
-            id="acct-address"
-            class="field"
-            placeholder="you@example.com"
-            spellcheck="false"
-            autocomplete="off"
-            bind:value={address}
-            use:focusOnMount
+          <p class="lead">
+            Follow these steps once, paste what {maker} gives you, then sign in. It takes about ten minutes.
+          </p>
+          <OAuthSetupGuide
+            provider={box.provider === 'microsoft' ? 'microsoft' : 'google'}
+            calendar={box.services.calendar}
           />
-        </div>
-        <div class="grow">
-          <label class="field-label" for="acct-name"
-            >Display name <span class="opt">optional</span></label
-          >
-          <input
-            id="acct-name"
-            class="field"
-            placeholder={address || 'Taken from the address'}
-            bind:value={displayName}
-          />
-        </div>
-      </div>
-
-      {#if preset?.oauth}
-        <div class="row">
-          <div class="grow">
-            <label class="field-label" for="acct-client-id">Client id</label>
-            <input
-              id="acct-client-id"
-              class="field"
-              spellcheck="false"
-              autocomplete="off"
-              placeholder={householdHolds ? 'Optional' : ''}
-              bind:value={clientId}
-            />
-          </div>
-          {#if preset.needsClientSecret}
-            <div class="grow">
-              <label class="field-label" for="acct-client-secret">Client secret</label>
+          <div class="pair">
+            <div>
+              <label class="field-label" for="acct-client-id">Client ID</label>
               <input
-                id="acct-client-secret"
+                id="acct-client-id"
                 class="field"
-                type="password"
+                spellcheck="false"
                 autocomplete="off"
-                bind:value={clientSecret}
+                bind:value={box.clientId}
               />
             </div>
+            {#if box.preset?.needsClientSecret}
+              <div>
+                <label class="field-label" for="acct-client-secret">Client secret</label>
+                <input
+                  id="acct-client-secret"
+                  class="field"
+                  type="password"
+                  autocomplete="off"
+                  bind:value={box.clientSecret}
+                />
+              </div>
+            {/if}
+          </div>
+        {/if}
+      {:else if box.stage === 'waiting'}
+        <p class="lead">
+          {#if box.opened}
+            Finish signing in in your browser. If nothing opened, use this link.
+          {:else}
+            Open this link and finish signing in there.
           {/if}
-        </div>
-
-        {#if householdHolds}
-          <p class="hint">
-            This server's {provider === 'google' ? 'Google' : 'Microsoft'} registration is used unless
-            you give your own.
-          </p>
+        </p>
+        {#if box.signIn}
+          <SignInLink url={box.signIn.url} />
+          {#if box.signIn.canPaste}<PasteSignInAddress />{/if}
         {/if}
-
-        <OAuthSetupGuide
-          provider={provider === 'google' ? 'google' : 'microsoft'}
-          calendar={services.calendar}
-        />
+      {:else if asks}
+        <p class="lead">{address} is connected, and messages are arriving.</p>
+        <MailConsent sentTo={providersLabel(models.settings)} stays={staysHere(models.settings)} />
       {:else}
-        <div>
-          <label class="field-label" for="acct-password">Password</label>
-          <input
-            id="acct-password"
-            class="field"
-            type="password"
-            autocomplete="new-password"
-            bind:value={password}
-          />
-        </div>
-        {#if preset?.appPasswordHelpUrl}
-          <p class="hint">
-            Use an app password, not your ordinary one — a second, single-purpose password this
-            provider can issue and revoke on its own, without touching the one you sign in with
-            everywhere else.
-            <a href={preset.appPasswordHelpUrl} target="_blank" rel="noreferrer">How to get one</a>.
-          </p>
-        {/if}
-
-        {#if provider === 'custom'}
-          <div class="row imap-first">
-            <div class="grow">
-              <label class="field-label" for="acct-imap-host">Incoming (IMAP) host</label>
-              <input
-                id="acct-imap-host"
-                class="field"
-                spellcheck="false"
-                bind:value={customImap.host}
-              />
-            </div>
-            <div>
-              <label class="field-label" for="acct-imap-port">Port</label>
-              <input
-                id="acct-imap-port"
-                class="field port"
-                type="number"
-                bind:value={customImap.port}
-              />
-            </div>
-            <div>
-              <span class="field-label">Security</span>
-              <Choice
-                label="Incoming security"
-                value={customImap.security}
-                options={SECURITY}
-                onchange={(v: Endpoint['security']) => (customImap.security = v)}
-              />
-            </div>
-          </div>
-          <div class="row">
-            <div class="grow">
-              <label class="field-label" for="acct-smtp-host">Outgoing (SMTP) host</label>
-              <input
-                id="acct-smtp-host"
-                class="field"
-                spellcheck="false"
-                bind:value={customSmtp.host}
-              />
-            </div>
-            <div>
-              <label class="field-label" for="acct-smtp-port">Port</label>
-              <input
-                id="acct-smtp-port"
-                class="field port"
-                type="number"
-                bind:value={customSmtp.port}
-              />
-            </div>
-            <div>
-              <span class="field-label">Security</span>
-              <Choice
-                label="Outgoing security"
-                value={customSmtp.security}
-                options={SECURITY}
-                onchange={(v: Endpoint['security']) => (customSmtp.security = v)}
-              />
-            </div>
-          </div>
-        {/if}
+        <p class="lead">
+          {box.services.mail ? 'Messages are' : 'Your events are'} arriving in the background.
+          {#if box.calendarLeft}Its calendar is one more step.{/if}
+        </p>
       {/if}
+      {#if box.error}<p class="error" role="alert">{box.error}</p>{/if}
+    </div>
 
-      <SettingsSection title="Services">
-        <SwitchRow
-          label="Mail"
-          checked={services.mail}
-          onchange={(on: boolean) => (services.mail = on)}
-        />
-        <SwitchRow
-          label="Calendar"
-          checked={services.calendar}
-          onchange={(on: boolean) => (services.calendar = on)}
-        />
-      </SettingsSection>
-
-      <p class="hint mcp-note">
-        <Icon name="globe" size={13} />
-        <span>
-          External agents connected over MCP can read, draft, edit, move to Trash and archive this
-          account's mail unless you turn that off below. Sending is off.
-        </span>
-      </p>
-
-      <AgentAccessGrid
-        {assistantAccess}
-        {mcpAccess}
-        {providerName}
-        acknowledged={acknowledged && providerAck != null}
-        {ackUnavailable}
-        onchange={(caller: AgentCallerKind, access: AgentMailAccess) => {
-          if (caller === 'assistant') assistantAccess = access
-          else mcpAccess = access
-        }}
-        onacknowledge={(ack: boolean) => (acknowledged = ack)}
-      />
-
-      {#if formError}<p class="error">{formError}</p>{/if}
-    {/if}
-  </div>
-
-  {#snippet footer()}
-    <span class="spacer"></span>
-    {#if phase === 'waiting'}
-      <button class="btn" onclick={cancelSignIn}>Cancel</button>
-    {:else if phase === 'success'}
-      <button class="btn btn-primary" onclick={onclose}>Done</button>
-    {:else if phase === 'cancelled'}
-      <button class="btn" onclick={onclose}>Close</button>
-      <button class="btn btn-primary" onclick={() => (phase = 'form')}>Try again</button>
-    {:else if phase === 'error'}
-      <button class="btn" onclick={onclose}>Close</button>
-      <button class="btn btn-primary" onclick={() => void startOAuth()}>Try again</button>
-    {:else}
-      <button class="btn" onclick={onclose}>Cancel</button>
-      <button class="btn btn-primary" disabled={busy || !address.trim()} onclick={submit}>
-        {preset?.oauth ? 'Continue to sign in' : 'Add account'}
-      </button>
-    {/if}
-  {/snippet}
-</Sheet>
+    {#snippet footer()}
+      {#if canGoBack}<button class="btn" onclick={() => box.back()}>Back</button>{/if}
+      <span class="spacer"></span>
+      {#if box.stage === 'waiting'}
+        <button class="btn" onclick={() => box.stopWaiting()}>Stop waiting</button>
+      {:else if asks}
+        <button class="btn" disabled={box.busy} onclick={() => void answered(false)}
+          >Don’t allow</button
+        >
+      {:else if box.stage !== 'connected'}
+        <button class="btn" disabled={box.busy} onclick={close}>Cancel</button>
+      {:else if box.calendarLeft}
+        <button class="btn" onclick={() => (addingCalendar = true)}>Add its calendar</button>
+      {/if}
+      {#if next}
+        <button
+          class="btn btn-primary"
+          disabled={box.busy || !next.ready}
+          onclick={() => void next.run()}>{next.label}</button
+        >
+      {/if}
+    {/snippet}
+  </Sheet>
+{/if}
 
 <style>
-  .provider {
-    margin-bottom: var(--sp-3);
+  .lead {
+    margin: 0 0 var(--sp-5);
+    color: var(--fg-muted);
+    line-height: var(--leading-snug);
   }
-  .row {
-    display: flex;
-    gap: var(--sp-3);
-    margin-bottom: var(--sp-3);
-    align-items: flex-start;
-  }
-  .grow {
-    flex: 1;
-    min-width: 0;
-  }
-  .port {
-    width: 88px;
-  }
-  .opt {
-    font-weight: 400;
-    color: var(--fg-subtle);
-  }
-
-  .add :global(.set-section) {
+  .second {
     margin-top: var(--sp-4);
+  }
+  .hint {
+    margin: var(--sp-3) 0 0;
+  }
+  .other {
+    margin: var(--sp-5) 0 var(--sp-3);
+  }
+  .add :global(.set-section) {
+    margin-top: var(--sp-5);
   }
   /* The sheet is narrower than a page, where a switch would drop under its
      name. */
   .add :global(.set-row) {
     flex-wrap: nowrap;
   }
-  .imap-first {
-    margin-top: var(--sp-3);
+  .who {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
   }
-
-  .hint {
-    margin: 0 0 var(--sp-3);
-    color: var(--fg-subtle);
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-  }
-  .hint a {
-    color: var(--accent);
-  }
-
-  .mcp-note {
+  .who label {
     display: flex;
-    gap: var(--sp-2);
-    align-items: flex-start;
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
+    align-items: center;
+    gap: var(--sp-3);
+    min-height: 44px;
+    padding: var(--sp-2) var(--sp-4);
+    cursor: pointer;
   }
-  .hint.mcp-note {
-    margin-top: var(--sp-3);
+  .who label + label {
+    border-top: 1px solid var(--border);
   }
-  .mcp-note :global(svg) {
-    margin-top: 2px;
-    flex: none;
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: var(--sp-3);
+    margin-top: var(--sp-4);
   }
-
   .error {
-    margin-top: var(--sp-3);
-  }
-
-  .oauth-status .hint {
-    margin-bottom: var(--sp-3);
-  }
-  .url-row {
-    margin-bottom: var(--sp-3);
-  }
-
-  :global([data-phone]) .row {
-    flex-wrap: wrap;
-  }
-  :global([data-phone]) .row .grow {
-    flex: 1 1 100%;
+    margin: var(--sp-4) 0 0;
   }
 </style>

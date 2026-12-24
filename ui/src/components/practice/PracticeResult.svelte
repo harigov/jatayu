@@ -19,7 +19,7 @@
   const scene = $derived(caseOf(item)!)
   const result = $derived(scene.result!)
   const decide = $derived(scene.mode === 'decide')
-  const them = $derived(scene.counterpart?.name || (decide ? 'The file' : 'Them'))
+  const them = $derived(scene.counterpart?.name || (decide ? 'The case' : 'Them'))
   const facts = $derived(scene.facts ?? [])
   const unasked = $derived(decide ? facts.filter((f) => !f.revealed) : [])
   const after = $derived(result.after ?? [])
@@ -65,16 +65,14 @@
   <p class="summary">{result.summary}</p>
 {/if}
 {#if result.bySelf}
-  <p class="summary">
-    You are marking this one yourself. Read the guide, then say how each of these went.
-  </p>
+  <p class="summary">Read the guide, then rate yourself on each point.</p>
   {@render guide()}
 {/if}
 
 {#if result.marks.length > 0}
   <section class="page-card" aria-label="Marks">
     <h2 class="eyebrow">
-      {scene.mode === 'teach' ? 'The points to make' : 'What it was judged on'}
+      {scene.mode === 'teach' ? 'The points to make' : 'Feedback by skill'}
     </h2>
     <ul class="marks">
       {#each result.marks as entry, at (at)}
@@ -106,9 +104,7 @@
               <p class="words">{entry.stronger}</p>
             {/if}
             {#if entry.struck}
-              <p class="hint" role="status">
-                You disagree with this mark. Nothing will be built on it.
-              </p>
+              <p class="hint" role="status">You disagree, so this won’t be noted as a weak spot.</p>
             {/if}
             <div>
               <button
@@ -131,8 +127,8 @@
 {/if}
 
 {#if result.counter}
-  <section class="page-card" aria-label="The best argument against you">
-    <h2 class="eyebrow">The best argument against you</h2>
+  <section class="page-card" aria-label="The strongest counterargument">
+    <h2 class="eyebrow">The strongest counterargument</h2>
     <PracticeContentView content={{ text: result.counter }} />
   </section>
 {/if}

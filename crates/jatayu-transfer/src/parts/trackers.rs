@@ -54,8 +54,8 @@ pub static TRACKERS: TrackersPart = TrackersPart;
 
 static SPEC: Spec = Spec {
     id: "trackers",
-    label: "Tracking",
-    summary: "What your days produced in numbers rather than in prose: habits, doses, \
+    label: "Trackers",
+    summary: "Your tracked numbers: habits, doses, \
               weights, counts — every reading, with the day and minute it was taken.",
     format: "CSV, one file per tracker",
     media: false,

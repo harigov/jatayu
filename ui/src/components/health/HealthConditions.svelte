@@ -104,7 +104,7 @@
                 run: () => (adding = 'template'),
               },
             ],
-            more: () => [{ label: 'A blank one', icon: 'file', run: startBlank }],
+            more: () => [{ label: 'Start from scratch', icon: 'file', run: startBlank }],
           },
   )
 
@@ -155,7 +155,7 @@
         adding = null
         health.openCondition(made.id)
       } else {
-        formError = 'The condition could not be saved. Try again.'
+        formError = 'Couldn’t save the condition. Try again.'
       }
     } finally {
       saving = false
@@ -213,8 +213,7 @@
             </div>
           </div>
           <p class="hint small">
-            You can add targets, tests and medicines to it afterwards, and link medications to it
-            from their own page.
+            You can add targets and tests later, and link medications from their own pages.
           </p>
           {#if formError && !phone.on}<p class="error" role="alert">{formError}</p>{/if}
           {#if !phone.on}
@@ -227,15 +226,14 @@
         </form>
       {:else}
         <p class="hint">
-          What you are looking after, with its readings, tests and medicines in one place.
+          What you’re looking after, with its readings, tests and medications in one place.
         </p>
 
         {#if list.length === 0}
           <EmptyState lead="No conditions yet.">
             {#snippet note()}
-              Add one from a template to start with a sensible plan — for type 1 or type 2 diabetes,
-              or an underactive thyroid — or write your own. Nothing is added until you have
-              reviewed it.
+              Start from a plan for diabetes or an underactive thyroid, or make your own. You review
+              it first.
             {/snippet}
           </EmptyState>
         {:else}
@@ -249,10 +247,10 @@
                   </span>
                   <span class="sub">
                     {[
-                      templateName(c),
+                      templateName(c) === c.name ? '' : templateName(c),
                       since(c),
                       medCount(c) > 0
-                        ? `${medCount(c)} medicine${medCount(c) === 1 ? '' : 's'}`
+                        ? `${medCount(c)} medication${medCount(c) === 1 ? '' : 's'}`
                         : '',
                     ]
                       .filter(Boolean)

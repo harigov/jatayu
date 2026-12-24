@@ -30,7 +30,7 @@
   }
 </script>
 
-<span class="eyebrow lab" id="attention-{goal.id}">How closely the assistant helps</span>
+<span class="eyebrow lab" id="attention-{goal.id}">How much Jatayu helps</span>
 <Segmented
   value={now}
   options={LEVELS.map((level) => ({ value: level, label: attentionLabel(level) }))}

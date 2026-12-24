@@ -389,7 +389,7 @@ async fn thinking_now_is_refused_while_dreaming_is_off() {
     let _serial = SERIAL.lock().await;
     let (svc, _dir) = support::vault::service(None);
     let err = svc.call(Ctx::local(), "think_now", json!({})).await.unwrap_err();
-    assert!(err.message.contains("let the assistant dream first"), "{err:?}");
+    assert!(err.message.contains("turn on the nightly review first"), "{err:?}");
 
     // Enabled but not dreaming is the same; and dreaming that was switched
     // off after being on, with the routine still there, is too.
@@ -511,7 +511,7 @@ async fn the_nightly_dream_plans_on_the_large_model_thinking_hard_even_after_an_
     // The night is not one of the day's daytime runs.
     assert_eq!(vault.assistant_book().unwrap().spent.deep, 0);
     // Its account keeps the counts the other dreams have.
-    assert!(night[0].summary.contains("proposals"), "{:?}", night[0].summary);
+    assert!(night[0].summary.contains("suggestions"), "{:?}", night[0].summary);
 }
 
 #[tokio::test]
@@ -697,7 +697,7 @@ async fn a_daytime_run_past_the_days_budget_is_skipped_with_a_reason() {
     jatayu_service::scheduler::settle(&svc).await;
     // The command itself says the day's times are used...
     let refused = svc.call(Ctx::local(), "think_now", json!({})).await.unwrap_err();
-    assert!(refused.message.contains("times to think it through"), "{}", refused.message);
+    assert!(refused.message.contains("thinking limit"), "{}", refused.message);
     // ...so a run queued anyway (by a quick look that raced the limit, say)
     // is what the scheduler has to skip.
     let nightly = dream_of(&svc, DreamScope::Day);
@@ -711,7 +711,7 @@ async fn a_daytime_run_past_the_days_budget_is_skipped_with_a_reason() {
     assert_eq!(runs.len(), 2);
     let skipped: Vec<_> = runs.iter().filter(|r| r.outcome == Outcome::Skipped).collect();
     assert_eq!(skipped.len(), 1, "{runs:?}");
-    assert_eq!(skipped[0].reason, "today's times to think it through are spent");
+    assert_eq!(skipped[0].reason, "today’s thinking limit is used up");
     assert_eq!(dream_requests(&model).len(), 1, "the second run never reached the model");
 }
 
@@ -733,7 +733,7 @@ async fn a_daytime_run_with_dreaming_off_is_skipped() {
 
     let runs = vault.runs(&RunQuery::default()).unwrap();
     assert_eq!(runs[0].outcome, Outcome::Skipped);
-    assert!(runs[0].reason.contains("switched off"), "{:?}", runs[0].reason);
+    assert!(runs[0].reason.contains("is off in Settings"), "{:?}", runs[0].reason);
     assert!(dream_requests(&model).is_empty());
 }
 

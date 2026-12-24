@@ -186,7 +186,7 @@ fn refuse_unoffered(settings: &ModelSettings) -> CommandResult<()> {
     {
         return Err(CommandError::new(
             codes::INVALID,
-            "Jatayu doesn't use OpenRouter's free or batch models: their providers may keep \
+            "Jatayu doesn’t use OpenRouter’s free or batch models: their providers may keep \
              what you send.",
         ));
     }
@@ -273,7 +273,7 @@ async fn clear_model_key(
 /// `id`, when it is one of the decision models that run on this computer.
 fn decision_model(id: &str) -> CommandResult<LocalDecisionModel> {
     LocalDecisionModel::from_id(id).ok_or_else(|| {
-        CommandError::new(codes::INVALID, format!("{id} is not a decision model that runs here"))
+        CommandError::new(codes::INVALID, format!("{id} is not a Sorting model that runs here"))
     })
 }
 

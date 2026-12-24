@@ -136,7 +136,7 @@ fn an_id_that_is_not_a_file_this_shelf_may_hold_is_refused_in_words() {
     let err = refused(serde_json::json!([report.to_string()]));
     assert!(err.contains("Health"), "{err}");
     let err = refused(serde_json::json!([old.to_string()]));
-    assert!(err.contains("trash"), "{err}");
+    assert!(err.contains("Recently deleted"), "{err}");
     let many: Vec<String> = (0..21)
         .map(|n| sealed(&vault, &format!("f{n}.epub"), FileOrigin::Files).to_string())
         .collect();

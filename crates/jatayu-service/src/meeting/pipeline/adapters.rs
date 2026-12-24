@@ -94,11 +94,11 @@ impl AssistantSummariser {
     async fn attempt(&self, system: &str, user: &str) -> CommandResult<String> {
         let (_, access) =
             self.vault.agent_credentials(jatayu_core::llm::ModelTier::Medium).map_err(|e| {
-                CommandError::new(codes::AGENT, format!("the assistant is not usable: {e}"))
+                CommandError::new(codes::AGENT, format!("Jatayu can’t write the summary: {e}"))
             })?;
         let model = access.config.model.clone();
         let client = crate::llm::client_for(&access).map_err(|e| {
-            CommandError::new(codes::AGENT, format!("could not start the assistant: {e}"))
+            CommandError::new(codes::AGENT, format!("couldn’t reach your AI provider: {e}"))
         })?;
         let builder = AgentBuilder::new(client.completion_model(&model.model)).preamble(system);
         let builder = crate::llm::configure(builder, &model);
@@ -112,10 +112,7 @@ impl AssistantSummariser {
             )),
             Err(_) => Err(CommandError::new(
                 codes::TIMED_OUT,
-                format!(
-                    "the assistant took longer than {}s to summarise",
-                    SUMMARISE_TIMEOUT.as_secs()
-                ),
+                format!("the summary took longer than {}s", SUMMARISE_TIMEOUT.as_secs()),
             )),
         }
     }

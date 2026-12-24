@@ -48,7 +48,7 @@ impl Vault {
                 && existing(health.get_document(document))?.is_none()
             {
                 return Err(Error::Invalid(
-                    "that document does not exist; it may have been deleted".into(),
+                    "that document doesn’t exist; it may have been deleted".into(),
                 ));
             }
             let now = Timestamp::now();
@@ -242,17 +242,17 @@ fn trends(mut labs: Vec<LabResult>) -> Vec<LabTrend> {
 }
 
 pub(super) fn clean_lab(lab: &mut LabResult) -> Result<()> {
-    lab.name = name_text("a test's name", &lab.name)?;
-    lab.code = person_text("a test's code", &lab.code, MAX_SHORT)?;
+    lab.name = name_text("a test’s name", &lab.name)?;
+    lab.code = person_text("a test’s code", &lab.code, MAX_SHORT)?;
     lab.unit = person_text("a unit", &lab.unit, MAX_SHORT)?;
     lab.text = person_text("a result", &lab.text, MAX_NAME)?;
     lab.ref_text = person_text("a reference range", &lab.ref_text, MAX_NAME)?;
-    lab.lab = person_text("a lab's name", &lab.lab, MAX_NAME)?;
+    lab.lab = person_text("a lab’s name", &lab.lab, MAX_NAME)?;
     lab.panel = person_text("a panel", &lab.panel, MAX_NAME)?;
     lab.note = person_text("a note", &lab.note, MAX_NOTES)?;
     lab.value = opt_number("a result", lab.value)?;
-    lab.ref_low = opt_number("a reference range's low end", lab.ref_low)?;
-    lab.ref_high = opt_number("a reference range's high end", lab.ref_high)?;
+    lab.ref_low = opt_number("a reference range’s low end", lab.ref_low)?;
+    lab.ref_high = opt_number("a reference range’s high end", lab.ref_high)?;
     if lab.value.is_none() && lab.text.is_empty() {
         return Err(Error::Invalid("a result needs a value or some text".into()));
     }

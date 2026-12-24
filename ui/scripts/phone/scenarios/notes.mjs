@@ -140,10 +140,10 @@ const scenarios = [
   {
     name: 'filter-kind',
     run: async (ctx) => {
-      // The kinds are the list bar's views.
-      await barView(ctx.page, 'Meetings', () =>
-        press(ctx.page.locator('.listbar [data-view="meeting"]')),
-      )
+      // The kinds are the title's views on a phone, rows of the Filter menu
+      // on a desktop.
+      if (globalThis.PHONE_CHECK_DESKTOP) return filter(ctx, ['Meetings'])
+      await barView(ctx.page, 'Meetings')
       await ctx.settle()
     },
   },
@@ -188,12 +188,12 @@ const scenarios = [
       await ctx.settle()
     },
   },
-  // "Send by email": Mail on a new message holding the note, unsent.
+  // "Send by mail": Mail on a new message holding the note, unsent.
   {
     name: 'note-send-by-mail',
     run: async (ctx) => {
       await openNote(ctx)
-      await paneAction(ctx.page, 'mail', 'Send by email…')
+      await paneAction(ctx.page, 'mail', 'Send by mail…')
       await ctx.settle(900)
     },
   },

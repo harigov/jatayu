@@ -60,7 +60,7 @@ impl Android {
     fn can(&self) -> (Availability, Availability) {
         let asked = self.can.read().unwrap_or_else(|e| e.into_inner()).clone();
         asked.unwrap_or_else(|| {
-            let not_yet = || Availability::no("the phone has not said yet; try again in a moment");
+            let not_yet = || Availability::no("the phone hasn’t said yet; try again in a moment");
             (not_yet(), not_yet())
         })
     }

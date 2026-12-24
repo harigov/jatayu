@@ -180,6 +180,7 @@ button {
   font-size: var(--text-base);
   font-weight: 500;
   color: var(--fg-muted);
+  text-decoration: none;
   transition:
     background var(--fast) var(--ease),
     color var(--fast) var(--ease),
@@ -1049,6 +1050,10 @@ textarea.field-quiet {
 .icon-button.starred {
   background: none;
   color: var(--star);
+}
+/* A chevron pointing back rather than on. */
+.icon-button.turned svg {
+  rotate: 180deg;
 }
 .icon-button.danger:hover:not(:disabled) {
   background: color-mix(in oklab, var(--danger) 12%, transparent);

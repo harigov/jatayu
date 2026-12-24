@@ -86,11 +86,11 @@ impl Http {
         connect_timeout: Duration,
     ) -> Result<Self, ConnectError> {
         let parsed = url::Url::parse(&url).map_err(|_| {
-            ConnectError::Transport("the server's address is not a valid URL".into())
+            ConnectError::Transport("the server’s address isn’t a valid URL".into())
         })?;
         if !matches!(parsed.scheme(), "http" | "https") {
             return Err(ConnectError::Transport(
-                "the server's address must start with http:// or https://".into(),
+                "the server’s address must start with http:// or https://".into(),
             ));
         }
         let client = match client {
@@ -104,7 +104,7 @@ impl Http {
                 .redirect(reqwest::redirect::Policy::none())
                 .user_agent(concat!("jatayu-connect/", env!("CARGO_PKG_VERSION")))
                 .build()
-                .map_err(|_| ConnectError::Transport("could not set up the HTTP client".into()))?,
+                .map_err(|_| ConnectError::Transport("couldn’t set up the HTTP client".into()))?,
         };
         Ok(Self {
             client,
@@ -181,18 +181,18 @@ impl Http {
         let (bytes, truncated) = read_body(&mut response, MAX_BODY).await?;
         if truncated {
             return Err(
-                ConnectError::Protocol("the server's answer was far too large".into()).into()
+                ConnectError::Protocol("the server’s answer was far too large".into()).into()
             );
         }
         let value: Value = serde_json::from_slice(&bytes)
-            .map_err(|_| ConnectError::Protocol("the server's answer was not valid JSON".into()))?;
+            .map_err(|_| ConnectError::Protocol("the server’s answer wasn’t valid JSON".into()))?;
         let messages = match value {
             Value::Array(batch) => batch,
             one => vec![one],
         };
         self.settle(messages, id).unwrap_or_else(|| {
             Err(ConnectError::Protocol(
-                "the server's answer held no response to the request".into(),
+                "the server’s answer held no response to the request".into(),
             )
             .into())
         })
@@ -231,7 +231,7 @@ impl Http {
         let headers = self.headers_for(Some(method), tool, true)?;
         let sent_session = lock(&self.session).id.clone();
         let bytes = serde_json::to_vec(body)
-            .map_err(|_| ConnectError::Protocol("could not encode a request".into()))?;
+            .map_err(|_| ConnectError::Protocol("couldn’t encode a request".into()))?;
         let mut response = self
             .client
             .post(&self.url)
@@ -298,7 +298,7 @@ impl Http {
         tool: Option<&str>,
         json_body: bool,
     ) -> Result<HeaderMap, ConnectError> {
-        let invalid = || ConnectError::Transport("a header name or value is not valid".into());
+        let invalid = || ConnectError::Transport("a header name or value isn’t valid".into());
         let mut map = HeaderMap::new();
         for (name, value) in &self.headers {
             let name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| invalid())?;
@@ -353,7 +353,7 @@ impl Http {
                     total += bytes.len();
                     if total > MAX_BODY {
                         return Err(ConnectError::Protocol(
-                            "the server's answer was far too large".into(),
+                            "the server’s answer was far too large".into(),
                         )
                         .into());
                     }
@@ -381,7 +381,7 @@ impl Http {
             }
             if ended {
                 return Err(ConnectError::Protocol(
-                    "the server's stream ended without answering".into(),
+                    "the server’s stream ended without answering".into(),
                 )
                 .into());
             }
@@ -457,13 +457,13 @@ fn describe(error: reqwest::Error) -> String {
         source = e.source();
     }
     if error.is_timeout() {
-        "the server did not answer in time".into()
+        "the server didn’t answer in time".into()
     } else if chain.contains("certificate") || chain.contains("tls") || chain.contains("ssl") {
-        "could not make a secure connection to the server (a TLS or certificate problem)".into()
+        "couldn’t make a secure connection to the server (a TLS or certificate problem)".into()
     } else if error.is_connect() {
-        "could not connect to the server (the connection was refused, or the address could not be reached)".into()
+        "couldn’t connect to the server (the connection was refused, or the address couldn’t be reached)".into()
     } else if error.is_builder() {
-        "the server's address or a header is not valid".into()
+        "the server’s address or a header isn’t valid".into()
     } else if error.is_body() || error.is_decode() {
         "the connection to the server was interrupted while it was answering".into()
     } else {

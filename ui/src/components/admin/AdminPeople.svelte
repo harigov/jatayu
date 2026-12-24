@@ -63,7 +63,7 @@
 
 <div class="people">
   <div class="top">
-    <p class="hint">Names, dates, devices and sizes. Never anybody’s entries, mail or files.</p>
+    <span></span>
     {#if !inviting && !admin.invited}
       <button class="btn btn-primary btn-sm" onclick={() => (inviting = true)}>
         <Icon name="plus" size={12} /> Invite someone
@@ -83,7 +83,7 @@
   {/if}
 
   {#if !admin.usersRead}
-    <Loading label="Reading who is on the server…" />
+    <Loading label="Loading people…" />
   {:else}
     <ul class="rows">
       {#each admin.users as u (u.handle)}
@@ -118,8 +118,8 @@
             {#if removing?.handle === u.handle}
               <form class="remove" onsubmit={remove}>
                 <p class="hint">
-                  Takes @{u.handle} out of the directory and signs them out. Their files stay on the server;
-                  you delete that folder yourself afterwards. Type their name to confirm.
+                  This removes @{u.handle} and signs them out. Their files stay on the server until you
+                  delete the folder. Type {u.handle} to confirm.
                 </p>
                 <input
                   class="field"
@@ -163,7 +163,7 @@
                   disabled={admin.busy}
                   onclick={() => (asking = { kind: 'disable', user: u })}
                 >
-                  Disable
+                  Turn off
                 </button>
               {:else if u.state === 'disabled'}
                 <button
@@ -171,7 +171,7 @@
                   disabled={admin.busy}
                   onclick={() => (asking = { kind: 'enable', user: u })}
                 >
-                  Enable
+                  Turn on
                 </button>
               {/if}
               <button
@@ -199,12 +199,12 @@
 {#if asking}
   <ConfirmDialog
     title={asking.kind === 'disable'
-      ? `Disable @${asking.user.handle}?`
-      : `Let @${asking.user.handle} in again?`}
+      ? `Turn off @${asking.user.handle}?`
+      : `Turn on @${asking.user.handle}?`}
     detail={asking.kind === 'disable'
-      ? `Signs @${asking.user.handle} out everywhere and closes their vault. Their data stays. They can be let back in.`
-      : `Lets @${asking.user.handle} sign in again. Their old devices stay revoked; they sign in again with their password.`}
-    confirmLabel={asking.kind === 'disable' ? 'Disable' : 'Enable'}
+      ? `This signs @${asking.user.handle} out everywhere and locks their vault. Their data stays, and you can turn them on again.`
+      : `@${asking.user.handle} can sign in again with their password. Old devices stay signed out.`}
+    confirmLabel={asking.kind === 'disable' ? 'Turn off' : 'Turn on'}
     danger={asking.kind === 'disable'}
     onconfirm={() => void confirm()}
     oncancel={() => (asking = null)}

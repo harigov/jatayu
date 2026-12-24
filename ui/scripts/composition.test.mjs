@@ -157,7 +157,7 @@ check(
 check(
   'waist over height',
   sourceLine('waistToHeight', figure('worked'), today),
-  'Waist over height',
+  'Your waist divided by your height',
 )
 check(
   'scan line without a date',

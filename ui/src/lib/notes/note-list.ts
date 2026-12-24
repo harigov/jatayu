@@ -147,7 +147,7 @@ export const ORIGIN_ICONS: Record<NoteOrigin, IconName> = {
 export function originLabel(origin: NoteOrigin, assistant: string): string {
   if (origin === 'assistant') return assistant
   if (origin === 'web') return 'From the web'
-  return origin === 'meeting' ? 'Meetings' : 'Mine'
+  return origin === 'meeting' ? 'Meetings' : 'Written by me'
 }
 
 /** The line over an open note saying where it came from. Nothing for the

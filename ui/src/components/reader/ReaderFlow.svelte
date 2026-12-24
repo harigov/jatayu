@@ -612,7 +612,7 @@
                   <img src={b.src} alt={description} loading="lazy" draggable="false" />
                 {:else}
                   <figcaption class="absent">
-                    {description ? `Picture: ${description}` : 'A picture, not shown here.'}
+                    {description ? `Picture: ${description}` : 'Picture not shown'}
                   </figcaption>
                 {/if}
               </figure>

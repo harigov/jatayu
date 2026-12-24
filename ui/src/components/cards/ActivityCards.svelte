@@ -41,7 +41,7 @@
   /** Rows a ranked card draws: a short list half-width, a longer one across. */
   const rankRows = $derived(rowsInRank(widget.size))
 
-  const inWindow = $derived(`in these ${widget.days ?? 30} days`)
+  const inWindow = $derived(`in the last ${widget.days ?? 30} days`)
 
   /** What a mail card says while it has nothing to draw. */
   const mailWaiting = $derived(
@@ -182,7 +182,7 @@
     if (days <= 7) {
       const busiest = meetNow.days.reduce((a, b) => (b.minutes > a.minutes ? b : a))
       const weekday = startOfDay(busiest.date).toLocaleDateString(undefined, { weekday: 'long' })
-      return `${count} · ${weekday} held the most, ${formatMinutes(busiest.minutes)}`
+      return `${count} · busiest ${weekday}, ${formatMinutes(busiest.minutes)}`
     }
     return `${count} · about ${formatMinutes((meetNow.minutes / days) * 7)} a week`
   })
@@ -270,7 +270,7 @@
       columns={['Mail', 'Meetings', 'Time']}
       rows={inTouchRows}
       limit={rankRows}
-      empty="Nobody {inWindow} — no mail exchanged, no meetings shared."
+      empty="No mail or meetings with anybody {inWindow}."
       lead={-1}
     />
     {#if inTouchRows.length > 0}

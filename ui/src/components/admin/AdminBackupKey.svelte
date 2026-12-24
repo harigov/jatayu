@@ -35,12 +35,12 @@
     <span class="eyebrow" id="backup-key">Backup key</span>
     {#if made}
       <p class="hint">
-        Write this down and keep it somewhere safe. Without it nobody can restore a backup, and the
-        server cannot show it again.
+        Write this down and keep it safe. Without it no backup can be restored, and it’s shown only
+        now.
       </p>
       <code class="code" aria-label="The new backup key">{made.code}</code>
       <label class="field-label" for="backup-key-tail">
-        Type its last {made.tail} characters to show it was written down
+        Type the last {made.tail} characters to check you have it
       </label>
       <input
         id="backup-key-tail"
@@ -56,15 +56,15 @@
           disabled={!matches || admin.busy}
           onclick={() => void keep()}
         >
-          Keep this key
+          Use this key
         </button>
       </div>
     {:else if info.set}
       <p>The backup key is set.</p>
-      <p class="hint">Keep the code where you wrote it down: it is needed to restore a backup.</p>
+      <p class="hint">Keep it where you wrote it down. You need it to restore a backup.</p>
     {:else}
       <p class="hint">
-        Copies are sealed under a key only you hold. Make one before the first backup runs.
+        Backups are encrypted with a key only you have. Make it before the first backup.
       </p>
       <div class="row">
         <button class="btn btn-outline btn-sm" disabled={admin.busy} onclick={() => void make()}>

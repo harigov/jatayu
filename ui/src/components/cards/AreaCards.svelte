@@ -27,16 +27,15 @@
 {#if widget.type === 'areaBalance'}
   <BalanceBars rows={overview.areas} />
   <p class="footnote">
-    The bar is what you recorded; the upright mark is what you planned. Meetings from subscribed
-    calendars are the paler part, counted beside your own record rather than added to it.
+    Solid is time you logged, paler is meetings. The upright line is your plan.
   </p>
   <!-- ── Share of your week ────────────────────────────────────────── -->
 {:else if widget.type === 'areaShare'}
-  <ShareBar slices={areaSlices} empty="No hours recorded in this week yet." />
+  <ShareBar slices={areaSlices} empty="No time logged this week yet." />
   <!-- ── Gone quiet ────────────────────────────────────────────────── -->
 {:else if widget.type === 'neglected'}
   {#if overview.neglectedAreas.length === 0}
-    <p class="dim">Every area with a goal open has had something recorded against it.</p>
+    <p class="dim">Every area with an open goal has had time lately.</p>
   {:else}
     <ul class="plain">
       {#each overview.neglectedAreas as row (row.area.id)}
@@ -44,7 +43,7 @@
           <span class="dot" style="background: {shownColor(row.area.color)}"></span>
           <span class="qname">{row.area.name}</span>
           <span class="howlong">
-            {row.days === null ? 'nothing ever recorded' : `${row.days} days`}
+            {row.days === null ? 'nothing logged yet' : `${row.days} days`}
           </span>
         </li>
       {/each}

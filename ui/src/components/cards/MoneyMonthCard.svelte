@@ -36,7 +36,7 @@
     <StatTile
       label="Left over"
       value={formatMoney(m.net, m.currency)}
-      note={empty ? 'Nothing recorded this month yet.' : undefined}
+      note={empty ? 'No transactions this month yet.' : undefined}
       hero
     />
     {#if !empty}

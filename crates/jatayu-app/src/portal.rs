@@ -355,7 +355,7 @@ async fn bind(
             // that the request did not succeed.
             return Err(match e {
                 ashpd::Error::Response(_) => {
-                    "the shortcuts were not confirmed in the desktop's dialog".into()
+                    "the shortcuts were not confirmed in the desktop’s dialog".into()
                 }
                 e => e.to_string(),
             });
@@ -630,12 +630,12 @@ pub async fn paste(restore: Option<String>, settle: Duration) -> Result<Option<S
             .and_then(|r| r.response())
             .map_err(|e| match e {
                 ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled) => {
-                    "typing into other applications was not allowed".to_string()
+                    "typing into other applications wasn’t allowed".to_string()
                 }
                 other => other.to_string(),
             })?;
         if !started.devices().contains(DeviceType::Keyboard) {
-            return Err("the desktop did not hand over a keyboard".to_string());
+            return Err("the desktop didn’t hand over a keyboard".to_string());
         }
         let asked = asked_the_person(asking.elapsed());
         tokio::time::sleep(settle_before_press(asked, settle)).await;
@@ -740,11 +740,10 @@ impl Answers {
         match self {
             Self { taken: 1.., .. } => Ok(()),
             Self { asked: 0, .. } => Err(PasteTextError::Stopped(
-                "the application in front did not take the text, so nothing was typed".into(),
+                "the application in front didn’t take the text, so nothing was typed".into(),
             )),
             Self { .. } => Err(PasteTextError::Stopped(
-                "the application in front asked for the text but it could not be handed over"
-                    .into(),
+                "the application in front asked for the text but it couldn’t be handed over".into(),
             )),
         }
     }
@@ -917,10 +916,10 @@ async fn start_with_clipboard(
     let asked = asked_the_person(asking.elapsed());
     *token = started.restore_token().map(str::to_string);
     if !started.devices().contains(DeviceType::Keyboard) {
-        return Err(Unavailable("the desktop did not hand over a keyboard".into()));
+        return Err(Unavailable("the desktop didn’t hand over a keyboard".into()));
     }
     if !started.is_clipboard_enabled() {
-        return Err(Unavailable("the desktop did not share its clipboard with the session".into()));
+        return Err(Unavailable("the desktop didn’t share its clipboard with the session".into()));
     }
     Ok(asked)
 }
@@ -945,7 +944,7 @@ async fn paste_text_in(
         clipboard,
         session,
         restore,
-        "typing into other applications was not allowed",
+        "typing into other applications wasn’t allowed",
         token,
     )
     .await?;
@@ -1077,7 +1076,7 @@ pub struct CopiedText {
 
 /// A failure to read the selection, as the sentence the person is told.
 fn unread(why: impl std::fmt::Display) -> String {
-    format!("Couldn't read what is selected ({why}).")
+    format!("Couldn’t read what is selected ({why}).")
 }
 
 /// Why the bytes of a copy could not all be had.
@@ -1097,7 +1096,7 @@ impl std::fmt::Display for Unread {
         match self {
             Self::TooLong => f.write_str("it is far too long"),
             Self::TooSlow => f.write_str("the application took too long to hand it over"),
-            Self::Failed(why) => write!(f, "the clipboard could not be read: {why}"),
+            Self::Failed(why) => write!(f, "the clipboard couldn’t be read: {why}"),
         }
     }
 }
@@ -1298,7 +1297,7 @@ async fn copy_selection_in(
         clipboard,
         session,
         restore,
-        "reading from other applications was not allowed",
+        "reading from other applications wasn’t allowed",
         token,
     )
     .await
@@ -1461,12 +1460,12 @@ mod tests {
         // Ctrl+V pressed and nothing asked: stopped, not a fall back.
         let none = answers.verdict().unwrap_err();
         assert!(!none.falls_back());
-        assert!(none.message().contains("did not take the text"));
+        assert!(none.message().contains("didn’t take the text"));
         // Asked, but the text did not get there.
         answers.add(false);
         let failed = answers.verdict().unwrap_err();
         assert!(!failed.falls_back());
-        assert!(failed.message().contains("could not be handed over"));
+        assert!(failed.message().contains("couldn’t be handed over"));
         // A second request that went through is enough.
         answers.add(true);
         assert_eq!(answers.verdict(), Ok(()));
@@ -1851,9 +1850,9 @@ mod tests {
     #[test]
     fn a_failure_to_read_is_a_sentence_for_the_person() {
         assert_eq!(
-            unread("the desktop did not hand over a keyboard"),
-            "Couldn't read what is selected (the desktop did not hand over a keyboard)."
+            unread("the desktop didn’t hand over a keyboard"),
+            "Couldn’t read what is selected (the desktop didn’t hand over a keyboard)."
         );
-        assert_eq!(unread(Unread::TooLong), "Couldn't read what is selected (it is far too long).");
+        assert_eq!(unread(Unread::TooLong), "Couldn’t read what is selected (it is far too long).");
     }
 }

@@ -1,0 +1,59 @@
+---
+title: Appearance
+about: Themes, young Jatayu, and what else you can arrange.
+group: Your data and devices
+settings: appearance
+order: 5
+related: home, search-and-shortcuts, notifications
+words: theme, dark mode, light mode, colors, colours, night mode, glass, mascot, bird, eagle, avatar, customize, sidebar, font
+---
+
+Pick the colors Jatayu wears, decide whether the little eagle keeps you company, and arrange the frame around your apps so the things you use are close.
+
+## Choosing a theme
+
+Open [Settings → Appearance](settings:appearance) and pick one under **Theme**. It changes at once.
+
+**Match this computer** (on a phone, **Match this phone**) follows your system: **Paper** when it is light and **Ink** when it is dark. Choose a theme yourself to keep it whatever the system does.
+
+| Kind  | Themes                                     |
+| ----- | ------------------------------------------ |
+| Light | Paper, Lagoon, Blossom, Meadow, Dune, Mica |
+| Dark  | Ink, Aurora, Ember, Dusk, Tide, Mica Dark  |
+
+The ones marked **Glass** have frosted panels over a colored background. Paper and Ink are flat. If text is hard to read over a glass theme, use one of those two.
+
+Plain mail and feed stories take their colors from the theme. An email with a design of its own keeps its light background.
+
+## Young Jatayu
+
+Young Jatayu is a small eagle that shows what Jatayu is doing: waiting for you, listening, thinking, looking something up, writing, asking before it goes ahead, done, resting, or that something went wrong. You see it in chats, the sidebar and the Assistant app. It watches your pointer and likes being petted.
+
+- Turn **Show young Jatayu** off to hide it. The assistant works the same without it.
+- Choose a color for it under **Feathers**.
+
+It appears on this page when the assistant is available on your vault.
+
+## Arranging the sidebar and bars
+
+- **Show or hide an app’s sidebar** with **Ctrl+\\** (**⌘\\** on a Mac) or the button at the top left. While it is hidden, rest the pointer at the left edge to look at it. On a phone, the same button opens it.
+- **Choose the phone’s bottom bar**: tap **More**, then **Edit bar**, pick up to four apps and tap **Done**.
+- **Choose the counts at the top right** of the window: right-click them. You can pick up to four, such as your next event or unread mail.
+- **Put a number on the app’s icon** under **Icon badge** in [Settings → Notifications](settings:notices).
+- **Open an app in a window of its own**: right-click it in the app bar and choose **Open in a new window**.
+
+## Turning apps off
+
+If you don’t use an app, turn it off in [Settings → General](settings:general). It leaves the sidebar, search, Home and notifications. Nothing in it is deleted, and you can turn it back on at any time. Journal is always on.
+
+## Arranging Home
+
+The cards on [Home](help:home) and at the front of other apps can be arranged. See [Home](help:home) for how.
+
+## Questions
+
+**Why did the theme change in the evening?** **Match this computer** is chosen, and your system switched to dark.
+
+**Why is there no eagle?** Check that **Show young Jatayu** is on and that the assistant is available.
+
+**Is the theme the same on my phone?** You choose it on each device.

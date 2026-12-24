@@ -403,7 +403,7 @@ impl SpeechKit {
                     return Ok(None);
                 }
                 crate::infer::wire::bytes_to_f32s(&reply.payload).map(Some).ok_or_else(|| {
-                    CommandError::new(codes::INTERNAL, "the engine's embedding was not understood")
+                    CommandError::new(codes::INTERNAL, "the engine’s embedding was not understood")
                 })
             }
         }
@@ -1076,7 +1076,7 @@ fn confidence_of(tokens: &[String], log_probs: Option<&[f32]>) -> Option<f32> {
 /// again: see [`Recogniser::transcribe_utterance`].
 const PAD_SAMPLES: usize = SAMPLE_RATE as usize / 4;
 
-static RECOGNISERS: Resident<LocalModel, Recogniser> = Resident::new("speech recogniser");
+static RECOGNISERS: Resident<LocalModel, Recogniser> = Resident::new("speech recognizer");
 
 /// Whether `model` is in memory right now, without loading it. On a server
 /// holding several people, as the engine worker last said.

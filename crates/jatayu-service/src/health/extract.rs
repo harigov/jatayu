@@ -229,7 +229,7 @@ async fn propose(
     let answer = match &input {
         Input::Text(text) => {
             let client = crate::llm::client_for(&access).map_err(|e| {
-                CommandError::new(codes::QUICK, format!("could not reach the model: {e}"))
+                CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
             })?;
             let user = format!("{about}untrusted_text:\n{}", excerpt(text));
             crate::quick::run_prompt_within(

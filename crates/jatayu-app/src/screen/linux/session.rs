@@ -49,17 +49,17 @@ const ASKED_AFTER: Duration = Duration::from_millis(400);
 /// dialog has to close and the keyboard find its way back.
 const ASKED_SETTLE: Duration = Duration::from_millis(600);
 
-const NO_LOOK: &str = "Seeing the screen was not allowed.";
-const NO_HAND: &str = "Using the mouse and keyboard was not allowed.";
+const NO_LOOK: &str = "Seeing the screen wasn’t allowed.";
+const NO_HAND: &str = "Using the mouse and keyboard wasn’t allowed.";
 const NO_DEVICES: &str = "The desktop shared the screen but not the mouse and keyboard. Ask them to \
                           turn on \u{201c}Allow Remote Interaction\u{201d} in its dialog the next time \
                           it asks, then try again.";
-const LOOK_BROKEN: &str = "The desktop would not share the screen.";
-const HAND_BROKEN: &str = "The desktop would not share the mouse and keyboard.";
+const LOOK_BROKEN: &str = "The desktop wouldn’t share the screen.";
+const HAND_BROKEN: &str = "The desktop wouldn’t share the mouse and keyboard.";
 const STOPPED: &str = "The desktop stopped sharing the mouse and keyboard, so nothing was pressed. \
                        Ask again, and the person will be asked to allow it.";
-const NOT_ON_A_SCREEN: &str = "That place is not on any screen.";
-const NOT_A_KEY: &str = "That is not a key Jatayu can press.";
+const NOT_ON_A_SCREEN: &str = "That place isn’t on any screen.";
+const NOT_A_KEY: &str = "That isn’t a key Jatayu can press.";
 
 /// What each kind of session was last given to start again without asking.
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -576,7 +576,7 @@ async fn grab<S: IsScreencastSession>(
     for m in monitors {
         let fd = portal.open_pipe_wire_remote(session, Default::default()).await.map_err(|e| {
             tracing::debug!(error = %e, "could not open the PipeWire remote");
-            "The screen could not be pictured.".to_string()
+            "The screen couldn’t be pictured.".to_string()
         })?;
         remotes.push((fd, m.node));
     }

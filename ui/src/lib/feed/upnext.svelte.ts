@@ -1076,7 +1076,7 @@ class UpNext {
     // proxy that means nothing to a reader. The page says what happened and
     // offers the retry.
     console.error('Up Next could not be loaded', e)
-    this.error = 'Up Next could not be loaded.'
+    this.error = 'Couldn’t load Up Next. Try again.'
   }
 
   /** What `report` and `lookup` learned. */

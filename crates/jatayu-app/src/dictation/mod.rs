@@ -376,7 +376,7 @@ mod tests {
         let voice = Mutex::new(Some(VoiceHandle::Starting(crate::voice::Held::default())));
         let refused = claim(&dictation, &voice, "main").expect_err("voice has the microphone");
         assert_eq!(refused.code, codes::BUSY);
-        assert!(refused.message.contains("talking to the assistant"));
+        assert!(refused.message.contains("talking to Jatayu"));
         assert!(dictation.lock().unwrap().is_none(), "nothing was reserved");
     }
 

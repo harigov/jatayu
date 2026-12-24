@@ -74,7 +74,7 @@
 >
   <option value="none">Does not repeat</option>
   <option value="calendar">On a schedule</option>
-  <option value="sinceLastDone">Some days after it is done</option>
+  <option value="sinceLastDone">A while after it’s done</option>
 </select>
 
 {#if shown === 'calendar'}
@@ -82,7 +82,7 @@
   {#if task.dueDate}
     <RepeatField value={rule} start={task.dueDate} {disabled} noCount onchange={setRule} />
   {:else}
-    <p class="hint">Give it a due date and it can repeat from that day.</p>
+    <p class="hint">Add a due date to repeat on a schedule.</p>
   {/if}
 {:else if shown === 'sinceLastDone'}
   <span></span>
@@ -92,7 +92,7 @@
       type="number"
       min="1"
       max="3650"
-      aria-label="Days after it is done"
+      aria-label="Days after it’s done"
       {disabled}
       value={days}
       onchange={(e) => setDays(e.currentTarget.value)}
@@ -103,8 +103,7 @@
 {#if repeat}
   <span></span>
   <p class="hint">
-    {repeatLabel(repeat)}. When you finish it, the next one is made. A habit you want to keep up is
-    better as a goal with a target.
+    {repeatLabel(repeat)}. The next one appears when you finish this one.
   </p>
 {/if}
 

@@ -79,7 +79,7 @@
         <StatTile
           units
           aligned
-          label="Move, a day on average"
+          label="Active energy, daily average"
           value={recorded.length > 0
             ? health.display(
                 'active_energy',
@@ -93,13 +93,13 @@
         <StatTile
           units
           aligned
-          label="Exercise, a day on average"
+          label="Exercise, daily average"
           value={recorded.length > 0 ? durationText(mean((d) => d.exerciseMin)) : '—'}
         />
         <StatTile
           units
           aligned
-          label="Steps, a day on average"
+          label="Steps, daily average"
           value={recorded.length > 0 ? count(mean((d) => d.steps)) : '—'}
         />
         <StatTile
@@ -107,7 +107,7 @@
           aligned
           label="Workouts"
           value={String(workouts.length)}
-          note={workouts.length === 0 ? 'None in this window' : undefined}
+          note={workouts.length === 0 ? 'None in this period' : undefined}
         />
       </div>
 
@@ -147,7 +147,7 @@
       <section class="card page-card" aria-labelledby="ha-workouts">
         <h2 class="eyebrow" id="ha-workouts">Workouts</h2>
         {#if workouts.length === 0}
-          <p class="quiet">No workouts in this window.</p>
+          <p class="quiet">No workouts in this period.</p>
         {:else}
           <ul class="rows">
             {#each workouts as w (w.id)}

@@ -81,7 +81,7 @@
       return {
         value: rows.length.toLocaleString(),
         unit: rows.length === 1 ? 'day' : 'days',
-        note: `done in these ${widget.days ?? 30} days`,
+        note: `done in the last ${widget.days ?? 30} days`,
       }
     }
     return { value: latest.label, unit: undefined, note: `Latest: ${friendlyDate(latest.date)}` }
@@ -105,7 +105,7 @@
 <!-- ── A habit, day by day ───────────────────────────────────────── -->
 {#if widget.type === 'habitHeatmap'}
   {#if !subject}
-    <p class="dim">Nothing is tracked yet.</p>
+    <p class="dim">No trackers yet. Log something and it shows here.</p>
   {:else if isUnknownSource(subject)}
     <p class="dim">{subject.name}: {UNKNOWN_SOURCE_WORDS}.</p>
   {:else}
@@ -121,7 +121,7 @@
   <!-- ── A number over time ────────────────────────────────────────── -->
 {:else if widget.type === 'trackerChart'}
   {#if !subject}
-    <p class="dim">Nothing is tracked yet.</p>
+    <p class="dim">No trackers yet. Log something and it shows here.</p>
   {:else if isUnknownSource(subject)}
     <p class="dim">{subject.name}: {UNKNOWN_SOURCE_WORDS}.</p>
   {:else if isMeasured(subject)}

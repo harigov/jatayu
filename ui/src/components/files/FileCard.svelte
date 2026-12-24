@@ -40,7 +40,7 @@
     [
       KIND_LABELS[file.kind],
       formatSize(file.size),
-      missing ? 'Missing' : trashed ? 'In the trash' : '',
+      missing ? 'Missing' : trashed ? 'Recently deleted' : '',
     ]
       .filter(Boolean)
       .join(' · '),

@@ -215,11 +215,11 @@ mod tests {
         };
         let err = s.validate().expect_err("a novel in the soul is refused");
         // Pinned, because this sentence is drawn under the box it is about
-        // and the box is labelled Soul. A refusal that names a field the
+        // and the box is labeled Personality. A refusal that names a field the
         // person cannot see on the screen in front of them is one they
         // cannot act on.
         assert!(
-            err.to_string().contains("the soul is"),
+            err.to_string().contains("Personality is"),
             "the refusal should name the box as the interface does, got {err}"
         );
     }

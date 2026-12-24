@@ -210,10 +210,10 @@ pub const NO_SERVER_DESTINATION: &str =
 
 /// What a person on a shared server is told when the server has no backup key
 /// to seal their copies under yet.
-pub const NO_SERVER_KEY: &str = "the server's backup key is not set up";
+pub const NO_SERVER_KEY: &str = "the server’s backup key is not set up";
 
 const UNSUPPORTED: &str =
-    "this vault's database is on a server, which is backed up by whoever runs it";
+    "this vault’s database is on a server, which is backed up by whoever runs it";
 
 /// The plan for a backup of `vault` as its settings stand, beside the
 /// destination it is for -- known as soon as the settings are read, so a
@@ -255,7 +255,7 @@ fn plan(
                 }
             ) {
                 return Err(BackupError::Refused(
-                    "the server's backup destination must use the server's own credentials, \
+                    "the server’s backup destination must use the server’s own credentials, \
                      not a stored access key"
                         .into(),
                 ));

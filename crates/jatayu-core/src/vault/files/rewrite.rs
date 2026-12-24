@@ -71,7 +71,7 @@ impl Vault {
         let kept = self.import_bytes(bytes, &name, &opts)?;
         let trashed = self.trash_files(&[kept.id])?;
         trashed.into_iter().next().ok_or_else(|| {
-            Error::Invalid(format!("the earlier version of {} could not be kept", of.name))
+            Error::Invalid(format!("the earlier version of {} couldn’t be kept", of.name))
         })
     }
 

@@ -46,7 +46,7 @@
     return [
       {
         key: 'reply',
-        label: 'Waiting on you',
+        label: 'Your turn',
         rows: reply.slice(0, replies),
         more: reply.length - replies,
       },
@@ -77,7 +77,7 @@
     </ul>
     {#if overview.importantMail.length > listRows}
       <p class="footnote">
-        And {plural(overview.importantMail.length - listRows, 'more thread')}.
+        And {plural(overview.importantMail.length - listRows, 'more conversation')}.
       </p>
     {/if}
   {/if}
@@ -85,7 +85,7 @@
 {:else if widget.type === 'mailFollowUps'}
   {#if followGroups.length === 0}
     <p class="dim">
-      {inboxWaiting('Nobody is waiting on you, and you are not waiting on anybody.')}
+      {inboxWaiting('Nobody is waiting on you, and you’re not waiting on anybody.')}
     </p>
   {:else}
     {#each followGroups as group (group.key)}
@@ -119,7 +119,9 @@
       {/each}
     </ul>
     {#if overview.snoozedMail.length > listRows}
-      <p class="footnote">And {plural(overview.snoozedMail.length - listRows, 'more thread')}.</p>
+      <p class="footnote">
+        And {plural(overview.snoozedMail.length - listRows, 'more conversation')}.
+      </p>
     {/if}
   {/if}
 {/if}
@@ -146,7 +148,7 @@
     padding: 0;
     list-style: none;
   }
-  /* "Waiting on you" over one half, "Waiting on them" over the other, as
+  /* "Your turn" over one half, "Waiting on them" over the other, as
      the section headings are drawn. */
   .group-head {
     margin: var(--sp-4) 0 var(--sp-1);

@@ -56,7 +56,7 @@ The same meaning has the same icon and the same words everywhere:
 | Destroy, or trash  | `trash`   | Delete                             |
 | Change             | `pencil`  | Edit                               |
 | Make               | `plus`    | New _thing_, or Add                |
-| Mark as liked      | `star`    | Star, Favourite or Save            |
+| Mark as liked      | `star`    | Star, Favorite or Save             |
 | Finish             | `tick`    | Done                               |
 | Later              | `clock`   | Snooze…, Schedule…                 |
 | Fetch again        | `refresh` | Refresh                            |
@@ -179,12 +179,12 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
 
 ## Words
 
-- Sentence case everywhere, plain words, no exclamation marks. "Delete", not
-  "Remove permanently".
+[words.md](words.md) rules: how the app speaks, and the one word for each thing.
+`ui/scripts/words.test.mjs` holds to it what a script can see. What this page adds:
+
 - Dates: "Today", "Yesterday", a weekday within the week, then "Nov 14", with the
   year only when it is not this one.
 - Counts: "3 tasks", "1 task". Never "(3)" or "task(s)".
-- An error says what happened and what to do, in one or two sentences.
 
 ## Keys
 
@@ -199,10 +199,10 @@ the platform's for the chords.
 | -------------------------- | ----------------------------------------------------------------------------------- |
 | `J` `K`, `↓` `↑`           | next and previous                                                                   |
 | `Enter`, `O`               | open it; in a note, an entry or a block already open, write in it                   |
-| `Esc`                      | back one step: out of the text, then the ticks, then the open thing                 |
-| `X`, `Ctrl/Cmd A`          | tick it, tick all (Files ticks with `Shift` and the arrows, as a file manager does) |
-| `E`                        | done with it: archive a thread, complete a task, mark a story read                  |
-| `S`                        | star, pin, favourite, save                                                          |
+| `Esc`                      | back one step: out of the text, then the selection, then the open thing             |
+| `X`, `Ctrl/Cmd A`          | select it, select all (Files uses `Shift` and the arrows, as a file manager does)   |
+| `E`                        | done with it: archive a message, complete a task, mark a story read                  |
+| `S`                        | star, pin, favorite, save                                                           |
 | `#`, `Delete`, `Backspace` | delete                                                                              |
 | `H`                        | later: snooze, a due date, Up Next                                                  |
 | `L`, `V`                   | label it or say what it is; move it                                                 |

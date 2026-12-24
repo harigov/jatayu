@@ -294,7 +294,7 @@ fn a_measured_tracker_takes_no_reading_and_no_merge() {
     assert!(v.save_reading(&Reading::on(pace.id, MONDAY, 1.0)).is_err());
     for (from, into) in [(pace.id, by_hand.id), (by_hand.id, pace.id)] {
         let refused = v.merge_trackers(from, into).unwrap_err().to_string();
-        assert!(refused.contains("no readings to merge"), "{refused}");
+        assert!(refused.contains("nothing to merge"), "{refused}");
     }
 }
 

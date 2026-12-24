@@ -9,7 +9,6 @@
 
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { untrack } from 'svelte'
-  import { files } from '../../lib/files/files.svelte'
   import { article, plural } from '../../lib/format'
   import { FILTERS, coverRatio, library, type Filter } from '../../lib/library/library.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
@@ -20,6 +19,7 @@
   import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
   import { itemMenu } from '../../lib/shell/menus'
   import { isContactShelf, lateness } from '../../lib/library/keepintouch'
+  import { looksThingsUp } from '../../lib/library/websearch'
   import type { Item, ItemSort } from '../../lib/types'
   import AddItem from './AddItem.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
@@ -136,7 +136,7 @@
         })),
       },
       {
-        label: 'Favourites only',
+        label: 'Favorites only',
         icon: 'star',
         checked: library.favouritesOnly,
         run: () => library.setFavouritesOnly(!library.favouritesOnly),
@@ -184,7 +184,7 @@
     return library.stats?.byKind.find((c) => c.kindId === id)?.open ?? 0
   }
 
-  const heading = $derived(library.favouritesOnly ? 'Favourites' : (shelf?.name ?? 'Everything'))
+  const heading = $derived(library.favouritesOnly ? 'Favorites' : (shelf?.name ?? 'Everything'))
 
   // ── The list bar ─────────────────────────────────────────────────────
   //
@@ -198,7 +198,7 @@
 
   const filterMenu = (): MenuItem[] => [
     {
-      label: 'Favourites only',
+      label: 'Favorites only',
       icon: 'star',
       checked: library.favouritesOnly,
       run: () => library.setFavouritesOnly(!library.favouritesOnly),
@@ -257,7 +257,7 @@
       },
       library.favouritesOnly && {
         id: 'favourites',
-        label: 'Favourites',
+        label: 'Favorites',
         clear: () => library.setFavouritesOnly(false),
       },
     ].filter((a) => !!a),
@@ -511,7 +511,7 @@
       {#if library.items.length === 0 && !library.loading}
         {#if library.query.trim()}
           <EmptyState lead={`Nothing matches “${library.query.trim()}”.`}>
-            {#snippet note()}Try fewer words, or widen the filter to <b>All</b>.{/snippet}
+            {#snippet note()}Try fewer words, or show <b>All</b>.{/snippet}
             {#snippet action()}
               <button class="btn btn-outline btn-sm" onclick={() => library.clearFilters()}>
                 Clear the filters
@@ -519,12 +519,12 @@
             {/snippet}
           </EmptyState>
         {:else if library.favouritesOnly}
-          <EmptyState lead="No favourites yet.">
-            {#snippet note()}The star on a card puts it here.{/snippet}
+          <EmptyState lead="No favorites yet.">
+            {#snippet note()}Star anything to keep it here.{/snippet}
           </EmptyState>
         {:else if library.filter !== 'all'}
           <EmptyState
-            lead={`Nothing ${shelf ? `on the ${shelf.name.toLowerCase()} shelf` : 'on any shelf'} is ${filterLabel(library.filter).toLowerCase()}`}
+            lead={`Nothing marked “${filterLabel(library.filter)}” on ${shelf ? 'this' : 'any'} shelf.`}
           >
             {#snippet action()}
               <button class="btn btn-outline btn-sm" onclick={() => library.setFilter('all')}>
@@ -533,14 +533,12 @@
             {/snippet}
           </EmptyState>
         {:else if target}
-          <EmptyState lead={shelf ? `Nothing on this shelf yet.` : 'Nothing in the library yet.'}>
+          <EmptyState lead={shelf ? `Nothing on this shelf yet.` : 'Nothing in your Library yet.'}>
             {#snippet note()}
-              Type a title in the box above and press Enter. With the
-              <Icon name="sparkle" size={12} /> on, the cover and the details are looked up for you; with
-              it off, exactly what you type is what you get.
-              {#if files.supported}
-                A PDF or an EPUB from your files can go on a shelf too: the
-                <Icon name="file" size={12} /> button picks one.
+              {#if looksThingsUp(target)}
+                Type a title above and press Enter. Jatayu can look up the cover and details.
+              {:else}
+                Type a name above and press Enter.
               {/if}
             {/snippet}
             {#snippet action()}
@@ -553,7 +551,7 @@
         {:else}
           <EmptyState lead="No shelves yet.">
             {#snippet note()}
-              Add one in the sidebar — books, films, restaurants, anything you keep a list of.
+              Add one in the sidebar for books, movies, places or any list you keep.
             {/snippet}
           </EmptyState>
         {/if}
@@ -655,7 +653,7 @@
 {#if pendingDelete}
   <ConfirmDialog
     title={'Delete “' + pendingDelete.title + '”?'}
-    detail="Everything recorded about it goes too — your rating, your notes and its history. It goes to Recently deleted first, where it can be put back."
+    detail="Its notes, rating and history go too. You can restore it from Recently deleted."
     confirmLabel="Delete"
     onconfirm={() => {
       const doomed = pendingDelete

@@ -570,7 +570,7 @@ impl Inner {
             let _ = one.brought.stop.send(true);
         }
         if lives.iter().any(|l| !l.brought.scheduling.is_finished()) {
-            println!("Waiting for the assistant to finish what it was doing…");
+            println!("Waiting for Jatayu to finish what it was doing…");
         }
         let waiting = async {
             for one in lives.iter_mut() {

@@ -373,7 +373,7 @@ fn file_text(vault: &Vault, file: Option<FileId>, missing: &str) -> CommandResul
     if entry.origin == FileOrigin::Health {
         return Err(CommandError::new(
             codes::FORBIDDEN,
-            "That is one of Health's files, which the Feed does not show.",
+            "That is one of Health’s files, which the Feed does not show.",
         ));
     }
     if !matches!(entry.status, FileStatus::Present) {

@@ -220,13 +220,13 @@ impl Service {
         if transcriber.local_model().is_none() && *transcriber != TranscriberConfig::Builtin {
             return Err(CommandError::new(
                 codes::INVALID,
-                "The wake word listens only with a speech model on this computer, so nothing \
-                 said near it is sent anywhere. Choose one in Settings → Models.",
+                "Call by name needs a speech model on this computer, so nothing said nearby \
+                 leaves it. Choose one in Settings → Models.",
             ));
         }
         #[cfg(not(feature = "speech"))]
         {
-            Err(CommandError::new(codes::UNSUPPORTED, "this build does not include local speech"))
+            Err(CommandError::new(codes::UNSUPPORTED, "this copy of Jatayu has no built-in speech"))
         }
         #[cfg(feature = "speech")]
         {

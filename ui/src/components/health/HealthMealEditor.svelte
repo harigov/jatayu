@@ -257,7 +257,7 @@
     const first = food.servings[0]
     const item = itemFor(food, first ? 1 : 100, first ? first.name : 'g')
     if (item) items.push(item)
-    else formError = 'That food could not be worked out. Try another.'
+    else formError = 'Couldn’t add that food. Try another.'
     adding = false
   }
 
@@ -380,7 +380,7 @@
     try {
       const found = await health.estimatePhoto(file)
       if (!found) {
-        photoError = 'The picture could not be read. You can add the foods by hand.'
+        photoError = 'Couldn’t read the photo. You can add the foods yourself.'
         return
       }
       // A picture added earlier in this sitting is replaced, not kept beside it.
@@ -388,7 +388,7 @@
       photo = found.photo
       uploaded.push(found.photo)
       for (const it of found.items) items.push({ ...it, estimated: true })
-      if (found.items.length === 0) photoError = 'No food could be made out in that picture.'
+      if (found.items.length === 0) photoError = 'No food found in that photo.'
     } finally {
       estimating = false
     }
@@ -453,7 +453,7 @@
         updatedAt: now,
       })
       if (saved) close(saved.photo ?? null)
-      else formError = 'The meal could not be saved. Try again.'
+      else formError = 'Couldn’t save the meal. Try again.'
     } finally {
       saving = false
     }
@@ -571,6 +571,8 @@
       </div>
     {/if}
 
+    <p class="hint-small">From a photo sends the picture to your AI provider.</p>
+
     {#if photoError}<p class="error" role="alert">{photoError}</p>{/if}
     {#if photo}
       {#if shown}
@@ -643,7 +645,7 @@
               {#if item.estimated}
                 <button
                   class="estimated"
-                  title="This is a guess from a picture. Press once you have checked it."
+                  title="Guessed from the photo. Press when you’ve checked it."
                   onclick={() => markChecked(i)}
                 >
                   Estimated · mark as checked
@@ -658,7 +660,7 @@
             {/if}
             {#if item.reference}
               <p class="reference">
-                <span>Vitamins and minerals: like USDA’s “{item.reference.name}”</span>
+                <span>Vitamins and minerals from “{item.reference.name}” (USDA)</span>
                 <button class="link" onclick={() => openPicker(i)}>Change</button>
                 <button class="link" onclick={() => removeReference(i)}>Remove</button>
               </p>
@@ -674,7 +676,8 @@
             {/if}
             {#if pickerFor === i}
               <div class="picker">
-                <label class="field-label" for="meal-reference-{i}">USDA food for {item.name}</label
+                <label class="field-label" for="meal-reference-{i}"
+                  >Closest food for {item.name}</label
                 >
                 <input
                   id="meal-reference-{i}"
@@ -689,7 +692,7 @@
                 {:else if pickerError}
                   <p class="error" role="alert">{pickerError}</p>
                 {:else if pickerResults.length === 0}
-                  <p class="quiet">No matches. Try the table’s name for the food.</p>
+                  <p class="quiet">No matches. Try a plainer name.</p>
                 {:else}
                   <ul class="picker-results">
                     {#each pickerResults as match (match.food.fdcId)}
@@ -721,7 +724,7 @@
                   />
                 </label>
                 <label>
-                  <span>Carbs g</span>
+                  <span>Carbs (g)</span>
                   <input
                     class="field small"
                     inputmode="decimal"
@@ -730,7 +733,7 @@
                   />
                 </label>
                 <label>
-                  <span>Protein g</span>
+                  <span>Protein (g)</span>
                   <input
                     class="field small"
                     inputmode="decimal"
@@ -739,7 +742,7 @@
                   />
                 </label>
                 <label>
-                  <span>Fat g</span>
+                  <span>Fat (g)</span>
                   <input
                     class="field small"
                     inputmode="decimal"
@@ -776,9 +779,7 @@
           </button>
         {/each}
       </div>
-      <p class="hint-small">
-        A dose is logged at this meal’s time and counted apart from the food, not as a food item.
-      </p>
+      <p class="hint-small">Logs a dose at this meal’s time. It’s counted separately from food.</p>
     </div>
   {/if}
 

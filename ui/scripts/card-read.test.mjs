@@ -36,7 +36,7 @@ void card.refresh({ quiet: true })
 check('with data, each quiet read is its own', asked.length, 4)
 asked[3].reject(new Error('offline'))
 await tick()
-check('a failure keeps what was there', [card.data, card.error], ['new', 'offline'])
+check('a failure keeps what was there', [card.data, card.error], ['new', 'Offline'])
 asked[2].resolve('late')
 await tick()
 

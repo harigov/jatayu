@@ -2,8 +2,8 @@
 
 use enigo::Key;
 
-pub(super) const NO_HAND: &str = "Windows did not let Jatayu use the mouse and keyboard.";
-pub(super) const NO_EYES: &str = "Windows did not let Jatayu see the screen.";
+pub(super) const NO_HAND: &str = "Windows didn’t let Jatayu use the mouse and keyboard.";
+pub(super) const NO_EYES: &str = "Windows didn’t let Jatayu see the screen.";
 
 pub(super) fn may_see() -> bool {
     true

@@ -401,12 +401,11 @@
       <!-- Areas are never written for somebody. A list of what a life is made
          of is a claim, and an application that filled it in would be telling
          its owner who they are. -->
-      <EmptyState lead="Nothing here yet, because nobody has said what your life is made of">
+      <EmptyState lead="Set goals for each part of your life">
         {#snippet icon()}<Icon name="compass" size={28} />{/snippet}
         {#snippet note()}
-          An <em>area</em> is a part of your life — Family, Work, Health. A <em>goal</em> is something
-          you want in one of them, and it is what a project or an hour gets filed under. Areas are set
-          up once, in Settings.
+          An <em>area</em> is a part of your life, such as Work or Family. A <em>goal</em> is something
+          you want in one. Set up your areas to start.
         {/snippet}
         {#snippet action()}
           <button class="btn btn-primary" onclick={() => panels.openSettings('profile')}>
@@ -440,7 +439,7 @@
           />
         </div>
         {#if finding}
-          <p class="note" role="status">Finding an area…</p>
+          <p class="note" role="status">Choosing an area…</p>
         {:else if asking}
           <div class="ask" role="group" aria-label="Where this goal goes">
             {#if asking.newArea}
@@ -497,7 +496,7 @@
                 class="drivemark {forecast ?? ''}"
                 title={forecast
                   ? `${attentionLabel(row.goal.attention ?? 'quiet')}: ${FORECAST_LABELS[forecast].toLowerCase()}`
-                  : `The assistant helps with this one (${attentionLabel(row.goal.attention ?? 'quiet').toLowerCase()})`}
+                  : `Jatayu helps with this goal: ${attentionLabel(row.goal.attention ?? 'quiet')}`}
               >
                 <Icon name="wing" size={11} />
                 {forecast
@@ -520,7 +519,7 @@
               <span class="when" class:never={!row.activity.lastTouched}>
                 {row.activity.lastTouched
                   ? friendlyDate(row.activity.lastTouched.slice(0, 10))
-                  : 'never touched'}
+                  : 'no activity yet'}
               </span>
             {/if}
           </button>
@@ -626,7 +625,7 @@
             <Suggestions
               scope={goal.id}
               items={[{ key: 'w', label: wording.text }]}
-              label="Or:"
+              label="Try:"
               onaccept={() => {
                 void purpose.saveGoal({ ...$state.snapshot(goal), title: wording!.text })
                 wording = null
@@ -641,7 +640,7 @@
           <Suggestions
             scope={goal.id}
             items={backfillChips}
-            label="Already this?"
+            label="Part of this goal?"
             onaccept={acceptBackfill}
             ondismiss={() => backfillSlot.dismiss(() => (backfillChips = []))}
           />
@@ -709,8 +708,7 @@
               })}
           />
           <p class="dim small">
-            A date puts it under Reaching for; no date keeps it under Keeping up. Nothing is ever
-            overdue against it.
+            With a date it’s under Reaching for, without one under Keeping up.
           </p>
 
           <label class="eyebrow lab" for="g-notes">What done looks like</label>
@@ -730,10 +728,10 @@
           <GoalWeek {goal} />
 
           {#if activity}
-            <h3 class="eyebrow">Against it</h3>
+            <h3 class="eyebrow">Filed under it</h3>
             <ul class="tally">
               {#if activity.actualMinutes > 0}<li>
-                  {formatMinutes(activity.actualMinutes)} recorded
+                  {formatMinutes(activity.actualMinutes)} logged
                 </li>{/if}
               {#if activity.openTasks > 0}<li>{plural(activity.openTasks, 'task')} open</li>{/if}
               {#if activity.doneTasks > 0}<li>
@@ -749,12 +747,11 @@
                 </li>{/if}
               {#if activity.entries > 0}<li>{plural(activity.entries, 'entry', 'entries')}</li>{/if}
               {#if activity.readings > 0}<li>{plural(activity.readings, 'reading')}</li>{/if}
-              {#if activity.items > 0}<li>{plural(activity.items, 'thing')} on a shelf</li>{/if}
+              {#if activity.items > 0}<li>{plural(activity.items, 'item')} in the Library</li>{/if}
             </ul>
             {#if activity.openTasks === 0 && activity.actualMinutes === 0 && activity.entries === 0 && activity.readings === 0 && (goal.targets?.length ?? 0) === 0}
               <p class="dim small">
-                Nothing points at this yet. File a project, an hour or a tracker under it and it
-                starts adding up.
+                Nothing filed here yet. Add a project, time or a tracker to see progress.
               </p>
             {/if}
           {/if}
@@ -771,7 +768,7 @@
 {#if pendingDelete}
   <ConfirmDialog
     title={'Delete “' + pendingDelete.title + '”?'}
-    detail="Nothing filed under it is deleted. Projects, tasks, hours and entries that pointed at it stop being counted towards any goal. It goes to Recently deleted first, where it can be put back."
+    detail="Its projects, tasks and entries are kept, but no longer count toward a goal. You can restore it from Recently deleted."
     confirmLabel="Delete goal"
     onconfirm={() => {
       const doomed = pendingDelete

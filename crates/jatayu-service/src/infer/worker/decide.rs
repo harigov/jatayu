@@ -35,7 +35,7 @@ pub(super) fn handle(req: Req) -> Answer {
     let model = |id: &str| {
         LocalDecisionModel::from_id(id).ok_or_else(|| crate::infer::wire::WireError {
             code: codes::INVALID.to_string(),
-            message: "that is not a decision model this build can run".to_string(),
+            message: "that is not a Sorting model this build can run".to_string(),
         })
     };
     match req {

@@ -109,15 +109,15 @@ pub(super) fn parse_key(text: &str) -> Option<PublicKey> {
 /// The manifest in `body`, if `key` signed it.
 pub fn read(body: &[u8], key: &PublicKey) -> Result<Manifest, String> {
     let envelope: Envelope =
-        serde_json::from_slice(body).map_err(|e| format!("it could not be read: {e}"))?;
+        serde_json::from_slice(body).map_err(|e| format!("it couldn’t be read: {e}"))?;
     let signature = unwrap_base64(&envelope.signature)
         .and_then(|text| Signature::decode(&text).ok())
-        .ok_or("its signature could not be read")?;
+        .ok_or("its signature couldn’t be read")?;
     // `false`: only the current kind of signature, over a hash of the text.
     key.verify(envelope.signed.as_bytes(), &signature, false)
-        .map_err(|_| "it was not signed by the people who make Jatayu")?;
+        .map_err(|_| "it wasn’t signed by the people who make Jatayu")?;
     let manifest: Manifest =
-        serde_json::from_str(&envelope.signed).map_err(|e| format!("it could not be read: {e}"))?;
+        serde_json::from_str(&envelope.signed).map_err(|e| format!("it couldn’t be read: {e}"))?;
     Ok(manifest)
 }
 
@@ -210,7 +210,7 @@ mod tests {
         let changed = LATEST.replace("9.9.9-alpha.2", "9.9.9-alpha.3");
         assert_ne!(changed, LATEST);
         let why = read(changed.as_bytes(), &key).unwrap_err();
-        assert!(why.contains("not signed"), "{why}");
+        assert!(why.contains("wasn’t signed"), "{why}");
         assert!(read(b"<html>not found</html>", &key).is_err());
         assert!(read(br#"{"signed":"{}","signature":"AAAA"}"#, &key).is_err());
     }

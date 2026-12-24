@@ -96,20 +96,16 @@
       <button
         class="link"
         disabled={drafting || !!mail.composing}
-        title={mail.composing ? 'Finish what you are writing first' : undefined}
+        title={mail.composing ? 'Finish what you’re writing first' : undefined}
         aria-busy={drafting}
         onclick={() => void writeNudge()}
       >
         {#if writes}<Icon name="sparkle" size={12} />{/if}
-        {drafting ? 'Writing a nudge…' : 'Write a nudge'}
+        {drafting ? 'Writing a follow-up…' : 'Write a follow-up'}
       </button>
     {/if}
-    <button
-      class="link quiet"
-      title="Not needed — take it off the top"
-      onclick={() => void mail.dismissFollowUp(detail.thread.id)}
-    >
-      Not needed
+    <button class="link quiet" onclick={() => void mail.dismissFollowUp(detail.thread.id)}>
+      Remove from follow-ups
     </button>
   </span>
 {/if}

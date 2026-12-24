@@ -13,6 +13,7 @@
   import { panels } from '../../lib/ui/panels.svelte'
   import { app } from '../../lib/state.svelte'
   import { DEFAULT_COLORS } from '../../lib/colors'
+  import { formatMinutes, plural } from '../../lib/format'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { KINDS_BY_APP } from '../../lib/shell/trash.svelte'
@@ -126,7 +127,7 @@
         run: () => openGoal(goal.id),
       },
       {
-        label: 'Targets and notes…',
+        label: 'Goal details…',
         icon: 'pencil',
         run: async () => {
           purpose.selected = goal.id
@@ -216,7 +217,7 @@
         },
       },
       {
-        label: 'Colour',
+        label: 'Color',
         dot: p.color,
         items: colourItems(p.color, (color) => todo.saveProject({ ...$state.snapshot(p), color })),
       },
@@ -224,7 +225,7 @@
         // The highest-value place in the whole application to set one:
         // everything under this project inherits it, so a body of work is
         // attributed once rather than task by task.
-        label: 'File under…',
+        label: 'Goal or area…',
         icon: 'compass',
         items: purposeItems({ ...$state.snapshot(p) }.purpose, (purpose) =>
           todo.saveProject({ ...$state.snapshot(p), purpose }),
@@ -358,7 +359,9 @@
           <span
             class="gmeter"
             class:over={words.over}
-            title="{words.line}{words.status ? ` — ${words.status}` : ''}"
+            title="Done so far against the target: {words.line}{words.status
+              ? `. ${words.status}`
+              : ''}"
           >
             <span class="gtrack"
               ><span class="gfill" style="width: {Math.min(1, words.ratio) * 100}%"></span></span
@@ -440,7 +443,7 @@
   {/if}
 
   {#if current.length === 0 && finished.length === 0 && !creating}
-    <p class="blank">No projects yet. Tasks go to the inbox until you make one.</p>
+    <p class="blank">No projects yet. Make one to group related tasks.</p>
   {/if}
 
   {#if creating}
@@ -458,9 +461,8 @@
   {#if todo.stats && todo.stats.loggedMinutes > 0}
     <SideHead label="Time" />
     <p class="logged">
-      {Math.round(todo.stats.loggedMinutes / 60)}h logged across
-      {todo.stats.blocks}
-      {todo.stats.blocks === 1 ? 'block' : 'blocks'}
+      {formatMinutes(todo.stats.loggedMinutes)} logged in
+      {plural(todo.stats.blocks, 'time block')}
     </p>
   {/if}
 
@@ -478,7 +480,7 @@
 {#if pendingDelete}
   <ConfirmDialog
     title={'Delete “' + pendingDelete.name + '”?'}
-    detail="Its tasks, their subtasks and every block of time booked against them will be removed too. It goes to Recently deleted first, where it can be put back."
+    detail="Its tasks, subtasks and booked time go with it. You can restore them from Recently deleted."
     confirmLabel="Delete project"
     onconfirm={remove}
     oncancel={() => (pendingDelete = null)}

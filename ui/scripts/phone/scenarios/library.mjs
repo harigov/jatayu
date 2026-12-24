@@ -340,7 +340,7 @@ const scenarios = [
     name: 'empty-favourites',
     run: async (ctx) => {
       await chooseShelf('Recipes')(ctx)
-      await filterRow(ctx, 'Favourites only')
+      await filterRow(ctx, 'Favorites only')
       await ctx.settle()
     },
   },
@@ -357,7 +357,7 @@ const scenarios = [
   {
     name: 'favourites',
     run: async (ctx) => {
-      await filterRow(ctx, 'Favourites only')
+      await filterRow(ctx, 'Favorites only')
       await ctx.settle()
     },
   },

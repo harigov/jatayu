@@ -1,0 +1,73 @@
+---
+title: Health
+about: Sleep, workouts, meals, medications and lab results on one page.
+group: Apps
+app: health
+settings: health
+order: 12
+related: goals, privacy, files, assistant
+words: apple health, health connect, fitness, steps, apple watch, glucose, diabetes, cgm, libre, calories, food diary, pills, meds, prescriptions, blood test, mood, weight
+---
+
+Health puts what your watch and phone measure beside what you take, eat and feel, and the papers from your doctors. Open it from the app bar. If it isn’t there, turn it on in [Settings → General](settings:general).
+
+It is not a medical device. It shows your own numbers against targets you set, and it can be wrong. Ask your doctor before you act on them, and keep a glucose sensor’s own alarms on.
+
+## Getting your data in
+
+Most of this starts in [Settings → Health](settings:health), under **Sources**.
+
+- **From your phone:** in the Jatayu phone app, choose **Connect Apple Health** or **Connect Health Connect**. It sends the last thirty days, then what’s new while you use the app. An iPhone can also send in the background. What you later delete on the phone stays in Jatayu.
+- **Your iPhone history:** in Apple’s Health app, tap your picture, then **Export All Health Data**. Back here, press **Choose export.zip…**. Importing twice adds nothing twice.
+- **A FreeStyle Libre sensor:** choose **Connect FreeStyle Libre** and sign in to LibreLinkUp. It only holds about twelve hours, so bring older readings in with **Import a LibreView export**.
+- **By hand:** in Health, open **Vitals** and choose **Add a reading** for weight, blood pressure, glucose, measurements and the like.
+
+When two devices count the same steps, only one counts. Change which under **Preferred device**. Pausing a source stops new data, and deleting it keeps what it brought.
+
+## Reading the Overview
+
+**Overview** shows today: last night’s sleep, activity, food, mood, doses due and trends. **Readiness** is a score out of 100 that compares today with your own last 30 days. It needs about a week of heart and sleep data. Readiness, the sleep score and muscle recovery are Jatayu’s own rough guides, not medical measures.
+
+The other pages are in the sidebar. On Overview and the pages with charts, the left and right arrow keys go back and forward in time, and **T** returns to today.
+
+## Workouts and your body
+
+In **Training**, press **Start workout**, add exercises and log each set. Finishing shows your volume and personal bests.
+
+On the body card, **Add photos** opens a body check-in. Your AI provider estimates body fat and sizes from the photos, and you correct them before saving. **Enter it myself** skips the estimate. **Add a scan report** reads a DEXA or similar report.
+
+## Logging meals and mood
+
+In **Nutrition**, choose **Log a meal**. Search for a food, look up a barcode, make your own, or start **From a photo**. Amounts guessed from a photo are marked as estimates until you check them.
+
+In **Mind**, log a mood, meditation or an ache. Two short questionnaires for depression and anxiety are off until you turn them on.
+
+## Medications and conditions
+
+Add each medication under **Medications** with its times. Jatayu reminds you, and you press **Taken** or **Skip**. Timing rules you add, such as an empty stomach, are checked afterwards and shown as notes. To keep a medication’s history, set it to **Stopped** instead of deleting it.
+
+**Conditions** can start from a plan for type 1 diabetes, type 2 diabetes or an underactive thyroid. You review its targets and tests before anything is added. **Prepare for a visit**, on a condition, writes a page for your next appointment. Read it before you share it.
+
+## Adding lab reports
+
+Under **Records**, add a PDF or picture, then choose **Read results**. Nothing is saved until you check each value against the page and press **Save results**. These documents are always encrypted, even though other [files](help:files) may not be.
+
+## What Jatayu does here
+
+Jatayu answers questions about your health data. It logs what you tell it, such as a meal, dose, reading, lab result, workout sets or mood, without asking first. It can’t change your medications or conditions.
+
+Photos of meals, labels and your body, and your documents, go to your AI provider only when you ask for them to be read. So does the data behind a visit summary, and what Jatayu reads to answer you. [What leaves your computer](help:privacy) has the list.
+
+## Questions
+
+**Why is there no Readiness score?**
+It needs about a week of history, including heart rate variability or resting heart rate and one other measure.
+
+**Why is data from my phone missing?**
+Open the app on the phone so it can send. Then look at **What it may read** in the phone’s [Settings → Health](settings:health). An iPhone never tells Jatayu what it was refused.
+
+**Why are my steps lower than the total of my devices?**
+Overlapping steps are counted once, from the preferred device.
+
+**Can I see glucose in mmol/L?**
+Yes, under **Units & food** in [Settings → Health](settings:health). Only the display changes.

@@ -388,7 +388,8 @@
       reach.length > 1
         ? `${reach.slice(0, -1).join(', ')} and ${reach.at(-1)}`
         : (reach[0] ?? 'what is here')
-    return `${agent.displayName} can read and change your ${list}${web ? ', and look things up on the web' : ''}. Deletions stop and ask first.`
+    const asks = agent.settings?.confirmDestructive !== false ? ' It asks before deleting.' : ''
+    return `${agent.displayName} can read and change your ${list}${web ? ', and search the web' : ''}.${asks}`
   })
   /** Chips for the open app, in the rail; the page has its own, larger set. */
   const railStarts = $derived(askExamples(app.section))
@@ -404,16 +405,16 @@
   const suggestions = $derived(
     web
       ? [
-          'What is on my plate today?',
-          'What is the weather looking like this weekend?',
+          'What’s on my plate today?',
+          'What’s the weather this weekend?',
           PLAN_MESSAGES.week,
           'Find a quick recipe for dinner tonight and add what I need to my list',
         ]
       : [
-          'What is on my plate today?',
+          'What’s on my plate today?',
           PLAN_MESSAGES.week,
-          'What have I been writing about in my journal lately?',
-          'Which of my goals have I not touched this month?',
+          'What have I been journaling about lately?',
+          'Which goals haven’t I touched this month?',
         ],
   )
 </script>
@@ -433,7 +434,7 @@
     aria-live="polite"
     aria-relevant="additions"
     aria-busy={agent.busy}
-    aria-label="Conversation"
+    aria-label="Chat"
   >
     <div class="column">
       {#if agent.turns.length === 0}
@@ -453,9 +454,9 @@
             </div>
             {#if !web}
               <p class="aside">
-                It cannot reach the web yet, so searching, reading pages and the weather are off.
+                Web access is off, so no searches, web pages or weather.
                 <button class="link" onclick={() => panels.openSettings('web', 'access')}>
-                  Turn them on
+                  Turn it on
                 </button>
               </p>
             {/if}

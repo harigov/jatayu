@@ -92,6 +92,7 @@
     PropValue,
   } from '../../lib/types'
   import FileThumb from './FileThumb.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import PhoneBack from '../ui/PhoneBack.svelte'
@@ -293,12 +294,12 @@
   function addProperty(f: FileEntry) {
     const word = newWord.trim()
     if (!PROP_WORD.test(word)) {
-      newProblem = 'A key is a word: letters, digits, - and _, starting with a letter.'
+      newProblem = 'Use letters, numbers, - or _ and start with a letter.'
       return
     }
     const key = `user.${word}`
     if (f.properties && key in f.properties) {
-      newProblem = `${key} is already set.`
+      newProblem = `${key} already exists. Pick another name.`
       return
     }
     const value =
@@ -308,8 +309,7 @@
           ? emptyProp(newType)
           : propFromText(newType, newText)
     if (!value) {
-      newProblem =
-        newType === 'number' ? 'That is not a number.' : 'That is not a date (2026-11-15).'
+      newProblem = newType === 'number' ? 'Enter a number.' : 'Enter a date like 2026-11-15.'
       return
     }
     adding = false
@@ -349,9 +349,9 @@
   }
 
   function where(f: FileEntry): string {
-    if (f.storage.kind === 'sealed') return 'Encrypted, kept in the vault'
+    if (f.storage.kind === 'sealed') return 'Encrypted, in your vault'
     const at = f.storage.path.lastIndexOf('/')
-    return at < 0 ? 'The top of the files folder' : f.storage.path.slice(0, at)
+    return at < 0 ? 'Files folder' : f.storage.path.slice(0, at)
   }
 
   /** An instant as a day in words. (`longDate` is for a day, `YYYY-MM-DD`: a
@@ -363,9 +363,9 @@
 
   function status(f: FileEntry): string | null {
     const s = f.status
-    if (s.state === 'missing') return `Missing from the folder since ${dayOf(s.since)}.`
+    if (s.state === 'missing') return `Not found in your files folder since ${dayOf(s.since)}.`
     if (s.state === 'trashed') {
-      return `In the trash since ${dayOf(s.at)}${s.from ? `, from ${s.from}` : ''}.`
+      return `Deleted ${dayOf(s.at)}${s.from ? `, from ${s.from}` : ''}.`
     }
     return null
   }
@@ -432,7 +432,7 @@
     const m = contents?.media
     if (contents?.state !== 'ready' || !m) return null
     if (m.kind === 'music' && !m.source?.startsWith('Transcribed')) return 'Transcribe now'
-    if (m.kind !== 'picture' && m.complete === false) return 'Carry on'
+    if (m.kind !== 'picture' && m.complete === false) return 'Continue'
     return null
   })
 
@@ -536,7 +536,7 @@
       made = {
         file: f.id,
         item,
-        shelf: library.kinds.find((k) => k.id === item.kindId)?.name ?? 'your library',
+        shelf: library.kinds.find((k) => k.id === item.kindId)?.name ?? 'your Library',
       }
     } finally {
       making = false
@@ -627,7 +627,7 @@
     const main: TopBarAction =
       readable && readerOnly
         ? asRead
-        : { id: 'open', label: 'Open', icon: 'link', run: () => files.open(f.id) }
+        : { id: 'open', label: 'Open', icon: 'eye', run: () => files.open(f.id) }
     const actions: (TopBarAction | false)[] = [
       request !== null && {
         id: 'play',
@@ -638,7 +638,7 @@
       readable && !readerOnly && asRead,
       {
         id: 'favourite',
-        label: f.favourite ? 'Unfavourite' : 'Favourite',
+        label: f.favourite ? 'Remove from favorites' : 'Add to favorites',
         icon: 'star',
         on: f.favourite,
         disabled: locked,
@@ -687,7 +687,7 @@
           : [
               {
                 id: 'delete',
-                label: 'Move to the trash',
+                label: 'Delete',
                 icon: 'trash' as const,
                 danger: true,
                 run: () => void files.trash([f.id]),
@@ -720,7 +720,7 @@
         !inLibrary &&
         made?.file !== f.id && {
           id: 'library',
-          label: making ? 'Adding…' : 'Add to library',
+          label: making ? 'Adding…' : 'Add to Library',
           icon: 'plus' as const,
           disabled: making,
           run: () => void addToLibrary(f),
@@ -815,7 +815,7 @@
               {status(f)}
               {#if f.status.state === 'trashed'}
                 <button class="link inline" onclick={() => void files.restore([f.id])}>
-                  Put it back
+                  Restore
                 </button>
               {:else if f.status.state === 'missing'}
                 <button class="link inline" onclick={() => void files.restoreFromBackup(f.id)}>
@@ -960,10 +960,10 @@
               </datalist>
               {#if f.media.gps && !files.settings?.namePlaces && !f.place}
                 <p class="hint">
-                  This picture knows where it was taken.
+                  This photo has a location. Turn on
                   <button class="link inline" onclick={() => panels.openSettings('files')}>
                     Name places
-                  </button> in Settings to fill this in.
+                  </button> to fill in the place.
                 </p>
               {/if}
             </section>
@@ -1032,7 +1032,7 @@
           <h3 class="eyebrow group">The file</h3>
 
           <section>
-            <span class="field-label">Properties</span>
+            <span class="field-label">Custom fields</span>
             {#if properties.length > 0}
               <ul class="props">
                 {#each properties as [key, value] (key)}
@@ -1111,7 +1111,7 @@
                     class="field small"
                     bind:value={newWord}
                     placeholder="key"
-                    aria-label="Property key"
+                    aria-label="Field name"
                     autocomplete="off"
                     spellcheck="false"
                   />
@@ -1147,7 +1147,7 @@
               </form>
             {:else if !locked}
               <button class="btn btn-sm add" onclick={startAdding}>
-                <Icon name="plus" size={12} /> Add a property
+                <Icon name="plus" size={12} /> Add a field
               </button>
             {/if}
           </section>
@@ -1172,7 +1172,7 @@
                 <dd>{f.media.pages}</dd>
               {/if}
               {#if f.media.codec}
-                <dt>Codec</dt>
+                <dt>Format</dt>
                 <dd>{f.media.codec}</dd>
               {/if}
               {#if taken(f.media)}
@@ -1241,11 +1241,17 @@
 
           {#if wordy}
             <section aria-label="Contents">
-              <span class="field-label">Contents</span>
+              <span class="field-label"
+                >Contents
+                <InfoTip
+                  label="Contents"
+                  text="Jatayu reads documents and recordings so you can search and ask about them."
+                /></span
+              >
               {#if !contents}
                 <p class="hint">Looking…</p>
               {:else if contents.state === 'unsupported'}
-                <p class="hint">{contents.reason ?? 'This file has no words to read.'}</p>
+                <p class="hint">{contents.reason ?? 'No text in this file.'}</p>
               {:else}
                 <p class="state" role="status">
                   {#if contents.state === 'ready'}
@@ -1253,15 +1259,15 @@
                       ? ', partway'
                       : ''}{contents.media?.source ? ` · ${contents.media.source}` : ''}
                   {:else if contents.state === 'waiting'}
-                    Waiting its turn{contents.totalMs > 0
-                      ? ` (${formatSpan(contents.totalMs)} of sound)`
+                    Waiting{contents.totalMs > 0
+                      ? ` (${formatSpan(contents.totalMs)} of audio)`
                       : ''}
                   {:else if contents.state === 'working'}
                     {readingOf(contents.format ?? 'pdf') === 'look'
                       ? 'Describing'
                       : 'Reading'}{done !== null ? `, ${done}%` : '…'}
                   {:else if contents.state === 'failed'}
-                    Could not be read
+                    Couldn’t read it
                   {:else}
                     Not read yet
                   {/if}
@@ -1373,8 +1379,8 @@
                 onchange={(e) => change(f, { hidden: e.currentTarget.checked })}
               />
               <span>
-                <b>Hide it</b>
-                <small>Left out of Photos and the lists, unless hidden files are shown.</small>
+                <b>Hide from Photos</b>
+                <small>Hidden from Photos and lists unless you show hidden files.</small>
               </span>
             </label>
           </section>

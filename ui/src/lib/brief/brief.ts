@@ -51,13 +51,13 @@ export const SECTION_INFO: Record<BriefSection, SectionInfo> = {
   review: {
     title: 'How today went',
     weekly: 'Last week',
-    blurb: 'What got done, what slipped, and what the meetings left you to do.',
+    blurb: 'What got done, what didn’t, and what your meetings left you to do.',
     icon: 'check',
     only: ['evening', 'weekly'],
   },
   week: {
     title: 'The week ahead',
-    blurb: 'The shape of the week day by day: the busy days, the meetings that matter, deadlines.',
+    blurb: 'Your week day by day: busy days, key meetings and deadlines.',
     icon: 'week',
     only: ['weekly'],
   },
@@ -84,7 +84,7 @@ export const SECTION_INFO: Record<BriefSection, SectionInfo> = {
   },
   mail: {
     title: 'Waiting on you',
-    blurb: 'Threads waiting on your reply, and replies worth a nudge.',
+    blurb: 'Mail waiting on your reply, and follow-ups worth sending.',
     icon: 'mail',
   },
   weather: {

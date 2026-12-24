@@ -47,7 +47,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 /// The sentence for a sign-in nobody is waiting on.
 const SIGN_IN_ENDED: &str = "That sign-in has ended; start again.";
 
-const NOT_CONNECTED: &str = "OpenRouter isn't connected.";
+const NOT_CONNECTED: &str = "OpenRouter isn’t connected.";
 
 /// A sign-in that has been started and not yet finished: the secret half of
 /// the proof, which never leaves this computer until the code is exchanged.

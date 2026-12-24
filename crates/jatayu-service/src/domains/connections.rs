@@ -167,7 +167,7 @@ pub struct ConnectionSignInRef {
 /// Why a caller that is not the shell on this machine may not set up, change
 /// or start a program.
 const PROGRAMS_ARE_LOCAL: &str = "a connection that runs a program can be set up, changed or \
-    started only from this computer's own window: from anywhere else it would be a way to run \
+    started only from this computer’s own window: from anywhere else it would be a way to run \
     anything on it";
 
 /// Whether `transport` is a program this computer would run.

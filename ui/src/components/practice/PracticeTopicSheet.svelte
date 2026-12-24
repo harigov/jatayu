@@ -8,6 +8,7 @@
   import { purpose as purposes } from '../../lib/goals/purpose.svelte'
   import type { PracticeTopic, Purpose } from '../../lib/types'
   import IconButton from '../ui/IconButton.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import PurposeField from '../goals/PurposeField.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
@@ -95,7 +96,13 @@
       <input class="field" maxlength="60" autocomplete="off" bind:value={name} />
     </label>
     <label>
-      <span class="field-label">What good looks like</span>
+      <span class="field-label"
+        >What good looks like
+        <InfoTip
+          label="What good looks like"
+          text="Jatayu writes and judges questions with this in mind."
+        /></span
+      >
       <textarea class="field" rows="3" maxlength="1000" bind:value={aim}></textarea>
     </label>
 

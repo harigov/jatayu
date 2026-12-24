@@ -118,9 +118,9 @@
   <AssistantOff />
   <SettingsSection title="The web">
     <SwitchRow
-      label="Let the assistant use the web"
-      hint="Searches, addresses, places and meeting attendees' names leave this computer."
-      info="A search, with attendees' names when preparing a meeting, goes to your search engine, a page's address to that site, a forecast's place to Open-Meteo, and places and routes to OpenStreetMap and Transitous."
+      label="Let Jatayu use the web"
+      hint="Your searches, web addresses, places and meeting guests’ names leave this computer."
+      info="Searches go to your search engine, pages to their sites, weather places to Open-Meteo, and places and routes to OpenStreetMap and Transitous."
       checked={settings.web}
       onchange={(web: boolean) => agent.change({ web })}
     />
@@ -128,18 +128,18 @@
       {#if app.can('driveBrowser')}
         <SwitchRow
           child
-          label="Let the assistant use a browser"
+          label="Let Jatayu use a browser"
           hint="For sites that need a click or a form. It asks before typing anything."
-          info="It works in a private copy of Chrome or Chromium that is signed in to nothing, is thrown away afterwards, and cannot reach this computer or your network. It never types passwords, codes or card details."
+          info="Uses a separate, signed-out Chrome that’s deleted afterwards and can’t reach your computer or network. It never types passwords, codes or card details."
           checked={settings.browser ?? false}
           onchange={(browser: boolean) => agent.change({ browser })}
         />
       {/if}
       <SwitchRow
         child
-        label="Ask before opening an address the assistant made up"
-        hint="Off, a page it read could steer it into sending something out in an address."
-        info="Searches never ask, nor do pages you or a search pointed it to. An address it put together itself does, when it carries what could be data or comes after reading mail or a page. Unattended work always stops there."
+        label="Ask before opening unfamiliar web addresses"
+        hint="Off: a harmful page could trick Jatayu into leaking your information."
+        info="Searches and links from you or a search open freely. Jatayu asks about an address it built that could carry your data. Routines stop there."
         checked={settings.confirmWeb ?? true}
         onchange={(confirmWeb: boolean) => agent.change({ confirmWeb })}
       />
@@ -148,15 +148,15 @@
   {#if settings.web}
     <SettingsSection
       title="Safe websites"
-      note="Pages here, and on the sites under them, open without asking."
-      info="“Always allow” on a question from the assistant adds a site here too. An address that seems to carry data still asks, after the assistant has read somebody else's words."
+      note="Jatayu opens these sites, and their subdomains, without asking."
+      info="“Always allow” also adds a site here. Jatayu still asks if an address seems to carry your data after it has read mail or pages."
     >
       <ListEditor
         label="Safe websites"
         items={settings.safeSites ?? []}
         key={(site: string) => site}
         name={(site: string) => site}
-        empty="None yet."
+        empty="No safe websites yet."
         placeholder="example.com"
         {busy}
         onadd={(site: string) => changeSites(() => agent.trustSite(site))}
@@ -172,15 +172,15 @@
   <AssistantOff />
   <SettingsSection
     title="Site shortcuts"
-    note="“Search Amazon for headphones” opens Amazon's results in your browser."
-    info="It already knows {listedNames(
+    note="Say “Search Amazon for headphones” and the results open in your browser."
+    info="Jatayu already knows {listedNames(
       BUILT_IN_SEARCH_SITES,
-    )}. Add your own, or one with the same name to replace it: an Amazon for amazon.in, say."
+    )}. Add more, or reuse a name to replace one, such as Amazon for amazon.in."
   >
     {#if !(settings.desktop ?? true)}
       <LinkRow
-        label="These do nothing yet"
-        hint="“Let it act on this computer” is off, under Assistant."
+        label="Site shortcuts are off"
+        hint="Turn on “Let Jatayu act on this computer” in Assistant."
         tab="assistant"
         part="computer"
       />
@@ -212,7 +212,7 @@
         <input class="field name" aria-label="Name" placeholder="Amazon" bind:value={form.name} />
         <input
           class="field"
-          aria-label="Address, with {SEARCH_QUERY} where the words go"
+          aria-label="Search address, with {SEARCH_QUERY} where the search words go"
           placeholder="https://www.amazon.in/s?k={SEARCH_QUERY}"
           inputmode="url"
           autocapitalize="off"

@@ -331,7 +331,7 @@ impl Talks {
         let (reply, tool) = self.early.remove(&talk.card).unwrap_or_default();
         let draft = Draft { talk, answer, reply, tool };
         let panel = if now.failed {
-            let why = now.pending_error.clone().unwrap_or_else(|| "The reply did not come.".into());
+            let why = now.pending_error.clone().unwrap_or_else(|| "The reply didn’t come.".into());
             failed_card(&draft.talk, &draft.answer, &why)
         } else {
             replying_card(&draft)
@@ -639,7 +639,7 @@ fn quote_label(kind: &str) -> Option<&'static str> {
 pub(crate) fn confirm_actions(site: Option<&str>, can_park: bool) -> Vec<Action> {
     let mut actions = vec![
         Action::new("allow", "Allow").primary().icon("check"),
-        Action::new("deny", "Don't allow").icon("x"),
+        Action::new("deny", "Don’t allow").icon("x"),
     ];
     if let Some(site) = site {
         actions.push(Action::new("always", format!("Always allow {site}")));
@@ -766,7 +766,7 @@ fn failed_card(talk: &Talk, answer: &str, why: &str) -> Panel {
     }
     let said = {
         let trimmed = why.trim();
-        if trimmed.is_empty() { "The reply did not come." } else { trimmed }
+        if trimmed.is_empty() { "The reply didn’t come." } else { trimmed }
     };
     card.blocks.push(Block::Conversation {
         turns: vec![
@@ -1063,7 +1063,7 @@ mod tests {
         assert_eq!(plain[0].label, "Allow");
         assert!(plain[0].primary, "Allow goes ahead");
         assert_eq!(plain[0].icon.as_deref(), Some("check"));
-        assert_eq!(plain[1].label, "Don't allow");
+        assert_eq!(plain[1].label, "Don’t allow");
         assert_eq!(plain[1].icon.as_deref(), Some("x"));
         assert!(!plain[1].primary);
 

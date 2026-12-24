@@ -221,8 +221,7 @@ class BriefState {
         if (isLocked(e)) return this.#stopMaking(kind)
       }
       if (Date.now() - since > GIVE_UP_MS) {
-        this.error =
-          'The brief is taking longer than it should. It will appear here when it is done.'
+        this.error = 'The brief is taking longer than usual. It’ll appear here when it’s ready.'
         this.#stopMaking(kind)
         return
       }
@@ -235,8 +234,8 @@ class BriefState {
     this.#stopMaking(kind)
     if (run.outcome !== 'done' || !run.brief) {
       this.error = run.reason?.trim()
-        ? `The brief could not be made: ${run.reason.trim()}`
-        : 'The brief could not be made.'
+        ? `Can’t write the brief. ${run.reason.trim()}`
+        : 'Can’t write the brief. Try again.'
     }
     await this.refresh()
   }

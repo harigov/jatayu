@@ -21,14 +21,14 @@
 
 {#if admin.tokens.length > 0}
   <section aria-labelledby="admin-tokens-head">
-    <span class="eyebrow" id="admin-tokens-head">Administrators’ tokens</span>
+    <span class="eyebrow" id="admin-tokens-head">Administrator tokens</span>
     <ul>
       {#each admin.tokens as t (t.id)}
         <li>
           <span class="name">
             <b>{t.name}</b>
             {#if t.current}<span class="pill">This computer</span>{/if}
-            <small>Made {shortDate(t.created)} · last used {lastSeenLabel(t.lastSeen)}</small>
+            <small>Created {shortDate(t.created)} · last used {lastSeenLabel(t.lastSeen)}</small>
           </span>
           <button
             class="btn btn-sm btn-ghost-danger"
@@ -47,8 +47,8 @@
   <ConfirmDialog
     title={`Revoke ${revoking.name}?`}
     detail={revoking.current
-      ? 'This is the token this computer is using. This computer will lose access to this page until you paste another.'
-      : 'Anything using this token can no longer administer the server.'}
+      ? 'This computer is using this token. You’ll lose this page until you paste another.'
+      : 'Anything using this token can no longer manage the server.'}
     confirmLabel="Revoke token"
     onconfirm={() => void revoke()}
     oncancel={() => (revoking = null)}

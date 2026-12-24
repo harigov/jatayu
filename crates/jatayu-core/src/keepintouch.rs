@@ -621,7 +621,7 @@ pub fn mentions_schema() -> Value {
 /// entry says "yesterday" and "on Friday", and means them from that day.
 pub fn mentions_prompt(title: &str, date: Date, body: &str) -> String {
     let body: String = body.chars().take(MAX_ENTRY_CHARS).collect();
-    format!("Entry for {} ({date}), titled \"{title}\":\n\n{body}", date.strftime("%A %-d %B %Y"))
+    format!("Entry for {} ({date}), titled \"{title}\":\n\n{body}", date.strftime("%A, %B %-d, %Y"))
 }
 
 /// Read a model's answer, believing only what the entry bears out.
@@ -806,7 +806,7 @@ fn last_time(person: &PersonDue) -> String {
         return "No catch-up logged yet.".to_string();
     };
     let how = person.last_via.map(Via::phrase).filter(|p| !p.is_empty());
-    let mut line = format!("Last caught up {}", day.strftime("%-d %B %Y"));
+    let mut line = format!("Last caught up {}", day.strftime("%B %-d, %Y"));
     if let Some(how) = how {
         line.push(' ');
         line.push_str(how);
@@ -836,7 +836,7 @@ pub fn overdue_task(item: &Item, person: &PersonDue) -> (Task, String) {
 /// The reason is the writer's own few words; how to reach them is the card's.
 pub fn follow_up_task(item: &Item, reason: &str, on: Date) -> (Task, String) {
     let mut task = Task::new(format!("Get in touch with {}", item.title));
-    let why = format!("From your journal, {}: {reason}", on.strftime("%-d %b"));
+    let why = format!("From your journal, {}: {reason}", on.strftime("%b %-d"));
     let reach = how_to_reach(item);
     task.notes = if reach.is_empty() { why.clone() } else { format!("{why}\n\n{reach}") };
     (task, why.chars().take(MAX_WHY_CHARS).collect())
@@ -1118,7 +1118,7 @@ mod tests {
         let due = person_due(&rafa, &[log], &settings(), TODAY, TODAY).unwrap();
         let (task, why) = overdue_task(&rafa, &due);
         assert_eq!(task.title, "Get in touch with Rafa");
-        assert!(task.notes.contains("Last caught up 14 September 2026 by phone"));
+        assert!(task.notes.contains("Last caught up September 14, 2026 by phone"));
         assert!(task.notes.contains("Telephone: +1 555 0100"));
         assert!(why.starts_with("Every 30 days, and it has been 52."));
         assert!(why.chars().count() <= MAX_WHY_CHARS);
@@ -1207,13 +1207,13 @@ mod tests {
         let rafa = with(person("Rafa Kumar"), FACT_PHONE, "+1 555 0100");
         let (task, why) = follow_up_task(&rafa, "meant to call him", date(2026, 11, 20));
         assert_eq!(task.title, "Get in touch with Rafa Kumar");
-        assert_eq!(why, "From your journal, 20 Nov: meant to call him");
+        assert_eq!(why, "From your journal, Nov 20: meant to call him");
         assert_eq!(
             task.notes,
-            "From your journal, 20 Nov: meant to call him\n\nTelephone: +1 555 0100"
+            "From your journal, Nov 20: meant to call him\n\nTelephone: +1 555 0100"
         );
         let (bare, _) = follow_up_task(&person("Sam"), "unwell", date(2026, 11, 20));
-        assert_eq!(bare.notes, "From your journal, 20 Nov: unwell");
+        assert_eq!(bare.notes, "From your journal, Nov 20: unwell");
     }
 
     #[test]
@@ -1229,7 +1229,7 @@ mod tests {
         );
         let prompt = mentions_prompt("Tuesday", date(2026, 11, 24), "Called Mum.");
         assert!(
-            prompt.starts_with("Entry for Tuesday 24 November 2026 (2026-11-24), titled"),
+            prompt.starts_with("Entry for Tuesday, November 24, 2026 (2026-11-24), titled"),
             "{prompt}"
         );
     }

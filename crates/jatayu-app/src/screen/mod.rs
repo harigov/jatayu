@@ -102,14 +102,14 @@ const SLACK: Duration = Duration::from_millis(60);
 const AT_A_TIME: usize = 60;
 
 /// What is said when the person moved the mouse or pressed a key meanwhile.
-const TOOK_IT_BACK: &str = "They used the mouse or keyboard themselves, so this stopped. Do not \
+const TOOK_IT_BACK: &str = "They used the mouse or keyboard themselves, so this stopped. Don’t \
                             carry on: say where you got to and ask whether to continue.";
 
 /// What is said when the turn this was for was stopped.
 const STOPPED: &str = "Stopped.";
 
 /// What is said when a key would go to Jatayu's own window.
-const OWN_WINDOW: &str = "Jatayu's own window has the keyboard, so nothing was typed. Open or \
+const OWN_WINDOW: &str = "Jatayu’s own window has the keyboard, so nothing was typed. Open or \
                           click the application it is meant for first.";
 
 /// The screen and the hand on it. One for the app's life; one thing at a time.
@@ -192,7 +192,7 @@ impl Screen {
             tauri::async_runtime::spawn(async move { this.perform(acts, start, stops).await });
         doing.await.unwrap_or_else(|e| {
             tracing::warn!(error = %e, "using the computer did not finish");
-            Err("That didn't finish.".to_string())
+            Err("That didn’t finish.".to_string())
         })
     }
 
@@ -576,7 +576,7 @@ fn picture_of(shots: &[Shot], area: Option<Area>) -> Result<(String, u32, u32), 
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 82)
         .encode_image(&rgb)
-        .map_err(|e| format!("The picture of the screen could not be made: {e}"))?;
+        .map_err(|e| format!("The picture of the screen couldn’t be made: {e}"))?;
     Ok((base64::engine::general_purpose::STANDARD.encode(&jpeg), width, height))
 }
 

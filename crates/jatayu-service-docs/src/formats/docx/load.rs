@@ -45,7 +45,7 @@ const NOT_DOCX: &str = "a Word document";
 /// The most pictures taken out of one file.
 const MAX_PICTURES: usize = 500;
 /// What every file made elsewhere loses.
-const LOOKS: &str = "the fonts, colours and spacing it was given";
+const LOOKS: &str = "the fonts, colors and spacing it was given";
 
 /// A Word file read back into Markdown and the pictures in it.
 pub fn load(bytes: &[u8]) -> Result<Loaded, ParseError> {

@@ -333,8 +333,8 @@ export function validHandle(handle: string): boolean {
 /** Why a handle being typed is not one yet, or `null`. Quiet for an empty box. */
 export function handleProblem(raw: string): string | null {
   if (raw === '') return null
-  if (raw !== raw.toLowerCase()) return 'Use lower-case letters.'
-  if (raw.length > 32) return 'Thirty-two characters at most.'
+  if (raw !== raw.toLowerCase()) return 'Use lowercase letters.'
+  if (raw.length > 32) return '32 characters at most.'
   if (!/^[a-z0-9]/.test(raw)) return 'Start with a letter or a digit.'
   if (!validHandle(raw)) return 'Letters, digits, dots, dashes and underscores only.'
   return null
@@ -445,7 +445,7 @@ export function stateLabel(user: AdminUser, now = Date.now()): string {
       return `Invited, ${inviteExpiry(user.inviteExpiresAt, now)}`
     case 'disabled': {
       const since = user.disabledSince ? shortDate(user.disabledSince) : ''
-      return since ? `Disabled since ${since}` : 'Disabled'
+      return since ? `Off since ${since}` : 'Off'
     }
     default:
       return 'Active'
@@ -466,8 +466,8 @@ export function storageLabel(storage: StorageUse | null | undefined): string {
 /** Whether their vault is open, and what happens after a restart. */
 export function vaultLabel(user: Pick<AdminUser, 'open' | 'deviceUnlock' | 'state'>): string {
   if (user.state !== 'active') return '–'
-  if (user.open) return 'Open'
-  return user.deviceUnlock ? 'Locked since restart, will reopen by itself' : 'Locked since restart'
+  if (user.open) return 'Unlocked'
+  return user.deviceUnlock ? 'Locked since restart, will unlock by itself' : 'Locked since restart'
 }
 
 /** Their last copy, from the backups table. */
@@ -504,7 +504,7 @@ export function peopleLine(p: AdminHealth['people']): string {
   const parts = [
     p.active > 0 ? `${p.active} active` : '',
     p.invited > 0 ? `${p.invited} invited` : '',
-    p.disabled > 0 ? `${p.disabled} disabled` : '',
+    p.disabled > 0 ? `${p.disabled} off` : '',
   ].filter(Boolean)
   return parts.length > 0 ? parts.join(', ') : 'Nobody yet'
 }
@@ -513,12 +513,12 @@ export function peopleLine(p: AdminHealth['people']): string {
 export function inviteSentence(invited: Pick<Invited, 'handle' | 'code' | 'expiresAt'>): string {
   const when = shortDate(invited.expiresAt)
   const until = when ? ` It works until ${when}.` : ''
-  return `Give @${invited.handle} the code ${invited.code}.${until} It is shown once; the server keeps only a fingerprint of it.`
+  return `Give @${invited.handle} the code ${invited.code}.${until} It’s shown only now.`
 }
 
 /** The notice after removing somebody: it never claims their files are gone. */
 export function removedSentence(removed: Removed): string {
-  return `@${removed.handle} is removed. Their files are still on the server in ${removed.folder}; delete that folder yourself when you are sure.`
+  return `@${removed.handle} is removed. Their files are still on the server in ${removed.folder}; delete that folder when you’re sure.`
 }
 
 /** The month in words: `2026-11` is "November 2026". */
@@ -581,18 +581,18 @@ export function slotSummary(settings: ModelSettings, slot: ModelSlot): string {
     case 'decision': {
       const d = settings.decision
       return d
-        ? `Set: ${d.model} at ${d.api === 'local' ? 'this server' : endpointHost(d.url)}`
-        : 'Not set'
+        ? `${d.model} at ${d.api === 'local' ? 'this server' : endpointHost(d.url)}`
+        : 'Not set up'
     }
     case 'speech':
-      return settings.speech ? 'Set' : 'Not set'
+      return settings.speech ? 'Set up' : 'Not set up'
     case 'voice':
-      return settings.voice ? 'Set' : 'Not set'
+      return settings.voice ? 'Set up' : 'Not set up'
     case 'image':
-      return settings.image ? 'Set' : 'Not set'
+      return settings.image ? 'Set up' : 'Not set up'
     default: {
       const c = settings[slot]
-      return c ? `Set: ${c.model} at ${endpointHost(c.baseUrl)}` : 'Not set'
+      return c ? `${c.model} at ${endpointHost(c.baseUrl)}` : 'Not set up'
     }
   }
 }
@@ -609,10 +609,9 @@ export function codeOf(e: unknown): string {
 export function tokenProblem(raw: string): string | null {
   const token = raw.trim()
   if (token === '') return null
-  if (token.length > 512) return 'That is too long to be a token.'
+  if (token.length > 512) return 'That’s too long to be a token.'
   // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(token))
-    return 'A token has no line breaks or control characters.'
+  if (/[\u0000-\u001f\u007f]/.test(token)) return 'A token is a single line. Copy it again.'
   return null
 }
 

@@ -38,7 +38,7 @@
         {#if day.sleep}
           <dd><Figure text={durationText(day.sleep.asleepMin)} /></dd>
         {:else}
-          <dd class="missing">Not recorded</dd>
+          <dd class="missing">No data</dd>
         {/if}
       </div>
     </dl>

@@ -324,7 +324,7 @@ pub fn contents(
     if file.origin == FileOrigin::Health {
         refused(
             &mut out,
-            "It is one of Health's files, which are read only by Health.".to_string(),
+            "It is one of Health’s files, which are read only by Health.".to_string(),
         );
         return Ok(out);
     }
@@ -340,7 +340,7 @@ pub fn contents(
     match file.status {
         FileStatus::Present => {}
         FileStatus::Trashed { .. } => {
-            refused(&mut out, "It is in the trash.".to_string());
+            refused(&mut out, "It’s in Recently deleted.".to_string());
             return Ok(out);
         }
         FileStatus::Missing { .. } => {
@@ -470,7 +470,7 @@ fn why_not_unasked(
         Reading::Parse => {}
     }
     if file.is_sealed() {
-        return Some("It is sealed in the vault, so it is read only when asked for.".into());
+        return Some("It’s encrypted in your vault, so it’s read only when you ask.".into());
     }
     if !settings.indexes(file) {
         return Some("It is outside the folders Settings \u{2192} Files reads.".into());

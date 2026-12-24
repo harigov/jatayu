@@ -131,7 +131,7 @@
         const bytes = await fetchWhole(fileUrl(f.id, fileVersion(f)))
         if (!gone) pdfData = bytes
       } catch {
-        if (!gone) pdfError = 'This PDF could not be read.'
+        if (!gone) pdfError = 'Couldn’t read this PDF.'
       }
     })()
     return () => {
@@ -361,7 +361,7 @@
       agent.supported &&
         !pinned && {
           id: 'ask',
-          label: 'Ask the assistant about this document',
+          label: 'Ask about this document',
           icon: 'sparkle',
           run: () => reader.ask(),
         },
@@ -499,7 +499,7 @@
         {/if}
 
         {#if reader.error}
-          <EmptyState lead="This document could not be opened.">
+          <EmptyState lead="Couldn’t open this document.">
             {#snippet note()}{reader.error}{/snippet}
             {#snippet action()}
               <button class="btn btn-outline" onclick={() => reader.close()}>Close</button>
@@ -508,7 +508,7 @@
         {:else if pdfError}
           <EmptyState lead={pdfError}>
             {#snippet note()}
-              Close it and try again, or save it from Files to look at it elsewhere.
+              Close it and try again, or export it from Files.
             {/snippet}
           </EmptyState>
         {:else if !outline || (isPdf && !pdfData)}

@@ -130,13 +130,12 @@
   {/if}
 
   {#if inProgress.loading && !inProgress.loaded}
-    <Loading label="Loading what you are partway through" centred />
+    <Loading label="Loading…" centred />
   {:else if inProgress.items.length === 0}
-    <EmptyState lead="Nothing partway through.">
+    <EmptyState lead="Nothing in progress.">
       {#snippet icon()}<Icon name="hourglass" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
-        What you start reading, listening to or watching — in the Feed, in Files or on a shelf —
-        waits here until you finish it.
+        Anything you start reading, playing or watching waits here until you finish.
       {/snippet}
     </EmptyState>
   {:else if entries.length === 0}

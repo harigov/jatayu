@@ -97,8 +97,8 @@ impl ProviderInfo {
             ),
             CalendarProvider::Other => (
                 "Another calendar",
-                "Any address publishing an iCalendar (.ics) feed \u{2014} a team calendar, \
-                 a fixture list, your country\u{2019}s public holidays.",
+                "An iCalendar (.ics) address: a team calendar, a fixture list or public \
+                 holidays.",
             ),
         };
         Self { id: p.as_str().to_string(), label: label.into(), hint: hint.into() }

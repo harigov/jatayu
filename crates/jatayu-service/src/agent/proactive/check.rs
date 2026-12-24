@@ -53,14 +53,14 @@ pub async fn check(
             .map_err(|e| e.message)?
     };
     if models.is_empty() {
-        return Err("no model to look with: set up the Small or Medium model".into());
+        return Err("no model to look with: set up the Fast or Everyday model".into());
     }
     let mut last = String::new();
     for access in models {
         let client = match crate::llm::client_for(&access) {
             Ok(client) => client,
             Err(e) => {
-                last = format!("could not reach the model: {e}");
+                last = format!("couldn’t reach your AI provider: {e}");
                 continue;
             }
         };

@@ -56,9 +56,7 @@
 </script>
 
 <div class="log">
-  <p class="lead">
-    Put back what you’d rather it had left alone, and it won’t do it again. Kept for 30 days.
-  </p>
+  <p class="lead">Undo anything Jatayu changed and it won’t do it again. Kept for 30 days.</p>
 
   <div class="showing">
     <Choice
@@ -70,11 +68,10 @@
   </div>
 
   {#if shown.length === 0}
-    <EmptyState lead="Nothing changed on its own">
+    <EmptyState lead="Jatayu hasn’t changed anything yet">
       {#snippet icon()}<Icon name="tick" size={34} weight={1.4} />{/snippet}
       {#snippet note()}
-        When it moves a task, sets time aside or rewrites what it remembers, it turns up here with
-        why.
+        When Jatayu moves a task, blocks time or updates a memory, you’ll see it here and why.
       {/snippet}
     </EmptyState>
   {/if}
@@ -92,15 +89,15 @@
               {/if}
             </div>
             {#if change.undoneAt}
-              <span class="dim">Put back {relativeTime(change.undoneAt)}</span>
+              <span class="dim">Undone {relativeTime(change.undoneAt)}</span>
             {:else}
               <button
                 class="btn btn-sm btn-outline"
                 disabled={busy === change.id}
-                aria-label={'Put back: ' + change.summary}
+                aria-label={'Undo: ' + change.summary}
                 onclick={() => void putBack(change)}
               >
-                Put back
+                Undo
               </button>
             {/if}
           </div>

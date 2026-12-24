@@ -156,7 +156,7 @@ impl RestApi {
         match status {
             401 => CommandError::new(
                 codes::FORBIDDEN,
-                format!("{} refused this account's credential", self.signer),
+                format!("{} refused this account’s credential", self.signer),
             ),
             400 => CommandError::new(
                 codes::INVALID,

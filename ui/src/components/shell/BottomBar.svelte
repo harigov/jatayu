@@ -12,6 +12,7 @@
   import { assistant } from '../../lib/assistant/assistant.svelte'
   import { jobs } from '../../lib/assistant/jobs.svelte'
   import { proposals } from '../../lib/assistant/proposals.svelte'
+  import { help } from '../../lib/help/help.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import { phoneBar, BAR_SIZE } from '../../lib/phone/phonebar.svelte'
   import { closesOnBack } from '../../lib/phone/phone.svelte'
@@ -147,6 +148,16 @@
         >
           <Symbol name="settings" size={20} />
           <span>Settings</span>
+        </button>
+        <button
+          class="row"
+          onclick={() => {
+            close()
+            help.show()
+          }}
+        >
+          <Icon name="help" size={20} />
+          <span>Help</span>
         </button>
         <button
           class="row"

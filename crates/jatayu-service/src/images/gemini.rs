@@ -69,14 +69,14 @@ impl GeminiPainter {
             return Err(match status.as_u16() {
                 404 => CommandError::new(
                     codes::NOT_FOUND,
-                    format!("{host} does not know the model \"{}\"", self.model),
+                    format!("{host} doesn’t have the model \"{}\"", self.model),
                 ),
                 // Gemini answers a bad key as a 400 too; the body is not
                 // read, so a refusal is told by the status alone.
                 400 | 422 => CommandError::new(
                     codes::INVALID,
                     format!(
-                        "{host} did not accept the model \"{}\", the prompt or the key",
+                        "{host} didn’t accept the model \"{}\", the prompt or the key",
                         self.model
                     ),
                 ),

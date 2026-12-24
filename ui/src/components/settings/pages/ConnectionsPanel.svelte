@@ -229,8 +229,8 @@
       {/snippet}
       <SettingsSection
         title="Services"
-        note="Accounts you have elsewhere that the assistant may use."
-        info="For example search a chat, file an issue or look through a drive. Each connection is one account on an MCP server, so one service can be added twice. What it may do is set per tool, inside each connection."
+        note="Let Jatayu use accounts you have elsewhere, like Slack or GitHub."
+        info="For example, search Slack or file an issue. Add a service twice for two accounts, and choose what each may do. Works over MCP, a common standard."
         aside={connections.view && connections.connections.length > 0 ? addButton : undefined}
       >
         {#if connections.error}<p class="set-pad error" role="alert">{connections.error}</p>{/if}
@@ -240,7 +240,7 @@
         {:else if connections.connections.length === 0}
           <EmptyState lead="Nothing is connected yet" centred={false}>
             {#snippet note()}
-              Add one to let the assistant reach a service you use.
+              Connect a service so Jatayu can look things up and act there.
             {/snippet}
             {#snippet action()}
               <button class="btn btn-primary" onclick={() => (screen = { kind: 'add' })}>
@@ -273,16 +273,15 @@
                   {#if following(v)}
                     <span class="following">Following</span>
                     <span class="why">
-                      You are told when one of its agents finishes, fails or needs you. Stop it
+                      Jatayu tells you when one of its agents finishes, fails or needs you. Stop it
                       under
                       <button class="link" onclick={() => panels.openSettings('runs')}>
-                        What it did</button
+                        What Jatayu did</button
                       >.
                     </span>
                   {:else}
                     <span class="why">
-                      Jatayu can watch its agents and tell you when one finishes, fails or needs
-                      you, wherever you are.
+                      Get told when one of its agents finishes, fails or needs you.
                     </span>
                     <button
                       class="btn btn-outline btn-sm"

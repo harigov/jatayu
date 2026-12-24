@@ -544,7 +544,7 @@ fn a_call_to_cancel_names_the_job_by_its_question_rather_than_its_id() {
 
     assert_eq!(
         tools::describe(&ctx, "cancel_job", &json!({ "id": job.id.to_string() })).as_deref(),
-        Some("Cancelled research: Which stove?")
+        Some("Canceled research: Which stove?")
     );
     assert_eq!(
         tools::describe(&ctx, "cancel_job", &json!({ "id": JobId::new().to_string() })),
@@ -578,7 +578,7 @@ fn a_read_only_vault_can_be_asked_after_but_not_told_to_start_or_cancel() {
         ("cancel_job", json!({ "id": job.id.to_string() })),
     ] {
         let err = refused(&ctx, tool, args);
-        assert!(err.contains("read-only"), "{tool}: got {err}");
+        assert!(err.contains("open read-only"), "{tool}: got {err}");
     }
 }
 
@@ -679,10 +679,7 @@ fn a_watch_that_looks_for_itself_is_written_asleep_and_due_at_once() {
     assert_eq!(out["status"], "waiting");
     assert_eq!(out["what"], "The lease");
     assert_eq!(out["name"], "The lease");
-    assert_eq!(
-        out["looks"],
-        "asks the assistant: Check my inbox for a reply from Sam about the lease"
-    );
+    assert_eq!(out["looks"], "asks Jatayu: Check my inbox for a reply from Sam about the lease");
     let rules = out["rules"].as_str().unwrap();
     for wanted in [
         "tells them: when Sam replies",
@@ -1678,6 +1675,6 @@ fn a_call_to_cancel_names_a_watch_by_what_it_watches() {
 
     assert_eq!(
         tools::describe(&ctx(&vault), "cancel_job", &json!({ "id": started["id"] })).as_deref(),
-        Some("Cancelled watch: The lease")
+        Some("Canceled watch: The lease")
     );
 }
