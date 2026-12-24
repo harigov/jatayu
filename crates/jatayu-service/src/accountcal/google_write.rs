@@ -75,15 +75,10 @@ use jiff::tz::TimeZone;
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tokio::time::sleep;
 
-use super::{
-    API, GoogleWhen, LocalStart, bearer, draft_for_series, is_rate_limit_reason, urlencoding_light,
-    zone_or_utc,
-};
-use crate::accountcal::{MAX_API_BYTES, calendar_after_retry_after, retry_after_delay};
+use super::{GoogleWhen, LocalStart, draft_for_series, urlencoding_light, zone_or_utc};
+use crate::accountcal::rest::{RestApi, gone};
 use crate::error::{CommandError, CommandResult, codes};
-use crate::http;
 use crate::service::Service;
 
 /// One event as `events.get` answers it -- only what a write needs to read.
@@ -153,83 +148,40 @@ impl WirePerson {
     }
 }
 
+/// Put `draft` on `calendar`. `api` is [`GOOGLE`](super::GOOGLE) but under
+/// test, where the whole conversation is with a mock server; the other three
+/// writes below take it for the same reason.
 pub(super) async fn create(
+    api: &RestApi,
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
     account: &Account,
     calendar: &Calendar,
     draft: &EventDraft,
 ) -> CommandResult<()> {
-    create_with_base(svc, vault, account, calendar, draft, API).await
-}
-
-pub(super) async fn load(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-    calendar: &Calendar,
-    event: &Event,
-) -> CommandResult<EditableEvent> {
-    load_with_base(svc, vault, account, calendar, event, API).await
-}
-
-pub(super) async fn update(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-    calendar: &Calendar,
-    event: &Event,
-    draft: &EventDraft,
-    scope: EventScope,
-) -> CommandResult<()> {
-    update_with_base(svc, vault, account, calendar, event, draft, scope, API).await
-}
-
-pub(super) async fn delete(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-    calendar: &Calendar,
-    event: &Event,
-    scope: EventScope,
-) -> CommandResult<()> {
-    delete_with_base(svc, vault, account, calendar, event, scope, API).await
-}
-
-/// [`create`]'s own body, over `base` rather than the hardcoded [`API`] --
-/// the same split as the parent's `sync_with_base`, so a test can point the
-/// whole conversation at a mock server. The other three `*_with_base`
-/// functions below are split for the same reason.
-async fn create_with_base(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-    calendar: &Calendar,
-    draft: &EventDraft,
-    base: &str,
-) -> CommandResult<()> {
+    let base: &str = &api.base;
     let cal = calendar_path(calendar)?;
-    let token = bearer(svc, vault, account).await?;
+    let token = api.bearer(svc, vault, account).await?;
     let mut body = event_body(draft, &[], false);
     if let Some(rule) = &draft.recurrence {
         body.insert("recurrence".into(), json!([rrule_line(rule, draft)]));
     }
     let url = format!("{base}/calendars/{cal}/events?sendUpdates=all");
-    send(Method::POST, &url, &token, Some(&Value::Object(body))).await?;
+    api.send(Method::POST, &url, &token, Some(&Value::Object(body))).await?;
     Ok(())
 }
 
-async fn load_with_base(
+pub(super) async fn load(
+    api: &RestApi,
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
     account: &Account,
     calendar: &Calendar,
     event: &Event,
-    base: &str,
 ) -> CommandResult<EditableEvent> {
     let cal = calendar_path(calendar)?;
-    let token = bearer(svc, vault, account).await?;
-    let item = get_event(base, &cal, &event.uid, &token).await?;
+    let token = api.bearer(svc, vault, account).await?;
+    let item = get_event(api, &cal, &event.uid, &token).await?;
     if item.status == "cancelled" {
         return Err(gone());
     }
@@ -238,7 +190,7 @@ async fn load_with_base(
     // does. One this account cannot open is reported as a rule the editor
     // cannot show, rather than refusing the whole event over it.
     let lines = match &item.recurring_event_id {
-        Some(series) => match get_event(base, &cal, series, &token).await {
+        Some(series) => match get_event(api, &cal, series, &token).await {
             Ok(series) => series.recurrence,
             Err(e) if e.code == codes::NOT_FOUND => Vec::new(),
             Err(e) => return Err(e),
@@ -289,7 +241,8 @@ async fn load_with_base(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn update_with_base(
+pub(super) async fn update(
+    api: &RestApi,
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
     account: &Account,
@@ -297,13 +250,12 @@ async fn update_with_base(
     event: &Event,
     draft: &EventDraft,
     scope: EventScope,
-    base: &str,
 ) -> CommandResult<()> {
     let cal = calendar_path(calendar)?;
-    let token = bearer(svc, vault, account).await?;
+    let token = api.bearer(svc, vault, account).await?;
     // Read first: whether this is part of a series, where it is now, and
     // who is already on it are all the server's to say, not the vault's.
-    let item = get_event(base, &cal, &event.uid, &token).await?;
+    let item = get_event(api, &cal, &event.uid, &token).await?;
     if item.status == "cancelled" {
         return Err(gone());
     }
@@ -318,11 +270,11 @@ async fn update_with_base(
         if !repeats && let Some(rule) = &draft.recurrence {
             body.insert("recurrence".into(), json!([rrule_line(rule, draft)]));
         }
-        return patch(base, &cal, &event.uid, &token, body).await;
+        return patch(api, &cal, &event.uid, &token, body).await;
     };
 
     let fetched =
-        if series == item.id { None } else { Some(get_event(base, &cal, &series, &token).await?) };
+        if series == item.id { None } else { Some(get_event(api, &cal, &series, &token).await?) };
     let master = fetched.as_ref().unwrap_or(&item);
     let recurrence = series_recurrence(&master.recurrence, draft);
     // "Does not repeat", chosen for the whole series: what is left is one
@@ -343,30 +295,31 @@ async fn update_with_base(
     if let Some(recurrence) = recurrence {
         body.insert("recurrence".into(), recurrence);
     }
-    patch(base, &cal, &series, &token, body).await
+    patch(api, &cal, &series, &token, body).await
 }
 
-async fn delete_with_base(
+pub(super) async fn delete(
+    api: &RestApi,
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
     account: &Account,
     calendar: &Calendar,
     event: &Event,
     scope: EventScope,
-    base: &str,
 ) -> CommandResult<()> {
+    let base: &str = &api.base;
     let cal = calendar_path(calendar)?;
-    let token = bearer(svc, vault, account).await?;
+    let token = api.bearer(svc, vault, account).await?;
     let id = match scope {
         EventScope::Occurrence => event.uid.clone(),
-        EventScope::Series => match get_event(base, &cal, &event.uid, &token).await {
+        EventScope::Series => match get_event(api, &cal, &event.uid, &token).await {
             Ok(item) => item.series().unwrap_or_else(|| event.uid.clone()),
             Err(e) if e.code == codes::NOT_FOUND => return Ok(()),
             Err(e) => return Err(e),
         },
     };
     let url = format!("{}?sendUpdates=all", event_url(base, &cal, &id));
-    match send(Method::DELETE, &url, &token, None).await {
+    match api.send(Method::DELETE, &url, &token, None).await {
         Ok(_) => Ok(()),
         // Already gone -- from another device, or by a delete whose answer
         // never arrived. Either way, what was asked for is true.
@@ -388,22 +341,22 @@ fn event_url(base: &str, cal: &str, id: &str) -> String {
     format!("{base}/calendars/{cal}/events/{}", urlencoding_light(id))
 }
 
-async fn get_event(base: &str, cal: &str, id: &str, token: &str) -> CommandResult<WireEvent> {
-    let answer = send(Method::GET, &event_url(base, cal, id), token, None).await?;
+async fn get_event(api: &RestApi, cal: &str, id: &str, token: &str) -> CommandResult<WireEvent> {
+    let answer = api.send(Method::GET, &event_url(&api.base, cal, id), token, None).await?;
     serde_json::from_value(answer.unwrap_or(Value::Null)).map_err(|e| {
         CommandError::new(codes::NETWORK, format!("could not read Google's answer: {e}"))
     })
 }
 
 async fn patch(
-    base: &str,
+    api: &RestApi,
     cal: &str,
     id: &str,
     token: &str,
     body: Map<String, Value>,
 ) -> CommandResult<()> {
-    let url = format!("{}?sendUpdates=all", event_url(base, cal, id));
-    send(Method::PATCH, &url, token, Some(&Value::Object(body))).await?;
+    let url = format!("{}?sendUpdates=all", event_url(&api.base, cal, id));
+    api.send(Method::PATCH, &url, token, Some(&Value::Object(body))).await?;
     Ok(())
 }
 
@@ -632,122 +585,10 @@ fn unreadable() -> CommandError {
     CommandError::new(codes::NETWORK, "Google's answer had a time in it that could not be read")
 }
 
-fn gone() -> CommandError {
-    CommandError::new(codes::NOT_FOUND, "that event is no longer on the calendar; refresh it")
-}
-
-/// One request, any method, with a bearer token and an optional JSON body --
-/// answering Google's JSON, or `None` when there is none (a 204 from a
-/// delete). Waits out a rate limit the way the parent's [`super::get_bytes`]
-/// does, honouring `Retry-After`; everything else that is not a 2xx becomes
-/// the code the module doc's "Which failure is which" names, through
-/// [`refusal`]. The token never appears in an error: nothing here formats
-/// the request, only Google's answer to it.
-async fn send(
-    method: Method,
-    url: &str,
-    token: &str,
-    body: Option<&Value>,
-) -> CommandResult<Option<Value>> {
-    let payload = body.map(serde_json::to_vec).transpose().map_err(|e| {
-        CommandError::new(
-            codes::INTERNAL,
-            format!("could not write that event out for Google: {e}"),
-        )
-    })?;
-    let mut attempt = 0u32;
-    loop {
-        attempt += 1;
-        let mut request = http::client()?.request(method.clone(), url).bearer_auth(token);
-        if let Some(payload) = &payload {
-            request = request
-                .header(reqwest::header::CONTENT_TYPE, "application/json")
-                .body(payload.clone());
-        }
-        let response = request.send().await.map_err(|e| {
-            CommandError::new(
-                crate::http::transport_code(&e),
-                format!("could not reach Google Calendar: {}", http::strip_url(&e.to_string())),
-            )
-        })?;
-        let status = response.status().as_u16();
-        let retry_after = retry_after_delay(response.headers());
-        // Capped, and with `reqwest`'s own wording left out of it: see the
-        // parent's `get_bytes`.
-        let answer = http::read_capped(response, MAX_API_BYTES, || {
-            "Google's answer was larger than this app will read".to_string()
-        })
-        .await?;
-        if matches!(status, 429 | 503) || (status == 403 && is_rate_limit_reason(&answer)) {
-            let policy = calendar_after_retry_after();
-            if policy.gives_up_after(attempt) {
-                return Err(CommandError::new(
-                    codes::RATE_LIMITED,
-                    "Google Calendar is turning this account's requests away for now; try again \
-                     in a minute",
-                ));
-            }
-            sleep(retry_after.unwrap_or_else(|| policy.delay_for(attempt))).await;
-            continue;
-        }
-        if !(200..300).contains(&status) {
-            return Err(refusal(&method, status, &answer));
-        }
-        if answer.iter().all(u8::is_ascii_whitespace) {
-            return Ok(None);
-        }
-        return serde_json::from_slice(&answer).map(Some).map_err(|e| {
-            CommandError::new(codes::NETWORK, format!("could not read Google's answer: {e}"))
-        });
-    }
-}
-
-/// A non-2xx answer to `method`, as the code and sentence the module doc's
-/// "Which failure is which" gives it.
-fn refusal(method: &Method, status: u16, answer: &[u8]) -> CommandError {
-    let because = google_says(answer).map(|reason| format!(": {reason}")).unwrap_or_default();
-    match status {
-        401 => CommandError::new(codes::FORBIDDEN, "Google refused this account's credential"),
-        400 => {
-            CommandError::new(codes::INVALID, format!("Google would not take that event{because}"))
-        }
-        403 => CommandError::new(
-            codes::INVALID,
-            format!("Google would not let you {}{because}", doing(method)),
-        ),
-        404 | 410 if method.as_str() == "POST" => CommandError::new(
-            codes::NOT_FOUND,
-            "that calendar is no longer on Google; refresh your calendars",
-        ),
-        404 | 410 => gone(),
-        409 | 412 => CommandError::new(
-            codes::CONFLICT,
-            "that event changed on Google while it was being saved; refresh it and try again",
-        ),
-        _ => CommandError::new(codes::NETWORK, format!("Google Calendar answered {status}")),
-    }
-}
-
-fn doing(method: &Method) -> &'static str {
-    match method.as_str() {
-        "POST" => "add that event",
-        "DELETE" => "delete that event",
-        "GET" => "open that event",
-        _ => "change that event",
-    }
-}
-
-/// Google's own sentence for a refusal -- `error.message` -- when it gave
-/// one. It names the calendar's rule, never the request's credential.
-fn google_says(answer: &[u8]) -> Option<String> {
-    let parsed: Value = serde_json::from_slice(answer).ok()?;
-    let message = parsed.pointer("/error/message")?.as_str()?.trim();
-    (!message.is_empty()).then(|| message.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accountcal::google::GOOGLE;
     use std::sync::Mutex;
 
     use axum::Json;
@@ -922,13 +763,13 @@ mod tests {
             Attendee::new("kim@example.com"),
         ];
         timed.recurrence = Some(weekly(&[Weekday::Wednesday, Weekday::Monday]));
-        create_with_base(&s.svc, &s.vault, &s.account, &s.calendar, &timed, &base)
+        create(&GOOGLE.at(&base), &s.svc, &s.vault, &s.account, &s.calendar, &timed)
             .await
             .expect("the timed series is created");
 
         let mut all_day = draft("2026-10-05T00:00:00-07:00", "2026-10-07T00:00:00-07:00");
         all_day.all_day = true;
-        create_with_base(&s.svc, &s.vault, &s.account, &s.calendar, &all_day, &base)
+        create(&GOOGLE.at(&base), &s.svc, &s.vault, &s.account, &s.calendar, &all_day)
             .await
             .expect("the all-day event is created");
 
@@ -1000,7 +841,7 @@ mod tests {
         let s = signed_in(&base, "cal-1");
         let event = occurrence(&s.calendar, "inst-1");
 
-        let loaded = load_with_base(&s.svc, &s.vault, &s.account, &s.calendar, &event, &base)
+        let loaded = load(&GOOGLE.at(&base), &s.svc, &s.vault, &s.account, &s.calendar, &event)
             .await
             .expect("loaded");
 
@@ -1059,7 +900,7 @@ mod tests {
         let s = signed_in(&base, "cal-1");
         let event = occurrence(&s.calendar, "inst-1");
 
-        let loaded = load_with_base(&s.svc, &s.vault, &s.account, &s.calendar, &event, &base)
+        let loaded = load(&GOOGLE.at(&base), &s.svc, &s.vault, &s.account, &s.calendar, &event)
             .await
             .expect("loaded");
 
@@ -1119,7 +960,8 @@ mod tests {
         let mut moved = draft("2026-10-12T10:30:00-07:00", "2026-10-12T11:30:00-07:00");
         moved.attendees = vec![Attendee::new("Sam@Example.com")];
         moved.recurrence = Some(weekly(&[Weekday::Monday]));
-        update_with_base(
+        update(
+            &GOOGLE.at(&base),
             &s.svc,
             &s.vault,
             &s.account,
@@ -1127,7 +969,6 @@ mod tests {
             &event,
             &moved,
             EventScope::Series,
-            &base,
         )
         .await
         .expect("updated");
@@ -1193,7 +1034,7 @@ mod tests {
             ("never-was", EventScope::Occurrence),
         ] {
             let event = occurrence(&s.calendar, uid);
-            delete_with_base(&s.svc, &s.vault, &s.account, &s.calendar, &event, scope, &base)
+            delete(&GOOGLE.at(&base), &s.svc, &s.vault, &s.account, &s.calendar, &event, scope)
                 .await
                 .unwrap_or_else(|e| panic!("deleting {uid} failed: {e:?}"));
         }
@@ -1230,7 +1071,7 @@ mod tests {
         let s = signed_in(&base, "shared-read-only");
         let new = draft("2026-10-05T09:00:00-07:00", "2026-10-05T09:30:00-07:00");
 
-        let err = create_with_base(&s.svc, &s.vault, &s.account, &s.calendar, &new, &base)
+        let err = create(&GOOGLE.at(&base), &s.svc, &s.vault, &s.account, &s.calendar, &new)
             .await
             .unwrap_err();
         assert_eq!(
@@ -1249,7 +1090,7 @@ mod tests {
             "revoked",
             "Old",
         );
-        let err = create_with_base(&s.svc, &s.vault, &s.account, &revoked, &new, &base)
+        let err = create(&GOOGLE.at(&base), &s.svc, &s.vault, &s.account, &revoked, &new)
             .await
             .unwrap_err();
         assert_eq!(err.code, codes::FORBIDDEN);
@@ -1261,7 +1102,8 @@ mod tests {
     async fn a_write_that_cannot_connect_is_unreachable() {
         // A port nothing listens on: taken, then let go.
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let err = send(Method::DELETE, &format!("http://127.0.0.1:{port}/x"), "tok", None)
+        let err = GOOGLE
+            .send(Method::DELETE, &format!("http://127.0.0.1:{port}/x"), "tok", None)
             .await
             .unwrap_err();
         assert_eq!(err.code, codes::UNREACHABLE, "{}", err.message);
@@ -1357,15 +1199,18 @@ mod tests {
             (Method::PATCH, 500, codes::NETWORK, "Google Calendar answered 500"),
         ];
         for (method, status, code, sentence) in writes {
-            let err = refusal(&method, status, why.as_bytes());
+            let err = GOOGLE.refusal(&method, status, why.as_bytes());
             assert_eq!((err.code.as_str(), err.message.as_str()), (code, sentence), "{method}");
         }
-        assert_eq!(refusal(&Method::POST, 400, b"").message, "Google would not take that event");
+        assert_eq!(
+            GOOGLE.refusal(&Method::POST, 400, b"").message,
+            "Google would not take that event"
+        );
 
         // A write that is waited out and given up on.
         for status in [429, 503] {
             let url = &answering(status, "").await;
-            let err = send(Method::PATCH, url, "tok", None).await.map(|_| ()).unwrap_err();
+            let err = GOOGLE.send(Method::PATCH, url, "tok", None).await.map(|_| ()).unwrap_err();
             assert_eq!(
                 (err.code.as_str(), err.message.as_str()),
                 (
@@ -1399,10 +1244,10 @@ mod tests {
         }
 
         // An answer too large to read, one that is not JSON, and none at all.
-        let url = &answering(200, " ".repeat(MAX_API_BYTES + 1)).await;
+        let url = &answering(200, " ".repeat(crate::accountcal::MAX_API_BYTES + 1)).await;
         for err in [
             super::super::get_bytes(url, "tok").await.map(|_| ()),
-            send(Method::PATCH, url, "tok", None).await.map(|_| ()),
+            GOOGLE.send(Method::PATCH, url, "tok", None).await.map(|_| ()),
         ] {
             let err = err.unwrap_err();
             assert_eq!(
@@ -1413,7 +1258,7 @@ mod tests {
         let url = &answering(200, "<html>").await;
         for err in [
             super::super::get_json::<Value>(url, "tok").await.map(|_| ()),
-            send(Method::PATCH, url, "tok", None).await.map(|_| ()),
+            GOOGLE.send(Method::PATCH, url, "tok", None).await.map(|_| ()),
         ] {
             let err = err.unwrap_err();
             assert_eq!(err.code, codes::NETWORK);
@@ -1424,7 +1269,7 @@ mod tests {
         let url = &format!("http://127.0.0.1:{port}/x");
         for err in [
             super::super::get_bytes(url, "tok").await.map(|_| ()),
-            send(Method::PATCH, url, "tok", None).await.map(|_| ()),
+            GOOGLE.send(Method::PATCH, url, "tok", None).await.map(|_| ()),
         ] {
             let err = err.unwrap_err();
             assert_eq!(err.code, codes::UNREACHABLE);
@@ -1438,7 +1283,7 @@ mod tests {
         vault.save_account(&account).unwrap();
         let secret = AccountSecret { password: Some("app-password".into()), ..Default::default() };
         vault.save_account_secret(account.id, &secret).unwrap();
-        let err = bearer(&svc, &vault, &account).await.unwrap_err();
+        let err = GOOGLE.bearer(&svc, &vault, &account).await.unwrap_err();
         assert_eq!(
             (err.code.as_str(), err.message.as_str()),
             (codes::INVALID, "a Google account must sign in with OAuth")
