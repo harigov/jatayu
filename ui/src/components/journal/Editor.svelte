@@ -592,7 +592,7 @@
     padding: 0;
     font-family: var(--font-read);
     font-size: var(--text-page-title);
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-tight);
     letter-spacing: -0.018em;
     color: var(--fg);

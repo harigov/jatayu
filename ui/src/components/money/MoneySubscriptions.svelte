@@ -277,7 +277,7 @@
     padding: 0;
     color: var(--fg);
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     text-align: left;
     overflow-wrap: anywhere;
   }

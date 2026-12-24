@@ -536,14 +536,12 @@
   }
   .dow {
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
+    font-weight: 600;
     color: var(--fg-faint);
   }
   .dom {
     font-size: var(--text-md);
-    font-weight: 550;
+    font-weight: 500;
     line-height: 1.1;
     color: var(--fg-muted);
     font-variant-numeric: tabular-nums lining-nums;

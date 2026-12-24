@@ -814,7 +814,7 @@
     padding: 1px var(--sp-1);
     border-radius: var(--radius-sm);
     color: var(--accent);
-    font-weight: 550;
+    font-weight: 500;
   }
   .crumb:hover {
     background: var(--bg-hover);
@@ -841,11 +841,11 @@
   }
   .state.good {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .state.bad {
     color: var(--danger);
-    font-weight: 550;
+    font-weight: 500;
   }
   .problems {
     color: var(--fg-subtle);

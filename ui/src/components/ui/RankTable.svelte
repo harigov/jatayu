@@ -150,7 +150,7 @@
     border-bottom: 1px solid var(--border);
     color: var(--fg-faint);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   tbody tr + tr > * {

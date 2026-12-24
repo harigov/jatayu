@@ -129,7 +129,7 @@
     white-space: nowrap;
     font-size: var(--text-sm);
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .when {
     font-size: var(--text-xs);

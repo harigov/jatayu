@@ -459,7 +459,7 @@
   }
   .match {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .chip {
     display: inline-flex;

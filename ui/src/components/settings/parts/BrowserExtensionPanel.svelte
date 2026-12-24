@@ -302,7 +302,7 @@
     color: var(--fg-subtle);
   }
   .name {
-    font-weight: 550;
+    font-weight: 500;
     text-transform: capitalize;
   }
 </style>

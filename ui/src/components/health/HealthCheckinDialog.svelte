@@ -598,7 +598,7 @@
     background: var(--bg-sunken);
     color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     overflow: hidden;
   }
   .pick:hover,
@@ -670,7 +670,7 @@
     cursor: pointer;
     color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     padding: 4px 0;
   }
   .measure-tip {
@@ -704,7 +704,7 @@
     padding: 0;
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .link:hover {
     text-decoration: underline;

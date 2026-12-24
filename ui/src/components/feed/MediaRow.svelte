@@ -101,7 +101,7 @@
     max-width: 100%;
     text-align: left;
     font-size: var(--text-base);
-    font-weight: 620;
+    font-weight: 600;
     line-height: 1.3;
     color: var(--fg);
     overflow-wrap: anywhere;

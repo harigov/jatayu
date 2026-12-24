@@ -120,7 +120,7 @@
   h1 {
     margin: 0;
     font-size: var(--text-lg);
-    font-weight: 650;
+    font-weight: 600;
   }
   .problem {
     margin: 0;

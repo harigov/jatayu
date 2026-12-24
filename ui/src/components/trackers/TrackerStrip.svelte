@@ -480,7 +480,7 @@
   .value {
     font-variant-numeric: tabular-nums;
     color: color-mix(in oklab, var(--c) 76%, var(--fg));
-    font-weight: 560;
+    font-weight: 500;
   }
 
   .at {
@@ -593,7 +593,7 @@
     background: none;
     font: inherit;
     font-variant-numeric: tabular-nums;
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg);
     user-select: text;
   }
@@ -617,7 +617,7 @@
     background: var(--c);
     color: #fff;
     font-size: var(--text-sm);
-    font-weight: 560;
+    font-weight: 500;
   }
   .add:hover {
     filter: brightness(1.08);

@@ -371,7 +371,7 @@
   .prose :global(h4) {
     margin: var(--sp-3) 0 var(--sp-1);
     font-size: var(--text-base);
-    font-weight: 650;
+    font-weight: 600;
   }
   .prose :global(ul),
   .prose :global(ol) {
@@ -397,7 +397,7 @@
   .facts dd {
     margin: 0;
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .when {
     margin-left: var(--sp-1);

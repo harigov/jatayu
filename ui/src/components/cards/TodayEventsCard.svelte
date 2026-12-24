@@ -180,7 +180,7 @@
     background: var(--accent);
     color: var(--fg-on-accent);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   /* A phone: what a card lists is a thing to press, and a pointer's target is

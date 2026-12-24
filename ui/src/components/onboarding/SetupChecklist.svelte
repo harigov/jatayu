@@ -56,9 +56,7 @@
     margin: 0;
     color: var(--fg-faint);
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .spacer {
     flex: 1;

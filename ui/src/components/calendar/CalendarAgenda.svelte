@@ -286,7 +286,7 @@
     width: 32px;
     flex: none;
     font-size: var(--text-lg);
-    font-weight: 650;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     text-align: center;
     color: var(--fg-muted);
@@ -311,7 +311,7 @@
     color: var(--accent);
   }
   .today .num {
-    font-weight: 700;
+    font-weight: 600;
   }
   .tally {
     flex: none;
@@ -396,7 +396,7 @@
   }
   .label {
     font-size: var(--text-base);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg);
     overflow: hidden;
     text-overflow: ellipsis;

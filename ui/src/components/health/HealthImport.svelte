@@ -285,7 +285,7 @@
     overflow-wrap: anywhere;
   }
   .done {
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
   }
   .hidden {

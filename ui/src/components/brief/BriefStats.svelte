@@ -154,7 +154,7 @@
 
   .label.flag {
     color: var(--fg-muted);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   .alert {

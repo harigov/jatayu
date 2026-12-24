@@ -164,7 +164,7 @@
        sits a little off centre, rather than sliding under the window's own
        buttons. */
     grid-template-columns:
-      var(--appbar-w) minmax(max-content, 1fr) minmax(220px, 600px)
+      var(--appbar-w) minmax(max-content, 1fr) minmax(220px, 460px)
       minmax(max-content, 1fr);
     align-items: center;
     height: var(--topbar-h);

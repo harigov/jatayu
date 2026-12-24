@@ -680,7 +680,7 @@
     padding: 0 var(--sp-1);
     border-radius: var(--radius-sm);
     font-size: var(--text-sm);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg-subtle);
   }
   .crumb:hover:not(:disabled) {

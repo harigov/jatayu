@@ -45,13 +45,13 @@
   .md :global(h5),
   .md :global(h6) {
     font-size: inherit;
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-snug);
     margin: 0.8em 0 0;
   }
 
   .md :global(strong) {
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .md :global(em) {
@@ -151,6 +151,6 @@
 
   .md :global(th) {
     background: var(--bg-sunken);
-    font-weight: 650;
+    font-weight: 600;
   }
 </style>

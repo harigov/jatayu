@@ -681,7 +681,7 @@
     user-select: text;
   }
   .raw th {
-    font-weight: 550;
+    font-weight: 500;
     vertical-align: bottom;
   }
   .raw .mapped {
@@ -695,7 +695,7 @@
     display: block;
     color: var(--accent);
     font-size: var(--text-2xs);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .sample {
@@ -729,6 +729,7 @@
     gap: var(--sp-2);
     margin-top: var(--sp-2);
   }
+  /* A currency's code as it is written, however it is typed. */
   .currency {
     text-transform: uppercase;
   }

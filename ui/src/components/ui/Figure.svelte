@@ -39,6 +39,6 @@
     margin-left: 0.2em;
     color: var(--fg-muted);
     font-size: var(--unit-size, 0.48em);
-    font-weight: 550;
+    font-weight: 500;
   }
 </style>

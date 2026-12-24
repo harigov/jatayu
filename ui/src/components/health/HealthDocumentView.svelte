@@ -592,7 +592,7 @@
     background: var(--float);
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     box-shadow: var(--shadow);
   }
   .pill:hover {

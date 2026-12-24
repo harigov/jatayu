@@ -225,8 +225,6 @@
     gap: var(--sp-3);
   }
   .tiles {
-    --tile-label-case: none;
-    --tile-label-track: 0;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: var(--sp-4) var(--sp-5);

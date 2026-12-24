@@ -588,6 +588,7 @@
     margin-top: var(--sp-2);
     padding-left: 44px;
   }
+  /* A currency's code as it is written, however it is typed. */
   .currency {
     text-transform: uppercase;
   }

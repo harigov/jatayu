@@ -759,8 +759,6 @@
     min-width: 0;
     /* Sentence-case labels, which are narrower than capitals, for every tile
        on a health card. */
-    --tile-label-case: none;
-    --tile-label-track: 0;
   }
 
   .quiet,

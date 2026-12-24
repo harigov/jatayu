@@ -810,7 +810,7 @@
     align-items: center;
     gap: 3px;
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-faint);
     padding: 1px var(--sp-2);
     border-radius: var(--radius-pill);
@@ -872,7 +872,7 @@
   }
   .chip.session .test {
     color: var(--accent);
-    font-weight: 650;
+    font-weight: 600;
   }
   .dot {
     width: 6px;

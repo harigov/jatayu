@@ -302,7 +302,7 @@
   }
   .name {
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     color: var(--fg);
   }
   .sub {

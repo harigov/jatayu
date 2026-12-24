@@ -1227,7 +1227,7 @@
 
   h3 {
     font-size: var(--text-base);
-    font-weight: 620;
+    font-weight: 600;
     margin-bottom: var(--sp-1);
   }
 
@@ -1241,7 +1241,7 @@
   .lbl {
     display: block;
     font-size: var(--text-xs);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg-subtle);
     margin-bottom: var(--sp-3);
   }
@@ -1440,7 +1440,7 @@
 
   .tname {
     font-size: var(--text-base);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg);
   }
 

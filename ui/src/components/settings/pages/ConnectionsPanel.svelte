@@ -357,7 +357,7 @@
     flex: none;
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .conn :global(.link:hover) {
     text-decoration: underline;

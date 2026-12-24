@@ -74,7 +74,7 @@
 
   strong {
     color: var(--danger);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .reason {

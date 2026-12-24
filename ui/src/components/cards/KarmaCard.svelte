@@ -177,7 +177,7 @@
   .karma-num {
     color: var(--fg);
     font-size: 40px;
-    font-weight: 650;
+    font-weight: 600;
     line-height: 1;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
@@ -192,7 +192,7 @@
     font-size: var(--text-md);
   }
   .karma-rank-name {
-    font-weight: 650;
+    font-weight: 600;
   }
   .karma-rank-next {
     color: var(--fg-muted);
@@ -229,7 +229,7 @@
   .karma-unit {
     color: var(--fg-muted);
     font-size: var(--text-md);
-    font-weight: 550;
+    font-weight: 500;
   }
   .karma-since {
     margin: var(--sp-2) 0 0;

@@ -150,7 +150,7 @@
     margin: 0;
   }
   .brief-headline :global(strong) {
-    font-weight: 650;
+    font-weight: 600;
   }
   .brief-full {
     margin-top: var(--sp-4);

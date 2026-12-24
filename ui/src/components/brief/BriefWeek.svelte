@@ -292,9 +292,7 @@
   .wd {
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .dn {
     color: var(--fg);
@@ -322,7 +320,7 @@
   }
   .wx-lo {
     color: var(--fg-subtle);
-    font-weight: 450;
+    font-weight: 400;
   }
 
   /* The baseline, a solid hairline right across the week: every column
@@ -381,7 +379,7 @@
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--app-calendar) 50%, transparent);
     color: var(--fg);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -401,7 +399,7 @@
     background: var(--bg-sunken);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     white-space: nowrap;
   }
 

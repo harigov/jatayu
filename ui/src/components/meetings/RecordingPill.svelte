@@ -163,7 +163,7 @@
     background: color-mix(in oklab, var(--danger) 14%, transparent);
     color: var(--danger);
     font-size: var(--text-xs);
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
   .pill.open,
@@ -242,7 +242,7 @@
     background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   .meters {

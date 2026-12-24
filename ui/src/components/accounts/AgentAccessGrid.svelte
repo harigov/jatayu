@@ -120,9 +120,7 @@
   }
   .row.head {
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-weight: 600;
     color: var(--fg-faint);
   }
   .row.head span:not(:first-child) {

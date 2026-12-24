@@ -494,7 +494,7 @@
   .prose :global(h1),
   .prose :global(h2),
   .prose :global(h3) {
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-tight);
     letter-spacing: -0.012em;
   }
@@ -509,7 +509,7 @@
   }
 
   .prose :global(strong) {
-    font-weight: 700;
+    font-weight: 600;
   }
   .prose :global(em) {
     font-style: italic;
@@ -606,7 +606,7 @@
   }
   .prose :global(th) {
     background: var(--bg-sunken);
-    font-weight: 650;
+    font-weight: 600;
   }
   .prose :global(th p),
   .prose :global(td p) {

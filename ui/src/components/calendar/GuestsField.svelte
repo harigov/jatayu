@@ -299,7 +299,7 @@
   .mark {
     display: flex;
     font-size: var(--text-xs);
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1;
   }
   .mark.accepted {

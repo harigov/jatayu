@@ -193,8 +193,6 @@
   /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
      labels, which are narrower than capitals. */
   .tiles {
-    --tile-label-case: none;
-    --tile-label-track: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
     gap: var(--sp-4) var(--sp-5);

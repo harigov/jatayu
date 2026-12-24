@@ -194,7 +194,7 @@
   }
   .title {
     font-size: var(--text-base);
-    font-weight: 570;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

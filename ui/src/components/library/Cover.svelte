@@ -142,7 +142,7 @@
   .initial {
     font-family: var(--font-read);
     font-size: clamp(var(--text-xl), 34cqw, 56px);
-    font-weight: 300;
+    font-weight: 400;
     line-height: 1;
     color: color-mix(in oklab, var(--tint) 62%, var(--fg));
     opacity: 0.55;

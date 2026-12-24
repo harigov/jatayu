@@ -149,7 +149,7 @@
   }
   .link.quiet {
     color: var(--fg-subtle);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   /* ── On a phone ─────────────────────────────────────────────────────

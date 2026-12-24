@@ -178,7 +178,7 @@
     align-content: center;
     padding: 0;
     border-radius: var(--radius-pill);
-    color: var(--fg-subtle);
+    color: var(--fg-muted);
     transition:
       background var(--fast) var(--ease),
       color var(--fast) var(--ease);
@@ -194,14 +194,14 @@
     color: inherit;
   }
   .tab.on {
-    background: color-mix(in oklab, var(--app, var(--accent)) 16%, transparent);
+    background: var(--bg-active);
     color: var(--fg);
   }
   .label {
     max-width: 100%;
     overflow: hidden;
     font-size: var(--text-2xs);
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.1;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -220,7 +220,7 @@
     background: var(--accent);
     color: var(--fg-on-accent);
     font-size: var(--text-2xs);
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1;
   }
 
@@ -249,7 +249,7 @@
   }
   .head h2 {
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .grid {
@@ -274,7 +274,7 @@
   }
   .app.on,
   .app.pinned {
-    background: color-mix(in oklab, var(--app, var(--accent)) 16%, transparent);
+    background: var(--bg-active);
     color: var(--fg);
   }
   .app[disabled] {
@@ -313,6 +313,6 @@
     border-radius: var(--radius);
     background: var(--bg-hover);
     color: var(--fg);
-    font-weight: 600;
+    font-weight: 500;
   }
 </style>

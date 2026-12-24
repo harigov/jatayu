@@ -132,9 +132,7 @@
     padding: var(--sp-2);
     color: var(--fg-faint);
     font-size: var(--text-xs);
-    font-weight: 650;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    font-weight: 600;
   }
   td {
     padding: var(--sp-2);

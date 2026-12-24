@@ -125,16 +125,12 @@
 
   .label {
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    /* A screen that wants plain sentence-case labels, which are narrower,
-       says so on a container round its tiles. */
-    letter-spacing: var(--tile-label-track, 0.05em);
-    text-transform: var(--tile-label-case, uppercase);
+    font-size: var(--text-sm);
+    font-weight: 400;
   }
 
   .value {
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     font-weight: 600;
     line-height: var(--leading-tight);
     color: var(--fg);

@@ -480,7 +480,7 @@
   }
   .name {
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
     overflow: hidden;
     text-overflow: ellipsis;

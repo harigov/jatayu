@@ -4,8 +4,10 @@
   // says itself, so nothing is drawn here on one.
   //
   // First line: the title and its line, the step, then Filter, Sort, the
-  // layout, the main action, the rest and the ⋯ -- always in that order.
-  // Second line: the views as chips, and the filters in force.
+  // layout, the rest, the ⋯ and last the main action -- always in that order.
+  // Second line: the views as chips, and the filters in force -- or, where the
+  // pane is wide enough to hold both and nothing is filtered, the views on the
+  // first line after the title, so a page starts one row sooner.
 
   import { barActions, type ListBarSpec, type ListBarView } from '../../lib/ui/list-bar'
   import { menu } from '../../lib/ui/menu.svelte'
@@ -13,7 +15,13 @@
   import { offer } from '../../lib/ui/offers'
   import { phone } from '../../lib/phone/phone.svelte'
   import { app } from '../../lib/state.svelte'
-  import { asMenuItem, shortcutOf, startsNew, type TopBarAction } from '../../lib/ui/topbar'
+  import {
+    asMenuItem,
+    isFilled,
+    shortcutOf,
+    startsNew,
+    type TopBarAction,
+  } from '../../lib/ui/topbar'
   import Icon from './Icon.svelte'
 
   let { spec }: { spec: ListBarSpec } = $props()
@@ -29,12 +37,13 @@
       return ++extra <= 2
     })
     // `barActions` leads with the main one so a phone keeps it when space
-    // runs out; here it sits after Filter, Sort and the layout.
-    const main = kept.filter((a) => a.primary)
+    // runs out; here it is drawn last, after the ⋯, where the eye ends up and
+    // where it stays put whatever comes and goes before it.
     const lead = kept.filter((a) => !a.primary && (fixed.has(a.id) || a.id === spec.layout?.id))
-    return [...lead, ...main, ...kept.filter((a) => !a.primary && !lead.includes(a))]
+    return [...lead, ...kept.filter((a) => !a.primary && !lead.includes(a))]
   })
-  const rest = $derived(actions.filter((a) => !shown.includes(a)))
+  const main = $derived(actions.filter((a) => a.primary))
+  const rest = $derived(actions.filter((a) => !a.primary && !shown.includes(a)))
   const views = $derived(spec.views && spec.views.length > 1 ? spec.views : null)
   /** More views than fit in one row with their numbers: those not open say
    *  only that there is something new, and the tooltip says how much. */
@@ -125,8 +134,13 @@
 {/snippet}
 
 {#if !phone.on}
-  <div class="listbar" role="toolbar" aria-label="{spec.title ?? 'List'} controls">
-    <div class="line">
+  <div class="bar-room">
+    <div
+      class="listbar"
+      class:own-line={active.length > 0 || (views?.length ?? 0) > 6}
+      role="toolbar"
+      aria-label="{spec.title ?? 'List'} controls"
+    >
       {#if spec.title || spec.detail}
         <div class="titles">
           {#if spec.title}<h2 class="pane-title">{spec.title}</h2>{/if}
@@ -169,23 +183,8 @@
         </div>
       {/if}
       <span class="gap"></span>
-      {#each shown as a (a.id)}
-        {#if a.primary}
-          <button
-            class="main"
-            class:busy={a.busy}
-            data-action={a.id}
-            data-shortcut={startsNew(a)
-              ? `${shortcutOf(a, app.section)} app:new`
-              : shortcutOf(a, app.section)}
-            disabled={a.disabled}
-            aria-label={a.label}
-            aria-haspopup={a.menu ? 'menu' : undefined}
-            onclick={(e) => press(e, a)}
-          >
-            <Icon name={a.icon ?? 'plus'} size={18} />
-          </button>
-        {:else}
+      <div class="acts">
+        {#each shown as a (a.id)}
           <button
             class="slot"
             class:on={a.on}
@@ -202,45 +201,63 @@
             <Icon name={a.icon ?? 'more'} size={18} />
             {#if a.count}<span class="badge">{a.count}</span>{/if}
           </button>
+        {/each}
+        {#if rest.length > 0 || spec.more}
+          <button
+            class="slot"
+            data-action="more"
+            aria-label="More"
+            aria-haspopup="menu"
+            onclick={openMore}
+          >
+            <Icon name="more" size={18} />
+          </button>
         {/if}
-      {/each}
-      {#if rest.length > 0 || spec.more}
-        <button
-          class="slot"
-          data-action="more"
-          aria-label="More"
-          aria-haspopup="menu"
-          onclick={openMore}
-        >
-          <Icon name="more" size={18} />
-        </button>
-      {/if}
+        {#each main as a (a.id)}
+          <button
+            class="main"
+            class:filled={isFilled(a)}
+            class:busy={a.busy}
+            data-action={a.id}
+            data-shortcut={startsNew(a)
+              ? `${shortcutOf(a, app.section)} app:new`
+              : shortcutOf(a, app.section)}
+            disabled={a.disabled}
+            aria-label={a.label}
+            aria-haspopup={a.menu ? 'menu' : undefined}
+            onclick={(e) => press(e, a)}
+          >
+            <Icon name={a.icon ?? 'plus'} size={17} />
+          </button>
+        {/each}
+      </div>
+      {@render chips()}
     </div>
-    {@render chips()}
     {#if spec.problem}<p class="problem" role="alert">{spec.problem}</p>{/if}
   </div>
 {/if}
 
 <style>
-  .listbar {
+  /* What the bar measures itself against, to know whether the views fit
+     beside the title. */
+  .bar-room {
     flex: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    padding: var(--sp-3) var(--sp-4) var(--sp-2);
+    container: listbar / inline-size;
   }
-  .line {
+  .listbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-1);
-    min-height: 40px;
+    gap: var(--sp-2);
+    padding: calc((var(--header-h) - var(--ctl)) / 2) var(--sp-4) var(--sp-2);
   }
   /* The title gives way last: buttons keep their size, the title ellipses
      down to a few letters but never vanishes in a narrow column. */
   .titles {
     flex: 0 1 auto;
     min-width: 4.5em;
-    margin-right: var(--sp-2);
+    max-width: calc(100% - 12rem);
+    margin-right: var(--sp-1);
   }
   .titles .pane-title {
     margin: 0;
@@ -256,42 +273,45 @@
   .gap {
     flex: 1;
   }
+  .acts,
   .step {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 2px;
   }
   .step-label {
     padding: 0 var(--sp-2);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     color: var(--fg-muted);
   }
   .today {
-    height: 30px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-3);
-    border: 1px solid var(--border-strong);
     border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  .today:hover:not(:disabled) {
     background: var(--bg-hover);
+    font-size: var(--text-sm);
+    font-weight: 500;
     color: var(--fg);
   }
+  .today:hover:not(:disabled) {
+    background: var(--bg-active);
+  }
   .today:disabled {
-    opacity: 0.45;
+    background: none;
+    color: var(--fg-subtle);
   }
   /* The same buttons as the action pane's: one size, one shape. */
-  .slot {
+  .slot,
+  .main {
     position: relative;
     flex: none;
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: var(--ctl);
+    height: var(--ctl);
     border-radius: 50%;
     color: var(--fg-muted);
     transition: background var(--fast) var(--ease);
@@ -304,7 +324,8 @@
     opacity: 0.3;
   }
   .slot.on {
-    color: var(--accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
   .slot.danger:hover:not(:disabled) {
     color: var(--danger);
@@ -317,8 +338,8 @@
   }
   .badge {
     position: absolute;
-    top: 3px;
-    right: 2px;
+    top: 1px;
+    right: 0;
     min-width: 15px;
     height: 15px;
     padding: 0 3px;
@@ -326,30 +347,57 @@
     background: var(--accent);
     color: var(--fg-on-accent);
     font-size: var(--text-2xs);
-    font-weight: 700;
+    font-weight: 600;
     line-height: 15px;
     text-align: center;
   }
+  /* What the list is for. Starting something new is the one filled button on
+     the pane; anything else that leads a list -- mark all read, log a habit
+     -- is a neutral one, so there is never a second thing to look at first. */
   .main {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 36px;
-    margin-left: var(--sp-1);
-    border-radius: var(--radius-pill);
+    margin-inline: var(--sp-1);
+    background: var(--bg-active);
+    color: var(--fg);
+  }
+  .main:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
+  }
+  .main.filled {
     background: var(--accent);
     color: var(--fg-on-accent);
+  }
+  .main.filled:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+  .main:last-child {
+    margin-right: 0;
   }
   .main:disabled {
     opacity: 0.45;
   }
   .chips {
+    flex: 1 0 100%;
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
     min-width: 0;
+  }
+  .chips .filters {
+    justify-content: flex-start;
+  }
+  @container listbar (min-width: 760px) {
+    .listbar:not(.own-line) {
+      flex-wrap: nowrap;
+    }
+    .listbar:not(.own-line) .chips {
+      flex: none;
+      order: -1;
+      margin-left: var(--sp-2);
+    }
+    .listbar:not(.own-line) :is(.titles, .step) {
+      order: -2;
+    }
   }
   .dot {
     width: 8px;
@@ -366,14 +414,14 @@
     position: absolute;
     top: 5px;
     right: 3px;
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--fg-subtle);
   }
   .filter .n.fresh {
-    color: var(--accent);
-    font-weight: 650;
+    color: var(--fg);
+    font-weight: 500;
   }
   .filter.on .n.fresh {
     color: inherit;
@@ -381,26 +429,25 @@
   .active {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
     gap: var(--sp-1);
   }
   .on-chip {
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    height: 26px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2) 0 var(--sp-3);
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 12%, transparent);
-    color: color-mix(in oklab, var(--accent) 75%, var(--fg));
+    background: var(--bg-active);
+    color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .on-chip:hover {
-    background: color-mix(in oklab, var(--accent) 20%, transparent);
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
   }
   .clear {
-    height: 26px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     font-size: var(--text-sm);
     color: var(--fg-subtle);
@@ -410,6 +457,7 @@
   }
   .problem {
     margin: 0;
+    padding: 0 var(--sp-4) var(--sp-2);
     font-size: var(--text-sm);
     color: var(--danger);
   }

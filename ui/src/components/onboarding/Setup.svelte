@@ -404,7 +404,7 @@
   h1 {
     font-family: var(--font-read);
     font-size: var(--text-2xl);
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: -0.02em;
     text-align: center;
     margin-top: var(--sp-2);
@@ -458,7 +458,7 @@
     gap: 2px;
   }
   .opt-name {
-    font-weight: 550;
+    font-weight: 500;
   }
   .opt-desc {
     font-size: var(--text-sm);

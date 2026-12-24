@@ -858,7 +858,7 @@
     min-width: 3.5em;
     color: var(--fg);
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
@@ -888,7 +888,7 @@
     margin: 0;
     color: var(--fg);
     font-size: var(--text-base);
-    font-weight: 620;
+    font-weight: 600;
   }
   .ex-muscles {
     margin: 2px 0 0;
@@ -976,7 +976,7 @@
     background: var(--bg-raised);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
   }
   .set-btn:hover {
     background: var(--bg-hover);
@@ -1052,7 +1052,7 @@
     background: var(--bg-raised);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
   .chip:hover {
     background: var(--bg-hover);
@@ -1062,7 +1062,7 @@
     border-color: var(--accent);
     background: color-mix(in oklab, var(--accent) 14%, var(--bg-raised));
     color: var(--fg);
-    font-weight: 650;
+    font-weight: 600;
   }
   .chip.outline {
     border-color: var(--accent);
@@ -1101,7 +1101,7 @@
   .result-name {
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .result-muscles {
     grid-column: 1;

@@ -15,9 +15,9 @@
   // be added, could be removed, and would sit wherever it was put; this is
   // the one part of the page that is about now.
 
-  import { SvelteSet } from 'svelte/reactivity'
   import { assistant } from '../../lib/assistant/assistant.svelte'
   import { groupMemories, PROPOSAL_KIND_LABELS } from '../../lib/assistant/dream'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import { library } from '../../lib/library/library.svelte'
   import { proposals, recordAs } from '../../lib/assistant/proposals.svelte'
@@ -38,11 +38,8 @@
     void assistant.refreshMemories()
   }
 
-  /** Rows a group shows before it folds the rest behind "more". */
-  const FOLD = 4
-
-  /** Groups unfolded to show every row. */
-  const unfolded = new SvelteSet<ProposalKind | 'noticed'>()
+  /** Every one of them drawn, not just the first few. */
+  let all = $state(false)
   let hidden = $state(false)
 
   /** The app a proposal's record lands in; the assistant's own kinds have none to switch off. */
@@ -66,17 +63,40 @@
   )
   const noticed = $derived(groupMemories(assistant.memories).noticed)
   const count = $derived(groups.reduce((n, g) => n + g.rows.length, 0) + noticed.length)
-
-  function shown<T>(key: ProposalKind | 'noticed', rows: T[]): T[] {
-    return unfolded.has(key) ? rows : rows.slice(0, FOLD)
-  }
+  /** Rows drawn before "Show all": enough to answer a few on the way past, and
+   *  not so many that a night's worth of proposals is the whole of the page.
+   *  Each group gives its first before any gives its second. */
+  const most = $derived(phone.on ? 3 : 6)
+  const folded = $derived(!all && count > most + 1)
+  const shares = $derived.by(() => {
+    const sizes: number[] = [...groups.map((g) => g.rows.length), noticed.length]
+    if (!folded) return sizes
+    const share = sizes.map(() => 0)
+    let left = most
+    while (left > 0) {
+      for (let i = 0; i < sizes.length && left > 0; i++) {
+        if (share[i]! < sizes[i]!) {
+          share[i]!++
+          left--
+        }
+      }
+    }
+    return share
+  })
+  /** The groups with something to draw, and how much of each. */
+  const drawn = $derived(
+    groups
+      .map((g, i) => ({ kind: g.kind, rows: g.rows.slice(0, shares[i]) }))
+      .filter((g) => g.rows.length > 0),
+  )
+  const noticedDrawn = $derived(noticed.slice(0, shares[groups.length]))
 
   // What is drawn here has been looked at, the rule every other place a
   // proposal is drawn follows -- and what clears it from the app bar's count.
   $effect(() => {
     if (hidden) return
-    const drawn = groups.flatMap((g) => shown(g.kind, g.rows))
-    if (drawn.some((p) => !p.seen)) void proposals.markSeen(drawn)
+    const looked = drawn.flatMap((g) => g.rows)
+    if (looked.some((p) => !p.seen)) void proposals.markSeen(looked)
   })
 
   /** Open a proposal's record where it lives, in its own app's editor. */
@@ -123,7 +143,7 @@
 {#if proposals.enabled && count > 0}
   <section class="attention" aria-label="Needs attention">
     <header>
-      <h2 class="eyebrow">Needs attention</h2>
+      <h2>Needs attention</h2>
       <span class="count">{count}</span>
       <span class="spacer"></span>
       <button class="link answered" onclick={() => panels.openSettings('proposals')}>
@@ -142,10 +162,10 @@
 
     {#if !hidden}
       <div class="groups">
-        {#each groups as g (g.kind)}
+        {#each drawn as g (g.kind)}
           <div class="group">
             <h3>{PROPOSAL_KIND_LABELS[g.kind]}</h3>
-            {#each shown(g.kind, g.rows) as p (p.id)}
+            {#each g.rows as p (p.id)}
               <ProposalGhost
                 proposal={p}
                 confirm={p.kind === 'memory'}
@@ -153,72 +173,74 @@
                 onopen={() => open(p)}
               />
             {/each}
-            {#if g.rows.length > FOLD && !unfolded.has(g.kind)}
-              <button class="link more" onclick={() => unfolded.add(g.kind)}>
-                {g.rows.length - FOLD} more
-              </button>
-            {/if}
           </div>
         {/each}
 
-        {#if noticed.length > 0}
+        {#if noticedDrawn.length > 0}
           <div class="group">
             <h3>What it has noticed about you</h3>
-            {#each shown('noticed', noticed) as memory (memory.id)}
+            {#each noticedDrawn as memory (memory.id)}
               <div class="noticed">
+                <span class="spark"><Icon name="sparkle" size={14} /></span>
                 <span class="text">{memory.text}</span>
-                <button
-                  class="answer yes"
-                  onclick={() => void assistant.answerNoticed(memory.id, 'confirmed')}
-                >
-                  <Icon name="tick" size={13} /> True
-                </button>
-                <button
-                  class="answer"
-                  onclick={() => void assistant.answerNoticed(memory.id, 'rejected')}
-                >
-                  <Icon name="close" size={13} /> Not true
-                </button>
+                <span class="answers">
+                  <button
+                    class="answer yes"
+                    aria-label="True"
+                    onclick={() => void assistant.answerNoticed(memory.id, 'confirmed')}
+                  >
+                    <Icon name="tick" size={15} />
+                  </button>
+                  <button
+                    class="answer"
+                    aria-label="Not true"
+                    onclick={() => void assistant.answerNoticed(memory.id, 'rejected')}
+                  >
+                    <Icon name="close" size={15} />
+                  </button>
+                </span>
               </div>
             {/each}
-            {#if noticed.length > FOLD && !unfolded.has('noticed')}
-              <button class="link more" onclick={() => unfolded.add('noticed')}>
-                {noticed.length - FOLD} more
-              </button>
-            {/if}
           </div>
         {/if}
       </div>
+      {#if folded || all}
+        <button class="link more" onclick={() => (all = !all)}>
+          {all ? 'Show fewer' : `Show all ${count}`}
+        </button>
+      {/if}
     {/if}
   </section>
 {/if}
 
 <style>
+  /* A card among the page's cards, not an alarm above them: what is in it is
+     worth a look, and nothing in it is wrong. */
   .attention {
     margin-bottom: var(--sp-4);
-    padding: var(--sp-4);
-    border: 1px solid color-mix(in oklab, var(--accent) 40%, var(--border));
-    border-radius: var(--radius-lg);
+    padding: var(--sp-4) var(--sp-5) var(--sp-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
     background: var(--bg-raised);
+    box-shadow: var(--edge);
   }
 
   header {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
+    min-height: var(--ctl-sm);
   }
 
   h2 {
     margin: 0;
+    font-size: var(--text-base);
+    font-weight: 600;
   }
 
   .count {
-    padding: 0 6px;
-    border-radius: var(--radius-pill);
-    background: var(--accent);
-    color: var(--fg-on-accent);
-    font-size: var(--text-xs);
-    font-weight: 650;
+    color: var(--fg-subtle);
+    font-size: var(--text-base);
     font-variant-numeric: tabular-nums;
   }
 
@@ -236,84 +258,87 @@
     rotate: 90deg;
   }
 
+  /* Columns rather than a grid: the groups are of very different heights, and
+     a grid's rows left a hole under every short one. */
   .groups {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
-    gap: var(--sp-4);
-    margin-top: var(--sp-3);
+    columns: 24rem;
+    column-gap: var(--sp-8);
+    margin-top: var(--sp-2);
   }
 
   .group {
-    display: grid;
-    align-content: start;
-    gap: var(--sp-2);
+    break-inside: avoid;
     min-width: 0;
+    padding-bottom: var(--sp-3);
   }
 
   h3 {
     margin: 0;
-    color: var(--fg-muted);
+    padding: var(--sp-1) 0;
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .link {
-    color: var(--accent);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   .link:hover {
-    text-decoration: underline;
+    color: var(--fg);
   }
 
   .more {
-    justify-self: start;
-    font-size: var(--text-xs);
+    min-height: var(--ctl-sm);
+    font-weight: 500;
   }
 
+  /* The same row a proposal is -- see `ProposalGhost` -- with its own two
+     words for an answer. */
   .noticed {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--sp-2);
-    padding: var(--sp-2);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius);
+    padding: 6px 0;
   }
-
+  .spark {
+    flex: none;
+    align-self: flex-start;
+    margin-top: 3px;
+    color: var(--wing-ink);
+  }
   .noticed .text {
     flex: 1;
     min-width: 0;
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
+    line-height: var(--leading-snug);
   }
-
-  /* The same two pills a proposal answers with -- see `ProposalGhost` -- so
-     "True" reads as the accept it is. */
-  .answer {
-    display: inline-flex;
+  .answers {
+    display: flex;
     flex: none;
-    align-items: center;
-    gap: 3px;
-    min-height: 28px;
-    padding: 0 var(--sp-3) 0 var(--sp-2);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-pill);
-    background: var(--bg-raised);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
+    align-self: flex-start;
+    gap: 2px;
+  }
+  .answer {
+    display: grid;
+    place-items: center;
+    width: var(--ctl-sm);
+    height: var(--ctl-sm);
+    border-radius: 50%;
+    color: var(--fg-subtle);
+  }
+  .answer.yes {
+    background: var(--bg-active);
+    color: var(--fg);
   }
   .answer:hover {
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
     color: var(--fg);
-    background: var(--bg-hover);
-  }
-  .answer.yes:hover {
-    color: var(--fg-on-accent);
-    background: var(--accent);
-    border-color: var(--accent);
   }
 
-  /* A phone: the heading on one line, the controls finger-sized, and what it
-     has noticed over its two answers rather than squeezed beside them. */
+  /* A phone: the heading on one line, and the controls finger-sized. */
   :global([data-phone]) .attention {
-    padding: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
   }
   :global([data-phone]) h2,
   :global([data-phone]) .answered {
@@ -324,19 +349,12 @@
     display: inline-flex;
     align-items: center;
     min-height: 40px;
-    padding: 0 var(--sp-2);
   }
-  :global([data-phone]) .noticed {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    padding: var(--sp-2) var(--sp-3);
-  }
-  :global([data-phone]) .noticed .text {
-    flex: 1 1 100%;
+  :global([data-phone]) .answers {
+    gap: var(--sp-1);
   }
   :global([data-phone]) .answer {
-    min-height: 38px;
-    padding: 0 var(--sp-4) 0 var(--sp-3);
-    font-size: var(--text-sm);
+    width: 36px;
+    height: 36px;
   }
 </style>

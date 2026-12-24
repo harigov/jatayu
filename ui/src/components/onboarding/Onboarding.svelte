@@ -215,7 +215,7 @@
     border-color: var(--accent);
     background: var(--accent);
     color: var(--fg-on-accent);
-    font-weight: 650;
+    font-weight: 600;
   }
   .pill.done {
     color: var(--accent);
@@ -235,7 +235,7 @@
     margin: var(--sp-5) 0 var(--sp-5);
     font-family: var(--font-read);
     font-size: var(--text-2xl);
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: -0.02em;
     text-align: center;
     outline: none;

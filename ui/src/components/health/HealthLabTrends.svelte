@@ -781,7 +781,7 @@
   }
   .link {
     color: var(--accent);
-    font-weight: 550;
+    font-weight: 500;
     text-align: left;
   }
   .link:hover {
@@ -820,7 +820,7 @@
   }
   .f > span {
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-subtle);
   }
   .editor input,

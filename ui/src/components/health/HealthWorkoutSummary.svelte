@@ -184,8 +184,6 @@
     font-size: var(--text-sm);
   }
   .tiles {
-    --tile-label-case: none;
-    --tile-label-track: 0;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--sp-3) var(--sp-4);
@@ -222,15 +220,15 @@
     background: color-mix(in oklab, var(--star) 18%, transparent);
     color: var(--fg);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
   }
   .record-name {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .record-value {
     color: var(--fg);
-    font-weight: 650;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
   .record-kind {
@@ -273,7 +271,7 @@
     margin: 0;
     color: var(--success);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .error {
     margin: var(--sp-2) 0 0;

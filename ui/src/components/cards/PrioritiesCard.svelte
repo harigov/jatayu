@@ -90,9 +90,7 @@
     width: 5.5rem;
     color: var(--fg-faint);
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .priority-text {
     flex: 1;

@@ -732,7 +732,7 @@
   }
   .plan li.active {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .plan li.done {
     color: var(--fg-faint);
@@ -876,7 +876,7 @@
     margin-left: -6px;
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-faint);
   }
   .copy:hover {
@@ -903,7 +903,7 @@
   .md :global(h5),
   .md :global(h6) {
     font-size: var(--text-base);
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-snug);
     margin-top: 1.3em;
   }
@@ -911,7 +911,7 @@
     font-size: var(--text-md);
   }
   .md :global(strong) {
-    font-weight: 650;
+    font-weight: 600;
   }
   .md :global(em) {
     font-style: italic;
@@ -1003,7 +1003,7 @@
   }
   .md :global(th) {
     background: var(--bg-sunken);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .failed {

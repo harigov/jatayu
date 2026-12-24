@@ -301,7 +301,7 @@
   }
   /* The chosen grade is also the heavier one: a shade is not enough to tell. */
   :global(.seg-group.grades .on) {
-    font-weight: 700;
+    font-weight: 600;
     box-shadow: inset 0 0 0 2px var(--accent);
   }
   .settle > .btn {

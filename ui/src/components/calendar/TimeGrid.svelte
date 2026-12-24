@@ -996,8 +996,6 @@
   .weekday {
     font-size: var(--text-xs);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
     color: var(--fg-faint);
   }
   .daynum {
@@ -1014,7 +1012,7 @@
     color: var(--accent);
   }
   .now .daynum {
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .daymeta {
@@ -1244,7 +1242,7 @@
     font-size: var(--text-2xs);
   }
   .slottitle {
-    font-weight: 570;
+    font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1386,7 +1384,7 @@
     color: var(--c, var(--accent));
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
-    font-weight: 550;
+    font-weight: 500;
     pointer-events: none;
     z-index: 5;
   }

@@ -285,7 +285,7 @@
     border-radius: var(--radius-pill);
     background: var(--bg-active);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 

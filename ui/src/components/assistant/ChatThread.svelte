@@ -587,7 +587,7 @@
   .hello h2 {
     margin: 0;
     font-size: var(--text-xl);
-    font-weight: 650;
+    font-weight: 600;
   }
   .hello p {
     max-width: 46ch;
@@ -656,7 +656,7 @@
   .banner .link {
     color: var(--accent);
     font-size: inherit;
-    font-weight: 550;
+    font-weight: 500;
   }
   .banner .link:hover {
     text-decoration: underline;

@@ -720,7 +720,7 @@
   }
   /* Finished but still lined up: quieter, not struck through. */
   .queue :global(.title.read) {
-    font-weight: 520;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .meta {

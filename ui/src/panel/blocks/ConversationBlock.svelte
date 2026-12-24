@@ -110,7 +110,7 @@
     gap: 5px;
     margin-bottom: 2px;
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg-subtle);
   }
 

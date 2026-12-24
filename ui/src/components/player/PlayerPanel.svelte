@@ -988,7 +988,7 @@
     -webkit-line-clamp: 3;
     line-clamp: 3;
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
   }
@@ -1011,7 +1011,7 @@
     border-radius: var(--radius-sm);
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     text-align: left;
   }
   .topic :global(svg) {
@@ -1062,7 +1062,7 @@
   .skip-ad {
     gap: 4px;
     padding: 0 var(--sp-2) 0 var(--sp-3);
-    font-weight: 650;
+    font-weight: 600;
   }
   .skipped {
     display: inline-flex;
@@ -1132,7 +1132,7 @@
     place-items: center;
     padding-top: 1px;
     font-size: var(--text-2xs);
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
   .play {
@@ -1261,7 +1261,7 @@
   }
   .sign.speed {
     font-size: var(--text-md);
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
   }
@@ -1271,7 +1271,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   /* Topics, notes or Up Next take what is left, and are the only part that scrolls. */

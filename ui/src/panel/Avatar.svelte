@@ -59,7 +59,7 @@
     box-shadow: 0 0 0 2px var(--float);
     color: color-mix(in oklab, var(--hue) 58%, var(--fg));
     font-size: calc(var(--size) * 0.38);
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: 0.01em;
     line-height: 1;
     -webkit-user-select: none;

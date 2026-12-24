@@ -134,7 +134,7 @@
   }
   .subject {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .state {
     font-size: var(--text-xs);

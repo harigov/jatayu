@@ -257,7 +257,7 @@
     padding: 0 var(--sp-2);
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-subtle);
     background: var(--bg-hover);
   }

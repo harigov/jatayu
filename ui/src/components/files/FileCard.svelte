@@ -122,7 +122,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-sm);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg);
   }
   .facts {

@@ -32,7 +32,7 @@
     background: color-mix(in oklab, var(--accent) 14%, transparent);
     color: var(--accent);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
   }
   .pill:hover {
     background: color-mix(in oklab, var(--accent) 24%, transparent);

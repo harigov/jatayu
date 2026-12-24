@@ -2522,7 +2522,7 @@
   .subject-block h1 {
     margin: 0;
     font-size: var(--text-xl);
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: -0.02em;
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;

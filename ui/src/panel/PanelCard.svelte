@@ -826,7 +826,7 @@
 
   .live .title {
     font-size: var(--text-base);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .live .symbol {
@@ -1083,7 +1083,7 @@
 
   .title {
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     line-height: var(--leading-tight);
     letter-spacing: -0.005em;
     overflow: hidden;
@@ -1155,13 +1155,13 @@
 
   .num {
     font-size: var(--text-2xl);
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: -0.02em;
   }
 
   .unit {
     font-size: var(--text-md);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-muted);
   }
 

@@ -91,7 +91,7 @@
     border-radius: var(--radius-pill);
     background: color-mix(in oklab, var(--tile) 16%, transparent);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
     line-height: 18px;
   }
 
@@ -166,7 +166,7 @@
     background: var(--bg-sunken);
     box-shadow: 0 0 0 2px var(--float);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg-muted);
   }
 
@@ -181,7 +181,7 @@
     padding: 2px 9px;
     border-radius: var(--radius-pill);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
     line-height: 18px;
   }
 

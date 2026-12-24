@@ -253,7 +253,7 @@
      not: it is the only case worth reading twice. */
   .preview.new {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   .preview.said {

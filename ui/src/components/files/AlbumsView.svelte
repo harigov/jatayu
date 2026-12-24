@@ -390,7 +390,7 @@
   }
   .card.start .name {
     color: var(--fg-muted);
-    font-weight: 550;
+    font-weight: 500;
   }
   .count {
     font-size: var(--text-xs);
@@ -440,7 +440,7 @@
     height: 34px;
     max-width: 420px;
     font-size: var(--text-lg);
-    font-weight: 680;
+    font-weight: 600;
   }
   .about {
     max-width: 60ch;

@@ -242,7 +242,7 @@
   .md :global(h3),
   .md :global(h4) {
     font-size: var(--text-base);
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-snug);
     margin-top: 1.3em;
   }
@@ -251,7 +251,7 @@
     margin-top: 0;
   }
   .md :global(strong) {
-    font-weight: 650;
+    font-weight: 600;
   }
   .md :global(ul),
   .md :global(ol) {

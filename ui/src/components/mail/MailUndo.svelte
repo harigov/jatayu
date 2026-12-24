@@ -92,7 +92,7 @@
   .link {
     flex: none;
     color: var(--journal-accent, var(--accent));
-    font-weight: 650;
+    font-weight: 600;
   }
 
   /* Above the bar of apps, not behind it. */

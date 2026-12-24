@@ -299,7 +299,7 @@
     background: color-mix(in oklab, var(--danger) 12%, transparent);
     color: var(--danger);
     font-size: var(--text-2xs);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .side-nav :global(.side-row.quiet) {

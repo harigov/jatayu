@@ -392,7 +392,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 560;
+    font-weight: 500;
   }
   .facts {
     flex: none;

@@ -415,7 +415,7 @@
       0 0 0 1px var(--border),
       0 2px 8px rgb(0 0 0 / 0.06);
     font-size: var(--text-sm);
-    font-weight: 620;
+    font-weight: 600;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
@@ -427,7 +427,7 @@
     min-width: 0;
     overflow: hidden;
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     white-space: nowrap;
     text-overflow: ellipsis;
   }

@@ -384,7 +384,7 @@
   .muscle-name {
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .chip {
     flex: none;
@@ -487,7 +487,7 @@
   .session-name {
     color: var(--fg);
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
   }
   .session-ex {
     color: var(--fg-muted);
@@ -563,7 +563,7 @@
   }
   .load-stats b {
     color: var(--fg);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .routines li {

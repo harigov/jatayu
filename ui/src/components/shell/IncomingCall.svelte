@@ -77,7 +77,7 @@
   .call-title {
     margin: 6px 0 0;
     font-size: var(--text-lg, 1.25rem);
-    font-weight: 640;
+    font-weight: 600;
   }
   .call-about {
     margin: 0;

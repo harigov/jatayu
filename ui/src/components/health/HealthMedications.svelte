@@ -445,7 +445,7 @@
   .link {
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .link:hover {
     text-decoration: underline;
@@ -493,7 +493,7 @@
   }
   .overdue {
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
     color: var(--danger);
   }
   .due-actions {
@@ -555,7 +555,7 @@
   }
   .med-name {
     font-size: var(--text-base);
-    font-weight: 620;
+    font-weight: 600;
     color: var(--fg);
   }
   .med-strength {
@@ -639,7 +639,7 @@
   }
   .day-name {
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg-subtle);
   }
   .doses {
@@ -662,7 +662,7 @@
   }
   .dose-name {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .dose-status {
     color: var(--fg-muted);

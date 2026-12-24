@@ -328,7 +328,7 @@
   .ask h3 {
     margin: var(--sp-1) 0 0;
     font-size: var(--text-lg);
-    font-weight: 650;
+    font-weight: 600;
   }
   .body {
     display: flex;

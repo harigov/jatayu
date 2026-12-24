@@ -207,7 +207,7 @@
   }
   .minday.today {
     color: var(--mini-accent);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .bump {

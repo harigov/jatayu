@@ -81,9 +81,7 @@
   .name {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     font-size: var(--text-base);
     color: var(--fg);
   }
@@ -92,7 +90,7 @@
     flex: none;
     color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
 
@@ -100,7 +98,7 @@
      neutral grey, so an empty meter still says which thing it belongs to. */
   .track {
     display: block;
-    height: 6px;
+    height: 4px;
     border-radius: var(--radius-pill);
     background: color-mix(in oklab, var(--c) 16%, transparent);
     overflow: hidden;

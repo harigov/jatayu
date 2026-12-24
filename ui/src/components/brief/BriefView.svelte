@@ -754,9 +754,7 @@
     margin: 0;
     color: color-mix(in oklab, var(--tint) 72%, var(--fg));
     font-size: var(--text-xs);
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .greet {
     margin: var(--sp-1) 0 0;
@@ -779,7 +777,7 @@
      highlighter's stroke under its lower half -- set in text ink, the tint
      only behind it. */
   .headline :global(strong) {
-    font-weight: 700;
+    font-weight: 600;
     background: linear-gradient(
       transparent 60%,
       color-mix(in oklab, var(--tint) 24%, transparent) 60%,
@@ -818,10 +816,8 @@
     color: var(--fg-subtle);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.08em;
+    font-weight: 600;
     line-height: 1.4;
-    text-transform: uppercase;
     cursor: pointer;
     list-style: none;
     transition:
@@ -889,9 +885,7 @@
     color: var(--fg-muted);
     font-family: var(--font-ui);
     font-size: 0.82em;
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
 
   /* ── Sections ─────────────────────────────────────────────────────── */
@@ -923,7 +917,7 @@
     color: var(--fg);
     font-family: var(--font-ui);
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: -0.01em;
     line-height: var(--leading-tight);
   }
@@ -961,7 +955,7 @@
     margin-top: 0.9em;
   }
   .prose :global(strong) {
-    font-weight: 650;
+    font-weight: 600;
   }
   .prose :global(ul),
   .prose :global(ol) {
@@ -1003,7 +997,7 @@
   .prose :global(h4) {
     font-family: var(--font-ui);
     font-size: var(--text-base);
-    font-weight: 650;
+    font-weight: 600;
   }
   .prose :global(code) {
     padding: 1px 4px;
@@ -1063,7 +1057,7 @@
   .link {
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .link:hover {
     text-decoration: underline;

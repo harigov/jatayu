@@ -658,8 +658,6 @@
     min-width: 0;
   }
   .tiles {
-    --tile-label-case: none;
-    --tile-label-track: 0;
     container-type: inline-size;
     display: grid;
     /* Two across at the narrowest, and a figure's own width beyond that. */

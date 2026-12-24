@@ -122,7 +122,7 @@
   .percent {
     flex: none;
     font-size: var(--text-sm);
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 

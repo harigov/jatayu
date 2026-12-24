@@ -154,10 +154,8 @@
   .heading {
     padding: var(--sp-2) var(--sp-2) 2px;
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--fg-faint);
+    font-weight: 600;
+    color: var(--fg-subtle);
   }
 
   .row {

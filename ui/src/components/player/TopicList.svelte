@@ -213,7 +213,7 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
   }
@@ -227,7 +227,7 @@
     color: var(--accent);
   }
   .row.now .name {
-    font-weight: 650;
+    font-weight: 600;
   }
   .bar {
     display: block;

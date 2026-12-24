@@ -258,7 +258,7 @@
   }
   .ext {
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: 0.06em;
     color: var(--fg-subtle);
   }

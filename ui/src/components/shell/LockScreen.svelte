@@ -252,7 +252,7 @@
   h1 {
     font-family: var(--font-read);
     font-size: var(--text-xl);
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: -0.015em;
   }
   .sub {

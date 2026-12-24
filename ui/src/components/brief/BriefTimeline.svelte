@@ -317,7 +317,7 @@
     background: color-mix(in oklab, var(--c) 14%, var(--bg-raised));
     color: var(--fg);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
   .compact .chip {
     height: 20px;
@@ -336,7 +336,7 @@
   }
   .chip-when {
     color: var(--fg-subtle);
-    font-weight: 450;
+    font-weight: 400;
   }
 
   /* ── The plot ─────────────────────────────────────────────────────── */
@@ -504,7 +504,7 @@
     flex: none;
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }

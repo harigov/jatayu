@@ -65,7 +65,7 @@
   .purpose-label {
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */

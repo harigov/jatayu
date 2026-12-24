@@ -42,10 +42,21 @@
   --text-sm: 13px;
   --text-base: 14px;
   --text-md: 16px;
-  --text-lg: 19px;
-  --text-xl: 23px;
+  --text-lg: 20px;
+  --text-xl: 24px;
   --text-2xl: 28px;
   --text-3xl: 34px;
+
+  /* How it is set. Inter's small drawing is spaced for legibility at 11px
+   * and reads loose at 14, so everything is drawn in a hair, and titles,
+   * which are read as shapes, a little more.
+   *
+   * Three weights and no others: 400 is read, 500 is pressed or is a name,
+   * 600 is a heading or something new. There were seventeen, half of them
+   * between 550 and 650, and a page where everything is a little bold is a
+   * page where nothing is. `consistency.test.mjs` holds the line. */
+  --track: -0.006em;
+  --track-title: -0.018em;
 
   /* Entry and note bodies. */
   --text-prose: 17px;
@@ -75,17 +86,33 @@
   --sp-12: 48px;
   --sp-16: 64px;
 
-  --radius-sm: 5px;
-  --radius: 8px;
+  /* Nested corners step down with the box: a chip in a field in a card. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius: 9px;
   --radius-lg: 12px;
   --radius-xl: 16px;
   /* Fully rounded ends: a pill-shaped button, a count badge, a chip. It was
      written as 99px, 999px and 9999px in different stylesheets. */
   --radius-pill: 999px;
 
+  /* A control's height, whatever it is: a small one inside a row, the usual
+     one, and a page's own buttons and fields. A phone's are a finger tall,
+     which the rules under `[data-phone]` see to. */
+  --ctl-sm: 28px;
+  --ctl: 32px;
+  --ctl-lg: 36px;
+
+  /* The mark's own colours, the application icon's: the assistant's button
+     wears them in every theme, light or dark. */
+  --wing-night: linear-gradient(180deg, #2f3580, #171b4f 55%, #0c0e30);
+  --wing-gold: #ffc65c;
+  /* The same gold as ink on a page: the spark beside what it suggests. */
+  --wing-ink: color-mix(in oklab, var(--wing-gold) 68%, var(--fg));
+
   /* The app bar down the left edge: an icon and a word, at a size that can
      be hit without aiming. */
-  --appbar-w: 82px;
+  --appbar-w: 80px;
   --sidebar-w: 248px;
   --list-w: 366px;
   /* The Mail app's own thread-list column -- separate from `--list-w`,
@@ -100,12 +127,12 @@
   /* Every header across every app. It was written as a bare `46px` in
      eight stylesheets, which is how a row of headings drifts out of
      alignment the first time one of them is adjusted. */
-  --header-h: 60px;
+  --header-h: 56px;
 
   /* The strip across the top of the window: the sidebar's fold button and
      the bar that searches and does things. Also the title bar -- on macOS
      the window controls sit over its left end. */
-  --topbar-h: 46px;
+  --topbar-h: 48px;
 
   /* One row in a sidebar, a menu or a list. Set here for the same reason as
      the header: the same target size in every app should be one number. */
@@ -119,7 +146,7 @@
      hard-coded paddings, because the two numbers have to move together: the
      button is `--fab-size` across and sits `--sp-6` in from both edges, and
      the editor's Delete button used to sit straight underneath it. */
-  --fab-size: 48px;
+  --fab-size: 40px;
   --fab-clear: calc(var(--fab-size) + var(--sp-6) * 2);
   /* The width of the *text*, not of the box around it -- the page adds its
      padding on top. It was 38rem, about 75 characters, which left most of a

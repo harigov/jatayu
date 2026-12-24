@@ -205,7 +205,7 @@
   .link {
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .link:hover {
     text-decoration: underline;

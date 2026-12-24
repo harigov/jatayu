@@ -308,7 +308,7 @@
     margin: 0;
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   /* Held to a reading width, so on a full-width card a deed's kind stays
      beside its name rather than at the far edge of the window. */

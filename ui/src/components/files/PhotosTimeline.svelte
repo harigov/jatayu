@@ -580,12 +580,12 @@
   }
   .month {
     font-size: var(--text-xl);
-    font-weight: 680;
+    font-weight: 600;
     letter-spacing: -0.015em;
   }
   .day {
     font-size: var(--text-sm);
-    font-weight: 620;
+    font-weight: 600;
     color: var(--fg-muted);
   }
   .n {

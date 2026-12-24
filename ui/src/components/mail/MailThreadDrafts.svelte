@@ -134,7 +134,7 @@
     gap: 0.4em;
     min-width: 0;
     font-size: var(--text-base);
-    font-weight: 620;
+    font-weight: 600;
   }
   .word {
     flex: none;
@@ -152,8 +152,6 @@
     margin-left: auto;
     font-size: var(--text-xs);
     font-weight: 400;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }

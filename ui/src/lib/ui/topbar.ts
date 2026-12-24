@@ -107,6 +107,12 @@ export function actionWidth(action: TopBarAction): number {
   return action.icon ? BUTTON : Math.max(BUTTON, Math.round(action.label.length * 8.5) + 28)
 }
 
+/** How many buttons a phone's bar draws at most, the ⋯ one of them; the pair
+ *  of chevrons counts for one. A row of six round icons is six guesses: the
+ *  thing the screen is for and the next most wanted are drawn, and the rest
+ *  have their names, in the menu. */
+const SLOTS = 3
+
 /** The least a title is left with: a short name, or the start of a long one. */
 const TITLE_LEAST = 72
 /** And the most it may keep from the actions, however long it is. */
@@ -176,11 +182,13 @@ export function fit(spec: TopBarSpec, width: number): Fitted {
   const room = width - titleRoom(spec) - (spec.step ? STEP * 2 : 0) - (spec.back ? BUTTON : 0)
   const wide = (list: TopBarAction[]) => list.reduce((sum, a) => sum + actionWidth(a), 0)
   const always = !!spec.more || spec.search === false
-  if (wide(actions) + (always ? BUTTON : 0) <= room) {
+  const slots = SLOTS - (spec.step ? 1 : 0)
+  if (actions.length + (always ? 1 : 0) <= slots && wide(actions) + (always ? BUTTON : 0) <= room) {
     return { shown: actions, rest: [], more: always }
   }
   let count = 0
-  while (count < actions.length && wide(actions.slice(0, count + 1)) + BUTTON <= room) count++
+  const most = Math.min(actions.length, slots - 1)
+  while (count < most && wide(actions.slice(0, count + 1)) + BUTTON <= room) count++
   if (count === 0 && actions[0]?.primary) {
     const least = room + titleRoom(spec) - Math.min(TITLE_LEAST, titleRoom(spec))
     if (actionWidth(actions[0]) + BUTTON <= least) count = 1
@@ -212,6 +220,13 @@ export function asMenuItem(action: TopBarAction, section?: string): MenuItem {
  *  A plus is what every app draws for making something new. */
 export function startsNew(action: TopBarAction): boolean {
   return !!action.primary && (action.icon ?? 'plus') === 'plus'
+}
+
+/** Is this the one filled button of its screen? Making something new is, and
+ *  writing a message; anything else that leads a bar -- mark all read, log a
+ *  habit -- is drawn neutral, so the eye is not sent to it first. */
+export function isFilled(action: TopBarAction): boolean {
+  return startsNew(action) || (!!action.primary && action.id === 'compose')
 }
 
 /** The row of the shortcut table for what `action` does in `section`: its own

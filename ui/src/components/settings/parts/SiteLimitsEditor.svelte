@@ -723,7 +723,7 @@
   }
   .found-words b {
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
     overflow-wrap: anywhere;
   }

@@ -352,7 +352,7 @@
     border-radius: var(--radius-pill);
     background: var(--bg-active);
     font-size: var(--text-2xs);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .bit.p-high,

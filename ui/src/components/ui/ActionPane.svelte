@@ -134,7 +134,10 @@
 <style>
   .frame {
     flex: none;
-    padding: 6px var(--sp-3);
+    display: grid;
+    align-items: center;
+    height: var(--header-h);
+    padding: 0 var(--sp-3);
     border-bottom: 1px solid var(--border);
     background: var(--bg-raised);
   }
@@ -143,8 +146,6 @@
   .frame.foot {
     padding: 0 4px;
     border: 0;
-    display: grid;
-    align-items: center;
   }
   .tight .slot {
     margin: 0;
@@ -161,9 +162,9 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
-    margin: 0 2px;
+    width: var(--ctl-lg);
+    height: var(--ctl-lg);
+    margin: 0 1px;
     border-radius: 50%;
     color: var(--fg-muted);
     transition: background var(--fast) var(--ease);
@@ -176,7 +177,8 @@
     opacity: 0.3;
   }
   .slot.on {
-    color: var(--accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
   .slot.back {
     transform: rotate(180deg);
@@ -190,13 +192,15 @@
     align-items: center;
     justify-content: center;
     /* As wide with one way to do it as with several, so what follows is in
-       the same place in every app. */
-    width: 60px;
-    height: 40px;
-    margin: 0 2px;
+       the same place in every app. Neutral beside a list, whose own button
+       for something new is the pane's one filled one; filled on a phone,
+       where the page is all there is. */
+    width: 56px;
+    height: var(--ctl-lg);
+    margin: 0 var(--sp-1);
     border-radius: var(--radius-pill);
-    background: var(--accent);
-    color: var(--fg-on-accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
   .main :global(.slot.primary),
   .main :global(.slot.primary:hover:not(:disabled)) {
@@ -204,14 +208,19 @@
     background: none;
     color: inherit;
   }
+  .foot .main {
+    background: var(--accent);
+    color: var(--fg-on-accent);
+  }
+  /* Nothing for it to do here: as quiet as the other buttons that wait. */
   .main.none {
-    background: var(--bg-hover);
+    background: none;
     color: var(--fg-muted);
   }
   .count {
     padding: 0 var(--sp-2);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     color: var(--fg-muted);
   }
@@ -219,7 +228,7 @@
     display: grid;
     place-items: center;
     width: 24px;
-    height: 40px;
+    height: 100%;
     margin-left: -4px;
     padding-right: 4px;
     color: inherit;

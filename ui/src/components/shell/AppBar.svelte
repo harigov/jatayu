@@ -290,7 +290,7 @@
     background: var(--accent);
     color: var(--fg-on-accent);
     font-size: var(--text-2xs);
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1;
   }
 
@@ -338,8 +338,7 @@
     }
   }
 
-  /* Pushed to the bottom, and ruled off: the same distinction the sidebar's
-     foot drew when these two lived there. */
+  /* Pushed to the bottom: the space between says these are not apps. */
   .foot {
     flex: none;
     margin-top: auto;
@@ -348,19 +347,20 @@
     align-items: center;
     gap: 2px;
     padding: var(--sp-2) 0;
-    border-top: 1px solid var(--border);
     width: 100%;
   }
 
   /* Every app's icon is in the app's own colour, always -- `--app-<id>` in
      `theme.css` -- so the bar is read by colour before it is read at all.
-     The open one sits on a tint of that same colour, its label at full
-     strength. Settings and Lock are the vault's, not apps, and stay grey. */
+     The open one sits on the same quiet fill as whatever is open anywhere
+     else, its label at full strength: a tint of its own hue made seventeen
+     different kinds of "you are here". Settings and Lock are the vault's,
+     not apps, and stay grey. */
   .glyph.app {
     color: var(--app);
   }
   .barbtn.on {
-    background: color-mix(in oklab, var(--app, var(--accent)) 16%, transparent);
+    background: var(--bg-active);
     color: var(--fg);
   }
 </style>

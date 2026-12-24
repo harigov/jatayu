@@ -367,7 +367,7 @@
       0 0 0 1px var(--border),
       0 2px 10px rgb(0 0 0 / 0.07);
     font-size: var(--text-base);
-    font-weight: 620;
+    font-weight: 600;
     white-space: nowrap;
     text-overflow: ellipsis;
   }

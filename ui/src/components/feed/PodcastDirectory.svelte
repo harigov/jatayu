@@ -598,7 +598,7 @@
     border-radius: 3px;
     background: var(--bg-active);
     font-size: var(--text-xs);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--fg-subtle);
     vertical-align: 1px;
   }

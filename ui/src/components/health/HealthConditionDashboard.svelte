@@ -767,7 +767,7 @@
     align-self: flex-start;
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .link:hover {
     text-decoration: underline;
@@ -793,7 +793,7 @@
   }
   .cond-name {
     font-size: var(--text-xl);
-    font-weight: 680;
+    font-weight: 600;
     letter-spacing: -0.015em;
     line-height: var(--leading-tight);
     color: var(--fg);
@@ -879,11 +879,11 @@
     color: var(--fg);
   }
   .t-label.plain {
-    font-weight: 450;
+    font-weight: 400;
     font-size: var(--text-sm);
   }
   .t-strength {
-    font-weight: 450;
+    font-weight: 400;
     color: var(--fg-muted);
   }
   .t-sub {
@@ -937,7 +937,7 @@
     font-variant-numeric: tabular-nums;
   }
   .due.overdue {
-    font-weight: 650;
+    font-weight: 600;
     color: var(--danger);
   }
 
@@ -962,8 +962,6 @@
   /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
      labels, which are narrower than capitals. */
   .tiles {
-    --tile-label-case: none;
-    --tile-label-track: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
     gap: var(--sp-4) var(--sp-5);

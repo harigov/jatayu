@@ -134,7 +134,7 @@
     gap: var(--sp-3);
     padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
     font-size: var(--text-sm);
     animation: enter 160ms ease-out;
@@ -148,7 +148,7 @@
     flex: 1;
   }
   .text strong {
-    font-weight: 550;
+    font-weight: 500;
     /* A title is one line of summary. Long ones wrap rather than being cut,
        because the interesting half of "could not write to /Volumes/..." is
        the end of it. */
@@ -173,14 +173,13 @@
     color: var(--danger);
   }
   .success .mark {
-    color: var(--accent);
+    color: var(--success);
   }
 
-  /* Except for an error, which does get the tint: it is the one level that
-     stays until dismissed, and it should not be mistakeable for chatter. */
+  /* An error is the one level that stays until dismissed, and should not be
+     mistakeable for chatter: its edge is red as well as its mark. */
   .error {
-    background: color-mix(in oklab, var(--danger) 10%, var(--bg-raised));
-    border-color: color-mix(in oklab, var(--danger) 28%, var(--border));
+    border-color: color-mix(in oklab, var(--danger) 40%, var(--border));
   }
 
   /* Level with the first line of the words. */

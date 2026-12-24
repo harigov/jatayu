@@ -218,7 +218,7 @@
     flex-direction: column;
     gap: var(--sp-1);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .add .why {
     flex-basis: 12rem;

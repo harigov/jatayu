@@ -669,9 +669,7 @@
     padding: 0 var(--sp-2);
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .subhead .n {
     color: var(--fg-faint);
@@ -739,7 +737,7 @@
   }
   .title {
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     line-height: var(--leading-snug);
     overflow-wrap: anywhere;
   }
@@ -868,7 +866,7 @@
   .name {
     color: var(--fg);
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     line-height: var(--leading-tight);
   }
   .role {
@@ -1008,9 +1006,7 @@
   .facts-grid dt {
     color: var(--fg-faint);
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .facts-grid dd {
     margin: 2px 0 0;
@@ -1255,15 +1251,13 @@
     background: color-mix(in oklab, var(--app-calendar) 20%, transparent);
     color: var(--fg-muted);
     font-size: var(--text-2xs);
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .leaf-day {
     padding: 2px 0 4px;
     color: var(--fg);
     font-size: var(--text-lg);
-    font-weight: 650;
+    font-weight: 600;
     line-height: 1.1;
   }
   .b-text {
@@ -1323,15 +1317,13 @@
   .s-source {
     color: var(--fg-faint);
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .s-title {
     color: var(--fg);
     font-family: var(--font-read);
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     line-height: var(--leading-tight);
   }
   .s-sum {
@@ -1410,9 +1402,7 @@
   .k-label {
     color: var(--fg-faint);
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .k-value {
     color: var(--fg);

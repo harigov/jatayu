@@ -5,7 +5,7 @@
 
   import { tick } from 'svelte'
   import { app } from '../../lib/state.svelte'
-  import { shortcutOf } from '../../lib/ui/topbar'
+  import { isFilled, shortcutOf } from '../../lib/ui/topbar'
   import { menu } from '../../lib/ui/menu.svelte'
   import { tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { focusSearch } from '../../lib/shell/shortcuts.svelte'
@@ -169,6 +169,7 @@
       class:on={action.on}
       class:word={!action.icon}
       class:primary={action.primary}
+      class:filled={isFilled(action)}
       data-action={action.id}
       data-shortcut={shortcutOf(action, app.section)}
       data-menu-trigger={action.menu ? '' : undefined}
@@ -268,7 +269,7 @@
   .title {
     color: var(--fg);
     font-size: var(--text-md);
-    font-weight: 680;
+    font-weight: 600;
     letter-spacing: -0.015em;
     line-height: 1.2;
   }
@@ -335,22 +336,29 @@
     position: absolute;
     inset: 3px;
     border-radius: 50%;
-    background: color-mix(in oklab, var(--accent) 14%, transparent);
+    background: var(--bg-active);
     content: '';
   }
   .glyph {
     position: relative;
   }
-  /* What somebody comes here to do: the one filled button in the bar. */
+  /* What somebody comes here to do. Starting something new is the one filled
+     button in the bar; see `isFilled`. */
   .act.primary:not(.word) {
-    color: var(--fg-on-accent);
+    color: var(--fg);
   }
   .act.primary:not(.word)::before {
     position: absolute;
     inset: 3px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--bg-active);
     content: '';
+  }
+  .act.filled:not(.word) {
+    color: var(--fg-on-accent);
+  }
+  .act.filled:not(.word)::before {
+    background: var(--accent);
   }
   .act.word {
     width: auto;
@@ -391,7 +399,7 @@
     background: var(--accent);
     color: var(--fg-on-accent);
     font-size: var(--text-2xs);
-    font-weight: 650;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 15px;
     text-align: center;

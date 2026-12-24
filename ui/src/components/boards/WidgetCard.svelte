@@ -322,12 +322,11 @@
     padding: var(--sp-4) var(--sp-5) var(--sp-5);
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
-    /* Raised off the page, with a wash of the card's own colour across its
-       top that has faded out before the content starts: enough to tell the
-       cards in a row apart, not enough to colour what is written in them. */
-    background:
-      linear-gradient(color-mix(in oklab, var(--tint) 10%, transparent), transparent 88px),
-      var(--bg-raised);
+    /* Raised off the page and nothing more. Each card wore a wash of its own
+       colour across its top; a row of them was a row of coloured boxes, and
+       the colour, which only says which app a card is from, was read before
+       the figure on it. The mark beside the name says it now. */
+    background: var(--bg-raised);
     /* The glass rim the frame's own panels wear, and nothing in a flat
        theme. Inset and unblurred on purpose: a blurred shadow on each of a
        page of cards is redrawn for every frame of a scroll in WebKitGTK
@@ -336,10 +335,20 @@
   }
 
   .card.editing {
-    /* A dashed outline while arranging, so the cards read as things that
-       can be picked up rather than as the finished page. */
-    border-style: dashed;
+    /* A firmer outline while arranging, so the cards read as things that can
+       be picked up rather than as the finished page. */
     border-color: var(--border-strong);
+  }
+  /* The handles take a line of their own before the name is cut to a few
+     letters for them. */
+  .card.editing header {
+    flex-wrap: wrap;
+  }
+  .card.editing h2 {
+    flex: 1 1 8rem;
+  }
+  .card.editing .spacer {
+    display: none;
   }
 
   /* Where a dragged card would land. A ring rather than a shifted layout:
@@ -358,16 +367,13 @@
     margin-bottom: var(--sp-4);
   }
 
-  /* The card's mark: its icon in its app's colour on a tint of the same,
-     the way the app bar draws the app that is open. */
+  /* The card's mark: its icon in its app's colour, bare. */
   .mark {
     display: grid;
     flex: none;
     place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 9px;
-    background: color-mix(in oklab, var(--tint) 18%, transparent);
+    width: 18px;
+    height: 18px;
     color: var(--tint);
   }
 
@@ -401,12 +407,12 @@
     flex: none;
     align-items: center;
     gap: 3px;
-    height: 24px;
-    padding: 0 var(--sp-2) 0 var(--sp-3);
-    border: 1px solid var(--border);
+    height: var(--ctl-sm);
+    margin-right: calc(var(--sp-1) * -1);
+    padding: 0 var(--sp-2);
     border-radius: var(--radius-pill);
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
   /* The tracker's chip: its colour as a dot, and a name that gives way
@@ -434,8 +440,9 @@
     text-align: left;
   }
   .title-link:hover {
-    color: var(--accent);
     text-decoration: underline;
+    text-decoration-color: var(--fg-faint);
+    text-underline-offset: 3px;
   }
   .window:hover {
     background: var(--bg-hover);
@@ -462,7 +469,8 @@
     border-radius: var(--radius-sm);
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
+    white-space: nowrap;
   }
   .handle:hover {
     background: var(--bg-hover);
@@ -476,10 +484,7 @@
   .sizes {
     display: flex;
     gap: 2px;
-    margin: 0 var(--sp-1);
-    padding: 0 var(--sp-1);
-    border-left: 1px solid var(--border);
-    border-right: 1px solid var(--border);
+    margin: 0 var(--sp-2);
   }
 
   /* A chevron pointing back. The icon set has one direction and this is the

@@ -162,9 +162,7 @@
   }
   .kind {
     font-size: var(--text-2xs);
-    font-weight: 650;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-weight: 600;
     color: var(--fg-faint);
   }
   .tick {

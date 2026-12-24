@@ -331,7 +331,7 @@
   }
   .name {
     font-size: var(--text-base);
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg);
     overflow-wrap: anywhere;
   }
@@ -350,7 +350,7 @@
     background: var(--bg-sunken);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
   .account {
     font-size: var(--text-xs);

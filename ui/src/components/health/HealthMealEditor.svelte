@@ -868,7 +868,7 @@
   .link {
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .link:hover {
     text-decoration: underline;
@@ -899,7 +899,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
   }
   .field.small {
@@ -950,7 +950,7 @@
     border-radius: var(--radius-pill);
     border: 1px solid var(--border-strong);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .estimated:hover {
@@ -1047,7 +1047,7 @@
     border: 1px solid var(--border-strong);
     background: var(--bg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .supp-chip:hover:not(:disabled) {
@@ -1083,7 +1083,7 @@
   }
   .totals .big {
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     color: var(--fg);
   }
 

@@ -1050,7 +1050,7 @@
     padding: 0;
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .answers {
     display: grid;
@@ -1136,7 +1136,7 @@
   }
   .history-score {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .ache-what {
     flex: 1;

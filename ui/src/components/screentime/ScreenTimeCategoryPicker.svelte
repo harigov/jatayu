@@ -210,7 +210,7 @@
     background: var(--bg-sunken);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     transition: background var(--fast) var(--ease);
   }
   .chip:hover:not(:disabled),

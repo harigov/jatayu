@@ -378,7 +378,7 @@
     color: var(--fg-subtle);
   }
   .line b {
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
   }

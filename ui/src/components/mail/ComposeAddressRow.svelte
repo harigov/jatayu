@@ -247,7 +247,7 @@
     background: color-mix(in oklab, var(--accent) 22%, var(--bg-hover));
     color: var(--fg);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
   }
   .s-text {
     display: flex;

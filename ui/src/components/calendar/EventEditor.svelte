@@ -495,9 +495,7 @@
     align-items: center;
     gap: 5px;
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    font-weight: 600;
     color: color-mix(in oklab, var(--c) 70%, var(--fg));
   }
   .cdot {
@@ -517,7 +515,7 @@
   }
   .titlefield::placeholder {
     color: var(--fg-subtle);
-    font-weight: 550;
+    font-weight: 500;
   }
   .titlefield:focus {
     outline: none;

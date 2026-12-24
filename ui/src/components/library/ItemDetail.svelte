@@ -1484,7 +1484,7 @@
   .title {
     font-family: var(--font-read);
     font-size: var(--text-lg);
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-tight);
     color: var(--fg);
   }
@@ -1564,7 +1564,7 @@
     padding: 0 var(--sp-2);
     border-radius: calc(var(--radius) - 3px);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-subtle);
     white-space: nowrap;
     transition:
@@ -1612,7 +1612,7 @@
     padding: 0 var(--sp-2);
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-subtle);
     background: var(--bg-hover);
   }
@@ -1749,7 +1749,7 @@
     white-space: nowrap;
     text-align: left;
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
   }
   button.held-name:hover {
@@ -1941,7 +1941,7 @@
 
   .event {
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .at {
@@ -1993,7 +1993,7 @@
   }
   .m-title {
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
   }
   .m-sub {

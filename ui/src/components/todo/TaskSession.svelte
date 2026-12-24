@@ -212,7 +212,7 @@
   }
   .what {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .target {
     color: var(--fg-muted);
@@ -268,7 +268,7 @@
     border-color: var(--accent);
     background: color-mix(in oklab, var(--accent) 18%, var(--bg));
     color: var(--fg);
-    font-weight: 650;
+    font-weight: 600;
   }
   .scale {
     display: flex;

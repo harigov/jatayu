@@ -104,7 +104,7 @@
   {/each}
 
   {#if adding}
-    <span class="field">
+    <span class="tagfield">
       <input
         class="input"
         placeholder="tag"
@@ -178,7 +178,7 @@
     display: inline-flex;
   }
 
-  .field {
+  .tagfield {
     position: relative;
     display: inline-flex;
   }
@@ -186,9 +186,9 @@
     width: 6rem;
     height: 22px;
     padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: var(--radius-pill);
-    background: var(--bg);
+    background: var(--bg-active);
     color: var(--fg);
     font-size: var(--text-xs);
     user-select: text;
@@ -204,8 +204,8 @@
     padding: 4px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--card);
-    box-shadow: var(--shadow);
+    background: var(--float);
+    box-shadow: var(--edge), var(--shadow-lg);
     list-style: none;
   }
   .options li {
@@ -256,7 +256,7 @@
   :global([data-phone]) .chip .x {
     display: inline-flex;
   }
-  :global([data-phone]) .field {
+  :global([data-phone]) .tagfield {
     flex: 1 0 100%;
   }
   :global([data-phone]) .input {

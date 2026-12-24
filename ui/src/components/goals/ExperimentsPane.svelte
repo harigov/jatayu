@@ -143,7 +143,7 @@
   h2 {
     margin: 0 0 var(--sp-2);
     font-size: var(--text-lg);
-    font-weight: 650;
+    font-weight: 600;
   }
   .plain {
     display: flex;

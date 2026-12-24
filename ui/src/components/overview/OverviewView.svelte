@@ -150,7 +150,7 @@
    *  which week it is. */
   const listSpec = $derived<ListBarSpec>({
     title: 'Overview',
-    detail: weekly ? weekLabel : overview.loading ? 'Loading…' : undefined,
+    detail: weekly ? weekLabel : undefined,
     step: weekly
       ? {
           prev: { label: 'The week before', run: () => overview.goWeek(-1) },
@@ -301,7 +301,7 @@
   .link {
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .link:hover {
     text-decoration: underline;

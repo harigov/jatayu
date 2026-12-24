@@ -690,7 +690,7 @@
     padding: var(--sp-4) var(--sp-3) var(--sp-1);
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   /* Two lines -- the title, and a line of the note under it -- so these rows
@@ -772,7 +772,7 @@
     overflow: hidden;
     color: var(--fg);
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     white-space: nowrap;
     text-overflow: ellipsis;
   }

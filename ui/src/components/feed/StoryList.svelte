@@ -811,13 +811,13 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
     font-size: var(--text-base);
-    font-weight: 520;
+    font-weight: 500;
     line-height: 1.3;
     color: var(--fg-muted);
     overflow-wrap: anywhere;
   }
   .row.unread .title {
-    font-weight: 680;
+    font-weight: 600;
     color: var(--fg);
   }
   .mark {

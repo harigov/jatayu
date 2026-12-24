@@ -946,7 +946,7 @@
     field-sizing: content;
     font-family: var(--font-read);
     font-size: var(--text-lg);
-    font-weight: 550;
+    font-weight: 500;
     line-height: var(--leading-snug);
     color: var(--fg);
     user-select: text;

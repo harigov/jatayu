@@ -701,7 +701,7 @@
   }
   .title {
     font-size: var(--text-xl);
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: -0.015em;
     line-height: var(--leading-tight);
   }
@@ -714,8 +714,6 @@
   /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
      labels, which are narrower than capitals. */
   .tiles {
-    --tile-label-case: none;
-    --tile-label-track: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
     gap: var(--sp-4) var(--sp-5);
@@ -830,7 +828,7 @@
   .ex-name {
     margin: 0;
     font-size: var(--text-base);
-    font-weight: 620;
+    font-weight: 600;
     color: var(--fg);
   }
   .ex-muscles {
@@ -902,7 +900,7 @@
     background: var(--bg-raised);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
   }
   .set-btn:hover {
     background: var(--bg-hover);

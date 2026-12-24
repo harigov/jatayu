@@ -1559,7 +1559,7 @@
     align-self: flex-start;
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     text-align: left;
   }
   .link:hover {
@@ -1806,7 +1806,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--accent);
   }
   .use-when {

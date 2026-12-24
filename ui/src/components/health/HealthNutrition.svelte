@@ -830,7 +830,7 @@
   .link {
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .link:hover {
     text-decoration: underline;
@@ -978,9 +978,7 @@
   .micro-group-name {
     margin: 0;
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-weight: 600;
     color: var(--fg-faint);
   }
   .micro-list {
@@ -1070,7 +1068,7 @@
     right: 0;
     top: -5px;
     font-size: var(--text-xs);
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1;
     color: var(--fg-muted);
   }

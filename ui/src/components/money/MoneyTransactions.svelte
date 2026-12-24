@@ -763,7 +763,7 @@
   }
   :global([data-phone]) .who {
     grid-area: who;
-    font-weight: 560;
+    font-weight: 500;
   }
   :global([data-phone]) .date {
     grid-area: date;
@@ -786,7 +786,7 @@
     grid-area: amt;
     min-width: 0;
     align-self: center;
-    font-weight: 560;
+    font-weight: 500;
   }
   :global([data-phone]) .load-more {
     min-height: 48px;

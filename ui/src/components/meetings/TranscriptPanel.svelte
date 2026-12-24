@@ -597,7 +597,7 @@
   }
   .whois {
     color: var(--accent);
-    font-weight: 550;
+    font-weight: 500;
   }
   .who {
     display: flex;

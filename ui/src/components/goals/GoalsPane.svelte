@@ -798,7 +798,7 @@
     gap: var(--sp-2);
     margin: 0 0 var(--sp-2);
     font-size: var(--text-lg);
-    font-weight: 650;
+    font-weight: 600;
   }
   .shelfnote {
     color: var(--fg-faint);
@@ -993,7 +993,7 @@
     flex: 1;
     margin: 0;
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-tight);
   }
 
@@ -1015,7 +1015,7 @@
     min-width: 0;
     padding: 2px var(--sp-2);
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .drivemark {

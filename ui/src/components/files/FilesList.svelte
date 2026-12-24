@@ -504,9 +504,7 @@
     gap: 4px;
     min-width: 0;
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-weight: 600;
     color: var(--fg-faint);
     text-align: left;
   }
@@ -577,7 +575,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-base);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg);
   }
   .line.sel .name {

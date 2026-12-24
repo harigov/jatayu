@@ -191,7 +191,6 @@
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--accent);
-    text-transform: lowercase;
   }
   .why {
     margin: 0;
@@ -214,7 +213,7 @@
   }
   .titlefield::placeholder {
     color: var(--fg-subtle);
-    font-weight: 550;
+    font-weight: 500;
   }
   .titlefield:focus {
     outline: none;

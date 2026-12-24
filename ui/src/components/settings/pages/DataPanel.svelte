@@ -302,7 +302,7 @@
     gap: var(--sp-2);
     align-items: baseline;
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
   }
   .tick small {
     color: var(--fg-subtle);

@@ -125,7 +125,7 @@
   h4 {
     margin-top: var(--sp-4);
     font-size: var(--text-sm);
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg);
   }
   h4:first-child {
@@ -143,7 +143,7 @@
     font-variant-numeric: tabular-nums;
   }
   strong {
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg);
   }
   a {

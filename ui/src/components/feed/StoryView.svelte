@@ -840,7 +840,7 @@
   h1 {
     margin: 0;
     font-size: var(--text-xl);
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: -0.02em;
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
@@ -921,7 +921,7 @@
     align-items: center;
     gap: 6px;
     color: var(--fg-muted);
-    font-weight: 560;
+    font-weight: 500;
   }
   .host {
     color: var(--fg-faint);

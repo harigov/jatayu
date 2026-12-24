@@ -2307,9 +2307,7 @@
     margin: 0;
     color: var(--fg-subtle);
     font-size: var(--text-2xs);
-    font-weight: 650;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .panel-note {
     margin: 0;
@@ -2334,7 +2332,7 @@
   }
   .figure-value {
     font-size: var(--text-2xl);
-    font-weight: 650;
+    font-weight: 600;
     line-height: 1.05;
     letter-spacing: -0.01em;
   }
@@ -2483,7 +2481,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 550;
+    font-weight: 500;
   }
   .row-name small {
     color: var(--fg-subtle);
@@ -2542,7 +2540,7 @@
     display: grid;
     place-items: center;
     font-size: var(--text-2xl);
-    font-weight: 650;
+    font-weight: 600;
   }
   .readiness-words {
     display: flex;
@@ -2554,7 +2552,7 @@
   .readiness-words b {
     color: var(--fg);
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
   }
   .parts {
     display: flex;
@@ -2605,7 +2603,7 @@
   }
   .vital-value {
     font-size: var(--text-lg);
-    font-weight: 650;
+    font-weight: 600;
     line-height: 1.2;
     text-align: right;
     --unit-size: 0.6em;
@@ -2638,11 +2636,11 @@
   }
   .comp-word {
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
   }
   .comp-value {
     font-size: var(--text-xl);
-    font-weight: 650;
+    font-weight: 600;
     line-height: 1.1;
     letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
@@ -2745,7 +2743,7 @@
   }
   .suggest-value {
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
@@ -2838,7 +2836,7 @@
   .growth-word {
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     text-align: right;
   }
   .growth-girths {
@@ -2849,9 +2847,7 @@
     margin: 0 0 6px;
     color: var(--fg-subtle);
     font-size: var(--text-2xs);
-    font-weight: 650;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .girth-list {
     display: flex;
@@ -2926,7 +2922,7 @@
     flex-direction: column;
     min-width: 0;
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
   .history-words small {
     color: var(--fg-subtle);
@@ -2954,7 +2950,7 @@
     gap: 8px;
     margin: 0;
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
   }
   .chip {
     border-radius: var(--radius-pill);
@@ -2990,7 +2986,7 @@
   .detail-figure b {
     color: var(--fg);
     font-size: var(--text-lg);
-    font-weight: 650;
+    font-weight: 600;
   }
   .exercises,
   .history {
@@ -3051,7 +3047,7 @@
     cursor: pointer;
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     padding: 4px 0;
   }
   .regions ul {
@@ -3078,7 +3074,7 @@
   }
   .region-name {
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .region-value {
     grid-column: 1;

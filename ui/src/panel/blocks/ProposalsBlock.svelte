@@ -142,7 +142,7 @@
     border-radius: var(--radius-pill);
     background: color-mix(in oklab, var(--app-todo) 15%, transparent);
     color: color-mix(in oklab, var(--app-todo) 68%, var(--fg));
-    font-weight: 650;
+    font-weight: 600;
     line-height: 18px;
   }
 
@@ -230,7 +230,7 @@
     gap: 4px;
     padding-right: 4px;
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg-muted);
   }
 

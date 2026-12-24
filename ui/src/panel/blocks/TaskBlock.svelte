@@ -133,7 +133,7 @@
     background: color-mix(in oklab, var(--tile) 15%, transparent);
     color: color-mix(in oklab, var(--tile) 68%, var(--fg));
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 600;
     line-height: 20px;
   }
 </style>

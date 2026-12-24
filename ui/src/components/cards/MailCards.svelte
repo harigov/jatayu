@@ -153,9 +153,7 @@
     margin: var(--sp-3) 0 var(--sp-1);
     color: var(--fg-faint);
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .group-head:first-child {
     margin-top: 0;

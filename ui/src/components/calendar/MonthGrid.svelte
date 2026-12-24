@@ -328,8 +328,6 @@
     padding: var(--sp-2) var(--sp-2) 6px;
     font-size: var(--text-xs);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
     color: var(--fg-faint);
   }
 
@@ -394,9 +392,7 @@
     color: var(--fg);
   }
   .mon {
-    font-weight: 650;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    font-weight: 600;
     opacity: 0.75;
   }
   .today .num {
@@ -553,7 +549,7 @@
     place-items: center;
     border-radius: 50%;
     font-size: var(--text-md);
-    font-weight: 560;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     color: var(--fg);
   }
@@ -562,7 +558,7 @@
   }
   .cell.today .pnum {
     color: var(--accent);
-    font-weight: 700;
+    font-weight: 600;
   }
   .pday.picked .pnum {
     background: var(--bg-active);
@@ -624,7 +620,7 @@
     flex: 1;
     min-width: 0;
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -168,7 +168,7 @@
   .lead {
     margin: 0;
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
   }
 

@@ -299,7 +299,7 @@
     color: var(--fg);
   }
   .r-head strong {
-    font-weight: 650;
+    font-weight: 600;
     margin-right: var(--sp-1);
   }
   .r-parts {

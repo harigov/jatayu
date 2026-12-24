@@ -75,7 +75,7 @@
     background: var(--bg-sunken);
     color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .dot {
     flex: none;

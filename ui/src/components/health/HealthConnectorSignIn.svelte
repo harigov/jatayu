@@ -223,7 +223,7 @@
   .how summary {
     cursor: pointer;
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--accent);
   }
   .how ol {
@@ -262,7 +262,7 @@
   h4 {
     margin: 0;
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg);
   }
 

@@ -668,7 +668,7 @@
     padding: 0;
     font-family: var(--font-read);
     font-size: var(--text-page-title);
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-tight);
     letter-spacing: -0.018em;
     color: var(--fg);
@@ -782,7 +782,7 @@
   .purpose-label {
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   .pin {
@@ -804,7 +804,7 @@
   .pin.on {
     background: var(--bg-active);
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   /* Where the note came from: a word, not a control, in the colour of the
@@ -817,7 +817,7 @@
     margin-right: var(--sp-1);
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
   .origin.assistant :global(svg) {
     color: color-mix(in oklab, var(--app-assistant) 70%, var(--fg));

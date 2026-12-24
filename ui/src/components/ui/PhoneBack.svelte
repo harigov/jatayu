@@ -33,7 +33,7 @@
     padding: 0 var(--sp-2) 0 var(--sp-1);
     border-radius: var(--radius);
     color: var(--accent);
-    font-weight: 600;
+    font-weight: 500;
   }
   .phone-back:active {
     background: var(--bg-hover);

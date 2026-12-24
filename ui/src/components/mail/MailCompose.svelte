@@ -2120,7 +2120,7 @@
     flex: 1;
     min-width: 0;
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2135,7 +2135,7 @@
     gap: 0.35em;
     padding: 2px 0;
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     color: var(--fg);
     text-align: left;
   }

@@ -232,7 +232,7 @@
   }
 
   .row.on {
-    font-weight: 550;
+    font-weight: 500;
   }
 
   .row.goal {

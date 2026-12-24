@@ -1033,8 +1033,6 @@
   .date {
     flex: none;
     font-size: var(--text-xs);
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
@@ -1052,7 +1050,7 @@
   }
   .message.open .from {
     width: auto;
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg);
   }
   .addr {
@@ -1319,7 +1317,7 @@
     gap: 2px;
   }
   .invite-summary {
-    font-weight: 620;
+    font-weight: 600;
     color: var(--fg);
   }
   .invite-when,

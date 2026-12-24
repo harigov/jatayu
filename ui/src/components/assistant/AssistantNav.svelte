@@ -237,7 +237,7 @@
      muted grey. */
   .side-nav :global(.side-row.new) {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   /* Not while a reply is still coming in, or before there is a model to
      talk to -- and no hover then, which would say it could be pressed. */

@@ -1601,7 +1601,7 @@
     background: var(--bg-raised);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     white-space: nowrap;
   }
   .chip:hover {
@@ -1659,7 +1659,7 @@
 
   .every {
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--accent);
   }
   .every:hover {
@@ -1739,7 +1739,7 @@
     background: color-mix(in oklab, var(--danger) 12%, transparent);
     color: var(--danger);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
   .icons {
     flex: none;
@@ -1756,7 +1756,7 @@
   .name {
     flex: 0 1 auto;
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
   }
   .email {

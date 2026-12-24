@@ -489,7 +489,7 @@
   }
   .several-count {
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
   }
   .several-size {
     font-size: var(--text-sm);
