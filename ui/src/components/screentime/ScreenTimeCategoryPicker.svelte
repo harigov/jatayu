@@ -13,14 +13,12 @@
   // colour the palette offers -- the commonest reason not to find one is
   // that it does not exist yet.
 
-  import { tick } from 'svelte'
   import { screentime, type LabelPatch } from '../../lib/screentime/screentime.svelte'
   import { CATEGORY_COLORS } from '../../lib/screentime/screentime'
-  import { dismissable } from '../../lib/ui/dismiss'
-  import { focusOnMount } from '../../lib/ui/focus'
-  import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import type { ScreenCategory, ScreenCategoryId } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
+  import Popover from '../ui/Popover.svelte'
+  import SearchList, { type SearchOption } from '../ui/SearchList.svelte'
 
   interface Props {
     /** The category the item counts under now; `null` is none. */
@@ -49,16 +47,12 @@
   }: Props = $props()
 
   let open = $state(false)
-  let text = $state('')
-  let active = $state(0)
   let busy = $state(false)
-  let listEl = $state<HTMLElement | null>(null)
 
   /** A class unique to this instance, so `dismissable` knows its own chip. */
   const uid = `stcp-${Math.random().toString(36).slice(2, 9)}`
 
   const current = $derived(screentime.categoryOf(value))
-  const needle = $derived(text.trim().toLowerCase())
 
   type Option =
     | { kind: 'category'; category: ScreenCategory }
@@ -66,44 +60,50 @@
     | { kind: 'suggested'; category: ScreenCategory }
     | { kind: 'new'; name: string }
 
-  const options = $derived.by((): Option[] => {
-    const out: Option[] = []
+  function options(text: string): SearchOption<Option>[] {
+    const needle = text.trim().toLowerCase()
+    const out: SearchOption<Option>[] = []
     for (const c of screentime.categories) {
       if (needle === '' || c.name.toLowerCase().includes(needle)) {
-        out.push({ kind: 'category', category: c })
+        out.push({
+          key: c.id,
+          value: { kind: 'category', category: c },
+          selected: !suggested && value === c.id,
+        })
       }
     }
     if (needle === '') {
-      out.push({ kind: 'none' })
+      out.push({ key: 'none', value: { kind: 'none' }, selected: value === null })
       const back = screentime.categoryOf(suggestion)
-      if (back && !suggested) out.push({ kind: 'suggested', category: back })
+      if (back && !suggested) {
+        out.push({
+          key: 'suggested',
+          value: { kind: 'suggested', category: back },
+          selected: false,
+        })
+      }
     }
     const exact = screentime.categories.some((c) => c.name.trim().toLowerCase() === needle)
-    if (needle !== '' && !exact) out.push({ kind: 'new', name: text.trim() })
+    if (needle !== '' && !exact) {
+      out.push({
+        key: 'new',
+        value: { kind: 'new', name: text.trim() },
+        after: 'new',
+        selected: false,
+        disabled: busy,
+      })
+    }
     return out
-  })
+  }
 
   function toggle() {
     if (disabled) return
-    if (open) {
-      close()
-      return
-    }
-    text = ''
-    active = 0
-    open = true
+    open = !open
   }
 
   function close() {
     open = false
-    text = ''
   }
-
-  // On a phone the list is a sheet over the screen, and back puts it away.
-  closesOnBack(
-    () => phone.on && open,
-    () => close(),
-  )
 
   function send(patch: LabelPatch) {
     close()
@@ -128,40 +128,11 @@
     if (made) send({ category: made.id, uncategorized: false })
   }
 
-  function pick(option: Option | undefined) {
-    if (!option) return
+  function pick(option: Option) {
     if (option.kind === 'category') send({ category: option.category.id, uncategorized: false })
     else if (option.kind === 'none') send({ category: null, uncategorized: true })
     else if (option.kind === 'suggested') send({ category: null, uncategorized: false })
     else void create(option.name)
-  }
-
-  async function reveal() {
-    await tick()
-    listEl?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
-  }
-
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      active = Math.min(options.length - 1, active + 1)
-      void reveal()
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      active = Math.max(0, active - 1)
-      void reveal()
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      pick(options[Math.min(active, options.length - 1)])
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      close()
-    }
-  }
-
-  function optionKey(option: Option): string {
-    return option.kind === 'category' ? option.category.id : option.kind
   }
 </script>
 
@@ -187,60 +158,39 @@
     {/if}
   </button>
 
-  {#if open}
-    {#if phone.on}<div class="scrim" aria-hidden="true"></div>{/if}
-    <div class="pop" use:dismissable={{ onaway: close, within: `.${uid}` }}>
-      <input
-        class="search"
-        bind:value={text}
-        {onkeydown}
-        oninput={() => (active = 0)}
-        placeholder="Find or make a category"
-        aria-label="Find or make a category"
-        aria-controls="{uid}-list"
-        autocomplete="off"
-        spellcheck="false"
-        use:focusOnMount
-      />
-      <div class="rows" id="{uid}-list" role="listbox" aria-label="Categories" bind:this={listEl}>
-        {#each options as option, i (optionKey(option))}
-          <button
-            class="row"
-            class:on={active === i}
-            class:new={option.kind === 'new'}
-            data-active={active === i}
-            role="option"
-            aria-selected={option.kind === 'category'
-              ? !suggested && value === option.category.id
-              : option.kind === 'none'
-                ? value === null
-                : false}
-            disabled={option.kind === 'new' && busy}
-            onmouseenter={() => (active = i)}
-            onclick={() => pick(option)}
-          >
-            {#if option.kind === 'category'}
-              <span class="dot" style:background={screentime.colorOf(option.category.id)}></span>
-              <span class="name">{option.category.name}</span>
-              {#if value === option.category.id}<Icon name="tick" size={13} />{/if}
-            {:else if option.kind === 'none'}
-              <span class="dot empty"></span>
-              <span class="name">Uncategorised</span>
-              {#if value === null}<Icon name="tick" size={13} />{/if}
-            {:else if option.kind === 'suggested'}
-              <Icon name="refresh" size={13} />
-              <span class="name">Back to the suggestion, {option.category.name}</span>
-            {:else}
-              <Icon name="plus" size={13} />
-              <span class="name">New category “{option.name}”</span>
-            {/if}
-          </button>
+  <!-- On a phone the list is a sheet over the screen, and back puts it away. -->
+  <Popover {open} onclose={close} within=".{uid}" scrim="quiet">
+    <SearchList
+      id={uid}
+      {options}
+      onpick={pick}
+      onclose={close}
+      placeholder="Find or make a category"
+      label="Find or make a category"
+      listLabel="Categories"
+    >
+      {#snippet row(option: Option)}
+        {#if option.kind === 'category'}
+          <span class="dot" style:background={screentime.colorOf(option.category.id)}></span>
+          <span class="name">{option.category.name}</span>
+          {#if value === option.category.id}<Icon name="tick" size={13} />{/if}
+        {:else if option.kind === 'none'}
+          <span class="dot empty"></span>
+          <span class="name">Uncategorised</span>
+          {#if value === null}<Icon name="tick" size={13} />{/if}
+        {:else if option.kind === 'suggested'}
+          <Icon name="refresh" size={13} />
+          <span class="name">Back to the suggestion, {option.category.name}</span>
         {:else}
-          <p class="empty">No categories yet. Type a name to make one.</p>
-        {/each}
-      </div>
-    </div>
-  {/if}
+          <Icon name="plus" size={13} />
+          <span class="name">New category “{option.name}”</span>
+        {/if}
+      {/snippet}
+      {#snippet none()}
+        <p class="empty">No categories yet. Type a name to make one.</p>
+      {/snippet}
+    </SearchList>
+  </Popover>
 </div>
 
 <style>
@@ -301,66 +251,22 @@
     background: none;
   }
 
-  .pop {
-    position: absolute;
-    z-index: 40;
-    top: calc(100% + 4px);
-    left: 0;
-    display: flex;
-    flex-direction: column;
+  /* The panel is `Popover`'s and the field and rows `SearchList`'s; what is
+     here is this picker's size and edge. */
+  .host :global(.pop) {
     width: 250px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--float);
-    box-shadow: var(--shadow-lg);
   }
-  .right .pop {
+  .host.right :global(.pop) {
     left: auto;
     right: 0;
   }
 
-  .search {
-    margin: var(--sp-2);
-    height: 30px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--fg);
-    font-size: var(--text-sm);
-    user-select: text;
-  }
-  .search:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-
-  .rows {
+  .host :global(.rows) {
     max-height: 280px;
-    overflow-y: auto;
-    padding: 0 var(--sp-1) var(--sp-1);
   }
 
-  .row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    width: 100%;
-    min-height: var(--row-h);
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-sm);
-    color: var(--fg);
-    font-size: var(--text-sm);
-    text-align: left;
-  }
-  .row .name {
+  .host :global(.row .name) {
     flex: 1;
-  }
-  .row.on {
-    background: var(--bg-hover);
-  }
-  .row.new {
-    color: var(--accent);
   }
 
   .empty {
@@ -379,8 +285,8 @@
     padding: 0 var(--sp-3);
     font-size: var(--text-sm);
   }
-  :global([data-phone]) .pop,
-  :global([data-phone]) .right .pop {
+  :global([data-phone]) .host :global(.pop),
+  :global([data-phone]) .host.right :global(.pop) {
     position: fixed;
     z-index: 68;
     top: calc(var(--safe-top) + var(--sp-3));
@@ -391,19 +297,18 @@
       100dvh - var(--safe-top) - var(--sp-3) - var(--bottombar-h) - var(--safe-bottom) - var(--sp-3)
     );
   }
-  :global(:root[data-phone][data-keyboard]) .pop {
+  :global(:root[data-phone][data-keyboard]) .host :global(.pop) {
     max-height: calc(100dvh - var(--safe-top) - var(--sp-6));
   }
-  :global([data-phone]) .search {
-    height: 44px;
+  :global([data-phone]) .host :global(.search) {
     padding: 0 var(--sp-3);
   }
-  :global([data-phone]) .rows {
+  :global([data-phone]) .host :global(.rows) {
     flex: 1 1 auto;
     min-height: 0;
     max-height: none;
   }
-  :global([data-phone]) .row {
+  :global([data-phone]) .host :global(.row) {
     min-height: 48px;
     gap: var(--sp-3);
     padding: 0 var(--sp-3);

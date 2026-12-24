@@ -16,13 +16,11 @@
   // value on the button; the bar over many ticked rows has no single value
   // to show, so it passes `buttonLabel` and the button says "Categorise".
 
-  import { tick } from 'svelte'
   import { money } from '../../lib/money/money.svelte'
-  import { dismissable } from '../../lib/ui/dismiss'
-  import { focusOnMount } from '../../lib/ui/focus'
-  import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import type { MoneyCategory, MoneyCategoryId } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
+  import Popover from '../ui/Popover.svelte'
+  import SearchList, { type SearchOption } from '../ui/SearchList.svelte'
 
   interface Props {
     value: MoneyCategoryId | null | undefined
@@ -56,18 +54,14 @@
   }: Props = $props()
 
   let open = $state(false)
-  let text = $state('')
-  /** The highlighted row, as an index into `options`. */
-  let active = $state(0)
   let busy = $state(false)
-  let listEl = $state<HTMLElement | null>(null)
+  /** The button it was opened from, which the list may open above. */
+  let trigger = $state<HTMLElement | null>(null)
 
   /** A class unique to this instance, so `dismissable` knows its own button. */
   const uid = `mcp-${Math.random().toString(36).slice(2, 9)}`
 
   const current = $derived(money.categoryById(value))
-  const typed = $derived(text.trim())
-  const needle = $derived(typed.toLowerCase())
 
   function headingOf(c: MoneyCategory): string {
     const group = c.group.trim()
@@ -79,13 +73,15 @@
 
   /** What is offered, in the order drawn: "No category", each match, then "New…". */
   type Option =
-    | { kind: 'none' }
-    | { kind: 'category'; category: MoneyCategory; heading: string }
-    | { kind: 'new'; name: string }
+    { kind: 'none' } | { kind: 'category'; category: MoneyCategory } | { kind: 'new'; name: string }
 
-  const options = $derived.by((): Option[] => {
-    const out: Option[] = []
-    if (allowNone && needle === '') out.push({ kind: 'none' })
+  function options(text: string): SearchOption<Option>[] {
+    const typed = text.trim()
+    const needle = typed.toLowerCase()
+    const out: SearchOption<Option>[] = []
+    if (allowNone && needle === '') {
+      out.push({ key: 'none', value: { kind: 'none' }, selected: !buttonLabel && !value })
+    }
     const matches = money.activeCategories.filter(
       (c) =>
         needle === '' ||
@@ -105,35 +101,26 @@
       byHeading.get(h)!.push(c)
     }
     for (const h of order) {
-      for (const c of byHeading.get(h)!) out.push({ kind: 'category', category: c, heading: h })
+      for (const c of byHeading.get(h)!) {
+        out.push({
+          key: c.id,
+          value: { kind: 'category', category: c },
+          heading: h,
+          selected: value === c.id,
+        })
+      }
     }
     const exact = money.activeCategories.some((c) => c.name.trim().toLowerCase() === needle)
-    if (typed !== '' && !exact) out.push({ kind: 'new', name: typed })
-    return out
-  })
-
-  /** Whether the list opens above the button, and how tall its rows may be:
-   *  room enough for both, measured as it opens. Below the button and 300 px
-   *  tall regardless, a picker near the bottom of a window -- the category
-   *  of a transaction being typed in -- ran its last hundred pixels of rows
-   *  past the window's edge, where nothing could reach them. */
-  let up = $state(false)
-  let room = $state(300)
-
-  function place(trigger: HTMLElement) {
-    // A phone's is a sheet of its own size (see the styles).
-    if (phone.on) {
-      up = false
-      room = 300
-      return
+    if (typed !== '' && !exact) {
+      out.push({
+        key: 'new',
+        value: { kind: 'new', name: typed },
+        class: 'row new',
+        attrs: { 'aria-selected': 'false' },
+        disabled: busy,
+      })
     }
-    // The search box, the padding and a margin from the window's edge.
-    const overhead = 64
-    const r = trigger.getBoundingClientRect()
-    const below = window.innerHeight - r.bottom - overhead
-    const above = r.top - overhead
-    up = below < 220 && above > below
-    room = Math.max(120, Math.min(300, up ? above : below))
+    return out
   }
 
   function toggle(e: MouseEvent) {
@@ -142,15 +129,12 @@
       close()
       return
     }
-    text = ''
-    active = 0
-    place(e.currentTarget as HTMLElement)
+    trigger = e.currentTarget as HTMLElement
     open = true
   }
 
   function close() {
     open = false
-    text = ''
   }
 
   function choose(id: MoneyCategoryId | null) {
@@ -166,45 +150,10 @@
     if (made) choose(made.id)
   }
 
-  // Back puts it away, on a phone.
-  closesOnBack(
-    () => open,
-    () => close(),
-  )
-
-  function pick(option: Option | undefined) {
-    if (!option) return
+  function pick(option: Option) {
     if (option.kind === 'none') choose(null)
     else if (option.kind === 'category') choose(option.category.id)
     else void create(option.name)
-  }
-
-  async function reveal() {
-    await tick()
-    listEl?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
-  }
-
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      active = Math.max(0, Math.min(options.length - 1, active + 1))
-      void reveal()
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      active = Math.max(0, active - 1)
-      void reveal()
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      // Typing resets the highlight to the top, so it is never past the end
-      // of a list that has just narrowed -- but clamp anyway.
-      pick(options[Math.min(active, options.length - 1)])
-    } else if (e.key === 'Escape') {
-      // Claimed, so the list behind does not also take it as "close the
-      // transaction".
-      e.preventDefault()
-      e.stopPropagation()
-      close()
-    }
   }
 </script>
 
@@ -234,89 +183,38 @@
     <span class="chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
   </button>
 
-  {#if open}
-    <!-- A phone's is a sheet over a scrim, not a popover under the button. -->
-    {#if phone.on}
-      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-      <div class="scrim" onclick={close}></div>
-    {/if}
-    <div
-      class="pop"
-      class:up
-      style:--room="{room}px"
-      use:dismissable={{ onaway: close, within: `.${uid}` }}
+  <!-- A phone's is a sheet over a scrim, not a popover under the button. -->
+  <Popover {open} onclose={close} within=".{uid}" scrim="closes" flip={trigger}>
+    <SearchList
+      id={uid}
+      {options}
+      onpick={pick}
+      onclose={close}
+      placeholder="Find or make a category"
+      label="Find or make a category"
+      listLabel="Categories"
+      type="button"
     >
-      <input
-        class="search"
-        bind:value={text}
-        {onkeydown}
-        oninput={() => (active = 0)}
-        placeholder="Find or make a category"
-        aria-label="Find or make a category"
-        aria-controls="{uid}-list"
-        autocomplete="off"
-        spellcheck="false"
-        use:focusOnMount
-      />
-      <div class="rows" id="{uid}-list" role="listbox" aria-label="Categories" bind:this={listEl}>
-        {#each options as option, i (option.kind === 'category' ? option.category.id : option.kind)}
-          {@const prev = options[i - 1]}
-          {#if option.kind === 'category' && (prev?.kind !== 'category' || prev.heading !== option.heading)}
-            <div class="heading" aria-hidden="true">{option.heading}</div>
-          {/if}
-          {#if option.kind === 'none'}
-            <button
-              type="button"
-              class="row"
-              class:on={active === i}
-              data-active={active === i}
-              role="option"
-              aria-selected={!buttonLabel && !value}
-              onmouseenter={() => (active = i)}
-              onclick={() => choose(null)}
-            >
-              <span class="dot empty"></span>
-              <span class="name">No category</span>
-              {#if !buttonLabel && !value}<Icon name="tick" size={13} />{/if}
-            </button>
-          {:else if option.kind === 'category'}
-            {@const c = option.category}
-            <button
-              type="button"
-              class="row"
-              class:on={active === i}
-              data-active={active === i}
-              role="option"
-              aria-selected={value === c.id}
-              onmouseenter={() => (active = i)}
-              onclick={() => choose(c.id)}
-            >
-              <span class="dot" style:background={c.color || 'var(--fg-faint)'}></span>
-              <span class="name">{c.name}</span>
-              {#if value === c.id}<Icon name="tick" size={13} />{/if}
-            </button>
-          {:else if option.kind === 'new'}
-            <button
-              type="button"
-              class="row new"
-              class:on={active === i}
-              data-active={active === i}
-              role="option"
-              aria-selected="false"
-              disabled={busy}
-              onmouseenter={() => (active = i)}
-              onclick={() => void create(option.name)}
-            >
-              <Icon name="plus" size={13} />
-              <span class="name">New category “{option.name}”</span>
-            </button>
-          {/if}
+      {#snippet row(option: Option)}
+        {#if option.kind === 'none'}
+          <span class="dot empty"></span>
+          <span class="name">No category</span>
+          {#if !buttonLabel && !value}<Icon name="tick" size={13} />{/if}
+        {:else if option.kind === 'category'}
+          {@const c = option.category}
+          <span class="dot" style:background={c.color || 'var(--fg-faint)'}></span>
+          <span class="name">{c.name}</span>
+          {#if value === c.id}<Icon name="tick" size={13} />{/if}
         {:else}
-          <p class="none">No categories yet. Type a name to make one.</p>
-        {/each}
-      </div>
-    </div>
-  {/if}
+          <Icon name="plus" size={13} />
+          <span class="name">New category “{option.name}”</span>
+        {/if}
+      {/snippet}
+      {#snippet none()}
+        <p class="none">No categories yet. Type a name to make one.</p>
+      {/snippet}
+    </SearchList>
+  </Popover>
 </div>
 
 <style>
@@ -389,76 +287,14 @@
     background: none;
   }
 
-  .pop {
-    position: absolute;
-    z-index: 40;
-    top: calc(100% + 4px);
-    left: 0;
-    display: flex;
-    flex-direction: column;
+  /* The panel is `Popover`'s and the field and rows `SearchList`'s; what is
+     here is this picker's size and edge. */
+  .picker-host :global(.pop) {
     width: 280px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--float);
-    box-shadow: var(--shadow-lg);
   }
-  .right .pop {
+  .picker-host.right :global(.pop) {
     left: auto;
     right: 0;
-  }
-  .pop.up {
-    top: auto;
-    bottom: calc(100% + 4px);
-  }
-
-  .search {
-    margin: var(--sp-2);
-    height: 30px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--fg);
-    font-size: var(--text-sm);
-    user-select: text;
-  }
-  .search:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-
-  .rows {
-    max-height: var(--room, 300px);
-    overflow-y: auto;
-    padding: 0 var(--sp-1) var(--sp-1);
-  }
-
-  .heading {
-    padding: var(--sp-2) var(--sp-2) 2px;
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--fg-faint);
-  }
-
-  .row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    width: 100%;
-    min-height: var(--row-h);
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-sm);
-    color: var(--fg);
-    font-size: var(--text-sm);
-    text-align: left;
-  }
-  .row.on {
-    background: var(--bg-hover);
-  }
-  .row.new {
-    color: var(--accent);
   }
 
   .none {
@@ -471,7 +307,7 @@
   /* ── A phone ──────────────────────────────────────────────────────────
      Hung from the top of the screen like every sheet, as wide as it allows,
      over its scrim; everything in it at a finger's size. */
-  :global([data-phone]) .pop {
+  :global([data-phone]) .picker-host :global(.pop) {
     position: fixed;
     z-index: 68;
     top: calc(var(--safe-top) + max(8dvh, var(--sp-4)));
@@ -479,13 +315,10 @@
     right: calc(var(--safe-right) + var(--sp-3));
     width: auto;
   }
-  :global([data-phone]) .search {
-    height: 44px;
-  }
-  :global([data-phone]) .rows {
+  :global([data-phone]) .picker-host :global(.rows) {
     max-height: min(40dvh, 320px);
   }
-  :global([data-phone]) .row {
+  :global([data-phone]) .picker-host :global(.row) {
     min-height: 44px;
   }
   :global([data-phone]) .field-like {

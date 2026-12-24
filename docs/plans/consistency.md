@@ -91,6 +91,17 @@ Practice; the others do not have it yet.
 - The row is another component's element, so a sidebar styles it as
   `.side-nav :global(.side-row.x)`.
 
+## Popovers and pickers
+
+- `components/ui/Popover.svelte` is a panel hung from what opened it: a press
+  elsewhere closes it, a phone can put a scrim under it (`scrim`) and back puts
+  it away (`back={false}` where the screen answers back for several at once).
+  Its button and its positioned box are the screen's. Not a menu (`MenuPanel`),
+  nor a dialog that holds the focus.
+- `components/ui/SearchList.svelte` is a field that narrows the list under it,
+  with the arrows, Enter and Escape. The two category pickers are its rows in a
+  `Popover`. Not for suggestions under a field that keeps what is typed.
+
 ## Dialogs
 
 `<Sheet title="Add a calendar" size="medium" onclose={…}>`. The sheet draws the
