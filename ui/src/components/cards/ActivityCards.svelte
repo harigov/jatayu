@@ -209,7 +209,7 @@
     <div class="lead" data-fill>
       <StatTile value={formatMinutes(meetNow.minutes)} note={meetingNote} />
       <div class="foot">
-        <ColumnChart points={meetingColumns} height={110} />
+        <ColumnChart points={meetingColumns} height={110} every={columnUnit(widget.days ?? 30)} />
         <p class="footnote">
           A column a {columnUnit(widget.days ?? 30)}. Busy, timed events on the calendars you show;
           two at once count as one hour.
@@ -245,7 +245,7 @@
       <div class="lead" data-fill>
         <StatTile {value} {unit} {note} />
         <div class="foot">
-          <ColumnChart points={mailColumns} height={110} />
+          <ColumnChart points={mailColumns} height={110} every={columnUnit(widget.days ?? 30)} />
           <p class="footnote">A column a {columnUnit(widget.days ?? 30)}. Spam is left out.</p>
         </div>
       </div>

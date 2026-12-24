@@ -69,7 +69,6 @@
   .art {
     position: absolute;
     inset: 0;
-    z-index: -1;
     overflow: hidden;
     border-radius: inherit;
     pointer-events: none;

@@ -542,6 +542,9 @@ export interface Consistency {
   kept: number
   /** Periods in the window that counted. */
   of: number
+  /** Those periods, oldest first: kept or not. A pause is not one of them,
+   *  nor is anything before the habit began. */
+  counted: { start: string; kept: boolean }[]
   unit: 'days' | 'weeks'
   /** The current streak, shields spent included. */
   streak: number
@@ -621,15 +624,10 @@ export function consistency(
     per === 'day'
       ? addDays(today, -(CONSISTENCY_DAYS - 1))
       : (counted[Math.max(0, counted.length - CONSISTENCY_WEEKS)]?.start ?? from)
-  let kept = 0
-  let of = 0
-  for (const p of counted) {
-    if (p.start < windowStart) continue
-    if (p.state === 'met') {
-      kept++
-      of++
-    } else if (p.state === 'missed' && !p.partial) of++
-  }
+  const inWindow = counted
+    .filter((p) => p.start >= windowStart)
+    .filter((p) => p.state === 'met' || (p.state === 'missed' && !p.partial))
+    .map((p) => ({ start: p.start, kept: p.state === 'met' }))
 
   const lastMet = [...counted].reverse().find((p) => p.state === 'met')
   let lastKept: string | null = null
@@ -640,8 +638,9 @@ export function consistency(
   const now = counted.find((p) => p.start === current)
 
   return {
-    kept,
-    of,
+    kept: inWindow.filter((p) => p.kept).length,
+    of: inWindow.length,
+    counted: inWindow,
     unit,
     streak: summary.streak,
     best: summary.best,

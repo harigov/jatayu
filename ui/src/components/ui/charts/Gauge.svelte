@@ -21,6 +21,17 @@
   const r = $derived(size / 2 - WIDTH / 2 - 1)
   const round = $derived(2 * Math.PI * r)
   const share = $derived(Math.min(1, Math.max(0, value ?? 0)))
+
+  /** The largest step of the type the figure fits inside the ring at: a digit
+   *  is about six tenths of its size wide. */
+  const STEPS = [
+    ['3xl', 34],
+    ['2xl', 28],
+    ['xl', 24],
+    ['lg', 20],
+  ] as const
+  const room = $derived((size - 2 * WIDTH - 12) / (figure.length * 0.6))
+  const step = $derived(STEPS.find(([, px]) => px <= room)?.[0] ?? 'md')
 </script>
 
 <span class="gauge" style="--c: {color}; width: {size}px; height: {size}px">
@@ -47,7 +58,7 @@
     </g>
   </svg>
   <span class="words">
-    <span class="figure">{figure}</span>
+    <span class="figure" style="font-size: var(--text-{step})">{figure}</span>
     {#if label}<span class="label">{label}</span>{/if}
   </span>
 </span>
@@ -81,7 +92,6 @@
   }
   .figure {
     color: var(--fg);
-    font-size: var(--text-3xl);
     font-weight: 600;
     line-height: 1.1;
     letter-spacing: -0.02em;

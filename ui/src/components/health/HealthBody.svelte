@@ -53,6 +53,7 @@
   import { health } from '../../lib/health/health.svelte'
   import { dateFormat, plural, relativeTime } from '../../lib/format'
   import { addDays, todayIso } from '../../lib/time'
+  import { portal } from '../../lib/ui/portal'
   import Figure from '../ui/Figure.svelte'
   import HealthCompareDialog from './HealthCompareDialog.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -2053,15 +2054,21 @@
 </section>
 
 {#if compareOpen}
-  <HealthCompareDialog
-    checkins={health.bodyCheckins}
-    thenId={growth.then?.id ?? null}
-    nowId={growth.now?.id ?? null}
-    onclose={() => (compareOpen = false)}
-  />
+  <!-- Out of the card, which is painted dark: the dialog is the theme's. -->
+  <div class="portal" use:portal>
+    <HealthCompareDialog
+      checkins={health.bodyCheckins}
+      thenId={growth.then?.id ?? null}
+      nowId={growth.now?.id ?? null}
+      onclose={() => (compareOpen = false)}
+    />
+  </div>
 {/if}
 
 <style>
+  .portal {
+    display: contents;
+  }
   .body-card {
     display: flex;
     flex-direction: column;

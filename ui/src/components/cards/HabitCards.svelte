@@ -5,14 +5,7 @@
   import { purpose } from '../../lib/goals/purpose.svelte'
   import { notify } from '../../lib/ui/notify.svelte'
   import { tracking } from '../../lib/trackers/tracking.svelte'
-  import {
-    boundsFor,
-    CONSISTENCY_DAYS,
-    CONSISTENCY_WEEKS,
-    describeStreak,
-    MAX_SHIELDS,
-    streakTarget,
-  } from '../../lib/trackers/habits'
+  import { boundsFor, describeStreak, MAX_SHIELDS, streakTarget } from '../../lib/trackers/habits'
   import { isMeasured, isUnknownSource, UNKNOWN_SOURCE_WORDS } from '../../lib/trackers/measures'
   import { currentDay } from '../../lib/today.svelte'
   import { formatValue } from '../../lib/trackers/tracker'
@@ -91,14 +84,6 @@
     const c = overview.consistency(trackerId)
     if (!c || c.of === 0) return null
     return `${c.kept} of last ${c.of} ${c.unit}`
-  }
-
-  /** The periods that line reads over, oldest first: kept or not. */
-  function recent(trackerId: string, unit: 'days' | 'weeks') {
-    return overview
-      .habit(trackerId)
-      .periods.filter((p) => p.start <= today)
-      .slice(-(unit === 'days' ? CONSISTENCY_DAYS : CONSISTENCY_WEEKS))
   }
 </script>
 
@@ -181,8 +166,8 @@
             <!-- The words beside them say the same, so the dots are only seen. -->
             {#if c && c.of > 0}
               <span class="dots" style="--c: {row.tracker.color}" aria-hidden="true">
-                {#each recent(row.tracker.id, c.unit) as p (p.start)}
-                  <span class="day" class:kept={p.state === 'met'}></span>
+                {#each c.counted as p (p.start)}
+                  <span class="day" class:kept={p.kept}></span>
                 {/each}
               </span>
             {/if}

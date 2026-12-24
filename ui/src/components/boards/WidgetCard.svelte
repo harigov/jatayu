@@ -327,8 +327,10 @@
        out to them (`.viz-bleed`) asks. */
     --card-x: var(--sp-5);
     --card-b: var(--sp-5);
+    /* Never a layer of its own (`isolation`, a `z-index`, a transform): the
+       dialogs and lists opened from a card are drawn in it, and would be
+       under the cards that come after. */
     position: relative;
-    isolation: isolate;
     display: flex;
     flex-direction: column;
     /* Fills its grid slot, so every card in a row is as tall as the tallest
@@ -356,6 +358,10 @@
 
   .card[data-scene] {
     border-color: transparent;
+  }
+  /* Over the picture, which comes first in the card. */
+  .card[data-scene] > :is(header, .body) {
+    position: relative;
   }
 
   .card.editing {

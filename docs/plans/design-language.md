@@ -156,6 +156,11 @@ painted, edge to edge, and the rest stay paper.
   a scroll.
 - **Reading is paper.** A brief opened to be read loses its sky until it is
   closed.
+- **A card is never a layer of its own**: no `isolation`, `z-index` or
+  `transform` on it. The dialogs and lists opened from a card are drawn inside
+  it, and would come out under the cards after it. One opened from a painted
+  card goes out to the window (`lib/ui/portal.ts`), or it takes the scene's
+  white ink with it.
 
 ### Charts
 

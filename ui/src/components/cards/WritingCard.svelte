@@ -65,7 +65,7 @@
     note="{writing.words.toLocaleString()} words in this window"
   />
   <div class="foot">
-    <ColumnChart points={writing.points} height={100} />
+    <ColumnChart points={writing.points} height={100} every="week" />
   </div>
 </div>
 

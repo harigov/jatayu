@@ -24,7 +24,7 @@
   // per-column tooltip and in the table below, which is the accessible twin
   // rather than an extra.
 
-  import { dateFormat } from '../../lib/format'
+  import { dateFormat, plural } from '../../lib/format'
   import { phone } from '../../lib/phone/phone.svelte'
 
   interface Point {
@@ -43,9 +43,17 @@
     height?: number
     /** What one unit is, for the caption under the chart. */
     unit?: string
+    /** What one column is. */
+    every?: 'day' | 'week'
   }
 
-  const { points, color = 'var(--app, var(--accent))', height = 96, unit = '' }: Props = $props()
+  const {
+    points,
+    color = 'var(--app, var(--accent))',
+    height = 96,
+    unit = '',
+    every = 'day',
+  }: Props = $props()
 
   const ceiling = $derived(Math.max(1, ...points.map((p) => p.value)))
   const peak = $derived(
@@ -147,7 +155,7 @@
       class="plot"
       class:touch={phone.on}
       role="img"
-      aria-label="{points.length} days, up to {last?.label}"
+      aria-label="{plural(points.length, every)}, {peak?.label} at most"
       onpointerdown={touch}
       onpointermove={touch}
     >
@@ -184,7 +192,7 @@
         {#if chosenPoint && phone.on}
           {shortDate(chosenPoint.date)} — {chosenPoint.label}
         {:else if peak && peak.value > 0}
-          Most in a day: {peak?.label ?? ceiling.toLocaleString()}{unit &&
+          Most in a {every}: {peak?.label ?? ceiling.toLocaleString()}{unit &&
           !peak?.label.includes(unit)
             ? ` ${unit}`
             : ''}
