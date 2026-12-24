@@ -2,8 +2,10 @@
 //!
 //! What a model's address wants -- which fields, which path, which header,
 //! whose list of models -- is decided by its host. These are the hosts, and
-//! the one way of reading a host out of an address, so that two places
-//! asking "is this OpenRouter" cannot read the same address differently.
+//! how to read one out of an address, so that two places asking "is this
+//! OpenRouter" read the same address the same way. Pictures are the one
+//! exception, on purpose: `images::openai` takes an address with no scheme
+//! for its host, which [`host`] does not.
 //!
 //! A company's own API is its exact host. A domain whose subdomains are the
 //! same company's is asked about with [`on_domain`]. Which of the two a

@@ -140,7 +140,7 @@ pub enum Source {
     /// entry with the [`ModelFile`] it becomes; extraction only ever writes
     /// [`ModelFile::dest`], which this module chose, so nothing in the
     /// archive's own paths -- however an entry there is spelled -- is ever
-    /// used to name a file on disk. See [`extract_members`].
+    /// used to name a file on disk. See `extract_members` in `download`.
     Archive {
         url: &'static str,
         sha256: &'static str,
@@ -213,11 +213,11 @@ impl ModelSpec {
 // ---------------------------------------------------------------------------
 // The catalogue
 //
-// Every URL, byte count and SHA-256 below was checked by downloading the
-// file and hashing what arrived -- see this phase's report. Byte counts are
-// GitHub's own `content-length`; SHA-256 is this module's own hash of the
-// bytes on disk, not a checksum file the publisher shipped (sherpa-onnx's
-// release assets do not consistently ship one).
+// Every URL, byte count and SHA-256 in the files beside this one was checked
+// by downloading the file and hashing what arrived. Byte counts are GitHub's
+// own `content-length`; SHA-256 is this module's own hash of the bytes on
+// disk, not a checksum file the publisher shipped (sherpa-onnx's release
+// assets do not consistently ship one).
 // ---------------------------------------------------------------------------
 
 /// Every downloadable model, in the order the settings panes list them.

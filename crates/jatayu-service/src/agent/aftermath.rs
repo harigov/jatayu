@@ -259,7 +259,9 @@ pub(crate) enum FollowUp {
 
 /// The follow-ups a turn leaves for its end, in the order they are done, each
 /// once however many calls asked for it. `WakeJobs` is not one: it is rung
-/// inside the call, as soon as the call has answered.
+/// inside the call, as soon as the call has answered. A row of
+/// [`follow_ups`] for a turn with anything else in it has to be here too, or
+/// it is never done; a test below holds them together.
 pub(crate) const AT_TURN_END: [FollowUp; 3] =
     [FollowUp::UpNextDownloads, FollowUp::StockPrices, FollowUp::WakeScheduler];
 
@@ -411,6 +413,18 @@ mod tests {
             ("update_job", &[WakeJobs]),
         ];
         assert_eq!(table(Door::Turn), wanted);
+    }
+
+    #[test]
+    fn everything_a_turn_leaves_is_done_in_the_call_or_at_its_end() {
+        for (tool, follow_ups) in table(Door::Turn) {
+            for follow_up in follow_ups {
+                assert!(
+                    *follow_up == FollowUp::WakeJobs || AT_TURN_END.contains(follow_up),
+                    "{tool} leaves {follow_up:?}, which no turn carries out"
+                );
+            }
+        }
     }
 
     #[test]
