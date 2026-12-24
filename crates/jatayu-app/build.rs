@@ -109,6 +109,7 @@ const APP_COMMANDS: &[&str] = &[
     "set_hotkey",
     // Any of the OS-wide keys, where the desktop keeps them.
     "choose_shortcut",
+    "record_shortcut",
     // Writing help over text selected in any application.
     "writing_selection",
     "writing_apply",

@@ -71,6 +71,7 @@
     "allow-hotkey-status",
     "allow-set-hotkey",
     "allow-choose-shortcut",
+    "allow-record-shortcut",
     "allow-writing-selection",
     "allow-writing-apply",
     "allow-writing-dismiss",

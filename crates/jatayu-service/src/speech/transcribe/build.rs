@@ -89,6 +89,10 @@ impl Transcriber for MeteredTranscriber {
         self.inner.diarises()
     }
 
+    fn at_once(&self) -> usize {
+        self.inner.at_once()
+    }
+
     fn transcribe<'a>(
         &'a self,
         chunk: &'a SpeechChunk,

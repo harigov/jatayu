@@ -76,7 +76,8 @@ pub async fn set_hotkey(app: tauri::AppHandle, on: bool) -> CommandResult<KeySta
 
 /// Ask the desktop that keeps the OS-wide keys for a different one, where
 /// [`KeyStatus::asks_desktop`] says it can be. Answers once the person has
-/// confirmed it, or not, in the desktop's dialog.
+/// confirmed it, or not, in the desktop's dialog. Where this process claims
+/// the keys itself, it changes the palette's, which has no other settings.
 #[tauri::command]
 pub async fn choose_shortcut(
     app: tauri::AppHandle,
@@ -84,6 +85,14 @@ pub async fn choose_shortcut(
     shortcut: String,
 ) -> CommandResult<KeyStatus> {
     crate::hotkey::choose(&app, binding, &shortcut).await
+}
+
+/// Settings is recording a shortcut (`on`), or has finished: meanwhile the keys
+/// claimed here say what they are, as `jatayu://shortcut-pressed`, and do
+/// nothing else.
+#[tauri::command]
+pub async fn record_shortcut(app: tauri::AppHandle, on: bool) {
+    crate::hotkey::record(&app, on);
 }
 
 // ---- the tray -----------------------------------------------------------

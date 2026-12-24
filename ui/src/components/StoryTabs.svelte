@@ -22,7 +22,8 @@
   // transcript, a summary -- or the body is replaced.
   //
   // A tab whose document does not exist yet says so and offers to make it, or,
-  // once that is asked for, how far along it is, in words that come from
+  // once that is asked for, how far along it is -- a transcript with what has
+  // been heard so far under that (`TranscriptSoFar`) -- in words that come from
   // `story-tabs.ts`: whether a Summary says "Summarise" or "Write the article",
   // and whether a failure is offered again, is decided there where it can be
   // tested. Which tab is open is remembered per kind on this device.
@@ -53,6 +54,7 @@
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
   import SubTabs from './SubTabs.svelte'
+  import TranscriptSoFar from './TranscriptSoFar.svelte'
 
   let {
     story,
@@ -247,6 +249,9 @@
       <span class="spin"><Icon name={ICONS[panel.kind]} size={15} /></span>
       {panel.line}
     </p>
+    {#if tab === 'transcript'}
+      <TranscriptSoFar {story} />
+    {/if}
   {:else if panel.type === 'offer'}
     <div class="offer">
       <p class="blurb">{offerText(panel.action)}</p>

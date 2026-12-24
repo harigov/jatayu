@@ -9,6 +9,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
+use futures::StreamExt;
+use futures::future::BoxFuture;
+use futures::stream::FuturesOrdered;
 use jatayu_core::Vault;
 use jatayu_core::files::FileEntry;
 use jatayu_core::id::FileId;
@@ -41,8 +44,13 @@ const GROUP_MS: u64 = 30_000;
 /// pipeline uses.
 const GAP_MS: u64 = 300;
 
-/// How many turns the decoder may be ahead of the recogniser.
+/// How many turns the decoder may be ahead of the recogniser, for each
+/// request that is made at a time.
 const QUEUE: usize = 4;
+
+/// How soon after the place it was told to start a turn may begin and still be
+/// taken for one that was already under way there ([`Stretch::from_the_next_turn`]).
+const UNDER_WAY_MS: u64 = 300;
 
 /// How voice detection cuts a podcast. A shorter pause than a conversation's
 /// ends a turn -- hosts do not wait for an answer -- because the requests are
@@ -212,121 +220,192 @@ pub(crate) struct Turn {
     pub(crate) samples: Vec<i16>,
 }
 
+/// Which part of a recording to listen to. The whole of it by default.
+#[derive(Debug, Default)]
+pub(crate) struct Stretch {
+    from_ms: u64,
+    /// Where to stop, when that is not the end.
+    until_ms: Option<u64>,
+    /// Leave out somebody who was already talking at `from_ms`.
+    next_turn: bool,
+    /// Where the first turn that was listened to began, once there is one.
+    /// One more than that, so that nothing yet is zero.
+    began: AtomicU64,
+}
+
+impl Stretch {
+    /// From `from_ms` to the end.
+    pub(crate) fn from(from_ms: u64) -> Self {
+        Self { from_ms, ..Self::default() }
+    }
+
+    /// From the first turn that begins after `from_ms`, to the end: somebody
+    /// already talking there is left to whoever hears what came before, so
+    /// that no word is cut in two. [`Self::began_ms`] says where that was.
+    pub(crate) fn from_the_next_turn(from_ms: u64) -> Self {
+        Self { from_ms, next_turn: from_ms > 0, ..Self::default() }
+    }
+
+    /// From the start, up to `until_ms`.
+    pub(crate) fn before(until_ms: u64) -> Self {
+        Self { until_ms: Some(until_ms), ..Self::default() }
+    }
+
+    pub(crate) fn start_ms(&self) -> u64 {
+        self.from_ms
+    }
+
+    pub(crate) fn until_ms(&self) -> Option<u64> {
+        self.until_ms
+    }
+
+    /// Where the first turn listened to began: nothing when there was none.
+    pub(crate) fn began_ms(&self) -> Option<u64> {
+        self.began.load(Ordering::Relaxed).checked_sub(1)
+    }
+
+    /// Whether `turn` is to be heard, and the first that is, noted.
+    fn takes(&self, turn: &Turn, first: bool) -> bool {
+        if self.next_turn && first && turn.start_ms < self.from_ms + UNDER_WAY_MS {
+            return false;
+        }
+        if self.began_ms().is_none() {
+            self.began.store(turn.start_ms + 1, Ordering::Relaxed);
+        }
+        true
+    }
+}
+
 /// How often a listener that is waiting for the decoder looks up to see
 /// whether it was told to stop: a long silence sends no turns.
 const STOP_LOOK: Duration = Duration::from_millis(250);
 
-/// Read `path` from `from_ms` and hear what it says: its speech cut out,
-/// gathered into requests, and sent to the recogniser a request at a time.
-/// The segments are in the recording's own time, not the request's.
+/// Hear what `stretch` of `path` says: its speech cut out, gathered into
+/// requests, and sent to the recogniser as many at a time as it is worth
+/// asking for ([`Transcriber::at_once`]). The segments are in the recording's
+/// own time, not the request's.
 ///
-/// `progress` is kept at how far the decoder has got (the recording's own
-/// milliseconds). After each request `on_segments` is handed what it came to
-/// and how far into the recording everything recognised so far reaches --
-/// the place a later run can carry on from with nothing said twice or
-/// missed, which is behind where the decoder is. It may answer `Break` to
-/// end the listening there, which is not an error: what had been said so
-/// far is the answer. `stop` ends it at the next turn with
-/// [`codes::CANCELLED`].
+/// However many are asked for at once, they are taken in the recording's own
+/// order: after each, `on_segments` is handed what it came to and how far into
+/// the recording everything recognised so far reaches -- the place a later run
+/// can carry on from with nothing said twice or missed. It may answer `Break`
+/// to end the listening there, which is not an error: what had been said so
+/// far is the answer, and what was asked for after it is let go.
+///
+/// `progress` is kept at how far that is as well, or, with nothing being
+/// recognised, at how far the decoder has got: a long piece of music is
+/// progress, and minutes read ahead of the recogniser are not. `stop` ends it
+/// within a moment with [`codes::CANCELLED`].
 pub(crate) async fn listen(
     hearing: &Arc<Hearing>,
     hints: &Hints,
     path: &Path,
-    from_ms: u64,
+    stretch: &Arc<Stretch>,
     progress: &AtomicU64,
     stop: &AtomicBool,
     on_segments: &mut (dyn FnMut(&[TimedText], u64) -> ControlFlow<()> + Send),
 ) -> CommandResult<Vec<TimedText>> {
-    let (send, mut heard) = mpsc::channel::<Turn>(QUEUE);
-    let position = Arc::new(AtomicU64::new(from_ms));
-    progress.store(from_ms, Ordering::Relaxed);
+    let at_once = hearing.transcriber.at_once().max(1);
+    // Nobody is waiting on any one of them.
+    let hints = Hints { together: true, ..hints.clone() };
+    let (send, mut heard) = mpsc::channel::<Turn>(QUEUE * at_once);
+    let position = Arc::new(AtomicU64::new(stretch.from_ms));
+    progress.store(stretch.from_ms, Ordering::Relaxed);
     // The detector is made on the thread that is to use it: loading its model
     // is not for a runtime worker.
     let reading = {
         let (path, hearing, position) = (path.to_path_buf(), hearing.clone(), position.clone());
+        let stretch = stretch.clone();
         tokio::task::spawn_blocking(move || {
-            read(
-                &path,
-                from_ms,
-                Cutter::new((hearing.detect)()).starting_at(from_ms),
-                send,
-                &position,
-            )
+            let cutter = Cutter::new((hearing.detect)()).starting_at(stretch.from_ms);
+            read(&path, &stretch, cutter, send, &position)
         })
     };
+    let mut reading = Some(reading);
 
-    let limits = hearing.transcriber.limits();
-    let mut batch = Batch::new(limits);
+    let mut batch = Batch::new(hearing.transcriber.limits());
     let mut words: Vec<TimedText> = Vec::new();
     let mut requests = 0u32;
-    let mut stopped: Option<CommandError> = None;
-    let mut ended = false;
-    loop {
-        let turn = tokio::select! {
-            turn = heard.recv() => turn,
-            () = tokio::time::sleep(STOP_LOOK) => {
-                progress.store(position.load(Ordering::Relaxed), Ordering::Relaxed);
-                if stop.load(Ordering::Relaxed) {
-                    stopped = Some(told_to_stop());
-                    break;
+    let mut asked: FuturesOrdered<BoxFuture<'_, (u64, CommandResult<Vec<TimedText>>)>> =
+        FuturesOrdered::new();
+    let mut ask = |batch: Batch| -> BoxFuture<'_, (u64, CommandResult<Vec<TimedText>>)> {
+        requests += 1;
+        let (number, hints) = (requests, &hints);
+        Box::pin(
+            async move { (batch.reaches_ms(), recognise(hearing, hints, batch, number).await) },
+        )
+    };
+    let heard_it = async {
+        while reading.is_some() || !asked.is_empty() {
+            if stop.load(Ordering::Relaxed) {
+                return Err(told_to_stop());
+            }
+            if asked.is_empty() {
+                progress.fetch_max(position.load(Ordering::Relaxed), Ordering::Relaxed);
+            }
+            tokio::select! {
+                Some((reaches, said)) = asked.next(), if !asked.is_empty() => {
+                    let said = said?;
+                    progress.fetch_max(reaches, Ordering::Relaxed);
+                    let go_on = on_segments(&said, reaches);
+                    words.extend(said);
+                    if go_on.is_break() {
+                        return Ok(());
+                    }
                 }
-                continue;
-            }
-        };
-        let Some(turn) = turn else { break };
-        progress.store(position.load(Ordering::Relaxed), Ordering::Relaxed);
-        if stop.load(Ordering::Relaxed) {
-            stopped = Some(told_to_stop());
-            break;
-        }
-        let Some(full) = batch.add(turn) else { continue };
-        let reaches = full.reaches_ms();
-        match recognise(hearing, hints, full, &mut requests).await {
-            Ok(said) => {
-                let go_on = on_segments(&said, reaches);
-                words.extend(said);
-                if go_on.is_break() {
-                    ended = true;
-                    break;
+                turn = heard.recv(), if reading.is_some() && asked.len() < at_once => {
+                    let full = match turn {
+                        Some(turn) => batch.add(turn),
+                        None => {
+                            // The end, or something wrong with the recording,
+                            // which is worth saying before anything more is
+                            // asked for.
+                            if let Some(reading) = reading.take() {
+                                has_read(reading).await?;
+                            }
+                            let last = std::mem::replace(
+                                &mut batch,
+                                Batch::new(hearing.transcriber.limits()),
+                            );
+                            (!last.is_empty()).then_some(last)
+                        }
+                    };
+                    if let Some(full) = full {
+                        asked.push_back(ask(full));
+                    }
                 }
-            }
-            Err(e) => {
-                stopped = Some(e);
-                break;
+                () = tokio::time::sleep(STOP_LOOK) => {}
             }
         }
+        progress.fetch_max(position.load(Ordering::Relaxed), Ordering::Relaxed);
+        Ok(())
     }
-    // Whoever is reading stops at its next turn, if it has not already.
+    .await;
+    // Ended early: whoever is reading stops at its next second of sound, and is
+    // waited for, since the recording may be a plain copy that is deleted next.
     drop(heard);
-    let read = reading.await.map_err(|e| {
-        CommandError::new(codes::INTERNAL, format!("Reading the recording failed: {e}."))
-    })?;
-    if let Some(e) = stopped {
-        return Err(e);
+    if let Some(reading) = reading.take() {
+        let read = has_read(reading).await;
+        heard_it?;
+        read?;
+    } else {
+        heard_it?;
     }
-    read?;
-    if ended {
-        return Ok(words);
-    }
-    if stop.load(Ordering::Relaxed) {
-        return Err(told_to_stop());
-    }
-    if !batch.is_empty() {
-        let reaches = batch.reaches_ms();
-        let said = recognise(hearing, hints, batch, &mut requests).await?;
-        // Nothing is left to end, whatever it answers.
-        let _ = on_segments(&said, reaches);
-        words.extend(said);
-    }
-    progress.store(position.load(Ordering::Relaxed), Ordering::Relaxed);
     Ok(words)
+}
+
+/// The end of [`read`], and what went wrong with it.
+async fn has_read(reading: tokio::task::JoinHandle<CommandResult<()>>) -> CommandResult<()> {
+    reading.await.map_err(|e| {
+        CommandError::new(codes::INTERNAL, format!("Reading the recording failed: {e}."))
+    })?
 }
 
 fn told_to_stop() -> CommandError {
     CommandError::new(codes::CANCELLED, "Listening to the recording was stopped.")
 }
 
-/// Decode `path` from `from_ms` and send what `cutter` cuts of it. On the
+/// Decode `stretch` of `path` and send what `cutter` cuts of it. On the
 /// blocking pool: the decoder and the detector are the two things in this
 /// that keep a core busy.
 ///
@@ -336,33 +415,42 @@ fn told_to_stop() -> CommandError {
 /// have it held to a few seconds, with each waiting for the other.
 fn read(
     path: &Path,
-    from_ms: u64,
+    stretch: &Stretch,
     mut cutter: Cutter,
     send: mpsc::Sender<Turn>,
     position: &AtomicU64,
 ) -> CommandResult<()> {
-    decode::decode_file_from(path, from_ms, CHUNK_MS, &mut |samples| {
+    let mut first = true;
+    let mut hand_over = |turns: Vec<Turn>| {
+        for turn in turns {
+            if stretch.takes(&turn, std::mem::take(&mut first)) && send.blocking_send(turn).is_err()
+            {
+                return ControlFlow::Break(());
+            }
+        }
+        ControlFlow::Continue(())
+    };
+    decode::decode_file_from(path, stretch.from_ms, CHUNK_MS, &mut |samples| {
         // The listener drops its end when it stops or is told to end: a long
         // stretch with no speech sends no turn, so this is the only place the
         // decoder would find out before it reached the end of the file.
         if send.is_closed() {
             return ControlFlow::Break(());
         }
-        for turn in cutter.push(samples) {
-            if send.blocking_send(turn).is_err() {
-                return ControlFlow::Break(());
-            }
-        }
+        let room = stretch.until_ms.map_or(samples.len(), |until| {
+            crate::speech::pcm::sample_count(until.saturating_sub(cutter.position_ms()))
+        });
+        let within = &samples[..room.min(samples.len())];
+        hand_over(cutter.push(within))?;
         position.store(cutter.position_ms(), Ordering::Relaxed);
-        ControlFlow::Continue(())
-    })?;
-    if send.is_closed() {
-        return Ok(());
-    }
-    for turn in cutter.finish() {
-        if send.blocking_send(turn).is_err() {
-            break;
+        if within.len() < samples.len() {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
         }
+    })?;
+    if !send.is_closed() {
+        let _ = hand_over(cutter.finish());
     }
     Ok(())
 }
@@ -551,11 +639,10 @@ async fn recognise(
     hearing: &Hearing,
     hints: &Hints,
     mut batch: Batch,
-    requests: &mut u32,
+    number: u32,
 ) -> CommandResult<Vec<TimedText>> {
-    *requests += 1;
     let chunk =
-        SpeechChunk { samples: std::mem::take(&mut batch.samples), offset_ms: 0, scope: *requests };
+        SpeechChunk { samples: std::mem::take(&mut batch.samples), offset_ms: 0, scope: number };
     // Judged against the request's own sound: all there is, since only speech
     // was sent.
     let faint = is_faint(&chunk.samples, noise_floor(&chunk.samples));

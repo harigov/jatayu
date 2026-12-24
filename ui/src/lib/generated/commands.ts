@@ -181,6 +181,7 @@ import type {
   HealthSettings,
   HealthSource,
   HealthSourceId,
+  HeardPart,
   Heartbeat,
   HeldReminder,
   HelperView,
@@ -1788,6 +1789,7 @@ export interface Commands {
   transcribeEpisode: { args: { id: StoryId }; result: void }
   transcribeFile: { args: { id: FileId }; result: void }
   transcriptNote: { args: { id: TranscriptId }; result: NoteId | null }
+  transcriptSoFar: { args: { id: StoryId }; result: HeardPart[] }
   trash: { args: { threads: ThreadId[]; undoSeconds?: number | null }; result: Op[] }
   trashFiles: { args: { ids: string[] }; result: FileEntry[] }
   trashFolder: { args: { path: string }; result: number }
@@ -2593,6 +2595,7 @@ export const COMMAND_NAMES = {
   transcribeEpisode: 'transcribe_episode',
   transcribeFile: 'transcribe_file',
   transcriptNote: 'transcript_note',
+  transcriptSoFar: 'transcript_so_far',
   trash: 'trash',
   trashFiles: 'trash_files',
   trashFolder: 'trash_folder',
@@ -3398,6 +3401,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'transcribe_episode',
   'transcribe_file',
   'transcript_note',
+  'transcript_so_far',
   'trash',
   'trash_files',
   'trash_folder',

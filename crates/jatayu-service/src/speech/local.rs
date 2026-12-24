@@ -618,7 +618,7 @@ enum Engine {
         transducer: bool,
     },
     #[cfg(feature = "decisions")]
-    Qwen(crate::speech::qwen::Qwen),
+    Qwen(Box<crate::speech::qwen::Qwen>),
     /// Held by an engine worker, on a server holding several people.
     Remote(RemoteRecogniser),
 }
@@ -798,7 +798,7 @@ impl Recogniser {
             #[cfg(feature = "decisions")]
             RecogniserPaths::Llama { model: weights, mmproj } => {
                 let qwen = crate::speech::qwen::Qwen::load(model, weights, mmproj)?;
-                return Ok(Self { model, engine: Engine::Qwen(qwen) });
+                return Ok(Self { model, engine: Engine::Qwen(Box::new(qwen)) });
             }
             #[cfg(not(feature = "decisions"))]
             RecogniserPaths::Llama { .. } => {
@@ -920,6 +920,25 @@ impl Recogniser {
         expected: &Expected,
     ) -> CommandResult<Transcription> {
         self.transcribe_with(samples, language, expected, false)
+    }
+
+    /// [`Self::transcribe_expecting`] for one of many clips nobody is waiting
+    /// to have answered -- a recording's -- which Qwen hears together with the
+    /// others asked of it at the same time, and after anybody who is waiting:
+    /// see `speech::qwen`. The other recognisers hear one clip at a time
+    /// whoever asks. Blocking.
+    pub fn transcribe_together(
+        &self,
+        samples: &[i16],
+        language: Option<&str>,
+        expected: &Expected,
+    ) -> CommandResult<Transcription> {
+        #[cfg(feature = "decisions")]
+        if let Engine::Qwen(qwen) = &self.engine {
+            let text = qwen.transcribe_together(&to_f32(samples), language, &expected.prompt)?;
+            return Ok(Transcription { text, token_timestamps_ms: None, confidence: None });
+        }
+        self.transcribe_expecting(samples, language, expected)
     }
 
     /// [`Self::transcribe_expecting`], for one utterance somebody said to the

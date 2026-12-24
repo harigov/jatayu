@@ -261,6 +261,7 @@ import {
   mockFindTopics,
   mockRenderStoryAudio,
   mockListeningWork,
+  mockTranscriptSoFar,
   mockFeedFile,
 } from './mock-feed'
 import {
@@ -10263,6 +10264,9 @@ export const mockInvoke = async <T>(
     case 'listening_work':
       requireUnlocked()
       return mockListeningWork() as T
+    case 'transcript_so_far':
+      requireUnlocked()
+      return mockTranscriptSoFar(str(args.id)) as T
 
     case 'feed_settings':
       requireUnlocked()

@@ -11,10 +11,14 @@
 //! Fn they are told that one went down, and [`Watch`] is told only that:
 //! which key it was is not kept, or looked at for anything but being Fn.
 //!
+//! While Settings is recording a shortcut there is one more, in this
+//! application only, which needs no such permission: Fn pressed and let go
+//! with nothing between is what was chosen ([`record`]).
+//!
 //! All of it happens on the main thread, so that a press and the release after
 //! it are carried out in the order they came.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -26,7 +30,7 @@ use objc2::{class, msg_send};
 use tauri::AppHandle;
 
 use super::super::fn_watch::{GRACE, Input, Output, Watch};
-use super::super::{Binding, activate, take_back};
+use super::super::{Binding, activate, is_recording, take_back, tell_pressed};
 
 /// `NSEventTypeKeyDown`, `NSEventTypeFlagsChanged` and
 /// `NSEventTypeSystemDefined`, and the mask for the three.
@@ -69,6 +73,48 @@ static INNER: Mutex<Inner> = Mutex::new(Inner { claim: None, claims: 0 });
 thread_local! {
     /// The monitors, on the main thread, where AppKit gave them.
     static MONITORS: RefCell<Vec<Retained<AnyObject>>> = const { RefCell::new(Vec::new()) };
+    /// The one that is there while a shortcut is being recorded.
+    static RECORDER: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
+}
+
+/// Listen for Fn on its own in this application's window, to be recorded as a
+/// shortcut, or stop.
+pub fn record(app: &AppHandle, on: bool) {
+    let handle = app.clone();
+    let done = app.run_on_main_thread(move || {
+        if let Some(monitor) = RECORDER.take() {
+            remove(&monitor);
+        }
+        if !on {
+            return;
+        }
+        // Fn is down, and nothing else has been since.
+        let alone = Cell::new(false);
+        let block = RcBlock::new(move |event: NonNull<AnyObject>| -> *mut AnyObject {
+            // SAFETY: AppKit hands the block a live NSEvent.
+            match input(unsafe { event.as_ref() }) {
+                Some(Input::Down { alone: only }) => alone.set(only),
+                Some(Input::Up) if alone.replace(false) && is_recording(&handle) => {
+                    tell_pressed(&handle, "Fn");
+                }
+                Some(_) => alone.set(false),
+                None => {}
+            }
+            event.as_ptr()
+        });
+        // SAFETY: as in `add_monitors`.
+        let monitor: Option<Retained<AnyObject>> = unsafe {
+            msg_send![
+                class!(NSEvent),
+                addLocalMonitorForEventsMatchingMask: MASK,
+                handler: &*block
+            ]
+        };
+        RECORDER.set(monitor);
+    });
+    if let Err(e) = done {
+        tracing::warn!(error = %e, "the Fn key could not be listened for");
+    }
 }
 
 /// Make Fn `binding`'s, asking for Accessibility if it has not been allowed.
@@ -176,22 +222,35 @@ fn add_monitors() {
 /// On the main thread.
 fn remove_monitors() {
     for monitor in MONITORS.take() {
-        // SAFETY: one of the monitors `add_monitors` was given, removed once.
-        let _: () = unsafe { msg_send![class!(NSEvent), removeMonitor: &*monitor] };
+        remove(&monitor);
     }
+}
+
+/// Remove a monitor AppKit gave, once. On the main thread.
+fn remove(monitor: &AnyObject) {
+    // SAFETY: a monitor AppKit gave for one of the two calls here, and its
+    // only owner has just let go of it.
+    let _: () = unsafe { msg_send![class!(NSEvent), removeMonitor: monitor] };
 }
 
 /// A key went down or the modifiers changed, here or in another application.
 /// On the main thread, as everything that reaches [`tell`] is.
 fn heard(event: &AnyObject) {
+    if let Some(input) = input(event) {
+        tell(input, None);
+    }
+}
+
+/// What an event is to Fn, if it is anything.
+fn input(event: &AnyObject) -> Option<Input> {
     // The paste and the copy this process presses are nobody's second key.
     if own::posted(event) {
-        return;
+        return None;
     }
     // SAFETY: an NSEvent answers these for every event.
     let (kind, flags): (usize, usize) =
         unsafe { (msg_send![event, type], msg_send![event, modifierFlags]) };
-    let input = match kind {
+    Some(match kind {
         KEY_DOWN => Input::Other,
         FLAGS_CHANGED => {
             // SAFETY: a flags-changed event has the key code of its modifier.
@@ -207,13 +266,12 @@ fn heard(event: &AnyObject) {
             // SAFETY: a system-defined event has a subtype, a `short`.
             let subtype: i16 = unsafe { msg_send![event, subtype] };
             if subtype != MEDIA_KEYS {
-                return;
+                return None;
             }
             Input::Other
         }
-        _ => return,
-    };
-    tell(input, None);
+        _ => return None,
+    })
 }
 
 /// Tell the watch, and do what it says. `only` is the claim a wait was for.

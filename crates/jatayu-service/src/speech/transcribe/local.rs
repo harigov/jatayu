@@ -75,10 +75,15 @@ impl LocalTranscriber {
             let recogniser = recogniser.clone();
             let language = language.clone();
             let expected = expected.clone();
+            let together = hints.together;
             let heard = blocking(move || {
-                Ok(recogniser
-                    .transcribe_expecting(&turn_samples, language.as_deref(), &expected)?
-                    .text)
+                let language = language.as_deref();
+                Ok(if together {
+                    recogniser.transcribe_together(&turn_samples, language, &expected)?
+                } else {
+                    recogniser.transcribe_expecting(&turn_samples, language, &expected)?
+                }
+                .text)
             })
             .await;
             let text = match heard {
@@ -125,6 +130,17 @@ impl Transcriber for LocalTranscriber {
         false
     }
 
+    /// Qwen hears several clips together; Parakeet and Whisper have one
+    /// session, which hears one at a time -- and so has an engine that is a
+    /// process of its own, on a server holding several people.
+    fn at_once(&self) -> usize {
+        match self.model {
+            _ if crate::infer::pool().is_some() => 1,
+            LocalModel::Qwen3Asr17b | LocalModel::Qwen3Asr06b => crate::speech::qwen::AT_ONCE,
+            _ => 1,
+        }
+    }
+
     fn transcribe<'a>(
         &'a self,
         chunk: &'a SpeechChunk,
@@ -150,6 +166,13 @@ mod tests {
     fn a_local_transcriber_never_diarises_itself() {
         assert!(!LocalTranscriber::new(LocalModel::ParakeetV3).diarises());
         assert!(!LocalTranscriber::new(LocalModel::WhisperTurbo).diarises());
+    }
+
+    #[test]
+    fn only_a_model_that_hears_clips_together_is_asked_for_several_at_once() {
+        assert!(LocalTranscriber::new(LocalModel::Qwen3Asr06b).at_once() > 1);
+        assert_eq!(LocalTranscriber::new(LocalModel::ParakeetV3).at_once(), 1);
+        assert_eq!(LocalTranscriber::new(LocalModel::WhisperTurbo).at_once(), 1);
     }
 
     #[test]

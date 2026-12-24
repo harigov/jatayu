@@ -313,6 +313,7 @@ mod tests {
                     language: Some("en-GB".into()),
                     prompt: "ignored".into(),
                     boosted: vec!["Siobhan".into()],
+                    ..Hints::default()
                 },
             )
             .await

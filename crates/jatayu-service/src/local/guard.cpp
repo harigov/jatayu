@@ -77,6 +77,14 @@ int32_t jatayu_llama_memory_clear(llama_memory_t mem, bool data, char * why, siz
     });
 }
 
+// All of one sequence, which `llama_memory_seq_rm` never refuses.
+int32_t jatayu_llama_memory_seq_rm(llama_memory_t mem, llama_seq_id seq_id, char * why, size_t len) noexcept {
+    return guarded(why, len, [&] {
+        llama_memory_seq_rm(mem, seq_id, -1, -1);
+        return 0;
+    });
+}
+
 int32_t jatayu_mtmd_helper_eval_chunks(mtmd_context * ctx,
                                        llama_context * lctx,
                                        const mtmd_input_chunks * chunks,

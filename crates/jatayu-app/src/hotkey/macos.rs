@@ -8,7 +8,9 @@ use tauri_plugin_global_shortcut::Shortcut;
 use super::{Binding, Inner, KeyStatus};
 
 mod fn_key;
-pub use fn_key::{claim as claim_fn, problem as fn_problem, release as release_fn};
+pub use fn_key::{
+    claim as claim_fn, problem as fn_problem, record as record_fn, release as release_fn,
+};
 
 /// Whether Fn on its own can be a shortcut.
 pub const HEARS_FN: bool = true;
@@ -18,9 +20,6 @@ pub const ALT: &str = "\u{2325}";
 pub const SHIFT: &str = "\u{21e7}";
 pub const SUPER: &str = "\u{2318}";
 pub const JOIN: &str = "";
-/// On macOS the palette is `Cmd` rather than `Ctrl` -- the plugin maps
-/// `CONTROL` to it there.
-pub const PALETTE: &str = "\u{2318} \u{21e7} Space";
 
 /// There is no portal to keep track of.
 #[derive(Default)]

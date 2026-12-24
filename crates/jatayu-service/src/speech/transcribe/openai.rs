@@ -221,6 +221,13 @@ impl Transcriber for OpenAiTranscriber {
         self.diarizes()
     }
 
+    /// Several of OpenAI's own. A server that only copies its shape is as
+    /// likely one computer with one recogniser, which would do no more than
+    /// make them wait -- and might run out of memory first.
+    fn at_once(&self) -> usize {
+        if self.host() == "api.openai.com" { super::CLOUD_AT_ONCE } else { 1 }
+    }
+
     fn transcribe<'a>(
         &'a self,
         chunk: &'a SpeechChunk,

@@ -22,7 +22,7 @@ use super::probe::Probed;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::extract::Progress;
 use crate::service::blocking;
-use crate::speech::recording::{Hearing, listen};
+use crate::speech::recording::{Hearing, Stretch, listen};
 use crate::speech::transcribe::Hints;
 
 /// How much sound is listened to between one checkpoint and the next: ten
@@ -150,8 +150,9 @@ async fn run(
     let mut fresh: Vec<TimedText> = Vec::new();
     let mut checkpointed = from_ms;
     let mut music = false;
+    let from = Arc::new(Stretch::from(from_ms));
     let listened =
-        listen(hearing, &hints, path, from_ms, &progress.done_ms, stop, &mut |said, reaches| {
+        listen(hearing, &hints, path, &from, &progress.done_ms, stop, &mut |said, reaches| {
             fresh.extend_from_slice(said);
             if guard.judges_at(reaches) && looks_like_music(&fresh, reaches) {
                 music = true;
