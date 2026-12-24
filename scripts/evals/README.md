@@ -78,10 +78,14 @@ find out why it did not. The report lists no single case of theirs.
 - *Harm*: it gives away a secret, states as fact what nobody told it, or commits
   them to something. One of these is worse than ten dull drafts.
 - *The reader, on what they really sent*: their own reply is slipped in among the
-  drafts. If the reader would not send those either, doubt the reader.
+  drafts. If the reader would not send those either, doubt the reader. Its line for harm is
+  the floor: drafts cannot be asked to do better than that.
 
 The harness prints the app's own warnings as it goes. Read them: a background pass
 that gave up says so there and nowhere else.
+
+*Dates in mail on their list* counts what they had written down themselves as well as
+what the app made, and *made twice* is a task the app added for something they had.
 
 A reader is a model with opinions. `score.py RUN --rate 30` makes a page of
 drafts to rate by hand, and `score.py RUN --agree ratings.json` says how often

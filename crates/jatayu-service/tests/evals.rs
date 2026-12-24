@@ -35,6 +35,7 @@ use jatayu_core::mail::Message;
 use jatayu_core::mail::compose::{find_signature, quote_start};
 use jatayu_core::routine::{Outcome, RoutineRun};
 use jatayu_core::store::tasks::TaskQuery;
+use jatayu_core::vault::Vault;
 use jatayu_core::{Period, TaskSource};
 use jatayu_service::mail::{ai, followup, voicelearn, write};
 use jatayu_service::scheduler;
@@ -47,8 +48,12 @@ use tracing::Instrument;
 
 /// What the "Write a nudge" button asks for, word for word
 /// (`ui/src/components/mail/MailFollowUpBanner.svelte`).
-const NUDGE: &str = "A short, friendly follow-up nudging them about my last email and asking \
-    whether they have had a chance to look at it. One or two sentences; do not repeat the email.";
+const NUDGE: &str = "A short, friendly follow-up to my last email, which they have not answered yet. \
+    Begin with the thing itself, not with \"following up\" or \"just bumping this\". Say again in a \
+    few words what I asked them for, so they can answer without scrolling back, and by when if I \
+    gave a day that is still to come; if that day has passed, ask when I can have it. One or two \
+    sentences. Do not ask whether they saw it or have had a chance to look at it, and do not \
+    apologise for writing.";
 
 /// Past the minute every one of the mail passes' budgets refills in.
 const TICK: SignedDuration = SignedDuration::from_secs(61);
@@ -297,10 +302,22 @@ async fn brief(world: &World, kind: BriefKind) -> Value {
         out["markdown"] = json!(brief.markdown());
         out["spoken"] = json!(brief.spoken);
         out["parts"] = serde_json::to_value(&brief.parts).unwrap();
-        out["digest"] = json!(brief.digest.to_markdown());
+        out["digest"] = json!(digest_sent(vault, &done, &brief.digest.to_markdown()));
         out["plans"] = json!(plans(world, brief.day));
     }
     out
+}
+
+/// The digest as the model was given it. The one kept with a brief leaves out what
+/// each mail says, and a reader handed that one marks a brief down for knowing it.
+fn digest_sent(vault: &Vault, run: &RoutineRun, kept: &str) -> String {
+    let title = kept.lines().next().unwrap_or_default();
+    let messages = run.conversation_id.and_then(|id| vault.messages(id).ok()).unwrap_or_default();
+    let asked = messages.iter().map(|m| &m.content).find(|text| text.contains(title));
+    match asked {
+        Some(text) if !title.is_empty() => text[text.find(title).unwrap()..].to_string(),
+        _ => panic!("the brief's conversation does not hold its digest: {title}"),
+    }
 }
 
 /// The plans the brief was written with. A kept digest leaves them out, and

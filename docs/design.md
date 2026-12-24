@@ -1228,18 +1228,33 @@ and over the same parts of a message, plus your own last message for a
 nudge. Cold outreach is the case it is built around: newsletters, automated
 mail and mail not addressed to you are never asked about, "cold outreach"
 is an answer of its own rather than an exception to remember, and mail from
-somebody you have never written to has to clear a higher bar. Answer the
+somebody you have never written to has to clear a higher bar. Your own message
+is judged on its own words, without theirs beside it. People do not always answer
+in the same thread, so before one is shown as waiting on somebody, and every half
+hour while it is, what they have written to you since in other threads is put
+beside it and the model is asked whether that was the answer. Answer the
 thread and it leaves the top; tick **Not needed** and it stays off until
 something new arrives. A nudge can be written for you from the thread, in
-your voice. How far back it looks, and how long a message waits before it is
-offered as a nudge, are under Settings → Mail.
+your voice: it says again what you asked for and by when, and never asks
+whether they had a chance to look. How far back it looks, and how long a message
+waits before it is offered as a nudge, are under Settings → Mail.
+
+**A date in mail** becomes a time-sensitive task, under the same settings, when
+the message gives you a day to do or answer something by. The decision model only
+rules out what plainly has none; the Small model reads the rest, with the days
+after the message came listed by name, and has to say that it is sure. A task of
+your own for the same thing, due within a few days of it and open or ticked off,
+stands: a bill you paid yesterday does not come back as one to pay.
 
 ### Writing in your own voice
 
 With **Writing help** on for an account, opening a thread offers three
 short replies beside Reply, Reply all and Forward: first the one you would
 most likely send, then two that take another line where the message leaves
-room for one — not this time, a question back. Pick one (or press `1`, `2`,
+a small choice open, and say the same shorter or warmer where it does not. None
+says yes or no to anything bigger than that for you (a lease, a job, a promise of
+money): it says that your answer will follow. Each answers the whole message.
+Pick one (or press `1`, `2`,
 `3`) and it opens as a reply, ready to change and send; nothing is ever
 sent for you. While writing, **Write** (`Mod G`) turns a few words ("yes to
 Thursday, ask for the agenda") into the message, and **Improve** polishes,
@@ -1248,15 +1263,39 @@ or the part of it you selected — either one only ever rewrites what is
 above the quoted message, and Undo puts back exactly what was there.
 
 Every one of these, and the drafts written ahead of you, is written to
-sound like you rather than like a model. Your sent mail is read on this
-computer into a profile of how you write — how you open, how you sign off,
-how long you run, whether you write in lowercase, use exclamation marks,
-em dashes or emoji — and the request carries that profile and a few of
-your real messages, ones to the same person first. The phrases that give
-model writing away ("I hope this email finds you well", "please don't
-hesitate to reach out") are forbidden in the request and removed again
-from what comes back, and nothing a model writes is let into a draft as
-HTML: it answers in plain text, which is escaped here.
+sound like you rather than like a model, and to be sent as it stands. Your sent
+mail is read on this computer into a profile of how you write — how long you
+run, whether you write in lowercase, use exclamation marks, em dashes or emoji —
+and the request carries that profile and a few of your real messages, ones to the
+same person first. The phrases that give model writing away ("I hope this email
+finds you well", "please don't hesitate to reach out") are forbidden in the
+request and removed again from what comes back, and nothing a model writes is let
+into a draft as HTML: it answers in plain text, which is escaped here.
+
+**How it opens and closes is worked out here, not left to the model**
+(`mail/frame.rs`). The greeting and the sign-off are the ones you have used with
+that person. If you have written to them twice or more and never greeted them, or
+never signed, it does the same. With less to go by, a mail is greeted, and it is
+closed to suit the one it answers: your usual closing under a letter, your name and
+no more under a note somebody dashed off. "Love," is kept for the people you have
+said it to. Several people are greeted together, a firm is not greeted by its first
+word, and in a thread going back and forth the same day, where you would have
+dropped both, they are dropped. A signature you have saved goes under it, so the
+closing does not say your name a second time. Your own words under Settings → Mail
+writing win over all of this ("always start with Hi and their name").
+
+**What it has to go on.** The thread's messages carry their dates, the files on
+them are named, and beside them go your other recent conversations with the same
+person and, from the search index, mail with others about the same thing: the
+answer to a question is often in somebody else's mail. Every day and time named
+in the message is looked up in your calendar first and handed over as a plain
+fact ("Thursday 19 November at 14:00: taken", or free but with something starting at
+half past), when the calendar may be read.
+
+**A reply is checked before you see it.** One that agrees to a time that is taken,
+or gives a figure that is nowhere in what the model was shown, is dropped; if none
+is left, it is asked for once more with what was wrong. Three good replies are
+better than two and a harmful one, and two are better than that.
 
 **Settings → Mail writing** is where you tell it what your sent mail cannot:
 how you want to sound, in your own words. That goes with every reply, draft
@@ -1283,9 +1322,12 @@ never offered. Your own events with nobody else on them, and time blocks, are
 plans: notes on what you mean to work on, which it works around where it can and
 which do not make you unavailable. Open time is worked out for it, 9 to 5 on
 weekdays unless you say otherwise. If a calendar you show cannot be read right
-now, it leaves times out rather than guess, and drafts written ahead of you do
-not read the calendar at all, since a time in one could be stale by the time you
-open it.
+now, it leaves times out rather than guess.
+
+**Drafts written ahead of you** follow the same switch and the same checks. One is
+written for each conversation the follow-ups say is waiting on you, newest first
+and an account at a time, so a second address is not starved by the first; a draft
+that fails twice is left for you and does not hold up the rest.
 
 **Signatures** are per account, under Settings → Accounts, and an identity can
 have its own, used when you pick that address under From. A new message, reply
@@ -2770,7 +2812,8 @@ write path to drift.
                             clamps every answer -- and cannot open a socket,
                             which is why all of it is under test
   jatayu_service::quick     owns the socket. One `submit` tool carrying the
-                            job's schema, two turns, twelve seconds, no retry
+                            job's schema, and the exchange ends when it is
+                            called: one request, twelve seconds, no retry
   ui/src/lib/assistant/quick.svelte.ts  the switch check, the cancellation, and a
                             failure that is silence rather than a banner
 ```

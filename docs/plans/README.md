@@ -57,7 +57,7 @@ line below. When a later note replaces one, say so on both lines.
 | [notices.md](notices.md)                   | One way for Jatayu to reach a person, on any device                                                                  |
 | [reminders.md](reminders.md)               | Reminders on tasks, and tasks the assistant gives itself                                                             |
 | [prompt-review.md](prompt-review.md)       | The house rules for prompts, and why. Each area's detail is in [prompt-review/](prompt-review/)                      |
-| [evals.md](evals.md)                       | Twelve made-up people with mail, calendars and answer keys; how the drafts and briefs are scored, and the first run     |
+| [evals.md](evals.md)                       | Twelve made-up people with mail, calendars and answer keys; how drafts and briefs are scored; two rounds of fixes    |
 | [pictures.md](pictures.md)                 | Pictures sent to the assistant                                                                                       |
 | [making-pictures.md](making-pictures.md)   | Pictures it makes                                                                                                    |
 | [making-documents.md](making-documents.md) | Documents, slides and spreadsheets it makes and changes                                                              |

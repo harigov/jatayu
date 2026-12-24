@@ -149,6 +149,11 @@ impl Today {
         Self { zone, now }
     }
 
+    /// The day `at` fell on, where the person is.
+    pub(crate) fn day_of(&self, at: Timestamp) -> jiff::civil::Date {
+        at.to_zoned(self.zone.clone()).date()
+    }
+
     /// The person's zone (the machine's when they set none), at `now`.
     pub(crate) fn read(vault: &Vault, now: Timestamp) -> Self {
         let zone = vault.agent_settings().map(|s| s.zone()).unwrap_or_else(|_| TimeZone::system());
@@ -165,9 +170,36 @@ impl Today {
         prompt::day_label(at, &self.zone, self.now.to_zoned(self.zone.clone()).date())
     }
 
-    /// "Monday 23 November (1 day ago)".
+    /// When this is.
+    #[cfg(test)]
+    pub(crate) fn now(&self) -> Timestamp {
+        self.now
+    }
+
+    /// The date it is here.
+    pub(crate) fn date(&self) -> jiff::civil::Date {
+        self.now.to_zoned(self.zone.clone()).date()
+    }
+
+    /// "It is Tuesday 24 November 2026, 08:10." -- [`Self::line`] for whoever has
+    /// to say "this afternoon".
+    pub(crate) fn now_line(&self) -> String {
+        format!("It is {}.", self.now.to_zoned(self.zone.clone()).strftime("%A %-d %B %Y, %H:%M"))
+    }
+
+    /// "Monday 23 November, 18:22 (yesterday)".
+    pub(crate) fn moment(&self, at: Timestamp) -> String {
+        format!(
+            "{}, {} ({})",
+            self.day(at),
+            at.to_zoned(self.zone.clone()).strftime("%H:%M"),
+            prompt::days_ago(at, self.now, &self.zone)
+        )
+    }
+
+    /// "Monday 23 November (yesterday)".
     pub(crate) fn received(&self, at: Timestamp) -> String {
-        format!("{} ({})", self.day(at), prompt::days_ago(at, self.now))
+        format!("{} ({})", self.day(at), prompt::days_ago(at, self.now, &self.zone))
     }
 }
 
@@ -311,7 +343,7 @@ mod fixtures;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mail::ai::autodraft::AUTO_DRAFT_SYSTEM;
+    use crate::mail::ai::autodraft::auto_draft_system;
     use crate::mail::ai::categorize::{CATEGORIZE_SYSTEM, PRIORITIZE_SYSTEM};
     use crate::mail::ai::fixtures::{at, listed, today};
 
@@ -359,7 +391,8 @@ mod tests {
 
     #[test]
     fn a_stranger_is_filed_other_everywhere_in_the_same_words() {
-        for system in [CATEGORIZE_SYSTEM, PRIORITIZE_SYSTEM, AUTO_DRAFT_SYSTEM] {
+        let draft = auto_draft_system(true);
+        for system in [CATEGORIZE_SYSTEM, PRIORITIZE_SYSTEM, draft.as_str()] {
             assert!(system.contains(pitch_kinds!()), "{system}");
             assert!(system.contains("never written to"), "{system}");
         }

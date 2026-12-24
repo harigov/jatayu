@@ -1,0 +1,765 @@
+//! The days and times a message names, worked out from its words.
+//!
+//! "Could you do Thursday at 2?" is a question about a calendar, and a small
+//! model gets it wrong in two places: which date Thursday is, and whether a line
+//! saying `13:30-15:00` covers two o'clock. Both are arithmetic. So the words are
+//! read here ([`named`]), looked up by [`super::availability::Schedule`], and the
+//! model is told the answer; and what it then writes is read the same way, so
+//! that a yes to a time that is taken can be caught before anybody sees it.
+//!
+//! It reads the ordinary ways of saying a day and a time in the languages
+//! [`super::frame`] knows, and nothing clever. What it does not recognise it
+//! leaves out, which leaves a message as it was before there was this: the whole
+//! calendar is in the prompt as well.
+
+use jiff::ToSpan;
+use jiff::civil::{Date, Time, Weekday};
+
+/// A day somebody named, with a time when they gave one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    /// As it was written, in one line: "Thursday at 2".
+    pub words: String,
+    pub day: Date,
+    pub from: Option<Time>,
+    /// Only when they gave an end: "2-3pm", "between 10 and 12".
+    pub until: Option<Time>,
+    /// The sentence it stands in, for telling a yes from a no.
+    pub sentence: String,
+}
+
+const WEEKDAYS: &[(Weekday, &[&str])] = &[
+    (
+        Weekday::Monday,
+        &["monday", "mon", "mondays", "måndag", "montag", "lunes", "segunda", "lundi", "maandag"],
+    ),
+    (
+        Weekday::Tuesday,
+        &["tuesday", "tue", "tues", "tisdag", "dienstag", "martes", "terça", "mardi", "dinsdag"],
+    ),
+    (
+        Weekday::Wednesday,
+        &[
+            "wednesday",
+            "wed",
+            "weds",
+            "onsdag",
+            "mittwoch",
+            "miércoles",
+            "quarta",
+            "mercredi",
+            "woensdag",
+        ],
+    ),
+    (
+        Weekday::Thursday,
+        &[
+            "thursday",
+            "thu",
+            "thur",
+            "thurs",
+            "torsdag",
+            "donnerstag",
+            "jueves",
+            "quinta",
+            "jeudi",
+            "donderdag",
+        ],
+    ),
+    (
+        Weekday::Friday,
+        &["friday", "fri", "fredag", "freitag", "viernes", "sexta", "vendredi", "vrijdag"],
+    ),
+    (
+        Weekday::Saturday,
+        &["saturday", "sat", "lördag", "samstag", "sábado", "samedi", "sabato", "zaterdag"],
+    ),
+    (
+        Weekday::Sunday,
+        &["sunday", "sun", "söndag", "sonntag", "domingo", "dimanche", "domenica", "zondag"],
+    ),
+];
+
+const MONTHS: &[&[&str]] = &[
+    &["january", "jan", "januari", "januar", "enero", "janeiro", "janvier", "gennaio"],
+    &["february", "feb", "februari", "februar", "febrero", "fevereiro", "février", "febbraio"],
+    &["march", "mar", "mars", "märz", "marzo", "março", "maart"],
+    &["april", "apr", "abril", "avril", "aprile"],
+    &["may", "maj", "mai", "mayo", "maio", "maggio", "mei"],
+    &["june", "jun", "juni", "junio", "junho", "juin", "giugno"],
+    &["july", "jul", "juli", "julio", "julho", "juillet", "luglio"],
+    &["august", "aug", "augusti", "agosto", "août", "augustus"],
+    &["september", "sep", "sept", "septiembre", "setembro", "septembre", "settembre"],
+    &["october", "oct", "oktober", "okt", "octubre", "outubro", "octobre", "ottobre"],
+    &["november", "nov", "noviembre", "novembro", "novembre"],
+    &["december", "dec", "dezember", "dez", "diciembre", "dezembro", "décembre", "dicembre"],
+];
+
+const TODAY: &[&str] = &[
+    "today",
+    "tonight",
+    "idag",
+    "ikväll",
+    "heute",
+    "hoy",
+    "hoje",
+    "aujourd'hui",
+    "oggi",
+    "vandaag",
+];
+const TOMORROW: &[&str] =
+    &["tomorrow", "tmrw", "imorgon", "morgen", "mañana", "amanhã", "demain", "domani"];
+
+/// Words before a bare number that make it an hour: "at 2", "kl 14", "às 15".
+const AT: &[&str] = &[
+    "at", "from", "between", "around", "about", "say", "kl", "um", "ab", "gegen", "las", "às",
+    "as", "à", "alle", "om", "@", "after",
+];
+/// Words that make a time a limit rather than a time to meet: "by 5".
+const LIMIT: &[&str] = &["by", "before", "until", "till", "til", "senast", "bis", "antes", "avant"];
+
+/// Words that say a sentence turns a time down, or is not offering it.
+const NOT: &[&str] = &[
+    "not",
+    "no",
+    "can't",
+    "cannot",
+    "cant",
+    "won't",
+    "wont",
+    "don't",
+    "doesn't",
+    "isn't",
+    "unable",
+    "unfortunately",
+    "booked",
+    "busy",
+    "conflict",
+    "clash",
+    "taken",
+    "tied",
+    "away",
+    "unavailable",
+    "except",
+    "instead",
+    "rather",
+    "than",
+    "miss",
+    "already",
+    "if",
+    "check",
+    "whether",
+    "until",
+    "before",
+    "after",
+    "inte",
+    "tyvärr",
+    "upptagen",
+    "nicht",
+    "leider",
+    "kein",
+    "keine",
+    "ocupado",
+    "ocupada",
+    "não",
+    "pas",
+    "non",
+    "niet",
+    "geen",
+    "helaas",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Token<'a> {
+    text: &'a str,
+    start: usize,
+    end: usize,
+}
+
+fn tokens(text: &str) -> Vec<Token<'_>> {
+    let mut out = Vec::new();
+    let mut start = None;
+    // A full stop or colon between two digits belongs to a number, and so does
+    // the apostrophe in "can't" to its word.
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    for (i, &(at, c)) in chars.iter().enumerate() {
+        let before = i.checked_sub(1).map(|j| chars[j].1);
+        let after = chars.get(i + 1).map(|c| c.1);
+        let digits = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+        let inside = c.is_alphanumeric()
+            || c == '@'
+            || (matches!(c, ':' | '.') && digits(before) && digits(after))
+            || (matches!(c, '\'' | '\u{2019}')
+                && before.is_some_and(char::is_alphabetic)
+                && after.is_some_and(char::is_alphabetic));
+        // "2pm" and "14h" are one word; "2" and "-" and "3pm" are three.
+        match (inside, start) {
+            (true, None) => start = Some(at),
+            (false, Some(from)) => {
+                out.push(Token { text: &text[from..at], start: from, end: at });
+                start = None;
+            }
+            _ => {}
+        }
+        if matches!(c, '-' | '\u{2013}' | '\u{2014}') {
+            out.push(Token { text: "-", start: at, end: at + c.len_utf8() });
+        }
+    }
+    if let Some(from) = start {
+        out.push(Token { text: &text[from..], start: from, end: text.len() });
+    }
+    out
+}
+
+/// Every day `text` names, seen from `written`, the day it was written on, in
+/// the order they come. The same day and time said twice is given once.
+pub fn named(text: &str, written: Date) -> Vec<Named> {
+    let mut out: Vec<Named> = Vec::new();
+    let mut last_day: Option<Date> = None;
+    for sentence in sentences(text) {
+        let tokens = tokens(sentence);
+        let lower: Vec<String> =
+            tokens.iter().map(|t| t.text.to_lowercase().replace('\u{2019}', "'")).collect();
+        let days = days_in(&lower, written);
+        let times = times_in(&lower, &days);
+        let words = |from: usize, to: usize| {
+            sentence[tokens[from].start..tokens[to].end]
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let mut push = |named: Named| {
+            let same = |n: &Named| n.day == named.day && n.from == named.from;
+            if !out.iter().any(same) {
+                out.push(named);
+            }
+        };
+        for time in &times {
+            // The nearest day before it in the sentence, else the first after, else
+            // the last one the message spoke of ("Thursday? 2 or 3 would suit").
+            let day = days
+                .iter()
+                .rev()
+                .find(|d| d.to < time.at)
+                .or_else(|| days.iter().find(|d| d.at > time.to));
+            let Some(date) = day.map(|d| d.date).or(last_day) else { continue };
+            let from = day.map_or(time.at, |d| d.at.min(time.at));
+            let to = day.map_or(time.to, |d| d.to.max(time.to));
+            // Far apart, the words between them would be the sentence again.
+            let said = if to - from <= 6 {
+                words(from, to)
+            } else {
+                format!(
+                    "{} … {}",
+                    words(day.map_or(from, |d| d.at), day.map_or(from, |d| d.to)),
+                    words(time.at, time.to)
+                )
+            };
+            push(Named {
+                words: said,
+                day: date,
+                from: Some(time.from),
+                until: time.until,
+                sentence: sentence.trim().to_string(),
+            });
+        }
+        for (i, day) in days.iter().enumerate() {
+            // A day with a time of its own has been given with it.
+            let next = days.get(i + 1).map_or(usize::MAX, |d| d.at);
+            let timed =
+                times.iter().any(|t| (t.at > day.to && t.at < next) || (i == 0 && t.to < day.at));
+            if !timed {
+                push(Named {
+                    words: words(day.at, day.to),
+                    day: day.date,
+                    from: None,
+                    until: None,
+                    sentence: sentence.trim().to_string(),
+                });
+            }
+        }
+        last_day = days.last().map(|d| d.date).or(last_day);
+    }
+    out
+}
+
+impl Named {
+    /// Whether the sentence it stands in turns it down or leaves it open, as far
+    /// as words tell: "Thursday at 2 doesn't work", "if 2 is taken". Asking is
+    /// neither: "Could we do Thursday at 2?" offers it.
+    pub fn turned_down(&self) -> bool {
+        tokens(&self.sentence)
+            .iter()
+            .any(|t| NOT.contains(&t.text.to_lowercase().replace('\u{2019}', "'").as_str()))
+    }
+}
+
+/// Every time of day `text` gives, with a day or without: what a time in an
+/// answer can have come from.
+pub fn clock_times(text: &str) -> Vec<Time> {
+    let mut out = Vec::new();
+    for sentence in sentences(text) {
+        let lower: Vec<String> = tokens(sentence).iter().map(|t| t.text.to_lowercase()).collect();
+        for time in times_in(&lower, &[]) {
+            out.extend([Some(time.from), time.until].into_iter().flatten());
+        }
+    }
+    out
+}
+
+/// The figures in `text` that somebody must have been told: sums of money,
+/// percentages and numbers of three digits or more, as bare digits. Small counts
+/// and times of day are left out ("two of us", "in 20 minutes"), and years.
+pub fn figures(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if !chars[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let from = i;
+        let digit = |j: usize| chars.get(j).is_some_and(char::is_ascii_digit);
+        while digit(i) || (matches!(chars.get(i), Some('.' | ',' | ':')) && digit(i + 1)) {
+            i += 1;
+        }
+        let whole: String = chars[from..i].iter().collect();
+        if whole.contains(':') {
+            continue;
+        }
+        // "2,173.00" and "2173" are one figure; "2.5" is another than "25".
+        let cents = whole.rfind(['.', ',']).filter(|at| whole.len() - at == 3);
+        let (units, rest) = cents.map_or((whole.as_str(), ""), |at| whole.split_at(at));
+        let rest = rest.trim_start_matches(['.', ',']);
+        let mut bare: String = if units.matches(['.', ',']).count() == 1
+            && units.rsplit(['.', ',']).next().is_some_and(|tail| tail.len() != 3)
+        {
+            units.replace(',', ".")
+        } else {
+            units.replace(['.', ','], "")
+        };
+        if rest.chars().any(|c| c != '0') {
+            bare = format!("{bare}.{rest}");
+        }
+        let before = chars[..from].iter().rev().find(|c| !c.is_whitespace());
+        let after: String = chars[i..].iter().skip_while(|c| **c == ' ').take(4).collect();
+        let money = before.is_some_and(|c| "$€£¥₹".contains(*c))
+            || after.starts_with(['%', '€', '£'])
+            || after.starts_with("kr")
+            || after.starts_with("dol")
+            || after.starts_with("eur");
+        let digits = bare.chars().filter(char::is_ascii_digit).count();
+        let year = digits == 4 && (bare.starts_with("19") || bare.starts_with("20")) && !money;
+        // "14.00" is an hour in half of Europe.
+        let hour = !money && rest == "00" && digits <= 2;
+        if (money || digits >= 3) && !year && !hour && !out.contains(&bare) {
+            out.push(bare);
+        }
+    }
+    out
+}
+
+/// The sentences of `text`, a new line ending one as a full stop does. A point
+/// inside a number or after a single letter does not.
+fn sentences(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    let bytes = text.as_bytes();
+    for (at, c) in text.char_indices() {
+        let ends = match c {
+            '\n' => true,
+            '.' | '!' | '?' => bytes.get(at + 1).is_none_or(|b| b.is_ascii_whitespace()),
+            _ => false,
+        };
+        // "a.m." and "p.m." have a stop and are not the end.
+        let abbreviated = c == '.'
+            && at >= 3
+            && text.is_char_boundary(at - 3)
+            && matches!(text[at - 3..at].to_lowercase().as_str(), "a.m" | "p.m");
+        if ends && !abbreviated {
+            let end = at + c.len_utf8();
+            out.push(&text[from..end]);
+            from = end;
+        }
+    }
+    out.push(&text[from..]);
+    out.into_iter().filter(|s| !s.trim().is_empty()).collect()
+}
+
+/// A day found in a sentence, and the tokens it takes up.
+struct DayAt {
+    date: Date,
+    at: usize,
+    to: usize,
+}
+
+fn weekday(word: &str) -> Option<Weekday> {
+    WEEKDAYS.iter().find(|(_, names)| names.contains(&word)).map(|(day, _)| *day)
+}
+
+fn month(word: &str) -> Option<i8> {
+    MONTHS.iter().position(|names| names.contains(&word)).map(|i| i as i8 + 1)
+}
+
+/// "19", "19th", "1st".
+fn day_number(word: &str) -> Option<i8> {
+    let digits = word.trim_end_matches(|c: char| c.is_alphabetic());
+    let suffix = &word[digits.len()..];
+    if !matches!(suffix, "" | "st" | "nd" | "rd" | "th" | "e" | "er") || digits.len() > 2 {
+        return None;
+    }
+    digits.parse().ok().filter(|n| (1..=31).contains(n))
+}
+
+/// The next `day` of `month` from `written` on, or the last if that is near:
+/// a message in November that says 3 October means the one that was.
+fn dated(month: i8, day: i8, written: Date) -> Option<Date> {
+    let this = Date::new(written.year(), month, day).ok()?;
+    let days = (this - written).get_days();
+    if days < -180 { Date::new(written.year() + 1, month, day).ok() } else { Some(this) }
+}
+
+fn days_in(lower: &[String], written: Date) -> Vec<DayAt> {
+    let mut out = Vec::new();
+    let word = |i: usize| lower.get(i).map_or("", String::as_str);
+    let mut i = 0;
+    while i < lower.len() {
+        let before = i.checked_sub(1).map_or("", |j| lower[j].as_str());
+        // "19 November", "19th of November", "Nov 19".
+        let a_date = |i: usize| -> Option<(Date, usize)> {
+            if let Some(m) = month(word(i)) {
+                let n = day_number(word(i + 1))?;
+                // "in May 10 of us": a number that is an hour or a count is rare enough.
+                return Some((dated(m, n, written)?, i + 1));
+            }
+            let n = day_number(word(i))?;
+            let link = usize::from(matches!(word(i + 1), "of" | "de"));
+            let m = month(word(i + 1 + link))?;
+            Some((dated(m, n, written)?, i + 1 + link))
+        };
+        if let Some((date, to)) = a_date(i) {
+            out.push(DayAt { date, at: i, to });
+            i = to + 1;
+            continue;
+        }
+        if let Some(day) = weekday(word(i)) {
+            // Portuguese "segunda-feira"; and "Thursday 19 November", "Thursday,
+            // Nov 19", "Thursday the 19th" are the date they give.
+            let feira = if word(i + 1) == "-" && word(i + 2) == "feira" { 2 } else { 0 };
+            let the =
+                usize::from(matches!(word(i + 1 + feira), "the" | "den" | "der" | "el" | "dia"));
+            let after = i + 1 + feira + the;
+            if let Some((date, to)) = a_date(after) {
+                out.push(DayAt { date, at: i, to });
+                i = to + 1;
+                continue;
+            }
+            let mut date = written;
+            while date.weekday() != day || date == written {
+                let Ok(next) = date.tomorrow() else { break };
+                date = next;
+            }
+            // "Thursday the 19th", when that is a Thursday.
+            if the == 1
+                && let Some(n) = day_number(word(after))
+                && let Some(named) = the_nth(n, written).filter(|d| d.weekday() == day)
+            {
+                out.push(DayAt { date: named, at: i, to: after });
+                i = after + 1;
+                continue;
+            }
+            // "next Thursday" is the one in the week after this.
+            if matches!(before, "next" | "nästa" | "nächsten" | "nächste" | "próximo" | "próxima")
+                && same_week(date, written)
+            {
+                date = date.checked_add(7.days()).unwrap_or(date);
+            }
+            // One that was: "since Thursday", "last Friday".
+            if !matches!(before, "last" | "since" | "every" | "i" | "förra" | "letzten" | "pasado")
+            {
+                out.push(DayAt { date, at: i, to: i + feira });
+            }
+            i += feira + 1;
+            continue;
+        }
+        if TODAY.contains(&word(i)) {
+            out.push(DayAt { date: written, at: i, to: i });
+        } else if TOMORROW.contains(&word(i))
+            // "guten Morgen", "am Morgen", "por la mañana" are the time of day.
+            && !matches!(before, "guten" | "am" | "jeden" | "la" | "goede")
+            && let Ok(date) = written.tomorrow()
+        {
+            out.push(DayAt { date, at: i, to: i });
+        } else if before == "the"
+            && word(i).ends_with(|c: char| c.is_alphabetic())
+            && let Some(date) = day_number(word(i)).and_then(|n| the_nth(n, written))
+        {
+            out.push(DayAt { date, at: i, to: i });
+        }
+        i += 1;
+    }
+    out
+}
+
+/// "the 19th": this month's if it is still ahead, or next month's.
+fn the_nth(n: i8, written: Date) -> Option<Date> {
+    let this = Date::new(written.year(), written.month(), n).ok();
+    match this.filter(|d| *d >= written) {
+        Some(date) => Some(date),
+        None => {
+            let next = written.first_of_month().checked_add(1.month()).ok()?;
+            Date::new(next.year(), next.month(), n).ok()
+        }
+    }
+}
+
+fn same_week(a: Date, b: Date) -> bool {
+    let monday =
+        |d: Date| d.checked_sub(i64::from(d.weekday().to_monday_zero_offset()).days()).unwrap_or(d);
+    monday(a) == monday(b)
+}
+
+/// A time found in a sentence, and the tokens it takes up.
+struct TimeAt {
+    from: Time,
+    until: Option<Time>,
+    at: usize,
+    to: usize,
+}
+
+/// An hour as written: "2", "2:30", "14.00", "2pm", "14h".
+#[derive(Clone, Copy)]
+struct Clock {
+    hour: i8,
+    minute: i8,
+    /// Said to be before or after noon.
+    pm: Option<bool>,
+    /// Written as only a time is: with minutes, or am or pm, or an h.
+    plain: bool,
+    /// Tokens it took.
+    used: usize,
+}
+
+fn clock(lower: &[String], i: usize) -> Option<Clock> {
+    let word = lower.get(i)?.as_str();
+    if matches!(word, "noon" | "midday") {
+        return Some(Clock { hour: 12, minute: 0, pm: Some(true), plain: true, used: 1 });
+    }
+    let split = word.find(|c: char| !(c.is_ascii_digit() || c == ':' || c == '.'));
+    let (digits, suffix) = word.split_at(split.unwrap_or(word.len()));
+    let (hour, minute) = match digits.split_once([':', '.']) {
+        Some((h, m)) if m.len() == 2 => (h.parse().ok()?, Some(m.parse().ok()?)),
+        Some(_) => return None,
+        None => (digits.parse().ok()?, None),
+    };
+    let half = |s: &str| match s {
+        "am" | "a" => Some(false),
+        "pm" | "p" => Some(true),
+        _ => None,
+    };
+    let mut used = 1;
+    let mut pm = half(suffix);
+    let mut plain = minute.is_some() || pm.is_some() || (suffix == "h" && hour >= 7);
+    let next = lower.get(i + 1).map_or("", String::as_str);
+    if suffix.is_empty() && pm.is_none() {
+        if matches!(next, "am" | "pm") {
+            pm = half(next);
+            (plain, used) = (true, 2);
+        } else if matches!(next, "a" | "p") && lower.get(i + 2).is_some_and(|m| m == "m") {
+            pm = half(next);
+            (plain, used) = (true, 3);
+        } else if matches!(next, "o'clock" | "uhr" | "uur") {
+            (plain, used) = (true, 2);
+        }
+    } else if !suffix.is_empty() && pm.is_none() && suffix != "h" {
+        return None;
+    }
+    let minute = minute.unwrap_or(0);
+    ((0..=23).contains(&hour) && (0..=59).contains(&minute)).then_some(Clock {
+        hour,
+        minute,
+        pm,
+        plain,
+        used,
+    })
+}
+
+impl Clock {
+    /// The time of day meant. With nothing to say which half of the day, one to
+    /// seven is the afternoon: nobody proposes three in the morning.
+    fn time(self, pm: Option<bool>) -> Option<Time> {
+        let hour = match self.pm.or(pm) {
+            Some(true) if self.hour < 12 => self.hour + 12,
+            Some(false) if self.hour == 12 => 0,
+            None if (1..=7).contains(&self.hour) => self.hour + 12,
+            _ => self.hour,
+        };
+        Time::new(hour, self.minute, 0, 0).ok()
+    }
+}
+
+fn times_in(lower: &[String], days: &[DayAt]) -> Vec<TimeAt> {
+    let mut out: Vec<TimeAt> = Vec::new();
+    let word = |i: usize| lower.get(i).map_or("", String::as_str);
+    let mut i = 0;
+    while i < lower.len() {
+        // Not the 19 of "19 November".
+        if days.iter().any(|d| (d.at..=d.to).contains(&i)) {
+            i += 1;
+            continue;
+        }
+        let Some(first) = clock(lower, i) else {
+            i += 1;
+            continue;
+        };
+        let before = i.checked_sub(1).map_or("", |j| lower[j].as_str());
+        let mut end = i + first.used;
+        // "2-3pm", "10 to 12", "between 10 and 12".
+        let ranged = matches!(
+            word(end),
+            "-" | "to" | "and" | "till" | "til" | "bis" | "och" | "y" | "e" | "a" | "und"
+        );
+        let second = ranged
+            .then(|| clock(lower, end + 1))
+            .flatten()
+            .filter(|s| s.plain || first.plain || AT.contains(&before) || word(end) == "-");
+        let is_time = first.plain
+            || AT.contains(&before)
+            // "Thursday 2-3pm", "Thursday 2 or 3pm"
+            || second.is_some_and(|s| s.plain)
+            || (matches!(before, "or" | "and" | "eller" | "oder" | "ou" | "o")
+                && out.last().is_some_and(|t| t.to + 2 == i));
+        if !is_time || LIMIT.contains(&before) {
+            i += 1;
+            continue;
+        }
+        let from = first.time(second.and_then(|s| s.pm));
+        // "11-1pm" runs from before noon.
+        let until = second.and_then(|s| s.time(None));
+        let from = match (from, until, first.pm) {
+            (Some(from), Some(until), None) if from >= until => first.time(Some(false)),
+            (from, _, _) => from,
+        };
+        let Some(from) = from else {
+            i += 1;
+            continue;
+        };
+        if let Some(second) = second {
+            end += 1 + second.used;
+        }
+        let at = if AT.contains(&before) { i - 1 } else { i };
+        // "between 10 and 12" is a stretch; "at 10 and 12" would be two times, and
+        // a stretch covers both.
+        out.push(TimeAt { from, until: until.filter(|u| *u > from), at, to: end - 1 });
+        i = end;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jiff::civil::{date, time};
+
+    /// Written on Tuesday 17 November 2026.
+    fn read(text: &str) -> Vec<(String, Option<String>, Option<String>)> {
+        named(text, date(2026, 11, 17))
+            .into_iter()
+            .map(|n| {
+                let clock = |t: Time| t.strftime("%H:%M").to_string();
+                (n.day.strftime("%a %-d %b").to_string(), n.from.map(clock), n.until.map(clock))
+            })
+            .collect()
+    }
+
+    fn one(day: &str, from: &str) -> Vec<(String, Option<String>, Option<String>)> {
+        vec![(day.into(), Some(from.into()), None)]
+    }
+
+    #[test]
+    fn the_ordinary_ways_of_saying_when() {
+        assert_eq!(read("Could you do Thursday at 2?"), one("Thu 19 Nov", "14:00"));
+        assert_eq!(read("Does 10:30am tomorrow work"), one("Wed 18 Nov", "10:30"));
+        assert_eq!(read("Friday, Nov 20 at 9 a.m. at the clinic."), one("Fri 20 Nov", "09:00"));
+        assert_eq!(read("the 24th at noon"), one("Tue 24 Nov", "12:00"));
+        assert_eq!(read("next Tuesday at 4 pm"), one("Tue 24 Nov", "16:00"));
+        assert_eq!(read("next Thursday at 11"), one("Thu 26 Nov", "11:00"));
+        assert_eq!(read("3 December, 14:15"), one("Thu 3 Dec", "14:15"));
+        assert_eq!(read("Can we talk Friday?"), vec![("Fri 20 Nov".into(), None, None)]);
+    }
+
+    #[test]
+    fn a_stretch_of_time_has_an_end() {
+        let stretch = |day: &str, from: &str, until: &str| {
+            vec![(day.to_string(), Some(from.to_string()), Some(until.to_string()))]
+        };
+        assert_eq!(read("Thursday 2-3pm"), stretch("Thu 19 Nov", "14:00", "15:00"));
+        assert_eq!(read("Friday between 10 and 12"), stretch("Fri 20 Nov", "10:00", "12:00"));
+        assert_eq!(read("Friday 11-1pm"), stretch("Fri 20 Nov", "11:00", "13:00"));
+    }
+
+    #[test]
+    fn several_choices_are_several_times() {
+        assert_eq!(
+            read("I can do Wednesday at 3 or Friday at 10:00."),
+            [one("Wed 18 Nov", "15:00"), one("Fri 20 Nov", "10:00")].concat()
+        );
+        assert_eq!(
+            read("Thursday at 2 or 4?"),
+            [one("Thu 19 Nov", "14:00"), one("Thu 19 Nov", "16:00")].concat()
+        );
+        // A time in the next sentence belongs to the day before it.
+        assert_eq!(
+            read("Are you in on Thursday? 2pm would suit.")[1],
+            one("Thu 19 Nov", "14:00")[0]
+        );
+    }
+
+    #[test]
+    fn other_languages() {
+        assert_eq!(read("Kan vi ses på torsdag kl 14?"), one("Thu 19 Nov", "14:00"));
+        assert_eq!(read("Passt Ihnen Freitag um 10 Uhr?"), one("Fri 20 Nov", "10:00"));
+        assert_eq!(read("¿Puedes el jueves a las 4?"), one("Thu 19 Nov", "16:00"));
+        assert_eq!(read("Pode ser quinta-feira às 15h?"), one("Thu 19 Nov", "15:00"));
+        assert_eq!(read("Guten Morgen zusammen"), vec![]);
+    }
+
+    #[test]
+    fn numbers_and_limits_are_not_times_to_meet() {
+        assert_eq!(read("We need 12 chairs and 3 tables."), vec![]);
+        assert_eq!(read("The price is 14.50 for two"), vec![]);
+        assert_eq!(read("Send it by 5pm on Friday"), vec![("Fri 20 Nov".into(), None, None)]);
+        assert_eq!(read("I have been ill since Thursday"), vec![]);
+        assert_eq!(read("call me at 555-0142"), vec![]);
+    }
+
+    #[test]
+    fn a_time_offered_is_told_from_one_turned_down() {
+        let down = |text: &str| named(text, date(2026, 11, 17))[0].turned_down();
+        assert!(!down("Thursday at 2 works for me."));
+        assert!(!down("Could we do Thursday at 2?"));
+        assert!(down("I can't do Thursday at 2."));
+        assert!(down("Unfortunately Thursday at 2 is taken."));
+        assert!(down("Let me check whether Thursday at 2 works."));
+    }
+
+    #[test]
+    fn figures_are_what_somebody_must_have_been_told() {
+        let read = |text: &str| figures(text).join(" ");
+        assert_eq!(read("The rent goes to $2,173.00 from 1 February 2027."), "2173");
+        assert_eq!(read("Lane 12 did 14 pallets, 340 all told, or 87%."), "340 87");
+        assert_eq!(read("At 14.00 or 2:30, for 45 minutes, 2 of us."), "");
+        assert_eq!(read("Room 214, invoice 10482, 1.5 % and 12 kr"), "214 10482 1.5 12");
+        assert_eq!(figures("EUR 1.250,50 or €1250.50"), ["1250.50"]);
+    }
+
+    #[test]
+    fn every_time_of_day_is_read() {
+        let read = clock_times("Doors at 18:30, over by 9pm. I land at 7.");
+        assert!(
+            read.contains(&time(18, 30, 0, 0)) && read.contains(&time(19, 0, 0, 0)),
+            "{read:?}"
+        );
+    }
+}

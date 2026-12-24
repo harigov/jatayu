@@ -37,9 +37,8 @@ struct FakeModel {
 }
 
 impl FakeModel {
-    /// Requests so far. `run_prompt` makes more than one to get one answer --
-    /// the tool call, then its result -- so a test can compare these but not
-    /// count them.
+    /// Requests so far: one a question, since the exchange ends with the call
+    /// that answers it.
     fn asked(&self) -> usize {
         self.sent.lock().unwrap().len()
     }
@@ -66,6 +65,8 @@ impl FakeModel {
     }
 }
 
+/// `arguments` as the call to `submit`; a string is written as plain text, by a
+/// model that calls nothing.
 async fn fake_model(arguments: Value) -> FakeModel {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -73,24 +74,21 @@ async fn fake_model(arguments: Value) -> FakeModel {
     let (tx, mut rx) = tokio::sync::watch::channel(false);
     let sent = Arc::new(Mutex::new(Vec::new()));
     let sent_for_task = sent.clone();
+    let call = json!([{
+        "id": "call_1",
+        "type": "function",
+        "function": { "name": "submit", "arguments": arguments.to_string() },
+    }]);
+    let (message, why) = match arguments.as_str() {
+        Some(text) => (json!({ "role": "assistant", "content": text }), "stop"),
+        None => (json!({ "role": "assistant", "content": null, "tool_calls": call }), "tool_calls"),
+    };
     let reply = json!({
         "id": "chatcmpl-test",
         "object": "chat.completion",
         "created": 0,
         "model": "scripted",
-        "choices": [{
-            "index": 0,
-            "message": {
-                "role": "assistant",
-                "content": null,
-                "tool_calls": [{
-                    "id": "call_1",
-                    "type": "function",
-                    "function": { "name": "submit", "arguments": arguments.to_string() },
-                }],
-            },
-            "finish_reason": "tool_calls",
-        }],
+        "choices": [{ "index": 0, "message": message, "finish_reason": why }],
         "usage": { "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0 },
     })
     .to_string();
@@ -230,7 +228,7 @@ async fn decision_server(status: &'static str, payload: String) -> FakeDecisions
 
 fn three_replies() -> Value {
     json!({ "replies": [
-        { "label": "Offer Tuesday", "body": "Tuesday at 2 works.\n\nThanks,\nSam" },
+        { "label": "Yes to an hour", "body": "Yes, an hour works.\n\nThanks,\nSam" },
         { "label": "Not this week", "body": "Not this week, sorry." },
         { "label": "Ask what for", "body": "What is it about?" },
     ]})
@@ -480,7 +478,7 @@ async fn mail_waiting_on_you_gets_its_replies_and_shows_as_a_follow_up() {
     assert!(needs_reply(&e).await);
     let suggestions = suggest(&e).await["suggestions"].as_array().unwrap().clone();
     assert_eq!(suggestions.len(), 3);
-    assert!(fake.asked() > 0);
+    assert_eq!(fake.asked(), 1, "an answer is not sent back to be answered again");
     assert_eq!(decisions.asked(), 1, "asked once, kept for the next look");
 
     let (thread, _) = e.svc.get().unwrap().thread(e.thread).unwrap();
@@ -635,7 +633,7 @@ async fn the_calendar_is_not_read_until_it_is_asked_for() {
 
     let (system, user) = fake.prompt(0);
     assert!(!user.contains("Q4 review"), "{user}");
-    assert!(!user.contains("calendar"), "{user}");
+    assert!(user.contains("Their calendar is not shown to you"), "and it is told so: {user}");
     assert!(!system.contains("\"meetings\""), "{system}");
 }
 
@@ -1042,6 +1040,25 @@ async fn write_with_ai_is_told_the_signature_of_the_address_it_is_writing_from()
     assert!(user.contains("written from alias@example.com"), "{user}");
 }
 
+/// Small models asked for a mail often just write it, and it was thrown away for
+/// not being an object.
+#[tokio::test]
+async fn a_reply_written_as_plain_text_is_a_reply() {
+    let fake = fake_model(json!("Dana, an hour is fine. Pick a day.")).await;
+    let e = env(&fake.endpoint);
+    let written = e
+        .svc
+        .call(
+            Ctx::local(),
+            "draft_with_ai",
+            json!({ "account": e.account.id, "inReplyTo": e.message, "instruction": "say yes" }),
+        )
+        .await
+        .unwrap();
+    // Greeted once, and signed as somebody who wrote two lines is answered.
+    assert_eq!(written["bodyText"], "Hi Dana,\n\nAn hour is fine. Pick a day.\n\nSam", "{written}");
+}
+
 #[tokio::test]
 async fn saving_a_signature_is_checked_and_forgets_what_was_measured_with_the_old_one() {
     let fake = fake_model(three_replies()).await;
@@ -1158,7 +1175,7 @@ async fn the_model_is_told_about_the_signature_and_a_repeated_name_is_taken_out(
 
     let replies = answer["suggestions"].as_array().unwrap();
     assert_eq!(replies.len(), 3);
-    assert_eq!(replies[0]["bodyText"], "Tuesday at 2 works.\n\nThanks,", "{answer}");
+    assert_eq!(replies[0]["bodyText"], "Hi Dana,\n\nYes, an hour works.\n\nThanks,", "{answer}");
 }
 
 #[tokio::test]
@@ -1201,12 +1218,17 @@ async fn an_auto_draft_is_signed_and_follows_what_they_said() {
     assert_eq!(drafts.len(), 1);
     let body = &drafts[0].body_html;
     assert!(
-        body.starts_with(r#"<p>Sure.</p><div data-signature=""><p>Sam W</p></div><p>On "#),
+        body.starts_with(
+            r#"<p>Hi Dana,</p><p></p><p>Sure.</p><div data-signature=""><p>Sam W</p></div><p>On "#
+        ),
         "{body}"
     );
     let (system, user) = fake.prompt(0);
     assert!(system.contains("Be brief."), "{system}");
-    // A draft can sit for days before anybody reads it, and a time in it would
-    // have gone stale by then.
+    // They let the replies read their calendar, and a draft that says yes to a
+    // time without looking is the one that does harm.
+    // This account agreed to drafts and not to help with writing, so the hours
+    // go and what they are for stays here.
+    assert!(user.contains("Mon 9 Nov | meetings: 14:00-15:00 (private)"), "{user}");
     assert!(!user.contains("Q4 review"), "{user}");
 }

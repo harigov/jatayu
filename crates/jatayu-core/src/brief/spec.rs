@@ -8,7 +8,7 @@
 use jiff::Timestamp;
 use jiff::civil::{Date, Time, time};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::Result;
 use crate::id::{CalendarId, EventId, NewsSourceId, StoryId, TaskId, ThreadId, TrackerId};
@@ -23,6 +23,11 @@ pub const SPOKEN_WORDS_PER_MINUTE: u32 = 150;
 /// this the script is a list of headlines, and the digest is longer than the
 /// model can use.
 pub const PODCAST_MAX_STORIES: usize = 40;
+
+/// The look-ups the prompt says a morning, evening or weekly brief has. The
+/// digest is meant to hold what is needed, and a model told no number keeps
+/// reading until its turns run out and nothing is written.
+pub const BRIEF_LOOK_UPS: u32 = 2;
 
 // ---- what a brief is ------------------------------------------------------
 
@@ -285,140 +290,91 @@ impl BriefSection {
     /// section is. The heart of the brief: change these to change what it
     /// says.
     ///
-    /// Written for a page that already draws the lists: the timeline, the
-    /// people, the tasks and the mail each have a figure beside the prose, so
-    /// the prose is for what the figure cannot say -- what it means for them
-    /// -- and a section that only restated its figure would be the calendar
-    /// again.
+    /// Each is short and does one job. The page already draws the lists, and
+    /// a small model given a long paragraph writes a long section, so these
+    /// say what to pick and leave the facts to the digest.
     pub fn guidance(self, kind: BriefKind) -> &'static str {
         let evening = kind == BriefKind::Evening;
         let weekly = kind == BriefKind::Weekly;
         match self {
             BriefSection::Week => {
-                "The shape of the week in a few short paragraphs: a sentence or two for each day \
-                 that has anything -- the busiest days and the light ones, the meetings that matter \
-                 most and what each needs, deadlines, trips and early starts. Then the one to three \
-                 outcomes that would make this a good week -- tied to their goals where the digest \
-                 shows how -- and the one or two things to set up today so the week goes well: \
-                 time to block for something with none, something to prepare, a clash to fix."
+                "Only the days that matter, a sentence each: a deadline, a trip, a heavy day, a \
+                 clash the digest lists. Then the one to three outcomes that would make it a good \
+                 week."
             }
             BriefSection::Schedule if weekly => {
-                "Today, briefly: the events that matter, each in a complete sentence with the time \
-                 in bold, and the free time. A quiet Sunday is worth one short sentence and no \
-                 more."
+                "Today's events that matter, in one or two sentences."
             }
             BriefSection::People if weekly => {
-                "The few people this week worth preparing for, with the day you will see them: who \
-                 they are to the person, when they last met or wrote, and what is open between \
-                 them. Say so when a thread from them is waiting on a reply. Skip anyone the \
-                 digest says nothing about beyond a name. Never guess at a relationship or invent \
-                 a fact."
+                "At most three people worth preparing for, with the day and what is open with \
+                 them. Say so when it is their turn to be replied to."
             }
             BriefSection::Tasks if weekly => {
-                "What is due this week that matters, by day, most important first; anything big \
-                 with no time set aside, and the day that has room for it; and how many are \
-                 overdue, naming only the one or two worth deciding this week."
+                "What is due this week that matters, each with its own day, and the one or two \
+                 overdue items worth deciding."
             }
-            BriefSection::Weather if weekly => {
-                "Today in a sentence, then the week's outlook in one or two: the wet days, a cold \
-                 snap, the best day to be outside, and anything it means for the plans."
-            }
+            BriefSection::Weather if weekly => "One sentence, only if it changes a plan.",
             BriefSection::Goals if weekly => {
-                "Their goals as the week starts, the ones that matter most to them first -- a \
-                 goal's notes may say how much it matters, as a priority; go by that. For \
-                 each one worth a sentence or two: where it stands (when it was last touched, what \
-                 is due on it this week, a project under it with nothing moving) and the one step \
-                 this week that would move it, on a day with room. Then the targets: which are \
-                 short of pace, and which days could carry the runs or the reading, given the \
-                 calendar. Kind and concrete; never a lecture, and never a remark on a limit that \
-                 was passed."
+                "The one or two goals that matter most to them -- a goal's notes may give it as a \
+                 priority; go by that -- and the step this week that would move each. Name the \
+                 step, and never how long it has been since the last one."
             }
             BriefSection::Review if weekly => {
-                "Last week in a few short sentences: what got done -- credit it, specifically; \
-                 where the time went by area, with an area that got none worth one plain line and \
-                 no judgement; which targets were met; what slipped and what it needs now; and the \
-                 Karma it came to."
+                "Two or three sentences: what got done, what slipped, and where the time went by \
+                 area or which targets were met, when the digest says."
             }
             BriefSection::Schedule if evening => {
-                "Tomorrow's events that matter, in time order, each in a complete sentence with the \
-                 time in bold, routine ones folded into a count; then what to do tonight because \
-                 of them: something to prepare or bring, an early start, somewhere to travel to."
+                "What is still to come tonight, then tomorrow's events that matter, in time order, \
+                 and what to prepare or bring because of them."
             }
             BriefSection::Schedule => {
-                "The day's events that matter, in time order, each in a complete sentence with the \
-                 time in bold: meetings with people, anything that needs travel or preparation, an \
-                 early start. Fold routine or \"marked free\" ones into a count (\"plus two standing \
-                 calls\"), and keep the list to six sentences at most. Then a sentence or two on \
-                 what the list alone does not say: a clash, back-to-back hours with no break, a \
-                 meeting somewhere they must travel to, and the free stretch worth protecting for \
-                 real work."
+                "The events that matter, in time order, the time in bold; fold the routine ones \
+                 into a count and keep the list to four sentences at most. Then any clash the \
+                 digest lists."
             }
             BriefSection::People => {
-                "For each person worth preparing for (skip anyone the digest says nothing about \
-                 beyond a name), write a short paragraph of complete sentences: who they are to \
-                 them, when they last met or wrote, what was left open last time, and the one \
-                 thing to have in mind going in -- or the question to settle with them. Say so \
-                 when a thread from them is waiting on a reply. Put the name in bold. Never guess \
-                 at a relationship or invent a fact."
+                "Only somebody worth preparing for: what was left open with them and the one thing \
+                 to have in mind. Say so when it is their turn to be replied to. Skip anybody the \
+                 digest says nothing about beyond a name."
             }
             BriefSection::Tasks if evening => {
-                "What is due tomorrow that matters, most important first; then the one or two \
-                 still-open items worth settling tonight -- tomorrow, later, or drop it -- and \
-                 how many others there are. For something big with no time set aside, say so and \
-                 suggest when."
+                "What is due tomorrow that matters, then the one or two still-open items to settle: \
+                 tomorrow, later, or drop it."
             }
             BriefSection::Tasks => {
-                "What is due today that matters, most important first. For something big with no \
-                 time set aside, say so and point at a free stretch that fits it. For what is \
-                 overdue, say how many there are and name only the one or two worth a decision \
-                 today -- never the whole list."
+                "What is due today that matters, then what is due in the next days that needs a \
+                 start now. Of what is overdue, the number and the one or two to decide, never the \
+                 whole list."
             }
             BriefSection::Mail => {
-                "Threads waiting on their reply, most important first: who, about what, how long \
-                 it has waited -- and say so when it is from somebody they are about to meet. Then \
-                 any reply they are waiting on that is worth a nudge. Leave out newsletters and \
-                 notifications."
+                "Only the replies they owe, the most pressing first: who, what they asked and by \
+                 when -- and say so when it is somebody they are about to meet, or when a time \
+                 that was asked for is taken. Then at most one nudge to somebody who owes them an \
+                 answer."
             }
-            BriefSection::Weather => {
-                "One or two sentences on what the weather means for the day -- a coat for the \
-                 cold start, an umbrella for the walk at five, the light fading early -- not a \
-                 forecast table."
-            }
+            BriefSection::Weather => "One sentence, only on what it changes: a coat, an umbrella.",
             BriefSection::Goals => {
-                "Where one or two of their targets stand, honestly and kindly: one short of its \
-                 pace and a concrete way to catch up today, or a streak worth keeping. When \
-                 something due today serves one of the goals that matter most to them, you may \
-                 say so. Never lecture, and never remark on a limit that was passed."
+                "One target short of its pace and how to catch up, or nothing. Never remark on a \
+                 limit that was passed."
             }
             BriefSection::Tidbit => {
-                "One short, useful idea connected to one of their goals or areas -- a technique, \
-                 a principle, a good question to ask themselves -- that you are confident is \
-                 true. No statistics, figures, dates, quotes or named studies: you have no way \
-                 to check them here. Choose a different goal from the last brief's."
+                "One short, useful idea for one of their goals that you are confident is true. No \
+                 statistics, figures, dates, quotes or named studies. A different goal from the \
+                 last brief's."
             }
             BriefSection::Occasions => {
-                "Birthdays in the next few days and anybody overdue a catch-up, with when they last \
-                 spoke, and one small, concrete way to reach out."
+                "Birthdays coming and who is overdue a catch-up, with one small way to reach out."
             }
             BriefSection::Reading => {
-                "Two or three unread stories most likely to matter to them, each in a complete \
-                 sentence on why it matters: prefer what touches their goals, their work or \
-                 today's meetings. Use each story's own title."
+                "Two unread stories at most, by their own titles, each with why it matters to them."
             }
             BriefSection::Review => {
-                "What got done today -- credit it, specifically -- what slipped and the one \
-                 decision it needs (tomorrow, later, or drop it), and anything the day's \
-                 meetings left them to do. Warm, short, never a judgement on how they did."
+                "What got done, what slipped and the one decision it needs (tomorrow, later, or \
+                 drop it). Warm, and never a judgement."
             }
             BriefSection::Growth => {
-                "The one piece of feedback the digest gives, in the brief's own voice and no \
-                 longer than two sentences: the evidence in a clause, then the one thing to try \
-                 (\"your replies to Sam have run long -- try three lines tomorrow\"). When the \
-                 digest gives something they tried instead, ask the look-back question and no \
-                 more (\"you were trying three-line replies to Sam -- did it help?\"). In the \
-                 weekly brief, add the week's theme in a line. Say only what the digest says: \
-                 never invent feedback, and leave the section out when it gives none. Kind, \
-                 specific, never a lecture."
+                "The one piece of feedback or look-back question the digest gives, in two sentences \
+                 at most, and nothing it does not say."
             }
         }
     }
@@ -450,27 +406,33 @@ impl BriefLength {
         }
     }
 
-    /// About how many words the written brief should run to.
-    pub fn written_words(self) -> u32 {
-        match self {
-            BriefLength::Short => 180,
-            BriefLength::Standard => 380,
-            BriefLength::Long => 700,
+    /// The most words the written brief may run to, and the spoken one as
+    /// well. One number a kind, because a small model keeps a single number
+    /// and loses a range: an evening has less to say than a morning, and a
+    /// week more.
+    pub fn max_words(self, kind: BriefKind) -> u32 {
+        match (self, kind) {
+            (BriefLength::Short, BriefKind::Evening) => 130,
+            (BriefLength::Short, BriefKind::Weekly) => 220,
+            (BriefLength::Short, _) => 150,
+            (BriefLength::Standard, BriefKind::Evening) => 220,
+            (BriefLength::Standard, BriefKind::Weekly) => 320,
+            (BriefLength::Standard, _) => 250,
+            (BriefLength::Long, BriefKind::Evening) => 400,
+            (BriefLength::Long, BriefKind::Weekly) => 600,
+            (BriefLength::Long, _) => 450,
         }
     }
 
-    /// About how many words the spoken brief should run to, at the hundred
-    /// and fifty a minute people speak at.
-    pub fn spoken_words(self) -> u32 {
-        match self {
-            BriefLength::Short => 220,
-            BriefLength::Standard => 520,
-            BriefLength::Long => 1_000,
-        }
-    }
-
-    pub fn spoken_minutes(self) -> f32 {
-        self.spoken_words() as f32 / 150.0
+    /// The most sections under the bottom line. A brief with a heading for
+    /// every section asked for is long however short each one is.
+    pub fn max_sections(self, kind: BriefKind) -> usize {
+        let base = match self {
+            BriefLength::Short => 2,
+            BriefLength::Standard => 3,
+            BriefLength::Long => 6,
+        };
+        if kind == BriefKind::Weekly { base + 1 } else { base }
     }
 }
 
@@ -612,11 +574,9 @@ impl Default for PodcastBrief {
 
 impl BriefSpec {
     pub fn new(brief: BriefKind) -> Self {
-        // A week has more to cover than a day, and is read once.
-        let length = match brief {
-            BriefKind::Weekly => BriefLength::Long,
-            _ => BriefLength::default(),
-        };
+        // A week's limit is its own (`BriefLength::max_words`), so it starts
+        // at the same setting as a day's.
+        let length = BriefLength::default();
         // The podcast has no sections of its own: it is made from the Feed,
         // and its settings are what it covers and how long it runs.
         let podcast = (brief == BriefKind::Podcast).then(PodcastBrief::default);
@@ -824,6 +784,33 @@ pub struct BriefDigest {
     /// is a page of its own.
     #[serde(skip)]
     pub plans: Vec<String>,
+    /// The start of each listed task's notes, where the detail that matters
+    /// often is. Like the fields below it, read by the model and not kept:
+    /// the task has its own page.
+    #[serde(skip)]
+    pub task_notes: HashMap<TaskId, String>,
+    /// Listed tasks that have an estimate and no time set aside for them.
+    #[serde(skip)]
+    pub unplanned: HashSet<TaskId>,
+    /// The morning's and evening's: what is due in the few days after
+    /// [`BriefDigest::ahead`].
+    #[serde(skip)]
+    pub coming: Vec<BriefTask>,
+    /// How many more are due than [`BriefDigest::due`] lists.
+    #[serde(skip)]
+    pub due_more: u32,
+    /// What each thread in [`BriefDigest::mail`] says.
+    #[serde(skip)]
+    pub mail_facts: HashMap<ThreadId, BriefThreadFacts>,
+    /// How many more wait on the person than [`BriefDigest::mail`] lists.
+    #[serde(skip)]
+    pub mail_more: u32,
+    /// The evening's: what is still on the calendar for tonight.
+    #[serde(skip)]
+    pub tonight: Vec<BriefEvent>,
+    /// The weekly brief's: events that overlap in the days after today.
+    #[serde(skip)]
+    pub week_clashes: Vec<String>,
     /// The daily podcast's: what it is made from. `None` for every other brief.
     pub podcast: Option<PodcastDigest>,
     /// The last brief's headline and tidbit, so today's does not repeat it.
@@ -832,6 +819,30 @@ pub struct BriefDigest {
     /// for the weather, no mail account the assistant may read. For the
     /// interface; the model is told too, so it does not apologise for it.
     pub gaps: Vec<String>,
+}
+
+/// What a waiting thread says, so that whose turn it is and whether it is
+/// still open can be told without reading the mail.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BriefThreadFacts {
+    /// The start of the newest message's own words: theirs when the person is
+    /// to reply, the person's when they are waiting.
+    pub said: String,
+    /// A later message the other way, between the same two, in another
+    /// thread: a question is often answered under a new subject.
+    pub later: Option<BriefLaterMail>,
+    /// The times a message to the person names, each with what is on their
+    /// calendar then: whether a time suits is worked out here, since a model
+    /// told a chief executive to confirm one in the middle of a site visit.
+    pub times: Vec<String>,
+}
+
+/// See [`BriefThreadFacts::later`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BriefLaterMail {
+    pub subject: String,
+    pub at: Timestamp,
+    pub said: String,
 }
 
 /// The facts the growth section is written from: today's note, or else the
@@ -1262,40 +1273,49 @@ mod tests {
     fn the_section_guidance_is_judgement_first_and_capped() {
         let morning = BriefKind::Morning;
         let schedule = BriefSection::Schedule.guidance(morning);
-        assert!(schedule.contains("keep the list to six sentences at most"), "{schedule}");
-        assert!(!schedule.contains("one line each"), "{schedule}");
-        assert!(schedule.contains("Fold routine or \"marked free\" ones into a count"));
+        assert!(schedule.contains("keep the list to four sentences at most"), "{schedule}");
+        assert!(schedule.contains("fold the routine ones"));
         assert!(BriefSection::Tasks.guidance(morning).contains("never the whole list"));
         assert!(BriefSection::Mail.guidance(morning).contains("somebody they are about to meet"));
-        assert!(BriefSection::People.guidance(morning).contains("waiting on a reply"));
-        assert!(BriefSection::People.guidance(BriefKind::Weekly).contains("waiting on a reply"));
+        assert!(BriefSection::Mail.guidance(morning).contains("Only the replies they owe"));
+        assert!(BriefSection::People.guidance(morning).contains("their turn to be replied to"));
         // The tidbit is an idea, not a fact: a model with no web invents facts.
         let tidbit = BriefSection::Tidbit.guidance(morning);
-        assert!(
-            tidbit.contains("No statistics, figures, dates, quotes or named studies"),
-            "{tidbit}"
-        );
+        assert!(tidbit.contains("statistics, figures, dates, quotes or named studies"), "{tidbit}");
         assert!(!tidbit.contains("fact"), "{tidbit}");
         // The weekly brief asks for the week's outcomes, the goals that matter
-        // most first, and where the time went.
+        // most, and where the time went.
         assert!(BriefSection::Week.guidance(BriefKind::Weekly).contains("one to three outcomes"));
         let goals = BriefSection::Goals.guidance(BriefKind::Weekly);
-        assert!(goals.contains("as a priority; go by that"), "{goals}");
-        assert!(goals.contains("a project under it with nothing moving"));
+        assert!(goals.contains("priority; go by that"), "{goals}");
+        assert!(goals.contains("the step this week that would move each"), "{goals}");
         let review = BriefSection::Review.guidance(BriefKind::Weekly);
-        assert!(review.contains("where the time went by area"), "{review}");
-        assert!(review.contains("which targets were met"));
+        assert!(review.contains("where the time went by"), "{review}");
+        assert!(review.contains("which targets were met"), "{review}");
         // The evening settles what slipped.
         assert!(
             BriefSection::Review
                 .guidance(BriefKind::Evening)
                 .contains("tomorrow, later, or drop it")
         );
-        // Every section of every kind still has guidance, and none is empty.
+        // Every section of every kind still has guidance, and none is long.
         for kind in [BriefKind::Morning, BriefKind::Evening, BriefKind::Weekly] {
             for section in BriefSection::ALL.into_iter().filter(|s| s.offered(kind)) {
-                assert!(section.guidance(kind).len() > 40, "{section:?} in {kind:?}");
+                let n = section.guidance(kind).len();
+                assert!((40..320).contains(&n), "{section:?} in {kind:?}: {n}");
             }
+        }
+    }
+
+    #[test]
+    fn a_brief_as_it_comes_is_short_whatever_its_kind() {
+        for kind in [BriefKind::Morning, BriefKind::Evening, BriefKind::Weekly] {
+            let spec = BriefSpec::new(kind);
+            assert_eq!(spec.length, BriefLength::Standard, "{kind:?}");
+            assert!(spec.length.max_words(kind) <= 320, "{kind:?}");
+            assert!(spec.length.max_sections(kind) <= 4, "{kind:?}");
+            assert!(BriefLength::Short.max_words(kind) < spec.length.max_words(kind));
+            assert!(BriefLength::Long.max_words(kind) > spec.length.max_words(kind));
         }
     }
 

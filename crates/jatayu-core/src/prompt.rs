@@ -179,11 +179,15 @@ pub fn day_label(at: Timestamp, zone: &TimeZone, today: Date) -> String {
     }
 }
 
-/// "today", "1 day ago", "9 days ago" -- never negative.
-pub fn days_ago(at: Timestamp, now: Timestamp) -> String {
-    match now.duration_since(at).as_hours().max(0) / 24 {
+/// "today", "yesterday", "9 days ago" -- never negative, and by the calendar in
+/// `zone` rather than by the hour: mail from six last evening is yesterday's at
+/// seven in the morning, and a model told it was today's takes its "tonight" for
+/// this one.
+pub fn days_ago(at: Timestamp, now: Timestamp, zone: &TimeZone) -> String {
+    let day = |t: Timestamp| t.to_zoned(zone.clone()).date();
+    match (day(now) - day(at)).get_days().max(0) {
         0 => "today".into(),
-        1 => "1 day ago".into(),
+        1 => "yesterday".into(),
         n => format!("{n} days ago"),
     }
 }
@@ -264,7 +268,6 @@ mod tests {
         assert_eq!(day_label(then, &zone, now.date()), "Monday 23 November");
         let last_year = date(2025, 1, 2).at(12, 0, 0, 0).in_tz("UTC").unwrap().timestamp();
         assert_eq!(day_label(last_year, &zone, now.date()), "Thursday 2 January 2025");
-        assert_eq!(days_ago(then, now.timestamp()), "today");
-        assert!(days_ago(last_year, now.timestamp()).ends_with("days ago"));
+        assert!(days_ago(last_year, now.timestamp(), &zone).ends_with("days ago"));
     }
 }

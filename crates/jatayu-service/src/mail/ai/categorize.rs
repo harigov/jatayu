@@ -494,7 +494,7 @@ struct PriorityCandidate {
 /// What the priority prompt is told of one thread: the app's own records of
 /// it, and then what its newest message says.
 struct PriorityFacts {
-    /// "Monday 23 November (1 day ago)": when the newest message arrived.
+    /// "Monday 23 November (yesterday)": when the newest message arrived.
     received: String,
     /// "directly", "cc" or "not by name (a list, or bcc)".
     addressed: &'static str,
@@ -1065,7 +1065,7 @@ mod tests {
     fn a_priority_line_gives_the_records_first_and_the_senders_words_last() {
         let text = priority_facts().text();
         let at = |needle: &str| text.find(needle).unwrap_or_else(|| panic!("{needle}: {text}"));
-        assert!(text.starts_with("received: Monday 23 November (1 day ago)\n"), "{text}");
+        assert!(text.starts_with("received: Monday 23 November (yesterday)\n"), "{text}");
         for later in [
             "addressed to you: directly",
             "you have written to the sender: yes",
@@ -1113,7 +1113,7 @@ mod tests {
         assert_eq!(facts.messages, 2, "a draft is not a message in the thread");
         assert_eq!(facts.excerpt, "Can you send it?", "one line");
         assert_eq!(facts.from, "Sam Lee <sam@example.com>", "one line, whatever the name holds");
-        assert_eq!(facts.received, "Monday 23 November (1 day ago)");
+        assert_eq!(facts.received, "Monday 23 November (yesterday)");
 
         // No readable body: the snippet stands in.
         let facts = PriorityFacts::read(&today(), &t, &messages, 1, &own, false, "");

@@ -1615,7 +1615,7 @@ it.
 
 ### 13.2 Scenarios run against a real model (by hand, opt-in)
 
-> The one-shot half of this, on ten made-up people instead of one small vault,
+> The one-shot half of this, on twelve made-up people instead of one small vault,
 > is built: [evals.md](evals.md). The scenarios in the table below are not.
 
 An ignored test (`cargo test -p jatayu-service --test evals -- --ignored`)

@@ -46,7 +46,7 @@ pub struct MailWriting {
     /// a guess at what somebody would say if asked.
     #[serde(default)]
     pub instructions: String,
-    /// Whether suggested replies and "Write with AI" are given the next four
+    /// Whether suggested replies, automatic drafts and "Write with AI" are given the next four
     /// weeks of calendar -- see [`crate::mail::availability`]. Off until somebody
     /// ticks it, the same rule [`crate::account::MailAi`] follows and for the
     /// same reason: it sends something new to the configured model, and agreeing

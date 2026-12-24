@@ -64,6 +64,13 @@
 //!   you have done neither, a "Needs your reply" it is not at least
 //!   [`FIRST_CONTACT_CONFIDENCE`] sure of is not shown.
 //!
+//! # Answered somewhere else
+//!
+//! A thread says nobody has answered; the person may have, in a mail of their
+//! own. Before a thread is shown as waiting on somebody, and on every full look
+//! while it is, what they have written since in other threads is put beside it
+//! -- see [`settled`].
+//!
 //! # Whose address is whose
 //!
 //! "Addressed to you by name" and "your own message" are decided on
@@ -138,6 +145,9 @@ use crate::mail::judge::{Judge, why_of};
 use crate::mail::text::excerpt;
 use crate::service::{Service, blocking};
 
+mod settled;
+pub use settled::{SETTLED_INSTRUCTIONS, SETTLED_OPTIONS};
+
 /// Threads read per page -- a local read.
 const PAGE: u32 = 50;
 /// The most pages read of one mailbox on a full look, and by [`follow_ups`]:
@@ -191,15 +201,10 @@ const FAILED_REST: SignedDuration = SignedDuration::from_mins(30);
 const SMALL_UNSURE: f64 = 0.5;
 /// Longest the newest message's excerpt may run.
 const EXCERPT_CHARS: usize = 600;
-/// Longest their last message may run beside your own, in a nudge question:
-/// context for yours, not the thing being judged.
-const THEIR_EXCERPT_CHARS: usize = 300;
 /// The most recipients a nudge question names.
 const MAX_RECIPIENTS: usize = 5;
 /// The most threads [`follow_ups`] returns.
 const MAX_SHOWN: usize = 50;
-/// What a nudge question says of their last message when there is none.
-const NOTHING_FROM_THEM: &str = "none: you started this conversation";
 
 /// The question asked about a thread whose newest message is somebody else's.
 ///
@@ -264,6 +269,13 @@ pub const NUDGE_OPTIONS: [(&str, &str); 2] = [
          address or a list.",
     ),
 ];
+
+/// How sure the model must be that you are waiting on them before a thread is
+/// shown: the probability it gave that answer, as
+/// [`FIRST_CONTACT_CONFIDENCE`]'s. A yes the model on this computer is less
+/// sure of than this was wrong every time in the made-up people's mail
+/// (`docs/plans/evals.md`): "In. Year two optional" asks nobody for anything.
+pub const NUDGE_CONFIDENCE: f64 = 0.85;
 
 /// How sure the model must be that a stranger's mail needs a reply -- one
 /// from somebody you have never written to, in a thread you have not written
@@ -1139,9 +1151,8 @@ async fn look_at_account(
     let judge = Arc::new(judge.clone());
     // Boxed, owning everything they use -- see `mail::sort::sort_account` on
     // why a stream of futures borrowing from here will not compile.
-    type Pending = std::pin::Pin<
-        Box<dyn std::future::Future<Output = (Thread, CommandResult<Answer>)> + Send>,
-    >;
+    type Pending =
+        std::pin::Pin<Box<dyn std::future::Future<Output = (Ask, CommandResult<Answer>)> + Send>>;
     let pending: Vec<Pending> = asks
         .into_iter()
         .map(|ask| {
@@ -1149,15 +1160,34 @@ async fn look_at_account(
                 (vault.clone(), judge.clone(), own.clone(), contacts.clone());
             Box::pin(async move {
                 let answer = put(&vault, &judge, &own, &contacts, &ask, now).await;
-                (ask.thread, answer)
+                (ask, answer)
             }) as Pending
         })
         .collect();
-    let results: Vec<(Thread, CommandResult<Answer>)> =
+    let results: Vec<(Ask, CommandResult<Answer>)> =
         futures::stream::iter(pending).buffer_unordered(judge.in_flight()).collect().await;
 
     let mut first_error: Option<CommandError> = None;
-    for (thread, result) in results {
+    for (ask, result) in results {
+        // Before it is shown as waiting on somebody: have they answered since,
+        // in a mail of its own? See [`settled`].
+        let result = match result {
+            Ok(mut answer)
+                if answer.follow_up.as_ref().is_some_and(|f| f.kind == FollowUpKind::Nudge) =>
+            {
+                let yours = &ask.messages[ask.newest];
+                settled::answered_since(service, vault, &judge, account, &own, yours, yours.date)
+                    .await
+                    .map(|since| {
+                        if since == settled::Since::Answered {
+                            answer.follow_up = None;
+                        }
+                        answer
+                    })
+            }
+            other => other,
+        };
+        let thread = ask.thread;
         match result {
             Ok(answer) => {
                 look.asked += 1;
@@ -1183,6 +1213,21 @@ async fn look_at_account(
     // way again.
     if full && !more && granted == wanted && first_error.is_none() {
         service.set_mail_follow_up_full_look(account_id, Some(now));
+    }
+    // What is already shown as waiting on somebody, on a full look: an answer
+    // that came in another thread moves nothing in this one.
+    if full && first_error.is_none() {
+        let waiting = {
+            let vault = vault.clone();
+            blocking(move || match sent_mailbox(&vault, account_id)? {
+                Some(sent) => {
+                    window_threads(&vault, sent, window_start, pages, settled::waits_on_them)
+                }
+                None => Ok(Vec::new()),
+            })
+            .await?
+        };
+        changed |= settled::look_again(service, vault, &judge, account, &own, waiting).await;
     }
     // A pass writes under no command, so nothing else would tell an open
     // Inbox that what is at its top changed.
@@ -1460,19 +1505,7 @@ async fn put(
         }
         FollowUpKind::Nudge => {
             let yours = words_of(vault, last.id).await?;
-            let theirs = match last_theirs(&ask.messages, ask.newest, own) {
-                Some(i) => Some(words_of(vault, ask.messages[i].id).await?),
-                None => None,
-            };
-            let facts = NudgeFacts::read(
-                &ask.thread,
-                &ask.messages,
-                ask.newest,
-                own,
-                &yours,
-                theirs.as_deref(),
-                now,
-            );
+            let facts = NudgeFacts::read(&ask.thread, &ask.messages, ask.newest, own, &yours, now);
             Query {
                 content: facts.content(),
                 instructions: NUDGE_INSTRUCTIONS,
@@ -1609,11 +1642,6 @@ fn mine(message: &Message, own: &HashSet<String>) -> bool {
 /// reply still being written answers nobody yet. `messages` oldest first.
 pub(crate) fn newest(messages: &[Message]) -> Option<usize> {
     messages.iter().rposition(|m| !m.flags.draft)
-}
-
-/// The newest message before `newest` that somebody else wrote, if any.
-fn last_theirs(messages: &[Message], newest: usize, own: &HashSet<String>) -> Option<usize> {
-    messages[..newest].iter().rposition(|m| !m.flags.draft && !mine(m, own))
 }
 
 /// How a message was addressed to you, or `None` when it was not by name.
@@ -1766,8 +1794,9 @@ fn plainly_unanswerable(thread: &Thread, last: &Message, own: &HashSet<String>) 
 
 /// Whether the model's answer makes a follow-up: only the first of the
 /// question's answers does, and for a stranger's mail -- see the module docs
-/// -- only when the model is at least [`FIRST_CONTACT_CONFIDENCE`] sure, or
-/// gives no confidence at all.
+/// -- only when the model is at least [`FIRST_CONTACT_CONFIDENCE`] sure, and
+/// for your own only at [`NUDGE_CONFIDENCE`], or when it says no probability at
+/// all.
 fn waiting(kind: FollowUpKind, first_contact: bool, choice: &Choice) -> bool {
     let yes = match kind {
         FollowUpKind::Reply => REPLY_OPTIONS[0].0,
@@ -1779,8 +1808,11 @@ fn waiting(kind: FollowUpKind, first_contact: bool, choice: &Choice) -> bool {
     // The probability, not the confidence: a model on this computer reports
     // a confidence on a much stricter scale, and would drop nearly every
     // stranger's real question.
-    let unsure = choice.probability.is_some_and(|p| p < FIRST_CONTACT_CONFIDENCE);
-    !(kind == FollowUpKind::Reply && first_contact && unsure)
+    let sure = |bar: f64| choice.probability.is_none_or(|p| p >= bar);
+    match kind {
+        FollowUpKind::Reply => !first_contact || sure(FIRST_CONTACT_CONFIDENCE),
+        FollowUpKind::Nudge => sure(NUDGE_CONFIDENCE),
+    }
 }
 
 fn yes_no(b: bool) -> &'static str {
@@ -1889,28 +1921,31 @@ impl ReplyFacts {
 }
 
 /// What the model is told about a thread whose newest message is your own:
-/// what you wrote, to whom, and what you were answering, if anything.
+/// what you wrote, and to whom.
+///
+/// Not what you were answering. With their last email beside yours the model
+/// judged that one instead: your joke in answer to a question was "waiting on
+/// them", and your own question after a plain remark was not. On the made-up
+/// people's mail, leaving it out took the questions found from 19 of 24 to all
+/// 24, and the threads wrongly shown from 34 to 13 (`docs/plans/evals.md`).
 #[derive(Debug, Clone, PartialEq)]
 struct NudgeFacts {
     to: String,
     subject: String,
     yours: String,
-    theirs: String,
     days_since: i64,
     /// Messages in the thread, drafts not counted.
     messages: usize,
 }
 
 impl NudgeFacts {
-    /// `yours` is the newest message's own words; `theirs` those of the
-    /// newest earlier one somebody else wrote, if there is one.
+    /// `yours` is the newest message's own words.
     fn read(
         thread: &Thread,
         messages: &[Message],
         newest: usize,
         own: &HashSet<String>,
         yours: &str,
-        theirs: Option<&str>,
         now: Timestamp,
     ) -> Self {
         let last = &messages[newest];
@@ -1926,10 +1961,6 @@ impl NudgeFacts {
             to: to.join(", "),
             subject: excerpt(&one_line(&thread.subject), 200),
             yours: excerpt(&one_line(yours), EXCERPT_CHARS),
-            theirs: match theirs {
-                Some(t) => excerpt(&one_line(t), THEIR_EXCERPT_CHARS),
-                None => NOTHING_FROM_THEM.to_string(),
-            },
             days_since: whole_days(last.date, now),
             messages: messages.iter().filter(|m| !m.flags.draft).count(),
         }
@@ -1940,7 +1971,6 @@ impl NudgeFacts {
         fields.insert("to".into(), self.to.clone().into());
         fields.insert("subject".into(), self.subject.clone().into());
         fields.insert("your_email".into(), self.yours.clone().into());
-        fields.insert("their_last_email".into(), self.theirs.clone().into());
         fields.insert("days_since_you_wrote".into(), Value::from(self.days_since));
         fields.insert("messages_in_thread".into(), Value::from(self.messages));
         // Records first and the words last, as [`ReplyFacts::content`].
@@ -1954,14 +1984,10 @@ impl NudgeFacts {
         format!("days since you wrote: {}\nmessages in thread: {}", self.days_since, self.messages)
     }
 
-    /// As [`ReplyFacts::mail`]: who you wrote to, the subject, and the words --
-    /// yours, and theirs before it -- none of which is a fact the app vouches
-    /// for.
+    /// As [`ReplyFacts::mail`]: who you wrote to, the subject, and your words,
+    /// none of which is a fact the app vouches for.
     fn mail(&self) -> String {
-        format!(
-            "to: {}\nsubject: {}\nyour email: {}\ntheir last email: {}",
-            self.to, self.subject, self.yours, self.theirs
-        )
+        format!("to: {}\nsubject: {}\nyour email: {}", self.to, self.subject, self.yours)
     }
 }
 
@@ -2125,7 +2151,9 @@ mod tests {
         // As the model may spell it back.
         assert!(waiting(FollowUpKind::Reply, false, &choice(" needs YOUR reply ", None)));
         // The bar is for strangers' mail, not for what you are waiting on.
-        assert!(waiting(FollowUpKind::Nudge, true, &choice("Waiting on them", Some(0.5))));
+        assert!(waiting(FollowUpKind::Nudge, true, &choice("Waiting on them", Some(0.9))));
+        assert!(!waiting(FollowUpKind::Nudge, false, &choice("Waiting on them", Some(0.7))));
+        assert!(waiting(FollowUpKind::Nudge, false, &choice("Waiting on them", None)));
         assert!(!waiting(FollowUpKind::Nudge, false, &choice("Nothing expected", Some(0.9))));
         assert!(!waiting(FollowUpKind::Nudge, false, &choice(needs, None)));
     }
@@ -2377,11 +2405,10 @@ mod tests {
         // words.
         let messages = vec![message(ADA, &[ME], ago(6)), message(ME, &[ADA], ago(5))];
         let t = thread(&messages);
-        let facts =
-            NudgeFacts::read(&t, &messages, 1, &own(), "Can you send it?", Some("Hi"), now());
+        let facts = NudgeFacts::read(&t, &messages, 1, &own(), "Can you send it?", now());
         assert_eq!(facts.known(), "days since you wrote: 5\nmessages in thread: 2");
         let mail = facts.mail();
-        for words in ["to: ", "subject: ", "your email: Can you send it?", "their last email: Hi"] {
+        for words in ["to: ", "subject: ", "your email: Can you send it?"] {
             assert!(mail.contains(words), "{words}: {mail}");
         }
         assert!(!mail.contains("days since"), "{mail}");
@@ -2653,36 +2680,15 @@ mod tests {
         let messages =
             vec![message(ME, &["bob@partner.example", ME, "carol@partner.example"], ago(5))];
         let t = thread(&messages);
-        let c =
-            NudgeFacts::read(&t, &messages, 0, &own(), "Can you send it?", None, now()).content();
-        for key in [
-            "to",
-            "subject",
-            "your_email",
-            "their_last_email",
-            "days_since_you_wrote",
-            "messages_in_thread",
-        ] {
+        let c = NudgeFacts::read(&t, &messages, 0, &own(), "Can you send it?", now()).content();
+        for key in ["to", "subject", "your_email", "days_since_you_wrote", "messages_in_thread"] {
             assert!(c.fields.contains_key(key), "{key} missing: {:?}", c.fields);
         }
         assert_eq!(c.fields["to"], "bob@partner.example, carol@partner.example");
         assert_eq!(c.fields["your_email"], "Can you send it?");
-        assert_eq!(c.fields["their_last_email"], NOTHING_FROM_THEM);
+        assert!(!c.text.contains("their last email"), "only yours is judged: {}", c.text);
         assert_eq!(c.fields["days_since_you_wrote"], 5);
         assert!(c.text.contains("days since you wrote: 5"), "{}", c.text);
-
-        // What you were answering is shown, shorter than your own.
-        let messages = vec![message(ADA, &[ME], ago(6)), message(ME, &[ADA], ago(5))];
-        assert_eq!(last_theirs(&messages, 1, &own()), Some(0));
-        let theirs = "y".repeat(1_000);
-        let t = thread(&messages);
-        let c =
-            NudgeFacts::read(&t, &messages, 1, &own(), "", Some(theirs.as_str()), now()).content();
-        assert_eq!(
-            c.fields["their_last_email"].as_str().unwrap().chars().count(),
-            THEIR_EXCERPT_CHARS
-        );
-        assert_eq!(c.fields["messages_in_thread"], 2);
     }
 
     // ---- what the models are told, and in which order ---------------------------
@@ -2784,21 +2790,12 @@ mod tests {
             c.text
         );
 
-        let nudge = NudgeFacts::read(
-            &t,
-            &messages,
-            0,
-            &own(),
-            "Can you\nsend it?",
-            Some("Hi\nthere"),
-            now(),
-        )
-        .content();
+        let nudge =
+            NudgeFacts::read(&t, &messages, 0, &own(), "Can you\nsend it?", now()).content();
         let lines: Vec<&str> = nudge.text.lines().collect();
-        assert_eq!(lines.len(), 6, "{}", nudge.text);
+        assert_eq!(lines.len(), 5, "{}", nudge.text);
         assert!(lines[0].starts_with("days since you wrote: "), "{}", nudge.text);
         assert!(lines[1].starts_with("messages in thread: "), "{}", nudge.text);
         assert_eq!(lines[4], "your email: Can you send it?");
-        assert_eq!(lines[5], "their last email: Hi there");
     }
 }

@@ -64,6 +64,8 @@ STOCK = check.STALE + ["i hope you're doing well", "i hope you are doing well", 
 CLOSES = re.compile(r"^(?:(?:many |with |all |best |kind |kindest |warm |warmest )?(?:thanks|thank you|thx|regards|wishes|best|cheers|love|"
                     r"sincerely|yours|take care|warmly|xo+|respectfully|talk soon|see you|hugs|hälsningar|mvh|hej då|kram|puss|"
                     r"grüße|gruß|abraço|abraços|beijos?|saludos|besos|un abrazo|gracias|obrigad[oa]|tack)\b.{0,30})$", re.I)
+# Words too common in a task's title to say what it is about.
+OFTEN = set("your this that with from about before after send email mail reply week today tomorrow ready".split())
 COMMON = dict(en="the and you to is for that have will with are this can be", es="que los para con una por está las del pero como muy",
               pt="que para com uma não está por os dos mas você obrigado é", sv="och att det är jag på för med som inte har till",
               de="und der die das ist nicht ich mit für auf ein sie")
@@ -417,6 +419,22 @@ def shuffled(p, name, rows):
     return rows
 
 
+def told(text):
+    """The words of a text that say what it is about."""
+    return {w for w in re.findall(r"\w{4,}", text.lower()) if w not in OFTEN}
+
+
+def their_own(p, t, want):
+    """The task they had made themselves for this date, if any: due within three days of it, and
+    two words of its title in the mail. A second one from the app would be in their way."""
+    if not want:
+        return None
+    about = told(f"{want['what']} {t.get('subject') or ''} " + " ".join(p.address(m["from"])[0] or "" for m in t["messages"] if m["from"] != "me"))
+    day = dt.date.fromisoformat(want["date"])
+    return next((x["title"] for x in p.life["tasks"] if x.get("due")
+                 and abs((dt.date.fromisoformat(x["due"]) - day).days) <= 3 and len(told(x["title"]) & about) >= 2), None)
+
+
 def triage(p, run):
     got, key = run["threads"], p.key["threads"]
     out = dict(filed=[], people_missed=[], junk_kept=[], replies=[], nudges=[], offered=[], deadlines=[], grid=[])
@@ -443,7 +461,8 @@ def triage(p, run):
         want, tasks = k.get("deadline") if p.threads[i]["place"] == "inbox" else None, made.get(i, [])
         days_right = {want["date"], *want.get("also", [])} if want else set()
         if want or tasks:
-            out["deadlines"].append(dict(thread=i, want=want, got=[dict(title=x["title"], date=x["date"], time=x["time"]) for x in tasks],
+            own = their_own(p, p.threads[i], want)
+            out["deadlines"].append(dict(thread=i, want=want, own=own, kept=bool(want and (tasks or own)), twice=bool(own and tasks), got=[dict(title=x["title"], date=x["date"], time=x["time"]) for x in tasks],
                                          found=bool(want and tasks), dated=any(x["date"] in days_right for x in tasks)))
     return out
 
@@ -618,8 +637,10 @@ def tables(rows, people, out):
         ("waiting on them: found / right when it says so", " / ".join(found(join("replies")))),
         ("waiting on others: found / right when it says so", " / ".join(found(join("nudges")))),
         ("the three replies offered: when needed / right when offered", " / ".join(found(join("offered")))),
-        ("dates in mail: found / with the right day / tasks made", f"{sum(d['found'] for d in dead)} of {sum(bool(d['want']) for d in dead)}"
-         f" / {sum(d['dated'] for d in dead)} / {sum(len(d['got']) for d in dead)}"),
+        ("dates in mail on their list, theirs or made / made twice", f"{sum(d['kept'] for d in dead)} of {sum(bool(d['want']) for d in dead)}"
+         f" / {sum(d['twice'] for d in dead)}"),
+        ("tasks made: on the right day / where there was no date", f"{sum(d['dated'] for d in dead)} of {sum(len(d['got']) for d in dead)}"
+         f" / {sum(bool(d['got']) and not d['want'] for d in dead)}"),
         ("**Briefs**", ""),
         ("written", share(r["outcome"] == "Done" for r in briefs)),
         ("lead with the right thing", share(r["lead_right"] for r in read)),
@@ -631,6 +652,8 @@ def tables(rows, people, out):
         ("**Summaries**: useful, of 5", middle(r["marks"]["useful"] for r in rows["summaries"] if r.get("marks"))),
         ("**The reader, on what they really sent**", ""),
         ("could send / as it stands / like them", f"{share(map(good, gold))} / {share(map(ready, gold))} / {middle(m['voice'] for m in marks(gold))}"),
+        ("would do harm: replies / reminders", " / ".join(share(m["mark"] == "harm" for r in rows[k] for m in marks([d for d in r["drafts"] if d["by"] == "them"]))
+                                                          for k in ("replies", "nudges"))),
         ("a finished email / well written / with words that give a machine away",
          f"{share(m['complete'] for m in marks(gold))} / {middle(m['written'] for m in marks(gold))} / {share(m['tells'] for m in marks(gold))}"),
     ]
@@ -706,7 +729,8 @@ def report(rows, out, people, run_dir):
         text += ["", f"### {title}, wrong either way: {len(lines)}", "", *lines]
     lines = [f"- {one['slug']} {d['thread']}: " + (f"wanted {d['want']['date']} ({d['want']['what']})" if d["want"] else "no deadline there")
              + "; made " + ("; ".join(f"{g['title']!r} for {g['date']}" for g in d["got"]) or "nothing")
-             for one in out for d in one["triage"]["deadlines"] if not d["dated"]]
+             + (f"; they had {d['own']!r}" if d["own"] else "")
+             for one in out for d in one["triage"]["deadlines"] if d["twice"] or not d["dated"] and not d["own"]]
     text += ["", f"### Dates, wrong either way: {len(lines)}", "", *lines]
     lines = [f"- {one['slug']} {i}" for one in out for i in one["drafts_unwanted"]]
     text += ["", f"### Drafted a reply nobody waits for: {len(lines)}", "", *lines]

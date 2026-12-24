@@ -229,7 +229,7 @@ fn the_evening_brief_looks_at_tomorrow() {
         d.overdue.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(),
         vec!["Send the grant report"]
     );
-    assert!(d.to_markdown().contains("Still open, due today or before: 1"));
+    assert!(d.to_markdown().contains("Still open: 1 due today and 0 overdue"));
 }
 
 #[test]
@@ -440,7 +440,7 @@ fn the_weekly_brief_connects_last_week_to_their_areas_and_goals() {
     assert!(line.starts_with("Ship the book (Work): last touched"), "{line}");
     assert!(line.contains("open tasks 2; done last week 1; due this week 1"), "{line}");
     assert!(
-        line.ends_with("projects: Copy edit (due Wed, #delegated, nothing done in 14 days)"),
+        line.ends_with("projects: Copy edit (due Wed, #delegated, no task ticked off in 14 days)"),
         "{line}"
     );
 

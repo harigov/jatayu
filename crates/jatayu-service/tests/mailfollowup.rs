@@ -16,6 +16,7 @@ mod support;
 
 use std::sync::{Arc, Mutex};
 
+use jatayu_core::MailDoc;
 use jatayu_core::account::{Account, MailAi, Provider};
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, PackId, ThreadId};
 use jatayu_core::llm::{
@@ -28,7 +29,9 @@ use jatayu_core::mail::{
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
 use jatayu_service::Service;
-use jatayu_service::mail::followup::{FollowUpModel, FollowUpStatus, NUDGE_OPTIONS, REPLY_OPTIONS};
+use jatayu_service::mail::followup::{
+    FollowUpModel, FollowUpStatus, NUDGE_OPTIONS, REPLY_OPTIONS, SETTLED_OPTIONS,
+};
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 
@@ -38,12 +41,14 @@ const DAY: SignedDuration = SignedDuration::from_hours(24);
 
 // ---- a fake decision server -------------------------------------------------
 
-/// Which question a request put: sorting's, or one of the two follow-up ones.
+/// Which question a request put: sorting's, or one of the follow-up ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Question {
     Sort,
     Reply,
     Nudge,
+    /// Whether a mail they wrote later answers yours.
+    Settled,
 }
 
 /// One request the fake was sent.
@@ -89,6 +94,8 @@ fn question_of(body: &Value) -> Question {
         Question::Reply
     } else if criteria.get(NUDGE_OPTIONS[0].0).is_some() {
         Question::Nudge
+    } else if criteria.get(SETTLED_OPTIONS[0].0).is_some() {
+        Question::Settled
     } else {
         Question::Sort
     }
@@ -108,6 +115,8 @@ fn answer(question: Question, subject: &str) -> (&'static str, f64) {
         Question::Reply if subject.contains("quick question") => (REPLY_OPTIONS[0].0, 0.6),
         Question::Reply => (REPLY_OPTIONS[0].0, 0.9),
         Question::Nudge => (NUDGE_OPTIONS[0].0, 0.9),
+        Question::Settled if subject.contains("here it is") => (SETTLED_OPTIONS[0].0, 0.9),
+        Question::Settled => (SETTLED_OPTIONS[1].0, 0.9),
     }
 }
 
@@ -160,7 +169,12 @@ async fn fake_decisions() -> FakeDecisions {
                 };
                 let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
                 let question = question_of(&body);
-                let subject = body["state"]["subject"].as_str().unwrap_or("").to_string();
+                // The one question about two mails goes by the later of them.
+                let named = match question {
+                    Question::Settled => "their_later_email",
+                    _ => "subject",
+                };
+                let subject = body["state"][named].as_str().unwrap_or("").to_string();
                 let (pick, confidence) = answer(question, &subject);
                 seen.lock().unwrap().push(Seen { question, subject, body });
                 let payload = json!({
@@ -247,6 +261,7 @@ fn small_answer(question: Question, subject: &str) -> &'static str {
         Question::Reply if subject.to_lowercase().contains("partnership") => REPLY_OPTIONS[1].0,
         Question::Reply => REPLY_OPTIONS[0].0,
         Question::Nudge => NUDGE_OPTIONS[0].0,
+        Question::Settled => SETTLED_OPTIONS[1].0,
         Question::Sort => "",
     }
 }
@@ -644,7 +659,7 @@ async fn follow_ups_show_who_waits_on_you_and_whom_you_wait_on_but_never_a_pitch
     let nudge_asked = fake.request(Question::Nudge, "The contract");
     assert_eq!(nudge_asked["state"]["to"], "bob@partner.example");
     assert_eq!(nudge_asked["state"]["days_since_you_wrote"], 5);
-    assert!(nudge_asked["state"]["their_last_email"].as_str().unwrap().starts_with("none"));
+    assert!(nudge_asked["state"]["your_email"].as_str().unwrap().starts_with("Could you send"));
 
     // Asked, or plainly not worth asking: marked, with nothing waiting.
     for message in [&pitch, &unsure, &digest] {
@@ -664,6 +679,75 @@ async fn follow_ups_show_who_waits_on_you_and_whom_you_wait_on_but_never_a_pitch
     jatayu_service::mail::ai::categorize_tick(&env.svc).await;
     assert_eq!(asked(&fake), before, "a second tick asks nothing: {:?}", fake.seen());
     assert_eq!(shown(&env.svc).await.len(), 2);
+}
+
+/// [`store`], and in the search index too, which is where mail from somebody in
+/// another thread is found.
+fn store_indexed(env: &Env, mailbox: MailboxId, uid: u32, message: &Message, text: &str) {
+    store(env, mailbox, uid, message, text);
+    let index = env.svc.mail_index().unwrap();
+    index
+        .index(&[MailDoc {
+            message_key: message.id.to_string(),
+            thread_key: message.thread_id.to_string(),
+            account: env.account.id.to_string(),
+            mailboxes: vec![mailbox.to_string()],
+            from: message.from.email.clone(),
+            to: message.to.iter().map(|a| a.email.as_str()).collect::<Vec<_>>().join(", "),
+            cc: String::new(),
+            subject: message.subject.clone(),
+            body_text: text.into(),
+            labels: Vec::new(),
+            date: message.date,
+            has_attachment: false,
+            unread: false,
+            starred: false,
+        }])
+        .unwrap();
+    index.commit().unwrap();
+}
+
+#[tokio::test]
+async fn a_question_answered_in_a_mail_of_its_own_is_not_waited_on() {
+    let fake = fake_decisions().await;
+    let env = env(&fake.url);
+    const BOB: &str = "bob@partner.example";
+    const CAROL: &str = "carol@partner.example";
+    let asked = |to: &str, subject: &str| mail(&env, ThreadId::new(), ME, &[to], subject, DAY * 5);
+    let contract = asked(BOB, "The contract");
+    store_indexed(&env, env.sent, 1, &contract, "Could you send me the signed contract?");
+    let keys = asked(CAROL, "The keys");
+    store_indexed(&env, env.sent, 2, &keys, "Did you find the spare keys?");
+    // Before you asked, two days after in another thread, and about something else.
+    let before = mail(&env, ThreadId::new(), BOB, &[ME], "Here it is at last", DAY * 9);
+    store_indexed(&env, env.inbox, 1, &before, "The brochure.");
+    let since = mail(&env, ThreadId::new(), BOB, &[ME], "Here it is", DAY * 3);
+    store_indexed(&env, env.inbox, 2, &since, "Signed and attached.");
+    let lunch = mail(&env, ThreadId::new(), CAROL, &[ME], "Lunch on Friday", DAY * 2);
+    store_indexed(&env, env.inbox, 3, &lunch, "Shall we?");
+
+    jatayu_service::mail::ai::categorize_tick(&env.svc).await;
+
+    let nudges = |shown: Vec<(String, FollowUpKind)>| -> Vec<String> {
+        shown.into_iter().filter(|(_, k)| *k == FollowUpKind::Nudge).map(|(s, _)| s).collect()
+    };
+    assert_eq!(nudges(shown(&env.svc).await), ["The keys"], "Bob's answer came in another thread");
+    let mut put = fake.subjects(Question::Settled);
+    put.sort();
+    assert_eq!(
+        put,
+        ["Here it is: Signed and attached.", "Lunch on Friday: Shall we?"],
+        "only what came after, and a question a mail"
+    );
+
+    // Carol answers too, in yet another thread: the next full look sees it.
+    let found = mail(&env, ThreadId::new(), CAROL, &[ME], "Here it is!", SignedDuration::ZERO);
+    let found = Message { date: Timestamp::now() + SignedDuration::from_secs(1), ..found };
+    store_indexed(&env, env.inbox, 4, &found, "The key was in the blue pot.");
+    env.svc.set_mail_follow_up_full_look(env.account.id, None);
+    jatayu_service::mail::ai::categorize_tick(&env.svc).await;
+    assert_eq!(nudges(shown(&env.svc).await), Vec::<String>::new());
+    assert_eq!(fake.subjects(Question::Settled).len(), 3, "the lunch is not asked about again");
 }
 
 #[tokio::test]
