@@ -1009,6 +1009,6 @@
     margin: 0;
     padding-top: var(--safe-top);
     border-radius: 0;
-    background: var(--bg-panel);
+    background: var(--stage);
   }
 </style>

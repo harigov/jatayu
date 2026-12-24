@@ -569,7 +569,7 @@
   }
 </script>
 
-<div class="thread" style:--mail-card={app.frame.card}>
+<div class="thread">
   {#each messages as message, i (message.id)}
     {@const isOpen = expanded.has(message.id)}
     {@const isLast = i === messages.length - 1}
@@ -1037,8 +1037,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* The colour a message's frame is painted, under its head and body too: on
-     most themes the page's own, so there is no card to see. */
   .message.open .head,
   .message.open .body {
     margin-inline: calc(-1 * var(--sp-3));
@@ -1363,8 +1361,7 @@
      scrolling the thread.
 
      A designed message paints its own white page, and the corners here round
-     it off. Anything else paints the theme's card (`app.frame`), so there is
-     no frame to see. */
+     it off. Anything else paints nothing, and lies on the thread's own page. */
   .frame-wrap.paper {
     border-radius: var(--radius);
     overflow: hidden;
@@ -1433,7 +1430,7 @@
       'to to to';
     gap: 0 var(--sp-2);
     align-items: baseline;
-    padding: 12px 0 6px var(--sp-2);
+    padding: 12px 0 6px;
   }
   :global([data-phone]) .message.open .from {
     grid-area: from;

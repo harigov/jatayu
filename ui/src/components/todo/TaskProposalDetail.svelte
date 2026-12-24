@@ -380,6 +380,7 @@
     z-index: 40;
     width: auto;
     border-left: 0;
+    background: var(--stage);
   }
   :global([data-phone]) .grid {
     grid-template-columns: 96px minmax(0, 1fr);

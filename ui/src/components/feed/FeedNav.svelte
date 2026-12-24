@@ -741,8 +741,9 @@
     gap: var(--sp-2);
     margin-bottom: var(--sp-2);
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
+    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: var(--bg-sunken);
+    background: var(--float);
   }
   .pick-line {
     display: flex;

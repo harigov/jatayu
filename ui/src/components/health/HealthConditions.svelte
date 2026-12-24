@@ -281,8 +281,9 @@
     flex: 1;
   }
 
+  /* Out by a row's own padding, so its words stand under the page's. */
   .list {
-    margin: 0;
+    margin: 0 calc(-1 * var(--sp-3));
     padding: 0;
     list-style: none;
     display: flex;
@@ -293,7 +294,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: var(--sp-3) var(--sp-4);
+    padding: var(--sp-3);
   }
   .top {
     display: flex;

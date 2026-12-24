@@ -545,12 +545,12 @@
   }
   .meal {
     fill: var(--app-health, var(--accent));
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 2;
   }
   .dose {
     fill: var(--fg-muted);
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 1.5;
   }
   .dose.skipped {
@@ -559,7 +559,7 @@
   }
   .insulin {
     fill: var(--fg);
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 1.5;
   }
   .sleep {
@@ -574,7 +574,7 @@
   }
   .dot {
     fill: var(--app-health, var(--accent));
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 2;
   }
 

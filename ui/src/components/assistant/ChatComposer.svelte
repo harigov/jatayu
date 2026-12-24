@@ -786,34 +786,37 @@
     padding: 0 var(--sp-6) var(--sp-5);
     border-top: 0;
   }
+  /* One sunken field with the paperclip, the microphone and Send in it, in
+     the panel as on the page. The border arrives with focus, in a neutral: the
+     box has focus as soon as the page opens, and an accent ring at rest is
+     loud. */
   .compose {
     display: flex;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
     align-items: flex-end;
-  }
-  /* One sunken field. The border arrives with focus, in a neutral: the box
-     has focus as soon as the page opens, and an accent ring at rest is loud. */
-  :global(.thread:where(.page)) .compose {
-    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
+    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
     border: 1px solid transparent;
     border-radius: var(--radius-lg);
     background: var(--bg-sunken);
   }
-  :global(.thread:where(.page)) .compose:focus-within {
+  .compose:focus-within {
     border-color: var(--border-strong);
+  }
+  :global(.thread:where(.page)) .compose {
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
   }
   textarea {
     flex: 1;
     resize: none;
     /* The rail starts at two lines. A keystroke used to measure the box while
        it was collapsing and pin it shorter, then shorter again. */
-    min-height: calc(2lh + 2 * var(--sp-2) + 2px);
+    min-height: calc(2lh + 12px);
     overflow-y: hidden;
     user-select: text;
-    padding: var(--sp-2);
-    border: 1px solid transparent;
-    border-radius: var(--radius-lg);
-    background: var(--bg-sunken);
+    padding: 6px 0;
+    border: 0;
+    background: none;
     color: var(--fg);
     font: inherit;
     font-size: var(--text-base);
@@ -821,13 +824,9 @@
   }
   textarea:focus {
     outline: none;
-    border-color: var(--border-strong);
   }
   :global(.thread:where(.page)) textarea {
     min-height: calc(1lh + 12px);
-    padding: 6px 0;
-    border: 0;
-    background: none;
   }
   .send {
     display: grid;
@@ -848,7 +847,7 @@
   }
   .send.stop {
     background: var(--fg);
-    color: var(--bg);
+    color: var(--stage);
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
@@ -862,21 +861,14 @@
   :global([data-phone] .thread:where(.page)) .composer {
     padding: 0 var(--sp-3) calc(var(--sp-3) + var(--bar-clear));
   }
-  /* The box, the paperclip, the microphone and Send in one rounded frame, in
-     the panel as on the page. */
-  :global([data-phone]) .compose {
+  :global([data-phone]) .compose,
+  :global([data-phone] .thread:where(.page)) .compose {
+    gap: var(--sp-2);
     padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
-    border: 1px solid transparent;
     border-radius: var(--radius-xl);
-    background: var(--bg-sunken);
-  }
-  :global([data-phone]) .compose:focus-within {
-    border-color: var(--border-strong);
   }
   :global([data-phone]) textarea {
     padding: 11px 0;
-    border: 0;
-    background: none;
   }
   :global([data-phone]) .compose :global(.icon-button),
   :global([data-phone]) .send {

@@ -505,7 +505,7 @@
     min-width: 0;
     padding: var(--sp-2) var(--sp-4) var(--sp-4);
   }
-  .list > :global(*) {
+  .list > :global(:not(.scrim, .sheet)) {
     max-width: var(--page-w);
   }
 

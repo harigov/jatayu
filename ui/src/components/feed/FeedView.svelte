@@ -190,6 +190,6 @@
     inset: 0;
     z-index: 3;
     height: auto;
-    background: var(--surface);
+    background: var(--stage);
   }
 </style>

@@ -1222,6 +1222,7 @@
     z-index: 3;
     width: auto;
     border-left: none;
+    background: var(--stage);
   }
   :global([data-phone]) .notes {
     width: 100%;

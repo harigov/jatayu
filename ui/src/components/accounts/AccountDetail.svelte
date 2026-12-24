@@ -57,6 +57,7 @@
   import { focusOnMount } from '../../lib/ui/focus'
   import { householdProvider } from '../../lib/accounts/oauth-catch'
   import { panels } from '../../lib/ui/panels.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
   import type {
     Account,
     AccountId,
@@ -600,8 +601,11 @@
 </script>
 
 {#snippet foot()}
-  <button class="btn btn-ghost-danger" onclick={() => (pendingRemove = true)}
-    >Remove account…</button
+  <!-- Its short name on a phone, so the three buttons share one line. -->
+  <button
+    class="btn btn-ghost-danger"
+    aria-label="Remove account"
+    onclick={() => (pendingRemove = true)}>{phone.on ? 'Remove…' : 'Remove account…'}</button
   >
   <!-- The footer's spacer as well: see `.notice`. -->
   <span class="notice" role="status">{notice ?? ''}</span>

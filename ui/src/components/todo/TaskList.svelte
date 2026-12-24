@@ -263,8 +263,9 @@
        fill reaches past it. The tail clears the floating assistant button. */
     padding: 0 var(--sp-2) var(--fab-clear);
   }
-  /* The rows stop at a page's width however wide the window is. */
-  .list > :global(*) {
+  /* The rows stop at a page's width however wide the window is. A question
+     asked from the list is drawn in it too, and its backdrop is the window's. */
+  .list > :global(:not(.scrim, .sheet)) {
     flex-shrink: 0;
     max-width: calc(var(--page-w) + var(--sp-4));
   }

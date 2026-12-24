@@ -279,7 +279,7 @@
     min-height: 48px;
     padding: var(--sp-1) var(--sp-1);
     border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    background: var(--stage);
     text-align: left;
   }
   .num {

@@ -120,7 +120,7 @@
     display: grid;
     place-items: center;
     overflow-y: auto;
-    background: var(--bg);
+    background: var(--backdrop);
   }
 
   .card {

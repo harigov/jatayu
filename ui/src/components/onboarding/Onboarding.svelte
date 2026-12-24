@@ -344,7 +344,7 @@
     margin-right: calc(-1 * var(--sp-4));
     padding: var(--sp-3) var(--sp-4) calc(var(--safe-bottom) + var(--sp-3));
     border-top: 1px solid var(--border);
-    background: var(--bg);
+    background: var(--card);
   }
   /* The keyboard would sit on top of it: let it scroll with the page instead. */
   :global(:root[data-keyboard][data-phone]) .onboarding :global(.save-row) {

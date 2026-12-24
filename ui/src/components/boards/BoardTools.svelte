@@ -1,10 +1,13 @@
 <script lang="ts">
   // "Add a card" and "Arrange" for a page of cards with no bar of its own to
-  // put them in -- the mail home, the Feed's home. The same two icons, with
-  // the same names, as the bar over every other page of cards
-  // (`lib/boards/boardbar.ts`), quiet and to the right.
+  // put them in -- the mail home, the Feed's home. The same two buttons as the
+  // bar over every other page of cards (`lib/boards/boardbar.ts`), quiet and to
+  // the right; on a phone they are in the top bar, as on those pages.
 
   import type { Board } from '../../lib/boards/board.svelte'
+  import { boardActions } from '../../lib/boards/boardbar'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import { alsoInTopBar } from '../../lib/ui/topbar.svelte'
   import IconButton from '../ui/IconButton.svelte'
 
   interface Props {
@@ -14,17 +17,19 @@
   }
 
   let { board, adding = $bindable(false) }: Props = $props()
+
+  const actions = $derived(boardActions(board, () => (adding = true)))
+
+  alsoInTopBar(() => (phone.on ? actions : []))
 </script>
 
-<div class="board-tools">
-  <IconButton icon="plus" label="Add a card" onclick={() => (adding = true)} />
-  <IconButton
-    icon="grip"
-    label={board.editing ? 'Done arranging' : 'Arrange this page'}
-    on={board.editing}
-    onclick={() => (board.editing = !board.editing)}
-  />
-</div>
+{#if !phone.on}
+  <div class="board-tools">
+    {#each actions as action (action.id)}
+      <IconButton icon={action.icon} label={action.label} on={action.on} onclick={action.run} />
+    {/each}
+  </div>
+{/if}
 
 <style>
   .board-tools {

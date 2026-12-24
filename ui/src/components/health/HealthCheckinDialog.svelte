@@ -872,7 +872,7 @@
     height: var(--thumb);
     margin-top: calc((4px - var(--thumb)) / 2);
     border-radius: 50%;
-    border: 2px solid var(--bg-elevated, var(--bg));
+    border: 2px solid var(--card);
     background: var(--accent);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
   }
@@ -880,7 +880,7 @@
     width: var(--thumb);
     height: var(--thumb);
     border-radius: 50%;
-    border: 2px solid var(--bg-elevated, var(--bg));
+    border: 2px solid var(--card);
     background: var(--accent);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
   }

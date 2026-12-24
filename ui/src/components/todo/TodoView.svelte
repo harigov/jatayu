@@ -455,7 +455,7 @@
     inset: 0;
     z-index: 3;
     display: flex;
-    background: var(--bg-panel);
+    background: var(--stage);
   }
   :global([data-phone]) .proposalpage > :global(.detail) {
     flex: 1;

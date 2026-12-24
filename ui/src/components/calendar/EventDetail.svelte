@@ -853,8 +853,11 @@
                 <!-- Against today, not the day the calendar is showing: a
                      week ahead, Tuesday's task is not late yet. -->
                 <span>
-                  {#if task.dueDate < currentDay()}<span class="late">Overdue</span
-                    >{' · '}{/if}{friendlyDate(task.dueDate)}
+                  {#if task.dueDate < currentDay()}
+                    <span class="late">Overdue</span> · {friendlyDate(task.dueDate)}
+                  {:else}
+                    {friendlyDate(task.dueDate)}
+                  {/if}
                 </span>
               {/if}
               {#if task.estimateMinutes}<span>{formatMinutes(task.estimateMinutes)}</span>{/if}

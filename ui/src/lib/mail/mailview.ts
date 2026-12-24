@@ -348,9 +348,9 @@ export async function loadBody(source: MailBodySource): Promise<LoadedMailBody> 
   return { html, imagesHidden: res.headers.get('x-mail-images-hidden') === 'true' }
 }
 
-/** The card an open message is drawn on, which is also the page of the frame
- *  inside it, so the two have one edge: Paper's and Ink's, for a caller that
- *  does not pass the theme's own (`app.frame`) -- the tests. */
+/** The page an open message is read on, which its colours are moved to suit:
+ *  Paper's and Ink's, for a caller that does not pass the theme's own
+ *  (`app.frame`) -- the tests. */
 export const MAIL_CARD = { dark: '#2a292f', light: '#f7f6f3' } as const
 
 /** The page a designed message was made for. */
@@ -397,7 +397,7 @@ export interface RenderedBody {
   /** There is history under the sender's own words; {@link RenderOptions}
    *  decides whether `html` shows it. */
   hasHistory: boolean
-  /** Drawn on a white page of its own rather than the card. */
+  /** Drawn on a white page of its own rather than the thread's. */
   paper: boolean
   /** Whether a picture nobody has allowed yet is somewhere in what is shown,
    *  so that "Images hidden" is not offered for one folded out of sight. */
@@ -421,10 +421,11 @@ export interface RenderOptions {
  * and on the app's own page unless it was designed for one of its own.
  *
  * A designed message keeps every colour it came with, on the white page it was
- * made for, in either theme. Anything else takes the card's colour for its
- * page, with its colours moved to suit (`mailbody.ts`), and gives up the frame's
- * padding, so that a note reads as part of the card rather than a box inside
- * it.
+ * made for, in either theme. Anything else has no page of its own: it is drawn
+ * transparent, with its colours moved to suit the theme's (`mailbody.ts`) and
+ * without the frame's padding, so that a note reads as part of the thread
+ * rather than a box inside it. Not painted in the theme's colour instead: most
+ * themes are a gradient, and one flat colour laid on it is a box again.
  *
  * A picture with no background of its own is usually a logo drawn for white, so
  * it gets one on a dark page, where it would otherwise all but vanish. One nobody
@@ -475,8 +476,8 @@ function readForTheme(html: string, options: RenderOptions): RenderedBody {
   const rule = dark ? '#4a4851' : '#d6d2ca'
   const style =
     `:root{color-scheme:${dark ? 'dark' : 'light'}}` +
-    `html{background:${page.background}}` +
-    `body{color:${page.text};background:${page.background};padding:0}` +
+    `html{background:transparent}` +
+    `body{color:${page.text};background:transparent;padding:0}` +
     `body>:first-child,body>style:first-child+*,body>:first-child>:first-child{margin-top:0}` +
     `body>:last-child,body>:last-child>:last-child{margin-bottom:0}` +
     `details>summary{display:none}` +
@@ -515,16 +516,19 @@ function bodyTag(parts: { tail: string }, inner: string): string {
  * document is a browsing context of its own, and nothing in it can ask the app
  * which theme it chose. So a light app on a dark desktop used to draw plain
  * mail on a dark page.
+ *
+ * `bare` leaves the page unpainted, for a pane that shows its own through: a
+ * story in the window's theme, which no one colour matches (`renderBody`).
  */
-export function applyBodyTheme(html: string, dark: boolean, frame?: Frame): string {
+export function applyBodyTheme(html: string, dark: boolean, frame?: Frame, bare = false): string {
   try {
-    return themedDocument(html, dark, frame)
+    return themedDocument(html, dark, frame, bare)
   } catch {
     return html
   }
 }
 
-function themedDocument(html: string, dark: boolean, frame?: Frame): string {
+function themedDocument(html: string, dark: boolean, frame?: Frame, bare = false): string {
   const parts = splitDocument(html)
   if (!parts) return html
   if (looksDesigned(parts.inner)) {
@@ -535,7 +539,10 @@ function themedDocument(html: string, dark: boolean, frame?: Frame): string {
   const background = frame?.page ?? (dark ? '#17161a' : '#f7f6f3')
   const text = frame?.text ?? (dark ? APP_TEXT.dark : APP_TEXT.light)
   const summary = frame?.subtle ?? (dark ? '#7d7a86' : '#8b857c')
-  const style = `:root{color-scheme:${dark ? 'dark' : 'light'}}body{color:${text};background:${background}}summary{color:${summary}}`
+  const style =
+    `:root{color-scheme:${dark ? 'dark' : 'light'}}` +
+    `body{color:${text};background:${bare ? 'transparent' : background}}` +
+    `summary{color:${summary}}`
   return `${parts.head}<style>${style}</style>${bodyTag(parts, adaptToPage(parts.inner, { background, text }))}`
 }
 

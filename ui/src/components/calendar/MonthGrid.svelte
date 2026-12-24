@@ -430,7 +430,7 @@
   /* An all-day event is a light fill of its colour; the fill says whose it
      is, so it has no dot. */
   .row.allday {
-    background: color-mix(in oklab, var(--c) 15%, var(--surface));
+    background: color-mix(in oklab, var(--c) 15%, var(--stage));
   }
   .row.allday .dot {
     display: none;

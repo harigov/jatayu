@@ -36,7 +36,7 @@
                  the same "in 3 hours" shape the rest of the app uses. -->
             Scheduled — sending {relativeTime(new Date(pending.at).toISOString())}
           {:else}
-            Sending<span aria-hidden="true"> in {pending.secondsLeft}s</span>…
+            Sending <span aria-hidden="true">in {pending.secondsLeft}s</span>…
           {/if}
         </span>
         <button class="link" onclick={() => void mail.undoSend()}>Undo</button>

@@ -739,9 +739,11 @@
     z-index: 4;
     width: auto;
     border-right: 0;
-    background: var(--bg-panel);
+    background: var(--stage);
   }
   :global([data-phone]) .pane .side-head {
     padding-top: var(--sp-2);
+    /* Room for the close button's own reach, which is wider than it looks. */
+    padding-right: var(--sp-2);
   }
 </style>

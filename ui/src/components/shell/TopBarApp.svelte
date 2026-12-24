@@ -45,9 +45,10 @@
   const fitted = $derived(fit(spec, compact ? 0 : width))
 
   /** The one filled button is last, at the edge a thumb reaches, on every
-   *  screen; the others keep the app's order before the ⋯. */
-  const filled = $derived(fitted.shown.find(isFilled))
-  const others = $derived(fitted.shown.filter((a) => a !== filled))
+   *  screen; the others keep the app's order before the ⋯. A page that is only
+   *  closed has its cross there. */
+  const last = $derived(fitted.shown.find(isFilled) ?? fitted.shown.find((a) => a.id === 'close'))
+  const others = $derived(fitted.shown.filter((a) => a !== last))
   /** Some filter or switch behind the ⋯ is in force: it says so. */
   const hiddenOn = $derived(fitted.rest.some((a) => a.on))
 
@@ -224,7 +225,7 @@
       <span class="glyph"><Icon name="more" size={19} /></span>
     </button>
   {/if}
-  {#if filled}{@render act(filled)}{/if}
+  {#if last}{@render act(last)}{/if}
 </div>
 
 <style>

@@ -192,6 +192,10 @@
  *   --chrome         the strip across the top and the app bar down the left
  *   --sidebar        an app's sidebar, Settings' tabs
  *   --surface        the content: the list and the page beside it
+ *   --stage          the same, opaque: `--surface` as it comes out over the
+ *                    backdrop, for what the page scrolls under -- a sticky
+ *                    heading, a fade -- which would otherwise show as a
+ *                    band. A bar nothing scrolls under needs no colour.
  *   --shell-gap      space between the frame's panels (0 = they touch)
  *   --shell-radius   their corners (0 = square, edge to edge)
  *   --shell-rule     the line between touching panels (`none` once apart)

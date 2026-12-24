@@ -1138,6 +1138,7 @@
     z-index: 3;
     width: auto;
     border-left: none;
+    background: var(--stage);
   }
   :global([data-phone]) .railbody {
     padding: 0 var(--sp-4) var(--fab-clear);

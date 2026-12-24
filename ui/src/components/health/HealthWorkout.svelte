@@ -743,12 +743,12 @@
   }
   .from {
     fill: var(--success);
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 2;
   }
   .to {
     fill: var(--fg);
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 2;
   }
   .foot {

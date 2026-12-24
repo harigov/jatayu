@@ -2,10 +2,8 @@
   // The list bar over the pictures: what the Files toolbar has no place for.
   // The size of the tiles, the way to show or hide the facets, and the facet
   // the timeline is narrowed to (with the way out of it). What can be done to
-  // the selected pictures is the Files toolbar's action pane.
-  //
-  // Photos also say their own title, because the Files toolbar draws nothing
-  // over them. An open album heads itself, so its bar is only the size.
+  // the selected pictures is the Files toolbar's action pane. Photos also say
+  // their own title, because the Files toolbar draws nothing over them.
 
   import { files, type PhotoFacet } from '../../lib/files/files.svelte'
   import type { ListBarSpec } from '../../lib/ui/list-bar'
@@ -26,8 +24,7 @@
     zoom: Zoom
     onzoom: (zoom: Zoom) => void
     facetsOpen: boolean
-    /** Without this there is no Browse by (an album has no facets). */
-    ontoggleFacets?: () => void
+    ontoggleFacets: () => void
   }): ListBarSpec {
     const facet = files.facet
     const total = files.page?.total
@@ -42,8 +39,6 @@
           run: () => o.onzoom(z.id),
         })),
     }
-    // An open album: the size of the tiles and nothing else.
-    if (!o.ontoggleFacets) return { layout }
     return {
       title: 'Photos',
       detail: total === undefined ? undefined : plural(total, 'photo'),
@@ -103,17 +98,15 @@
     onzoom: (zoom: Zoom) => void
     /** The facet column is showing. */
     facetsOpen?: boolean
-    /** Show or hide it; without this there is no such button (an album has no facets). */
-    ontoggleFacets?: () => void
+    ontoggleFacets: () => void
   } = $props()
 
   const spec = $derived(photosSpec({ zoom, onzoom, facetsOpen, ontoggleFacets }))
 
   // A phone has the same spec as its top bar, while no pictures are selected
-  // (the Files toolbar's bar is the one shown then). An open album heads
-  // itself, in `AlbumsView`.
-  inTopBar(() => (ontoggleFacets && files.selection.length === 0 ? toTopBar(spec) : null))
+  // (the Files toolbar's bar is the one shown then).
+  inTopBar(() => (files.selection.length === 0 ? toTopBar(spec) : null))
 </script>
 
-<!-- A phone has these in its top bar: `PhotosView`, `AlbumsView` and `FilesToolbar`. -->
+<!-- A phone has these in its top bar: `PhotosView` and `FilesToolbar`. -->
 <ListBar {spec} />

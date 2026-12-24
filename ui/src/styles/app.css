@@ -854,6 +854,13 @@ textarea.field-quiet {
   z-index: 60;
   background: var(--scrim);
 }
+/* A picker opened inside a sheet on a phone dims the sheet, which holds it: the
+   window behind is dimmed already. To its corners, and a little lighter, or
+   the sheet would be darker than what it stands on. */
+.sheet .scrim {
+  border-radius: calc(var(--radius-xl) - 1px);
+  background: color-mix(in oklab, var(--scrim) 60%, transparent);
+}
 
 .sheet {
   position: fixed;
@@ -1062,6 +1069,31 @@ textarea.field-quiet {
   inset: -6px;
 }
 
+/* A line of facts with a small round dot between them, drawn rather than
+   typed: the middle dot sits on whatever baseline the font gives it. Each fact
+   carries the dot before it, and the clip takes off the one that starts a line,
+   so a line that wraps neither ends nor begins with one. */
+.dotted {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 15px;
+  clip-path: inset(-8px -8px -8px -4px);
+}
+.dotted > * {
+  position: relative;
+}
+.dotted > *::before {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: calc(50% - 1.5px);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--fg-faint);
+}
+
 /* A key to press. `Kbd` splits a shortcut into these. */
 kbd {
   display: inline-block;
@@ -1219,7 +1251,6 @@ kbd {
    stays the app's own. */
 .card-page {
   background: var(--bg);
-  --pane: var(--bg);
 }
 
 /* A page's one column: its cards one under another, centred at the reading
@@ -1561,7 +1592,11 @@ kbd {
   inset: auto 0 0;
   z-index: 28;
   height: calc(var(--bar-clear) + var(--sp-4));
-  background: linear-gradient(to top, var(--fade, var(--card)) 45%, transparent);
+  /* Two, one on the other: a page of cards is `--bg` over the stage, and in
+     most themes that is a wash with nothing solid of its own. */
+  background:
+    linear-gradient(to top, var(--fade, transparent) 45%, transparent),
+    linear-gradient(to top, var(--stage) 45%, transparent);
   pointer-events: none;
 }
 :root[data-keyboard] .barfade {

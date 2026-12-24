@@ -685,13 +685,13 @@
                     onerror={() => (artBroken = true)}
                   />
                 {:else if source}
-                  <SourceIcon source={source.source} size={88} />
+                  <SourceIcon source={source.source} size={phone.on ? 72 : 88} />
                 {/if}
               </span>
             {/if}
             <div class="head-text">
               <h1>{story.title.trim() || host || 'Untitled'}</h1>
-              <p class="meta">
+              <p class="meta dotted">
                 {#if source}
                   <span class="from">
                     <SourceIcon source={source.source} size={18} />
@@ -699,31 +699,24 @@
                   </span>
                 {/if}
                 {#if author || pageByline}
-                  <span class="sep">·</span>
                   <span>{author || pageByline}</span>
                 {/if}
                 {#if published}
-                  <span class="sep">·</span>
                   <span>{published}</span>
                 {/if}
                 {#if length}
-                  <span class="sep">·</span>
                   <span>{formatDuration(length)}</span>
                 {/if}
                 {#if numbering}
-                  <span class="sep">·</span>
                   <span>{numbering}</span>
                 {/if}
                 {#if minutes}
-                  <span class="sep">·</span>
                   <span>{minutes} min read</span>
                 {/if}
                 {#if site && !media}
-                  <span class="sep">·</span>
                   <span>{site}</span>
                 {/if}
                 {#if host && !media}
-                  <span class="sep">·</span>
                   <span class="host" title={story.url}>{host}</span>
                 {/if}
               </p>
@@ -809,13 +802,11 @@
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
-  /* The colour the article's own page is painted, so it has no edge. */
   .story {
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background: var(--card);
   }
 
   /* What the reading settings hang from: the popover is placed under the pane. */
@@ -906,13 +897,15 @@
   }
   .meta,
   .also {
+    margin: 6px 0 0;
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
+  }
+  .also {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin: 6px 0 0;
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
   }
   .also b {
     font-weight: 600;
@@ -976,9 +969,6 @@
      at its end: the gap alone separates them. */
   :global([data-phone]) .sep {
     display: none;
-  }
-  :global([data-phone]) .meta {
-    gap: 4px var(--sp-2);
   }
 
   :global([data-phone]) .link {

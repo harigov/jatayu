@@ -517,7 +517,7 @@
     inset: 0;
     z-index: 3;
     width: auto;
-    background: var(--bg-panel);
+    background: var(--stage);
   }
 
   /* What the search found inside documents: a short list above the files

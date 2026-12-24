@@ -7,9 +7,10 @@
 // `Sheet`, a segmented control that is not `Segmented`, a sidebar row or
 // heading written out by hand, a popover or a picker's list of its own, a
 // local copy of a shared control, a size, a weight or a colour that is not one
-// of the theme's, words set in capitals, a wash or a gradient behind content,
-// and a dashed edge round something nothing can be dropped on. What is let off is listed here by file, each with
-// its reason; a file that no longer needs letting off is an error too.
+// of the theme's, words set in capitals, a wash or a gradient behind content, a
+// layer over the page that the page shows through, and a dashed edge round
+// something nothing can be dropped on. What is let off is listed here by file,
+// each with its reason; a file that no longer needs letting off is an error too.
 //
 // `node scripts/consistency.test.mjs --list [part of a path]` prints every
 // finding, for working through them.
@@ -270,6 +271,19 @@ for (const path of files) {
     /background(?:-image)?:\s*[^;{}]*?\b(?:linear|radial|conic)-gradient/g,
   ))
     say('gradient', at(m.index), 'a gradient behind content: a flat colour')
+  // Most themes give these as a wash over the backdrop, not a colour.
+  const WASH = String.raw`var\(--(?:bg|bg-panel|bg-sunken|surface|sidebar|chrome)\)`
+  for (const m of bare.matchAll(/\{([^{}]*)\}/g)) {
+    const covers =
+      /position:\s*(?:fixed|sticky)/.test(m[1]) ||
+      (/position:\s*absolute/.test(m[1]) && /inset:\s*0\s*;/.test(m[1]) && /z-index/.test(m[1]))
+    if (covers && new RegExp(String.raw`background(?:-color)?:\s*${WASH}`).test(m[1]))
+      say('seethrough', at(m.index), 'a layer over the page is opaque: `--stage`, or `--float`')
+  }
+  for (const m of bare.matchAll(
+    new RegExp(String.raw`[\s;{](?:color|fill|stroke):\s*${WASH}`, 'g'),
+  ))
+    say('seethrough', at(m.index), 'a wash is nothing to draw with: `--card`, or `--stage`')
   for (const m of bare.matchAll(/(?:border|outline)[\w-]*:\s*[^;{}]*\bdashed\b/g))
     say('dashed', at(m.index), 'a dashed edge is a place to drop something')
   for (const m of bare.matchAll(/:\s*[^;{}]*?(#(?!(?:fff|000)(?:fff|000)?\b)[0-9a-f]{3,8})\b/gi))

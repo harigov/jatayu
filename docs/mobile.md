@@ -446,8 +446,10 @@ python3 scripts/phone/compare.py /tmp/before /tmp/after
 the iPhone's -- runs the scenarios in `scripts/phone/scenarios/<app>.mjs`
 to reach each screen, keeps a screenshot of each, and reports: anything cut
 off by the screen's edge or scrolling sideways, the end of a list that cannot
-be scrolled clear of the bottom bar, page errors (all three fail the run),
-controls under 24 px and controls covered by something else (reported). Add a
+be scrolled clear of the bottom bar, a dialog's backdrop short of the window,
+words read through other words (a layer the page shows through: run it with
+`--theme dusk` too, where most of them are), page errors (all of these fail the
+run), controls under 24 px and controls covered by something else (reported). Add a
 scenario for every screen an app has: the list, an item opened, its editor,
 its dialogs and menus, an empty state. `helpers.mjs` has `barAction`,
 `barView` and `menuRow` for what is in the top bar, wherever there was room to

@@ -455,11 +455,11 @@
     gap: var(--sp-2);
     margin-top: var(--sp-2);
   }
-  /* Declining is the wider, plainer button and comes first: it is the
-     recoverable answer, and the one a misread click should land on. */
+  /* Declining stands alone at the near end: it is the recoverable answer,
+     well away from the one that cannot be taken back. */
   .no {
-    flex: 1;
     justify-content: center;
+    margin-right: auto;
   }
   /* The quiet third answer: no border colour of its own, so it never reads
      as urgently as "don't" or as committing as "delete"/"send". */

@@ -113,11 +113,11 @@
     margin-bottom: var(--sp-6);
   }
 
-  /* A phone: one row the width of the page, scrolling sideways when the tabs
-     are wider than it -- which is what a strip of them is, and the one place
-     here that scrolls that way on purpose -- rather than wrapping into a
-     block of two or three rows with an orphan on the last. The scrollbar is
-     not drawn; the tab cut off at the edge says there is more. */
+  /* A phone: one row the width of the page, shared out between the tabs while
+     they fit, scrolling sideways once they do not -- the one place here that
+     scrolls that way on purpose -- rather than wrapping into a block of two or
+     three rows with an orphan on the last. The scrollbar is not drawn; the tab
+     cut off at the edge says there is more. */
   :global([data-phone]) .subtabs {
     width: 100%;
     flex-wrap: nowrap;
@@ -154,7 +154,8 @@
     display: none;
   }
   :global([data-phone]) .subtabs .filter {
-    flex: none;
+    flex: 1 0 auto;
+    justify-content: center;
     min-height: 40px;
   }
 </style>

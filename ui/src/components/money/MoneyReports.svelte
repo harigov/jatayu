@@ -518,7 +518,7 @@
     border-radius: 50%;
     translate: -50% -50%;
     background: var(--app-money);
-    box-shadow: 0 0 0 2px var(--bg);
+    box-shadow: 0 0 0 2px var(--card);
     pointer-events: none;
   }
   .rule {

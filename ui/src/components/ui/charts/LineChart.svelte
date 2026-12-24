@@ -290,7 +290,7 @@
   }
   .end {
     fill: var(--c);
-    stroke: var(--surface);
+    stroke: var(--card);
     stroke-width: 2;
   }
   .guide {
@@ -298,7 +298,7 @@
     stroke-width: 1;
   }
   .here {
-    fill: var(--surface);
+    fill: var(--card);
     stroke: var(--c);
     stroke-width: 2;
   }

@@ -429,7 +429,7 @@
     position: absolute;
     inset: 0;
     z-index: 3;
-    background: var(--bg-panel);
+    background: var(--stage);
   }
   :global([data-phone]) .cal.layered .pane {
     visibility: hidden;

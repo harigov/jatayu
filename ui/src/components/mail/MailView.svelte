@@ -152,16 +152,19 @@
       : mail.sendsView
         ? mail.sendsView.list === 'scheduled'
           ? 'Scheduled'
-          : mail.sendsView.account === null
-            ? 'Outbox, all accounts'
-            : 'Outbox'
+          : 'Outbox'
         : mail.mailbox
-          ? unifiedView && mail.mailbox.id !== unifiedMailboxId('inbox')
-            ? // "All inboxes" already says it; "Sent" alone would read as one
-              // account's Sent.
-              `${mailboxDisplayName(mail.mailbox)}, all accounts`
-            : mailboxDisplayName(mail.mailbox)
+          ? mailboxDisplayName(mail.mailbox)
           : 'Mail',
+  )
+
+  /** Is the list every account's, under a name that does not say so? "Sent"
+   *  alone would read as one account's Sent; "All inboxes" already says it. */
+  const everyAccount = $derived(
+    !screener.open &&
+      (mail.sendsView
+        ? mail.sendsView.list === 'outbox' && mail.sendsView.account === null
+        : unifiedView && !!mail.mailbox && mail.mailbox.id !== unifiedMailboxId('inbox')),
   )
 
   const mailAccounts = $derived(accounts.list.filter((a) => a.services.mail))
@@ -1618,10 +1621,10 @@
    *  phone it is the top bar. */
   const listSpec = $derived.by((): ListBarSpec => {
     const box = mail.mailbox
-    const tabs = showTabs && !mail.searchQuery.trim()
+    const tabs = showTabs && !mail.sendsView && !mail.searchQuery.trim()
     return {
       title: heading,
-      detail: unreadLine || undefined,
+      detail: [everyAccount && 'All accounts', unreadLine].filter(Boolean).join(' · ') || undefined,
       views: tabs ? categoryViews() : undefined,
       viewsLabel: 'Mail categories',
       compact: true,
@@ -2047,10 +2050,9 @@
   {#snippet subjectBlock(open: ThreadDetail)}
     <div class="subject-block">
       <h1>{open.thread.subject || '(no subject)'}</h1>
-      <div class="meta">
+      <div class="meta dotted">
         <span>{plural(open.messages.length, 'message')}</span>
         {#if openAccount && mailAccounts.length > 1}
-          <span class="sep">·</span>
           <span class="meta-acct">
             <span
               class="acct"
@@ -2061,11 +2063,9 @@
           </span>
         {/if}
         {#if open.thread.category === 'priority'}
-          <span class="sep">·</span>
           <span class="priority-mark"><Icon name="flag" size={12} /> Priority</span>
         {/if}
         {#if sorting.categoryOf(open.thread)}
-          <span class="sep">·</span>
           <span class="sorted-mark" title="Sorted by the decision model">
             <Icon name="tag" size={12} />
             {sorting.categoryOf(open.thread)?.name}
@@ -2077,7 +2077,6 @@
                onto a second row at an ordinary window width. Once asked it
                says so, and pressing it offers to ask again. -->
           {@const offer = mail.openOffer}
-          <span class="sep">·</span>
           <button
             class="meta-link unsub"
             aria-haspopup="dialog"
@@ -2092,7 +2091,6 @@
         {#if open.thread.category === 'newsletter'}
           <!-- Filed as a newsletter, which plenty of mail is by mistake: the
                way out is a word away rather than under Move to category. -->
-          <span class="sep">·</span>
           <button
             class="meta-link"
             aria-haspopup="menu"
@@ -2103,7 +2101,6 @@
           </button>
         {/if}
         {#if open.thread.snoozedUntil && new Date(open.thread.snoozedUntil) > new Date()}
-          <span class="sep">·</span>
           <span class="snoozed-banner">
             <Icon name="clock" size={13} />
             <span>Snoozed until {weekdayAndTime(open.thread.snoozedUntil)}</span>
@@ -2114,11 +2111,9 @@
         <MailFollowUpBanner detail={open} />
       </div>
       {#if recentActionLines.length > 0}
-        <p class="recent-actions">
+        <p class="recent-actions dotted">
           {#each recentActionLines as line, i (i)}
-            {#if i > 0}<span class="sep">·</span>{/if}<span
-              class:failed={line.startsWith("Couldn't")}>{line}</span
-            >
+            <span class:failed={line.startsWith("Couldn't")}>{line}</span>
           {/each}
         </p>
       {/if}
@@ -2484,24 +2479,9 @@
     overflow-wrap: anywhere;
   }
   .meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
     margin: var(--sp-1) 0 0;
     font-size: var(--text-sm);
     color: var(--fg-subtle);
-  }
-  /* A small round dot between the facts, drawn rather than typed: the
-     middle-dot glyph sits on whatever baseline the font gives it, which
-     beside an 8px account dot and an icon read as a stray full stop. */
-  .meta .sep {
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0.6;
-    font-size: 0;
   }
   .meta-acct {
     display: inline-flex;
@@ -2529,8 +2509,6 @@
     gap: 4px;
   }
   .recent-actions {
-    display: flex;
-    gap: var(--sp-2);
     margin: var(--sp-2) 0 0;
     font-size: var(--text-sm);
     color: var(--fg-muted);

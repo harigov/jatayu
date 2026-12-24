@@ -53,6 +53,7 @@
   --chrome: #f6f5f2;
   --sidebar: #f6f5f2;
   --surface: #fffefd;
+  --stage: #fffefd;
   --shell-gap: 0;
   --shell-radius: 0;
   --shell-rule: 1px solid var(--border);
@@ -112,6 +113,7 @@
   --chrome: #131318;
   --sidebar: #131318;
   --surface: #1b1b21;
+  --stage: #1b1b21;
   --shell-gap: 0;
   --shell-radius: 0;
   --shell-rule: 1px solid var(--border);
@@ -175,6 +177,7 @@
   --chrome: rgb(255 255 255 / 0.18);
   --sidebar: rgb(255 255 255 / 0.55);
   --surface: rgb(255 255 255 / 0.88);
+  --stage: #fdfeff;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
@@ -240,6 +243,7 @@
   --chrome: rgb(255 255 255 / 0.18);
   --sidebar: rgb(255 255 255 / 0.55);
   --surface: rgb(255 255 255 / 0.88);
+  --stage: #fffefe;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
@@ -305,6 +309,7 @@
   --chrome: rgb(255 255 255 / 0.18);
   --sidebar: rgb(255 255 255 / 0.55);
   --surface: rgb(255 255 255 / 0.88);
+  --stage: #fefefe;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
@@ -370,6 +375,7 @@
   --chrome: rgb(255 255 255 / 0.18);
   --sidebar: rgb(255 255 255 / 0.55);
   --surface: rgb(255 255 255 / 0.88);
+  --stage: #fefefd;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
@@ -438,6 +444,7 @@
   --chrome: rgb(243 243 243 / 0.35);
   --sidebar: rgb(243 243 243 / 0.4);
   --surface: rgb(255 255 255 / 0.82);
+  --stage: #fdfdfd;
   --shell-gap: 8px;
   --shell-radius: 8px;
   --shell-rule: none;
@@ -502,6 +509,7 @@
   --chrome: rgb(255 255 255 / 0.02);
   --sidebar: rgb(24 20 44 / 0.55);
   --surface: rgb(24 20 44 / 0.8);
+  --stage: #17142e;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
@@ -566,6 +574,7 @@
   --chrome: rgb(255 255 255 / 0.02);
   --sidebar: rgb(32 20 20 / 0.55);
   --surface: rgb(32 20 20 / 0.8);
+  --stage: #221416;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
@@ -630,6 +639,7 @@
   --chrome: rgb(255 255 255 / 0.02);
   --sidebar: rgb(22 24 46 / 0.55);
   --surface: rgb(22 24 46 / 0.8);
+  --stage: #181933;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
@@ -694,6 +704,7 @@
   --chrome: rgb(255 255 255 / 0.02);
   --sidebar: rgb(13 32 46 / 0.55);
   --surface: rgb(13 32 46 / 0.8);
+  --stage: #0c2231;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
@@ -759,6 +770,7 @@
   --chrome: rgb(32 32 32 / 0.3);
   --sidebar: rgb(32 32 32 / 0.3);
   --surface: rgb(38 38 38 / 0.74);
+  --stage: #242424;
   --shell-gap: 8px;
   --shell-radius: 8px;
   --shell-rule: none;
@@ -794,7 +806,7 @@
   --app-chroma: 0.1;
   --danger: #ff99a4;
   --success: #6ccb5f;
-  --warning: #fce100;
+  --warning: #f59e5b;
   --info: #4cc2ff;
   --star: #e0a92b;
   --wing-ink: #f2bf5e;

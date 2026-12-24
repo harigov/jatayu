@@ -86,7 +86,6 @@
 </script>
 
 {#if followUp}
-  <span class="sep" aria-hidden="true">·</span>
   <span class="follow-banner">
     <Icon name={followUp.kind === 'reply' ? 'reply' : 'clock'} size={13} />
     <span class="line">{line}</span>
@@ -116,14 +115,6 @@
   /* One of the facts on the line under the subject, so it is words in that
      line's colour, with its answers as words too -- the toolbar above already
      has the thread's buttons. */
-  .sep {
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0.6;
-    font-size: 0;
-  }
   .follow-banner {
     display: inline-flex;
     flex-wrap: wrap;

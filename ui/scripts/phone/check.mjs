@@ -263,6 +263,77 @@ export function inspect() {
       width: window.innerWidth,
     })
   }
+  // A dialog's backdrop is the window's, whatever rule its page has for what
+  // is drawn in it. One in a sheet is that sheet's: see `.sheet .scrim`.
+  for (const el of document.querySelectorAll('.scrim')) {
+    if (el.closest('.sheet')) continue
+    const r = el.getBoundingClientRect()
+    if (r.left <= 0 && r.right >= vw && r.top <= 0 && r.bottom >= vh) continue
+    overflow.push({
+      el: name(el),
+      reason: 'does not cover the window',
+      left: r.left,
+      right: r.right,
+      width: r.width,
+    })
+  }
+  // A layer laid over the page in a colour some theme gives as a wash, so that
+  // the page's words are read through its own. Every theme has an opaque one
+  // for this: `--stage`, `--float`, `--card`.
+  const alpha = (colour) => {
+    const past = colour.includes('/') ? colour.split('/')[1] : /^rgba\(.*,(.*)\)/.exec(colour)?.[1]
+    return past === undefined ? 1 : parseFloat(past) / (past.includes('%') ? 100 : 1)
+  }
+  const solid = (el) => {
+    if (/^(img|video|canvas|iframe)$/i.test(el.tagName)) return true
+    return [undefined, '::before'].some((part) => {
+      const s = getComputedStyle(el, part)
+      if (part && (s.content === 'none' || s.position !== 'absolute')) return false
+      return s.backgroundImage !== 'none' || alpha(s.backgroundColor) > 0.85
+    })
+  }
+  const words = new Map()
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    if (!node.data.trim() || !node.parentElement || !shown(node.parentElement)) continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const boxes = [...range.getClientRects()].filter((r) => r.width > 2)
+    words.set(node.parentElement, [...(words.get(node.parentElement) ?? []), ...boxes])
+  }
+  // Whether `el` is in something solid that `under` is not: a bar that lets a
+  // press through is not itself among the elements at a point.
+  const backed = (el, under) => {
+    for (let a = el; a && !a.contains(under); a = a.parentElement) if (solid(a)) return true
+    return false
+  }
+  const through = new Set()
+  for (const [el, boxes] of words) {
+    if (!boxes.length || !visibleChain(el)) continue
+    const x = boxes[0].left + boxes[0].width / 2
+    const y = boxes[0].top + boxes[0].height / 2
+    let over = null
+    for (const hit of document.elementsFromPoint(x, y)) {
+      if (hit === el) break
+      const says = words
+        .get(hit)
+        ?.some((r) => x > r.left && x < r.right && y > r.top && y < r.bottom)
+      if (says) over ??= hit
+      if (solid(hit) || (says && backed(hit, el))) {
+        over = null
+        break
+      }
+    }
+    if (!over || through.has(over)) continue
+    through.add(over)
+    overflow.push({
+      el: name(el),
+      reason: `is read through ${name(over)}`,
+      left: Math.round(boxes[0].left),
+      right: Math.round(boxes[0].right),
+      width: Math.round(boxes[0].width),
+    })
+  }
   const reported = new Set()
   for (const el of document.body.querySelectorAll('*')) {
     if (!shown(el)) continue

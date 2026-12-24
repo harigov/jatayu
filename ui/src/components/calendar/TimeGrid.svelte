@@ -1081,11 +1081,11 @@
   /* An all-day event: a light fill of its calendar's colour and the bar. */
   .chip.event {
     padding-left: 8px;
-    background: color-mix(in oklab, var(--c) 15%, var(--surface));
+    background: color-mix(in oklab, var(--c) 15%, var(--stage));
     box-shadow: inset 3px 0 0 var(--c);
   }
   .chip.event:hover {
-    background: color-mix(in oklab, var(--c) 22%, var(--surface));
+    background: color-mix(in oklab, var(--c) 22%, var(--stage));
   }
   /* A task on the band is a deadline, not a booking: a ring and words, with
      no fill, so it does not read as time that has been set aside. */
@@ -1190,9 +1190,9 @@
   .slot {
     --bar: var(--c);
     --fill: 14%;
-    background: color-mix(in oklab, var(--c) var(--fill), var(--surface));
+    background: color-mix(in oklab, var(--c) var(--fill), var(--stage));
     box-shadow: inset 3px 0 0 var(--bar);
-    outline: 1px solid var(--surface);
+    outline: 1px solid var(--stage);
     cursor: pointer;
   }
   .slot:hover {
@@ -1212,7 +1212,7 @@
     height: 16px;
     padding: 0 6px;
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--fg) 9%, var(--surface));
+    background: color-mix(in oklab, var(--fg) 9%, var(--stage));
     color: var(--fg);
     font-size: var(--text-xs);
     font-weight: 600;
@@ -1221,7 +1221,7 @@
     cursor: pointer;
   }
   .more:hover {
-    background: color-mix(in oklab, var(--fg) 16%, var(--surface));
+    background: color-mix(in oklab, var(--fg) 16%, var(--stage));
   }
 
   /* A ghost's own shell fills the same rectangle a real block would. */
@@ -1336,7 +1336,7 @@
     border-radius: var(--radius-pill);
     /* A thin glyph: the raw tracker colour is too dark on a dark theme. */
     color: color-mix(in oklab, var(--c) 70%, var(--fg));
-    background: var(--surface);
+    background: var(--stage);
     /* Still not a button -- there is nothing to open, and a pointerdown on
        one falls through to the column and starts a drag exactly as it did
        when this was `none`. What it buys is the two things a mark had no way
@@ -1356,11 +1356,11 @@
   /* Behind you: the same colours at lower strength, the words as readable. */
   .slot.past {
     --fill: 8%;
-    --bar: color-mix(in oklab, var(--c) 55%, var(--surface));
+    --bar: color-mix(in oklab, var(--c) 55%, var(--stage));
   }
   /* Shown as free: an outline, no fill. */
   .slot.event.free {
-    background: var(--surface);
+    background: var(--stage);
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 50%, transparent);
   }
   /* One on a calendar this vault can write to, which moves like a block. */
@@ -1375,7 +1375,7 @@
     cursor: progress;
   }
   .slot.cancelled {
-    background: var(--surface);
+    background: var(--stage);
     box-shadow: inset 0 0 0 1px var(--border);
     color: var(--fg-subtle);
   }
@@ -1410,7 +1410,7 @@
     align-items: flex-start;
     padding: 3px 6px;
     border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--c, var(--accent)) 16%, var(--surface));
+    background: color-mix(in oklab, var(--c, var(--accent)) 16%, var(--stage));
     border: 1px solid var(--c, var(--accent));
     color: var(--fg);
     font-size: var(--text-xs);
@@ -1428,7 +1428,7 @@
     right: 2px;
     z-index: 5;
     border: 1.5px solid var(--c);
-    background: color-mix(in oklab, var(--c) 14%, var(--surface));
+    background: color-mix(in oklab, var(--c) 14%, var(--stage));
     box-shadow: var(--shadow);
     cursor: grab;
   }

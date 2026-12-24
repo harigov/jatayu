@@ -103,9 +103,17 @@ one, and a card's outer edge stands on it.
 | Surface | Token                                     | Holds                                         |
 | ------- | ----------------------------------------- | --------------------------------------------- |
 | Frame   | `--chrome`, `--sidebar`, `--bg`           | The bars, the sidebar, a page of cards        |
-| Page    | `--surface`                               | Lists, a thread, a note: words on it          |
+| Page    | `--surface`; opaque, `--stage`            | Lists, a thread, a note: words on it          |
 | Raised  | `--bg-raised`; menus and toasts `--float` | Cards: a hairline, no shadow. Menus: a shadow |
 | Sunken  | `--bg-sunken`                             | Fields, tracks, wells. Never words to read    |
+
+In most themes the frame and the page are washes over a gradient, so none of
+their tokens is a colour by itself. Three rules follow. What lies on the page
+paints nothing: a bar over a thread, a message's body, a story. What the page
+scrolls under, or what covers it on a phone, is `--stage`, the page's colour made
+opaque; a menu is `--float`; the app's lock is the backdrop. And a wash is never
+ink: a halo round a point in a chart is `--card`, words on a filled button are
+`--stage`.
 
 A tile that opens something, like a folder, is a quiet fill (`--bg-hover`)
 without an edge. A card has 20 pixels inside it, 16 on a phone, and 16 between
@@ -146,5 +154,7 @@ interface's.
 Paper is the default and the reference: a frame of warm grey a step darker than
 the page, near-white paper, warm greys and an ink blue. Every theme keeps
 `--fg-subtle` at 4.5:1 or better on its cards. Glass themes keep their character
-in the backdrop; the content over it is close to plain. The assistant's button is the icon's gold on midnight in every theme,
-which is also why it does not count as a second filled button.
+in the backdrop; the content over it is close to plain. The assistant's button is
+the icon's gold on midnight in every theme, which is also why it does not count
+as a second filled button. A change to a screen is looked at in Paper and in one
+dark glass theme (Dusk): what is wrong in the others is wrong in that one.

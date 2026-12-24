@@ -1211,7 +1211,7 @@
                   onclick={() => void suggestFields()}
                 >
                   <Icon name="sparkle" size={12} />
-                  Fill in the gaps
+                  Fill gaps
                 </button>
               {/if}
               <button
@@ -1309,6 +1309,7 @@
 <style>
   .head-actions {
     display: flex;
+    flex: none;
     gap: var(--sp-2);
   }
 
@@ -1478,16 +1479,17 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Three across and two under: a grid keeps the five the same width and in
+     the same places, where a line that wraps left the last one alone. */
   .statuses {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
     gap: 3px;
     padding: 3px;
-    border-radius: var(--radius-pill);
+    border-radius: 18px;
     background: var(--bg-hover);
   }
   .status {
-    flex: 1 1 auto;
     height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     border-radius: var(--radius-pill);
@@ -1766,7 +1768,7 @@
   }
   .when {
     flex: none;
-    width: 76px;
+    width: 84px;
     font-size: var(--text-xs);
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
@@ -1878,6 +1880,7 @@
     z-index: 3;
     width: auto;
     border-left: 0;
+    background: var(--stage);
   }
   :global([data-phone]) .body {
     padding: var(--sp-4) var(--sp-4) var(--fab-clear);
@@ -1890,13 +1893,9 @@
     height: 40px;
   }
 
-  /* Three across and two under: a grid keeps the five the same width and
-     in the same places, where wrapping flex let the last two stretch and
-     moved the chosen one between rows. */
   :global([data-phone]) .statuses {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
     gap: 4px;
+    border-radius: 24px;
   }
   :global([data-phone]) .status {
     height: 40px;

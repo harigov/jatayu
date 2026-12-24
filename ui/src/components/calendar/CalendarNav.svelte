@@ -622,6 +622,7 @@
     font-variant-numeric: tabular-nums;
   }
   .reason {
+    white-space: normal;
     font-size: var(--text-xs);
     color: var(--danger);
   }

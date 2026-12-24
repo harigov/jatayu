@@ -311,7 +311,7 @@
     flex: none;
     min-height: 0;
     border-left: var(--shell-rule);
-    background: var(--bg-panel);
+    background: var(--surface);
   }
 
   /* A phone: the whole screen, over the app it was opened on -- a rail
@@ -331,6 +331,8 @@
     padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
     border-left: none;
     border-radius: 0;
+    /* Opaque: it lies over the app, which most themes would show through. */
+    background: var(--stage);
   }
   /* With the keyboard up the bar steps aside, and the composer goes down to
      the keyboard's top. */
@@ -382,7 +384,7 @@
     border-bottom: 1px solid var(--border);
   }
 
-  /* Over the conversation rather than above it: solid in the panel's colour,
+  /* Over the conversation rather than above it: solid in the page's colour,
      so a reply scrolled up goes under it without showing through, with a
      short fade at its foot. Clicks fall through to the thread; only the
      buttons and the bird itself take them. */
@@ -393,7 +395,7 @@
     align-items: flex-start;
     height: calc(var(--thread-top) + var(--sp-3));
     border-bottom: 0;
-    background: linear-gradient(var(--bg-panel) calc(100% - 12px), transparent);
+    background: linear-gradient(var(--stage) calc(100% - 12px), transparent);
     pointer-events: none;
   }
   /* Not scoped: the buttons are `IconButton`'s, so this component's own class

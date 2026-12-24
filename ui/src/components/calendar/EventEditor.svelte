@@ -661,7 +661,7 @@
     margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) 0;
     padding: var(--sp-3) var(--sp-4) var(--sp-1);
     border-bottom: 1px solid var(--border);
-    background: var(--bg-panel);
+    background: var(--stage);
   }
   .pask {
     flex-basis: 100%;

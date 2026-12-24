@@ -150,6 +150,11 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
   and `alsoInTopBar` for a pane of a page) is what a desktop's `ListBar` draws
   too: `fromTopBar` turns the one into the other, and `withAdded` puts a pane's
   buttons in its page's bar. No row of buttons of its own under the bar.
+- The bar does not repeat what the sidebar shows. The Library's shelves are tabs
+  in its bar on a phone, or with the sidebar folded, and rows of the sidebar
+  otherwise.
+- A line of facts that can wrap takes `dotted` (`app.css`), which puts the dots
+  between them and none at the start of a line. Not dots typed in the words.
 - In a menu, what deletes is last, also when a bar had no room for it.
 - A row of the Feed's queues (Up Next, In progress, History) is
   `components/feed/MediaRow.svelte`.
@@ -257,9 +262,12 @@ They are the editor's own, listed for the help sheet in `lib/editor/editor-keys.
   written out by hand,
   a scoped `> *` that misses the shared parts, and a font size or colour that is
   not a token. For the look it fails on a weight that is not 400, 500 or 600,
-  capitals, the accent as a wash, a gradient, and a dashed edge round something
-  that takes no drop. Exceptions are listed there by
-  file, each with its reason; `--list` prints what it finds.
+  capitals, the accent as a wash, a gradient, a layer over the page that the page
+  shows through, and a dashed edge round something that takes no drop. Exceptions
+  are listed there by file, each with its reason; `--list` prints what it finds.
+- `scripts/phone/check.mjs` opens every screen in a browser and fails on one that
+  is wider than the window, a dialog whose backdrop does not cover it, and words
+  read through other words. Run it in Dusk as well as Paper (`--theme dusk`).
 - `scripts/shortcuts.test.mjs` fails on two rows for one key in one app, on a
   letter that means something else than it does above, and on a button that names
   a row there is not.

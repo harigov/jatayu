@@ -247,7 +247,7 @@
     border: 0;
     border-radius: var(--radius-pill);
     background: var(--fg);
-    color: var(--bg);
+    color: var(--stage);
     font-size: var(--text-sm);
     font-weight: 500;
     cursor: pointer;

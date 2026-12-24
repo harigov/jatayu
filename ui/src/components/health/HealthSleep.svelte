@@ -673,7 +673,7 @@
   /* The surface between two stacked stages is the separator: a 1px stroke in
      the card's own colour, so nothing is outlined in a colour of its own. */
   .piece {
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 1;
   }
 

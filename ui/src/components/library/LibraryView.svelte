@@ -15,6 +15,7 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
+  import { sidebar } from '../../lib/shell/sidebar.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
   import { itemMenu } from '../../lib/shell/menus'
@@ -226,8 +227,9 @@
   const listSpec = $derived<ListBarSpec>({
     title: heading,
     detail: library.loading ? `${countLine} · loading…` : countLine,
+    // The sidebar lists the shelves: the bar has them where it is not on show.
     views:
-      library.visibleKinds.length > 1
+      (phone.on || sidebar.folded('library')) && library.visibleKinds.length > 1
         ? [
             {
               id: 'everything',

@@ -303,7 +303,7 @@
   }
   .dot {
     fill: var(--app-health, var(--accent));
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 2;
   }
 

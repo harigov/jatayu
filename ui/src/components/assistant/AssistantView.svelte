@@ -350,7 +350,7 @@
     align-items: flex-start;
     height: calc(var(--thread-top) + var(--sp-4));
     border-bottom: 0;
-    background: linear-gradient(var(--bg-raised) calc(100% - 12px), transparent);
+    background: linear-gradient(var(--stage) calc(100% - 12px), transparent);
     pointer-events: none;
   }
   /* Not scoped: the buttons are `IconButton`'s, so this component's own class

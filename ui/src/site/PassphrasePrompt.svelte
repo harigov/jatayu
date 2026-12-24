@@ -75,7 +75,7 @@
     padding: var(--sp-4);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-elevated, var(--bg));
+    background: var(--float);
   }
   h2 {
     margin: 0;

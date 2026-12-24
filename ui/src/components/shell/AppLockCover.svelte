@@ -110,7 +110,9 @@
     gap: var(--sp-4);
     padding: calc(var(--safe-top) + var(--sp-6)) calc(var(--safe-right) + var(--sp-6))
       calc(var(--safe-bottom) + var(--sp-6)) calc(var(--safe-left) + var(--sp-6));
-    background: var(--bg);
+    /* The window's own backdrop, and opaque: `--bg` is a wash in most themes,
+       which the locked page would show through. */
+    background: var(--backdrop);
     color: var(--fg);
     text-align: center;
   }

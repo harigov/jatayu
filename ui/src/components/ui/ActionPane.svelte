@@ -142,7 +142,6 @@
     height: var(--header-h);
     padding: 0 var(--sp-3);
     border-bottom: 1px solid var(--border);
-    background: var(--pane, var(--bg-raised));
   }
   /* A phone's floats in the place of the app selector, the same size and
      shape, with the assistant's button at its side: `.floatbar`, app.css. */

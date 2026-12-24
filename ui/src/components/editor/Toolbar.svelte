@@ -500,6 +500,6 @@
   :global([data-phone]) .keep.ready {
     position: sticky;
     right: 0;
-    background: var(--surface);
+    background: var(--stage);
   }
 </style>

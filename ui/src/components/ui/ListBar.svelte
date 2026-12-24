@@ -84,7 +84,7 @@
   {#if views || active.length > 0}
     <div class="chips">
       {#if views}
-        <div class="filters" role="tablist" aria-label={spec.viewsLabel ?? 'Views'}>
+        <div class="filters" class:slim role="tablist" aria-label={spec.viewsLabel ?? 'Views'}>
           {#each views as v (v.id)}
             <button
               class="filter"
@@ -413,6 +413,24 @@
   .filter.icon-only {
     position: relative;
     padding: 0 var(--sp-2);
+  }
+  /* Many tabs over a narrow list stay on one line: the marks close up, and
+     the open one's name gives way before the strip does. */
+  .filters.slim {
+    flex-wrap: nowrap;
+    max-width: 100%;
+  }
+  .slim .filter {
+    min-width: 0;
+  }
+  .slim .filter.icon-only {
+    flex: 0 1 30px;
+    justify-content: center;
+    padding: 0;
+  }
+  .slim .filter.on > span:not(.n) {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   /* Something new in it, where there is no room to say how much. */
   .mark {

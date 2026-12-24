@@ -141,7 +141,7 @@ const scenarios = [
     name: 'shelf-from-views',
     run: async (ctx) => {
       await barView(ctx.page, 'Movies', () =>
-        press(ctx.page.locator('.listbar [data-view]', { hasText: 'Movies' })),
+        press(ctx.page.locator('.side-row', { hasText: 'Movies' }).first()),
       )
       await ctx.settle()
     },

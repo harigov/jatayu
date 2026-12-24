@@ -530,7 +530,7 @@
     stroke-width: 1;
   }
   .here {
-    fill: var(--bg);
+    fill: var(--card);
     stroke: var(--c);
     stroke-width: 2;
   }

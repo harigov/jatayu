@@ -582,9 +582,13 @@
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
+  /* As wide on a row with two buttons as on one with four, so the amounts
+     stand in one column. */
   .acct-actions {
     flex: none;
     display: flex;
+    justify-content: flex-end;
+    width: calc(4 * 28px + 3 * 2px);
     gap: 2px;
     opacity: 0;
     transition: opacity var(--fast) var(--ease);
@@ -662,6 +666,7 @@
     min-height: 36px;
   }
   :global([data-phone]) .acct-actions {
+    width: auto;
     margin-right: calc(var(--sp-3) * -1);
     opacity: 1;
   }

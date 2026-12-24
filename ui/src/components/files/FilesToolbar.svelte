@@ -573,7 +573,7 @@
   </nav>
 {/if}
 
-<!-- Photos and an open album have their bar in `PhotosBar`. -->
+<!-- Photos have their bar in `PhotosBar`; an open album heads itself, in `AlbumsView`. -->
 {#if view !== 'photos' && !inAlbum}
   <ListBar spec={listSpec} />
 {/if}

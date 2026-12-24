@@ -26,7 +26,6 @@
   import FileThumb from './FileThumb.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
-  import PhotosBar from './PhotosBar.svelte'
   import PhotosTimeline from './PhotosTimeline.svelte'
 
   /** A cover's edge in the grid of albums. */
@@ -126,21 +125,17 @@
               run: () => files.deleteAlbum(album),
             },
           ],
-          // A desktop has the size of the tiles in `PhotosBar`.
-          more: () =>
-            phone.on
-              ? [
-                  {
-                    label: 'Size of the pictures',
-                    icon: 'grid',
-                    items: ZOOMS.map((z) => ({
-                      label: z.label,
-                      checked: zoom === z.id,
-                      run: () => setZoom(z.id),
-                    })),
-                  },
-                ]
-              : [],
+          more: () => [
+            {
+              label: 'Size of the pictures',
+              icon: 'grid',
+              items: ZOOMS.map((z) => ({
+                label: z.label,
+                checked: zoom === z.id,
+                run: () => setZoom(z.id),
+              })),
+            },
+          ],
         }
       : null,
   )
@@ -284,8 +279,6 @@
       {:else}
         <div class="about-line">{@render describing()}</div>
       {/if}
-
-      <PhotosBar {zoom} onzoom={setZoom} />
 
       <PhotosTimeline
         items={files.visibleFiles}
