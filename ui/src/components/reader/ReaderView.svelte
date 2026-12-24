@@ -502,7 +502,7 @@
           <EmptyState lead="This document could not be opened.">
             {#snippet note()}{reader.error}{/snippet}
             {#snippet action()}
-              <button class="btn btn-primary" onclick={() => reader.close()}>Close</button>
+              <button class="btn btn-outline" onclick={() => reader.close()}>Close</button>
             {/snippet}
           </EmptyState>
         {:else if pdfError}
@@ -618,7 +618,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px var(--sp-2);
-    min-height: 56px;
+    min-height: var(--header-h);
     padding: var(--sp-2) var(--sp-4);
     border-bottom: 1px solid var(--border);
   }
@@ -636,7 +636,7 @@
   }
   .jump .field {
     width: 4.2em;
-    height: 28px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     text-align: center;
   }
@@ -648,7 +648,7 @@
   }
   .percent {
     min-width: 48px;
-    height: 32px;
+    height: var(--ctl);
     border-radius: var(--radius-pill);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
@@ -700,7 +700,6 @@
     gap: var(--sp-2);
     padding: 6px var(--sp-4);
     border-bottom: 1px solid var(--border);
-    background: var(--bg-sunken);
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }

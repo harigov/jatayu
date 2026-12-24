@@ -74,6 +74,17 @@ are `SubTabs`, and choices that carry facts or buttons of their own are cards.
 `keys` makes the arrows move the choice, as in `Choice` and the grades in
 Practice; the others do not have it yet.
 
+`<DayPicker week={…} picked={…} ontoggle={…} label="…" />`,
+`components/ui/DayPicker.svelte`, is the one row of days of the week, for
+anything that happens on some of them: a routine, a reminder, a repeating
+event, a site's limit. The week itself is `NUMBERED_WEEK` or `LETTERED_WEEK` in
+`lib/ui/week.ts`, by how the record keeps its days.
+
+## A row on a phone
+
+A row carries one button at most, and it is ⋯. What a pointer finds as icons at
+the end of the row is in that menu, and the same menu answers a right-click.
+
 ## Sidebars
 
 `components/ui/sidebar/` draws what `app.css`'s "Sidebars" styles.
@@ -152,6 +163,8 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
   `.sr-only`.
 - A section label is `.eyebrow`. A page's column is `--page-w` or `--page-w-wide`,
   a rail beside a list `--detail-w`, a list beside a page `--list-w`.
+- How things look -- which weight, which grey, where the accent goes, what gets a
+  box -- is [design-language.md](design-language.md).
 - Sizes and colours come from the tokens in `theme.css`. No pixel font sizes, no
   hex colours outside art and brand marks. `--text-2xs` is only for a count on an
   icon and the figures on a chart's axis.
@@ -243,7 +256,9 @@ They are the editor's own, listed for the help sheet in `lib/editor/editor-keys.
   a segmented control, a sidebar row or heading, a popover or a picker's list
   written out by hand,
   a scoped `> *` that misses the shared parts, and a font size or colour that is
-  not a token. Exceptions are listed there by
+  not a token. For the look it fails on a weight that is not 400, 500 or 600,
+  capitals, the accent as a wash, a gradient, and a dashed edge round something
+  that takes no drop. Exceptions are listed there by
   file, each with its reason; `--list` prints what it finds.
 - `scripts/shortcuts.test.mjs` fails on two rows for one key in one app, on a
   letter that means something else than it does above, and on a button that names

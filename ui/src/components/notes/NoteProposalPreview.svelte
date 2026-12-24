@@ -84,7 +84,7 @@
       >
         Decline
       </button>
-      <button class="btn btn-primary" disabled={busy} onclick={accept}>Accept</button>
+      <button class="btn btn-outline" disabled={busy} onclick={accept}>Accept</button>
     </footer>
   </div>
 {/if}
@@ -116,8 +116,11 @@
     gap: 4px;
     margin-bottom: var(--sp-2);
     font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--accent);
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+  .badge :global(svg) {
+    color: var(--wing-ink);
   }
   .title {
     font-family: var(--font-read);
@@ -129,31 +132,28 @@
   }
   .why {
     margin-top: var(--sp-2);
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--accent) 8%, transparent);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
   .tags {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-1);
+    gap: var(--sp-3);
     margin-top: var(--sp-3);
   }
   .chip {
-    padding: 2px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+  }
+  .chip::before {
+    content: '#';
   }
 
   .body {
     font-family: var(--font-read);
-    font-size: var(--text-base);
-    line-height: var(--leading-normal);
+    font-size: var(--text-prose);
+    line-height: var(--leading-prose);
     color: var(--fg);
     white-space: pre-wrap;
   }
@@ -168,19 +168,38 @@
   .wordcount {
     margin-top: var(--sp-4);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .status {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    height: 46px;
+    height: 52px;
     padding: 0 var(--fab-clear) 0 var(--sp-4);
-    border-top: 1px solid var(--border);
     flex: none;
   }
   .status .spacer {
     flex: 1;
+  }
+
+  /* ── On a phone ──────────────────────────────────────────────────────── */
+
+  :global([data-phone]) .page {
+    padding: var(--sp-3) var(--sp-4) var(--sp-8);
+  }
+  :global([data-phone]) .badge,
+  :global([data-phone]) .accepts,
+  :global([data-phone]) .wordcount {
+    font-size: var(--text-sm);
+  }
+  /* The bar of apps floats over the foot of the page, and the two answers
+     have to stand clear of it. */
+  :global([data-phone]) .status {
+    height: auto;
+    padding: var(--sp-2) var(--sp-4) var(--bar-clear);
+  }
+  :global([data-phone]) .status .btn {
+    height: 44px;
   }
 </style>

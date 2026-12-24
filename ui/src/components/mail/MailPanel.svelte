@@ -597,8 +597,7 @@
             {#each recommendationActions(rec.kind) as act (act.id)}
               <button
                 class="btn btn-sm"
-                class:btn-primary={act.primary}
-                class:btn-outline={!act.primary}
+                class:btn-outline={act.primary}
                 disabled={busy !== null}
                 onclick={() => void runAction(rec, act.id)}>{act.label}</button
               >
@@ -714,7 +713,7 @@
   }
   .swatch.personal,
   .seg.personal {
-    background: var(--accent);
+    background: var(--app-mail);
   }
   .swatch.bulk,
   .seg.bulk {
@@ -781,8 +780,8 @@
     gap: var(--sp-2);
     padding-top: var(--sp-1);
     border-top: 1px solid var(--border);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
   }
   .axis .cap {
@@ -824,12 +823,12 @@
     flex: 1 1 180px;
   }
   .what b {
-    font-weight: 600;
+    font-weight: 500;
     overflow-wrap: anywhere;
   }
   .what small {
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .acts,
   .rec-acts {
@@ -850,8 +849,8 @@
   }
   .quiet-dismiss {
     padding: 0 4px;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
   .quiet-dismiss:hover,
   .quiet-dismiss:focus-visible {
@@ -870,8 +869,10 @@
     grid-template-areas:
       'who when'
       'subject subject';
+    width: calc(100% + var(--sp-4));
+    margin-inline: calc(-1 * var(--sp-2));
     gap: 1px var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2);
     align-items: baseline;
   }
   .look-row .who {
@@ -880,13 +881,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
-    font-size: var(--text-sm);
+    font-weight: 500;
+    font-size: var(--text-base);
   }
   .look-row .when {
     grid-area: when;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .look-row .subject {
@@ -895,7 +897,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   /* The part of a row that shows its mail: a button over the text, so the
@@ -905,7 +907,7 @@
     min-width: 0;
     padding: var(--sp-1) var(--sp-2);
     margin: calc(var(--sp-1) * -1) calc(var(--sp-2) * -1);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: var(--radius);
     border: 0;
     background: none;
     text-align: left;
@@ -914,7 +916,21 @@
   }
   .row-main:hover,
   .row-main:focus-visible {
-    background: var(--bg-hover, color-mix(in oklab, var(--fg) 6%, transparent));
+    background: var(--bg-hover);
+  }
+  /* Beside a pointer a sender's buttons wait for it, so the list reads as
+     names. */
+  @media (hover: hover) {
+    .icons {
+      opacity: 0;
+    }
+    .sender-rows li:hover .icons,
+    .sender-rows li:focus-within .icons {
+      opacity: 1;
+    }
+  }
+  :global([data-phone]) .icons {
+    opacity: 1;
   }
   :global([data-phone]) .acts,
   :global([data-phone]) .rec-acts {

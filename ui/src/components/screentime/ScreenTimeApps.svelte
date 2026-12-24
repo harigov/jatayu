@@ -130,6 +130,8 @@
     void screentime.saveLabel(row.key, row.kind, { name: next === row.defaultName ? '' : next })
   }
 
+  const names: Record<string, HTMLInputElement | undefined> = {}
+
   function nameKeys(row: ScreenAppRow, e: KeyboardEvent) {
     const input = e.currentTarget as HTMLInputElement
     if (e.key === 'Enter') {
@@ -146,6 +148,9 @@
   function rowMenu(row: ScreenAppRow): MenuItem[] {
     const name = rowName(row)
     return tidyMenu([
+      // The name is a field in its row, which only a pointer passing over it
+      // finds out.
+      { label: 'Rename', icon: 'pencil', run: () => names[row.key]?.select() },
       {
         label: row.label?.ignored ? 'Count it again' : 'Ignore',
         icon: row.label?.ignored ? 'eye' : 'hidden',
@@ -195,11 +200,12 @@
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class="list-row" class:ignored oncontextmenu={(e) => menu.show(e, rowMenu(row))}>
               <span class="glyph" aria-hidden="true">
-                <Icon name={row.kind === 'site' ? 'globe' : 'monitor'} size={15} />
+                <Icon name={row.kind === 'site' ? 'globe' : 'monitor'} size={16} />
               </span>
 
               <div class="who">
                 <input
+                  bind:this={names[row.key]}
                   class="name"
                   value={name}
                   aria-label="Name of {keyText(row.key)}"
@@ -290,14 +296,19 @@
     list-style: none;
   }
 
+  li + li {
+    border-top: 1px solid var(--border);
+  }
   .list-row {
     display: flex;
     align-items: center;
     gap: var(--sp-3);
     padding: var(--sp-2) var(--sp-3);
   }
-  .list-row.ignored .who,
-  .list-row.ignored .secs,
+  .list-row.ignored .name,
+  .list-row.ignored .secs {
+    color: var(--fg-subtle);
+  }
   .list-row.ignored .glyph {
     opacity: 0.5;
   }
@@ -306,10 +317,8 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
+    width: 16px;
+    height: 16px;
     color: var(--fg-subtle);
   }
 
@@ -341,14 +350,14 @@
   .name:focus {
     outline: none;
     border-color: var(--accent);
-    background: var(--bg);
+    background: var(--bg-raised);
   }
   .key {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
 
   .split {
@@ -375,7 +384,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .secs {
@@ -411,7 +420,7 @@
     grid-column: 1;
     grid-row: 1 / span 2;
     align-self: start;
-    margin-top: 6px;
+    margin-top: 4px;
   }
   :global([data-phone]) .who {
     grid-column: 2 / span 2;
@@ -441,11 +450,8 @@
     grid-column: 4;
     grid-row: 2;
   }
-  /* No hover on touch, so say the name can be edited. */
-  :global([data-phone]) .name {
-    border-color: var(--border);
-  }
   :global([data-phone]) .split {
-    min-height: 36px;
+    min-height: 40px;
+    font-size: var(--text-sm);
   }
 </style>

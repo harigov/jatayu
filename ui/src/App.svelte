@@ -838,19 +838,10 @@
     flex-direction: column;
     height: 100%;
   }
-  /* On a phone the page fades out before it reaches the floating bar, so no
-     half-covered line of it is left showing round the bar's edges. */
-  :global([data-phone]) .shell:has(:global([data-bottom-bar]))::after {
-    content: '';
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 28;
-    height: calc(var(--bar-clear) + var(--sp-4));
-    background: linear-gradient(to top, var(--bg) 45%, transparent);
-    pointer-events: none;
-  }
-  :global(:root[data-keyboard]) .shell::after {
-    display: none;
+  /* What the page fades out into under a phone's floating bar (`.barfade`,
+     app.css): the colour of a list, or of a page of cards. */
+  :global([data-phone]) .shell:has(:global(.card-page)) {
+    --fade: var(--bg);
   }
 
   /* The frame's panels in a row: the app bar, the sidebar, the stage the
@@ -916,6 +907,9 @@
        not one more filled button beside the screen's own. */
     background: var(--wing-night);
     color: var(--wing-gold);
+    /* The back feathers nearly as bright as the front one: at a third of its
+       strength they are mud on a dark disc. */
+    --symbol-back: 0.7;
     box-shadow:
       inset 0 0 0 1px rgb(255 255 255 / 0.1),
       0 2px 8px rgb(18 22 40 / 0.18);
@@ -937,6 +931,10 @@
     width: var(--floatbar-fab);
     height: var(--floatbar-fab);
     z-index: 62;
+  }
+  :global([data-phone]) .float :global(svg) {
+    width: 29px;
+    height: 29px;
   }
   .float:hover {
     scale: 1.06;

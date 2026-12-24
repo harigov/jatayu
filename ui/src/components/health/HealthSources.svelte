@@ -727,7 +727,7 @@
   }
   dt {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   dd {
     margin: 0;
@@ -757,13 +757,13 @@
     place-items: center;
     width: 22px;
     height: 28px;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     cursor: grab;
   }
   .place {
     width: 1.4em;
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   .rank :global(.up svg) {

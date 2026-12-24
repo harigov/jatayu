@@ -214,12 +214,15 @@
     display: flex;
     align-items: center;
     gap: var(--sp-1);
-    height: 32px;
+    height: var(--ctl-lg);
     padding: 0 var(--sp-1) 0 var(--sp-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--bg-raised);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
+  }
+  .line:focus-within {
+    border-color: var(--accent);
   }
 
   .line input {
@@ -240,7 +243,7 @@
   .preview {
     margin: var(--sp-2) 0 0;
     padding: 0 var(--sp-1);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: 1.5;
   }
@@ -257,7 +260,7 @@
   }
 
   .preview.said {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .known {
@@ -273,15 +276,14 @@
     display: flex;
     align-items: center;
     gap: var(--sp-1);
-    padding: 2px var(--sp-2) 2px 2px;
-    border: 1px solid var(--border);
+    min-height: var(--ctl-sm);
+    padding: 0 var(--sp-3) 0 var(--sp-1);
     border-radius: var(--radius-pill);
-    background: none;
+    background: var(--bg-hover);
   }
 
   .chip:hover {
-    border-color: var(--c);
-    background: var(--bg-hover);
+    background: var(--bg-active);
   }
 
   .cname {
@@ -304,6 +306,8 @@
     min-height: 40px;
     padding-right: var(--sp-3);
   }
+  :global([data-phone]) .hint,
+  :global([data-phone]) .preview,
   :global([data-phone]) .cname {
     font-size: var(--text-sm);
   }

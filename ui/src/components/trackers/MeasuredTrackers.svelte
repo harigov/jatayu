@@ -194,7 +194,7 @@
 </script>
 
 {#if offered.length > 0 || followed.length > 0}
-  <p class="glabel">Follow how you speak in meetings</p>
+  <p class="eyebrow glabel">Follow how you speak in meetings</p>
 {/if}
 
 {#if followed.length > 0}
@@ -226,6 +226,7 @@
             <label>
               <span>Name</span>
               <input
+                class="field"
                 value={tracker.name}
                 onchange={(e) => void rename(tracker, e.currentTarget.value)}
               />
@@ -236,6 +237,7 @@
                 <label>
                   <span>{k.label}</span>
                   <select
+                    class="field"
                     value={chosen(tracker, k.key)}
                     onchange={(e) => void narrow(tracker, k.key, e.currentTarget.value)}
                   >
@@ -307,9 +309,6 @@
 <style>
   .glabel {
     margin: var(--sp-4) 0 var(--sp-2);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 600;
   }
   .followed {
     display: flex;
@@ -340,11 +339,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-sm);
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: 500;
   }
   .sub {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .body {
@@ -352,9 +351,7 @@
     flex-direction: column;
     gap: var(--sp-2);
     margin-top: var(--sp-2);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    padding-bottom: var(--sp-2);
   }
   label {
     display: flex;
@@ -367,23 +364,17 @@
     flex: none;
     color: var(--fg-subtle);
   }
-  input,
-  select {
+  .field {
     flex: 1;
     min-width: 0;
-    height: 30px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
+    height: var(--ctl);
     font-size: var(--text-sm);
   }
   .foot {
     justify-content: space-between;
   }
   .link {
+    min-height: var(--ctl-sm);
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
@@ -403,12 +394,12 @@
     align-items: center;
     gap: var(--sp-2);
     padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-1);
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
     font-size: var(--text-sm);
   }
   .preset:hover:not(:disabled) {
-    background: var(--bg-hover);
+    background: var(--bg-active);
   }
   .preset:disabled {
     opacity: 0.5;
@@ -423,8 +414,10 @@
     flex-basis: 100%;
   }
 
-  :global([data-phone]) input,
-  :global([data-phone]) select {
+  :global([data-phone]) .sub {
+    font-size: var(--text-sm);
+  }
+  :global([data-phone]) .field {
     height: 44px;
     font-size: var(--text-md);
   }

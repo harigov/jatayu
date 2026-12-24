@@ -279,15 +279,17 @@
     flex-direction: column;
     gap: 4px;
   }
+  /* This window has the theme but not `app.css`, so the shared parts are
+     drawn here to match. */
   .eyebrow {
-    font-size: 11px;
+    font-size: var(--text-sm);
     font-weight: 600;
-    color: var(--fg-subtle);
+    color: var(--fg-muted);
   }
   .quote {
     margin: 0;
-    font-size: 12.5px;
-    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -307,7 +309,7 @@
     background: transparent;
     color: var(--fg);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--text-base);
     text-align: left;
     cursor: pointer;
   }
@@ -318,7 +320,7 @@
   }
   kbd {
     font: inherit;
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--fg-subtle);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
@@ -326,7 +328,7 @@
   }
   .status {
     margin: 4px 2px;
-    font-size: 13.5px;
+    font-size: var(--text-sm);
     line-height: 1.4;
     display: flex;
     align-items: center;
@@ -361,22 +363,27 @@
   }
   .btn {
     font: inherit;
-    font-size: 13px;
-    padding: 5px 12px;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    height: var(--ctl-sm);
+    padding: 0 12px;
     border-radius: var(--radius-pill);
-    border: 1px solid transparent;
-    background: var(--accent);
-    color: var(--fg-on-accent);
+    border: 0;
+    background: var(--bg-active);
+    color: var(--fg);
     cursor: pointer;
   }
   .btn.quiet {
     background: transparent;
-    border-color: var(--border);
+    color: var(--fg-muted);
+  }
+  .btn.quiet:hover {
+    background: var(--bg-hover);
     color: var(--fg);
   }
   footer {
-    font-size: 11px;
-    color: var(--fg-faint);
+    font-size: var(--text-2xs);
+    color: var(--fg-subtle);
     text-align: right;
   }
 </style>

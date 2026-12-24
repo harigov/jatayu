@@ -126,7 +126,7 @@
         </button>
       {/if}
       <button
-        class="btn btn-outline"
+        class="btn btn-sm btn-outline"
         disabled={assistantDay.thinking || noThinkingLeft}
         title={noThinkingLeft
           ? 'It has used today’s times to think it through; raise the limit under Settings → Assistant → Proactive.'
@@ -143,12 +143,12 @@
 <style>
   .heading {
     margin: 0;
-    color: var(--fg);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
     font-weight: 600;
   }
   .dim {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-weight: 400;
   }
   .today {
@@ -183,7 +183,7 @@
     gap: var(--sp-1);
     padding: var(--sp-3);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--bg-raised);
     min-width: 0;
   }
@@ -200,7 +200,7 @@
   }
   .why,
   .outcome {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
   .outcome[data-outcome='failed'] {

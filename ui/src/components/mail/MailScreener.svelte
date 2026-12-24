@@ -178,7 +178,7 @@
       {@const busy = screener.isBusy(sender)}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <article
-        class="card screener-card"
+        class="screener-card"
         class:focused={focused === index}
         role="listitem"
         tabindex="0"
@@ -229,7 +229,7 @@
         <div class="actions">
           {#if faded}
             <button
-              class="btn btn-primary btn-sm"
+              class="btn btn-outline btn-sm"
               disabled={busy}
               title="Not asked again for 6 months"
               aria-label="Keep — not asked again for 6 months"
@@ -246,14 +246,14 @@
             >
           {:else}
             <button
-              class="btn btn-primary btn-sm"
+              class="btn btn-outline btn-sm"
               disabled={busy}
               data-shortcut="mail:screener-allow"
               aria-keyshortcuts="A"
               onclick={() => allow(sender)}>Allow</button
             >
             <button
-              class="btn btn-sm btn-outline"
+              class="btn btn-sm"
               disabled={busy}
               aria-haspopup="menu"
               aria-label="Allow as a category"
@@ -295,24 +295,25 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-3);
-    padding: var(--sp-3) var(--sp-4) calc(var(--fab-clear) + var(--sp-4));
+    padding: 0 var(--sp-4) calc(var(--fab-clear) + var(--sp-4));
   }
+  /* One sender to a row, told apart by a hairline. */
   .screener-card {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg-raised);
+    padding: var(--sp-4) 0;
     min-width: 0;
     outline: none;
   }
+  .screener-card + .screener-card {
+    border-top: 1px solid var(--border);
+  }
   .screener-card:focus-visible,
   .screener-card.focused:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
+    border-radius: var(--radius-sm);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .head {
     display: flex;
@@ -331,7 +332,7 @@
   }
   .name {
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
     overflow-wrap: anywhere;
   }
@@ -345,16 +346,12 @@
     align-items: center;
     gap: 4px;
     flex: none;
-    padding: 1px 8px;
-    border-radius: 999px;
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 500;
   }
   .account {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     overflow-wrap: anywhere;
   }
   .reason {
@@ -363,9 +360,9 @@
     line-height: var(--leading-normal);
   }
   .let-through {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--accent);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--fg-muted);
   }
   .subjects {
     display: flex;
@@ -414,24 +411,6 @@
     gap: var(--sp-1);
     padding-top: var(--sp-1);
   }
-  .actions .btn {
-    height: 30px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
-  }
-  .actions .btn-primary {
-    color: var(--fg-on-accent);
-  }
-  .btn-outline {
-    border: 1px solid var(--border);
-  }
-
-  :global([data-phone]) .screener-list {
-    padding: var(--sp-3) var(--sp-3) calc(var(--fab-clear) + var(--sp-4));
-  }
-  :global([data-phone]) .screener-card {
-    padding: var(--sp-3);
-  }
   :global([data-phone]) .actions {
     gap: var(--sp-2);
   }
@@ -440,6 +419,6 @@
     padding: 0 var(--sp-3);
   }
   :global([data-phone]) .subject-link {
-    min-height: 36px;
+    min-height: 40px;
   }
 </style>

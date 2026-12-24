@@ -73,8 +73,9 @@
     flex-direction: column;
     gap: var(--sp-3);
     padding: var(--sp-4);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
   }
   .head {
     display: flex;
@@ -121,7 +122,7 @@
     display: block;
     height: 100%;
     border-radius: 3px;
-    background: var(--accent);
+    background: var(--app-assistant);
   }
   .fill.warn {
     background: var(--warning);

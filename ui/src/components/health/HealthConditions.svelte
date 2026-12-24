@@ -301,13 +301,13 @@
     gap: var(--sp-2);
   }
   .name {
-    font-size: var(--text-md);
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: 500;
     color: var(--fg);
   }
   .sub {
     font-size: var(--text-sm);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
   }
 
   .card {

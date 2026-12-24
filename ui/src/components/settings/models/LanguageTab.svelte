@@ -144,7 +144,7 @@
   {:else if canConnect}
     <SettingRow label="One account for every model" hint="No key to copy.">
       <button
-        class="btn btn-primary"
+        class="btn btn-outline"
         disabled={routerBusy}
         onclick={() => void form.connectRouter()}
       >

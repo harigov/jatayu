@@ -198,7 +198,6 @@
     gap: var(--sp-3);
     min-width: 0;
     padding: var(--sp-4);
-    border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg-sunken);
   }

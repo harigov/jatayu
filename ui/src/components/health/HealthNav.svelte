@@ -108,6 +108,10 @@
     font-size: var(--text-sm);
   }
 
+  :global([data-phone]) .side-nav :global(.sub) {
+    font-size: var(--text-base);
+  }
+
   .side-nav :global(.settings) {
     margin-top: var(--sp-4);
     color: var(--fg-subtle);

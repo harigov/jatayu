@@ -751,7 +751,7 @@
   }
   .seen.off {
     background: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .seen.off .seen-app,
   .seen.off .seen-what {
@@ -759,7 +759,7 @@
   }
   .seen-app {
     flex: none;
-    font-weight: 600;
+    font-weight: 500;
   }
   .seen-sep {
     flex: none;
@@ -768,7 +768,7 @@
   .seen-play {
     flex: none;
     display: inline-flex;
-    color: var(--accent);
+    color: var(--fg-muted);
   }
   .seen-what {
     min-width: 0;
@@ -791,15 +791,16 @@
     gap: var(--sp-2);
     align-items: flex-end;
   }
+  /* One sunken field. The border arrives with focus, in a neutral: the box
+     has focus as soon as the page opens, and an accent ring at rest is loud. */
   :global(.thread:where(.page)) .compose {
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-xl);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow);
+    border: 1px solid transparent;
+    border-radius: var(--radius-lg);
+    background: var(--bg-sunken);
   }
   :global(.thread:where(.page)) .compose:focus-within {
-    border-color: var(--accent);
+    border-color: var(--border-strong);
   }
   textarea {
     flex: 1;
@@ -810,9 +811,9 @@
     overflow-y: hidden;
     user-select: text;
     padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
+    border: 1px solid transparent;
+    border-radius: var(--radius-lg);
+    background: var(--bg-sunken);
     color: var(--fg);
     font: inherit;
     font-size: var(--text-base);
@@ -820,7 +821,7 @@
   }
   textarea:focus {
     outline: none;
-    border-color: var(--accent);
+    border-color: var(--border-strong);
   }
   :global(.thread:where(.page)) textarea {
     min-height: calc(1lh + 12px);
@@ -835,16 +836,14 @@
     width: 32px;
     height: 32px;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: 50%;
     background: var(--accent);
     color: var(--fg-on-accent);
     cursor: pointer;
   }
-  :global(.thread:where(.page)) .send {
-    border-radius: 50%;
-  }
   .send:disabled {
-    opacity: 0.4;
+    background: var(--bg-hover);
+    color: var(--fg-faint);
     cursor: default;
   }
   .send.stop {
@@ -867,13 +866,12 @@
      the panel as on the page. */
   :global([data-phone]) .compose {
     padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
-    border: 1px solid var(--border-strong);
+    border: 1px solid transparent;
     border-radius: var(--radius-xl);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow);
+    background: var(--bg-sunken);
   }
   :global([data-phone]) .compose:focus-within {
-    border-color: var(--accent);
+    border-color: var(--border-strong);
   }
   :global([data-phone]) textarea {
     padding: 11px 0;
@@ -884,9 +882,6 @@
   :global([data-phone]) .send {
     width: 44px;
     height: 44px;
-  }
-  :global([data-phone]) .send {
-    border-radius: 50%;
   }
   /* No scrollbar: a finger scrolls it, and Android's webview drew one the
      whole height of an empty field it rounded a fraction of a line over. */

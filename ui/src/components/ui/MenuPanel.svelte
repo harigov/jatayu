@@ -418,7 +418,7 @@
     justify-content: center;
     width: 15px;
     flex: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .item:hover .mark,
   .item:focus-visible .mark {
@@ -442,7 +442,7 @@
   .hint {
     flex: none;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
 
@@ -450,7 +450,7 @@
   .on {
     display: flex;
     flex: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .rule {

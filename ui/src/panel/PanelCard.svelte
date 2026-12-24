@@ -617,8 +617,8 @@
 
 <style>
   /* The card: the theme's floating fill -- nearly opaque in every theme, so
-     whatever is behind the window never shows through the words -- washed at
-     the top with a breath of its app's colour; a hairline rim, the theme's
+     whatever is behind the window never shows through the words -- a hairline
+     rim, the theme's
      highlight along it where the theme is glass, and a shadow that fits in
      the window's margin (`--shadow`: the larger `--shadow-lg` would be cut
      off square at the window's edge). */
@@ -632,11 +632,6 @@
     padding: 12px 16px 14px;
     border-radius: var(--radius-xl);
     background-color: var(--float);
-    background-image: linear-gradient(
-      to bottom,
-      color-mix(in oklab, var(--kind) 9%, transparent),
-      transparent 96px
-    );
     color: var(--fg);
     box-shadow:
       var(--edge),
@@ -688,7 +683,7 @@
     min-width: 0;
     height: 20px;
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1;
   }
 
@@ -716,6 +711,11 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    color: var(--fg-muted);
+  }
+
+  .card[data-tone='attention'] .kicker,
+  .card[data-tone='trouble'] .kicker {
     color: color-mix(in oklab, var(--tone) 72%, var(--fg));
   }
 
@@ -787,8 +787,6 @@
 
   /* ── a recording under way ──────────────────────────────────────────── */
 
-  /* ── a recording under way ──────────────────────────────────────────── */
-
   /* One scale for the whole card: 14 at the sides, 12 above and below and
      between its parts, 8 under the strip, 10 inside the control row. */
   .card.live {
@@ -829,16 +827,6 @@
     font-weight: 600;
   }
 
-  .live .symbol {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-md);
-  }
-
-  .live .titles {
-    min-height: 28px;
-  }
-
   /* The level and the button that silences it, as one control: a pill whose
      bars stop and whose button turns red while the meeting cannot hear. */
   .mic {
@@ -849,7 +837,7 @@
     gap: 6px;
     padding: 0 4px 0 11px;
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--kind) 10%, transparent);
+    background: color-mix(in oklab, var(--fg) 6%, transparent);
     --meter: color-mix(in oklab, var(--kind) 85%, var(--fg));
   }
 
@@ -867,7 +855,7 @@
     border: 0;
     border-radius: 50%;
     background: transparent;
-    color: color-mix(in oklab, var(--kind) 70%, var(--fg));
+    color: var(--fg-muted);
     cursor: pointer;
     transition:
       background var(--fast) var(--ease),
@@ -899,7 +887,6 @@
     margin-left: auto;
     padding: 2px;
     border-radius: var(--radius-pill);
-    background-image: none;
   }
 
   .capsule {
@@ -986,7 +973,7 @@
     padding-left: 0;
     font-family: var(--font-ui);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .dictation .capsule :global(.meter) {
@@ -1061,13 +1048,10 @@
   .symbol {
     flex: none;
     align-self: flex-start;
-    width: 36px;
-    height: 36px;
+    width: 22px;
+    height: 22px;
     display: grid;
     place-items: center;
-    border-radius: var(--radius-lg);
-    background: color-mix(in oklab, var(--kind) 15%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--kind) 18%, transparent);
     color: var(--kind);
   }
 
@@ -1078,7 +1062,7 @@
     flex-direction: column;
     justify-content: center;
     gap: 2px;
-    min-height: 36px;
+    min-height: 22px;
   }
 
   .title {
@@ -1120,9 +1104,9 @@
     padding: 0;
     border: 0;
     background: transparent;
-    color: color-mix(in oklab, var(--kind) 70%, var(--fg));
+    color: var(--accent);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
   }
 
@@ -1241,7 +1225,7 @@
     background: transparent;
     color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -1255,8 +1239,8 @@
   }
 
   .tuck.on {
-    background: color-mix(in oklab, var(--kind) 14%, transparent);
-    color: color-mix(in oklab, var(--kind) 70%, var(--fg));
+    background: var(--bg-active);
+    color: var(--fg);
   }
 
   .foot.under {
@@ -1300,7 +1284,7 @@
     background: color-mix(in oklab, var(--fg) 6%, transparent);
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -1325,7 +1309,6 @@
   }
 
   .act.danger {
-    background: color-mix(in oklab, var(--danger) 10%, transparent);
     color: var(--danger);
   }
 
@@ -1340,7 +1323,6 @@
   .act.primary {
     background: var(--accent);
     color: var(--fg-on-accent);
-    box-shadow: var(--shadow-sm);
   }
 
   .act.primary :global(svg) {
@@ -1374,7 +1356,7 @@
     background: transparent;
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
   }
 

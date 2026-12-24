@@ -27,6 +27,7 @@
     type RepeatDay,
   } from '../../lib/calendar/recurrence'
   import type { Frequency, Recurrence } from '../../lib/types'
+  import DayPicker from '../ui/DayPicker.svelte'
 
   let {
     value,
@@ -166,7 +167,7 @@
 <div class="repeat">
   <select
     {id}
-    class="pick"
+    class="field pick"
     {disabled}
     value={showingCustom ? 'custom' : matched}
     onchange={(e) => pick(e.currentTarget.value)}
@@ -182,7 +183,7 @@
       <div class="line">
         <span class="word">Every</span>
         <input
-          class="pick num"
+          class="field pick num"
           type="number"
           min="1"
           max="999"
@@ -192,7 +193,7 @@
           onchange={(e) => edit({ interval: Number(e.currentTarget.value) || 1 })}
         />
         <select
-          class="pick"
+          class="field pick"
           aria-label="Unit"
           {disabled}
           value={working.frequency}
@@ -206,23 +207,16 @@
       </div>
 
       {#if working.frequency === 'weekly'}
-        <div class="days" role="group" aria-label="On these days">
-          {#each week as d (d)}
-            {@const on = (working.weekdays?.length ? working.weekdays : [weekday]).includes(d)}
-            <button
-              type="button"
-              class="day"
-              class:on
-              aria-pressed={on}
-              aria-label={weekdayTitle(d)}
-              {disabled}
-              onclick={() => toggleDay(d)}>{weekdayTitle(d).charAt(0)}</button
-            >
-          {/each}
-        </div>
+        <DayPicker
+          week={week.map((d) => ({ value: d, name: weekdayTitle(d) }))}
+          picked={working.weekdays?.length ? working.weekdays : [weekday]}
+          ontoggle={toggleDay}
+          label="On these days"
+          {disabled}
+        />
       {:else if working.frequency === 'monthly'}
         <select
-          class="pick"
+          class="field pick"
           aria-label="On which day of the month"
           {disabled}
           value={String(working.weekOfMonth ?? 0)}
@@ -244,7 +238,7 @@
       <div class="line">
         <span class="word">Ends</span>
         <select
-          class="pick"
+          class="field pick"
           aria-label="Ends"
           {disabled}
           value={ending}
@@ -259,7 +253,7 @@
       </div>
       {#if ending === 'until'}
         <input
-          class="pick"
+          class="field pick"
           type="date"
           aria-label="Last day"
           min={day}
@@ -270,7 +264,7 @@
       {:else if ending === 'count'}
         <div class="line">
           <input
-            class="pick num"
+            class="field pick num"
             type="number"
             min="1"
             max="1000"
@@ -287,8 +281,8 @@
 
       {#if pending}
         <div class="line">
-          <button type="button" class="btn btn-outline small" onclick={apply}>Apply</button>
-          <button type="button" class="btn small" onclick={revert}>Cancel</button>
+          <button type="button" class="btn btn-outline btn-sm small" onclick={apply}>Apply</button>
+          <button type="button" class="btn btn-sm small" onclick={revert}>Cancel</button>
         </div>
       {/if}
     </div>
@@ -303,23 +297,6 @@
     min-width: 0;
   }
 
-  /* The same field the rail's clock inputs are: one height, one border. */
-  .pick {
-    width: 100%;
-    min-width: 0;
-    height: 30px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    color: var(--fg);
-    font-size: var(--text-sm);
-    user-select: text;
-  }
-  .pick:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
   /* The system's own arrow is drawn in its own colour and size, which is the
      one thing on this field that did not follow the theme. A drawn one does,
      and the field keeps room for it. */
@@ -343,15 +320,10 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Set in from the menu above, on a sunken ground, so it reads as the
-     inside of "Custom…" rather than as more fields of the panel. */
   .custom {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding: var(--sp-2);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
   }
   .line {
     display: flex;
@@ -365,44 +337,10 @@
     color: var(--fg-subtle);
   }
 
-  .days {
-    display: flex;
-    gap: 4px;
-  }
-  .day {
-    flex: 1;
-    height: 28px;
-    min-width: 0;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background: var(--bg-raised);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-subtle);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .day:hover {
-    border-color: var(--border-strong);
-    color: var(--fg);
-  }
-  .day.on {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--fg-on-accent);
-  }
-
   .said {
     font-size: var(--text-xs);
     color: var(--fg-subtle);
     line-height: var(--leading-normal);
-  }
-
-  .small {
-    height: 28px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
@@ -415,10 +353,6 @@
   }
   :global([data-phone]) .pick.num {
     flex-basis: 76px;
-  }
-  :global([data-phone]) .day {
-    height: 44px;
-    font-size: var(--text-base);
   }
   :global([data-phone]) .small {
     height: 40px;

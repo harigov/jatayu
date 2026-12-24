@@ -130,7 +130,7 @@
   }
   .tidied .link {
     color: var(--accent);
-    font-weight: 600;
+    font-weight: 500;
   }
   .tidied .link:hover {
     text-decoration: underline;

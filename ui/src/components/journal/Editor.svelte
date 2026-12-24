@@ -301,7 +301,7 @@
       {#snippet icon()}<Icon name="quote" size={34} weight={1.4} />{/snippet}
       {#snippet note()}Choose a day from the list, or start today's entry.{/snippet}
       {#snippet action()}
-        <button class="btn btn-primary" onclick={() => app.newEntry()}>Today's entry</button>
+        <button class="btn btn-outline" onclick={() => app.newEntry()}>Today's entry</button>
       {/snippet}
     </EmptyState>
   </div>
@@ -487,35 +487,38 @@
 
 <style>
   /* Under the tracker strip, because that is where the numbers live on this
-     page. Quiet by default: these are offers, and a page you write on should
-     not be a page of buttons. */
+     page. Words that can be pressed, no more: these are offers, and a page
+     you write on should not be a page of buttons. Pulled left by their
+     padding, to start where the writing does. */
   .quick-row {
     display: flex;
-    gap: var(--sp-2);
-    margin-top: var(--sp-2);
+    gap: var(--sp-1);
+    margin: var(--sp-2) 0 0 calc(var(--sp-2) * -1);
   }
 
   .quick-btn {
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    padding: 2px var(--sp-2);
-    border: 1px solid var(--border);
+    height: var(--ctl-sm);
+    padding: 0 var(--sp-2);
     border-radius: var(--radius-pill);
-    background: none;
     color: var(--fg-subtle);
     font: inherit;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     cursor: pointer;
+  }
+  .quick-btn :global(svg) {
+    color: var(--wing-ink);
   }
 
   .quick-btn:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    color: var(--fg-muted);
+    background: var(--bg-hover);
+    color: var(--fg);
   }
 
   .quick-btn:disabled {
-    opacity: 0.5;
+    color: var(--fg-faint);
     cursor: default;
   }
 
@@ -573,15 +576,12 @@
 
   .day {
     margin-top: var(--sp-8);
-    padding-top: var(--sp-2);
-    border-top: 1px solid var(--border);
   }
 
   .date {
     font-size: var(--text-sm);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    color: var(--journal-accent, var(--accent));
+    font-weight: 500;
+    color: var(--fg);
     margin-bottom: var(--sp-2);
   }
 
@@ -598,6 +598,10 @@
     color: var(--fg);
     user-select: text;
   }
+  /* A page's title is written in, not a field: the caret is enough. */
+  .title:focus-visible {
+    outline: none;
+  }
   .title::placeholder {
     color: var(--fg-faint);
     font-weight: 500;
@@ -609,13 +613,12 @@
     gap: var(--sp-2);
     height: 30px;
     padding: 0 var(--sp-4);
-    border-top: 1px solid var(--border);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   .dot {
-    opacity: 0.5;
+    color: var(--fg-faint);
   }
 
   .empty {
@@ -643,6 +646,7 @@
   :global([data-phone]) .status {
     height: auto;
     min-height: 32px;
+    font-size: var(--text-sm);
     /* The bar floats over the foot of the page. */
     padding: 0 var(--sp-4) var(--bar-clear);
   }
@@ -654,8 +658,6 @@
     flex-wrap: wrap;
   }
   :global([data-phone]) .quick-btn {
-    min-height: 34px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
+    height: 40px;
   }
 </style>

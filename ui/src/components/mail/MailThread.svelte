@@ -971,25 +971,25 @@
   .thread {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: var(--sp-2) var(--sp-5) var(--sp-5);
+    max-width: 808px;
+    padding: var(--sp-2) var(--sp-6) var(--sp-5);
     container-type: inline-size;
   }
 
-  /* Folded messages are lines of text with nothing between them; the one that
-     is open is the only thing drawn as a card, which says which one the eye
-     should be on. */
-  .message.open {
-    margin: var(--sp-2) 0;
+  /* Messages are on the page, told apart by a hairline. Their words stand on
+     the subject's left edge; the fills under them reach a little past it. */
+  .message {
+    padding-block: 2px;
   }
-  .message.open:first-child {
-    margin-top: 0;
+  .message + .message {
+    border-top: 1px solid var(--border);
   }
 
   .head {
     position: relative;
     display: flex;
     align-items: center;
+    margin-inline: calc(-1 * var(--sp-3));
   }
   .toggle {
     flex: 1;
@@ -997,7 +997,7 @@
     display: flex;
     align-items: baseline;
     gap: var(--sp-3);
-    padding: 9px var(--sp-3);
+    padding: 10px var(--sp-3);
     border-radius: var(--radius);
     text-align: left;
   }
@@ -1006,13 +1006,13 @@
   }
   .from {
     flex: none;
-    width: 7.5em;
+    width: 6em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-base);
-    font-weight: 600;
-    color: var(--fg-muted);
+    font-weight: 500;
+    color: var(--fg);
   }
   .snippet {
     flex: 1;
@@ -1028,7 +1028,7 @@
     align-self: center;
     display: grid;
     place-items: center;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .date {
     flex: none;
@@ -1037,15 +1037,19 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* The colour a message's frame is painted, under its head and body too: on
+     most themes the page's own, so there is no card to see. */
   .message.open .head,
   .message.open .body {
-    background: var(--mail-card);
+    margin-inline: calc(-1 * var(--sp-3));
+    padding: 0 var(--sp-3) var(--sp-3);
+    border-radius: 0 0 var(--radius) var(--radius);
   }
   .message.open .head {
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-radius: var(--radius) var(--radius) 0 0;
   }
   .message.open .toggle {
-    padding: 13px var(--sp-1) 8px var(--sp-4);
+    padding-inline: 0 var(--sp-1);
     border-radius: inherit;
   }
   .message.open .from {
@@ -1070,7 +1074,7 @@
     text-decoration: underline;
   }
   .addr.copyable.on {
-    color: var(--journal-accent, var(--accent));
+    color: var(--accent);
   }
   .to {
     flex: 1 1 0;
@@ -1079,7 +1083,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-sm);
-    font-weight: 500;
     color: var(--fg-subtle);
   }
   /* A reply on its way: the same card as a message, with a word beside the
@@ -1090,20 +1093,13 @@
   .state {
     flex: none;
     font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-subtle);
-  }
-  .state.sent {
-    color: var(--journal-accent, var(--accent));
+    font-weight: 500;
+    color: var(--fg-muted);
   }
 
-  /* Listen and the answers to this one message, beside its date. */
-  .head :global(.icon-button.act) {
-    margin-top: 4px;
-  }
   /* Out of the way until someone wants the full addresses. */
   .head :global(.icon-button.more) {
-    margin: 4px var(--sp-3) 0 var(--sp-1);
+    margin: 0 var(--sp-1);
     transform: rotate(90deg);
     transition: transform var(--fast);
   }
@@ -1149,7 +1145,7 @@
     text-decoration-color: currentColor;
   }
   .address.on {
-    color: var(--journal-accent, var(--accent));
+    color: var(--accent);
     text-decoration-color: currentColor;
   }
   .addr-comma {
@@ -1158,7 +1154,7 @@
 
   .loading {
     padding: var(--sp-3) 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 
@@ -1169,7 +1165,6 @@
     margin-left: calc(var(--sp-2) * -1);
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);
-    letter-spacing: 0.08em;
     line-height: 20px;
     color: var(--fg-subtle);
   }
@@ -1188,7 +1183,7 @@
     margin-top: var(--sp-3);
     padding-top: var(--sp-2);
     border-top: 1px solid var(--border);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
   /* Each choice wraps whole or not at all -- "Always from / sender" broken
@@ -1220,11 +1215,12 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 3px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    font-size: var(--text-xs);
-    color: var(--fg-muted);
+    min-height: var(--ctl);
+    padding: 0 var(--sp-3);
+    border-radius: var(--radius);
+    background: var(--bg-sunken);
+    font-size: var(--text-sm);
+    color: var(--fg);
   }
   button.chip:hover {
     background: var(--bg-active);
@@ -1234,7 +1230,7 @@
     opacity: 0.6;
   }
   .chip.unavailable {
-    color: var(--fg-faint);
+    color: var(--fg-muted);
   }
   .chip-name {
     max-width: 200px;
@@ -1243,7 +1239,9 @@
     white-space: nowrap;
   }
   .chip-size {
-    color: var(--fg-faint);
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
   }
   /* A chip that opens the file, with a save arrow of its own at the end. */
   .chip.split {
@@ -1256,20 +1254,21 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    align-self: stretch;
     color: inherit;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius);
   }
   .chip-open {
-    padding: 3px 4px 3px var(--sp-2);
+    padding: 0 4px 0 var(--sp-3);
   }
   .chip-save {
-    padding: 3px var(--sp-2) 3px 5px;
-    color: var(--fg-faint);
+    padding: 0 var(--sp-2) 0 5px;
+    color: var(--fg-subtle);
   }
   /* The second icon on a chip, beside the save arrow: keep it in Files. */
   .chip-files {
-    padding: 3px var(--sp-2) 3px 2px;
-    color: var(--fg-faint);
+    padding: 0 var(--sp-2) 0 2px;
+    color: var(--fg-subtle);
   }
   .chip-open:hover,
   .chip-save:hover:not(:disabled),
@@ -1282,7 +1281,7 @@
     opacity: 0.6;
   }
   .chip-download {
-    color: var(--journal-accent, var(--accent));
+    color: var(--accent);
     text-decoration: underline;
   }
   .chip-download:disabled {
@@ -1297,10 +1296,9 @@
     flex-direction: column;
     gap: var(--sp-1);
     margin-bottom: var(--sp-2);
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
+    padding: var(--sp-3);
+    border-radius: var(--radius);
+    background: var(--bg-hover);
   }
   .invite-card.cancelled {
     opacity: 0.7;
@@ -1309,7 +1307,7 @@
     display: flex;
     align-items: flex-start;
     gap: var(--sp-2);
-    color: var(--journal-accent, var(--accent));
+    color: var(--fg-subtle);
   }
   .invite-info {
     display: flex;
@@ -1328,7 +1326,7 @@
   .invite-meta {
     margin: 0;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .invite-cancelled {
     margin: 0;
@@ -1342,20 +1340,20 @@
     padding-top: 2px;
   }
   .invite-btn {
-    padding: 5px var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    height: var(--ctl-sm);
+    padding: 0 var(--sp-3);
+    border-radius: var(--radius-pill);
+    background: var(--bg-active);
     font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-  .invite-btn:hover {
-    background: var(--bg-hover);
+    font-weight: 500;
     color: var(--fg);
   }
+  .invite-btn:hover {
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
+  }
+  /* The answer already given. */
   .invite-btn.sel {
-    background: var(--journal-accent, var(--accent));
-    border-color: transparent;
-    color: var(--bg-panel);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
     font-weight: 600;
   }
 
@@ -1399,7 +1397,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-3) 0 0 var(--sp-1);
+    padding: var(--sp-2) 0 var(--sp-2);
   }
   .actions[hidden] {
     display: none;
@@ -1410,8 +1408,11 @@
      open one a card whose header is who and when over where it came from,
      instead of five things in one line; every control forty pixels. */
   :global([data-phone]) .thread {
-    gap: 4px;
-    padding: var(--sp-1) var(--sp-3) var(--sp-4);
+    padding: var(--sp-1) var(--sp-4) var(--sp-4);
+  }
+  :global([data-phone]) .head,
+  :global([data-phone]) .message.open .body {
+    margin-inline: calc(-1 * var(--sp-2));
   }
   :global([data-phone]) .toggle {
     min-height: 48px;
@@ -1432,7 +1433,7 @@
       'to to to';
     gap: 0 var(--sp-2);
     align-items: baseline;
-    padding: 12px 0 6px var(--sp-3);
+    padding: 12px 0 6px var(--sp-2);
   }
   :global([data-phone]) .message.open .from {
     grid-area: from;
@@ -1463,7 +1464,7 @@
     margin: 2px var(--sp-1) 0 0;
   }
   :global([data-phone]) .message.open .body {
-    padding: 2px var(--sp-3) var(--sp-3);
+    padding: 0 var(--sp-2) var(--sp-3);
   }
   :global([data-phone]) .chips {
     gap: var(--sp-2);
@@ -1516,6 +1517,6 @@
   }
   :global([data-phone]) .actions {
     gap: var(--sp-2);
-    padding: var(--sp-3) 0 0;
+    padding: var(--sp-2) 0;
   }
 </style>

@@ -421,12 +421,14 @@
       ? {
           id: 'add',
           label: 'Add files',
-          icon: 'upload',
+          icon: 'plus',
           shortcut: 'app:new',
           run: () => files.create(),
         }
       : undefined,
-    actions: [browsing && { id: 'new-folder', label: 'New folder', icon: 'plus', run: newFolder }],
+    actions: [
+      browsing && { id: 'new-folder', label: 'New folder', icon: 'folder', run: newFolder },
+    ],
     more: () =>
       tidyMenu([
         view === 'trash' &&
@@ -689,7 +691,7 @@
   }
   .crumb.drop {
     background: var(--bg-selected);
-    color: var(--accent);
+    color: var(--fg);
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
@@ -713,7 +715,7 @@
   }
   .where .crumb {
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .where .crumb:disabled {
@@ -724,8 +726,7 @@
     margin: 0;
     padding: 0;
     height: 14rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-block: 1px solid var(--border);
     overflow-y: auto;
   }
   .none,

@@ -51,6 +51,8 @@
     muted?: boolean
     /** A pending proposal rather than a real record -- drawn as a small ghost chip. */
     ghost?: boolean
+    /** An all-day event, which is drawn as a fill rather than a dot. */
+    allDay?: boolean
     /** What dragging it onto another day moves, when it can be moved. */
     move?: DayMove
     /** Moved, and its server not yet told. */
@@ -82,6 +84,7 @@
           time: '',
           color: cal?.color ?? 'var(--fg-subtle)',
           kind: 'event',
+          allDay: true,
           muted: event.status === 'cancelled',
           move: calendar.canMove(event) ? { kind: 'event', id: event.id, from: iso } : undefined,
           saving: calendar.moves.has(event.id),
@@ -265,6 +268,7 @@
                 class="row {row.kind}"
                 class:muted={row.muted}
                 class:ghost={row.ghost}
+                class:allday={row.allDay}
                 class:movable={!!row.move}
                 class:saving={row.saving}
                 style="--c: {row.color}"
@@ -300,7 +304,7 @@
     <section class="plist" aria-label="The day">
       <header class="phead">
         <h2 class="ptitle">{dayHeading(new Date(pick + 'T00:00'))}</h2>
-        <button class="btn btn-outline popen" onclick={() => openDay(pick)}>
+        <button class="btn btn-outline btn-sm popen" onclick={() => openDay(pick)}>
           Day
           <Icon name="chevron" size={14} />
         </button>
@@ -327,8 +331,8 @@
   .heading {
     padding: var(--sp-2) var(--sp-2) 6px;
     font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-faint);
+    font-weight: 500;
+    color: var(--fg-subtle);
   }
 
   .weeks {
@@ -354,19 +358,14 @@
     border-left: none;
   }
   /* Days spilling in from the neighbouring months are still real days --
-     things happen on them -- so they are dimmed rather than emptied. */
-  .cell.outside {
-    background: var(--bg-sunken);
-  }
+     things happen on them -- so their numbers are quieter, nothing more. */
   .cell.outside .num {
-    color: var(--fg-faint);
-  }
-  .cell.today {
-    background: color-mix(in oklab, var(--accent) 4.5%, transparent);
+    color: var(--fg-subtle);
+    font-weight: 400;
   }
   /* The day something is being dragged onto. */
   .cell.droptarget {
-    background: color-mix(in oklab, var(--accent) 9%, transparent);
+    background: var(--bg-active);
   }
 
   .cellhead {
@@ -377,26 +376,25 @@
   }
   .num {
     display: flex;
-    align-items: baseline;
+    align-items: center;
+    justify-content: center;
     gap: 4px;
-    height: 19px;
-    padding: 0 5px;
-    border-radius: var(--radius-sm);
+    min-width: 20px;
+    height: 20px;
+    padding: 0 4px;
+    border-radius: var(--radius-pill);
     font-size: var(--text-xs);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    color: var(--fg-muted);
+    color: var(--fg);
   }
   .num:hover {
     background: var(--bg-hover);
-    color: var(--fg);
   }
-  .mon {
-    font-weight: 600;
-    opacity: 0.75;
-  }
+  /* Today is a disc, the one mark of the accent here. */
   .today .num {
-    color: var(--accent);
+    background: var(--accent);
+    color: var(--fg-on-accent);
   }
   .wrote {
     color: var(--fg-faint);
@@ -415,22 +413,30 @@
 
   .row {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 5px;
     height: 18px;
     padding: 0 5px;
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     font-size: var(--text-xs);
     text-align: left;
-    color: var(--fg-muted);
+    color: var(--fg);
     min-width: 0;
   }
   .row:hover {
     background: var(--bg-hover);
-    color: var(--fg);
+  }
+  /* An all-day event is a light fill of its colour; the fill says whose it
+     is, so it has no dot. */
+  .row.allday {
+    background: color-mix(in oklab, var(--c) 15%, var(--surface));
+  }
+  .row.allday .dot {
+    display: none;
   }
   .row.muted {
-    opacity: 0.5;
+    color: var(--fg-subtle);
     text-decoration: line-through;
   }
   .row.movable {
@@ -468,14 +474,14 @@
     box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--c) 30%, transparent);
   }
 
-  /* A pending proposal: a dashed outline rather than a filled or hollow dot,
-     the same "not yet real" it draws everywhere else in the app. */
+  /* A pending proposal: a thin ring and quieter italic words, not yet
+     real. */
   .row.ghost {
-    opacity: 0.75;
+    color: var(--fg-subtle);
   }
   .row.ghost .dot {
     background: none;
-    border-style: dashed;
+    border-width: 1px;
   }
   .row.ghost .what {
     font-style: italic;
@@ -483,7 +489,7 @@
 
   .at {
     font-variant-numeric: tabular-nums;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     flex: none;
   }
   /* In a narrow cell the clock would take most of the row and leave the title
@@ -500,14 +506,15 @@
   }
 
   .more {
+    flex: none;
     height: 16px;
     padding: 0 5px;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     text-align: left;
   }
   .more:hover {
-    color: var(--fg-muted);
+    color: var(--fg);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
@@ -516,13 +523,13 @@
      picked day gets the rest of the screen. */
   :global([data-phone]) .heading {
     padding: var(--sp-1) 0;
+    font-size: var(--text-sm);
     text-align: center;
   }
   :global([data-phone]) .weeks {
     flex: none;
     overflow: visible;
     grid-auto-rows: 46px;
-    padding: 0 var(--sp-1);
   }
   :global([data-phone]) .cell {
     padding: 0;
@@ -554,20 +561,16 @@
     color: var(--fg);
   }
   .cell.outside .pnum {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
-  .cell.today .pnum {
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .pday.picked .pnum {
-    background: var(--bg-active);
-  }
-  .cell.today .pday.picked .pnum {
-    background: color-mix(in oklab, var(--accent) 14%, transparent);
-  }
+  .pday.picked .pnum,
   .pday:active .pnum {
     background: var(--bg-active);
+  }
+  .cell.today .pnum {
+    background: var(--accent);
+    color: var(--fg-on-accent);
+    font-weight: 600;
   }
 
   .pdots {
@@ -597,7 +600,7 @@
   }
   .pdot.ghost {
     background: none;
-    border-style: dashed;
+    border-width: 1px;
   }
 
   .plist {

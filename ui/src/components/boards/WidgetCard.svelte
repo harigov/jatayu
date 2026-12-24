@@ -321,7 +321,7 @@
     min-width: 0;
     padding: var(--sp-4) var(--sp-5) var(--sp-5);
     border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     /* Raised off the page and nothing more. Each card wore a wash of its own
        colour across its top; a row of them was a row of coloured boxes, and
        the colour, which only says which app a card is from, was read before

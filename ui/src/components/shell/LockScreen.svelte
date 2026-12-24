@@ -84,7 +84,7 @@
 </script>
 
 <div class="lock">
-  <form class="card frost" class:shake onsubmit={forgot ? reset : submit}>
+  <form class="card" class:shake onsubmit={forgot ? reset : submit}>
     <div class="mark"><Logo size={46} tile /></div>
     <h1>Jatayu</h1>
     <p class="sub">
@@ -183,6 +183,7 @@
       <button
         class="btn wide"
         class:btn-primary={!app.gap}
+        class:btn-outline={app.gap}
         type="submit"
         disabled={busy || !password || (asksName && !name.trim())}
       >
@@ -213,33 +214,20 @@
 </div>
 
 <style>
-  /* A glow of the accent over the window's own backdrop -- no page colour
-     between them, so a glass theme's colours are the first thing seen. */
   .lock {
     display: flex;
     height: 100%;
     overflow-y: auto;
-    background: radial-gradient(
-      1000px 520px at 50% -10%,
-      color-mix(in oklab, var(--accent) 11%, transparent),
-      transparent 70%
-    );
+    background: var(--bg);
   }
 
   /* In the middle while it fits and scrolled to when it does not: an update
      offered on it makes it taller than a small window. */
   .card {
-    width: 320px;
+    width: min(440px, 100%);
     margin: auto;
     padding: var(--sp-8) var(--sp-6) var(--sp-6);
     text-align: center;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-lg);
-    /* Frosted over the window's backdrop (`.frost`), which needs it placed
-       and stacked. */
-    position: relative;
-    z-index: 0;
   }
 
   /* The mark is an SVG block now, so it centres by layout, not by text. */
@@ -250,10 +238,9 @@
   }
 
   h1 {
-    font-family: var(--font-read);
-    font-size: var(--text-xl);
+    font-size: var(--text-2xl);
     font-weight: 600;
-    letter-spacing: -0.015em;
+    letter-spacing: var(--track-title);
   }
   .sub {
     margin-top: var(--sp-1);
@@ -282,9 +269,11 @@
     border: none;
     background: none;
     color: var(--fg-muted);
-    font-size: var(--text-xs);
-    text-decoration: underline;
+    font-size: var(--text-sm);
     cursor: pointer;
+  }
+  .forgot:hover {
+    text-decoration: underline;
   }
 
   .pw {
@@ -300,7 +289,7 @@
   }
   .wide {
     width: 100%;
-    height: 36px;
+    height: var(--ctl-lg);
     margin-top: var(--sp-4);
   }
 
@@ -325,14 +314,16 @@
       calc(var(--safe-bottom) + var(--sp-4)) calc(var(--safe-left) + var(--sp-4));
   }
   :global([data-phone]) .card {
-    width: min(320px, 100%);
     padding: var(--sp-6) var(--sp-5) var(--sp-5);
   }
   :global([data-phone]) .wide {
-    height: 48px;
+    height: 44px;
   }
   :global([data-phone]) .pw {
-    height: 48px;
+    height: 44px;
+  }
+  :global([data-phone]) .forgot {
+    min-height: 40px;
   }
 
   /* The nudge is a motion; the message under it says the same thing, so

@@ -169,7 +169,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) 0;
     margin-bottom: var(--sp-2);
     font-size: var(--text-sm);
     color: var(--fg-muted);
@@ -191,7 +191,7 @@
   }
   dt {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   dd {
     margin: 0;
@@ -246,8 +246,8 @@
   .mark {
     min-width: 32px;
     height: 32px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
     color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
@@ -260,11 +260,15 @@
   :global([data-phone]) .mark {
     height: 44px;
   }
+  :global([data-phone]) dt,
+  :global([data-phone]) .detail {
+    font-size: var(--text-sm);
+  }
   :global([data-phone]) .row button {
     min-height: 44px;
   }
   .mark:hover:not(:disabled) {
-    background: var(--bg-hover);
+    background: var(--bg-active);
   }
   .row {
     display: flex;

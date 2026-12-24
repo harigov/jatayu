@@ -336,6 +336,10 @@
     background: color-mix(in oklab, var(--fg) 12%, transparent);
     color: var(--fg);
   }
+  .answer.yes:hover {
+    background: var(--accent);
+    color: var(--fg-on-accent);
+  }
 
   /* A phone: the heading on one line, and the controls finger-sized. */
   :global([data-phone]) .attention {

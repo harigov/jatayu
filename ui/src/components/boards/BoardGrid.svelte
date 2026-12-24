@@ -223,7 +223,7 @@
           Choose where <b>{specOf(placing).label}</b> goes: {phone.on ? 'tap' : 'click'} a card to put
           it in front of it, or the space at the end.
         </span>
-        <button class="btn" onclick={() => (placing = null)}>Cancel</button>
+        <button class="btn btn-outline btn-sm" onclick={() => (placing = null)}>Cancel</button>
       </div>
     {/if}
 
@@ -348,7 +348,7 @@
     padding: var(--sp-2) var(--sp-4);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: color-mix(in oklab, var(--accent) 8%, var(--bg));
+    background: var(--bg-raised);
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
@@ -371,9 +371,9 @@
     border: 2px dashed var(--accent);
     border-radius: var(--radius-lg);
     background: color-mix(in oklab, var(--bg-raised) 55%, transparent);
-    color: var(--accent);
+    color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     opacity: 0.55;
     transition: opacity var(--fast) var(--ease);
   }
@@ -397,7 +397,7 @@
     border-radius: var(--radius-lg);
     color: var(--fg-subtle);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   .ghost:hover,
   .ghost:focus-visible {

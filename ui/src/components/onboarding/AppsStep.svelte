@@ -136,7 +136,7 @@
 
   .hint.small {
     color: var(--fg-muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
 
   .grid {
@@ -155,8 +155,8 @@
     cursor: pointer;
   }
 
-  .app.off {
-    opacity: 0.6;
+  .app.off b {
+    color: var(--fg-subtle);
   }
 
   .app.disabled {

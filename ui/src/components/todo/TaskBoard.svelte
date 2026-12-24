@@ -223,15 +223,11 @@
               <span class="title">{task.title}</span>
               {#if task.dueDate || task.estimateMinutes || task.tags.length || progress(task)[1] > 0 || task.priority !== 'none' || (todo.scope.kind !== 'project' && todo.projectOf(task.projectId))}
                 <span class="meta">
-                  {#if todo.scope.kind !== 'project' && todo.projectOf(task.projectId)}
-                    {@const home = todo.projectOf(task.projectId)}
-                    <span class="chip project" style="--dot: {home?.color}">
-                      <span class="pdot"></span>{home?.name}
-                    </span>
-                  {/if}
                   {#if task.priority !== 'none' && task.priority !== 'low'}
-                    <span class="chip p-{task.priority}">
-                      <Icon name="flag" size={10} weight={1.8} />
+                    <span
+                      class="chip p-{task.priority}"
+                      title="{PRIORITY_LABELS[task.priority]} priority"
+                    >
                       {PRIORITY_LABELS[task.priority]}
                     </span>
                   {/if}
@@ -245,27 +241,25 @@
                       class:urgent={tone === 'danger'}
                       title={fixed ? deadlineTitle(task) : undefined}
                     >
-                      {#if fixed}<Icon name="hourglass" size={10} weight={1.8} />{/if}
-                      <Icon name="calendar" size={10} weight={1.8} />
+                      {#if fixed}<Icon name="hourglass" size={11} weight={1.7} />{/if}
                       {friendlyDate(task.dueDate)}{todo.daysLate(task) > 0
                         ? ` · ${lateLabel(todo.daysLate(task))}`
                         : ''}
                     </span>
                   {/if}
+                  {#if todo.scope.kind !== 'project' && todo.projectOf(task.projectId)}
+                    {@const home = todo.projectOf(task.projectId)}
+                    <span class="chip project" style="--dot: {home?.color}">
+                      <span class="pdot"></span>{home?.name}
+                    </span>
+                  {/if}
                   {#if task.estimateMinutes}
-                    <span class="chip">
-                      <Icon name="clock" size={10} weight={1.8} />
-                      {formatMinutes(task.estimateMinutes)}
-                    </span>
+                    <span class="chip">{formatMinutes(task.estimateMinutes)}</span>
                   {/if}
+                  {#each task.tags.slice(0, 2) as tag (tag)}<span class="chip">#{tag}</span>{/each}
                   {#if progress(task)[1] > 0}
-                    <span class="chip">
-                      <Icon name="tick" size={10} weight={2} />
-                      {progress(task)[0]}/{progress(task)[1]}
-                    </span>
+                    <span class="chip">{progress(task)[0]} of {progress(task)[1]}</span>
                   {/if}
-                  {#each task.tags.slice(0, 2) as tag (tag)}<span class="chip tag">{tag}</span
-                    >{/each}
                 </span>
               {/if}
             </button>
@@ -319,7 +313,8 @@
        sitting side by side with ragged bottoms. `.col`'s `max-height: 100%`
        below only does anything once stretch gives it a 100% to be capped
        to. */
-    padding: var(--sp-2) var(--sp-4) var(--sp-8);
+    /* A column's own padding brings its heading to the title's left edge. */
+    padding: var(--sp-2) calc(var(--sp-4) - var(--sp-1) - 1px) var(--sp-8);
     overflow-x: auto;
   }
 
@@ -333,24 +328,20 @@
     display: flex;
     flex-direction: column;
     max-height: 100%;
-    padding: var(--sp-2);
+    padding: var(--sp-1);
     border-radius: var(--radius);
-    background: var(--bg-sunken);
     border: 1px solid transparent;
-    transition:
-      border-color var(--fast) var(--ease),
-      background var(--fast) var(--ease);
+    transition: border-color var(--fast) var(--ease);
   }
   .col.target {
     border-color: color-mix(in oklab, var(--accent) 45%, transparent);
-    background: color-mix(in oklab, var(--accent) 5%, var(--bg-sunken));
   }
 
   .colhead {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-1) var(--sp-2) var(--sp-2);
+    padding: var(--sp-1) 0 var(--sp-2);
     flex: none;
   }
   /* A full-sized target in a heading no taller for it. */
@@ -360,7 +351,8 @@
   .n {
     flex: 1;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-weight: 500;
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   .adder {
@@ -381,7 +373,7 @@
   }
 
   .card {
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     background: var(--bg-raised);
     border: 1px solid var(--border);
     cursor: grab;
@@ -407,7 +399,8 @@
   }
   .card.sel,
   .card.sel:hover {
-    border-color: var(--accent);
+    border-color: var(--border-strong);
+    background: var(--bg-selected);
   }
 
   .cardbody {
@@ -423,39 +416,35 @@
     color: var(--fg);
   }
 
+  /* The facts as plain text: only what is late or waiting is coloured. */
   .meta {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-1);
-    margin-top: var(--sp-2);
+    margin-top: var(--sp-1);
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
   }
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--fg-faint);
-    padding: 1px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
+    gap: 4px;
     white-space: nowrap;
   }
-  .chip.tag {
-    color: var(--fg-subtle);
+  /* After a fact and not before the next, so a line that wraps does not
+     begin with a dot. */
+  .chip:not(:last-child)::after {
+    content: '·';
+    margin-inline: 2px 6px;
   }
   .chip.due.late,
   .chip.due.urgent {
     color: var(--danger);
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
   }
-  .chip.due.warn {
+  .chip.due.warn,
+  .chip.p-high,
+  .chip.p-urgent {
     color: var(--warning);
-    background: color-mix(in oklab, var(--warning) 15%, transparent);
-  }
-  .chip.project {
-    background: none;
-    padding-left: 0;
   }
   .pdot {
     width: 6px;
@@ -463,16 +452,6 @@
     border-radius: 50%;
     background: var(--dot);
   }
-  .chip.p-high {
-    color: var(--warning);
-  }
-  .chip.p-urgent {
-    color: var(--danger);
-  }
-  .chip.p-medium {
-    color: var(--fg-subtle);
-  }
-
   /* Where the card would land. A line, not a gap: a gap would make every
      other card move while you are still deciding. */
   .slot {
@@ -488,10 +467,9 @@
     justify-content: center;
     gap: 5px;
     height: 34px;
-    border-radius: var(--radius-sm);
-    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius);
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .empty:hover {
     color: var(--fg-muted);
@@ -540,7 +518,7 @@
     color: var(--fg);
   }
   .tabn {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   :global([data-phone]) .board {
@@ -569,8 +547,14 @@
     flex: none;
     overflow: visible;
   }
+  /* The lit tab above already says the column's name and count. */
   :global([data-phone]) .colhead {
-    padding: var(--sp-1) var(--sp-1) var(--sp-2) var(--sp-2);
+    justify-content: flex-end;
+    padding: 0;
+  }
+  :global([data-phone]) .colhead .eyebrow,
+  :global([data-phone]) .colhead .n {
+    display: none;
   }
   :global([data-phone]) .colhead :global(.icon-button) {
     width: 44px;
@@ -580,11 +564,8 @@
   :global([data-phone]) .card {
     cursor: default;
   }
-  /* The card's facts as plain text, not a row of pills: only a late date
-     keeps its colour. */
-  :global([data-phone]) .meta .chip {
-    padding-inline: 0;
-    background: none;
+  :global([data-phone]) .meta {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .card:active {
     background: var(--bg-hover);

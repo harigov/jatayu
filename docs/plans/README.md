@@ -31,6 +31,7 @@ line below. When a later note replaces one, say so on both lines.
 | [platforms-and-builtin-speech.md](platforms-and-builtin-speech.md) | CI for every platform, and the speech that comes with the system                                    |
 | [ux-review.md](ux-review.md)                                       | A product and design review of every app, November 2026                                             |
 | [consistency.md](consistency.md)                                   | One way to draw and say things: tooltips, icon buttons, dialogs, words, and what each key means      |
+| [design-language.md](design-language.md)                           | How the app looks: one voice of colour, type, surfaces, states, sizes, themes                       |
 | [settings.md](settings.md)                                         | Settings: where each setting goes, which control, how long its words are, how it saves              |
 | [screen-and-chrome.md](screen-and-chrome.md)                       | What the assistant knows is on screen; folding sidebars; the one search bar                         |
 | [time-sensitive-filing-glance.md](time-sensitive-filing-glance.md) | Time-sensitive tasks, automatic filing, the counts in the top bar                                   |

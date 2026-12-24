@@ -53,7 +53,7 @@
   .words {
     margin: 0;
     color: var(--fg);
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     line-height: var(--leading-normal);
   }
 
@@ -77,11 +77,12 @@
   }
   .case-title {
     color: var(--fg);
-    font-size: var(--text-sm);
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: 500;
   }
   .case:hover .case-title {
-    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .case-line {
     color: var(--fg-subtle);
@@ -106,7 +107,7 @@
 
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }

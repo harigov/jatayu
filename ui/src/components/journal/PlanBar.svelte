@@ -102,7 +102,7 @@
         {#if status === 'draft' && known}
           {#if assistant}
             <button
-              class="btn btn-sm btn-primary"
+              class="btn btn-outline btn-sm"
               disabled={busy || agent.busy}
               onclick={() => void ask(PLAN_MESSAGES.agree)}
             >
@@ -117,7 +117,7 @@
             </button>
           {:else}
             <button
-              class="btn btn-sm btn-primary"
+              class="btn btn-outline btn-sm"
               disabled={busy}
               onclick={() => void mark({ is: 'agreed' })}
             >
@@ -126,7 +126,7 @@
           {/if}
         {:else if status === 'agreed' && assistant && readyToReview(plan, todayIso())}
           <button
-            class="btn btn-sm btn-primary"
+            class="btn btn-outline btn-sm"
             disabled={busy || agent.busy}
             onclick={() => void ask(PLAN_MESSAGES.review)}
           >
@@ -141,7 +141,7 @@
       <div class="actions" role="group" aria-labelledby="plan-which">
         {#each periodChoices(todayIso()) as c (c.label)}
           <button
-            class="btn btn-sm"
+            class="btn btn-outline btn-sm"
             disabled={busy}
             title={periodText({ period: c.period, starts: c.day })}
             onclick={() => void mark({ is: 'for', period: c.period, day: c.day })}
@@ -159,11 +159,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    margin-bottom: var(--sp-5);
-    padding: var(--sp-3) var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg-sunken);
+    margin-bottom: var(--sp-6);
     font-size: var(--text-sm);
   }
   .line,
@@ -186,25 +182,20 @@
   }
   .status {
     flex: none;
-    padding: 1px var(--sp-2);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-pill);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-muted);
+  }
+  .status::before {
+    content: '· ';
   }
   .actions:empty {
     display: none;
   }
-  .status.agreed {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  :global([data-phone]) .plan {
-    padding: var(--sp-3);
+  :global([data-phone]) .status {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .actions :global(.btn) {
-    min-height: 34px;
+    height: 40px;
   }
 </style>

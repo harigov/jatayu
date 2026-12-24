@@ -69,9 +69,12 @@
         <BriefTimeline digest={b.digest} compact />
       {/if}
     {/if}
-    <div class="brief-actions">
+    <div class="brief-actions" class:open={overview.briefOpen}>
+      <!-- Read is what the card is for; once open, closing it is not. -->
       <button
-        class="btn btn-primary btn-sm"
+        class="btn btn-sm"
+        class:btn-primary={!overview.briefOpen}
+        class:btn-outline={overview.briefOpen}
         aria-expanded={overview.briefOpen}
         onclick={() => (overview.briefOpen = !overview.briefOpen)}
       >
@@ -114,7 +117,7 @@
   </p>
   <div class="brief-actions">
     <button
-      class="btn btn-primary btn-sm"
+      class="btn btn-outline btn-sm"
       disabled={briefs.isMaking(firstKind)}
       onclick={() => void briefs.makeNow(firstKind)}
     >
@@ -153,9 +156,7 @@
     font-weight: 600;
   }
   .brief-full {
-    margin-top: var(--sp-4);
-    padding-top: var(--sp-4);
-    border-top: 1px solid var(--border);
+    margin-top: var(--sp-2);
   }
   .brief-actions {
     display: flex;
@@ -164,17 +165,26 @@
     gap: var(--sp-2);
     margin-top: var(--sp-1);
   }
+  /* Open, only the way to close it is left: on the card's own heading line,
+     which it must not take from the handles while the page is arranged. */
+  .brief-actions.open {
+    justify-content: flex-end;
+    min-height: 28px;
+  }
+  :global(.card:not(.editing)) .brief-actions.open {
+    margin-top: calc(-28px - var(--sp-4));
+  }
 
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
 
   .footnote {
     margin: var(--sp-3) 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
   }

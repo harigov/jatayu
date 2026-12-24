@@ -670,7 +670,7 @@
               />
               <div class="set-buttons end">
                 <button class="btn" onclick={() => (signInPhase = 'idle')}>Cancel</button>
-                <button class="btn btn-primary" onclick={() => void runOAuthSignIn()}>
+                <button class="btn btn-outline" onclick={() => void runOAuthSignIn()}>
                   Continue
                 </button>
               </div>
@@ -689,7 +689,7 @@
               <div class="set-buttons end">
                 <button class="btn" onclick={() => (signInPhase = 'idle')}>Cancel</button>
                 <button
-                  class="btn btn-primary"
+                  class="btn btn-outline"
                   disabled={!passwordInput.trim()}
                   onclick={submitPassword}
                 >
@@ -1089,7 +1089,7 @@
   .sub {
     margin: 0 0 var(--sp-2);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .status {

@@ -166,7 +166,6 @@
     place-items: center;
     aspect-ratio: 3 / 4;
     max-height: 50vh;
-    border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg-sunken);
     overflow: hidden;

@@ -251,7 +251,7 @@
               </p>
               <div class="set-buttons">
                 <button
-                  class="btn btn-primary"
+                  class="btn btn-outline"
                   disabled={!!busy || dirty}
                   onclick={() => void signIn()}
                 >

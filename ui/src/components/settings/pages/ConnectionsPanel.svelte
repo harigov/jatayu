@@ -328,7 +328,7 @@
   .follow .why {
     flex: 1;
     min-width: 12rem;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
     line-height: var(--leading-normal);
   }
@@ -338,8 +338,8 @@
   .following {
     flex: none;
     font-size: var(--text-sm);
-    font-weight: 600;
-    color: color-mix(in oklab, var(--success) 80%, var(--fg));
+    font-weight: 500;
+    color: var(--fg-muted);
   }
 
   /* ── Shared by this tab's other files ──────────────────────────────── */
@@ -363,7 +363,7 @@
     text-decoration: underline;
   }
 
-  /* How a connection is doing, in the theme's own colours. */
+  /* How a connection is doing: a dot in the state's colour, then the words. */
   .conn :global(.status) {
     display: inline-flex;
     flex: none;
@@ -382,16 +382,9 @@
   .conn :global(.status.tone-ready .dot) {
     background: var(--success);
   }
-  .conn :global(.status.tone-ready) {
-    color: color-mix(in oklab, var(--success) 80%, var(--fg));
-  }
   .conn :global(.status.tone-needsSignIn .dot),
   .conn :global(.status.tone-needsSetup .dot) {
     background: var(--warning);
-  }
-  .conn :global(.status.tone-needsSignIn),
-  .conn :global(.status.tone-needsSetup) {
-    color: color-mix(in oklab, var(--warning) 80%, var(--fg));
   }
   .conn :global(.status.tone-error .dot) {
     background: var(--danger);

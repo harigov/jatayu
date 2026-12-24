@@ -2,8 +2,8 @@
   // What the day recorded, under the day's heading.
   //
   // One chip per tracker, in a row you can read without reading: colour and
-  // silhouette say which tracker, and a chip that has been recorded is
-  // filled while one that has not is an outline. That is the whole state
+  // silhouette say which tracker, and a chip that has been recorded has a
+  // fuller fill and a tick. That is the whole state
   // model -- there is deliberately no third appearance for "partly done",
   // because a habit either happened or has not happened *yet*, and a day in
   // progress should not look like a day failed.
@@ -227,9 +227,10 @@
             menu.show(e, chipMenu(tracker, e.currentTarget.getBoundingClientRect()))}
         >
           {#if fill !== null && on}<span class="meter" aria-hidden="true"></span>{/if}
-          <TrackerIcon name={tracker.icon} color={tracker.color} size={22} solid={on} />
+          <TrackerIcon name={tracker.icon} color={tracker.color} size={22} />
           <span class="name">{tracker.name}</span>
           {#if on}
+            <Icon name="tick" size={13} />
             <span class="value">{formatDay(tracker, readings)}</span>
             {#if readings.length === 1 && readings[0]!.at}
               <span class="at">{shortTime(readings[0]!.at)}</span>
@@ -392,17 +393,15 @@
   .add {
     display: grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
-    border: 1px dashed var(--border);
+    width: var(--ctl);
+    height: var(--ctl);
     border-radius: var(--radius-pill);
-    background: none;
-    color: var(--fg-faint);
+    background: var(--bg-hover);
+    color: var(--fg-muted);
   }
 
   .add:hover {
-    border-style: solid;
-    background: var(--bg-hover);
+    background: var(--bg-active);
     color: var(--fg);
   }
 
@@ -429,30 +428,26 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
-    height: 34px;
+    height: var(--ctl);
     padding: 0 var(--sp-3) 0 5px;
     border-radius: var(--radius-pill);
-    border: 1px dashed var(--border-strong);
-    background: transparent;
+    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-base);
     font-weight: 500;
     overflow: hidden;
     transition:
       background var(--fast) var(--ease),
-      border-color var(--fast) var(--ease),
       color var(--fast) var(--ease);
   }
 
   .chip:hover {
-    border-color: var(--c);
+    background: var(--bg-active);
     color: var(--fg);
   }
 
   .chip.on {
-    border-style: solid;
-    border-color: color-mix(in oklab, var(--c) 34%, transparent);
-    background: color-mix(in oklab, var(--c) 10%, transparent);
+    background: var(--bg-active);
     color: var(--fg);
   }
 
@@ -460,14 +455,15 @@
     opacity: 0.6;
   }
 
-  /* Progress towards a daily goal, as the chip filling up behind its own
-     label. A separate bar would be a second thing to look at; this is the
-     same thing, further along. */
+  /* Progress towards a daily goal, as a bar along the chip's foot: the same
+     thing, further along, rather than a second thing to look at. */
   .meter {
     position: absolute;
-    inset: 0 auto 0 0;
+    bottom: 0;
+    left: 0;
     width: var(--fill);
-    background: color-mix(in oklab, var(--c) 14%, transparent);
+    height: 3px;
+    background: var(--c);
     transition: width var(--med) var(--ease);
   }
 
@@ -479,8 +475,7 @@
 
   .value {
     font-variant-numeric: tabular-nums;
-    color: color-mix(in oklab, var(--c) 76%, var(--fg));
-    font-weight: 500;
+    color: var(--fg-muted);
   }
 
   .at {
@@ -610,17 +605,17 @@
     color: var(--fg-subtle);
   }
 
-  .add {
-    height: 32px;
+  .amount .add {
+    width: auto;
+    height: var(--ctl);
     padding: 0 var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: var(--c);
-    color: #fff;
+    background: var(--accent);
+    color: var(--fg-on-accent);
     font-size: var(--text-sm);
     font-weight: 500;
   }
-  .add:hover {
-    filter: brightness(1.08);
+  .amount .add:hover {
+    background: var(--accent-hover);
   }
 
   /* ── What has already been recorded ────────────────────────────────── */
@@ -659,7 +654,6 @@
   }
   .time.untimed {
     font-style: italic;
-    color: var(--fg-faint);
   }
 
   .amt {
@@ -681,11 +675,6 @@
   :global([data-phone]) .strip > .slot > .add {
     width: 40px;
     height: 40px;
-    padding: 0;
-    /* The panel's Add button, further down, is `.add` too: its white text
-       and the tracker's colour it takes are no use to a plus on the page. */
-    background: none;
-    color: var(--fg-muted);
   }
   :global([data-phone]) .slot :global(.panel),
   :global([data-phone]) .slot :global(.panel.flip),
@@ -725,9 +714,10 @@
     width: auto;
     min-width: 64px;
     height: 44px;
-    display: inline-grid;
-    border-style: solid;
-    border-color: transparent;
+  }
+  :global([data-phone]) .hint,
+  :global([data-phone]) .at {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .time {
     width: auto;

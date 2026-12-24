@@ -89,7 +89,7 @@
           link you are shown; the code is shown once.
         </p>
         <div>
-          <button class="btn" onclick={() => (inviting = true)}>Invite someone</button>
+          <button class="btn btn-outline" onclick={() => (inviting = true)}>Invite someone</button>
         </div>
       {:else}
         <HouseholdGuide {vaultPath} />

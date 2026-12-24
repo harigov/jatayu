@@ -72,7 +72,7 @@
 </script>
 
 <div class="recovery" role="dialog" aria-modal="true" aria-label={heading}>
-  <div class="card frost">
+  <div class="card">
     <div class="mark no-print"><Logo size={46} tile /></div>
     <h1>{heading}</h1>
     <p class="lead">
@@ -85,8 +85,10 @@
     </p>
 
     <div class="actions no-print">
-      <button class="btn" type="button" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
-      <button class="btn" type="button" onclick={print}>Print</button>
+      <button class="btn btn-outline" type="button" onclick={copy}
+        >{copied ? 'Copied' : 'Copy'}</button
+      >
+      <button class="btn btn-outline" type="button" onclick={print}>Print</button>
     </div>
 
     <p class="plain">
@@ -125,11 +127,6 @@
     width: min(460px, 100%);
     padding: var(--sp-8) var(--sp-6) var(--sp-6);
     text-align: center;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-lg);
-    position: relative;
-    z-index: 0;
   }
 
   .mark {
@@ -139,10 +136,9 @@
   }
 
   h1 {
-    font-family: var(--font-read);
-    font-size: var(--text-xl);
+    font-size: var(--text-2xl);
     font-weight: 600;
-    letter-spacing: -0.015em;
+    letter-spacing: var(--track-title);
   }
 
   .lead,
@@ -161,7 +157,6 @@
     margin: var(--sp-5) 0 var(--sp-3);
     padding: var(--sp-4);
     background: var(--bg-sunken);
-    border: 1px solid var(--border);
     border-radius: var(--radius);
     font-family: var(--font-mono);
     font-size: var(--text-lg);
@@ -187,7 +182,7 @@
 
   .wide {
     width: 100%;
-    height: 36px;
+    height: var(--ctl-lg);
     margin-top: var(--sp-4);
   }
 
@@ -196,7 +191,7 @@
       calc(var(--safe-bottom) + var(--sp-4)) calc(var(--safe-left) + var(--sp-4));
   }
   :global([data-phone]) .wide {
-    height: 48px;
+    height: 44px;
   }
 
   /* On paper: the code and the sentence about it, nothing else. */
@@ -209,14 +204,12 @@
       background: #fff;
     }
     .card {
-      border: none;
-      box-shadow: none;
       color: #000;
     }
     .code {
       background: #fff;
       color: #000;
-      border-color: #000;
+      border: 1px solid #000;
     }
     .lead,
     .plain {

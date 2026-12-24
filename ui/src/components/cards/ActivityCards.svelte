@@ -305,14 +305,14 @@
 <style>
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
 
   .footnote {
     margin: var(--sp-3) 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
   }

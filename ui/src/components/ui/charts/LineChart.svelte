@@ -310,7 +310,7 @@
     justify-content: space-between;
     gap: var(--sp-2);
     padding-top: var(--sp-1);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }

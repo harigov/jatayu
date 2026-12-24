@@ -184,7 +184,6 @@
     padding: var(--sp-1);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg);
     font-size: var(--text-xs);
     color: var(--fg-muted);
   }
@@ -194,7 +193,7 @@
   }
   .tone.on {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 20%, transparent);
+    box-shadow: 0 0 0 1px var(--accent);
     color: var(--fg);
   }
   .swatch {

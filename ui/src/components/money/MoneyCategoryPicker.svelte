@@ -234,10 +234,10 @@
      `PurposeField` does. */
   .field-like {
     width: 100%;
-    min-height: 30px;
-    padding: 0 var(--sp-2);
+    min-height: var(--ctl);
+    padding: 0 var(--sp-3);
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     background: var(--bg-raised);
     color: var(--fg-muted);
     font-size: var(--text-sm);
@@ -265,7 +265,7 @@
     flex: none;
   }
   .name.muted {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .chev {
     display: grid;
@@ -300,7 +300,7 @@
     margin: 0;
     padding: var(--sp-3) var(--sp-2);
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────

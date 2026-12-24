@@ -11,6 +11,7 @@
   import { formatValue } from '../../lib/trackers/tracker'
   import type { Widget } from '../../lib/boards/dashboard'
   import type { Tracker } from '../../lib/types'
+  import Icon from '../ui/Icon.svelte'
   import TrackerIcon from '../trackers/TrackerIcon.svelte'
 
   const { widget }: { widget: Widget } = $props()
@@ -113,9 +114,10 @@
             aria-pressed={tracker.kind === 'check' ? done : undefined}
             onclick={() => void tapHabit(tracker, done)}
           >
-            <TrackerIcon name={tracker.icon} color={tracker.color} size={22} solid={done} />
+            <TrackerIcon name={tracker.icon} color={tracker.color} size={22} />
             <span class="cname">{tracker.name}</span>
             {#if summary.streak > 0}<span class="streak">{summary.streak}</span>{/if}
+            {#if done}<Icon name="check" size={14} />{/if}
           </button>
           {#if tiny != null && !done}
             <button
@@ -201,15 +203,15 @@
     gap: var(--sp-1);
   }
   .tiny-act {
-    padding: 0 var(--sp-2);
-    border: 1px dashed var(--border-strong);
+    height: var(--ctl-sm);
+    padding: 0 var(--sp-3);
     border-radius: var(--radius-pill);
-    background: none;
+    background: var(--bg-hover);
     color: var(--fg-muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .tiny-act:hover {
-    background: var(--bg-hover);
+    background: var(--bg-active);
     color: var(--fg);
   }
   .kept-line {
@@ -221,7 +223,7 @@
   .shields {
     display: inline-flex;
     gap: 2px;
-    color: var(--accent);
+    color: var(--fg-muted);
   }
   .shields svg {
     fill: color-mix(in oklab, currentColor 25%, transparent);
@@ -232,7 +234,7 @@
 
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
@@ -258,21 +260,17 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    height: 38px;
+    height: var(--ctl-lg);
     padding: 0 var(--sp-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
-    background: var(--bg);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-  .habit-chip.on {
-    border-color: color-mix(in oklab, var(--c) 55%, transparent);
-    background: color-mix(in oklab, var(--c) 12%, transparent);
+    background: var(--bg-hover);
     color: var(--fg);
+    font-size: var(--text-sm);
+    font-weight: 500;
   }
+  .habit-chip.on,
   .habit-chip:hover {
-    border-color: var(--border-strong);
+    background: var(--bg-active);
   }
   .cname {
     max-width: 12rem;
@@ -281,11 +279,9 @@
     white-space: nowrap;
   }
   .streak {
-    padding: 0 6px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-active);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
   }
 
@@ -295,6 +291,7 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
+    min-height: var(--ctl);
     font-size: var(--text-base);
     color: var(--fg-muted);
   }
@@ -326,7 +323,7 @@
   .chain {
     flex: none;
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
@@ -335,5 +332,8 @@
      not a fingertip's. */
   :global([data-phone]) .habit-chip {
     min-height: 44px;
+  }
+  :global([data-phone]) .tiny-act {
+    height: 40px;
   }
 </style>

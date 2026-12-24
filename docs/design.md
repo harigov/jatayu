@@ -177,9 +177,9 @@ by weight rather than by colour — colour is already spoken for, it says which
 project or which calendar something belongs to.
 
 ```
-  block           solid fill, solid rail  your own time, past or ahead
-  event           outlined, tinted        somebody else's calendar
-  task            an outlined chip        due that day, not booked
+  block           a light fill, a bar     your own time, past or ahead
+  event           the same, lighter       somebody else's calendar
+  task            a ring and its name     due that day, not booked
 ```
 
 A block looks the same before and after it happens, the way an event does in
@@ -850,15 +850,16 @@ the same way, held to the same check as its `read_web_page`: an address you
 gave it opens straight away, one it composed asks you first.
 
 **Search for a picture** when no lookup has the right cover — a dish, a
-bottle, an edition nobody catalogues. The magnifier under the cover searches
-Bing for the title and byline (Wikimedia Commons when Bing has nothing) and
-shows a grid; picking one saves it as the cover. DuckDuckGo, which answers
-the plain web search, now meets an image search with a bot check, and its
-pictures were Bing's anyway. The grid's thumbnails come through the app, on
-a cover's terms, and none of them is kept. The assistant can do the same:
-`create_item` and `update_item` take an `image_url` — a catalogue's own cover
-from `look_up_item`, or one from `search_images` — and download it into the
-vault with the item.
+bottle, an edition nobody catalogues. The cover's menu, which the button
+under it opens too, has it beside a file and a link; it searches Bing for
+the title and byline (Wikimedia Commons when Bing has nothing) and shows a
+grid; picking one saves it as the cover. DuckDuckGo, which answers the plain
+web search, now meets an image search with a bot check, and its pictures
+were Bing's anyway. The grid's thumbnails come through the app, on a cover's
+terms, and none of them is kept. The assistant can do the same:
+`create_item` and `update_item` take an `image_url` — a catalogue's own
+cover from `look_up_item`, or one from `search_images` — and download it
+into the vault with the item.
 
 Four rules hold this together, and the last two are the ones worth stating:
 
@@ -1977,8 +1978,8 @@ answering five questions before recording anything is how a good feature gets
 abandoned at the form.
 
 The icons are a second set from the one the rest of the interface uses
-(`ui/src/lib/trackers/tracker-icons.ts`): solid rather than stroked, on a tinted tile
-of the tracker's own colour. Chrome icons are drawn to sit quietly beside
+(`ui/src/lib/trackers/tracker-icons.ts`): solid rather than stroked, in the tracker's
+own colour. Chrome icons are drawn to sit quietly beside
 text; a tracker's icon is a target you hit twice a day with twenty others
 beside it, and line icons lose that fight at 18px.
 
@@ -2823,9 +2824,9 @@ note, or a mail draft to send — each a finished record the application built
 and did not save.
 
 They are drawn where the record would be. A proposed task sits at the foot of
-the list it would join, a proposed hour is a dashed block on the grid, a
-proposed memory is under the others. Each has its reason on it and two
-answers. Opening one lets you change it first, and saving from there is the
+the list it would join, a proposed hour is an outlined block on the grid, a
+proposed memory is under the others. Each is marked with the assistant's gold
+spark, and has its reason on it and two answers, a tick and a cross. Opening one lets you change it first, and saving from there is the
 yes. Every kind can be switched off on its own. At most forty wait at once,
 each lasts only as long as it could matter — a block until it would have
 ended, a task until its day is over — and one nobody answers simply expires.

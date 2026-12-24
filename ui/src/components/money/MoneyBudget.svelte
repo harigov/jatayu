@@ -272,7 +272,7 @@
           <div class="group-head">
             <span class="eyebrow">{g.name || 'Other'}</span>
             <span class="group-figures">
-              {fmt(g.spent)}{#if g.budget > 0}<span class="of">&nbsp;of {fmt(g.budget)}</span>{/if}
+              {fmt(g.spent)}{#if g.budget > 0}<span>&nbsp;of {fmt(g.budget)}</span>{/if}
             </span>
           </div>
 
@@ -296,7 +296,7 @@
 
               <span class="bar">
                 {#if budget > 0}
-                  <span class="track" class:over style:--c={c.color || 'var(--accent)'}>
+                  <span class="track" class:over style:--c={c.color || 'var(--app-money)'}>
                     <span class="fill" style:width="{fill(spent, budget)}%"></span>
                   </span>
                 {/if}
@@ -556,11 +556,8 @@
   }
   .group-figures {
     font-size: var(--text-xs);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
-  }
-  .of {
-    color: var(--fg-faint);
   }
 
   /* Name, bar, spent, budget, menu: a grid per row so the figures make
@@ -571,14 +568,15 @@
     align-items: center;
     gap: var(--sp-3);
     min-height: 38px;
-    border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-bottom: 1px solid var(--border);
   }
   .row :global(.row-more) {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     opacity: 0;
     transition: opacity var(--fast) var(--ease);
   }
   .row:hover :global(.row-more),
+  .row:focus-within :global(.row-more),
   .row :global(.row-more:focus-visible),
   .row :global(.row-more[aria-expanded='true']) {
     opacity: 1;
@@ -611,7 +609,7 @@
     border-radius: 50%;
   }
   .dot.empty {
-    border: 1px dashed var(--border-strong);
+    border: 1px solid var(--border-strong);
   }
 
   /* A real width for the fill's percentage -- see the house chart notes on
@@ -627,7 +625,7 @@
     width: 100%;
     height: 6px;
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--c, var(--accent)) 16%, transparent);
+    background: color-mix(in oklab, var(--c, var(--app-money)) 16%, transparent);
     overflow: hidden;
   }
   .track.wide {
@@ -637,7 +635,7 @@
     display: block;
     height: 100%;
     border-radius: var(--radius-pill);
-    background: var(--c, var(--accent));
+    background: var(--c, var(--app-money));
     transition: width var(--med) var(--ease);
   }
   .track.over {
@@ -654,7 +652,7 @@
     color: var(--fg);
   }
   .spent.quiet {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .limit {
@@ -663,9 +661,9 @@
     min-width: 0;
   }
   .figure {
-    height: 26px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     font-size: var(--text-sm);
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
@@ -677,17 +675,11 @@
   }
   .figure.over {
     color: var(--danger);
-    font-weight: 600;
-  }
-  .figure.set {
-    color: var(--fg-faint);
-  }
-  .figure.set:hover {
-    color: var(--accent);
+    font-weight: 500;
   }
   .edit {
     width: 100%;
-    height: 28px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     border: 1px solid var(--accent);
     border-radius: var(--radius-sm);
@@ -715,11 +707,11 @@
     align-items: center;
     gap: var(--sp-1);
     margin-top: var(--sp-1);
-    height: 28px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     border-radius: var(--radius-pill);
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .add:hover {
     background: var(--bg-hover);
@@ -780,6 +772,10 @@
   }
   :global([data-phone]) .row > .spent {
     grid-area: spent;
+  }
+  :global([data-phone]) .group-figures,
+  :global([data-phone]) .nudge {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .row > .bar {
     grid-area: bar;

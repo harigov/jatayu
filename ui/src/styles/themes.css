@@ -42,7 +42,9 @@
  * `THEMES`. Nothing in a component needs to know it exists.
  */
 
-/* ── Paper. Warm, paper-ish greys, flat and edge to edge. A pure-white journal feels like a spreadsheet. */
+/* ── Paper. Ink on warm paper, flat and edge to edge: brown-black text, a
+      blue-black accent, and greys with a little of the page's warmth in them.
+      A pure-white journal feels like a spreadsheet. */
 [data-theme='light'] {
   color-scheme: light;
   --face: 'Inter Variable';
@@ -64,7 +66,7 @@
   --bg-active: rgb(40 34 24 / 0.085);
   --bg-selected: color-mix(in oklab, var(--fg) 7%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 2.5%, transparent);
-  --card: #f8f7f4;
+  --card: #fffefd;
 
   --float: #fffefd;
   --glass-blur: none;
@@ -123,7 +125,7 @@
   --bg-active: rgb(255 255 255 / 0.085);
   --bg-selected: color-mix(in oklab, var(--fg) 10%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 4%, transparent);
-  --card: #24242b;
+  --card: #1b1b21;
 
   --float: #26262e;
   --glass-blur: none;
@@ -355,7 +357,7 @@
   --shadow-lg: 0 28px 64px -20px rgb(26 62 42 / 0.28), 0 8px 20px -10px rgb(26 62 42 / 0.12);
 }
 
-/* ── Dune. Desert light: apricot, terracotta and sand, with Paper's own amber. */
+/* ── Dune. Desert light: apricot, terracotta and sand, with a burnt amber accent. */
 [data-theme='dune'] {
   color-scheme: light;
   --face: 'Inter Variable';

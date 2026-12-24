@@ -130,9 +130,9 @@
   th {
     text-align: left;
     padding: var(--sp-2);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
   }
   td {
     padding: var(--sp-2);

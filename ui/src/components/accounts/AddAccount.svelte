@@ -560,9 +560,7 @@
   }
   .opt {
     font-weight: 400;
-    color: var(--fg-faint);
-    text-transform: none;
-    letter-spacing: 0;
+    color: var(--fg-subtle);
   }
 
   .add :global(.set-section) {

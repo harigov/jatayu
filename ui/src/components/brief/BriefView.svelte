@@ -315,7 +315,7 @@
         <div class="tools">
           {#if run && !podcast}
             <button
-              class="btn btn-sm"
+              class="btn btn-outline btn-sm"
               aria-pressed={hearing}
               disabled={!listening.available}
               title={listening.available
@@ -329,7 +329,7 @@
               {hearing ? 'Stop' : 'Listen'}
             </button>
           {:else if podcast && audioRef}
-            <button class="btn btn-sm" onclick={playPodcast}>
+            <button class="btn btn-outline btn-sm" onclick={playPodcast}>
               <Icon name={playing ? 'pause' : 'play'} size={13} />
               {playing ? 'Pause' : current ? 'Resume' : 'Play'}
             </button>
@@ -338,8 +338,8 @@
               {queued ? 'In Up Next' : 'Play next'}
             </button>
           {/if}
-          <button class="btn btn-sm btn-primary" disabled={making} onclick={() => makeNow()}>
-            {#if making}<span class="spinner on-accent" aria-hidden="true"></span>{/if}
+          <button class="btn btn-sm" disabled={making} onclick={() => makeNow()}>
+            {#if making}<span class="spinner" aria-hidden="true"></span>{/if}
             {making ? 'Making it…' : 'Make one now'}
           </button>
           {#if askVoice}
@@ -347,17 +347,18 @@
               class="btn btn-sm"
               disabled={askVoice.disabled}
               title={askVoice.label}
+              aria-label="Ask"
               onclick={() => {
                 if (askVoice) askVoice.run?.()
               }}
             >
               <Icon name="mic" size={13} />
-              Ask
+              <span class="word">Ask</span>
             </button>
           {/if}
-          <button class="btn btn-sm" onclick={openSettings}>
+          <button class="btn btn-sm" aria-label="Settings" onclick={openSettings}>
             <Icon name="settings" size={13} />
-            Settings
+            <span class="word">Settings</span>
           </button>
         </div>
       </div>
@@ -456,7 +457,7 @@
                 >
                   {#if section}
                     <span class="mark" aria-hidden="true">
-                      <Icon name={SECTION_INFO[section].icon} size={14} weight={1.7} />
+                      <Icon name={SECTION_INFO[section].icon} size={16} weight={1.7} />
                     </span>
                   {/if}
                   <span>{part.title || (section ? sectionTitle(section, brief.kind) : '')}</span>
@@ -494,7 +495,7 @@
             <section class="part" aria-labelledby={`${prefix}-script`}>
               <h2 class="part-title text" id={`${prefix}-script`} style="--tint: var(--app-feed)">
                 <span class="mark" aria-hidden="true">
-                  <Icon name="podcast" size={15} weight={1.7} />
+                  <Icon name="podcast" size={16} weight={1.7} />
                 </span>
                 <span>The script</span>
               </h2>
@@ -624,8 +625,6 @@
     align-items: center;
     gap: var(--sp-2);
     margin-bottom: var(--sp-6);
-    padding-bottom: var(--sp-4);
-    border-bottom: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
   }
   .kinds {
     display: flex;
@@ -636,21 +635,19 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    height: 28px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-3);
-    border: 1px solid transparent;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   .kind:hover {
     background: var(--bg-hover);
     color: var(--fg);
   }
   .kind.on {
-    border-color: var(--border);
-    background: var(--bg-sunken);
+    background: var(--bg-active);
     color: var(--fg);
   }
   .step,
@@ -673,10 +670,6 @@
   .step :global(.icon-button.back) {
     rotate: 180deg;
   }
-  .btn:disabled {
-    opacity: 0.45;
-  }
-
   /* ── The page ─────────────────────────────────────────────────────── */
 
   .body {
@@ -722,12 +715,6 @@
     flex: none;
     color: var(--danger);
   }
-  .writing {
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-  }
   .page {
     display: flex;
     flex-direction: column;
@@ -741,7 +728,7 @@
   }
 
   /* Bottom line first: a small kicker, the greeting, and the headline as
-     the loudest thing on the page. */
+     the largest thing on the page. */
   .hero {
     display: flex;
     flex-direction: column;
@@ -752,9 +739,9 @@
   }
   .kicker {
     margin: 0;
-    color: color-mix(in oklab, var(--tint) 72%, var(--fg));
-    font-size: var(--text-xs);
-    font-weight: 600;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+    font-weight: 500;
   }
   .greet {
     margin: var(--sp-1) 0 0;
@@ -767,25 +754,15 @@
     margin: 0;
     color: var(--fg);
     font-family: var(--font-read);
-    font-size: clamp(var(--text-xl), 2.8vw + var(--text-xs), 38px);
-    font-weight: 600;
+    font-size: clamp(var(--text-xl), 2.8vw + var(--text-xs), var(--text-2xl));
+    font-weight: 400;
     letter-spacing: -0.018em;
     line-height: 1.22;
     text-wrap: balance;
   }
-  /* What the headline marks as the one thing that matters: heavier, with a
-     highlighter's stroke under its lower half -- set in text ink, the tint
-     only behind it. */
+  /* What the headline marks as the one thing that matters. */
   .headline :global(strong) {
     font-weight: 600;
-    background: linear-gradient(
-      transparent 60%,
-      color-mix(in oklab, var(--tint) 24%, transparent) 60%,
-      color-mix(in oklab, var(--tint) 24%, transparent) 92%,
-      transparent 92%
-    );
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
   }
   .meta {
     display: flex;
@@ -802,64 +779,39 @@
   /* A figure, a count or a forecast is kept behind a quiet fold: the brief is
      read first as prose, and the picture is there when somebody wants it. */
   .fold {
-    margin: 0 auto var(--sp-6);
+    margin: 0 auto var(--sp-4);
   }
+  /* Words, on the reading column's left edge however wide the fold is. */
   .fold > summary {
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
     width: fit-content;
-    padding: 5px var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--bg-raised);
+    margin-left: max(0px, calc((100% - var(--text-w)) / 2));
+    padding: var(--sp-1) 0;
     color: var(--fg-subtle);
     font-family: var(--font-ui);
-    font-size: var(--text-xs);
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: 500;
     line-height: 1.4;
     cursor: pointer;
     list-style: none;
-    transition:
-      color var(--fast) var(--ease),
-      border-color var(--fast) var(--ease);
   }
   .fold > summary::-webkit-details-marker {
     display: none;
   }
   .fold > summary::before {
     content: '+';
-    color: var(--fg-faint);
-    font-size: 1.1em;
-    font-weight: 500;
-    line-height: 1;
   }
   .fold[open] > summary::before {
     content: '−';
   }
   .fold > summary:hover {
-    color: var(--fg-muted);
-    border-color: var(--border-strong);
+    color: var(--fg);
   }
   .fold[open] > summary {
-    margin-bottom: var(--sp-4);
+    margin-bottom: var(--sp-3);
     color: var(--fg-muted);
-  }
-  .glance > summary {
-    display: flex;
-    margin-inline: auto;
-  }
-  .glance > :global(.stats) {
-    padding: var(--sp-4) var(--sp-5);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-  }
-  .figure-fold > .figure {
-    padding: var(--sp-4) var(--sp-5);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
   }
 
   /* Where the podcast has no audio, what it says instead of the figures a
@@ -927,11 +879,7 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
-    background: color-mix(in oklab, var(--tint) 14%, transparent);
-    color: color-mix(in oklab, var(--tint) 82%, var(--fg));
+    color: var(--tint);
   }
 
   .figure {
@@ -977,7 +925,7 @@
   .briefs :global(.entry-chip) {
     max-width: 100%;
     padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
+    border: 0;
     border-radius: var(--radius-pill);
     background: var(--bg-hover);
     color: var(--accent);
@@ -1079,12 +1027,20 @@
     height: auto;
     padding: 0 var(--sp-4);
   }
+  /* One row of actions: Ask and Settings are their icons. */
+  :global([data-phone]) .tools {
+    width: 100%;
+    margin-left: 0;
+  }
+  :global([data-phone]) .tools .word {
+    display: none;
+  }
+  :global([data-phone]) .tools .btn[aria-label] {
+    min-width: 40px;
+    padding: 0;
+  }
   :global([data-phone]) .fold {
     margin-bottom: var(--sp-6);
-  }
-  :global([data-phone]) .glance > :global(.stats),
-  :global([data-phone]) .figure-fold > .figure {
-    padding: var(--sp-3);
   }
   :global([data-phone]) .part + .part {
     margin-top: var(--sp-8);

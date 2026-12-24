@@ -48,6 +48,9 @@
   .help {
     margin: var(--sp-1) 0 0;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
+  }
+  :global([data-phone]) .help {
+    font-size: var(--text-sm);
   }
 </style>

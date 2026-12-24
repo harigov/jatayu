@@ -508,13 +508,6 @@
     min-width: 0;
   }
 
-  /* The heading inside the card, as a card's other group labels are drawn. */
-  .connect.in-settings .eyebrow {
-    font-size: var(--text-sm);
-    letter-spacing: 0;
-    text-transform: none;
-  }
-
   h2 {
     margin: 0;
     font-size: var(--text-lg);
@@ -563,7 +556,7 @@
   }
 
   .row:hover:not(:disabled) {
-    border-color: var(--accent);
+    background: var(--bg-hover);
   }
 
   .what {
@@ -574,7 +567,7 @@
   }
 
   .name {
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .host {
@@ -594,10 +587,7 @@
 
   .badge {
     flex: none;
-    padding: 0 0.45rem;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 
@@ -664,12 +654,13 @@
 
   .primary {
     align-self: flex-start;
-    padding: 0.5rem 1.1rem;
+    height: var(--ctl-lg);
+    padding: 0 var(--sp-4);
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--fg-on-accent);
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
   }
 
@@ -678,13 +669,14 @@
     align-items: center;
     align-self: flex-start;
     gap: 0.45rem;
-    padding: 0.5rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-    color: inherit;
+    height: var(--ctl-lg);
+    padding: 0 var(--sp-4);
+    border: none;
+    border-radius: var(--radius-pill);
+    background: var(--bg-active);
+    color: var(--fg);
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
   }
 
@@ -700,7 +692,8 @@
   }
 
   .primary:disabled {
-    opacity: 0.5;
+    background: var(--bg-hover);
+    color: var(--fg-faint);
     cursor: default;
   }
 

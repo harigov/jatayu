@@ -83,10 +83,6 @@
 
 <style>
   .so-far {
-    padding: var(--sp-4) var(--sp-5);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg);
     font-size: var(--text-base);
     line-height: 1.6;
     overflow-wrap: anywhere;
@@ -103,7 +99,7 @@
     font-size: var(--text-xs);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   button.at {
     color: var(--accent);

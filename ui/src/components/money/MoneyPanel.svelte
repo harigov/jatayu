@@ -348,7 +348,10 @@
       />
     </div>
     {#if large && worth.length > 1}
-      <LineChart points={worth} height={56} format={fmt} label="Net worth over 30 days" />
+      <!-- The figure it would name is the first tile above. -->
+      <div class="mini">
+        <LineChart points={worth} height={56} format={fmt} label="Net worth over 30 days" />
+      </div>
     {/if}
     {#if summary!.otherCurrencies.length > 0}
       {@render quiet(`Counted in ${currency}. Also held: ${summary!.otherCurrencies.join(', ')}.`)}
@@ -666,7 +669,10 @@
   }
   /* On a phone an amount in the tens of thousands is wider than half a card. */
   .tiles :global(.value) {
-    font-size: clamp(var(--text-md), 8cqi, var(--text-2xl));
+    font-size: clamp(var(--text-md), 8cqi, var(--text-xl));
+  }
+  .mini :global(svg text) {
+    display: none;
   }
   .head {
     display: flex;
@@ -680,7 +686,7 @@
     background: none;
     color: var(--fg);
     font: inherit;
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     font-weight: 600;
     cursor: pointer;
   }
@@ -691,7 +697,7 @@
   .bar {
     display: flex;
     gap: 2px;
-    height: 12px;
+    height: 10px;
     overflow: hidden;
     border-radius: var(--radius-pill);
   }
@@ -731,9 +737,9 @@
   }
   i {
     flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
   .name {
     flex: 1;

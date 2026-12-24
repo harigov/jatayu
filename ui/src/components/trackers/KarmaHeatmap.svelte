@@ -210,14 +210,14 @@
   .rows span {
     align-self: center;
     padding-right: var(--sp-1);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-2xs);
     line-height: 1;
   }
 
   .month {
     overflow: visible;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-2xs);
     line-height: 16px;
     white-space: nowrap;
@@ -286,7 +286,7 @@
     flex: none;
     align-items: center;
     gap: 3px;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .key span:first-child {
@@ -345,7 +345,7 @@
   }
   .kind {
     flex: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 
@@ -355,5 +355,9 @@
   :global([data-phone]) .grid {
     grid-template-columns: max-content repeat(var(--weeks), 24px);
     gap: 4px;
+  }
+  :global([data-phone]) .key,
+  :global([data-phone]) .kind {
+    font-size: var(--text-sm);
   }
 </style>

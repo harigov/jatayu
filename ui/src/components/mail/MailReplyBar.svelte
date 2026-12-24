@@ -320,6 +320,7 @@
 </script>
 
 {#if panel}
+  {#if phone.on}<div class="barfade" aria-hidden="true"></div>{/if}
   <div
     class="bar panel"
     class:floatbar={phone.on}
@@ -462,7 +463,7 @@
     flex: 1;
     min-width: 0;
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .voice .mode {
@@ -470,13 +471,12 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 32px;
+    min-height: 40px;
     padding: 0 var(--sp-3);
-    border: 1px solid var(--border-strong);
     border-radius: var(--radius-pill);
     background: var(--bg-hover);
     font-size: var(--text-sm);
-    color: var(--fg-muted);
+    color: var(--fg);
   }
   .transcript {
     max-height: 35vh;

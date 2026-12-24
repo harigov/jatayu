@@ -32,7 +32,7 @@
 <!-- ── Weather ──────────────────────────────────────────────────── -->
 {#if overview.weatherNoLocation}
   <p class="dim">Add where you live in Settings to see the weather here.</p>
-  <button class="btn btn-sm action" onclick={() => panels.openSettings('profile')}>
+  <button class="btn btn-outline btn-sm action" onclick={() => panels.openSettings('profile')}>
     Set your location
   </button>
 {:else if overview.weather}
@@ -115,14 +115,14 @@
 
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
 
   .footnote {
     margin: var(--sp-3) 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
   }
@@ -155,7 +155,7 @@
   }
 
   .w-temp {
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     font-weight: 600;
     line-height: var(--leading-tight);
     font-variant-numeric: tabular-nums;
@@ -186,8 +186,8 @@
 
   .aqi-dot {
     flex: none;
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--aqi);
   }

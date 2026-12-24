@@ -95,7 +95,7 @@
     display: block;
     height: 100%;
     border-radius: 3px;
-    background: var(--accent);
+    background: var(--app-assistant);
   }
   .fill.warn {
     background: var(--warning);

@@ -355,7 +355,8 @@
     gap: var(--sp-2);
     padding: var(--sp-4);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
     min-width: 0;
   }
   .head {
@@ -374,11 +375,10 @@
     flex: 1;
     min-width: 200px;
   }
+  /* A status is a word, not a chip. */
   .pill {
-    padding: 1px var(--sp-2);
-    border-radius: 999px;
-    background: var(--bg-sunken);
     font-size: var(--text-xs);
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .others {

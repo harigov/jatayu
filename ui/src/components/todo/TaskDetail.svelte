@@ -444,11 +444,11 @@
           <div class="banner">
             <p>{filingAsk.text}</p>
             <div class="bannerrow">
-              <button class="btn" disabled={answering} onclick={() => void answer(false)}>
+              <button class="btn btn-sm" disabled={answering} onclick={() => void answer(false)}>
                 No thanks
               </button>
               <button
-                class="btn btn-primary"
+                class="btn btn-sm btn-outline"
                 disabled={answering}
                 onclick={() => void answer(true)}
               >
@@ -462,7 +462,7 @@
           <label class="lab" for="d-status">Status</label>
           <select
             id="d-status"
-            class="pick"
+            class="pick field-quiet"
             value={task.status}
             onchange={(e) => todo.setStatus(task.id, e.currentTarget.value as TaskStatus)}
           >
@@ -472,7 +472,7 @@
           <label class="lab" for="d-priority">Priority</label>
           <select
             id="d-priority"
-            class="pick"
+            class="pick field-quiet"
             value={task.priority}
             onchange={(e) => todo.patch(task.id, { priority: e.currentTarget.value as Priority })}
           >
@@ -485,7 +485,7 @@
             <label class="lab" for="d-project">Project</label>
             <select
               id="d-project"
-              class="pick"
+              class="pick field-quiet"
               value={task.projectId ?? ''}
               onchange={(e) => todo.setProject(task.id, e.currentTarget.value || null)}
             >
@@ -498,7 +498,7 @@
           <div class="pair">
             <input
               id="d-due"
-              class="pick"
+              class="pick field-quiet"
               type="date"
               disabled={locked}
               value={task.dueDate ?? ''}
@@ -507,7 +507,7 @@
               onchange={(e) => editDue(e.currentTarget, 'date')}
             />
             <input
-              class="pick time"
+              class="pick time field-quiet"
               type="time"
               aria-label="Due time"
               disabled={!task.dueDate || locked}
@@ -556,20 +556,20 @@
           <div class="pair">
             <input
               id="d-estimate"
-              class="pick"
+              class="pick field-quiet"
               type="number"
               min="0"
               step="15"
-              placeholder="minutes"
+              placeholder="Minutes"
               value={task.estimateMinutes ?? ''}
               onchange={(e) =>
                 todo.patch(task.id, {
                   estimateMinutes: minutesFrom(e.currentTarget.value),
                 })}
             />
-            <span class="unit">
-              {task.estimateMinutes ? formatMinutes(task.estimateMinutes) : 'minutes'}
-            </span>
+            {#if task.estimateMinutes}
+              <span class="unit">{formatMinutes(task.estimateMinutes)}</span>
+            {/if}
             {#if quick.enabled('todo.estimate') && task.estimateMinutes == null}
               <IconButton
                 size="small"
@@ -601,7 +601,7 @@
             <label class="lab" for="d-assignee">Done by</label>
             <select
               id="d-assignee"
-              class="pick"
+              class="pick field-quiet"
               value={task.assignee ?? 'owner'}
               onchange={(e) => {
                 const assignee = e.currentTarget.value as Assignee
@@ -621,7 +621,7 @@
             <div class="pair">
               <input
                 id="d-remind"
-                class="pick"
+                class="pick field-quiet"
                 type="datetime-local"
                 value={task.remindAt ? toLocalInputValue(new Date(task.remindAt)) : ''}
                 onchange={(e) =>
@@ -653,7 +653,7 @@
             <label class="lab" for="d-start">Start</label>
             <input
               id="d-start"
-              class="pick"
+              class="pick field-quiet"
               type="date"
               value={task.startDate ?? ''}
               onchange={(e) => todo.patch(task.id, { startDate: e.currentTarget.value || null })}
@@ -722,7 +722,7 @@
         <div class="tags">
           {#each task.tags as tag (tag)}
             <span class="tag">
-              {tag}
+              #{tag}
               <button
                 class="x"
                 aria-label="Remove {tag}"
@@ -786,7 +786,7 @@
 
         <div class="head"><span class="eyebrow">Notes</span></div>
         <textarea
-          class="notes"
+          class="notes field-quiet"
           rows="4"
           placeholder="Anything worth remembering about this"
           value={task.notes}
@@ -828,10 +828,15 @@
 
         {#if booking}
           <div class="booker" use:reveal>
-            <input class="pick" type="datetime-local" aria-label="Start" bind:value={bookStart} />
+            <input
+              class="pick field-quiet"
+              type="datetime-local"
+              aria-label="Start"
+              bind:value={bookStart}
+            />
             <div class="pair">
               <input
-                class="pick"
+                class="pick field-quiet"
                 type="number"
                 min="5"
                 step="15"
@@ -840,8 +845,8 @@
               />
             </div>
             <div class="bookrow">
-              <button class="btn" onclick={() => (booking = false)}>Cancel</button>
-              <button class="btn btn-primary" onclick={book}>Book it</button>
+              <button class="btn btn-sm" onclick={() => (booking = false)}>Cancel</button>
+              <button class="btn btn-sm btn-primary" onclick={book}>Book it</button>
             </div>
           </div>
         {/if}
@@ -944,9 +949,9 @@
     background: none;
     resize: none;
     field-sizing: content;
-    font-family: var(--font-read);
     font-size: var(--text-lg);
-    font-weight: 500;
+    font-weight: 600;
+    letter-spacing: var(--track-title);
     line-height: var(--leading-snug);
     color: var(--fg);
     user-select: text;
@@ -968,22 +973,9 @@
   }
 
   .pick {
-    width: 100%;
     min-width: 0;
-    height: 28px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    color: var(--fg);
+    height: var(--ctl-sm);
     font-size: var(--text-sm);
-    user-select: text;
-  }
-  .pick:focus {
-    border-color: var(--accent);
-  }
-  .pick:focus:not(:focus-visible) {
-    outline: none;
   }
   .pick:disabled {
     opacity: 0.45;
@@ -991,17 +983,26 @@
 
   .pair {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--sp-1);
     min-width: 0;
   }
   .hint {
     margin: 0;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     line-height: 1.4;
   }
+  /* A date and a time side by side, or one under the other when the rail is
+     too narrow to show both whole. */
+  .pair input[type='number'] {
+    flex: 0 1 6.5rem;
+  }
+  .pair input[type='date'] {
+    flex: 1 1 140px;
+  }
   .pair .time {
-    flex: 0 0 82px;
+    flex: 0 0 112px;
   }
   .lock {
     display: flex;
@@ -1022,7 +1023,7 @@
   }
   .check-row.ts small {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* Where it came from and what filing did: quiet lines above the fields. */
@@ -1041,9 +1042,6 @@
   }
   .banner {
     margin-top: var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
     font-size: var(--text-sm);
     color: var(--fg-muted);
   }
@@ -1057,15 +1055,11 @@
     gap: var(--sp-1);
     margin-top: var(--sp-2);
   }
-  .bannerrow .btn {
-    height: 26px;
-    font-size: var(--text-sm);
-  }
   .unit {
     display: flex;
     align-items: center;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     white-space: nowrap;
   }
 
@@ -1079,9 +1073,10 @@
     display: flex;
     align-items: center;
     gap: 3px;
-    padding: 2px var(--sp-2);
-    border-radius: var(--radius-sm);
-    font-size: var(--text-xs);
+    height: var(--ctl-sm);
+    padding: 0 var(--sp-2);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
   .mini:hover {
@@ -1095,21 +1090,9 @@
     gap: var(--sp-1);
     align-items: center;
   }
-  .tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    height: 22px;
-    padding: 0 5px 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-    border: 1px solid var(--border);
-    font-size: var(--text-xs);
-    color: var(--fg-muted);
-  }
   .x {
     display: flex;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     border-radius: var(--radius-pill);
     padding: 2px;
   }
@@ -1118,24 +1101,23 @@
     background: var(--bg-hover);
   }
   .tagin {
-    height: 22px;
-    width: 84px;
-    padding: 0 var(--sp-2);
-    border: 1px dashed var(--border-strong);
+    height: var(--ctl-sm);
+    width: 92px;
+    padding: 0 var(--sp-3);
+    border: 1px solid transparent;
     border-radius: var(--radius-pill);
-    background: none;
-    font-size: var(--text-xs);
+    background: var(--bg-hover);
+    font-size: var(--text-sm);
     user-select: text;
   }
   .tagin:focus:not(:focus-visible) {
     outline: none;
   }
   .tagin:focus {
-    border-style: solid;
     border-color: var(--accent);
   }
   .tagin.who {
-    width: 104px;
+    width: 116px;
   }
   .hint.raise {
     margin-top: var(--sp-1);
@@ -1147,24 +1129,13 @@
     margin-top: var(--sp-1);
   }
 
+  /* Its words start under the heading; the field reaches past them. */
   .notes {
-    width: 100%;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
+    width: calc(100% + var(--sp-4));
+    margin-inline: calc(-1 * var(--sp-2));
     font-family: var(--font-read);
-    font-size: var(--text-base);
     line-height: var(--leading-normal);
-    color: var(--fg);
     resize: vertical;
-    user-select: text;
-  }
-  .notes:focus {
-    border-color: var(--accent);
-  }
-  .notes:focus:not(:focus-visible) {
-    outline: none;
   }
 
   .totals {
@@ -1181,10 +1152,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
-    padding: var(--sp-2);
-    margin-bottom: var(--sp-2);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
+    margin-bottom: var(--sp-3);
+  }
+  /* A field being filled in shows its edges. */
+  .booker .pick {
+    border-color: var(--border);
   }
   .bookrow {
     display: flex;
@@ -1192,11 +1164,6 @@
     justify-content: flex-end;
     margin-top: 2px;
   }
-  .bookrow .btn {
-    height: 26px;
-    font-size: var(--text-sm);
-  }
-
   .block {
     display: flex;
     align-items: center;
@@ -1232,7 +1199,7 @@
   .quiet {
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* The row that opens the rarely used fields, under the ones everybody uses. */
@@ -1242,7 +1209,7 @@
   .stamp {
     margin-top: var(--sp-4);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
@@ -1256,13 +1223,13 @@
     width: auto;
     border-left: none;
   }
+  :global([data-phone]) .notes {
+    width: 100%;
+    margin-inline: 0;
+  }
   :global([data-phone]) .body {
     padding: var(--sp-2) var(--sp-4) var(--fab-clear);
   }
-  :global([data-phone]) .title {
-    font-size: var(--text-lg);
-  }
-
   /* The fields, one to a row of a size a finger can hit; the labels wider,
      since they are no longer squeezed beside a rail. */
   :global([data-phone]) .grid {
@@ -1277,10 +1244,22 @@
     font-size: var(--text-md);
   }
   :global([data-phone]) .pair .time {
-    flex: 0 0 110px;
+    flex: 0 0 140px;
+  }
+  :global([data-phone]) .hint,
+  :global([data-phone]) .check-row.ts small,
+  :global([data-phone]) .note-line,
+  :global([data-phone]) .stamp,
+  :global([data-phone]) .unit {
+    font-size: var(--text-sm);
+  }
+  :global([data-phone]) .bannerrow .btn {
+    height: 40px;
+    font-size: var(--text-base);
   }
   :global([data-phone]) .mini {
-    min-height: 36px;
+    height: auto;
+    min-height: 40px;
     padding: 0 var(--sp-3);
     font-size: var(--text-sm);
   }

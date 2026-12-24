@@ -9,6 +9,7 @@
   import { app } from '../../lib/state.svelte'
   import { details, phone } from '../../lib/phone/phone.svelte'
   import { dayNumber, plural, weekdayShort } from '../../lib/format'
+  import { todayIso } from '../../lib/time'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { askAssistant } from '../../lib/goals/plan-actions'
   import { PLAN_MESSAGES, PLAN_STATUS_LABELS, planStatus } from '../../lib/goals/plans'
@@ -314,7 +315,7 @@
       onclick={() => open(row.id)}
       oncontextmenu={(e) => menu.show(e, entryMenu(row))}
     >
-      <div class="cal" aria-hidden="true">
+      <div class="cal" class:today={row.localDate === todayIso()} aria-hidden="true">
         <span class="dow">{weekdayShort(row.localDate)}</span>
         <span class="dom">{dayNumber(row.localDate)}</span>
       </div>
@@ -330,12 +331,12 @@
         {#if row.tags.length || row.place || row.plan}
           <div class="chips">
             {#if row.plan}
-              <span class="chip">{PLAN_STATUS_LABELS[planStatus(row.plan)]}</span>
+              <span class="chip plan">{PLAN_STATUS_LABELS[planStatus(row.plan)]}</span>
             {/if}
             {#if row.place}
               <span class="place"><Icon name="place" size={12} weight={1.6} /> {row.place}</span>
             {/if}
-            {#each row.tags.slice(0, 3) as tag (tag)}<span class="chip">{tag}</span>{/each}
+            {#each row.tags.slice(0, 3) as tag (tag)}<span class="chip hash">{tag}</span>{/each}
           </div>
         {/if}
       </div>
@@ -386,7 +387,9 @@
         <EmptyState lead={`Nothing matches “${app.query.trim()}”.`}>
           {#snippet note()}Try a shorter word, or a different journal.{/snippet}
           {#snippet action()}
-            <button class="btn" onclick={() => app.clearSearch()}>Clear the search</button>
+            <button class="btn btn-outline btn-sm" onclick={() => app.clearSearch()}>
+              Clear the search
+            </button>
           {/snippet}
         </EmptyState>
       {:else}
@@ -423,7 +426,7 @@
           {#if agent.supported}
             <div class="starts">
               <button
-                class="btn btn-primary"
+                class="btn btn-outline"
                 onclick={() => void askAssistant(PLAN_MESSAGES.week, 'new')}
               >
                 Plan my week with the assistant
@@ -449,7 +452,7 @@
         {/snippet}
         {#snippet action()}
           {#if !app.showStarredOnly}
-            <button class="btn btn-primary" onclick={() => startToday()}>
+            <button class="btn btn-outline" onclick={() => startToday()}>
               Write today's entry
             </button>
           {/if}
@@ -508,7 +511,7 @@
   .starts {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
+    align-items: center;
     gap: var(--sp-2);
   }
 
@@ -522,7 +525,8 @@
     display: flex;
     gap: var(--sp-3);
     align-items: flex-start;
-    padding: var(--sp-3) var(--sp-4);
+    /* With the row's own margin, the words start under the list's title. */
+    padding: var(--sp-3) var(--sp-2);
     color: inherit;
   }
 
@@ -530,24 +534,24 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: 26px;
+    width: 40px;
     flex: none;
     padding-top: 1px;
   }
   .dow {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-faint);
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    color: var(--fg-subtle);
   }
   .dom {
     font-size: var(--text-md);
-    font-weight: 500;
-    line-height: 1.1;
-    color: var(--fg-muted);
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--fg);
     font-variant-numeric: tabular-nums lining-nums;
   }
-  .row.sel .dom {
-    color: var(--fg);
+  .today .dom {
+    color: var(--accent);
   }
 
   .body {
@@ -560,7 +564,7 @@
     align-items: center;
     gap: 5px;
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     line-height: var(--leading-snug);
     color: var(--fg);
   }
@@ -586,27 +590,34 @@
     overflow: hidden;
   }
 
+  /* What else is known about the day, as one line of text: the plan's state,
+     the place, the tags. */
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-1);
-    margin-top: var(--sp-2);
-  }
-  .chip,
-  .place {
+    column-gap: 6px;
+    margin-top: var(--sp-1);
     font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+  .plan {
     font-weight: 500;
-    color: var(--fg-faint);
-    padding: 1px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
+    color: var(--fg-muted);
   }
   .place {
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    background: none;
-    padding-left: 0;
+  }
+  .hash::before {
+    content: '#';
+  }
+  .chips > * + *::before {
+    content: '· ';
+    color: var(--fg-subtle);
+  }
+  .chips > * + .hash::before {
+    content: '· #';
   }
 
   .thumb {
@@ -630,7 +641,7 @@
     overflow: hidden;
   }
   .snippet mark {
-    background: color-mix(in oklab, var(--accent) 26%, transparent);
+    background: color-mix(in oklab, var(--highlight) 42%, transparent);
     color: var(--fg);
     border-radius: 2px;
   }
@@ -648,9 +659,9 @@
   :global([data-phone]) .row:active {
     background: var(--bg-hover);
   }
-  :global([data-phone]) .chip,
-  :global([data-phone]) .place {
-    font-size: var(--text-xs);
+  :global([data-phone]) .dow,
+  :global([data-phone]) .chips {
+    font-size: var(--text-sm);
   }
   .sentinel {
     flex: none;

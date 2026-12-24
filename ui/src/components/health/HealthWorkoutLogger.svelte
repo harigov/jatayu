@@ -868,7 +868,7 @@
     gap: var(--sp-2);
     margin-top: var(--sp-4);
     padding-top: var(--sp-3);
-    border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+    border-top: 1px solid var(--border);
   }
   .exercise:first-of-type {
     margin-top: 0;
@@ -893,7 +893,7 @@
   .ex-muscles {
     margin: 2px 0 0;
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .injury-flag {
     display: flex;
@@ -902,7 +902,7 @@
     margin: 3px 0 0;
     color: var(--danger);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
   }
   .last-time {
     margin: 0;
@@ -972,8 +972,7 @@
     width: 28px;
     height: 28px;
     border-radius: 50%;
-    border: 1px solid var(--border);
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 600;
@@ -985,12 +984,10 @@
   /* Done is green, not the accent: it is finished, not selected. */
   .set-actions :global(.icon-button.tick.on) {
     color: var(--success);
-    background: color-mix(in oklab, var(--success) 12%, transparent);
   }
   .set-btn.warm.on {
+    background: var(--bg-active);
     color: var(--warning);
-    border-color: color-mix(in oklab, var(--warning) 40%, var(--border));
-    background: color-mix(in oklab, var(--warning) 12%, var(--bg-raised));
   }
   .set-extra {
     display: flex;
@@ -1048,25 +1045,19 @@
     min-height: 28px;
     padding: 0 var(--sp-3);
     border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 500;
   }
   .chip:hover {
-    background: var(--bg-hover);
+    background: var(--bg-active);
     color: var(--fg);
   }
   .chip.on {
-    border-color: var(--accent);
-    background: color-mix(in oklab, var(--accent) 14%, var(--bg-raised));
+    background: var(--bg-active);
     color: var(--fg);
-    font-weight: 600;
-  }
-  .chip.outline {
-    border-color: var(--accent);
-    color: var(--accent);
+    font-weight: 500;
   }
   .chips-row {
     display: flex;
@@ -1083,7 +1074,6 @@
     overflow-y: auto;
     border-radius: var(--radius-sm);
     background: var(--bg-raised);
-    border: 1px solid var(--border);
   }
   .result {
     display: grid;
@@ -1093,7 +1083,7 @@
     text-align: left;
   }
   .result + .result {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .result:hover {
     background: var(--bg-hover);
@@ -1146,11 +1136,11 @@
     height: 40px;
   }
   :global([data-phone]) .set-btn {
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
   }
   :global([data-phone]) .chip {
-    min-height: 34px;
+    min-height: 40px;
   }
   :global([data-phone]) .set-head {
     display: none;

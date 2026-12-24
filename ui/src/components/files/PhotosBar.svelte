@@ -59,7 +59,7 @@
       main: {
         id: 'add',
         label: 'Add photos',
-        icon: 'upload',
+        icon: 'plus',
         shortcut: 'app:new',
         run: () => files.create(),
       },

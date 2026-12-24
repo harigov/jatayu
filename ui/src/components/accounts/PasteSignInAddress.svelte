@@ -46,7 +46,7 @@
       bind:value={text}
       onkeydown={(e) => e.key === 'Enter' && void submit()}
     />
-    <button class="btn" disabled={busy || !text.trim()} onclick={() => void submit()}>
+    <button class="btn btn-outline" disabled={busy || !text.trim()} onclick={() => void submit()}>
       Continue
     </button>
   </div>

@@ -78,7 +78,7 @@
   aria-label={shut ? 'Jatayu is locked' : undefined}
   hidden={!appLock.covered}
 >
-  <div class="mark"><Logo size={56} tile /></div>
+  <div class="mark"><Logo size={46} tile /></div>
   {#if locked}
     <h1>Jatayu is locked</h1>
     {#if !appLock.asking}
@@ -119,8 +119,9 @@
   }
   h1 {
     margin: 0;
-    font-size: var(--text-lg);
+    font-size: var(--text-2xl);
     font-weight: 600;
+    letter-spacing: var(--track-title);
   }
   .problem {
     margin: 0;

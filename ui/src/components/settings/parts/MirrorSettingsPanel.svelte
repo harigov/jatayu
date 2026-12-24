@@ -91,7 +91,7 @@
         <div class="set-pad" role="alert">
           <p>{mirror.adopting.message}</p>
           <div class="set-buttons gap">
-            <button class="btn btn-sm btn-primary" onclick={() => void mirror.confirmAdopt()}>
+            <button class="btn btn-sm btn-outline" onclick={() => void mirror.confirmAdopt()}>
               Upload them and use this folder
             </button>
             <button class="btn btn-sm" onclick={() => mirror.cancelAdopt()}>Cancel</button>
@@ -139,7 +139,7 @@
             <p>{heldBackSentence(report.heldBack)}</p>
             <div class="set-buttons gap">
               <button
-                class="btn btn-sm btn-primary"
+                class="btn btn-sm btn-outline"
                 disabled={mirror.busy}
                 onclick={() => void mirror.confirmHeldBack()}
               >

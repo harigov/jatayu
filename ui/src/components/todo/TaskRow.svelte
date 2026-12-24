@@ -35,7 +35,10 @@
   import { lateLabel, nextReminder, reminderLabel, zoneAt } from '../../lib/todo/tasklist'
   import { addDays, todayIso } from '../../lib/time'
   import type { SwipeAction } from '../../lib/ui/swipe'
-  import { tick } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
+  import { slide } from 'svelte/transition'
+  import { reducedMotion } from '../../lib/ui/back-swipe'
+  import { leaving } from '../../lib/ui/leaving'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import SwipeRow from '../ui/SwipeRow.svelte'
@@ -128,11 +131,42 @@
       ? `${PRIORITY_LABELS[task.priority]} priority`
       : '',
   )
+  /** Ticked a moment ago and not yet written: the ring fills and the row
+   *  stays put long enough to be seen done, and to be pressed again by
+   *  somebody whose finger slipped. Then it is written, and goes. */
+  let ticked = $state(false)
+  let writing: { id: TaskId; timer: ReturnType<typeof setTimeout> } | null = null
+  const done = $derived(ticked || task.status === 'done')
   const tickName = $derived(
-    `${task.status === 'done' ? 'Mark as not done' : 'Mark as done'}${
-      phone.on && priorityName ? `, ${priorityName}` : ''
-    }`,
+    `${done ? 'Mark as not done' : 'Mark as done'}${priorityName ? `, ${priorityName}` : ''}`,
   )
+
+  function write() {
+    if (!writing) return
+    const { id, timer } = writing
+    clearTimeout(timer)
+    writing = null
+    // Done meanwhile by a shortcut or in another window: leave it done.
+    if (todo.tasks.find((t) => t.id === id)?.status !== 'done') todo.toggleDone(id)
+  }
+  function press() {
+    if (writing) {
+      clearTimeout(writing.timer)
+      writing = null
+      ticked = false
+    } else if (task.status === 'done' || reducedMotion()) {
+      todo.toggleDone(task.id)
+    } else {
+      ticked = true
+      writing = { id: task.id, timer: setTimeout(write, 700) }
+    }
+  }
+  // Not lost by going somewhere else in that moment.
+  onDestroy(write)
+  // In a list that shows what is done the row stays, and is simply done.
+  $effect(() => {
+    if (task.status === 'done') ticked = false
+  })
 
   /** Swiping right: done, or not done again. It leaves the list when the
    *  list's filter would not show it as it now is. */
@@ -271,13 +305,18 @@
   }
 </script>
 
-<div class="wrap" class:sub={depth > 0} style="--depth: {depth}">
+<div
+  class="wrap"
+  class:sub={depth > 0}
+  style="--depth: {depth}"
+  out:slide={leaving(ticked ? 0 : null)}
+>
   <SwipeRow {toRight} {toLeft} disabled={renaming}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="row list-row"
       class:sel={todo.selectedTask === task.id}
-      class:done={task.status === 'done'}
+      class:done
       class:cancelled={task.status === 'cancelled'}
       class:lifted={drag.id === task.id}
       class:drop-before={over === 'before'}
@@ -305,21 +344,20 @@
     >
       <span class="grip" aria-hidden="true"><Icon name="grip" size={14} /></span>
 
+      <!-- Priority is the ring's colour and weight; the tick's name and title
+         say it in words. -->
       <button
         class="tick"
-        class:on={task.status === 'done'}
-        class:p-high={phone.on && task.priority === 'high'}
-        class:p-urgent={phone.on && task.priority === 'urgent'}
+        class:on={done}
+        class:p-high={task.priority === 'high'}
+        class:p-urgent={task.priority === 'urgent'}
         aria-label={tickName}
-        onclick={() => todo.toggleDone(task.id)}
+        title={priorityName || undefined}
+        onclick={press}
       >
-        <!-- A phone shows priority as the ring's colour and weight, where a
-           desktop has the flag before the title. -->
-        <Icon
-          name={task.status === 'done' ? 'check' : 'circle'}
-          size={17}
-          weight={phone.on && priorityName && task.status !== 'done' ? 2.4 : 1.6}
-        />
+        <span class="ring">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.4 8.3l2.4 2.4 4.8-5.1" /></svg>
+        </span>
       </button>
 
       {#if renaming}
@@ -337,18 +375,11 @@
         <button
           bind:this={body}
           class="body"
+          class:desk={!phone.on}
           data-rowfocus
           onclick={() => todo.open(todo.selectedTask === task.id ? null : task.id)}
         >
           <span class="title">
-            {#if !phone.on && (task.priority === 'urgent' || task.priority === 'high')}
-              <span
-                class="flag p-{task.priority}"
-                title="{PRIORITY_LABELS[task.priority]} priority"
-              >
-                <Icon name="flag" size={12} weight={1.7} />
-              </span>
-            {/if}
             <span class="titletext">{task.title}</span>
             {#if filingAsks}
               <span class="ask" title="Filing has a suggestion"
@@ -428,6 +459,22 @@
             {/if}
           {:else if task.dueDate || task.estimateMinutes || task.tags.length || showProject || task.status === 'blocked' || task.status === 'doing' || reminder || assistants || raiseWith.length || session || repeatText}
             <span class="meta">
+              {#if task.status === 'doing'}<span class="chip state">Doing</span>{/if}
+              {#if task.status === 'blocked'}<span class="chip state blocked">Blocked</span>{/if}
+              {#if task.dueDate}
+                <span
+                  class="chip due"
+                  class:late={overdue}
+                  class:warn={tone === 'warning'}
+                  class:urgent={tone === 'danger'}
+                  title={fixed ? deadlineTitle(task) : undefined}
+                >
+                  {#if fixed}<Icon name="hourglass" size={11} weight={1.7} />{/if}
+                  {friendlyDate(task.dueDate)}{task.dueTime
+                    ? ` ${formatClock(task.dueTime)}`
+                    : ''}{late > 0 ? ` · ${lateLabel(late)}` : ''}
+                </span>
+              {/if}
               {#if showProject && project}
                 <!-- Not a button: it sits inside the row's own button, and
                    buttons do not nest. Out of the tab order for the same
@@ -452,6 +499,9 @@
                   <span class="dot"></span>{project.name}
                 </span>
               {/if}
+              {#if task.estimateMinutes}
+                <span class="chip">{formatMinutes(task.estimateMinutes)}</span>
+              {/if}
               {#if session}
                 <span class="chip session" title={sessionName}>
                   <Icon name="target" size={11} weight={1.7} />
@@ -460,9 +510,15 @@
                 </span>
               {/if}
               {#if repeatText}
-                <span class="chip" title="Repeats">
-                  <Icon name="refresh" size={11} weight={1.7} />
-                  {repeatText}
+                <span class="chip" title="Repeats">{repeatText}</span>
+              {/if}
+              {#if reminder && task.remindAt}
+                <span
+                  class="chip"
+                  title={assistants ? 'When the assistant starts on it' : 'Reminder'}
+                >
+                  <Icon name="bell" size={11} weight={1.7} />
+                  {reminderLabel(task.remindAt)}
                 </span>
               {/if}
               {#if pinned}
@@ -470,13 +526,12 @@
                   class="chip"
                   title="You set this by hand, so the assistant leaves it where it is"
                 >
-                  <Icon name="lock" size={11} weight={1.7} />
                   Pinned
                 </span>
               {/if}
               {#if assistants}
-                <span class="chip assistant" title="The assistant does this one itself">
-                  <Icon name="sparkle" size={11} weight={1.7} />Assistant
+                <span class="chip" title="The assistant does this one itself">
+                  <span class="spark"><Icon name="sparkle" size={11} weight={1.7} /></span>Assistant
                 </span>
               {/if}
               {#if raiseWith.length > 0}
@@ -490,39 +545,7 @@
                   {raiseWith[0]!.name}{raiseWith.length > 1 ? ` +${raiseWith.length - 1}` : ''}
                 </span>
               {/if}
-              {#if task.status === 'doing'}<span class="chip state doing">Doing</span>{/if}
-              {#if task.status === 'blocked'}<span class="chip state blocked">Blocked</span>{/if}
-              {#if task.dueDate}
-                <span
-                  class="chip due"
-                  class:late={overdue}
-                  class:warn={tone === 'warning'}
-                  class:urgent={tone === 'danger'}
-                  title={fixed ? deadlineTitle(task) : undefined}
-                >
-                  {#if fixed}<Icon name="hourglass" size={11} weight={1.7} />{/if}
-                  <Icon name="calendar" size={11} weight={1.7} />
-                  {friendlyDate(task.dueDate)}{task.dueTime
-                    ? ` ${formatClock(task.dueTime)}`
-                    : ''}{late > 0 ? ` · ${lateLabel(late)}` : ''}
-                </span>
-              {/if}
-              {#if reminder && task.remindAt}
-                <span
-                  class="chip"
-                  title={assistants ? 'When the assistant starts on it' : 'Reminder'}
-                >
-                  <Icon name="bell" size={11} weight={1.7} />
-                  {reminderLabel(task.remindAt)}
-                </span>
-              {/if}
-              {#if task.estimateMinutes}
-                <span class="chip"
-                  ><Icon name="clock" size={11} weight={1.7} />
-                  {formatMinutes(task.estimateMinutes)}</span
-                >
-              {/if}
-              {#each task.tags.slice(0, 3) as tag (tag)}<span class="chip tag">{tag}</span>{/each}
+              {#each task.tags.slice(0, 3) as tag (tag)}<span class="chip">#{tag}</span>{/each}
             </span>
           {/if}
         </button>
@@ -676,10 +699,11 @@
   .row {
     display: flex;
     align-items: flex-start;
-    gap: var(--sp-2);
+    gap: 10px;
     width: auto;
     margin-inline: 0;
     padding: var(--sp-2) var(--sp-2);
+    container: taskrow / inline-size;
   }
 
   /* In the gutter to the left of the tick, so showing it moves nothing. */
@@ -727,17 +751,89 @@
     display: flex;
     flex: none;
     margin-top: 1px;
-    color: var(--fg-faint);
-    transition:
-      color var(--fast) var(--ease),
-      scale var(--fast) var(--ease);
+    border-radius: 50%;
+    transition: scale var(--fast) var(--ease);
   }
   .tick:hover {
-    color: var(--accent);
     scale: 1.08;
   }
-  .tick.on {
-    color: var(--accent);
+  /* The ring, filled from its centre and then ticked when the task is done. */
+  .ring {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--fg-subtle);
+    border-radius: 50%;
+    transition: border-color 180ms var(--ease);
+  }
+  .tick:hover .ring {
+    border-color: var(--accent);
+  }
+  .tick.p-high .ring,
+  .tick.p-urgent .ring {
+    border-width: 2px;
+    border-color: var(--warning);
+  }
+  .tick.p-urgent .ring::after {
+    content: '';
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--warning);
+  }
+  .ring::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: 50%;
+    background: var(--accent);
+    scale: 0;
+    transition: scale 180ms var(--ease);
+  }
+  .ring svg {
+    position: absolute;
+    z-index: 1;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: var(--fg-on-accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 12;
+    stroke-dashoffset: 12;
+    opacity: 0;
+    transition:
+      stroke-dashoffset 140ms var(--ease),
+      opacity 0s 140ms;
+  }
+  .tick.on .ring {
+    border-color: var(--accent);
+  }
+  .tick.on .ring::before {
+    scale: 1;
+  }
+  .tick.on .ring::after {
+    display: none;
+  }
+  .tick.on .ring svg {
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transition:
+      stroke-dashoffset 140ms var(--ease) 180ms,
+      opacity 0s 180ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ring,
+    .ring::before,
+    .ring svg,
+    .tick.on .ring svg {
+      transition: none;
+    }
   }
 
   .body {
@@ -764,6 +860,9 @@
 
   /* Finished work stays legible -- it is the record of what you did -- but
      stops competing with what is left. */
+  .titletext {
+    transition: color 200ms var(--ease);
+  }
   .row.done .titletext {
     color: var(--fg-subtle);
     text-decoration: line-through;
@@ -782,83 +881,63 @@
   }
 
   .row.cancelled .titletext {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     text-decoration: line-through;
   }
 
-  .flag {
-    display: flex;
-    flex: none;
-    color: var(--fg-faint);
-  }
-  .flag.p-high {
-    color: var(--warning);
-  }
-  .flag.p-urgent {
-    color: var(--danger);
-  }
-
+  /* The facts as plain text with a dot between them: only what is late or
+     waiting is coloured. */
   .meta {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-1);
-    margin-top: 3px;
+    margin-top: 2px;
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
   }
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--fg-faint);
-    padding: 1px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
+    gap: 4px;
     white-space: nowrap;
   }
-  .chip.tag {
-    color: var(--fg-subtle);
+  /* After a fact and not before the next, so a line that wraps does not
+     begin with a dot. */
+  .chip:not(:last-child)::after {
+    content: '·';
+    margin-inline: 2px 6px;
+  }
+  .chip.state {
+    color: var(--fg-muted);
+    font-weight: 500;
+  }
+  .chip.state.blocked,
+  .chip.due.warn {
+    color: var(--warning);
   }
   .chip.due.late,
   .chip.due.urgent {
     color: var(--danger);
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-  }
-  .chip.due.warn {
-    color: var(--warning);
-    background: color-mix(in oklab, var(--warning) 15%, transparent);
   }
   /* A quiet mark after the title: filing has something to ask in the panel. */
   .ask {
     display: inline-flex;
     margin-left: var(--sp-1);
-    color: var(--accent);
+    color: var(--wing-ink);
     vertical-align: -1px;
   }
-  .chip.state.doing {
-    color: var(--info);
-    background: color-mix(in oklab, var(--info) 13%, transparent);
-  }
-  .chip.state.blocked {
-    color: var(--warning);
-    background: color-mix(in oklab, var(--warning) 15%, transparent);
-  }
   .chip.project {
-    background: none;
-    padding-left: 0;
     cursor: pointer;
   }
   .chip.project:hover {
     color: var(--fg);
     text-decoration: underline;
   }
-  .chip.assistant {
-    color: var(--accent);
-    background: color-mix(in oklab, var(--accent) 12%, transparent);
-  }
-  .chip.raise {
-    color: var(--fg-subtle);
+  .spark {
+    display: flex;
+    color: var(--wing-ink);
   }
   /* What is in a session, cut short rather than wrapping the row. */
   .chip.session {
@@ -871,8 +950,25 @@
     text-overflow: ellipsis;
   }
   .chip.session .test {
-    color: var(--accent);
     font-weight: 600;
+  }
+  /* With room, the facts stand at the end of the title's own line. */
+  @container taskrow (min-width: 720px) {
+    .body.desk {
+      display: flex;
+      align-items: baseline;
+      gap: var(--sp-3);
+    }
+    .body.desk .title {
+      flex: 1;
+      min-width: 0;
+    }
+    .body.desk .meta {
+      justify-content: flex-end;
+      max-width: 62%;
+      margin-top: 0;
+      font-size: var(--text-xs);
+    }
   }
   .dot {
     width: 6px;
@@ -889,7 +985,7 @@
     margin-top: 1px;
     padding: 2px 5px;
     border-radius: var(--radius-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
@@ -906,13 +1002,17 @@
   }
 
   /* The row's buttons appear on hover: useful, and not worth a permanent
-     column of icons down the list. Kept while the row's own menu is open,
-     so the button that opened it does not vanish from under it. */
+     column of icons down the list. They take no room of their own, so the
+     facts reach the row's edge, and stand over the end of the line while they
+     show. Kept while the row's own menu is open, so the button that opened it
+     does not vanish from under it. */
   .actions {
     display: flex;
     flex: none;
+    justify-content: flex-end;
     gap: 1px;
-    margin: -1px 0;
+    width: 0;
+    margin: -1px 0 -1px -10px;
     opacity: 0;
     transition: opacity var(--fast) var(--ease);
   }
@@ -923,6 +1023,11 @@
   }
   .row.lifted .actions {
     opacity: 0;
+  }
+  .row:hover .body.desk,
+  .row:focus-within .body.desk,
+  .row:has(.actions.held) .body.desk {
+    mask-image: linear-gradient(to left, transparent 80px, #000 108px);
   }
   /* No taller than the row's one line. */
   .actions :global(.act) {
@@ -935,27 +1040,32 @@
     flex: none;
     margin-top: 1px;
   }
+  .delete-chip :global(.ghost.compact) {
+    border-color: transparent;
+    background: none;
+    color: var(--danger);
+  }
 
   .replace-ghost {
-    margin: 2px 0 var(--sp-2) 26px;
+    margin: 2px 0 var(--sp-2) 36px;
   }
 
   .kids {
     padding: 2px 0 var(--sp-2);
   }
   .subadd {
-    padding: 2px 0 0 26px;
+    padding: 2px 0 0 28px;
   }
 
   .addsub-inline {
     display: flex;
     align-items: center;
     gap: 5px;
-    margin-left: 26px;
+    margin-left: 28px;
     padding: 3px var(--sp-2);
     border-radius: var(--radius-sm);
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .addsub-inline:hover {
     background: var(--bg-hover);
@@ -972,6 +1082,7 @@
     padding-left: calc(var(--depth) * 20px);
   }
   :global([data-phone]) .row {
+    gap: var(--sp-2);
     min-height: 44px;
     padding-block: var(--sp-2);
     border-radius: 0;
@@ -995,17 +1106,6 @@
     width: 44px;
     height: 44px;
     margin: -9px -6px -9px -10px;
-  }
-  /* Priority is the ring: urgent in red, high in amber, as Todoist and Things
-     draw it. The tick's name says it in words. */
-  :global([data-phone]) .tick.p-high {
-    color: var(--warning);
-  }
-  :global([data-phone]) .tick.p-urgent {
-    color: var(--danger);
-  }
-  :global([data-phone]) .tick.on {
-    color: var(--accent);
   }
   /* The press that opens the task reaches the whole of the row's height, not
      only the lines of text in it. */
@@ -1037,7 +1137,7 @@
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: var(--leading-snug);
     color: var(--fg-subtle);
   }
@@ -1051,7 +1151,6 @@
     content: '·';
     flex: none;
     margin-inline: 6px;
-    color: var(--fg-faint);
   }
   .part.due.late,
   .part.due.urgent {
@@ -1062,7 +1161,8 @@
     color: var(--warning);
   }
   .part.state.doing {
-    color: var(--info);
+    color: var(--fg-muted);
+    font-weight: 500;
   }
   .part.project {
     flex: 0 10 auto;
@@ -1122,7 +1222,7 @@
     min-height: 44px;
     margin: -9px -6px -9px 0;
     padding: 0 var(--sp-2);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .pie {
     display: none;

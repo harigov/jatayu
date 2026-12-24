@@ -71,7 +71,7 @@
   }
   input {
     width: 7em;
-    height: 36px;
+    height: var(--ctl-lg);
     padding: 0 var(--sp-2);
     border: 1px solid var(--border);
     border-radius: var(--radius);

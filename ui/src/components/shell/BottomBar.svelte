@@ -68,6 +68,7 @@
   }}
 />
 
+<div class="barfade" aria-hidden="true"></div>
 <nav class="bottombar floatbar" data-bottom-bar aria-label="Apps">
   {#each bar as id (id)}
     {@const on = app.section === id && panels.settings === null && !more}

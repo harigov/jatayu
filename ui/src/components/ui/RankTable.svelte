@@ -148,7 +148,7 @@
   thead th {
     padding-bottom: var(--sp-1);
     border-bottom: 1px solid var(--border);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-weight: 500;
   }
@@ -174,7 +174,7 @@
   }
 
   thead .num {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 
@@ -232,16 +232,13 @@
   }
 
   .detail {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 
   .tag {
     flex: none;
-    padding: 0 6px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-active);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 
@@ -266,7 +263,7 @@
 
   .more {
     margin: var(--sp-2) 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 

@@ -88,9 +88,8 @@
   .priority-when {
     flex: none;
     width: 5.5rem;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 600;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
   .priority-text {
     flex: 1;

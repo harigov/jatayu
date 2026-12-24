@@ -746,7 +746,7 @@
   .absent {
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   h1,
   h2,

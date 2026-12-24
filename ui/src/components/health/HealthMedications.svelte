@@ -272,7 +272,7 @@
                     type="time"
                     bind:value={otherTime}
                   />
-                  <button class="btn btn-sm btn-primary" type="submit">Save</button>
+                  <button class="btn btn-sm btn-outline" type="submit">Save</button>
                   <button class="btn btn-sm" type="button" onclick={() => (other = null)}>
                     Cancel
                   </button>
@@ -280,7 +280,7 @@
               {:else}
                 {#if d.overdue}<span class="overdue">Overdue</span>{/if}
                 <span class="due-actions">
-                  <button class="btn btn-sm btn-primary" onclick={() => take(d)}>Taken</button>
+                  <button class="btn btn-sm btn-outline" onclick={() => take(d)}>Taken</button>
                   <button class="btn btn-sm" onclick={() => skip(d)}>Skip</button>
                   <button class="link" onclick={() => askOther(d)}>At another time</button>
                 </span>
@@ -440,7 +440,7 @@
   }
   .foot {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .link {
     color: var(--accent);
@@ -476,7 +476,7 @@
     padding: var(--sp-1) 0;
   }
   .due + .due {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .due-time {
     flex: none;
@@ -488,12 +488,12 @@
   .due-name {
     flex: 1 1 140px;
     min-width: 0;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
   }
   .overdue {
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--danger);
   }
   .due-actions {
@@ -535,10 +535,10 @@
     padding: var(--sp-1) 0;
   }
   .med + .med {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
-  .med.off .med-main {
-    opacity: 0.7;
+  .med.off .med-name {
+    color: var(--fg-subtle);
   }
   .med-main {
     display: flex;
@@ -555,16 +555,16 @@
   }
   .med-name {
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
   }
   .med-strength {
     font-size: var(--text-sm);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
   }
   .med-sub {
     font-size: var(--text-sm);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
   }
   .chips {
     display: flex;
@@ -586,7 +586,7 @@
   }
   .side-line.low {
     color: var(--danger);
-    font-weight: 600;
+    font-weight: 500;
   }
   @media (max-width: 640px) {
     .med {
@@ -668,7 +668,7 @@
     color: var(--fg-muted);
   }
   .dose-status.off {
-    font-weight: 600;
+    font-weight: 500;
   }
   .dose-note {
     color: var(--fg-subtle);

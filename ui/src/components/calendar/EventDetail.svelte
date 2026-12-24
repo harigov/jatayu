@@ -582,6 +582,7 @@
           <label class="timefield">
             <span class="lbl">From</span>
             <input
+              class="field"
               type="time"
               step="900"
               value={clockValue(block.start)}
@@ -591,6 +592,7 @@
           <label class="timefield">
             <span class="lbl">To</span>
             <input
+              class="field"
               type="time"
               step="900"
               value={clockValue(block.end)}
@@ -606,7 +608,7 @@
           <div class="setting">
             <span class="lbl">Calendar</span>
             <button
-              class="pick choose"
+              class="field pick choose"
               title="Move it onto an account's calendar"
               onclick={(e) => chooseCalendarFor(e, block)}
             >
@@ -637,7 +639,7 @@
             <!-- Each block of a series is its own record, so an edit here
                  stays here until it is carried forward on purpose. -->
             <button
-              class="btn btn-outline small"
+              class="btn btn-outline btn-sm small"
               title="Make the blocks after this one match it"
               onclick={() => calendar.applyToFollowing(block.id)}
             >
@@ -664,7 +666,7 @@
         {/if}
 
         <textarea
-          class="notes"
+          class="field notes"
           rows="3"
           placeholder="Notes"
           value={block.notes}
@@ -850,8 +852,9 @@
               {#if task.dueDate}
                 <!-- Against today, not the day the calendar is showing: a
                      week ahead, Tuesday's task is not late yet. -->
-                <span class:late={task.dueDate < currentDay()}>
-                  {task.dueDate < currentDay() ? 'Overdue · ' : ''}{friendlyDate(task.dueDate)}
+                <span>
+                  {#if task.dueDate < currentDay()}<span class="late">Overdue</span
+                    >{' · '}{/if}{friendlyDate(task.dueDate)}
                 </span>
               {/if}
               {#if task.estimateMinutes}<span>{formatMinutes(task.estimateMinutes)}</span>{/if}
@@ -924,16 +927,14 @@
   .kind {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    /* Small type in a user's colour: pulled toward the text colour so a dark
-       calendar colour is still readable on a dark theme. */
-    color: color-mix(in oklab, var(--c) 70%, var(--fg));
+    gap: 6px;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--fg-muted);
   }
   .cdot {
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--c);
   }
@@ -942,9 +943,10 @@
     width: 100%;
     border: none;
     background: none;
+    padding: 0;
     font-size: var(--text-lg);
     font-weight: 600;
-    letter-spacing: -0.012em;
+    letter-spacing: var(--track-title);
     user-select: text;
   }
   .titlefield::placeholder {
@@ -958,7 +960,7 @@
   .etitle {
     font-size: var(--text-lg);
     font-weight: 600;
-    letter-spacing: -0.012em;
+    letter-spacing: var(--track-title);
   }
   .etitle.cancelled {
     text-decoration: line-through;
@@ -966,22 +968,18 @@
   }
 
   .when {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
+    font-size: var(--text-base);
+    color: var(--fg);
   }
   .when .dot {
-    opacity: 0.5;
+    color: var(--fg-subtle);
     margin: 0 3px;
   }
 
   .badge {
-    align-self: flex-start;
-    padding: 2px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--c) 15%, transparent);
-    color: color-mix(in oklab, var(--c) 70%, var(--fg));
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
+    color: var(--fg-muted);
   }
 
   .times {
@@ -995,34 +993,20 @@
     gap: 4px;
   }
   .lbl {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--fg-subtle);
   }
   .timefield input {
-    height: 30px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
-    user-select: text;
-  }
-  .timefield input:focus {
-    outline: none;
-    border-color: var(--accent);
   }
 
   .subject {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-2);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
+    font-size: var(--text-base);
+    color: var(--fg);
     min-width: 0;
   }
   .pmark {
@@ -1037,24 +1021,13 @@
   }
   .est {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     flex: none;
   }
 
   .notes {
-    width: 100%;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    font-size: var(--text-sm);
     line-height: var(--leading-normal);
     resize: vertical;
-    user-select: text;
-  }
-  .notes:focus {
-    outline: none;
-    border-color: var(--accent);
   }
 
   .meta {
@@ -1067,6 +1040,11 @@
   }
   .meta :global(a) {
     user-select: text;
+  }
+  .meta :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--fg-subtle);
   }
 
   .desc {
@@ -1081,8 +1059,8 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
     line-height: var(--leading-normal);
   }
 
@@ -1096,22 +1074,12 @@
     gap: 4px;
     min-width: 0;
   }
-  .pick {
-    width: 100%;
-    min-width: 0;
-    height: 30px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    font-size: var(--text-sm);
-  }
   .choose {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
+    min-width: 0;
     text-align: left;
-    color: var(--fg);
   }
   .choose:hover {
     border-color: var(--border-strong);
@@ -1133,7 +1101,7 @@
   .chev {
     display: flex;
     rotate: 90deg;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .series {
     display: flex;
@@ -1145,9 +1113,6 @@
   }
   .small {
     align-self: flex-start;
-    height: 28px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
   }
 
   /* ── An event's guests ──────────────────────────────────────────────── */
@@ -1193,7 +1158,7 @@
   .notes-error {
     margin: var(--sp-2) 0 0;
     color: var(--danger);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
 
   /* ── An event's brief ───────────────────────────────────────────────── */
@@ -1217,61 +1182,80 @@
     font-size: var(--text-sm);
     color: var(--fg-subtle);
     line-height: var(--leading-normal);
+    text-wrap: pretty;
   }
 
+  /* Rows, not cards: the list is secondary to the grid beside it. A row's
+     fill reaches a little past the words, which stay on the pane's edge. */
   .todo {
-    width: 100%;
+    position: relative;
+    width: calc(100% + var(--sp-2) * 2);
+    margin-inline: calc(var(--sp-2) * -1);
     text-align: left;
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
-    padding: var(--sp-2);
-    border-radius: var(--radius-sm);
-    border: 1px solid color-mix(in oklab, var(--c) 35%, var(--border));
-    background: color-mix(in oklab, var(--c) 6%, var(--bg-raised));
+    min-height: 44px;
+    padding: var(--sp-1) var(--sp-6) var(--sp-1) var(--sp-2);
+    border-radius: var(--radius);
     cursor: grab;
     min-width: 0;
-    transition:
-      box-shadow var(--fast) var(--ease),
-      border-color var(--fast) var(--ease);
+  }
+  .todo + .todo {
+    margin-top: calc(var(--sp-3) * -1 + 2px);
   }
   .todo:hover {
-    box-shadow: var(--shadow-sm);
-    border-color: color-mix(in oklab, var(--c) 60%, var(--border-strong));
+    background: var(--bg-hover);
   }
   .todo:active {
     cursor: grabbing;
   }
-  .todo.overdue .tname {
-    color: var(--danger);
-  }
 
   .grip {
+    position: absolute;
+    right: var(--sp-2);
     color: var(--fg-faint);
     display: flex;
-    flex: none;
+    opacity: 0;
+  }
+  .todo:hover .grip,
+  .todo:focus-visible .grip {
+    opacity: 1;
   }
   .tinfo {
     display: flex;
     flex-direction: column;
-    gap: 1px;
     min-width: 0;
   }
   .tname {
-    font-size: var(--text-sm);
-    font-weight: 500;
+    font-size: var(--text-base);
+    line-height: 20px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .tmeta {
     display: flex;
-    gap: var(--sp-2);
+    flex-wrap: wrap;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    line-height: 16px;
+    color: var(--fg-subtle);
   }
-  .pname {
-    color: color-mix(in oklab, var(--c) 70%, var(--fg-faint));
+  .tmeta > span + span::before {
+    content: '·';
+    margin: 0 var(--sp-1);
+  }
+  .tmeta .pname {
+    flex: none;
+    max-width: 100%;
+  }
+  .tmeta .pname::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background: var(--c);
   }
   .tmeta .late {
     color: var(--danger);
@@ -1280,7 +1264,7 @@
   .blank {
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
@@ -1325,10 +1309,12 @@
   /* A task to be given a time is a row, tall enough to tap. */
   :global([data-phone]) .todo {
     min-height: 56px;
-    padding: var(--sp-2) var(--sp-3);
+    padding-right: var(--sp-2);
     cursor: default;
   }
-  :global([data-phone]) .tname {
-    font-size: var(--text-base);
+  :global([data-phone]) .tmeta,
+  :global([data-phone]) .badge,
+  :global([data-phone]) .est {
+    font-size: var(--text-sm);
   }
 </style>

@@ -160,7 +160,6 @@
         selected={assistant.pane === 'runs'}
         current={assistant.pane === 'runs'}
         count={didUnseen}
-        strong
         onclick={() => openPane('runs')}
       />
     {/if}
@@ -171,7 +170,6 @@
         selected={assistant.pane === 'proposals'}
         current={assistant.pane === 'proposals'}
         count={proposals.unseen}
-        strong
         onclick={() => openPane('proposals')}
       />
     {/if}
@@ -255,7 +253,7 @@
 
   .hint {
     padding: var(--sp-4) var(--sp-3);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 

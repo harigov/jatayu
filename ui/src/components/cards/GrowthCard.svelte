@@ -65,14 +65,14 @@
     {#if aboutOf(tryNote)}<p class="try-about">{aboutOf(tryNote)}</p>{/if}
     <div class="try-actions">
       <button
-        class="btn btn-sm btn-primary"
+        class="btn btn-sm btn-outline"
         disabled={growth.answering !== null}
         onclick={() => void tryAnswer(tryNote.id, 'try')}
       >
         I’ll try it
       </button>
       <button
-        class="btn btn-sm btn-outline"
+        class="btn btn-sm"
         disabled={growth.answering !== null}
         onclick={() => void tryAnswer(tryNote.id, 'notForMe')}
       >
@@ -103,7 +103,7 @@
     <p class="try-suggestion">{tryDue.suggestion}</p>
     <div class="try-actions" role="group" aria-label="How did it go?">
       <button
-        class="btn btn-sm btn-primary"
+        class="btn btn-sm btn-outline"
         disabled={growth.answering !== null}
         onclick={() => void tryAnswer(tryDue.id, 'helped')}
       >
@@ -157,7 +157,7 @@
   }
   .try-suggestion {
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
   }
   .try-about {
     color: var(--fg-subtle);
@@ -176,14 +176,14 @@
 
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
 
   .footnote {
     margin: var(--sp-3) 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
   }

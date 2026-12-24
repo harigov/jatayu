@@ -150,7 +150,7 @@
     flex: none;
     width: 52px;
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .chips {
     flex: 1;
@@ -177,12 +177,12 @@
   }
   /* The line a dragged chip will land on. */
   .line.address.drop-into {
-    background: color-mix(in srgb, var(--journal-accent, var(--accent)) 14%, var(--bg-hover));
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg-hover));
   }
   .chip button {
     display: grid;
     place-items: center;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .chips input {
     flex: 1;
@@ -200,8 +200,8 @@
   }
   .textlink {
     flex: none;
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
   }
   .textlink:hover {
     color: var(--fg);
@@ -222,7 +222,7 @@
     overflow-y: auto;
     padding: 4px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--float);
     box-shadow: var(--shadow-lg);
   }
@@ -244,7 +244,7 @@
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    background: color-mix(in oklab, var(--accent) 22%, var(--bg-hover));
+    background: var(--bg-active);
     color: var(--fg);
     font-size: var(--text-xs);
     font-weight: 600;
@@ -265,7 +265,7 @@
     color: var(--fg);
   }
   .s-email {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 

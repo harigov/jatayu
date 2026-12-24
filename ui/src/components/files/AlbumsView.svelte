@@ -277,10 +277,9 @@
               </h2>
             {/if}
 
+            <span class="pane-sub">{open ? plural(open.count, 'item') : ''}</span>
             {@render describing()}
           </div>
-
-          <span class="pane-sub">{open ? plural(open.count, 'item') : ''}</span>
         </header>
       {:else}
         <div class="about-line">{@render describing()}</div>
@@ -375,15 +374,15 @@
     background: var(--bg-active);
   }
   .card.start .cover {
-    border: 1.5px dashed var(--border-strong);
+    background: var(--bg-hover);
   }
   .card.start:hover .cover {
-    color: var(--accent);
-    border-color: var(--accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
   .name {
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -437,7 +436,7 @@
     opacity: 1;
   }
   .name-field {
-    height: 34px;
+    height: var(--ctl-lg);
     max-width: 420px;
     font-size: var(--text-lg);
     font-weight: 600;
@@ -458,10 +457,6 @@
   .about-field {
     max-width: 60ch;
     font-size: var(--text-sm);
-  }
-  .head .pane-sub {
-    flex: none;
-    align-self: center;
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────

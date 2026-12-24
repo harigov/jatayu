@@ -306,7 +306,7 @@
 
   .loading {
     padding: var(--sp-3) 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 
@@ -395,16 +395,14 @@
 
   /* No height of its own: the frame is as tall as `estimateArticleHeight`
      says the document is, and the pane around it scrolls, so a story reads as
-     one page rather than a box with a scrollbar inside another. The card is
-     the page colour the document paints behind plain text, so the frame's
-     edge and the card's are one edge. */
+     one page rather than a box with a scrollbar inside another. No edge round
+     it, and pulled out by the document's own side padding, so its words start
+     where the title does. */
   .frame-wrap {
     overflow: hidden;
   }
   .frame-wrap.card {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg);
+    margin-inline: calc(var(--sp-6) * -1);
   }
   .frame-wrap iframe {
     display: block;
@@ -421,6 +419,7 @@
   }
   :global([data-phone]) .frame-wrap {
     position: relative;
+    margin-inline: calc(var(--sp-3) * -1);
   }
   :global([data-phone]) .edge {
     display: block;

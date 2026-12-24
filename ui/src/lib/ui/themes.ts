@@ -53,7 +53,7 @@ export const THEMES = [
     name: 'Paper',
     scheme: 'light',
     glass: false,
-    frame: { card: '#f8f7f4', page: '#f6f5f2', text: '#1f1d1a', subtle: '#726d65' },
+    frame: { card: '#fffefd', page: '#fffefd', text: '#1f1d1a', subtle: '#726d65' },
   },
   {
     id: 'lagoon',
@@ -95,7 +95,7 @@ export const THEMES = [
     name: 'Ink',
     scheme: 'dark',
     glass: false,
-    frame: { card: '#24242b', page: '#17171c', text: '#ededf2', subtle: '#8f8d99' },
+    frame: { card: '#1b1b21', page: '#1b1b21', text: '#ededf2', subtle: '#8f8d99' },
   },
   {
     id: 'aurora',

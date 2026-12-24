@@ -119,7 +119,7 @@
             <div class="swatch-host">
               <button
                 class="swatch {uid}"
-                style:background={screentime.colorOf(c.id)}
+                style:background-color={screentime.colorOf(c.id)}
                 aria-haspopup="true"
                 aria-expanded={choosing === c.id}
                 aria-label="Colour of {c.name}"
@@ -242,7 +242,7 @@
     list-style: none;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: var(--bg);
+    background: var(--bg-raised);
   }
   .row {
     display: flex;
@@ -251,7 +251,7 @@
     padding: var(--sp-2) var(--sp-3);
   }
   .row + .row {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
 
   .swatch-host {
@@ -260,9 +260,9 @@
   }
   .swatch {
     display: block;
-    width: 18px;
-    height: 18px;
-    border-radius: 5px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
   }
   button.swatch:hover,
   button.swatch[aria-expanded='true'] {
@@ -292,7 +292,7 @@
   .chip {
     width: 22px;
     height: 22px;
-    border-radius: 6px;
+    border-radius: 50%;
   }
   .chip.on,
   .chip:hover,
@@ -306,7 +306,8 @@
   .uses {
     flex: none;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
@@ -329,7 +330,7 @@
   .name:focus {
     outline: none;
     border-color: var(--accent);
-    background: var(--bg);
+    background: var(--bg-raised);
   }
 
   .tools {
@@ -349,13 +350,14 @@
   }
   .field-new {
     border-color: var(--border);
-    background: var(--bg);
+    background: var(--bg-raised);
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
      A row is the swatch, the name with how much it holds under it, and the
      three buttons: beside each other the count left no room for the name.
-     The swatch and buttons are a finger's size; the colours
+     The swatch is the dot it is on a desktop inside a finger's room, and the
+     buttons are a finger's size; the colours
      are a sheet under the status bar over a scrim, six to a row at a size
      one can choose between, rather than a popover of 22 px squares. */
   :global([data-phone]) .row {
@@ -377,20 +379,20 @@
   :global([data-phone]) .uses {
     grid-area: uses;
     padding-left: 7px;
+    font-size: var(--text-sm);
   }
   :global([data-phone]) button.swatch {
     width: 40px;
     height: 40px;
-    border-radius: 10px;
     background-clip: content-box;
-    border: 11px solid transparent;
+    border: 12px solid transparent;
   }
   :global([data-phone]) .tools {
     grid-area: tools;
     gap: 0;
   }
   :global([data-phone]) .tools :global(.icon-button) {
-    width: 38px;
+    width: 40px;
     height: 40px;
   }
   :global([data-phone]) .new {
@@ -415,6 +417,5 @@
   :global([data-phone]) .chip {
     width: 40px;
     height: 40px;
-    border-radius: 10px;
   }
 </style>

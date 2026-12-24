@@ -221,12 +221,12 @@
           </section>
 
           {#if home.open.length > 0}
-            <ul class="stack" aria-label="Under way">
+            <ul class="page-card stack" aria-label="Under way">
               {#each home.open as row (row.id)}
                 <li>
                   {#if row.kind === 'import'}
                     <div
-                      class="page-card entry"
+                      class="entry"
                       role="group"
                       aria-label={row.title}
                       oncontextmenu={(e) => {
@@ -252,7 +252,7 @@
                     </div>
                   {:else}
                     <button
-                      class="page-card entry"
+                      class="entry"
                       onclick={() => practice.openRow(row)}
                       oncontextmenu={(e) => {
                         e.stopPropagation()
@@ -261,10 +261,12 @@
                     >
                       <span class="head">
                         <span class="name">{row.title}</span>
-                        {#if row.unseen}<span class="tag">New</span>{/if}
                         <span class="topic">{practice.topicName(row.topicId)}</span>
                       </span>
-                      <span class="line">{rowLine(row)}</span>
+                      <span class="line">
+                        {#if row.unseen}<span class="state">New</span> ·
+                        {/if}{rowLine(row)}
+                      </span>
                     </button>
                   {/if}
                 </li>
@@ -377,10 +379,21 @@
     padding: 0;
     list-style: none;
   }
+  /* What is under way: rows of one card. */
   .stack {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
+    padding: var(--sp-2);
+  }
+  .stack li + li {
+    border-top: 1px solid var(--border);
+  }
+  .stack .entry {
+    justify-content: center;
+    min-height: 56px;
+    padding: var(--sp-2) var(--sp-3);
+    border-radius: var(--radius);
+  }
+  .stack button.entry:hover {
+    background: var(--bg-hover);
   }
   .starters {
     display: grid;
@@ -422,7 +435,7 @@
     text-align: left;
     color: var(--fg);
   }
-  button.entry:hover {
+  .starters .entry:hover {
     border-color: var(--border-strong);
   }
   .head {
@@ -434,6 +447,9 @@
   .name {
     min-width: 0;
     overflow-wrap: anywhere;
+    font-weight: 500;
+  }
+  .starters .name {
     font-weight: 600;
   }
   .topic {
@@ -443,8 +459,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--fg-faint);
-    font-size: var(--text-sm);
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+  }
+  .state {
+    color: var(--fg-muted);
+    font-weight: 500;
   }
   .line {
     color: var(--fg-subtle);
@@ -477,7 +497,9 @@
     align-items: baseline;
     justify-content: space-between;
     gap: var(--sp-1) var(--sp-3);
+    /* The card's own padding is the inset: names stand where titles above do. */
     width: 100%;
+    margin: 0;
     min-height: 40px;
     padding: var(--sp-2) var(--sp-3);
     text-align: left;
@@ -504,6 +526,9 @@
 
   :global([data-phone]) .body {
     padding: var(--sp-3) var(--sp-3) var(--fab-clear);
+  }
+  :global([data-phone]) .topic {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .topic-row {
     min-height: 52px;

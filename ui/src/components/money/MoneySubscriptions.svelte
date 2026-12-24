@@ -209,8 +209,10 @@
 {/snippet}
 
 {#snippet act(s: Subscription, verdict: SubscriptionVerdict | null, label: string)}
+  <!-- Keeping it, or taking an answer back, is the button; turning one down is words. -->
   <button
-    class="btn btn-sm btn-outline"
+    class="btn btn-sm"
+    class:btn-outline={verdict === 'confirmed' || verdict === null}
     aria-label="{label}: {s.payee}"
     disabled={busy !== null}
     onclick={() => void answer(s, verdict)}
@@ -249,7 +251,7 @@
     list-style: none;
   }
   li + li {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .row,
   .look {

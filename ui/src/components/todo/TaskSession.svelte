@@ -76,7 +76,7 @@
   <section class="card" aria-label="This session">
     <header class="head">
       <span class="eyebrow">Session</span>
-      {#if session.test}<span class="badge test">Test</span>{/if}
+      {#if session.test}<span class="badge">Test</span>{/if}
       {#if session.placeholder}
         <span class="badge" title="Copied from last week until the next plan is written">
           Placeholder
@@ -142,6 +142,7 @@
         </div>
         <p class="scale"><span>Easy</span><span>All out</span></p>
         <textarea
+          class="field-quiet"
           rows="2"
           aria-label="How it felt"
           placeholder="A few words, if you like."
@@ -149,12 +150,12 @@
         ></textarea>
         <div class="foot">
           <button
-            class="btn btn-primary"
+            class="btn btn-sm btn-primary"
             disabled={busy || (effort == null && felt.trim() === '')}
             onclick={() => void save()}>Save</button
           >
           {#if changing}
-            <button class="btn" onclick={() => (changing = false)}>Cancel</button>
+            <button class="btn btn-sm" onclick={() => (changing = false)}>Cancel</button>
           {/if}
         </div>
       {/if}
@@ -163,33 +164,23 @@
 {/if}
 
 <style>
+  /* A part of the task's own page, set off by space and a heading. */
   .card {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    margin-top: var(--sp-4);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
+    margin-top: var(--sp-5);
   }
   .head {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: var(--sp-2);
   }
   .badge {
-    padding: 1px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
-  }
-  .badge.test {
-    background: color-mix(in oklab, var(--accent) 18%, var(--bg-hover));
-    color: var(--fg);
+    font-weight: 500;
   }
   .for {
     margin: 0;
@@ -233,7 +224,6 @@
     align-items: center;
     gap: var(--sp-1) var(--sp-2);
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
   }
   .link {
     color: var(--fg-muted);
@@ -253,10 +243,9 @@
     gap: 3px;
   }
   .chip {
-    min-height: 28px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
+    min-height: var(--ctl-sm);
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
@@ -265,8 +254,7 @@
     color: var(--fg);
   }
   .chip.on {
-    border-color: var(--accent);
-    background: color-mix(in oklab, var(--accent) 18%, var(--bg));
+    background: var(--bg-active);
     color: var(--fg);
     font-weight: 600;
   }
@@ -274,20 +262,11 @@
     display: flex;
     justify-content: space-between;
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   textarea {
-    width: 100%;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
     resize: vertical;
-    user-select: text;
   }
   .foot {
     display: flex;
@@ -299,6 +278,10 @@
   }
   :global([data-phone]) textarea {
     font-size: var(--text-md);
+  }
+  :global([data-phone]) .foot .btn {
+    height: 40px;
+    font-size: var(--text-base);
   }
   :global([data-phone]) .link {
     display: inline-block;

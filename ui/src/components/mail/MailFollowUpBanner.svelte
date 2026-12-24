@@ -86,7 +86,8 @@
 </script>
 
 {#if followUp}
-  <p class="follow-banner">
+  <span class="sep" aria-hidden="true">·</span>
+  <span class="follow-banner">
     <Icon name={followUp.kind === 'reply' ? 'reply' : 'clock'} size={13} />
     <span class="line">{line}</span>
     {#if followUp.kind === 'nudge'}
@@ -108,28 +109,29 @@
     >
       Not needed
     </button>
-  </p>
+  </span>
 {/if}
 
 <style>
-  /* The snoozed line's shape, beside which it may well sit: a quiet tint of
-     the accent, one line, the actions as words rather than buttons -- the
-     toolbar above already has the thread's buttons. */
+  /* One of the facts on the line under the subject, so it is words in that
+     line's colour, with its answers as words too -- the toolbar above already
+     has the thread's buttons. */
+  .sep {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.6;
+    font-size: 0;
+  }
   .follow-banner {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px var(--sp-3);
-    margin: var(--sp-2) 0 0;
-    padding: 4px var(--sp-3);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
+    gap: 4px var(--sp-2);
   }
   .follow-banner > :global(svg) {
     flex: none;
-    color: var(--journal-accent, var(--accent));
   }
   .line {
     min-width: 0;
@@ -138,8 +140,11 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    color: var(--journal-accent, var(--accent));
-    font-weight: 600;
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .link :global(svg) {
+    color: var(--wing-ink);
   }
   .link:hover:not(:disabled) {
     text-decoration: underline;
@@ -148,22 +153,15 @@
     opacity: 0.6;
   }
   .link.quiet {
-    color: var(--fg-subtle);
-    font-weight: 500;
+    color: var(--fg-muted);
   }
 
   /* ── On a phone ─────────────────────────────────────────────────────
-     Wrapped onto two lines, a pill is a blob: a card with soft corners
-     instead, its words as buttons a finger can find. */
-  :global([data-phone]) .follow-banner {
-    display: flex;
-    border-radius: var(--radius-lg);
-    padding: var(--sp-1) var(--sp-3);
-  }
+     Its words as buttons a finger can find. */
   :global([data-phone]) .line {
-    flex: 1 1 12em;
+    flex: 1 1 auto;
   }
   :global([data-phone]) .link {
-    min-height: 36px;
+    min-height: 40px;
   }
 </style>

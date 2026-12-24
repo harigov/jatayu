@@ -403,7 +403,7 @@
     flex: none;
     margin: 0;
     padding: 0 var(--sp-5) var(--sp-3);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: var(--leading-normal);
     color: var(--fg-subtle);
   }
@@ -414,7 +414,6 @@
     flex: none;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
     padding: 0 var(--sp-5) var(--sp-3);
     font-size: var(--text-xs);
     color: var(--fg-subtle);
@@ -426,10 +425,8 @@
     justify-content: space-between;
     gap: var(--sp-2) var(--sp-3);
     min-width: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
+    padding: var(--sp-2) 0;
+    border-top: 1px solid var(--border);
   }
   .suggestion-words {
     flex: 1 1 12rem;
@@ -506,10 +503,10 @@
   }
   .dot {
     position: absolute;
-    left: 7px;
-    top: calc(var(--sp-3) + 13px);
-    width: 8px;
-    height: 8px;
+    left: 8px;
+    top: calc(var(--sp-3) + 14px);
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: transparent;
   }
@@ -543,16 +540,15 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
     font-size: var(--text-base);
-    font-weight: 500;
+    font-weight: 400;
     line-height: 1.3;
-    color: var(--fg-muted);
+    color: var(--fg);
     overflow-wrap: anywhere;
   }
   .row.unread .title {
     font-weight: 600;
-    color: var(--fg);
   }
-  /* The score, as a short bar in the accent: how full it is says how well the
+  /* The score, as a short grey bar: how full it is says how well the
      story answered. Quiet on purpose -- it is a hint at the order, not a
      grade. */
   .score {
@@ -568,13 +564,13 @@
     display: block;
     width: calc(var(--fit) * 100%);
     height: 100%;
-    background: color-mix(in oklab, var(--accent) 75%, transparent);
+    background: var(--fg-subtle);
   }
   .meta {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
   .facts {
@@ -592,25 +588,26 @@
     gap: 3px;
   }
   .reasons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
     margin-top: 2px;
     min-width: 0;
-  }
-  /* The shared chip, kept to one line: a reason is a question somebody wrote,
-     and a long one is shortened here and whole in its tooltip. */
-  .reasons .tag {
-    /* The shared chip is inline-flex, whose text is an anonymous item that an
-       ellipsis cannot reach; as a block it can. */
-    display: block;
-    height: auto;
-    line-height: 20px;
-    min-width: 0;
-    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
+  }
+  /* A reason is a question somebody wrote, and a long line of them is
+     shortened here and whole in the tooltips. */
+  .reasons .tag + .tag::before {
+    content: ' · ';
+  }
+  .reasons .tag {
+    display: inline;
+    height: auto;
+    padding: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
   }
   .summary {
     margin: 2px 0 0;
@@ -643,23 +640,21 @@
     flex: none;
     width: 34px;
     height: 34px;
-    border: 1px solid var(--border-strong);
+    border: 0;
     border-radius: 50%;
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     transition:
       background var(--fast) var(--ease),
-      color var(--fast) var(--ease),
-      border-color var(--fast) var(--ease);
+      color var(--fast) var(--ease);
   }
   .round:hover {
+    background: var(--bg-active);
     color: var(--fg);
-    border-color: var(--fg-faint);
   }
   .round.on {
-    border-color: color-mix(in oklab, var(--accent) 45%, transparent);
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
-    color: var(--accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
 
   .vh {

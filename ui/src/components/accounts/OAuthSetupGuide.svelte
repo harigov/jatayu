@@ -111,7 +111,6 @@
     padding: var(--sp-3);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-sunken);
   }
 
   summary {
@@ -145,9 +144,8 @@
   .loud {
     padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius-sm);
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     color: var(--fg);
-    box-shadow: 0 0 0 1px var(--border);
   }
 
   a {

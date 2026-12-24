@@ -57,6 +57,7 @@
   import HealthCompareDialog from './HealthCompareDialog.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import type {
     BodyCheckin,
     BodyComposition,
@@ -1193,25 +1194,20 @@
   <div class="card-head">
     <h2 class="eyebrow" id="body-title">Body</h2>
     <div class="head-actions">
-      <div class="lenses" role="group" aria-label="Body lens">
-        {#each LENSES as item (item.value)}
-          <button
-            type="button"
-            class="lens"
-            class:on={lens === item.value}
-            aria-pressed={lens === item.value}
-            onclick={() => {
-              lens = item.value
-              picked = null
-            }}
-          >
-            {item.label}
-          </button>
-        {/each}
-      </div>
+      <Segmented
+        class="lenses"
+        optionClass="lens"
+        label="Body lens"
+        value={lens}
+        options={LENSES}
+        onchange={(l: Lens) => {
+          lens = l
+          picked = null
+        }}
+      />
       <button
         type="button"
-        class="btn btn-primary btn-sm checkin-btn"
+        class="btn btn-outline btn-sm checkin-btn"
         onclick={() => (health.checkinOpen = true)}
       >
         Check in
@@ -1283,7 +1279,7 @@
               </p>
               <button
                 type="button"
-                class="btn btn-primary btn-sm growth-action"
+                class="btn btn-outline btn-sm growth-action"
                 onclick={() => (health.checkinOpen = true)}
               >
                 Check in
@@ -1688,7 +1684,7 @@
                   {:else}
                     <p class="panel-note">No exercises logged for it this week.</p>
                   {/if}
-                  <button class="btn btn-primary btn-sm" onclick={() => void health.startSession()}>
+                  <button class="btn btn-outline btn-sm" onclick={() => void health.startSession()}>
                     Log a workout
                   </button>
                 {:else}
@@ -1750,7 +1746,7 @@
                     <input type="range" min="0" max="10" step="1" bind:value={painIntensity} />
                   </label>
                   <div class="log-row">
-                    <button class="btn btn-primary btn-sm" disabled={savingPain}>
+                    <button class="btn btn-outline btn-sm" disabled={savingPain}>
                       {savingPain ? 'Saving…' : 'Log pain'}
                     </button>
                     {#if painSaved}
@@ -1970,7 +1966,7 @@
                       <small>For keeping your weight steady</small>
                     </span>
                     {#if energy.patch?.changes}
-                      <button type="button" class="btn btn-primary btn-sm" onclick={useSuggested}>
+                      <button type="button" class="btn btn-outline btn-sm" onclick={useSuggested}>
                         Use these
                       </button>
                     {/if}
@@ -2087,26 +2083,28 @@
     gap: var(--sp-2);
     min-width: 0;
   }
-  .lenses {
-    display: flex;
+  .head-actions :global(.lenses) {
     flex-wrap: wrap;
-    gap: var(--sp-1);
   }
   .checkin-btn {
     flex: none;
     white-space: nowrap;
   }
-  .lens {
-    padding: 4px 10px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
+  /* A phone: the lenses are one row that scrolls, with Check in beside the
+     card's name, so the body is not pushed down the screen. */
+  :global([data-phone]) .head-actions {
+    display: contents;
   }
-  .lens.on {
-    background: color-mix(in oklab, var(--app-health, var(--accent)) 18%, transparent);
-    color: var(--fg);
+  :global([data-phone]) .head-actions :global(.lenses) {
+    order: 1;
+    flex-wrap: nowrap;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  :global([data-phone]) .head-actions :global(.lens) {
+    flex: 1 0 auto;
+    min-height: 40px;
   }
 
   /* ── the console ─────────────────────────────────────────────────────
@@ -2121,6 +2119,7 @@
     --border: rgb(191 224 255 / 0.14);
     --bg-sunken: rgb(255 255 255 / 0.07);
     --bg-hover: rgb(255 255 255 / 0.09);
+    --bg-active: rgb(255 255 255 / 0.13);
     --danger: #f87171;
     --warning: #fbbf24;
     --success: #4ade80;
@@ -2191,14 +2190,13 @@
     padding: 3px;
     border-radius: var(--radius-pill);
     background: rgb(8 15 28 / 0.6);
-    border: 1px solid var(--border);
   }
   .view-btn {
     padding: 3px 9px;
     border-radius: var(--radius-pill);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
   }
   .view-btn:hover {
     background: var(--bg-hover);
@@ -2289,13 +2287,9 @@
     flex-direction: column;
     gap: 10px;
     padding: 12px 14px;
-    border-radius: 14px;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.015)), var(--panel);
+    border-radius: var(--radius-lg);
+    background: var(--panel);
     border: 1px solid var(--border);
-    box-shadow:
-      0 10px 28px rgb(0 0 0 / 0.28),
-      inset 0 1px 0 rgb(255 255 255 / 0.06);
   }
   .panel-head {
     display: flex;
@@ -2305,8 +2299,8 @@
   }
   .panel-title {
     margin: 0;
-    color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
     font-weight: 600;
   }
   .panel-note {
@@ -2335,6 +2329,7 @@
     font-weight: 600;
     line-height: 1.05;
     letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
   }
   .figure-of {
     margin-left: 1px;
@@ -2348,7 +2343,7 @@
   }
   .figure-note {
     color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
   }
   .figure .meter {
     margin-top: 4px;
@@ -2391,7 +2386,7 @@
     padding: 2px 9px;
     border-radius: var(--radius-pill);
     color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     font-weight: 600;
   }
   .mode-switch button.on {
@@ -2422,8 +2417,9 @@
     gap: 8px;
     font-size: var(--text-sm);
   }
-  .legend li.none {
-    opacity: 0.55;
+  .legend li.none,
+  .legend li.none .legend-count {
+    color: var(--fg-subtle);
   }
   .legend-count {
     color: var(--fg-muted);
@@ -2459,7 +2455,7 @@
     border-radius: 7px;
     color: var(--fg);
     text-align: left;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .row:hover,
   .row.on {
@@ -2485,7 +2481,7 @@
   }
   .row-name small {
     color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     font-weight: 400;
   }
   .row-value {
@@ -2499,7 +2495,7 @@
     align-items: center;
     gap: 5px;
     color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
   }
   .band-swatch {
     width: 12px;
@@ -2599,7 +2595,7 @@
   }
   .vital-label small {
     color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
   }
   .vital-value {
     font-size: var(--text-lg);
@@ -2647,7 +2643,7 @@
   }
   .comp-trend {
     color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
   .comp-trend.good {
@@ -2658,7 +2654,7 @@
   }
   .comp-source {
     color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     line-height: 1.35;
   }
   /* A thin track with the healthy band drawn taller across it, the raised
@@ -2728,7 +2724,7 @@
   }
   .suggest-title small {
     color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     font-weight: 400;
   }
   .suggest-row {
@@ -2750,7 +2746,7 @@
   .suggest-value small {
     display: block;
     color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     font-weight: 500;
   }
 
@@ -2845,8 +2841,8 @@
   }
   .panel-subtitle {
     margin: 0 0 6px;
-    color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
     font-weight: 600;
   }
   .girth-list {
@@ -2926,7 +2922,7 @@
   }
   .history-words small {
     color: var(--fg-subtle);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     font-weight: 400;
   }
   .panel :global(.icon-button.history-delete) {
@@ -2957,11 +2953,10 @@
     padding: 1px 7px;
     background: var(--bg-sunken);
     color: var(--fg-muted);
-    font-size: var(--text-2xs);
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: 500;
   }
   .chip.warn {
-    background: color-mix(in oklab, var(--warning) 18%, transparent);
     color: var(--warning);
   }
   .details :global(.icon-button) {
@@ -3038,9 +3033,20 @@
     font-size: var(--text-xs);
   }
 
+  :global([data-phone]) .view-btn,
+  :global([data-phone]) .mode-switch button {
+    min-width: 40px;
+    min-height: 40px;
+    font-size: var(--text-sm);
+  }
+  /* Six view buttons and their two wells have to fit the narrowest phone. */
+  :global([data-phone]) .views {
+    flex-wrap: wrap;
+  }
+
   /* ── every region, the list under the console ─────────────────────── */
   .regions {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
     padding-top: var(--sp-2);
   }
   .regions summary {

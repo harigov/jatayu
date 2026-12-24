@@ -413,14 +413,14 @@
     padding: var(--sp-3) var(--sp-3) var(--sp-1);
   }
   .find .field {
-    height: 34px;
+    height: var(--ctl);
     padding-left: 32px;
     font-size: var(--text-sm);
   }
   .glass {
     position: absolute;
     left: calc(var(--sp-3) + 10px);
-    top: calc(var(--sp-3) + 17px);
+    top: calc(var(--sp-3) + 16px);
     display: inline-flex;
     transform: translateY(-50%);
     color: var(--fg-faint);
@@ -439,7 +439,7 @@
   }
   .hit small {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .none {
     padding: var(--sp-2) var(--sp-3);
@@ -494,9 +494,6 @@
      drawn. */
   .pagetitle {
     margin-bottom: var(--sp-6);
-  }
-  .pagetitle .pane-title {
-    font-size: var(--text-xl);
   }
   .pagetitle .pane-sub {
     margin-top: var(--sp-1);
@@ -557,11 +554,11 @@
     padding-bottom: var(--fab-clear);
   }
   :global([data-phone]) .find .field {
-    height: 42px;
+    height: 44px;
     font-size: var(--text-md);
   }
   :global([data-phone]) .glass {
-    top: calc(var(--sp-3) + 21px);
+    top: calc(var(--sp-3) + 22px);
   }
   /* A pinned Save with a message and two or three buttons beside it is wider
      than the screen: it wraps instead of running off the left edge. */

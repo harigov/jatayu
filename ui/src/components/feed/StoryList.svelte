@@ -581,7 +581,7 @@
         <div class="line1">
           <span class="title">{storyTitle(story)}</span>
           {#if story.saved}
-            <span class="mark" title="Saved"><Icon name="star" size={13} filled /></span>
+            <span class="mark saved" title="Saved"><Icon name="star" size={13} filled /></span>
           {/if}
           {#if story.files?.audio}
             <span class="mark" role="img" aria-label="Saved as audio">
@@ -663,7 +663,7 @@
       <span class:bad={work.state === 'failed'}>{workLine(work)}</span>
     {/if}
     {#if upnext.isQueued(ref)}
-      <span class="fact-mark queued" title="In Up Next">
+      <span class="fact-mark" title="In Up Next">
         <Icon name="queue-add" size={12} /> Up Next
       </span>
     {/if}
@@ -708,7 +708,7 @@
     width: 100%;
     padding: var(--sp-3);
     text-align: center;
-    color: var(--accent);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
   }
   .load-more:hover:not(:disabled) {
@@ -773,10 +773,10 @@
   }
   .dot {
     position: absolute;
-    left: 7px;
-    top: calc(var(--sp-3) + 13px);
-    width: 8px;
-    height: 8px;
+    left: 8px;
+    top: calc(var(--sp-3) + 14px);
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: transparent;
   }
@@ -811,27 +811,29 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
     font-size: var(--text-base);
-    font-weight: 500;
+    font-weight: 400;
     line-height: 1.3;
-    color: var(--fg-muted);
+    color: var(--fg);
     overflow-wrap: anywhere;
   }
   .row.unread .title {
     font-weight: 600;
-    color: var(--fg);
   }
   .mark {
     flex: none;
     display: grid;
     place-items: center;
     margin-top: 2px;
-    color: var(--accent);
+    color: var(--fg-subtle);
+  }
+  .mark.saved {
+    color: var(--star);
   }
   .meta {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
   .summary {
@@ -849,7 +851,6 @@
   .points {
     margin-top: 2px;
     font-size: var(--text-xs);
-    font-weight: 600;
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
@@ -865,7 +866,7 @@
     font-variant-numeric: tabular-nums;
   }
   .facts .played {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .facts .bad {
     color: var(--danger);
@@ -875,12 +876,9 @@
     align-items: center;
     gap: 3px;
   }
-  .fact-mark.queued {
-    color: var(--accent);
-  }
-  /* How far along: a hairline under the facts, in the accent. */
+  /* How far along: a bar under the facts, in the Feed's own colour. */
   .bar {
-    height: 3px;
+    height: 4px;
     margin-top: 3px;
     border-radius: 2px;
     background: var(--border);
@@ -889,27 +887,28 @@
   .bar > span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
-  /* Why a story is high under For me: the shared chip, one line each. */
+  /* Why a story is high under For me: one line of words, shortened at the end. */
   .reasons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
     margin-top: 2px;
     min-width: 0;
-  }
-  .reasons .tag {
-    /* The shared chip is inline-flex, whose text is an anonymous item that an
-       ellipsis cannot reach; as a block it can. */
-    display: block;
-    height: auto;
-    line-height: 20px;
-    min-width: 0;
-    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
+  }
+  .reasons .tag + .tag::before {
+    content: ' · ';
+  }
+  .reasons .tag {
+    display: inline;
+    height: auto;
+    padding: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
   }
   /* Said to a screen reader, not drawn: the icon beside it is the picture. */
   .vh {

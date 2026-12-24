@@ -225,7 +225,7 @@
     <input
       {id}
       bind:this={input}
-      class="guestin"
+      class="field guestin"
       placeholder={guests.length === 0 ? 'Add people by email' : 'Add another'}
       autocomplete="off"
       spellcheck="false"
@@ -285,11 +285,17 @@
     opacity: 0.45;
   }
 
-  /* The shared `.tag`, with room for a mark before the name and the × after. */
+  /* The shared `.tag` as a pill with something to press in it: room for a
+     mark before the name and the × after. */
   .guest {
-    gap: 3px;
+    gap: 4px;
     max-width: 100%;
-    padding-right: 3px;
+    height: var(--ctl-sm);
+    padding: 0 4px 0 var(--sp-3);
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
+    font-size: var(--text-sm);
+    color: var(--fg);
   }
   .who {
     overflow: hidden;
@@ -303,7 +309,7 @@
     line-height: 1;
   }
   .mark.accepted {
-    color: var(--accent);
+    color: var(--fg-muted);
   }
   .mark.declined {
     color: var(--danger);
@@ -313,7 +319,7 @@
   }
   .x {
     display: flex;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     border-radius: var(--radius-pill);
     padding: 2px;
   }
@@ -324,19 +330,7 @@
 
   .guestin {
     flex: 1;
-    min-width: 120px;
-    height: 22px;
-    padding: 0 var(--sp-2);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-pill);
-    background: none;
-    font-size: var(--text-xs);
-    user-select: text;
-  }
-  .guestin:focus {
-    outline: none;
-    border-style: solid;
-    border-color: var(--accent);
+    min-width: 160px;
   }
 
   /* Over whatever is below, rather than pushing the description down a row
@@ -379,11 +373,11 @@
   }
   .s-email {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .problem {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--danger);
   }
 
@@ -393,8 +387,6 @@
      in (at a size iOS will not zoom into), and a suggestion is a row. */
   :global([data-phone]) .guest {
     height: 36px;
-    padding-left: var(--sp-3);
-    font-size: var(--text-sm);
   }
   :global([data-phone]) .x {
     width: 32px;
@@ -415,5 +407,8 @@
   }
   :global([data-phone]) .s-name {
     font-size: var(--text-base);
+  }
+  :global([data-phone]) .s-email {
+    font-size: var(--text-sm);
   }
 </style>

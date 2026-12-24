@@ -275,7 +275,8 @@
     sort:
       todo.effectiveView === 'list'
         ? {
-            label: `Group: ${GROUPS.find((g) => g.id === todo.groupBy)?.label ?? ''}`,
+            name: 'Group',
+            label: GROUPS.find((g) => g.id === todo.groupBy)?.label ?? '',
             menu: () => [
               { kind: 'heading', label: 'Group by' },
               ...GROUPS.map((g) => ({
@@ -370,7 +371,7 @@
             {/if}
           </span>
           <button
-            class="btn btn-sm btn-primary"
+            class="btn btn-sm btn-outline"
             disabled={answering}
             onclick={() => answerAsk(true)}
             >{asked.kind === 'area' ? 'Create area' : 'Create goal'}</button
@@ -428,7 +429,9 @@
   }
 
   .bar {
-    padding: 0 var(--sp-4) var(--sp-2);
+    box-sizing: border-box;
+    max-width: calc(var(--page-w) + 2 * var(--sp-4));
+    padding: 0 var(--sp-4) var(--sp-1);
     flex: none;
   }
 
@@ -496,8 +499,6 @@
   }
   .filing.ask {
     padding-block: var(--sp-2);
-    background: var(--bg-raised);
-    border-bottom: 1px solid var(--border);
   }
   .linkbtn {
     border: none;

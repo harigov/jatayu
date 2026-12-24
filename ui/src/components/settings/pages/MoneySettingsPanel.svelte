@@ -243,7 +243,7 @@
       {#if notice}
         <span class="said" class:bad={notice.bad} role="status">{notice.text}</span>
       {/if}
-      <button class="btn btn-primary" type="submit" disabled={!canSave}>
+      <button class="btn btn-outline" type="submit" disabled={!canSave}>
         {saving ? 'Saving…' : 'Save keys'}
       </button>
     </div>
@@ -310,7 +310,7 @@
           autocomplete="email"
         />
         <button
-          class="btn btn-primary"
+          class="btn btn-outline"
           type="submit"
           disabled={savingContact || !typedContact.trim()}
         >

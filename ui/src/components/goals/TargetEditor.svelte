@@ -404,16 +404,16 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: var(--sp-1);
   }
 
   select,
   .num {
     height: 28px;
     padding: 0 var(--sp-1);
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--bg);
+    background: var(--bg-raised);
     color: var(--fg);
     font: inherit;
     font-size: var(--text-sm);
@@ -455,7 +455,7 @@
 
   .reads {
     margin: 2px 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 
@@ -464,6 +464,7 @@
     align-items: center;
     gap: var(--sp-1);
     align-self: flex-start;
+    height: var(--ctl-sm);
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
@@ -491,6 +492,8 @@
     min-height: 44px;
     font-size: var(--text-base);
   }
+  :global([data-phone]) .and,
+  :global([data-phone]) .word,
   :global([data-phone]) .reads {
     font-size: var(--text-sm);
   }

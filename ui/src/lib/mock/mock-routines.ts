@@ -35,7 +35,8 @@ function describeTrigger(t: Trigger): string {
   if (days.length === 2 && days.includes('sat') && days.includes('sun')) {
     return `Weekends at ${t.at}`
   }
-  return `${days.join(', ')} at ${t.at}`
+  const named = days.join(', ')
+  return `${named.charAt(0).toUpperCase()}${named.slice(1)} at ${t.at}`
 }
 
 /** Roughly when a schedule next fires. Good enough for a demo build. */

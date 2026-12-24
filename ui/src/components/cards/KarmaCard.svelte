@@ -176,10 +176,9 @@
   }
   .karma-num {
     color: var(--fg);
-    font-size: 40px;
+    font-size: var(--text-xl);
     font-weight: 600;
-    line-height: 1;
-    letter-spacing: -0.02em;
+    line-height: var(--leading-tight);
     font-variant-numeric: tabular-nums;
   }
   /* Below zero is the day's net being honest, not a failure: no red. */
@@ -201,17 +200,14 @@
   .siddhis {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-1);
+    gap: var(--sp-1) var(--sp-4);
     margin: var(--sp-3) 0 0;
     padding: 0;
     list-style: none;
   }
   .siddhi {
     display: flex;
-    gap: var(--sp-2);
-    padding: 1px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
+    gap: 6px;
     color: var(--fg);
     font-size: var(--text-xs);
   }
@@ -237,7 +233,7 @@
     font-size: var(--text-sm);
   }
 
-  /* Four small wells: in a square beside the squares, in a row above them. */
+  /* Four figures: in a square beside the squares, in a row above them. */
   .karma-stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
@@ -248,11 +244,6 @@
     .karma-stats {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-  }
-  .karma-stats div {
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
   }
   .karma-stats dt {
     color: var(--fg-subtle);
@@ -272,14 +263,14 @@
 
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
 
   .footnote {
     margin: var(--sp-3) 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
   }

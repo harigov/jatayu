@@ -173,7 +173,8 @@
             they are worth.
           {/snippet}
           {#snippet action()}
-            <button class="btn btn-primary" onclick={() => money.addStock()}>Add a stock</button>
+            <!-- The title row's + is the filled one. -->
+            <button class="btn btn-outline" onclick={() => money.addStock()}>Add a stock</button>
           {/snippet}
         </EmptyState>
       </div>
@@ -536,7 +537,7 @@
     flex: 1;
   }
   .big {
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     font-weight: 600;
   }
   .delta {
@@ -557,7 +558,7 @@
     align-self: flex-start;
   }
   li + li {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .list {
     container-type: inline-size;
@@ -569,14 +570,14 @@
     width: 100%;
     min-height: 52px;
     padding: var(--sp-2);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     text-align: left;
   }
   .row:hover {
     background: var(--bg-hover);
   }
   .row.on {
-    background: var(--bg-active);
+    background: var(--bg-selected);
   }
   .who {
     flex: 1;
@@ -585,6 +586,7 @@
     min-width: 0;
   }
   .name {
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -638,6 +640,9 @@
 
   :global([data-phone]) .page {
     padding: var(--sp-2) var(--sp-3) var(--fab-clear);
+  }
+  :global([data-phone]) .sub {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .title :global(.icon-button) {
     width: 44px;

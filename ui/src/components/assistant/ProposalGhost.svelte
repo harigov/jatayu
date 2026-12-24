@@ -2,15 +2,17 @@
   // One proposal, drawn where its record would be.
   //
   // The one row style every app uses for work the assistant prepared and did
-  // not do: a dotted outline, faded, the word "proposed", the reason on hover,
-  // and two answers on the row itself. What the record *looks like* is the
+  // not do: a gold spark where the row's own mark would be, the reason under
+  // it, and two answers on the row itself. What the record *looks like* is the
   // caller's business -- pass `children` to draw a task with the task row's
   // own formatting; leave it out and the caption is drawn. See
   // docs/plans/dreaming.md.
 
   import type { Snippet } from 'svelte'
+  import { slide } from 'svelte/transition'
   import { menu } from '../../lib/ui/menu.svelte'
   import { choose } from '../../lib/library/keepintouch'
+  import { leaving } from '../../lib/ui/leaving'
   import { declineItems, proposals, recordAs } from '../../lib/assistant/proposals.svelte'
   import type { DeclineReason, Proposal } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
@@ -46,9 +48,21 @@
   const choosing = $derived(menu.owner === reasons)
   const busy = $derived(proposals.isBusy(proposal.id))
 
+  /** What was just answered here, for how the row goes: a yes is seen as a
+   *  tick first. `null` again if it could not be kept. */
+  let answer = $state<'yes' | 'no' | null>(null)
+  const hold = $derived(answer === 'yes' ? 320 : answer === 'no' ? 0 : null)
+
+  async function say(yes: boolean, send: () => Promise<Proposal | null>) {
+    answer = yes ? 'yes' : 'no'
+    const closed = await send()
+    if (!closed) answer = null
+    return closed
+  }
+
   async function accept(e: Event) {
     e.stopPropagation()
-    const closed = await proposals.accept(proposal, null, confirm)
+    const closed = await say(true, () => proposals.accept(proposal, null, confirm))
     if (closed) onaccepted?.(closed)
   }
 
@@ -65,12 +79,12 @@
     e.stopPropagation()
     const value = asked && choose(asked, itemId)
     if (!value) return
-    const closed = await proposals.accept(proposal, { kind: 'log', value })
+    const closed = await say(true, () => proposals.accept(proposal, { kind: 'log', value }))
     if (closed) onaccepted?.(closed)
   }
 
   function decline(reason: DeclineReason | null) {
-    return proposals.decline(proposal, reason)
+    return say(false, () => proposals.decline(proposal, reason))
   }
 
   function toggleReasons(e: MouseEvent) {
@@ -87,9 +101,12 @@
   data-proposal={proposal.id}
   data-kind={proposal.kind}
   title={proposal.why || proposal.caption}
+  out:slide={leaving(compact ? null : hold)}
 >
   {#if !compact}
-    <span class="spark" title="Proposed by the assistant"><Icon name="sparkle" size={14} /></span>
+    <span class="spark" class:done={answer === 'yes'} title="Proposed by the assistant">
+      <Icon name={answer === 'yes' ? 'tick' : 'sparkle'} size={14} />
+    </span>
   {/if}
   <div class="body">
     {#if onopen}
@@ -165,6 +182,9 @@
     margin-top: 3px;
     color: var(--wing-ink);
   }
+  .spark.done {
+    color: var(--accent);
+  }
   .body {
     display: flex;
     flex: 1;
@@ -232,6 +252,10 @@
   .answers > button:hover:not(:disabled) {
     background: color-mix(in oklab, var(--fg) 12%, transparent);
     color: var(--fg);
+  }
+  .answers > button.yes:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--fg-on-accent);
   }
   .answers > button:disabled {
     opacity: 0.5;

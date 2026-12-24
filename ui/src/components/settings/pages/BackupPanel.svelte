@@ -484,7 +484,7 @@
         <div class="set-pad set-buttons">
           <button
             type="button"
-            class="btn btn-primary"
+            class="btn btn-outline"
             disabled={starting}
             onclick={() => void runNow()}
           >

@@ -125,7 +125,7 @@ const scenarios = [
   {
     name: 'group',
     run: async ({ page, settle }) => {
-      await bar(page, 'sort', 'Sort')
+      await bar(page, 'sort', 'Group')
       await menuRow(page, 'Priority')
       await settle()
     },

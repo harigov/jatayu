@@ -253,8 +253,16 @@
   }
   .wait {
     padding: var(--sp-4) var(--sp-5);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
+  }
+
+  /* The title stands over the rows, not at the far edge of a wide window. */
+  .page > :global(.top) {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 780px;
+    margin: 0 auto;
   }
 
   .body {
@@ -293,10 +301,10 @@
     color: var(--fg-faint);
   }
   .meta .finished {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .bar {
-    height: 3px;
+    height: 4px;
     margin-top: 3px;
     max-width: 240px;
     border-radius: 2px;
@@ -306,14 +314,14 @@
   .bar > span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
 
   .load-more {
     width: 100%;
     padding: var(--sp-3);
     text-align: center;
-    color: var(--accent);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
   }
   .load-more:hover:not(:disabled) {

@@ -468,7 +468,9 @@
       <EmptyState lead={`Nothing matches “${notes.query.trim()}”`} centred={false}>
         {#snippet note()}Try a shorter word.{/snippet}
         {#snippet action()}
-          <button class="btn" onclick={() => notes.clearSearch()}>Clear the search</button>
+          <button class="btn btn-outline btn-sm" onclick={() => notes.clearSearch()}>
+            Clear the search
+          </button>
         {/snippet}
       </EmptyState>
     {:else}
@@ -515,7 +517,7 @@
       <EmptyState lead="No notes yet" centred={false}>
         {#snippet note()}A recipe, a reading list, the notes from a call.{/snippet}
         {#snippet action()}
-          <button class="btn btn-primary" onclick={() => void start()}>New note</button>
+          <button class="btn btn-outline btn-sm" onclick={() => void start()}>New note</button>
         {/snippet}
       </EmptyState>
     {/if}
@@ -535,7 +537,7 @@
     {/each}
     {#each rows as row (row.key)}
       {#if row.kind === 'header'}
-        <h3 class="section">{row.label}</h3>
+        <h3 class="section eyebrow">{row.label}</h3>
       {:else}
         {@const note: NoteSummary = (row as Extract<NoteRow, { kind: 'note' }>).note}
         {@const replaceProposal = notes.replaceProposalFor(note.id)}
@@ -670,8 +672,14 @@
   /* The sidebar is narrow and already padded, so the list's bar takes its
      padding back: without this the ⋯ was cut off at the edge, and the five
      kinds wrapped onto two lines. */
+  /* Narrower sides than the shared sidebar's, so that the rows' words and
+     their marks start under the bar's title while a row's fill reaches a
+     little further left. */
+  .side-nav:not(.home) {
+    padding-inline: var(--sp-2);
+  }
   .side-nav :global(.listbar) {
-    margin-inline: calc(var(--sp-3) * -1);
+    margin-inline: calc(var(--sp-2) * -1);
     padding-inline: var(--sp-4) var(--sp-2);
   }
   .side-nav :global(.listbar .filter) {
@@ -683,14 +691,10 @@
   }
 
   /* A heading over a run of rows -- Pinned, Today, a month. Never a button
-     and never focusable, as the mail list's date headings are not. Lined up
-     with the rows' titles. */
+     and never focusable, as the mail list's date headings are not. */
   .section {
     margin: 0;
-    padding: var(--sp-4) var(--sp-3) var(--sp-1);
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-    font-weight: 500;
+    padding: var(--sp-4) var(--sp-2) var(--sp-1);
   }
 
   /* Two lines -- the title, and a line of the note under it -- so these rows
@@ -706,7 +710,7 @@
     height: auto;
     align-items: flex-start;
     gap: var(--sp-2);
-    padding: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2);
   }
 
   /* The note row proper is a `div`, not a button -- see the template's own
@@ -722,7 +726,7 @@
     display: flex;
     align-items: flex-start;
     gap: var(--sp-2);
-    padding: 7px var(--sp-3);
+    padding: var(--sp-2);
     background: none;
     border: none;
     color: inherit;
@@ -757,10 +761,6 @@
   .mark.web {
     color: color-mix(in oklab, var(--app-feed, var(--app-assistant)) 70%, var(--fg));
   }
-  .side-row.sel .mark {
-    color: inherit;
-  }
-
   .text {
     display: grid;
     flex: 1;
@@ -776,8 +776,7 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  /* The open note's title takes the accent, as every sidebar's open row's
-     name does. */
+  /* Follows the shared row's ink. */
   .side-row.sel .title {
     color: inherit;
   }
@@ -792,7 +791,10 @@
 
   .rtag {
     margin-right: 6px;
-    color: var(--fg-subtle);
+  }
+  .rtag::before {
+    content: '·';
+    margin-right: 5px;
   }
   /* The picture a note leads with, small, at the row's end. No shadow: a
      blurred one per row is what made long lists scroll badly. */
@@ -805,14 +807,13 @@
     background: var(--bg-sunken);
   }
   .snippet :global(mark) {
-    background: color-mix(in oklab, var(--accent) 26%, transparent);
+    background: color-mix(in oklab, var(--highlight) 42%, transparent);
     color: var(--fg);
     border-radius: 2px;
   }
 
   .when {
-    margin-right: 6px;
-    color: var(--fg-subtle);
+    margin-right: 2px;
     font-variant-numeric: tabular-nums;
   }
 
@@ -820,17 +821,11 @@
      name -- does not embolden a line of the note's text. */
   .sub {
     overflow: hidden;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     font-weight: 400;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-
-  .hint {
-    padding: var(--sp-3);
-    color: var(--fg-faint);
-    font-size: var(--text-sm);
   }
 
   .recordings {
@@ -840,23 +835,10 @@
     padding-top: var(--sp-2);
   }
 
-  .record-form {
-    display: flex;
-    gap: var(--sp-2);
-    margin-top: var(--sp-3);
-  }
-  .record-form input {
-    flex: 1;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 6px var(--sp-2);
-    background: var(--bg-raised);
-    color: var(--fg);
-  }
   .error {
     margin-top: var(--sp-2);
-    color: var(--danger);
-    font-size: var(--text-sm);
+    background: none;
+    padding-inline: var(--sp-2);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
@@ -869,12 +851,6 @@
   .home .side-row:active {
     background: var(--bg-hover);
   }
-  .home .section {
-    padding-inline: var(--sp-2);
-  }
-  .home .hint {
-    padding-inline: var(--sp-2);
-  }
   :global([data-phone]) .rowbody {
     padding-block: var(--sp-2);
   }
@@ -882,6 +858,7 @@
   /* The drawer reaches the foot of the screen, over the bar of apps: what is
      last in it has to clear the gesture bar and be reachable. */
   :global([data-phone]) .side-nav:not(.home) {
+    padding-inline: var(--sp-3);
     padding-bottom: calc(var(--safe-bottom) + var(--sp-4));
   }
 </style>

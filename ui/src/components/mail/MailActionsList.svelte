@@ -45,6 +45,15 @@
   }
   void load()
 
+  /** `OpState::as_str`, in words. */
+  const STATE_WORDS: Record<string, string> = {
+    pending: 'Waiting',
+    in_flight: 'Under way',
+    done: 'Done',
+    failed: 'Failed',
+    cancelled: 'Cancelled',
+  }
+
   interface Group {
     label: string | null
     rows: MailActionByOrigin[]
@@ -88,8 +97,10 @@
           onclick={() => open(row)}
         >
           <span class="set-words">
-            <span class="what">{row.state} <b>{row.subject ?? '(no subject)'}</b></span>
-            <span class="set-hint">{row.account}</span>
+            <span class="set-name">{row.subject ?? '(no subject)'}</span>
+            <span class="set-hint" class:failed={row.state === 'failed'}
+              >{STATE_WORDS[row.state] ?? row.state} · {row.account}</span
+            >
           </span>
           <span class="set-value">{relativeTime(row.at)}</span>
         </button>
@@ -107,14 +118,7 @@
     background: none;
   }
 
-  .what {
-    overflow-wrap: anywhere;
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-
-  .what b {
-    color: var(--fg);
-    font-weight: 600;
+  .set-hint.failed {
+    color: var(--danger);
   }
 </style>

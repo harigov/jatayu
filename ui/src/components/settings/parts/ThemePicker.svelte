@@ -145,7 +145,7 @@
   }
   .theme.on {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+    box-shadow: 0 0 0 1px var(--accent);
   }
 
   .label {
@@ -161,9 +161,8 @@
     color: var(--fg);
   }
   .kind {
-    font-size: var(--text-2xs);
-    font-weight: 600;
-    color: var(--fg-faint);
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
   }
   .tick {
     display: flex;

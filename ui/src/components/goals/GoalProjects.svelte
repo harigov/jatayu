@@ -328,10 +328,10 @@
                 >
                   <span class="picon">{p.icon}</span>
                   <span class="pname">{p.name}</span>
-                  {#if p.status === 'paused'}<span class="tag">Paused</span>{/if}
+                  {#if p.status === 'paused'}<span class="state">Paused</span>{/if}
                   {#if p.filed?.outcome.type === 'filed' && p.filed.outcome.into.kind === 'goal' && p.filed.outcome.into.id === id}
                     <span
-                      class="tag quiet"
+                      class="state quiet"
                       title="Put under this goal for you, when the project was made"
                       >filed for you</span
                     >
@@ -348,18 +348,21 @@
         {/if}
 
         <div class="add">
-          <input
-            class="newproject"
-            data-newgoal="project"
-            placeholder="A new project for {goal.title}…"
-            aria-label="New project under this goal"
-            disabled={!app.status?.writable}
-            bind:value={draft}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') void addProject()
-              if (e.key === 'Escape') draft = ''
-            }}
-          />
+          <div class="adder">
+            <Icon name="plus" size={14} />
+            <input
+              class="newproject"
+              data-newgoal="project"
+              placeholder="A new project for {goal.title}…"
+              aria-label="New project under this goal"
+              disabled={!app.status?.writable}
+              bind:value={draft}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') void addProject()
+                if (e.key === 'Escape') draft = ''
+              }}
+            />
+          </div>
           {#if fileable.length > 0}
             <select
               class="select"
@@ -392,7 +395,7 @@
                 >
                   <span class="picon">{p.icon}</span>
                   <span class="pname">{p.name}</span>
-                  <span class="tag">{p.status === 'done' ? 'Done' : 'Archived'}</span>
+                  <span class="state">{p.status === 'done' ? 'Done' : 'Archived'}</span>
                   <span class="pdot" style:--dot={p.color} aria-hidden="true"></span>
                   <Icon name="chevron" size={13} />
                 </button>
@@ -421,6 +424,8 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
+    box-sizing: border-box;
+    max-width: calc(var(--page-w) + 2 * var(--sp-4));
     height: var(--header-h);
     padding: 0 var(--sp-4);
     flex: none;
@@ -457,7 +462,7 @@
     font: inherit;
   }
   .name.closed {
-    opacity: 0.6;
+    color: var(--fg-subtle);
   }
 
   .tools {
@@ -480,7 +485,7 @@
 
   /* The header's small controls, round like the task pane's. */
   .select {
-    height: 26px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     border: none;
     border-radius: var(--radius-pill);
@@ -520,14 +525,13 @@
     width: 100%;
     min-height: var(--row-h);
     padding: 0 var(--sp-2);
-    border-radius: var(--radius-sm);
-    color: var(--fg-muted);
+    border-radius: var(--radius);
+    color: var(--fg);
     text-align: left;
     font-size: var(--text-base);
   }
   .prow:hover {
     background: var(--bg-hover);
-    color: var(--fg);
   }
   .prow :global(svg) {
     flex: none;
@@ -536,10 +540,10 @@
   /* A paused project is still there, just not shouting; a finished one is a
      fact worth keeping and not a thing to act on. */
   .prow.paused .pname {
-    opacity: 0.6;
+    color: var(--fg-subtle);
   }
   .prow.closed .pname {
-    opacity: 0.55;
+    color: var(--fg-subtle);
     text-decoration: line-through;
   }
 
@@ -566,48 +570,68 @@
 
   .num {
     flex: none;
-    color: var(--fg-faint);
-    font-size: var(--text-sm);
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
 
-  .tag {
+  .state {
     flex: none;
-    padding: 1px 6px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-active);
-    color: var(--fg-subtle);
+    color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
   }
-
-  .tag.quiet {
-    background: none;
-    color: var(--fg-faint);
+  .state.quiet {
+    color: var(--fg-subtle);
     font-weight: 400;
   }
 
+  /* The rows' and the adder's fills reach past the headings' left edge, so
+     their marks and words stand on it. */
+  .plain {
+    margin-inline: calc(-1 * var(--sp-2));
+  }
   .add {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
     margin-top: var(--sp-1);
+    margin-left: calc(-1 * var(--sp-2));
+  }
+  /* A line to type a project into, quiet until it is wanted. */
+  .adder {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    color: var(--fg-subtle);
+  }
+  .adder :global(svg) {
+    position: absolute;
+    left: var(--sp-2);
+    pointer-events: none;
   }
   .newproject {
     flex: 1;
     min-width: 0;
-    height: var(--row-h);
-    padding: 0 var(--sp-2);
-    border: 1px dashed var(--border);
-    border-radius: var(--radius-sm);
+    height: var(--ctl-lg);
+    padding: 0 var(--sp-2) 0 30px;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
     background: none;
     color: var(--fg);
     font: inherit;
     font-size: var(--text-base);
   }
+  .newproject::placeholder {
+    color: var(--fg-subtle);
+  }
+  .newproject:hover:not(:disabled) {
+    background: var(--bg-hover);
+  }
   .newproject:focus {
     outline: none;
-    border-style: solid;
     border-color: var(--accent);
     background: var(--bg-raised);
   }
@@ -619,15 +643,14 @@
   .sub {
     display: block;
     margin: var(--sp-6) 0 var(--sp-2);
-    padding: 0 var(--sp-2);
   }
 
   .blank {
     margin: 0 0 var(--sp-3);
-    padding: var(--sp-2);
-    font-size: var(--text-sm);
+    padding: var(--sp-2) 0;
+    font-size: var(--text-base);
     line-height: var(--leading-normal);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
@@ -650,14 +673,20 @@
   :global([data-phone]) .add {
     flex-wrap: wrap;
   }
-  :global([data-phone]) .add .select {
-    max-width: none;
+  :global([data-phone]) .adder {
     flex: 1 1 100%;
-    border: 1px solid var(--border);
   }
-
   :global([data-phone]) .add .select {
+    flex: 1 1 100%;
     min-width: 0;
     width: 100%;
+    max-width: none;
+    height: 44px;
+    border-radius: var(--radius);
+    background: var(--bg-hover);
+  }
+  :global([data-phone]) .num,
+  :global([data-phone]) .state {
+    font-size: var(--text-sm);
   }
 </style>

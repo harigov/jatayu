@@ -326,9 +326,6 @@
   .source > summary:hover {
     background: var(--bg-hover);
   }
-  .source[open] > summary .set-name {
-    color: var(--accent);
-  }
   .choices {
     border-top: 1px solid var(--border);
     padding-left: var(--sp-5);

@@ -419,23 +419,26 @@
         class="topadd tucked"
         class:out={topTitle.trim() !== '' || finding || asking !== null || !!placedGoal}
       >
-        <input
-          bind:this={topField}
-          class="newgoal topnew"
-          data-newgoal-top
-          placeholder="New goal…"
-          aria-label="New goal, in whichever area fits"
-          disabled={finding}
-          bind:value={topTitle}
-          oninput={() => {
-            clearPlaced()
-            asking = null
-          }}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') void addTop()
-            if (e.key === 'Escape') asking = null
-          }}
-        />
+        <div class="adder">
+          <Icon name="plus" size={14} />
+          <input
+            bind:this={topField}
+            class="newgoal topnew"
+            data-newgoal-top
+            placeholder="New goal…"
+            aria-label="New goal, in whichever area fits"
+            disabled={finding}
+            bind:value={topTitle}
+            oninput={() => {
+              clearPlaced()
+              asking = null
+            }}
+            onkeydown={(e) => {
+              if (e.key === 'Enter') void addTop()
+              if (e.key === 'Escape') asking = null
+            }}
+          />
+        </div>
         {#if finding}
           <p class="note" role="status">Finding an area…</p>
         {:else if asking}
@@ -453,16 +456,16 @@
             <div class="asked">
               {#if asking.newArea}
                 <button
-                  class="btn btn-primary"
+                  class="btn btn-sm btn-outline"
                   onclick={() => asking && void makeAreaFor(asking.newArea ?? '', asking.title)}
                   >Make area</button
                 >
               {/if}
               <button
-                class={asking.newArea ? 'btn' : 'btn btn-primary'}
+                class={asking.newArea ? 'btn btn-sm' : 'btn btn-sm btn-outline'}
                 onclick={(e) => asking && chooseAreaFor(e, asking.title)}>Choose an area</button
               >
-              <button class="btn" onclick={() => (asking = null)}>Cancel</button>
+              <button class="btn btn-sm" onclick={() => (asking = null)}>Cancel</button>
             </div>
           </div>
         {:else if placedGoal}
@@ -486,7 +489,7 @@
             <Icon name="target" size={14} />
             <span class="gname">{row.goal.title}</span>
             {#if row.goal.status !== 'active'}
-              <span class="tag">{STATUS_LABELS[row.goal.status]}</span>
+              <span class="state">{STATUS_LABELS[row.goal.status]}</span>
             {/if}
             {#if (row.goal.attention ?? 'quiet') !== 'quiet'}
               {@const forecast = row.goal.reviews?.at(-1)?.forecast}
@@ -560,17 +563,20 @@
                   <!-- A goal written here has no date yet, so it starts on the
                        Keeping up shelf; a date moves it. -->
                   {#if shelf.id === 'keeping'}
-                    <input
-                      class="newgoal"
-                      data-newgoal={group.area.id}
-                      placeholder="Something you want under {group.area.name}…"
-                      value={newGoal[group.area.id] ?? ''}
-                      oninput={(e) =>
-                        (newGoal = { ...newGoal, [group.area.id]: e.currentTarget.value })}
-                      onkeydown={(e) => {
-                        if (e.key === 'Enter') void add(group.area.id)
-                      }}
-                    />
+                    <div class="adder">
+                      <Icon name="plus" size={14} />
+                      <input
+                        class="newgoal"
+                        data-newgoal={group.area.id}
+                        placeholder="Something you want under {group.area.name}…"
+                        value={newGoal[group.area.id] ?? ''}
+                        oninput={(e) =>
+                          (newGoal = { ...newGoal, [group.area.id]: e.currentTarget.value })}
+                        onkeydown={(e) => {
+                          if (e.key === 'Enter') void add(group.area.id)
+                        }}
+                      />
+                    </div>
                   {/if}
                 {/if}
               </div>
@@ -592,7 +598,7 @@
         <header>
           {#if renamingId === goal.id}
             <input
-              class="titleedit"
+              class="titleedit field"
               aria-label="Goal name"
               bind:value={renameDraft}
               use:focusOnMount
@@ -645,6 +651,7 @@
           <label class="eyebrow lab" for="g-why">Why it matters</label>
           <textarea
             id="g-why"
+            class="field-quiet"
             rows="2"
             value={goal.why ?? ''}
             disabled={!app.status?.writable}
@@ -659,6 +666,7 @@
           <label class="eyebrow lab" for="g-area">Area</label>
           <select
             id="g-area"
+            class="field-quiet"
             value={goal.areaId}
             disabled={!app.status?.writable}
             onchange={(e) => moveGoal(e.currentTarget)}
@@ -675,6 +683,7 @@
           <label class="eyebrow lab" for="g-status">Status</label>
           <select
             id="g-status"
+            class="field-quiet"
             value={goal.status}
             onchange={(e) =>
               purpose.saveGoal({
@@ -690,6 +699,7 @@
           <label class="eyebrow lab" for="g-horizon">By when</label>
           <input
             id="g-horizon"
+            class="field-quiet"
             type="date"
             value={goal.horizon ?? ''}
             onchange={(e) =>
@@ -706,6 +716,7 @@
           <label class="eyebrow lab" for="g-notes">What done looks like</label>
           <textarea
             id="g-notes"
+            class="field-quiet"
             rows="4"
             value={goal.notes}
             onchange={(e) =>
@@ -797,11 +808,12 @@
     align-items: baseline;
     gap: var(--sp-2);
     margin: 0 0 var(--sp-2);
-    font-size: var(--text-lg);
+    font-size: var(--text-md);
     font-weight: 600;
+    color: var(--fg-muted);
   }
   .shelfnote {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     font-weight: 400;
   }
@@ -817,8 +829,8 @@
     width: 100%;
     padding: var(--sp-2) 0;
     text-align: left;
-    color: var(--fg);
-    font-size: var(--text-md);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
     font-weight: 600;
   }
 
@@ -826,7 +838,7 @@
   .disclose {
     display: grid;
     flex: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     transition: rotate var(--fast) var(--ease);
   }
   .disclose.shut {
@@ -841,7 +853,7 @@
   }
 
   .glyph {
-    font-size: var(--text-base);
+    font-size: var(--text-sm);
     line-height: 1;
   }
 
@@ -856,9 +868,15 @@
   .num,
   .when {
     flex: none;
-    color: var(--fg-faint);
-    font-size: var(--text-sm);
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
+  }
+  /* The dates in a column of their own down the right. */
+  .when {
+    min-width: 6.5rem;
+    text-align: right;
   }
 
   .plain {
@@ -875,50 +893,46 @@
     align-items: center;
     gap: var(--sp-2);
     width: 100%;
-    min-height: var(--row-h);
+    min-height: var(--ctl-lg);
     padding: 0 var(--sp-2);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     color: var(--fg-muted);
     text-align: left;
     font-size: var(--text-base);
   }
   .goalrow:hover {
     background: var(--bg-hover);
-    color: var(--fg);
   }
   .goalrow.sel {
-    background: var(--bg-active);
-    color: var(--fg);
+    background: var(--bg-selected);
   }
   /* A finished goal is a fact worth keeping and not a thing to act on. */
   .goalrow.closed .gname {
-    opacity: 0.55;
+    color: var(--fg-subtle);
     text-decoration: line-through;
   }
 
+  /* The goal is what the page is for: its name is the strongest text. */
   .gname {
     flex: 1;
     min-width: 0;
+    color: var(--fg);
+    font-size: var(--text-md);
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .tag {
+  .state {
     flex: none;
-    padding: 1px 6px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-active);
-    color: var(--fg-subtle);
+    color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .topadd {
     margin-bottom: var(--sp-3);
-  }
-  .topnew {
-    margin-top: 0;
   }
   .topadd .note {
     margin: var(--sp-1) 0 0;
@@ -927,7 +941,7 @@
   }
   .topadd .why {
     display: block;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .asked {
     display: flex;
@@ -947,21 +961,43 @@
     text-decoration: underline;
   }
 
+  /* A line to type a goal into, quiet until it is wanted: a plus and words. */
+  /* The rows' and the adders' fills reach past the headings' left edge, so
+     their marks and words stand on it. */
+  .plain,
+  .adder {
+    margin-inline: calc(-1 * var(--sp-2));
+  }
+  .adder {
+    position: relative;
+    display: flex;
+    align-items: center;
+    color: var(--fg-subtle);
+  }
+  .adder :global(svg) {
+    position: absolute;
+    left: var(--sp-2);
+    pointer-events: none;
+  }
   .newgoal {
     width: 100%;
-    height: var(--row-h);
-    margin-top: var(--sp-1);
-    padding: 0 var(--sp-2);
-    border: 1px dashed var(--border);
-    border-radius: var(--radius-sm);
+    height: var(--ctl-lg);
+    padding: 0 var(--sp-2) 0 30px;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
     background: none;
     color: var(--fg);
     font: inherit;
     font-size: var(--text-base);
   }
+  .newgoal::placeholder {
+    color: var(--fg-subtle);
+  }
+  .newgoal:hover:not(:disabled) {
+    background: var(--bg-hover);
+  }
   .newgoal:focus {
     outline: none;
-    border-style: solid;
     border-color: var(--accent);
     background: var(--bg-raised);
   }
@@ -992,9 +1028,10 @@
   .detail h2 {
     flex: 1;
     margin: 0;
-    font-size: var(--text-md);
+    font-size: var(--text-lg);
     font-weight: 600;
-    line-height: var(--leading-tight);
+    letter-spacing: var(--track-title);
+    line-height: var(--leading-snug);
   }
 
   .detail h3 {
@@ -1010,37 +1047,36 @@
     text-align: left;
     cursor: text;
   }
-  .detail input.titleedit {
+  .detail .titleedit {
     flex: 1;
     min-width: 0;
-    padding: 2px var(--sp-2);
     font-size: var(--text-md);
     font-weight: 600;
   }
 
+  /* What the assistant reckons of it, said in words; the wing carries the
+     colour. */
   .drivemark {
     display: inline-flex;
     align-items: center;
     gap: 3px;
     flex: none;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-xs);
+    font-weight: 500;
     white-space: nowrap;
   }
-  .drivemark.onTrack {
-    background: color-mix(in oklab, var(--success) 18%, var(--bg-hover));
-    color: var(--fg);
+  .drivemark :global(svg) {
+    color: var(--wing-ink);
   }
-  .drivemark.atRisk {
-    background: color-mix(in oklab, var(--warning) 22%, var(--bg-hover));
-    color: var(--fg);
+  .drivemark.onTrack :global(svg) {
+    color: var(--success);
   }
-  .drivemark.offTrack {
-    background: color-mix(in oklab, var(--danger) 18%, var(--bg-hover));
-    color: var(--fg);
+  .drivemark.atRisk :global(svg) {
+    color: var(--warning);
+  }
+  .drivemark.offTrack :global(svg) {
+    color: var(--danger);
   }
 
   /* `.eyebrow` supplies the type; this is the label's place above its control. */
@@ -1049,19 +1085,13 @@
     margin: var(--sp-4) 0 var(--sp-1);
   }
 
-  .detail select,
-  .detail input,
-  .detail textarea {
-    width: 100%;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
+  /* The rail's values stand on the labels' left edge; their fields reach past
+     it when pointed at. */
+  .detail .field-quiet {
+    width: calc(100% + var(--sp-4));
+    margin-inline: calc(-1 * var(--sp-2));
   }
-  .detail textarea {
+  .detail textarea.field-quiet {
     resize: vertical;
     line-height: var(--leading-normal);
   }
@@ -1069,9 +1099,10 @@
   .tally {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--sp-1);
     margin: 0;
-    padding-left: var(--sp-4);
+    padding: 0;
+    list-style: none;
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
@@ -1090,7 +1121,7 @@
   }
 
   .dim {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .small {
     font-size: var(--text-xs);
@@ -1116,16 +1147,16 @@
     margin: 0 0 var(--sp-2);
     padding: var(--sp-1) 0;
   }
-  :global([data-phone]) .detail h2 {
-    font-size: var(--text-lg);
-  }
-  :global([data-phone]) .detail select,
-  :global([data-phone]) .detail input,
-  :global([data-phone]) .detail textarea {
+  :global([data-phone]) .detail .field-quiet {
+    width: 100%;
+    margin-inline: 0;
     min-height: 44px;
     font-size: var(--text-md);
   }
-  :global([data-phone]) .detail textarea {
+  :global([data-phone]) .small {
+    font-size: var(--text-sm);
+  }
+  :global([data-phone]) .detail textarea.field-quiet {
     min-height: 96px;
   }
   :global([data-phone]) .titlebtn {
@@ -1152,15 +1183,24 @@
     flex-wrap: wrap;
     min-height: 48px;
     row-gap: 0;
-    padding: var(--sp-2) var(--sp-2);
+    /* A second line starts under the name, not under the icon. */
+    padding: var(--sp-2) var(--sp-2) var(--sp-2) calc(var(--sp-2) + 22px);
+  }
+  :global([data-phone]) .goalrow > :global(svg) {
+    margin-left: -22px;
   }
   :global([data-phone]) .goalrow .gname {
     flex: 1 1 8rem;
     white-space: normal;
   }
   :global([data-phone]) .goalrow .num,
+  :global([data-phone]) .goalrow .when,
+  :global([data-phone]) .goalrow .state,
+  :global([data-phone]) .goalrow .drivemark {
+    font-size: var(--text-sm);
+  }
   :global([data-phone]) .goalrow .when {
-    font-size: var(--text-xs);
+    min-width: 0;
   }
   /* "never touched" is noise on every goal nobody has started. */
   :global([data-phone]) .goalrow .when.never {

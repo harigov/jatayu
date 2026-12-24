@@ -366,23 +366,18 @@
   .glyph {
     position: relative;
   }
-  /* What somebody comes here to do. Starting something new is the one filled
-     button in the bar; see `isFilled`. */
-  .act.primary:not(.word) {
-    color: var(--fg);
-  }
-  .act.primary:not(.word)::before {
-    position: absolute;
-    inset: 3px;
-    border-radius: 50%;
-    background: var(--bg-active);
-    content: '';
-  }
+  /* Starting something new is the one filled button in the bar; see
+     `isFilled`. Whatever else leads a bar is an icon among icons: with a grey
+     disc behind it, it read as switched on. */
   .act.filled:not(.word) {
     color: var(--fg-on-accent);
   }
   .act.filled:not(.word)::before {
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
     background: var(--accent);
+    content: '';
   }
   .act.word {
     width: auto;

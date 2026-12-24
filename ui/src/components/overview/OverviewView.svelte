@@ -275,7 +275,8 @@
 
   .body {
     flex: 1;
-    padding: var(--sp-5) var(--sp-5) var(--fab-clear);
+    /* The cards' outer edge stands on the title's left edge (`ListBar`). */
+    padding: var(--sp-4) var(--sp-4) var(--fab-clear);
   }
 
   .overview :global(.logpop) {
@@ -289,6 +290,11 @@
     border-radius: var(--radius-lg);
     background: var(--float);
     box-shadow: var(--shadow-lg);
+  }
+  /* The field fills the popover, or its right side is left empty. */
+  .overview :global(.logpop .log) {
+    min-width: 0;
+    max-width: none;
   }
 
   .hint {
@@ -317,10 +323,6 @@
     left: var(--sp-3);
     width: auto;
   }
-  :global([data-phone]) .overview :global(.logpop .log) {
-    min-width: 0;
-    max-width: none;
-  }
   /* The field and its tick, and the trackers beneath it, a finger's size. */
   :global([data-phone]) .overview :global(.logpop .line) {
     height: 46px;
@@ -336,6 +338,4 @@
   :global([data-phone]) .body {
     padding: var(--sp-2) var(--sp-3) var(--fab-clear);
   }
-  /* The brief has margins of its own: a second set is a reading column
-     narrower by a thumb's width on each side. */
 </style>

@@ -75,17 +75,11 @@
     {#each shelfItems.slice(0, listRows) as item (item.id)}
       {@const line = progressLine(item)}
       {@const share = progressShare(item)}
-      {@const tint = shelf?.color ?? 'var(--accent)'}
+      {@const tint = shelf?.color ?? 'var(--app-library)'}
       <li>
         <button class="shelf-row" onclick={() => void openItem(item.id)}>
           <span class="shelf-cover">
-            <Cover
-              blob={item.cover}
-              title={item.title}
-              icon={shelf?.icon ?? ''}
-              color={tint}
-              drawn={52}
-            />
+            <Cover blob={item.cover} title={item.title} color={tint} drawn={52} />
           </span>
           <span class="shelf-text">
             <span class="nname">{item.title}</span>
@@ -111,14 +105,14 @@
 <style>
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
 
   .footnote {
     margin: var(--sp-3) 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
   }
@@ -152,7 +146,7 @@
     width: 100%;
     padding: var(--sp-1) var(--sp-2);
     margin: 0 calc(var(--sp-2) * -1);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     text-align: left;
     color: var(--fg-muted);
     font-size: var(--text-base);
@@ -178,7 +172,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .shelf-bar {

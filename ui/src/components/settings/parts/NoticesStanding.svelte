@@ -159,7 +159,7 @@
     {/if}
     <div class="set-pad set-buttons end">
       {#if said}<span class="said-now" role="status">{said}</span>{/if}
-      <button class="btn btn-primary" type="submit" disabled={!canAdd}>
+      <button class="btn btn-outline" type="submit" disabled={!canAdd}>
         {adding ? 'Adding…' : 'Add standing request'}
       </button>
     </div>

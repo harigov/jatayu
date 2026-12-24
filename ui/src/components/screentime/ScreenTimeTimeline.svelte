@@ -223,7 +223,7 @@
     gap: var(--sp-3);
   }
   .device-name {
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--fg);
   }
@@ -259,17 +259,28 @@
     position: absolute;
     top: -2px;
     bottom: -2px;
-    width: 2px;
-    margin-left: -1px;
-    border-radius: 1px;
-    background: var(--fg-muted);
+    width: 1.5px;
+    margin-left: -0.75px;
+    background: var(--accent);
+  }
+  .now::before {
+    content: '';
+    position: absolute;
+    top: -3px;
+    left: 50%;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    translate: -50% 0;
   }
 
   .scale {
     position: relative;
     height: 1.2em;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-2xs);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   .scale span {
@@ -291,7 +302,7 @@
     padding: 6px 0;
   }
   .runs li + li {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .when {
     flex: none;
@@ -352,7 +363,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .dev {
@@ -361,12 +372,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .secs {
     flex: none;
-    width: 5.5em;
+    width: 7.5em;
+    white-space: nowrap;
     text-align: right;
     color: var(--fg-muted);
     font-size: var(--text-sm);
@@ -392,6 +404,13 @@
   }
   :global([data-phone]) .title {
     flex: 1 1 100%;
+  }
+  :global([data-phone]) .cat,
+  :global([data-phone]) .title,
+  :global([data-phone]) .dev,
+  :global([data-phone]) .legend,
+  :global([data-phone]) .device-secs {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .secs {
     width: auto;

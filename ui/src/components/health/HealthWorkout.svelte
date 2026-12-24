@@ -700,9 +700,9 @@
     gap: 2px;
   }
   .title {
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
     font-weight: 600;
-    letter-spacing: -0.015em;
+    letter-spacing: var(--track-title);
     line-height: var(--leading-tight);
   }
   .meta {
@@ -736,7 +736,7 @@
   }
   .trace {
     fill: none;
-    stroke: oklch(var(--app-lightness) var(--app-chroma) 25);
+    stroke: var(--app-health, var(--accent));
     stroke-width: 3;
     stroke-linejoin: round;
     stroke-linecap: round;
@@ -800,24 +800,23 @@
   .muscle-list {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-1);
+    gap: 2px 0;
     margin: 0;
     padding: 0;
     list-style: none;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
-  .muscle-list li {
-    padding: 2px 9px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
+  .muscle-list li:not(:last-child)::after {
+    content: '·';
+    margin-inline: var(--sp-2);
   }
   .ex-block {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
     padding-top: var(--sp-3);
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .ex-head {
     display: flex;
@@ -834,7 +833,7 @@
   .ex-muscles {
     margin: 2px 0 0;
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .sets {
     display: flex;
@@ -896,8 +895,7 @@
     width: 28px;
     height: 28px;
     border-radius: 50%;
-    border: 1px solid var(--border);
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 600;
@@ -907,17 +905,20 @@
     color: var(--fg);
   }
   .set-btn.warm.on {
+    background: var(--bg-active);
     color: var(--warning);
-    border-color: color-mix(in oklab, var(--warning) 40%, var(--border));
-    background: color-mix(in oklab, var(--warning) 12%, var(--bg-raised));
   }
   .add-set {
     align-self: flex-start;
   }
 
+  /* Three to a row on a phone, so the first chart is not a screen away. */
   :global([data-phone]) .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--sp-3) var(--sp-4);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--sp-3);
+  }
+  :global([data-phone]) .tiles :global(.value) {
+    font-size: var(--text-md);
   }
   :global([data-phone]) .set-head {
     display: none;
@@ -929,7 +930,7 @@
     width: 54px;
   }
   :global([data-phone]) .set-btn {
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
   }
 </style>

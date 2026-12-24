@@ -249,7 +249,7 @@
     background: var(--fg);
     color: var(--bg);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
   }
 
@@ -268,7 +268,7 @@
     flex: 1 0 100%;
     min-width: 0;
     color: var(--danger);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     overflow-wrap: anywhere;
     white-space: normal;
   }

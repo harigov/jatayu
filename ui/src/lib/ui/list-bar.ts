@@ -67,8 +67,9 @@ export interface ListBarSpec {
   /** Every filter off at once. Shown with two or more in force. */
   clear?: () => unknown
   /** The order, and grouping, it is in: `label` says the current one
-   *  ("Newest"), and the menu offers the others. */
-  sort?: { label: string; menu: () => MenuItem[] }
+   *  ("Newest"), and the menu offers the others. `name` where it is not
+   *  "Sort": "Group". */
+  sort?: { label: string; menu: () => MenuItem[]; name?: string }
   /** One icon that turns the list into another shape: list, board, covers.
    *  A `menu` for more than two. */
   layout?: TopBarAction
@@ -90,6 +91,7 @@ export function filterAction(spec: ListBarSpec): TopBarAction | null {
   return {
     id: 'filter',
     label: n > 0 ? `Filter (${n} on)` : 'Filter',
+    row: { label: 'Filter', hint: n === 1 ? spec.active![0]!.label : undefined },
     icon: 'filter',
     on: n > 0 || undefined,
     count: n > 0 ? n : undefined,
@@ -105,7 +107,14 @@ export function filterAction(spec: ListBarSpec): TopBarAction | null {
 /** The Sort button, saying the order it is in. */
 export function sortAction(spec: ListBarSpec): TopBarAction | null {
   if (!spec.sort) return null
-  return { id: 'sort', label: `Sort: ${spec.sort.label}`, icon: 'sort', menu: spec.sort.menu }
+  const { name = 'Sort', label, menu } = spec.sort
+  return {
+    id: 'sort',
+    label: `${name}: ${label}`,
+    row: { label: name, hint: label },
+    icon: 'sort',
+    menu,
+  }
 }
 
 /** The views as rows of a menu, the open one ticked. */

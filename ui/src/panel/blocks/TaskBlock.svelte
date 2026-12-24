@@ -59,10 +59,10 @@
     padding: 0;
     display: grid;
     place-items: center;
-    border: 1.5px solid color-mix(in oklab, var(--tile) 70%, var(--fg-subtle));
+    border: 1.5px solid var(--fg-subtle);
     border-radius: 50%;
     background: transparent;
-    color: var(--float);
+    color: var(--fg-on-accent);
     transition:
       background var(--fast) var(--ease),
       border-color var(--fast) var(--ease);
@@ -73,7 +73,7 @@
   }
 
   button.box:hover {
-    background: color-mix(in oklab, var(--tile) 18%, transparent);
+    background: var(--bg-hover);
   }
 
   button.box:disabled {
@@ -92,8 +92,8 @@
   }
 
   .done .box {
-    border-color: var(--tile);
-    background: var(--tile);
+    border-color: var(--accent);
+    background: var(--accent);
   }
 
   .done .box svg {
@@ -110,8 +110,8 @@
   }
 
   .title {
-    font-size: var(--text-sm);
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: 500;
     line-height: var(--leading-snug);
   }
 
@@ -128,12 +128,8 @@
 
   .due {
     flex: none;
-    padding: 0 8px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--tile) 15%, transparent);
-    color: color-mix(in oklab, var(--tile) 68%, var(--fg));
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 600;
     line-height: 20px;
   }
 </style>

@@ -215,19 +215,15 @@
 <svelte:window onfocus={checkFresh} />
 
 {#if eligible && (loading || (suggestions && suggestions.length > 0) || (unneeded && !bulk))}
-  <span class="qr-divider" aria-hidden="true"></span>
+  <span class="qr-spark" aria-hidden="true"><Icon name="sparkle" size={14} /></span>
   {#if loading}
     <span class="qr-label">Writing replies…</span>
     {#each [0, 1, 2] as i (i)}
       <span class="qr-btn qr-placeholder" aria-hidden="true"></span>
     {/each}
   {:else if stale}
-    <button class="qr-btn qr-quiet" onclick={() => again++}>
-      <Icon name="sparkle" size={11} />
-      Suggest again
-    </button>
+    <button class="qr-btn qr-quiet" onclick={() => again++}> Suggest again </button>
     <button class="qr-btn qr-quiet" aria-label="Write a reply with AI" onclick={writeWithAi}>
-      <Icon name="sparkle" size={11} />
       Write with AI…
     </button>
   {:else if suggestions && suggestions.length > 0}
@@ -238,83 +234,61 @@
         aria-label={`Reply, option ${i + 1}: ${s.label}`}
         onclick={() => void choose(s)}
       >
-        <Icon name="sparkle" size={11} />
         {s.label}
       </button>
     {/each}
     <button class="qr-btn qr-quiet" aria-label="Write a reply with AI" onclick={writeWithAi}>
-      <Icon name="sparkle" size={11} />
       Write with AI…
     </button>
   {:else}
     <button class="qr-btn qr-quiet" aria-label="Write a reply with AI" onclick={writeWithAi}>
-      <Icon name="sparkle" size={11} />
       Write with AI…
     </button>
   {/if}
 {/if}
 
 <style>
-  /* No wrapper of its own: these sit inline among the caller's own Reply/
-     Reply all/Forward buttons, in the same flex row, so `flex-wrap: wrap`
-     there (`MailThread.svelte`'s own `.actions`) is what makes the whole
-     row -- these included -- give way gracefully on a narrow pane. */
-  .qr-divider {
-    align-self: center;
-    width: 1px;
-    height: 16px;
-    background: var(--border);
+  /* No wrapper of its own: these sit inline in the caller's flex row
+     (`MailThread.svelte`'s own `.actions`), so `flex-wrap: wrap` there is what
+     makes the row give way on a narrow pane. One spark before them says they
+     are the assistant's. */
+  .qr-spark {
+    display: grid;
+    place-items: center;
+    color: var(--wing-ink);
   }
   .qr-label {
     align-self: center;
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
   }
-  /* Pills the height of the `.btn-sm` Reply/Reply all/Forward beside them, but
-     filled with a tint of the accent rather than outlined: a suggestion
-     reads as the assistant's, an action as the person's own. */
   .qr-btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-3);
-    border: 1px solid transparent;
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 9%, transparent);
+    background: var(--bg-hover);
     font-size: var(--text-sm);
     font-weight: 500;
-    color: var(--fg-muted);
-  }
-  .qr-btn:hover,
-  .qr-btn:focus-visible {
-    background: color-mix(in oklab, var(--accent) 15%, transparent);
     color: var(--fg);
-    outline: none;
   }
-  .qr-btn :global(svg) {
-    color: var(--journal-accent, var(--accent));
+  .qr-btn:hover {
+    background: var(--bg-active);
   }
   .qr-quiet {
-    border: 1px dashed var(--border-strong);
-    background: transparent;
-    color: var(--fg-subtle);
-  }
-  .qr-quiet :global(svg) {
-    color: var(--fg-faint);
+    color: var(--fg-muted);
   }
 
   /* Shimmers rather than sitting flat grey -- "something is coming", not
      "something is broken", while `suggest_replies` is still thinking. */
   .qr-placeholder {
     width: 92px;
-    height: 28px;
-    border-style: dashed;
     background: linear-gradient(
       100deg,
-      var(--bg-panel) 30%,
-      var(--bg-hover) 50%,
-      var(--bg-panel) 70%
+      var(--bg-hover) 30%,
+      var(--bg-active) 50%,
+      var(--bg-hover) 70%
     );
     background-size: 200% 100%;
     animation: qr-shimmer 1.4s ease-in-out infinite;
@@ -327,13 +301,15 @@
       background-position: -200% 0;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .qr-placeholder {
+      animation: none;
+    }
+  }
 
   /* ── On a phone ─────────────────────────────────────────────────────
-     As tall as the Reply buttons beside them are on a phone. */
+     As tall as a finger needs. */
   :global([data-phone]) .qr-btn {
-    height: 36px;
-  }
-  :global([data-phone]) .qr-divider {
-    display: none;
+    height: 40px;
   }
 </style>

@@ -60,7 +60,9 @@
         <span class="say">{steps[i]}</span>
         <div class="cmd">
           <code>{command}</code>
-          <button class="btn" onclick={() => copy(i)}>{copied === i ? 'Copied' : 'Copy'}</button>
+          <button class="btn btn-outline btn-sm" onclick={() => copy(i)}
+            >{copied === i ? 'Copied' : 'Copy'}</button
+          >
         </div>
       </li>
     {/each}

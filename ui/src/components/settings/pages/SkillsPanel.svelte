@@ -386,8 +386,8 @@
     gap: var(--sp-2);
     padding: var(--sp-4);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
   }
 
   .card.off .name,
@@ -434,8 +434,8 @@
   }
 
   .hint {
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
     line-height: 1.5;
   }
 

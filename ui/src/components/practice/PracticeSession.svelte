@@ -76,7 +76,7 @@
           once, or says it in words that do not stick.
         </p>
         <div class="choices">
-          <button class="btn btn-primary" onclick={() => (mending = 'rewrite')}>Rewrite</button>
+          <button class="btn btn-outline" onclick={() => (mending = 'rewrite')}>Rewrite</button>
           <button class="btn btn-outline" onclick={() => (mending = 'split')}>Split</button>
           <button class="btn btn-outline" onclick={() => putAway(stuck.id)}>Put away</button>
           <button class="btn btn-ghost-danger" onclick={() => remove(stuck.id)}>Delete</button>

@@ -581,19 +581,23 @@
     margin-top: max(var(--sp-4), calc(12vh - var(--thread-top, 0px)));
     text-align: center;
   }
+  /* The assistant's own spark, where the bird would be. */
   .glyph {
-    color: var(--accent);
+    color: var(--wing-ink);
   }
   .hello h2 {
     margin: 0;
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
     font-weight: 600;
+    letter-spacing: var(--track-title);
+    text-wrap: balance;
   }
   .hello p {
     max-width: 46ch;
     margin: 0;
     color: var(--fg-muted);
     line-height: var(--leading-normal);
+    text-wrap: balance;
   }
   .starts {
     display: grid;
@@ -604,19 +608,18 @@
   }
   .start {
     padding: var(--sp-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-sm);
     line-height: var(--leading-snug);
     text-align: left;
     transition:
-      border-color var(--fast) var(--ease),
+      background var(--fast) var(--ease),
       color var(--fast) var(--ease);
   }
   .start:hover {
-    border-color: var(--border-strong);
+    background: var(--bg-active);
     color: var(--fg);
   }
   .chips {
@@ -627,7 +630,7 @@
   }
   .hello .aside {
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .link {
     color: var(--accent);

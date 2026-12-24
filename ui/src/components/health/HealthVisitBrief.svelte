@@ -227,7 +227,6 @@
     padding: var(--sp-4);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg);
     font-size: var(--text-base);
     line-height: var(--leading-normal);
     color: var(--fg);
@@ -281,13 +280,12 @@
     padding: 4px var(--sp-4) 4px 0;
     text-align: left;
     vertical-align: top;
-    border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-bottom: 1px solid var(--border);
   }
   .md :global(code) {
     font-family: var(--font-mono);
     font-size: 0.88em;
     padding: 0.1em 0.35em;
-    border: 1px solid var(--border);
     border-radius: 4px;
     background: var(--bg-sunken);
   }

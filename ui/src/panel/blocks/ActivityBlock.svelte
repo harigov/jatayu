@@ -56,16 +56,13 @@
 
   .mode {
     max-width: 100%;
-    height: 26px;
+    height: 20px;
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 0 11px 0 9px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--mode) 13%, transparent);
-    color: color-mix(in oklab, var(--mode) 70%, var(--fg));
+    color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
   }
 
@@ -181,12 +178,10 @@
 
   .mark {
     flex: none;
-    width: 22px;
-    height: 22px;
+    width: 16px;
+    height: 16px;
     display: grid;
     place-items: center;
-    border-radius: 7px;
-    background: color-mix(in oklab, var(--tile) 15%, transparent);
     color: var(--tile);
   }
 

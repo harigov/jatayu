@@ -417,7 +417,7 @@
           filled in for the day.
         {/snippet}
         {#snippet action()}
-          <button class="btn btn-primary" onclick={() => void draft()}>Add a template</button>
+          <button class="btn btn-outline" onclick={() => void draft()}>Add a template</button>
         {/snippet}
       </EmptyState>
     {:else}
@@ -488,8 +488,8 @@
     gap: var(--sp-3);
     min-width: 0;
   }
-  .set-card.off {
-    opacity: 0.65;
+  .set-card.off .name {
+    color: var(--fg-subtle);
   }
   .cardhead {
     display: flex;
@@ -528,7 +528,7 @@
     line-height: 1.7;
   }
   .placeholders dt {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .placeholders code {
     font-size: var(--text-xs);
@@ -540,7 +540,7 @@
     gap: var(--sp-1);
     margin: 0;
     list-style: none;
-    color: var(--accent);
+    color: var(--fg-muted);
   }
   .issues li {
     display: flex;
@@ -564,7 +564,7 @@
   .preview {
     margin-top: var(--sp-3);
     padding: var(--sp-4);
-    border: 1px dashed var(--border);
+    border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg-raised);
     overflow-x: auto;

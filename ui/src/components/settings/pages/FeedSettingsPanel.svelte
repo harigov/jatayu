@@ -618,7 +618,7 @@
           disabled={upnext.suggesting}
           onclick={() => void upnext.suggestNow()}
         >
-          <Icon name="sparkle" size={14} />
+          <span class="spark"><Icon name="sparkle" size={14} /></span>
           {upnext.suggesting ? 'Reading what you finish…' : 'Suggest now'}
         </button>
       {/snippet}
@@ -774,6 +774,10 @@
   .bad {
     color: var(--danger);
   }
+  .spark {
+    display: inline-flex;
+    color: var(--wing-ink);
+  }
   .sender {
     display: block;
   }
@@ -822,11 +826,5 @@
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--fg-muted);
-  }
-  .word.pos {
-    color: var(--accent);
-  }
-  .word.neg {
-    color: var(--danger);
   }
 </style>

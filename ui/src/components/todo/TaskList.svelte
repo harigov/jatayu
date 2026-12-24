@@ -259,22 +259,38 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    /* The tail clears the floating assistant button. */
-    padding: 0 var(--sp-4) var(--fab-clear);
+    /* Rows stand 8px in, so a ring is on the title's left edge and the hover
+       fill reaches past it. The tail clears the floating assistant button. */
+    padding: 0 var(--sp-2) var(--fab-clear);
+  }
+  /* The rows stop at a page's width however wide the window is. */
+  .list > :global(*) {
+    flex-shrink: 0;
+    max-width: calc(var(--page-w) + var(--sp-4));
+  }
+  /* A proposal stands as a row does: its spark where the ring is. */
+  .list > :global(.ghost:not(.compact)) {
+    gap: 10px;
+    padding-inline: var(--sp-2);
+  }
+  .list > :global(.ghost:not(.compact) > .spark) {
+    justify-content: center;
+    width: 18px;
   }
 
   .grouphead {
     display: flex;
     align-items: baseline;
-    gap: var(--sp-2);
-    padding: var(--sp-5) var(--sp-2) var(--sp-2);
+    gap: 6px;
+    padding: var(--sp-6) var(--sp-2) var(--sp-1);
   }
   .eyebrow.late {
     color: var(--danger);
   }
   .n {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-weight: 500;
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
 
@@ -288,22 +304,12 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  :global([data-phone]) .list {
-    padding: 0 var(--sp-2) var(--fab-clear);
-  }
-  /* Headings in the words they are, not in capitals: the title is the loud
-     thing. Only Overdue is coloured. */
   :global([data-phone]) .grouphead {
-    padding: var(--sp-4) var(--sp-2) var(--sp-1);
+    padding-top: var(--sp-4);
   }
-  :global([data-phone]) .grouphead .eyebrow {
-    font-size: var(--text-sm);
-    font-weight: 600;
-    letter-spacing: 0;
-    text-transform: none;
-    color: var(--fg-muted);
-  }
-  :global([data-phone]) .grouphead .eyebrow.late {
-    color: var(--danger);
+  /* The finger-sized ring stands a little further in. */
+  :global([data-phone]) .list > :global(.ghost:not(.compact)) {
+    gap: 15px;
+    padding-left: 11px;
   }
 </style>

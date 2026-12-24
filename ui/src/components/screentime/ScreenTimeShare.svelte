@@ -134,7 +134,7 @@
     display: flex;
     gap: 2px;
     width: 100%;
-    height: 14px;
+    height: 10px;
     border-radius: var(--radius-pill);
     overflow: hidden;
   }
@@ -153,16 +153,17 @@
 
   .entry {
     display: grid;
-    grid-template-columns: auto 1fr auto 6.5em;
-    align-items: baseline;
+    grid-template-columns: auto minmax(0, 1fr) 48px 6em;
+    align-items: center;
     gap: var(--sp-2);
     width: 100%;
-    padding: 3px var(--sp-2);
+    min-height: 36px;
+    padding: 0 var(--sp-2);
     margin: 0 calc(-1 * var(--sp-2));
     box-sizing: content-box;
-    border-radius: var(--radius-sm);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
+    border-radius: var(--radius);
+    font-size: var(--text-base);
+    color: var(--fg);
     text-align: left;
   }
   .entry.pick {
@@ -173,14 +174,12 @@
   }
   .entry.on {
     background: var(--bg-selected);
-    color: var(--fg);
   }
 
   .swatch {
-    width: 9px;
-    height: 9px;
-    border-radius: 2px;
-    translate: 0 -1px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
   .name {
     min-width: 0;
@@ -189,12 +188,13 @@
     white-space: nowrap;
   }
   .pct {
-    color: var(--fg);
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-align: right;
     font-variant-numeric: tabular-nums;
   }
   .amount {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     text-align: right;
@@ -208,13 +208,15 @@
 
   /* A phone: a row is a finger tall, and says which categories it groups. */
   :global([data-phone]) .entry {
-    align-items: center;
     min-height: 40px;
+  }
+  :global([data-phone]) .amount {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .detail {
     grid-column: 2 / -1;
     margin-top: -4px;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
 </style>

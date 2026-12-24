@@ -214,13 +214,20 @@
     gap: var(--sp-2);
     font-size: var(--text-sm);
   }
+  /* A record: the word, after a dot of the stars' gold. */
   .pr {
-    padding: 1px 7px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--star) 18%, transparent);
-    color: var(--fg);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 600;
+  }
+  .pr::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--star);
   }
   .record-name {
     color: var(--fg);
@@ -238,17 +245,16 @@
   .muscle-list {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-2);
+    gap: 2px 0;
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-  .muscle-list li {
-    padding: 2px 9px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
+  }
+  .muscle-list li:not(:last-child)::after {
+    content: '·';
+    margin-inline: var(--sp-2);
   }
   .routine-form {
     display: flex;

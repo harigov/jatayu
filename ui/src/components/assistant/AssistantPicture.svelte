@@ -42,19 +42,26 @@
 <style>
   .heading {
     margin: 0;
-    color: var(--fg);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
     font-weight: 600;
   }
   .said {
     line-height: 1.55;
   }
+  /* The note's own headings stay under the page's. */
+  .said :global(:is(h1, h2, h3)) {
+    margin: var(--sp-3) 0 var(--sp-1);
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
   .said :global(p + p) {
     margin-top: var(--sp-2);
   }
   .said :global(ul),
   .said :global(ol) {
-    margin: var(--sp-2) 0 var(--sp-2) var(--sp-4);
+    margin: var(--sp-2) 0;
+    padding-left: 18px;
   }
   .link {
     color: var(--accent);
@@ -79,7 +86,7 @@
     overflow: auto;
     padding: var(--sp-3) var(--sp-4);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--bg-raised);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;

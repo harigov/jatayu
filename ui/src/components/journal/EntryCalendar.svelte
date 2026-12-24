@@ -76,7 +76,7 @@
     ontitle={() => (anchor = todayIso())}
     titleDisabled={anchor.slice(0, 7) === today.slice(0, 7)}
     titleTitle="Back to this month"
-    accent="var(--journal-accent, var(--accent))"
+    accent="var(--accent)"
     isMarked={(iso: string) => marks.has(iso)}
     isOn={(iso: string) => {
       const id = marks.get(iso)

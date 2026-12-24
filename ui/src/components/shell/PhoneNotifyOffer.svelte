@@ -31,14 +31,12 @@
     </div>
     <div class="actions">
       <button
-        class="btn btn-sm btn-primary"
+        class="btn btn-sm btn-outline"
         disabled={phoneNotify.busy}
         onclick={() => void phoneNotify.accept()}>Turn on</button
       >
-      <button
-        class="btn btn-sm btn-outline"
-        disabled={phoneNotify.busy}
-        onclick={() => phoneNotify.decline()}>Not now</button
+      <button class="btn btn-sm" disabled={phoneNotify.busy} onclick={() => phoneNotify.decline()}
+        >Not now</button
       >
     </div>
   </div>
@@ -54,7 +52,7 @@
     padding: var(--sp-3) var(--sp-4);
     border-bottom: 1px solid var(--border);
     font-size: var(--text-sm);
-    background: color-mix(in oklab, var(--accent) 10%, var(--bg-raised));
+    background: var(--bg-raised);
   }
   .text {
     display: flex;

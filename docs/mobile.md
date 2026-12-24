@@ -85,7 +85,7 @@ One-time, on Ubuntu, without root:
 
 - Android SDK in `~/Android/Sdk` with an NDK, platform 36 and build tools
   (`sdkmanager --install "ndk;28.2.13676358" "platforms;android-36"
-  "build-tools;36.1.0" platform-tools emulator`), and an emulator image
+"build-tools;36.1.0" platform-tools emulator`), and an emulator image
   (`"system-images;android-36;google_apis;x86_64"`).
 - A JDK (not just a JRE) -- an unpacked Temurin under `~/.local/share/jdk/`
   is found by the environment script.
@@ -168,10 +168,10 @@ separate matter (the mock takes `?mobile` to stand in for it).
 ### The frame
 
 - **Top bar** (`TopBar.svelte`): the open app's header, under the status bar.
-  Between the button that opens the sidebar's drawer -- or the way back, on a
-  page opened over a list -- and the search button are the name of the place,
-  what can be done there, and whatever is playing. See "The top bar is the
-  app's header" below.
+  After the button that opens the sidebar's drawer -- or the way back, on a
+  page opened over a list -- are the name of the place, the search, what can be
+  done there with the main thing last, and whatever is playing. See "The top bar
+  is the app's header" below.
 - **Bottom bar** (`BottomBar.svelte`): four apps the person chose and More.
   More opens every app, Settings and Lock, and "Edit bar" to choose the four
   (`lib/phone/phonebar.svelte.ts`, kept on the device). It steps aside while the
@@ -207,17 +207,35 @@ compares desktop screenshots before and after.
 phone. It says what its header holds, and the top bar draws it:
 
 ```ts
-import { inTopBar } from '../lib/ui/topbar.svelte'
+import { inTopBar } from "../lib/ui/topbar.svelte";
 
 inTopBar(() => ({
-  title: 'All inboxes',
-  detail: '9 unread',
+  title: "All inboxes",
+  detail: "9 unread",
   actions: [
-    { id: 'compose', label: 'Compose', icon: 'pencil', primary: true, run: compose },
-    { id: 'filter', label: 'Filter', icon: 'filter', on: narrowed, menu: filterMenu },
-    { id: 'sync', label: 'Sync now', icon: 'refresh', busy: syncing, run: sync },
+    {
+      id: "compose",
+      label: "Compose",
+      icon: "pencil",
+      primary: true,
+      run: compose,
+    },
+    {
+      id: "filter",
+      label: "Filter",
+      icon: "filter",
+      on: narrowed,
+      menu: filterMenu,
+    },
+    {
+      id: "sync",
+      label: "Sync now",
+      icon: "refresh",
+      busy: syncing,
+      run: sync,
+    },
   ],
-}))
+}));
 ```
 
 Call it while a component sets up. The function is read as state, so the bar
@@ -231,10 +249,14 @@ what it is for; these are the rules:
 - **Title and detail** are what the desktop's header says: where this is, and
   how much is in it. Short: the detail is the first thing cut. While a filter
   narrows the list, the detail says which ("High priority · 3 tasks").
-- **Actions** go in order of importance. Those that fit are drawn; the rest
-  are rows of the ⋯ menu by themselves, so nothing needs to be left out for a
-  narrow screen. One at most is `primary` -- what people open the app to do --
-  and it is first. Rare things go in `more`, which is only ever the menu; the
+- **Actions** go in order of importance. The bar has at most three controls,
+  the search, the ⋯ and the pair of chevrons counting for one each, however wide
+  the screen: a row of six round icons is six guesses. The rest are rows of the
+  ⋯ menu by themselves, so nothing needs to be left out, and the ⋯ is filled
+  while one of them is in force. One at most is `primary` -- what people open the
+  app to do -- and it is first in the list. When it starts something new it is
+  the screen's one filled button (`isFilled`) and is drawn last, at the edge a
+  thumb reaches, after the ⋯. Rare things go in `more`, which is only ever the menu; the
   thing's own right-click menu will do, as rows that repeat an action are left
   out.
 - **One button for everything that narrows or orders a list**: an action
@@ -306,12 +328,13 @@ pointer it is drawn over the list; on a phone the page says
 `inTopBar(() => toTopBar(spec))` for its list, and the same spec is the top
 bar, so the two never drift apart:
 
-- **The order is fixed**: title and its line, the step (‹ Today ›), then
-  Filter, Sort, the layout, the main action, the app's few others, ⋯. Slots
-  with nothing in them are left out: a list bar has no thumb to train.
+- **The order is fixed**: title and its line, the step (‹ Today ›), the views,
+  then Filter, Sort, the layout, the app's few others, ⋯, and the main action
+  last. Slots with nothing in them are left out: a list bar has no thumb to
+  train.
 - **`views`** are ways to look at the same list -- categories, shelves,
-  ranges, pages. Chips on a second line beside a pointer; the title's menu on
-  a phone. A view with a `menu` stands for more than fit as chips (Mail's
+  ranges, pages. Chips beside a pointer, next to the title where the pane is wide
+  enough and on a second line where it is not; the title's menu on a phone. A view with a `menu` stands for more than fit as chips (Mail's
   More); a phone's title menu lists its rows in its place.
 - **`filter`** is one menu, whatever narrows it; **`active`** is what is in
   force, each with its way out. They are the Filter button's badge, chips
@@ -577,7 +600,7 @@ them.
   `/v1/dictation`. The phone's full token never leaves the app. Settings →
   Keyboard & voice shows what is done and what is left,
   and asks for the microphone, which the keyboard uses under the app's
-  permission and cannot ask for. *Forget* there holds until the person sets it
+  permission and cannot ask for. _Forget_ there holds until the person sets it
   up again. Revoking the phone also revokes its keyboard; a keyboard whose
   token is refused forgets it, and the app makes another.
 - **Where it is kept.** On iOS the connection is in the App Group's defaults
@@ -815,12 +838,12 @@ What is the iPhone's own:
 One-time, on a Mac:
 
 - Xcode, then `sudo xcodebuild -license accept && sudo xcodebuild
-  -runFirstLaunch` (until first launch has run, every `simctl` call waits on
+-runFirstLaunch` (until first launch has run, every `simctl` call waits on
   it), and a simulator runtime: `xcodebuild -downloadPlatform iOS` (8 GB).
 - `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`, the Tauri CLI,
   XcodeGen and CocoaPods (`brew install xcodegen cocoapods`).
 - `cargo tauri ios init` only to make `gen/apple` anew. It runs `brew reinstall
-  libimobiledevice` when it thinks that is missing, which can relink
+libimobiledevice` when it thinks that is missing, which can relink
   Homebrew's OpenSSL; `brew link --force openssl@3` puts it back.
 
 Then:
@@ -915,11 +938,11 @@ the old one, and an empty name is the phone's own again.
 
 ### What each phone does
 
-| | Android | iPhone |
-|---|---|---|
-| **App usage** | Rebuilt from `UsageStatsManager`'s events into runs of each app in front (never the launcher, System UI, the keyboard or the installer), under the label the launcher shows. An app in front for hours is sent whole: each read hands the next the start of whatever was still open. | iOS 26.4's `DeviceActivityData`, which says how long each app was used in an hour, not when: only hours that are over are sent, each hour's apps laid end to end from the top of the hour in bundle-id order, so the hour's total is the sum of its apps. Only with the data-access entitlement and grant -- see below. |
-| **The guard** | A foreground service ("Focus guard is on") looks at the app in front once a second while the screen is on, counts this phone's use of each limit's **Apps**, and covers an app out of time with a screen saying what is limited and why, with "Start a 15-minute session" when the limit allows one. Starts again after a reboot, and after the app is swiped from Recents. Keeps the app's process from being frozen while the app is in the background (Home), so syncing goes on there; once the app is swiped away, the guard goes on but nothing syncs until the app is opened again. | Screen Time does it: each limit gets "Choose on this iPhone…" (Apple's picker; what is chosen is known to that iPhone only), and the system shields the choice at the limit's daily minutes, days and hours, through the `JatayuMonitor` extension, whether the app runs or not. Sessions are not enforced; at most 20 limits with a choice. |
-| **Health** | Health Connect (part of Android from 14; the Play app on 9-13), read with a change token per record type, the last 30 days the first time. A record changed on the phone takes back what was sent for it and is sent again; a ride's or swim's distance is filed as cycling or swimming, not walking. | HealthKit, with an anchored query per type, the last 30 days the first time. Medications/dose events use per-object authorization on iOS 26 (chosen separately); workout routes and elevation are read with their own anchored query. Background delivery observes a few low-volume types and wakes a bounded pass; routes are skipped in background. |
+|               | Android                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | iPhone                                                                                                                                                                                                                                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **App usage** | Rebuilt from `UsageStatsManager`'s events into runs of each app in front (never the launcher, System UI, the keyboard or the installer), under the label the launcher shows. An app in front for hours is sent whole: each read hands the next the start of whatever was still open.                                                                                                                                                                                                                                                                                                       | iOS 26.4's `DeviceActivityData`, which says how long each app was used in an hour, not when: only hours that are over are sent, each hour's apps laid end to end from the top of the hour in bundle-id order, so the hour's total is the sum of its apps. Only with the data-access entitlement and grant -- see below.                               |
+| **The guard** | A foreground service ("Focus guard is on") looks at the app in front once a second while the screen is on, counts this phone's use of each limit's **Apps**, and covers an app out of time with a screen saying what is limited and why, with "Start a 15-minute session" when the limit allows one. Starts again after a reboot, and after the app is swiped from Recents. Keeps the app's process from being frozen while the app is in the background (Home), so syncing goes on there; once the app is swiped away, the guard goes on but nothing syncs until the app is opened again. | Screen Time does it: each limit gets "Choose on this iPhone…" (Apple's picker; what is chosen is known to that iPhone only), and the system shields the choice at the limit's daily minutes, days and hours, through the `JatayuMonitor` extension, whether the app runs or not. Sessions are not enforced; at most 20 limits with a choice.          |
+| **Health**    | Health Connect (part of Android from 14; the Play app on 9-13), read with a change token per record type, the last 30 days the first time. A record changed on the phone takes back what was sent for it and is sent again; a ride's or swim's distance is filed as cycling or swimming, not walking.                                                                                                                                                                                                                                                                                      | HealthKit, with an anchored query per type, the last 30 days the first time. Medications/dose events use per-object authorization on iOS 26 (chosen separately); workout routes and elevation are read with their own anchored query. Background delivery observes a few low-volume types and wakes a bounded pass; routes are skipped in background. |
 
 A limit's **Apps** are package names on Android (`com.instagram.android`)
 and bundle ids on an iPhone; the limits editor offers the ones Screen time
@@ -1087,7 +1110,7 @@ What an iPhone build needs beyond the app itself, all in `gen/apple`:
 - **iOS 16** at least: `bundle.iOS.minimumSystemVersion` in
   `tauri.conf.json` and `deploymentTarget` in `project.yml`.
 - **`Info.ios.plist`**, merged over the generated Info.plist: the privacy
-  texts (Health's read *and* write text -- App Store Connect refuses a
+  texts (Health's read _and_ write text -- App Store Connect refuses a
   HealthKit app without the second, though nothing is written),
   `ITSAppUsesNonExemptEncryption` (false, so no build asks about export
   compliance), and `UIApplicationSceneManifest`. An app built with the iOS 27

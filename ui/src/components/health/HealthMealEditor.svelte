@@ -866,7 +866,7 @@
     color: var(--fg-muted);
   }
   .link {
-    color: var(--accent);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
     font-weight: 500;
   }
@@ -886,7 +886,7 @@
     padding: var(--sp-2) 0;
   }
   .item + .item {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .line {
     display: flex;
@@ -936,9 +936,10 @@
     gap: var(--sp-1);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
-    color: color-mix(in oklab, var(--warning) 55%, var(--fg));
+    color: var(--fg-muted);
   }
   .doubt :global(svg) {
+    color: var(--warning);
     flex: none;
     margin-top: 2px;
   }
@@ -948,13 +949,13 @@
     height: 22px;
     padding: 0 var(--sp-2);
     border-radius: var(--radius-pill);
-    border: 1px solid var(--border-strong);
+    background: var(--bg-hover);
     font-size: var(--text-xs);
     font-weight: 500;
     color: var(--fg-muted);
   }
   .estimated:hover {
-    background: var(--bg-hover);
+    background: var(--bg-active);
     color: var(--fg);
   }
   .nums {
@@ -983,9 +984,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding: var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--border);
     min-width: 0;
   }
   .picker .quiet {
@@ -1044,20 +1044,18 @@
     height: 30px;
     padding: 0 var(--sp-3);
     border-radius: var(--radius-pill);
-    border: 1px solid var(--border-strong);
-    background: var(--bg);
+    background: var(--bg-hover);
     font-size: var(--text-sm);
     font-weight: 500;
     color: var(--fg-muted);
   }
   .supp-chip:hover:not(:disabled) {
-    background: var(--bg-hover);
+    background: var(--bg-active);
     color: var(--fg);
   }
   .supp-chip.on {
-    background: var(--bg-selected);
-    border-color: transparent;
-    color: var(--accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
   .supp-chip:disabled {
     opacity: 0.5;
@@ -1074,9 +1072,8 @@
     align-items: baseline;
     gap: var(--sp-1) var(--sp-4);
     margin: var(--sp-4) 0 var(--sp-2);
-    padding: var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--border);
     font-size: var(--text-sm);
     color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
@@ -1130,7 +1127,7 @@
     min-height: 40px;
   }
   :global([data-phone]) .supp-chip {
-    height: 38px;
+    height: 40px;
     padding: 0 var(--sp-4);
   }
   :global([data-phone]) .picker-row {

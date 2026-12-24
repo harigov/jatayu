@@ -181,7 +181,7 @@
     display: flex;
     justify-content: space-between;
     gap: var(--sp-2);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
@@ -221,7 +221,7 @@
   }
   .none {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 </style>

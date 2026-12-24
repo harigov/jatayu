@@ -12,7 +12,6 @@
     busy = false,
     disabled = false,
     danger = false,
-    primary = false,
     child = false,
     onclick,
   }: {
@@ -24,7 +23,6 @@
     busy?: boolean
     disabled?: boolean
     danger?: boolean
-    primary?: boolean
     child?: boolean
     onclick: () => unknown
   } = $props()
@@ -33,9 +31,7 @@
 <SettingRow {label} {hint} {info} {child}>
   <button
     type="button"
-    class="btn"
-    class:btn-outline={!primary || danger}
-    class:btn-primary={primary && !danger}
+    class="btn btn-outline"
     class:btn-ghost-danger={danger}
     disabled={disabled || busy}
     onclick={() => void onclick()}

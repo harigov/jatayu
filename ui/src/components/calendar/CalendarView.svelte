@@ -77,11 +77,9 @@
     }).formatRange(first, last)
   })
 
-  /** What the summary line below says, and no longer always one line --
-   *  see `.summary`'s own doc for why it wraps now. Each bit's own spaces
-   *  are non-breaking, so a wrap (week and month view, with more days
-   *  behind the totals, are the ones long enough to need it) only ever
-   *  falls at a `·`, never inside "2h 30m" or "10 events". */
+  /** The window's totals, the title's second line. Each bit's own spaces are
+   *  non-breaking, so a wrap only ever falls at a `·`, never inside "2h 30m"
+   *  or "10 events". */
   const summary = $derived.by(() => {
     let booked = 0
     for (const iso of calendar.days) booked += calendar.minutesOn(iso)
@@ -330,16 +328,7 @@
            scheduled, and an idle timer is not worth a strip of the screen. -->
       {#if calendar.timer}<TrackNow />{/if}
     {:else}
-      <ListBar spec={{ ...listSpec, detail: undefined }} />
-
-      <!-- The window's totals, under the bar. There used to be a set of
-         Both / Plan / Record chips here; a block is an event like any other
-         now, and what counts as time spent is decided by the clock -- see
-         `Vault::settle_blocks`. -->
-      <div class="totals">
-        <span class="summary">{summary}</span>
-        {#if calendar.syncNote}<span class="note">{calendar.syncNote}</span>{/if}
-      </div>
+      <ListBar spec={listSpec} />
     {/if}
 
     {#if calendar.view === 'month'}
@@ -416,37 +405,6 @@
     flex: 1;
     min-height: 0;
     border-top: none;
-  }
-
-  .totals {
-    display: flex;
-    align-items: baseline;
-    justify-content: flex-end;
-    gap: var(--sp-2);
-    padding: 0 var(--sp-4) var(--sp-1);
-    flex: none;
-  }
-
-  .summary,
-  .note {
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
-    font-variant-numeric: tabular-nums;
-  }
-  .summary {
-    /* Was `nowrap` + ellipsis, which in week/month view (more days, so
-       longer totals and an event count on top) clipped the count itself --
-       Bug: "10 eve…" with no way to read the rest. Wrapping instead, the
-       toolbar grows a second line precisely when the summary needs one,
-       rather than needing a sizing rule of its own.
-       `min-width: 0` is what lets a flex item wrap at all instead of
-       holding its one-line width regardless of what it is given. */
-    flex: 1;
-    min-width: 0;
-    text-align: right;
-  }
-  .note {
-    color: var(--fg-subtle);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */

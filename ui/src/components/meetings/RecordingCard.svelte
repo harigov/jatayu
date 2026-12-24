@@ -79,10 +79,12 @@
       <p class="reason">{reason}</p>
       <div class="actions">
         {#if noteId}
-          <button class="btn" onclick={() => void openNote()}>Open note</button>
+          <button class="btn btn-sm" onclick={() => void openNote()}>Open note</button>
         {/if}
-        <button class="btn" disabled={busy} onclick={() => void discard()}>Discard</button>
-        <button class="btn btn-primary" disabled={busy} onclick={() => void retry()}>Retry</button>
+        <button class="btn btn-sm" disabled={busy} onclick={() => void discard()}>Discard</button>
+        <button class="btn btn-outline btn-sm" disabled={busy} onclick={() => void retry()}
+          >Retry</button
+        >
       </div>
     {/if}
   </div>
@@ -96,8 +98,8 @@
     padding: var(--sp-2) var(--sp-3);
     margin: 0 var(--sp-2) var(--sp-2);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
   }
   /* The card as a button: a draft note to open. Reset to look like the div. */
   .card.open {
@@ -107,12 +109,7 @@
     cursor: pointer;
   }
   .card.open:hover {
-    border-color: var(--border-strong, var(--border));
-    background: var(--bg-raised);
-  }
-  .card.failed {
-    border-color: color-mix(in oklab, var(--danger) 30%, var(--border));
-    background: color-mix(in oklab, var(--danger) 6%, var(--bg));
+    border-color: var(--border-strong);
   }
 
   .head {
@@ -128,8 +125,8 @@
   .title {
     overflow: hidden;
     color: var(--fg);
-    font-size: var(--text-sm);
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: 500;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
@@ -137,13 +134,13 @@
   .stage {
     display: block;
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .reason {
     margin: 0;
     color: var(--fg-muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
 
@@ -152,6 +149,10 @@
     justify-content: flex-end;
     gap: var(--sp-2);
     margin-top: var(--sp-1);
+  }
+
+  :global([data-phone]) .stage {
+    font-size: var(--text-sm);
   }
 
   .spinner {

@@ -335,7 +335,7 @@
           aria-pressed={on}
           onclick={tool.run}
         >
-          <Icon name={tool.icon} size={19} weight={1.6} />
+          <Icon name={tool.icon} size={17} weight={1.6} />
         </button>
       {/each}
     </div>
@@ -344,7 +344,7 @@
     <span class="sep" aria-hidden="true"></span>
     <div class="group">
       <button class="tool" aria-label="Insert template" aria-haspopup="menu" onclick={pickTemplate}>
-        <Icon name="layers" size={19} weight={1.6} />
+        <Icon name="layers" size={17} weight={1.6} />
       </button>
     </div>
   {/if}
@@ -352,7 +352,7 @@
     <span class="sep" aria-hidden="true"></span>
     <div class="group">
       <button class="tool" aria-label="Copy as Markdown" onclick={() => void copyMarkdown()}>
-        <Icon name={copied ? 'tick' : 'copy'} size={19} weight={1.6} />
+        <Icon name={copied ? 'tick' : 'copy'} size={17} weight={1.6} />
       </button>
       <!-- Always in the page, so the reader's screen reader has a region to
            hear change; text added to a region that is created with it is
@@ -369,7 +369,7 @@
         disabled={!selected}
         onclick={() => void practice.keep(selectedWords(), source())}
       >
-        <Icon name="flashcards" size={19} weight={1.6} />
+        <Icon name="flashcards" size={17} weight={1.6} />
       </button>
     </div>
   {/if}
@@ -415,10 +415,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    height: var(--header-h);
+    height: 44px;
     padding: 0 var(--sp-3);
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-raised);
     flex: none;
     /* The row is denser than the page; let it scroll rather than wrap or
        clip when the window is narrow. */
@@ -435,14 +433,12 @@
     gap: 2px;
   }
 
-  /* 32px targets on the header bar: comfortably clickable, and the 7px radius
-     matches the pill the active state draws. */
   .tool {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 7px;
+    width: var(--ctl-sm);
+    height: var(--ctl-sm);
+    border-radius: 50%;
     color: var(--fg-muted);
     transition:
       background var(--fast) var(--ease),
@@ -460,14 +456,10 @@
     opacity: 0.4;
   }
 
-  /* Active marks read as accent-on-tint rather than as a grey box, so the
-     caret's current formatting is legible at a glance across the row. */
+  /* What the caret is in, as anything chosen is drawn. */
   .tool.on {
-    background: color-mix(in oklab, var(--journal-accent, var(--accent)) 14%, transparent);
-    color: var(--journal-accent, var(--accent));
-  }
-  .tool.on:hover {
-    background: color-mix(in oklab, var(--journal-accent, var(--accent)) 20%, transparent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
 
   .sep {
@@ -508,6 +500,6 @@
   :global([data-phone]) .keep.ready {
     position: sticky;
     right: 0;
-    background: var(--bg-raised);
+    background: var(--surface);
   }
 </style>

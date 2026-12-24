@@ -282,13 +282,13 @@
   .name {
     min-width: 0;
     overflow-wrap: anywhere;
-    font-weight: 600;
+    font-weight: 500;
   }
   pre {
     margin: 0;
     padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
-    background: var(--bg-sunken);
+    background: var(--bg-hover);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     white-space: pre-wrap;

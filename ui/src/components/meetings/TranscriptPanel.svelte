@@ -417,7 +417,7 @@
           <div class="offer">
             <span>Rewrite the summary now that this speaker has a name?</span>
             <button class="link" onclick={() => (offerRewrite = false)}>Not now</button>
-            <button class="btn btn-primary" onclick={openRewrite}>Rewrite summary</button>
+            <button class="btn btn-outline btn-sm" onclick={openRewrite}>Rewrite summary</button>
           </div>
         {/if}
 
@@ -513,7 +513,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
-    padding: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) 0;
     font-size: var(--text-sm);
     color: var(--fg-muted);
   }
@@ -542,7 +542,7 @@
     color: var(--fg);
   }
   .count {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 
@@ -556,10 +556,11 @@
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-2);
+    gap: var(--sp-2) var(--sp-4);
   }
   /* A share, a level and a pace are more than a phone's width holds beside a
-     long name: they wrap inside the chip rather than push it off the page. */
+     long name: they wrap inside the speaker's own line rather than push it off
+     the page. */
   .chip {
     display: flex;
     flex-wrap: wrap;
@@ -567,9 +568,6 @@
     gap: 2px 6px;
     min-width: 0;
     max-width: 100%;
-    padding: 4px var(--sp-2);
-    border-radius: var(--radius-lg);
-    background: color-mix(in oklab, var(--c) 14%, transparent);
     font-size: var(--text-sm);
   }
   /* A name too long for the chip wraps beside its swatch, not under it. */
@@ -593,7 +591,7 @@
   }
   .name.guessed em {
     font-style: italic;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .whois {
     color: var(--accent);
@@ -617,7 +615,7 @@
     padding: 0 6px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--bg);
+    background: var(--bg-raised);
   }
 
   .offer {
@@ -674,9 +672,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
   }
   .setting {
     display: flex;
@@ -686,8 +681,8 @@
   .setting select {
     padding: var(--sp-2);
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
     color: var(--fg);
   }
   .row {
@@ -703,8 +698,8 @@
     max-height: 240px;
     overflow: auto;
     padding: var(--sp-3);
+    border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-sunken);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     white-space: pre-wrap;
@@ -735,7 +730,7 @@
   }
   .time {
     flex: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
@@ -746,19 +741,20 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: color-mix(in oklab, var(--c) 70%, var(--fg));
+    color: var(--fg);
     font-size: var(--text-sm);
     font-weight: 600;
   }
   .text {
     flex: 1;
     min-width: 0;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
+    color: var(--fg);
+    font-size: var(--text-base);
+    line-height: var(--leading-normal);
   }
   .copied {
     flex: none;
-    color: var(--accent);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 

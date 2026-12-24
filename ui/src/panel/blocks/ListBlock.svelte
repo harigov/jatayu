@@ -109,7 +109,7 @@
     width: 5px;
     height: 5px;
     border-radius: 50%;
-    background: color-mix(in oklab, var(--kind) 55%, var(--fg-subtle));
+    background: var(--fg-subtle);
   }
 
   .box {

@@ -9,11 +9,11 @@
   //
   // What each mark is, and why it looks the way it does:
   //
-  //   event       its calendar's colour as a wash with a solid left edge,
+  //   event       its calendar's colour as a light fill with a bar down the left,
   //               the title in text ink -- never in the colour, which a
   //               pale calendar would make unreadable
-  //   set aside   a dashed outline and no fill: time somebody kept for a
-  //               purpose, not somebody else's claim on it
+  //   set aside   a neutral fill and bar: time somebody kept for a purpose,
+  //               not somebody else's claim on it
   //   clash       an alert mark on each, and a band in the danger hue where
   //               they overlap, across every lane it touches
   //   free        a measuring line under the lanes, "2h free"
@@ -272,25 +272,13 @@
 </figure>
 
 <style>
+  /* No frame: it always stands in a card. */
   .tl {
     position: relative;
     display: block;
     width: 100%;
     min-width: 0;
     margin: 0;
-    padding: var(--sp-4) var(--sp-5) var(--sp-3);
-    background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--edge);
-  }
-  /* In a card already: no frame of its own. */
-  .tl.compact {
-    padding: 0;
-    background: none;
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
   }
 
   /* ── All day ──────────────────────────────────────────────────────── */
@@ -378,6 +366,8 @@
 
   .item {
     position: absolute;
+    /* Over the line of now, so it never runs through a title. */
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -391,31 +381,29 @@
     white-space: nowrap;
   }
 
-  /* The calendar's colour as a wash with a hairline of it all round: enough
-     to find a calendar at a glance, not enough to colour what is written on
-     it. Mixed over the raised card rather than over nothing, so a glass
+  /* As the calendar draws it: a light fill of its colour and a bar of it down
+     the left. Mixed over the raised card rather than over nothing, so a glass
      theme's backdrop does not show through and muddy the hue. */
   .item.event {
-    background: color-mix(in oklab, var(--c) 20%, var(--bg-raised));
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 55%, transparent);
+    background: color-mix(in oklab, var(--c) 14%, var(--bg-raised));
+    box-shadow: inset 3px 0 0 var(--c);
     color: var(--fg);
   }
   /* Free-to-attend, or marked as not busy: lighter. */
   .item.event.tentative {
-    background: color-mix(in oklab, var(--c) 9%, var(--bg-raised));
+    background: color-mix(in oklab, var(--c) 7%, var(--bg-raised));
   }
 
   .item.block {
-    background: color-mix(in oklab, var(--bg-raised) 70%, transparent);
-    border: 1.5px dashed var(--border-strong);
+    background: var(--bg-hover);
+    box-shadow: inset 3px 0 0 var(--fg-subtle);
     color: var(--fg-muted);
   }
 
   /* A clash: a ring in the danger hue outside the bar and an alert mark in
      it -- a shape and a word in the tooltip as well as a colour. */
   .item.clash {
-    outline: 1.5px solid var(--danger);
-    outline-offset: 1px;
+    outline: 1px solid var(--danger);
   }
   .warn {
     display: flex;
@@ -424,14 +412,14 @@
   }
 
   .compact .item {
-    padding: 0 5px 0 7px;
+    padding: 0 5px 0 8px;
     font-size: var(--text-2xs);
   }
 
   .name {
     min-width: 0;
     overflow: hidden;
-    font-weight: 600;
+    font-weight: 500;
     text-overflow: ellipsis;
   }
   .time {
@@ -446,9 +434,8 @@
     position: absolute;
     top: -8px;
     bottom: -6px;
-    z-index: 2;
-    width: 2px;
-    translate: -1px 0;
+    width: 1.5px;
+    translate: -0.75px 0;
     border-radius: 1px;
     background: var(--accent);
     pointer-events: auto;
@@ -457,9 +444,9 @@
     content: '';
     position: absolute;
     top: -3px;
-    left: -3px;
-    width: 8px;
-    height: 8px;
+    left: -2.75px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background: var(--accent);
     box-shadow: 0 0 0 2px var(--bg-raised);
@@ -524,7 +511,7 @@
     position: absolute;
     top: 0;
     translate: -50% 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     line-height: 1.4;
@@ -559,11 +546,12 @@
     border-radius: 2px;
   }
   .event-key {
-    background: color-mix(in oklab, var(--c) 20%, var(--bg-raised));
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 55%, transparent);
+    background: color-mix(in oklab, var(--c) 14%, var(--bg-raised));
+    box-shadow: inset 3px 0 0 var(--c);
   }
   .block-key {
-    border: 1.5px dashed var(--border-strong);
+    background: var(--bg-hover);
+    box-shadow: inset 3px 0 0 var(--fg-subtle);
   }
   .zone-key {
     background: color-mix(in oklab, var(--danger) 13%, transparent);
@@ -571,10 +559,17 @@
     outline-offset: -1.5px;
   }
   .free-key {
+    position: relative;
     height: 8px;
     border-inline: 1.5px solid var(--border-strong);
     border-radius: 0;
-    background: linear-gradient(var(--border-strong), var(--border-strong)) center / 100% 1px
-      no-repeat;
+    background: none;
+  }
+  .free-key::after {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 0.5px) 0 auto;
+    height: 1px;
+    background: var(--border-strong);
   }
 </style>

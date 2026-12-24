@@ -21,6 +21,7 @@
   // they have seen it.
 
   import { agent } from '../../../lib/assistant/agent.svelte'
+  import Icon from '../../ui/Icon.svelte'
   import {
     answeredText,
     answerWay,
@@ -174,15 +175,17 @@
       {#each answers as a, i (i)}
         {@const best = recommended !== null && i === notice.recommended}
         <button
-          class="btn btn-sm"
-          class:btn-primary={best}
-          class:btn-outline={!best}
+          class="btn btn-sm btn-outline"
+          class:best
           disabled={busy}
           aria-label={best ? `${a.label} (recommended)` : a.label}
           title={best ? 'What Jatayu would pick' : undefined}
           onclick={() => void answer(a.label, a.value)}
         >
-          {#if pressed === a.value}<span class="spinner" aria-hidden="true"></span>{/if}
+          {#if pressed === a.value}<span class="spinner" aria-hidden="true"></span>
+          {:else if best}<span class="spark" aria-hidden="true"
+              ><Icon name="sparkle" size={13} /></span
+            >{/if}
           {a.label}
         </button>
       {/each}
@@ -261,15 +264,12 @@
     min-width: 0;
     padding: var(--sp-3) var(--sp-4);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
   }
   .notice.focused {
     border-color: var(--accent);
     box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 30%, transparent);
-  }
-  .notice.urgent {
-    border-color: color-mix(in oklab, var(--warning) 45%, var(--border));
   }
 
   .head {
@@ -295,7 +295,7 @@
 
   .title {
     margin: 0;
-    font-weight: 600;
+    font-weight: 500;
     overflow-wrap: anywhere;
   }
   .text {
@@ -310,6 +310,13 @@
     flex-wrap: wrap;
     gap: var(--sp-2);
     margin-top: var(--sp-1);
+  }
+  .best {
+    font-weight: 600;
+  }
+  .spark {
+    display: inline-flex;
+    color: var(--wing-ink);
   }
   .rec,
   .outcome {
@@ -332,7 +339,7 @@
   .words .field {
     flex: 1;
     min-width: 0;
-    height: 28px;
+    height: var(--ctl-sm);
   }
   .words .btn {
     flex: none;
@@ -371,7 +378,7 @@
     color: var(--fg-subtle);
   }
   .state {
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .state[data-state='expired'] {

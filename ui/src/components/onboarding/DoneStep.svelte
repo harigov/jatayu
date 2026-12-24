@@ -38,7 +38,7 @@
           <span class="state">Done</span>
         {:else}
           <span class="state">Skipped</span>
-          <button type="button" class="btn btn-sm" onclick={() => onboarding.goTo(r.id)}
+          <button type="button" class="btn btn-outline btn-sm" onclick={() => onboarding.goTo(r.id)}
             >Set up now</button
           >
         {/if}
@@ -61,7 +61,6 @@
 <style>
   .summary {
     display: grid;
-    gap: var(--sp-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -70,9 +69,10 @@
     display: flex;
     align-items: center;
     gap: var(--sp-3);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    padding: var(--sp-3) 0;
+  }
+  li + li {
+    border-top: 1px solid var(--border);
   }
   .mark {
     width: 1.2em;

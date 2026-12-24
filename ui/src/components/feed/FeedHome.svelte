@@ -68,10 +68,10 @@
   .page {
     max-width: var(--page-w);
     margin: 0 auto;
-    padding: var(--sp-4) var(--sp-6) var(--fab-clear);
+    padding: var(--sp-3) var(--sp-6) var(--fab-clear);
     display: flex;
     flex-direction: column;
-    gap: var(--sp-3);
+    gap: var(--sp-4);
   }
   :global([data-phone]) .page {
     padding: var(--sp-3) var(--sp-3) var(--fab-clear);

@@ -31,7 +31,8 @@
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
-  import type { MenuItem } from '../../lib/ui/menu'
+  import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import { menu } from '../../lib/ui/menu.svelte'
   import DetailShell from '../ui/DetailShell.svelte'
   import { player } from '../../lib/player/player.svelte'
   import { playRequestForFile } from '../../lib/player/podcast'
@@ -145,6 +146,21 @@
     coverSearchFor = null
     coverUrlDraft = coverUrlDraft === null ? '' : null
   }
+
+  /** The four ways to change the picture. */
+  const coverMenu = (): MenuItem[] =>
+    tidyMenu([
+      { label: 'Choose a picture…', icon: 'image', run: () => coverInput?.click() },
+      { label: 'Search for a picture', icon: 'search', run: toggleCoverSearch },
+      { label: 'Use the address of a picture', icon: 'link', run: toggleCoverUrl },
+      SEP,
+      !!item.cover && {
+        label: 'Remove the cover',
+        icon: 'trash',
+        danger: true,
+        run: () => library.removeCover(item.id),
+      },
+    ])
 
   function toggleCoverSearch() {
     coverUrlDraft = null
@@ -650,17 +666,13 @@
         <div class="art">
           <button
             class="cover-pick"
-            title="Choose a picture"
+            aria-label={item.cover ? 'Change the cover' : 'Add a cover'}
+            data-menu-trigger
+            aria-haspopup="menu"
             disabled={library.enriching}
-            onclick={() => coverInput?.click()}
+            onclick={(e) => menu.show(e, coverMenu())}
           >
-            <Cover
-              blob={item.cover}
-              title={item.title}
-              icon={kind?.icon ?? ''}
-              {color}
-              ratio={coverRatio(kind)}
-            />
+            <Cover blob={item.cover} title={item.title} {color} ratio={coverRatio(kind)} />
           </button>
           <input
             bind:this={coverInput}
@@ -670,52 +682,20 @@
             aria-label="Cover picture"
             onchange={pickedCover}
           />
-          <div class="cover-actions" class:crowded={!!item.cover}>
-            <button
-              class="cover-act"
-              title="Choose a picture file"
-              aria-label="Choose a picture"
-              disabled={library.enriching}
-              onclick={() => coverInput?.click()}
-            >
-              <Icon name="image" size={12} /> <span class="act-word">Choose</span>
-            </button>
-            <button
-              class="cover-act"
-              class:on={coverSearchFor === item.id}
-              aria-label="Search for a picture"
-              aria-expanded={coverSearchFor === item.id}
-              disabled={library.enriching}
-              onclick={toggleCoverSearch}
-            >
-              <Icon name="search" size={12} /> <span class="act-word">Search</span>
-            </button>
-            <button
-              class="cover-act"
-              class:on={coverUrlDraft !== null}
-              aria-label="Use the address of a picture"
-              aria-expanded={coverUrlDraft !== null}
-              disabled={library.enriching}
-              onclick={toggleCoverUrl}
-            >
-              <Icon name="link" size={12} /> <span class="act-word">Address</span>
-            </button>
-            {#if item.cover}
-              <button
-                class="cover-act"
-                aria-label="Remove the cover"
-                onclick={() => library.removeCover(item.id)}
-              >
-                <Icon name="close" size={12} /> <span class="act-word">Remove</span>
-              </button>
-            {/if}
-          </div>
+          <button
+            class="cover-change"
+            data-menu-trigger
+            aria-haspopup="menu"
+            disabled={library.enriching}
+            onclick={(e) => menu.show(e, coverMenu())}
+            >{item.cover ? 'Change cover' : 'Add cover'}</button
+          >
           {#if !item.cover && item.coverUrl}
             <!-- The address is known and the picture is not here: a lookup that
                found the details while the network was flaky. One button
                rather than a second search. -->
             <button
-              class="cover-fetch"
+              class="btn btn-outline btn-sm cover-fetch"
               disabled={library.enriching}
               onclick={() => void library.fetchCover(item.id)}
             >
@@ -726,14 +706,14 @@
 
         <div class="head">
           <input
-            class="title"
+            class="field-quiet title"
             value={item.title}
             placeholder="Title"
             aria-label="Title"
             oninput={(e) => edit(() => (item.title = e.currentTarget.value))}
           />
           <input
-            class="creator subtitle"
+            class="field-quiet creator subtitle"
             value={item.subtitle}
             placeholder={subtitleLabel}
             aria-label={subtitleLabel}
@@ -741,7 +721,7 @@
           />
           {#if !person}
             <input
-              class="creator"
+              class="field-quiet creator"
               value={item.creator}
               placeholder={creatorLabel}
               aria-label="Creator"
@@ -791,6 +771,7 @@
           }}
         >
           <input
+            class="field"
             type="url"
             placeholder="https://… address of a picture"
             aria-label="Picture address"
@@ -800,7 +781,9 @@
               if (e.key === 'Escape') coverUrlDraft = null
             }}
           />
-          <button class="mini" type="submit" disabled={!coverUrlDraft.trim()}>Use</button>
+          <button class="btn btn-outline btn-sm" type="submit" disabled={!coverUrlDraft.trim()}
+            >Use</button
+          >
         </form>
       {:else if coverSearchFor === item.id}
         <CoverSearch {item} ratio={coverRatio(kind)} onclose={() => (coverSearchFor = null)} />
@@ -866,7 +849,7 @@
           <h3 class="eyebrow">Where you are</h3>
           <div class="progress">
             <input
-              class="num"
+              class="field num"
               type="number"
               min="0"
               value={item.progress?.position ?? ''}
@@ -875,7 +858,7 @@
             />
             <span class="of">of</span>
             <input
-              class="num"
+              class="field num"
               type="number"
               min="0"
               placeholder="?"
@@ -903,7 +886,7 @@
           <section>
             <div class="head-row">
               <h3 class="eyebrow">Files</h3>
-              <button class="mini" onclick={() => (picking = true)}>
+              <button class="btn btn-outline btn-sm" onclick={() => (picking = true)}>
                 <Icon name="paperclip" size={12} /> Attach a file…
               </button>
             </div>
@@ -972,7 +955,7 @@
              and an empty heading on every film would be asking a question that
              does not apply. -->
           <div class="add-lists">
-            <button class="mini" onclick={() => (picking = true)}>
+            <button class="btn btn-outline btn-sm" onclick={() => (picking = true)}>
               <Icon name="paperclip" size={12} /> Attach a file…
             </button>
           </div>
@@ -985,7 +968,7 @@
            source gets it wrong. What you think still goes in Notes: keeping
            the two apart is what lets a re-fetch replace this and never that. -->
         <textarea
-          class="summary"
+          class="field-quiet summary"
           rows="3"
           placeholder={summaryPlaceholder}
           value={item.summary}
@@ -998,7 +981,7 @@
           <h3 class="eyebrow"><label for="list-{field.key}">{field.label}</label></h3>
           <textarea
             id="list-{field.key}"
-            class="list"
+            class="field-quiet list"
             rows="3"
             placeholder={field.placeholder || 'One to a line'}
             value={item.facts[field.key] ?? ''}
@@ -1010,7 +993,7 @@
       {#if closedLists.length > 0}
         <div class="add-lists">
           {#each closedLists as field (field.key)}
-            <button class="mini" onclick={() => void openList(field)}>
+            <button class="btn btn-outline btn-sm" onclick={() => void openList(field)}>
               <Icon name="plus" size={12} />
               {field.label}
             </button>
@@ -1021,7 +1004,7 @@
       <section>
         <h3 class="eyebrow">Notes</h3>
         <textarea
-          class="notes"
+          class="field-quiet notes"
           rows="4"
           placeholder="What you thought…"
           value={item.notes}
@@ -1035,6 +1018,7 @@
           <dt>Year</dt>
           <dd>
             <input
+              class="field-quiet"
               type="number"
               value={item.year ?? ''}
               aria-label="Year"
@@ -1046,6 +1030,7 @@
             <dd>
               {#if field.fieldType === 'multiline'}
                 <textarea
+                  class="field-quiet"
                   rows="2"
                   placeholder={field.placeholder}
                   value={item.facts[field.key] ?? ''}
@@ -1054,6 +1039,7 @@
               {:else}
                 {@const choices = choicesFor(field)}
                 <input
+                  class="field-quiet"
                   type={field.fieldType === 'number'
                     ? 'number'
                     : field.fieldType === 'date'
@@ -1078,6 +1064,7 @@
             <dt class="orphan" title="This shelf no longer has a field called “{key}”">{key}</dt>
             <dd>
               <input
+                class="field-quiet"
                 value={item.facts[key] ?? ''}
                 oninput={(e) => setFact(key, e.currentTarget.value)}
               />
@@ -1134,11 +1121,14 @@
         <div class="head-row">
           <h3 class="eyebrow">History</h3>
           <div class="log-actions">
-            <button class="mini" onclick={() => void library.addLog(item.id, 'note')}>
+            <button
+              class="btn btn-outline btn-sm"
+              onclick={() => void library.addLog(item.id, 'note')}
+            >
               <Icon name="plus" size={12} /> Note
             </button>
             <button
-              class="mini"
+              class="btn btn-outline btn-sm"
               onclick={() => void library.addLog(item.id, person ? 'contact' : 'revisited')}
             >
               <Icon name="refresh" size={12} />
@@ -1215,12 +1205,20 @@
             <h3 class="eyebrow">Metadata</h3>
             <div class="head-actions">
               {#if quick.enabled('library.fields')}
-                <button class="mini" disabled={fieldsBusy} onclick={() => void suggestFields()}>
+                <button
+                  class="btn btn-outline btn-sm ai"
+                  disabled={fieldsBusy}
+                  onclick={() => void suggestFields()}
+                >
                   <Icon name="sparkle" size={12} />
                   Fill in the gaps
                 </button>
               {/if}
-              <button class="mini" disabled={library.enriching || matching} onclick={findMatches}>
+              <button
+                class="btn btn-outline btn-sm ai"
+                disabled={library.enriching || matching}
+                onclick={findMatches}
+              >
                 <Icon name="sparkle" size={12} />
                 {item.source ? 'Look up again' : 'Look this up'}
               </button>
@@ -1317,8 +1315,7 @@
   /* A hint on one row, not a choice made for anybody: the list is on screen
      and somebody is looking at it, so the most this may do is point. */
   .match.picked {
-    border-color: color-mix(in oklab, var(--accent) 40%, transparent);
-    background: color-mix(in oklab, var(--accent) 7%, transparent);
+    background: var(--bg-active);
   }
 
   .hint-tag {
@@ -1328,6 +1325,10 @@
     margin-left: var(--sp-2);
     color: var(--fg-subtle);
     font-size: var(--text-xs);
+  }
+  .hint-tag :global(svg),
+  .ai :global(svg) {
+    color: var(--wing-ink);
   }
 
   .detail {
@@ -1381,46 +1382,23 @@
   .hidden {
     display: none;
   }
-  .cover-actions {
-    display: flex;
-    gap: 2px;
-    margin-top: var(--sp-1);
-  }
-  .cover-act {
-    flex: 1 1 auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    height: 22px;
-    padding: 0 4px;
+  /* One quiet word for the four ways to change it, where there were four
+     buttons in a row too narrow to say what any of them did. */
+  .cover-change {
+    display: block;
+    width: 100%;
+    height: var(--ctl-sm);
+    margin-top: 2px;
     border-radius: var(--radius-sm);
-    font-size: var(--text-xs);
     color: var(--fg-subtle);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+  .cover-change:hover:not(:disabled) {
     background: var(--bg-hover);
-  }
-  /* Only "Choose" carries a word on a desktop: four labelled buttons do not
-     fit under a 116px cover, and the others say what they are on hover. (A
-     phone has no hover, so it shows all four; see below.) */
-  .cover-act + .cover-act {
-    flex: none;
-    width: 24px;
-  }
-  .cover-act + .cover-act .act-word {
-    display: none;
-  }
-  /* And not even "Choose" once a cover is there to be removed: four buttons
-     leave it too narrow for the word, which would spill under its neighbour.
-     The picture icon and the hover title still say what it does. */
-  .cover-actions.crowded .act-word {
-    display: none;
-  }
-  .cover-act:hover:not(:disabled),
-  .cover-act.on {
     color: var(--fg);
-    background: var(--bg-active);
   }
-  .cover-act:disabled {
+  .cover-change:disabled {
     opacity: 0.45;
   }
   .cover-url {
@@ -1431,37 +1409,12 @@
   .cover-url input {
     flex: 1;
     min-width: 0;
-    height: 26px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
+    height: var(--ctl-sm);
     font-size: var(--text-sm);
-    color: var(--fg);
-    user-select: text;
-  }
-  .cover-url input:focus {
-    outline: none;
-    border-color: var(--tint);
-  }
-  .cover-url .mini {
-    height: 26px;
   }
   .cover-fetch {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
     width: 100%;
     margin-top: var(--sp-1);
-    padding: 3px 0;
-    border-radius: var(--radius-sm);
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
-    background: var(--bg-hover);
-  }
-  .cover-fetch:hover {
-    color: var(--fg);
   }
 
   .head {
@@ -1471,48 +1424,23 @@
     flex-direction: column;
     gap: 2px;
   }
+  /* Quiet fields: they read as the card's heading until pointed at. Pulled
+     out by their padding, so the words keep the column's left edge. */
   .title,
   .creator {
-    width: 100%;
-    border: 0;
-    background: none;
-    border-radius: var(--radius-sm);
-    padding: 2px 4px;
-    margin-left: -4px;
-    user-select: text;
+    width: calc(100% + 2 * var(--sp-2));
+    margin-left: calc(var(--sp-2) * -1);
   }
   .title {
     font-family: var(--font-read);
     font-size: var(--text-lg);
     font-weight: 600;
-    line-height: var(--leading-tight);
-    color: var(--fg);
   }
   .creator {
-    font-size: var(--text-base);
     color: var(--fg-muted);
-  }
-  /* A faint rule under each, so they read as fields you can type in and not
-     as a heading: drawn borderless, nobody found out the title was editable. */
-  .title,
-  .creator {
-    box-shadow: inset 0 -1px 0 var(--border);
   }
   .subtitle {
     font-size: var(--text-sm);
-  }
-  .title::placeholder,
-  .creator::placeholder {
-    color: var(--fg-faint);
-  }
-  .title:hover,
-  .creator:hover {
-    background: var(--bg-hover);
-  }
-  .title:focus,
-  .creator:focus {
-    outline: none;
-    background: var(--bg-hover);
   }
 
   .mine {
@@ -1523,7 +1451,7 @@
     align-items: center;
     gap: 5px;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     min-width: 0;
   }
   .theirs span {
@@ -1555,14 +1483,14 @@
     flex-wrap: wrap;
     gap: 3px;
     padding: 3px;
-    border-radius: var(--radius);
-    background: var(--bg-active);
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
   }
   .status {
     flex: 1 1 auto;
-    height: 26px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
-    border-radius: calc(var(--radius) - 3px);
+    border-radius: var(--radius-pill);
     font-size: var(--text-sm);
     font-weight: 500;
     color: var(--fg-subtle);
@@ -1575,8 +1503,8 @@
     color: var(--fg);
   }
   .status.on {
-    background: var(--tint);
-    color: #fff;
+    background: var(--bg-raised);
+    color: var(--fg);
     box-shadow: var(--shadow-sm);
   }
 
@@ -1604,26 +1532,6 @@
     display: flex;
     gap: var(--sp-1);
   }
-  .mini {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 22px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-sm);
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--fg-subtle);
-    background: var(--bg-hover);
-  }
-  .mini:hover:not(:disabled) {
-    color: var(--fg);
-    background: var(--bg-active);
-  }
-  .mini:disabled {
-    opacity: 0.45;
-  }
-
   .progress {
     display: flex;
     align-items: center;
@@ -1631,15 +1539,8 @@
   }
   .num {
     width: 68px;
-    height: 28px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    font-size: var(--text-base);
+    height: var(--ctl);
     font-variant-numeric: tabular-nums;
-    color: var(--fg);
-    user-select: text;
   }
   .of,
   .unit {
@@ -1659,53 +1560,26 @@
     transition: width var(--med) var(--ease);
   }
 
-  .summary {
-    width: 100%;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    resize: vertical;
-    user-select: text;
-    font-family: var(--font-read);
-    font-size: var(--text-base);
-    line-height: var(--leading-normal);
-    color: var(--fg-muted);
-  }
-
+  /* The long ones: the same quiet field, as wide as the column's words. */
+  .summary,
   .notes,
-  .facts textarea,
-  .facts input {
-    width: 100%;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    font: inherit;
-    font-size: var(--text-base);
-    color: var(--fg);
+  .list {
+    width: calc(100% + 2 * var(--sp-2));
+    margin-inline: calc(var(--sp-2) * -1);
     resize: vertical;
-    user-select: text;
-  }
-  .notes {
     font-family: var(--font-read);
     line-height: var(--leading-normal);
+  }
+  .summary {
+    color: var(--fg-muted);
   }
   /* As tall as what is in it, so a method is read rather than scrolled. */
   .list {
-    width: 100%;
     min-height: 4.5em;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
     field-sizing: content;
+  }
+  .facts textarea {
     resize: vertical;
-    user-select: text;
-    font-family: var(--font-read);
-    font-size: var(--text-base);
-    line-height: var(--leading-normal);
-    color: var(--fg);
   }
   .add-lists {
     display: flex;
@@ -1721,21 +1595,21 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
   }
   .held-row {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-1) var(--sp-2);
-    border-radius: var(--radius-sm);
-    background: var(--bg-hover);
+    padding: var(--sp-1) 0;
+  }
+  .held-row + .held-row {
+    border-top: 1px solid var(--border);
   }
   .held-icon {
     flex: none;
     display: grid;
     place-items: center;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .held-text {
     flex: 1;
@@ -1753,22 +1627,21 @@
     color: var(--fg);
   }
   button.held-name:hover {
-    color: color-mix(in oklab, var(--tint) 70%, var(--fg));
     text-decoration: underline;
   }
   .held-row.gone .held-name {
     font-style: italic;
     font-weight: 400;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .held-facts {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .copy {
     margin-right: var(--sp-1);
-    font-weight: 600;
-    color: color-mix(in oklab, var(--tint) 70%, var(--fg));
+    font-weight: 500;
+    color: var(--fg-muted);
   }
   .held-acts {
     flex: none;
@@ -1780,15 +1653,6 @@
   .held-row:focus-within .held-acts {
     opacity: 1;
   }
-  .notes:focus,
-  .list:focus,
-  .summary:focus,
-  .facts textarea:focus,
-  .facts input:focus {
-    outline: none;
-    border-color: var(--tint);
-  }
-
   .facts {
     display: grid;
     grid-template-columns: 96px 1fr;
@@ -1804,7 +1668,6 @@
   }
   dt.orphan {
     font-style: italic;
-    color: var(--fg-faint);
   }
   dd {
     margin: 0;
@@ -1821,32 +1684,36 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 22px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     border-radius: var(--radius-pill);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
+    font-weight: 400;
     color: var(--fg-muted);
-    background: var(--bg-active);
+    background: var(--bg-hover);
+  }
+  .tag::before {
+    content: '#';
+    margin-right: -4px;
   }
   .tag:hover {
     color: var(--danger);
   }
   .tag-add {
-    height: 22px;
+    height: var(--ctl-sm);
     min-width: 90px;
     flex: 1;
     padding: 0 var(--sp-2);
-    border: 1px dashed var(--border-strong);
+    border: 0;
     border-radius: var(--radius-pill);
     background: none;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg);
     user-select: text;
   }
+  .tag-add:hover,
   .tag-add:focus {
-    outline: none;
-    border-style: solid;
-    border-color: var(--tint);
+    background: var(--bg-hover);
   }
 
   .links {
@@ -1862,7 +1729,7 @@
     align-items: center;
     gap: 5px;
     font-size: var(--text-sm);
-    color: color-mix(in oklab, var(--tint) 70%, var(--fg));
+    color: var(--accent);
     text-decoration: none;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1884,10 +1751,9 @@
     align-items: flex-start;
     gap: var(--sp-2);
     padding: var(--sp-1) 0;
-    /* The rail: a history reads as one column of days, not as a table. */
-    border-left: 2px solid var(--bg-active);
-    padding-left: var(--sp-3);
-    margin-left: 3px;
+  }
+  .log li + li {
+    border-top: 1px solid var(--border);
   }
   /* Taking a line out waits for the pointer, or the keyboard. */
   .log li :global(.unlog) {
@@ -1902,7 +1768,8 @@
     flex: none;
     width: 76px;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
     padding-top: 3px;
   }
   .what {
@@ -1922,7 +1789,7 @@
     font-weight: 500;
   }
   .touch.late .lead {
-    color: color-mix(in oklab, var(--tint, var(--accent)) 70%, var(--fg));
+    color: var(--danger);
   }
   .via {
     font: inherit;
@@ -1946,7 +1813,7 @@
   }
   .at {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .log-note {
     width: 100%;
@@ -2016,30 +1883,10 @@
     padding: var(--sp-4) var(--sp-4) var(--fab-clear);
   }
 
-  /* Under the cover: two across, a finger's height, where a desktop has a
-     row of small buttons that say what they are on hover. */
-  :global([data-phone]) .cover-actions {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  :global([data-phone]) .cover-act,
-  :global([data-phone]) .cover-act + .cover-act {
-    flex: 1 1 calc(50% - 2px);
-    width: auto;
+  :global([data-phone]) .cover-change {
     height: 40px;
   }
-  :global([data-phone]) .cover-actions:not(.crowded) .cover-act:first-child {
-    flex-basis: 100%;
-  }
-  /* A finger gets no tooltip, so every button says its word here. */
-  :global([data-phone]) .cover-actions .act-word {
-    display: inline;
-  }
-  :global([data-phone]) .cover-fetch {
-    height: 40px;
-  }
-  :global([data-phone]) .cover-url input,
-  :global([data-phone]) .cover-url .mini {
+  :global([data-phone]) .cover-url input {
     height: 40px;
   }
 
@@ -2055,13 +1902,17 @@
     height: 40px;
   }
 
-  :global([data-phone]) .mini,
+  :global([data-phone]) .body .btn,
   :global([data-phone]) .tag,
   :global([data-phone]) .tag-add {
-    height: 36px;
+    height: 40px;
   }
-  :global([data-phone]) .mini {
-    padding: 0 var(--sp-3);
+  :global([data-phone]) .held-facts,
+  :global([data-phone]) .when,
+  :global([data-phone]) .at,
+  :global([data-phone]) .theirs,
+  :global([data-phone]) .read-at {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .tag {
     padding: 0 var(--sp-3);

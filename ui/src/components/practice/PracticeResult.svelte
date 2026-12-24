@@ -255,7 +255,7 @@
   }
   .label {
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   ul {
@@ -287,7 +287,7 @@
     align-items: center;
     gap: var(--sp-2);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   .verdict.shown :global(svg) {
     color: var(--success);

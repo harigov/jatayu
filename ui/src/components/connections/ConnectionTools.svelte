@@ -118,8 +118,9 @@
   .tool:first-child {
     border-top: none;
   }
-  .tool.off .tool-text {
-    opacity: 0.55;
+  .tool.off .tool-title b,
+  .tool.off .tool-desc {
+    color: var(--fg-subtle);
   }
   .tool-text {
     display: flex;
@@ -137,8 +138,8 @@
     min-width: 0;
   }
   .tool-title b {
-    font-size: var(--text-sm);
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: 500;
     overflow-wrap: anywhere;
   }
   .tool-nick {
@@ -147,7 +148,6 @@
   }
   .tag.danger {
     color: var(--danger);
-    border-color: color-mix(in oklab, var(--danger) 35%, var(--border));
   }
   .tool-desc {
     margin: 0;

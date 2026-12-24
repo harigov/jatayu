@@ -1052,7 +1052,6 @@
   }
   .category-settings {
     border-top: 1px solid var(--border);
-    background: var(--bg-sunken);
   }
   .actions {
     display: flex;

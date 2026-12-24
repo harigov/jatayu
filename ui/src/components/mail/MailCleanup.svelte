@@ -1509,7 +1509,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .controls select {
     min-width: 0;
@@ -1546,7 +1546,7 @@
     background: var(--bg-raised);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     transition:
       border-color var(--fast) var(--ease),
       box-shadow var(--fast) var(--ease);
@@ -1594,18 +1594,17 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    height: 26px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     color: var(--fg-muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     font-weight: 500;
     white-space: nowrap;
   }
   .chip:hover {
-    background: var(--bg-hover);
+    background: var(--bg-active);
     color: var(--fg);
   }
   .chip:disabled {
@@ -1613,8 +1612,8 @@
     pointer-events: none;
   }
   .chip.on {
-    border-color: var(--accent);
-    background: color-mix(in oklab, var(--accent) 14%, var(--bg-raised));
+    background: var(--bg-active);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
     color: var(--fg);
   }
   .chip .n {
@@ -1734,9 +1733,6 @@
   }
   .suspect {
     flex: none;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
     color: var(--danger);
     font-size: var(--text-xs);
     font-weight: 500;
@@ -1755,14 +1751,14 @@
   /* The address gives way before the name does. */
   .name {
     flex: 0 1 auto;
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     font-weight: 500;
     color: var(--fg);
   }
   .email {
     flex: 0 100 auto;
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
   }
   .facts {
     font-size: var(--text-xs);
@@ -1774,10 +1770,10 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 26px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
-    border-radius: var(--radius-sm);
-    font-size: var(--text-xs);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-sm);
     color: var(--fg-muted);
   }
   .act:hover {
@@ -1790,7 +1786,7 @@
   }
   /* Already asked: said, not offered, until it is hovered. */
   .act.asked {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .act.asked:hover {
     color: var(--fg);
@@ -1800,10 +1796,10 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 26px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* ── On a phone ─────────────────────────────────────────────────────
@@ -1874,7 +1870,7 @@
     height: 44px;
   }
   :global([data-phone]) .chip {
-    height: 36px;
+    height: 40px;
     font-size: var(--text-sm);
   }
   /* Stays at the top as the rows go by, or ticking one half way down would

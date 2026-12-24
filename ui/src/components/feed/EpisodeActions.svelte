@@ -114,7 +114,8 @@
   }
 
   /* The round control at the end of a row. 34px, the face's own size, so it
-     sits level with the icon at the other end. */
+     sits level with the icon at the other end. A neutral fill: a column of
+     filled discs would be the loudest thing on the screen. */
   .round {
     position: relative;
     display: grid;
@@ -122,9 +123,9 @@
     flex: none;
     width: 34px;
     height: 34px;
-    border: 1px solid var(--border-strong);
+    border: 1px solid transparent;
     border-radius: 50%;
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     transition:
       background var(--fast) var(--ease),
@@ -132,17 +133,15 @@
       border-color var(--fast) var(--ease);
   }
   .round:hover {
+    background: var(--bg-active);
     color: var(--fg);
-    border-color: var(--fg-faint);
   }
   .round.go {
-    border-color: transparent;
-    background: var(--accent);
-    color: var(--fg-on-accent);
+    color: var(--fg);
   }
-  .round.go:hover {
-    background: var(--accent-hover);
-    color: var(--fg-on-accent);
+  /* The one playing is the one marked. */
+  .round.now {
+    background: var(--bg-active);
   }
   .round.failed {
     border-color: var(--danger);
@@ -152,7 +151,7 @@
      conic fill, with a disc over its middle. Cheap, and one element. */
   .round.ring {
     border: 0;
-    background: conic-gradient(var(--accent) calc(var(--pct) * 1%), var(--border-strong) 0);
+    background: conic-gradient(var(--app-feed) calc(var(--pct) * 1%), var(--border-strong) 0);
   }
   .round.ring::before {
     content: '';
@@ -165,22 +164,10 @@
     position: relative;
   }
 
-  /* At the end of a phone's row the control is an outline, like the one
-     beside it in a podcast app's list, and only the episode that is playing
-     is filled: a column of filled discs is the loudest thing on the screen.
-     Its reach is wider than it is drawn, for a finger. */
-  :global([data-phone]) .round {
-    width: 34px;
-    height: 34px;
-  }
+  /* On a phone its reach is wider than it is drawn, for a finger. */
   :global([data-phone]) .round::after {
     content: '';
     position: absolute;
     inset: -6px;
-  }
-  :global([data-phone]) .round.go:not(.now) {
-    border-color: var(--border-strong);
-    background: transparent;
-    color: var(--fg-muted);
   }
 </style>

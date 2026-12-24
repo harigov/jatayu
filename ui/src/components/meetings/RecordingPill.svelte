@@ -106,7 +106,7 @@
         {/if}
 
         <div class="actions">
-          <button class="btn btn-danger" onclick={() => (confirmingDiscard = true)}>
+          <button class="btn btn-ghost-danger" onclick={() => (confirmingDiscard = true)}>
             <Icon name="trash" size={14} /> Discard
           </button>
           <button class="btn btn-primary" onclick={() => void stop()}>
@@ -236,10 +236,6 @@
   }
 
   .badge {
-    align-self: flex-start;
-    padding: 2px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 500;
@@ -257,14 +253,14 @@
     gap: 6px;
     margin: 0;
     color: var(--danger);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
 
   .hint {
     margin: 0;
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
 
   .actions {

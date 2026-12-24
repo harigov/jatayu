@@ -91,7 +91,7 @@
   {/if}
 
   <div>
-    <button class="btn" disabled={!writable} onclick={() => (adding = true)}>
+    <button class="btn btn-outline" disabled={!writable} onclick={() => (adding = true)}>
       <Icon name="plus" size={14} />
       {list.length > 0 ? 'Add another account' : 'Add an account'}
     </button>
@@ -117,7 +117,9 @@
   {#if sorting}
     <MailCategories bind:this={mailCats} />
     <div>
-      <button class="btn" disabled={busy} onclick={moreInSettings}>More in Settings</button>
+      <button class="btn btn-outline" disabled={busy} onclick={moreInSettings}
+        >More in Settings</button
+      >
     </div>
   {/if}
 
@@ -155,16 +157,16 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
   }
 
   .accounts li {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    padding: 0.5rem 0.7rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    padding: 0.5rem 0;
+  }
+  .accounts li + li {
+    border-top: 1px solid var(--border);
   }
 
   .what {
@@ -180,10 +182,7 @@
   }
 
   .badge {
-    padding: 0 0.45rem;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 

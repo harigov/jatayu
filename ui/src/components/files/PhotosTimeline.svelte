@@ -579,9 +579,9 @@
     align-items: flex-end;
   }
   .month {
-    font-size: var(--text-xl);
+    font-size: var(--text-md);
     font-weight: 600;
-    letter-spacing: -0.015em;
+    letter-spacing: var(--track-title);
   }
   .day {
     font-size: var(--text-sm);
@@ -592,7 +592,7 @@
     font-size: var(--text-xs);
     font-weight: 500;
     letter-spacing: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
 
@@ -701,7 +701,7 @@
     background: rgb(0 0 0 / 0.5);
     color: #fff;
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     line-height: 1;
   }

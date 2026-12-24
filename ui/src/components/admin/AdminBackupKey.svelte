@@ -67,7 +67,7 @@
         Copies are sealed under a key only you hold. Make one before the first backup runs.
       </p>
       <div class="row">
-        <button class="btn btn-primary btn-sm" disabled={admin.busy} onclick={() => void make()}>
+        <button class="btn btn-outline btn-sm" disabled={admin.busy} onclick={() => void make()}>
           Make a backup key
         </button>
       </div>
@@ -82,7 +82,8 @@
     gap: var(--sp-2);
     padding: var(--sp-4);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
     min-width: 0;
   }
   p {

@@ -67,11 +67,11 @@
         <span class="text">{text || 'Nothing written yet'}</span>
       </button>
       <div class="actions">
-        <button class="btn btn-outline" onclick={() => void mail.editThreadDraft(card)}>
+        <button class="btn btn-outline btn-sm" onclick={() => void mail.editThreadDraft(card)}>
           <Icon name="pencil" size={13} /> Edit
         </button>
         <button
-          class="btn btn-outline discard"
+          class="btn btn-outline btn-sm discard"
           onclick={() => void mail.deleteThreadDraft(card)}
           title={card.copies.length > 1
             ? `Delete this draft and its ${card.copies.length} copies on the server`
@@ -102,19 +102,20 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding: 0 var(--sp-5) var(--sp-4);
+    max-width: 808px;
+    padding: 0 var(--sp-6) var(--sp-4);
   }
-  /* Drawn apart from mail: a dashed edge and the word Draft in colour, so a
-     draft never reads as something sent or received. */
+  /* Drawn apart from mail: a quiet fill and the word Draft first, so a draft
+     never reads as something sent or received. */
   .draft {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--sp-1) var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px dashed var(--border-strong, var(--border));
-    border-radius: var(--radius-lg);
-    background: var(--bg-sunken);
+    margin-inline: calc(-1 * var(--sp-3));
+    padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2);
+    border-radius: var(--radius);
+    background: var(--bg-hover);
   }
   .open {
     min-width: 0;
@@ -134,11 +135,12 @@
     gap: 0.4em;
     min-width: 0;
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
   }
   .word {
     flex: none;
-    color: var(--danger);
+    font-size: var(--text-xs);
+    color: var(--fg-muted);
   }
   .to {
     min-width: 0;
@@ -188,9 +190,12 @@
   }
 
   /* ── On a phone ─────────────────────────────────────────────────────
-     The card's words over its two buttons, which share the width. */
+     The card's words over its two buttons. */
   :global([data-phone]) .drafts {
-    padding: 0 var(--sp-3) var(--sp-4);
+    padding: 0 var(--sp-4) var(--sp-4);
+  }
+  :global([data-phone]) .draft {
+    margin-inline: calc(-1 * var(--sp-2));
   }
   :global([data-phone]) .draft {
     grid-template-columns: minmax(0, 1fr);
@@ -199,9 +204,9 @@
     min-height: 48px;
   }
   :global([data-phone]) .actions .btn {
-    flex: 1;
+    height: 40px;
   }
   :global([data-phone]) .stale .link {
-    min-height: 36px;
+    min-height: 40px;
   }
 </style>

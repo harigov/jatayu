@@ -557,7 +557,6 @@
   }
   .side-add.spin {
     animation: turn 1.1s linear infinite;
-    color: var(--accent);
   }
   @keyframes turn {
     to {
@@ -576,9 +575,8 @@
     min-height: var(--side-row-h);
     padding-inline: var(--sp-2);
   }
-  .side-row.hidden .cname,
-  .side-row.hidden .cmeta {
-    opacity: 0.45;
+  .side-row.hidden .cname {
+    color: var(--fg-subtle);
   }
 
   .tick {
@@ -620,7 +618,7 @@
     align-items: center;
     gap: 4px;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   .reason {
@@ -631,29 +629,25 @@
     color: var(--danger);
     display: flex;
   }
-  .side-row.failed .cmeta {
-    color: var(--danger);
-  }
   .lockmark {
     display: flex;
   }
-  /* The calendar new events go to: said in the accent, quietly, so it can
-     be found in a list of six without competing with the names. */
-  .deftag {
-    color: var(--accent);
-    font-weight: 600;
+  /* The calendar new events go to: a word after its count, so it can be
+     found in a list of six without competing with the names. */
+  .deftag::before {
+    content: '· ';
   }
 
   /* "New events go to [Work]" -- the sentence in the sidebar's quiet voice,
-     the choice in it a small pill like the app's other buttons. */
+     the choice in it a small neutral pill like the app's other chips. */
   .newgo {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px var(--sp-2);
     padding: var(--sp-4) var(--sp-3) var(--sp-1);
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
   }
   .newpick {
     display: inline-flex;
@@ -661,20 +655,16 @@
     gap: 6px;
     min-width: 0;
     max-width: 100%;
-    height: 24px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
+    height: var(--ctl-sm);
+    padding: 0 var(--sp-3);
     border-radius: var(--radius-pill);
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     font-size: var(--text-sm);
-    color: var(--fg-muted);
-    transition:
-      border-color var(--fast) var(--ease),
-      color var(--fast) var(--ease);
+    color: var(--fg);
+    transition: background var(--fast) var(--ease);
   }
   .newpick:hover {
-    border-color: var(--border-strong);
-    color: var(--fg);
+    background: var(--bg-active);
   }
   .newdot {
     flex: none;
@@ -691,7 +681,7 @@
   .newchev {
     display: flex;
     rotate: 90deg;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .textlink {
     color: var(--accent);
@@ -716,11 +706,11 @@
     padding: var(--sp-2) var(--sp-3);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .blank.quiet {
     padding-top: 0;
-    opacity: 0.85;
+    font-size: var(--text-xs);
   }
 
   /* ── In a phone's drawer ─────────────────────────────────────────────── */
@@ -753,5 +743,10 @@
   }
   :global([data-phone]) .textlink {
     min-height: 32px;
+  }
+  :global([data-phone]) .cmeta,
+  :global([data-phone]) .reason,
+  :global([data-phone]) .blank.quiet {
+    font-size: var(--text-sm);
   }
 </style>

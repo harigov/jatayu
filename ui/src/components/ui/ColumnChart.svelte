@@ -40,7 +40,7 @@
     unit?: string
   }
 
-  const { points, color = 'var(--accent)', height = 96, unit = '' }: Props = $props()
+  const { points, color = 'var(--app, var(--accent))', height = 96, unit = '' }: Props = $props()
 
   const ceiling = $derived(Math.max(1, ...points.map((p) => p.value)))
   const peak = $derived(
@@ -252,7 +252,7 @@
     margin-top: 0;
     padding-top: var(--sp-1);
     border-top: 1px solid var(--border);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }

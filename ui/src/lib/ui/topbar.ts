@@ -22,6 +22,9 @@ export interface TopBarAction {
   id: string
   /** Said aloud for an icon, and the row's words in the ⋯ menu. */
   label: string
+  /** The row's words in the ⋯ menu, where the label also says a state ("Sort:
+   *  Newest"): there the state is the quiet text on the right. */
+  row?: { label: string; hint?: string }
   /** Its row in the shortcut table, where that is not the app and the `id`:
    *  an `archive` in Mail finds `mail:archive` by itself. */
   shortcut?: string
@@ -213,11 +216,12 @@ export function fit(spec: TopBarSpec, width: number): Fitted {
 /** An action as a row of the ⋯ menu. */
 export function asMenuItem(action: TopBarAction, section?: string): MenuItem {
   return {
-    label: action.label,
+    label: action.row?.label ?? action.label,
     icon: action.icon,
     shortcut: section ? shortcutOf(action, section) : action.shortcut,
-    checked: action.on || undefined,
-    hint: action.count ? String(action.count) : undefined,
+    // One that opens a menu keeps its icon: the tick is inside, on the choice.
+    checked: (!action.menu && action.on) || undefined,
+    hint: action.row?.hint ?? (action.count ? String(action.count) : undefined),
     danger: action.danger,
     disabled: action.disabled || undefined,
     ...(action.menu ? { items: tidyMenu(action.menu()) } : { run: () => action.run?.() }),

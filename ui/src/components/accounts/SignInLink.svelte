@@ -33,7 +33,7 @@
 
 <div class="url-row">
   <a class="link" href={url} target="_blank" rel="noopener noreferrer" onclick={open}>{url}</a>
-  <button class="btn" onclick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>
+  <button class="btn btn-outline" onclick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>
 </div>
 
 <style>

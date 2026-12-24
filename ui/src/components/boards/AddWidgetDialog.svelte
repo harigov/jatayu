@@ -93,7 +93,7 @@
                 {#if on > 0}
                   <!-- A count rather than a tick that disables the tile: two
                        heatmaps of two habits is the ordinary case. -->
-                  <span class="count">{on} on the page</span>
+                  <span class="count"><Icon name="check" size={12} />{on} on the page</span>
                 {/if}
               </span>
             </button>
@@ -125,18 +125,13 @@
     flex-direction: column;
     gap: var(--sp-1);
     padding: var(--sp-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg);
+    background: var(--bg-sunken);
     text-align: left;
-    transition:
-      border-color var(--fast) var(--ease),
-      background var(--fast) var(--ease);
+    transition: background var(--fast) var(--ease);
   }
-  .tile:hover,
-  .tile:focus-visible {
-    border-color: var(--accent);
-    background: var(--bg-hover);
+  .tile:hover {
+    background: var(--bg-active);
   }
 
   .top {
@@ -148,7 +143,7 @@
     display: grid;
     flex: none;
     place-items: center;
-    color: var(--fg-faint);
+    color: var(--fg-muted);
   }
   .name {
     font-size: var(--text-base);
@@ -157,7 +152,7 @@
   }
   .note {
     flex: 1;
-    color: var(--fg-subtle);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
     line-height: var(--leading-snug);
   }
@@ -166,15 +161,13 @@
     align-items: center;
     gap: var(--sp-2);
     margin-top: var(--sp-1);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .count {
-    padding: 0 6px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-active);
-    color: var(--fg-muted);
-    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
   }
 
   /* A phone: one tile to a row. */

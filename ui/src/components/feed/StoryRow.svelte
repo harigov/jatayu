@@ -161,7 +161,7 @@
           >
         {/if}
         {#if queued}
-          <span class="mark up" role="img" aria-label="In Up Next">
+          <span class="mark" role="img" aria-label="In Up Next">
             <Icon name="queue-add" size={13} />
           </span>
         {/if}
@@ -244,8 +244,8 @@
     position: absolute;
     left: 5px;
     top: 20px;
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: transparent;
   }
@@ -258,7 +258,7 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: 18px;
     color: var(--fg-subtle);
   }
@@ -271,6 +271,7 @@
   }
   .age {
     flex: none;
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
   .mark {
@@ -279,10 +280,7 @@
     place-items: center;
   }
   .mark.saved {
-    color: var(--warning);
-  }
-  .mark.up {
-    color: var(--accent);
+    color: var(--star);
   }
 
   .title {
@@ -298,8 +296,7 @@
     overflow-wrap: anywhere;
   }
   .row:not(.unread) .title {
-    font-weight: 500;
-    color: var(--fg-subtle);
+    font-weight: 400;
   }
   .summary {
     overflow: hidden;
@@ -335,7 +332,7 @@
   /* How far along, under the In progress chip's rows. */
   .bar {
     display: block;
-    height: 3px;
+    height: 4px;
     margin-top: 3px;
     border-radius: 2px;
     background: var(--border);
@@ -344,7 +341,7 @@
   .bar > span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
 
   .end {

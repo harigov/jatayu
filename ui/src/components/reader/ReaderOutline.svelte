@@ -82,7 +82,7 @@
     padding: var(--sp-4) var(--sp-5);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* On a phone: a row is as tall as every other row of a list there. */

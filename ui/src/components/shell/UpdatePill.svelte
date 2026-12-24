@@ -25,16 +25,16 @@
 <style>
   .pill {
     flex: none;
-    height: 26px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-3);
     margin: 0 var(--sp-2);
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 14%, transparent);
-    color: var(--accent);
+    background: var(--bg-hover);
+    color: var(--fg);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
   }
   .pill:hover {
-    background: color-mix(in oklab, var(--accent) 24%, transparent);
+    background: var(--bg-active);
   }
 </style>

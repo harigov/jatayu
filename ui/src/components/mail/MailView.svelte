@@ -314,7 +314,7 @@
   const syncHint = $derived.by(() => {
     if (syncing) return undefined
     const at = newestSyncedAt(syncScope, mail.syncStatus, accounts.list)
-    return at ? `last synced ${relativeTime(at)}` : undefined
+    return at ? relativeTime(at) : undefined
   })
 
   // A slow status read for as long as Mail is on screen, so the "last
@@ -457,21 +457,6 @@
   /** Whether a thread row is an invitation row. */
   function inviteOf(row: Extract<ListRow, { type: 'thread' }>): boolean {
     return row.invite === true
-  }
-
-  /** Which tinted band a row belongs to: the one "Waiting on you" band
-   *  holding replies and invitations, or none. */
-  function bandOf(row: ListRow): 'waiting' | null {
-    if (row.type === 'header') return row.key === 'followups:waiting' ? 'waiting' : null
-    if (row.invite || row.followUp === 'reply') return 'waiting'
-    return null
-  }
-
-  /** Whether the band ends at this row, so it can round off its bottom. */
-  function bandEndsAt(index: number, band: 'waiting' | null): boolean {
-    if (!band) return false
-    const next = listRows[index + 1]
-    return !next || bandOf(next) !== band
   }
 
   /** (p) TODO: only the inbox has a split to tab through -- see
@@ -1659,7 +1644,12 @@
       actions: [
         {
           id: 'sync',
-          label: syncing ? 'Syncing…' : syncHint ? `Sync now — ${syncHint}` : 'Sync now',
+          label: syncing
+            ? 'Syncing…'
+            : syncHint
+              ? `Sync now — last synced ${syncHint}`
+              : 'Sync now',
+          row: syncing ? undefined : { label: 'Sync now', hint: syncHint },
           icon: 'refresh',
           busy: syncing,
           disabled: syncing,
@@ -2019,25 +2009,14 @@
             selectedId={mail.selectedThread}
             onEndReached={() => void mail.loadMore()}
           >
-            {#snippet children(row: ListRow, index: number)}
-              {@const band = bandOf(row)}
-              {@const bandEnd = bandEndsAt(index, band)}
+            {#snippet children(row: ListRow)}
               {#if row.type === 'header'}
-                <div
-                  class="date-section"
-                  class:band={band !== null}
-                  class:band-start={band !== null}
-                  class:band-end={band !== null && bandEnd}
-                  aria-hidden="true"
-                >
-                  {row.label}
-                </div>
+                <div class="date-section" aria-hidden="true">{row.label}</div>
               {:else}
                 <ThreadRow
                   thread={threadOf(row)}
                   followUp={followUpOf(row)}
                   invite={inviteOf(row)}
-                  {bandEnd}
                   unified={unifiedView}
                   {accountIds}
                   {rows}
@@ -2068,7 +2047,7 @@
   {#snippet subjectBlock(open: ThreadDetail)}
     <div class="subject-block">
       <h1>{open.thread.subject || '(no subject)'}</h1>
-      <p class="meta">
+      <div class="meta">
         <span>{plural(open.messages.length, 'message')}</span>
         {#if openAccount && mailAccounts.length > 1}
           <span class="sep">·</span>
@@ -2123,19 +2102,23 @@
             Not a newsletter?
           </button>
         {/if}
-      </p>
-      {#if open.thread.snoozedUntil && new Date(open.thread.snoozedUntil) > new Date()}
-        <p class="snoozed-banner">
-          <Icon name="clock" size={13} />
-          <span>Snoozed until {weekdayAndTime(open.thread.snoozedUntil)}</span>
-          <button class="link" onclick={() => void mail.unsnooze(open.thread.id)}>Unsnooze</button>
-        </p>
-      {/if}
-      <MailFollowUpBanner detail={open} />
+        {#if open.thread.snoozedUntil && new Date(open.thread.snoozedUntil) > new Date()}
+          <span class="sep">·</span>
+          <span class="snoozed-banner">
+            <Icon name="clock" size={13} />
+            <span>Snoozed until {weekdayAndTime(open.thread.snoozedUntil)}</span>
+            <button class="link" onclick={() => void mail.unsnooze(open.thread.id)}>Unsnooze</button
+            >
+          </span>
+        {/if}
+        <MailFollowUpBanner detail={open} />
+      </div>
       {#if recentActionLines.length > 0}
         <p class="recent-actions">
           {#each recentActionLines as line, i (i)}
-            {#if i > 0}<span class="sep">·</span>{/if}<span>{line}</span>
+            {#if i > 0}<span class="sep">·</span>{/if}<span
+              class:failed={line.startsWith("Couldn't")}>{line}</span
+            >
           {/each}
         </p>
       {/if}
@@ -2372,12 +2355,12 @@
   }
 
   .hint {
-    padding: var(--sp-4) var(--sp-5);
-    color: var(--fg-faint);
+    padding: var(--sp-4);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   .operator-hint {
-    padding: var(--sp-2) var(--sp-5);
+    padding: var(--sp-2) var(--sp-4);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
   }
@@ -2391,32 +2374,30 @@
     width: 100%;
     padding: var(--sp-3);
     text-align: center;
-    color: var(--journal-accent, var(--accent));
+    color: var(--fg-muted);
     font-size: var(--text-sm);
+    font-weight: 500;
   }
   .load-more:hover {
     background: var(--bg-hover);
   }
 
-  /* Why there are no follow-ups at the top: the follow-up banner's quiet
-     accent tint, one line (two at most, the whole of it in the title), the
-     way to mend it as words, and a cross. */
+  /* Why there are no follow-ups at the top: one line on the list itself (two
+     at most, the whole of it in the title), the way to mend it as words, and a
+     cross. */
   .follow-note {
     flex: none;
     display: flex;
     align-items: center;
     gap: var(--sp-2);
     margin: 0 var(--sp-4) var(--sp-2);
-    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
-    border-radius: var(--radius-lg);
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
     color: var(--fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--leading-normal);
+    font-size: var(--text-sm);
+    line-height: 18px;
   }
   .follow-note > :global(svg) {
     flex: none;
-    color: var(--journal-accent, var(--accent));
+    color: var(--fg-subtle);
   }
   .follow-note-text {
     flex: 1;
@@ -2429,8 +2410,8 @@
   }
   .follow-note-link {
     flex: none;
-    color: var(--journal-accent, var(--accent));
-    font-weight: 600;
+    color: var(--accent);
+    font-weight: 500;
     white-space: nowrap;
   }
   .follow-note-link:hover {
@@ -2450,33 +2431,13 @@
   /* A grouping heading over a run of rows -- a date, or a follow-up section
      -- never a button, never focusable: `j`/`k` and a row's own context menu
      read `mail.shownThreads`, which never contains one of these, so there is
-     nothing here for either to skip over by accident. Lined up with the
-     row's text. */
+     nothing here for either to skip over by accident. On the rows' left
+     edge. */
   .date-section {
-    padding: var(--sp-4) var(--sp-5) var(--sp-1) calc(var(--sp-2) + var(--sp-5));
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--fg-subtle);
-  }
-  /* "Needs your reply" and "Invites", and the rows under them, sit on one
-     tinted band each, inset to the list's own row margins. */
-  .date-section.band {
-    margin-inline: var(--sp-2);
-    padding: var(--sp-3) var(--sp-3) var(--sp-1) var(--sp-5);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    background: var(--section-tint);
-  }
-  .date-section.band.band-end {
-    border-radius: var(--radius-lg);
-  }
-
-  /* Which account, in the unified Inbox: a short bar at the far edge. A dot
-     beside the name read as a second way of saying unread. */
-  .acct {
-    flex: none;
-    width: 3px;
-    height: 12px;
-    border-radius: 2px;
+    padding: var(--sp-4) var(--sp-4) var(--sp-1);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--fg-muted);
   }
 
   .sorted-mark {
@@ -2484,9 +2445,6 @@
     align-items: center;
     gap: 3px;
     flex: none;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-muted);
   }
 
   /* The open thread's Priority mark in the reading pane's header. */
@@ -2495,9 +2453,6 @@
     align-items: center;
     gap: 3px;
     flex: none;
-    color: var(--journal-accent, var(--accent));
-    font-size: var(--text-xs);
-    font-weight: 600;
   }
 
   /* Beside the list, out of the flow so the list can widen under it as it
@@ -2517,14 +2472,15 @@
     flex: none;
   }
   .subject-block {
+    max-width: 808px;
     padding: var(--sp-5) var(--sp-6) var(--sp-2);
   }
   .subject-block h1 {
     margin: 0;
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
     font-weight: 600;
-    letter-spacing: -0.02em;
-    line-height: var(--leading-tight);
+    letter-spacing: var(--track-title);
+    line-height: 24px;
     overflow-wrap: anywhere;
   }
   .meta {
@@ -2532,7 +2488,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin: 6px 0 0;
+    margin: var(--sp-1) 0 0;
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
@@ -2553,16 +2509,16 @@
     gap: 6px;
   }
   .meta .acct {
+    flex: none;
     width: 8px;
     height: 8px;
     border-radius: 50%;
   }
   /* "Not a newsletter?": a word in the line, in the accent, not a button's
-     box -- the snoozed banner's Unsnooze is the same kind of thing. */
+     box -- Unsnooze is the same kind of thing. */
   .meta-link {
-    color: var(--journal-accent, var(--accent));
-    font-size: var(--text-xs);
-    font-weight: 600;
+    color: var(--accent);
+    font-weight: 500;
   }
   .meta-link:hover {
     text-decoration: underline;
@@ -2576,36 +2532,34 @@
     display: flex;
     gap: var(--sp-2);
     margin: var(--sp-2) 0 0;
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
   }
-  .recent-actions .sep {
-    opacity: 0.5;
+  .recent-actions .failed {
+    color: var(--danger);
   }
   .snoozed-banner {
     display: inline-flex;
     align-items: center;
-    gap: var(--sp-2);
-    margin: var(--sp-2) 0 0;
-    padding: 4px var(--sp-3);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
+    gap: 6px;
   }
   .snoozed-banner .link {
-    color: var(--journal-accent, var(--accent));
-    font-weight: 600;
+    color: var(--accent);
+    font-weight: 500;
   }
   .summary-panel {
     display: flex;
     align-items: flex-start;
     gap: var(--sp-2);
-    padding: var(--sp-2) var(--sp-4);
+    padding: var(--sp-2) var(--sp-6);
     border-bottom: 1px solid var(--border);
-    background: color-mix(in oklab, var(--accent) 6%, transparent);
     color: var(--fg-muted);
     font-size: var(--text-sm);
+  }
+  .summary-panel > :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--wing-ink);
   }
   .summary-panel p {
     flex: 1;
@@ -2627,7 +2581,8 @@
   /* Room at the end for the floating assistant button, which would otherwise
      sit on the reply's own tools once it is scrolled all the way down. */
   .inline-reply {
-    padding: 0 var(--sp-5) var(--fab-clear);
+    max-width: 808px;
+    padding: 0 var(--sp-6) var(--fab-clear);
     container-type: inline-size;
   }
 
@@ -2638,7 +2593,7 @@
     background: var(--bg-hover);
     font-family: inherit;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .bulk-hint {
     flex: none;
@@ -2665,16 +2620,13 @@
     width: 100%;
   }
 
-  :global([data-phone]) .follow-note {
-    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
-  }
   :global([data-phone]) .follow-note-link {
-    min-height: 36px;
+    min-height: 40px;
     padding: 0 var(--sp-1);
   }
   :global([data-phone]) .follow-note :global(.icon-button) {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
   }
   :global([data-phone]) .load-more {
     min-height: 48px;
@@ -2688,18 +2640,18 @@
   :global([data-phone]) .subject-block {
     padding: var(--sp-4) var(--sp-4) var(--sp-2);
   }
-  :global([data-phone]) .subject-block h1 {
-    font-size: var(--text-lg);
-  }
   :global([data-phone]) .snoozed-banner .link,
   :global([data-phone]) .meta-link {
-    min-height: 32px;
+    min-height: 40px;
     padding: 0 var(--sp-1);
   }
   :global([data-phone]) .summary-panel {
     max-height: 28vh;
     overflow-y: auto;
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  }
+  :global([data-phone]) .date-section {
+    padding-top: var(--sp-5);
   }
   :global([data-phone]) .summary-panel :global(.icon-button) {
     width: 40px;

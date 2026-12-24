@@ -36,24 +36,25 @@
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 2px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
+    gap: 6px;
+    min-height: var(--ctl-sm);
+    padding: 0 var(--sp-2) 0 var(--sp-3);
+    border-radius: var(--radius);
+    background: var(--bg-sunken);
     font-size: var(--text-sm);
   }
   .chip button {
     display: grid;
     place-items: center;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   :global([data-phone]) .chip {
-    min-height: 32px;
+    min-height: 40px;
     padding: 0 0 0 var(--sp-3);
   }
   :global([data-phone]) .chip button {
-    width: 32px;
-    height: 32px;
+    width: 40px;
+    height: 40px;
   }
 </style>

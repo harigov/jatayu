@@ -84,7 +84,6 @@
     ImproveMode,
     MailAddress,
   } from '../../lib/types'
-  import Avatar from '../ui/Avatar.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import GrowthHint from '../meetings/GrowthHint.svelte'
@@ -280,12 +279,6 @@
 
   const account = $derived(accounts.account(working.accountId))
 
-  /** Who this goes out as, for the avatar beside it. */
-  const sender = $derived(
-    account?.identities.find((i) => i.address === working.identity)?.name ||
-      account?.displayName ||
-      working.identity,
-  )
   /** Every address this draft can go out from, account by account: each
    *  mail account's own address and its identities', and whichever this one
    *  is from now, which may be one since removed. One address is no choice,
@@ -1661,11 +1654,6 @@
   }}
   ondrop={onSheetDrop}
 >
-  {#if underThread && account}
-    <span class="own-avatar">
-      <Avatar name={sender} email={working.identity} size={40} />
-    </span>
-  {/if}
   <!-- A phone has the title, the way out and Send in its top bar: `inTopBar`,
        above. What is said under them stays. -->
   {#if !phone.on || proposal || working.origin.type === 'assistant'}
@@ -2078,38 +2066,21 @@
   .pane-compose > .foot {
     padding-right: var(--fab-clear);
   }
-  /* The next message in the thread it answers: no box, a hairline above, and
-     its text on the same line as the messages' names and bodies, the writer's
-     avatar in the gutter they keep theirs in. */
   /* A file held over the sheet: somewhere to let go of it. */
   .dropping {
     outline: 2px dashed color-mix(in oklab, var(--accent) 60%, transparent);
     outline-offset: -2px;
   }
+  /* The next message in the thread it answers: no box, a hairline above, and
+     its words on the messages' own left edge. */
   .thread-compose {
-    --gutter: calc(40px + var(--sp-3) + var(--sp-1));
     position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
     width: 100%;
-    padding: var(--sp-4) 0 0 var(--gutter);
+    padding-top: var(--sp-4);
     border-top: 1px solid var(--border);
-  }
-  .own-avatar {
-    position: absolute;
-    top: var(--sp-3);
-    left: var(--sp-1);
-  }
-  /* A narrow pane needs the width more than the alignment, as the messages
-     above do. */
-  @container (max-width: 520px) {
-    .thread-compose {
-      padding-left: 0;
-    }
-    .own-avatar {
-      display: none;
-    }
   }
   .head {
     display: flex;
@@ -2126,7 +2097,7 @@
     white-space: nowrap;
   }
   /* Who it is to, which is also what unfolds the fields -- a message's own
-     name line, with one word of colour in it. */
+     name line, its status word first. */
   .draft-to {
     flex: 0 1 auto;
     min-width: 0;
@@ -2141,7 +2112,7 @@
   }
   .draft-word {
     flex: none;
-    color: var(--journal-accent, var(--accent));
+    color: var(--fg-muted);
   }
   .draft-names {
     min-width: 0;
@@ -2153,7 +2124,7 @@
     flex: none;
     align-self: center;
     display: grid;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     rotate: 90deg;
     transition: rotate var(--fast) var(--ease);
   }
@@ -2166,19 +2137,16 @@
   .assistant-mark {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    padding: 2px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    color: var(--accent);
-    font-size: var(--text-xs);
+    gap: 4px;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .assistant-mark :global(svg) {
+    flex: none;
+    color: var(--wing-ink);
   }
   .head :global(.icon-button) {
     margin-left: auto;
-  }
-  .proposal-mark {
-    border: 1px dashed color-mix(in oklab, var(--accent) 55%, var(--border));
-    background: color-mix(in oklab, var(--accent) 8%, transparent);
   }
 
   /* Not `.field`: `app.css` draws that as a whole bordered input box, which
@@ -2199,7 +2167,7 @@
     flex: none;
     width: 52px;
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .subject {
     flex: 1;
@@ -2228,8 +2196,8 @@
   }
   .textlink {
     flex: none;
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
   }
   .textlink:hover {
     color: var(--fg);
@@ -2342,9 +2310,8 @@
     height: 18px;
     line-height: 16px;
     border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-    font-size: var(--text-2xs);
-    letter-spacing: 1px;
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
   }
   .quote-toggle:hover,
   .quote-toggle.open {
@@ -2377,8 +2344,8 @@
     margin-left: calc(-1 * var(--sp-2));
   }
   .tool.active {
-    background: color-mix(in oklab, var(--accent) 14%, transparent);
-    color: var(--journal-accent, var(--accent));
+    background: var(--bg-active);
+    color: var(--accent);
   }
   .foot input[type='datetime-local'] {
     border: 1px solid var(--border);
@@ -2394,12 +2361,9 @@
     align-items: baseline;
     gap: var(--sp-2);
     margin: 0;
-    padding: var(--sp-1) var(--sp-2);
-    border: 1px solid color-mix(in oklab, var(--danger) 40%, var(--border));
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--danger) 6%, transparent);
+    padding: var(--sp-1) 0;
     font-size: var(--text-sm);
-    color: var(--fg);
+    color: var(--danger);
     overflow-wrap: anywhere;
   }
   .unsent :global(svg) {
@@ -2411,11 +2375,13 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-1) var(--sp-2);
-    border: 1px solid color-mix(in oklab, var(--accent) 40%, var(--border));
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--accent) 6%, transparent);
-    color: var(--journal-accent, var(--accent));
+    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
+    border-radius: var(--radius);
+    background: var(--bg-hover);
+    color: var(--wing-ink);
+  }
+  .ai-prompt:focus-within {
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
   .ai-prompt input {
     flex: 1;
@@ -2431,17 +2397,17 @@
   .ai-state {
     flex: none;
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
   }
-  /* Taking in sound: a slow pulse in the accent, not a flash. Still for
-     whoever asked for less motion. */
+  /* Taking in sound: a slow pulse, not a flash. Still for whoever asked for
+     less motion. */
   .tool.listening {
     animation: listening-pulse 1.6s ease-in-out infinite;
   }
   @keyframes listening-pulse {
     50% {
-      background: color-mix(in oklab, var(--accent) 28%, transparent);
+      background: var(--bg-active);
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -2455,10 +2421,10 @@
     gap: var(--sp-1);
     margin: 0;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .ai-note .textlink {
-    color: var(--journal-accent, var(--accent));
+    color: var(--accent);
   }
 
   .later-wrap {
@@ -2475,7 +2441,7 @@
     margin-bottom: 4px;
     padding: var(--sp-1);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--float);
     box-shadow: var(--shadow-lg);
   }
@@ -2501,7 +2467,7 @@
     white-space: nowrap;
   }
   .later-pop .when {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .later-pop .btn {
@@ -2524,9 +2490,6 @@
     gap: 0;
     padding: 0;
     border-top: 0;
-  }
-  :global([data-phone]) .own-avatar {
-    display: none;
   }
   /* Everything under the top bar is held in from the edges; the tools are
      full width and pad themselves. */

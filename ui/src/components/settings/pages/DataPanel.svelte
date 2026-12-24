@@ -123,7 +123,7 @@
     <div class="set-pad set-buttons">
       <button
         type="button"
-        class="btn btn-primary"
+        class="btn btn-outline"
         disabled={transfer.busy || chosen.length === 0}
         onclick={() => transfer.exportNow()}
       >
@@ -312,12 +312,10 @@
   /* The count reads as a fact about the row rather than as part of its name,
      which is what stops "Journal 412" being read as a title. */
   .tick .records {
-    padding: 0 6px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
-    font-weight: 500;
+    font-weight: 400;
   }
   .tick .format {
     font-style: italic;

@@ -761,7 +761,7 @@
   }
   .foot {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .link {
     align-self: flex-start;
@@ -792,9 +792,9 @@
     min-width: 0;
   }
   .cond-name {
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
     font-weight: 600;
-    letter-spacing: -0.015em;
+    letter-spacing: var(--track-title);
     line-height: var(--leading-tight);
     color: var(--fg);
   }
@@ -862,7 +862,7 @@
   .test + .test,
   .med + .med,
   .notes li + li {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .t-main,
   .test-main,
@@ -875,7 +875,7 @@
   }
   .t-label {
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
   }
   .t-label.plain {
@@ -892,7 +892,7 @@
     font-variant-numeric: tabular-nums;
   }
   .t-note {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: var(--leading-snug);
     color: var(--fg-subtle);
   }
@@ -906,7 +906,7 @@
     width: 8.5em;
     padding-top: 2px;
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
   }
   .state :global(svg) {
@@ -937,7 +937,7 @@
     font-variant-numeric: tabular-nums;
   }
   .due.overdue {
-    font-weight: 600;
+    font-weight: 500;
     color: var(--danger);
   }
 
@@ -1010,7 +1010,7 @@
   .tir-range,
   .tir-time {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   .tir-time {
@@ -1027,7 +1027,7 @@
   }
   .ev-kind {
     width: 5.5em;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
   }
   .ev-value {

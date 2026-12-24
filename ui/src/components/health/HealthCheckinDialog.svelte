@@ -640,8 +640,7 @@
     position: absolute;
     top: 6px;
     right: 6px;
-    border: 1px solid var(--border);
-    background: var(--bg);
+    background: var(--float);
   }
   .file-input {
     display: none;
@@ -784,7 +783,7 @@
   }
   .size-head label {
     color: var(--fg-muted);
-    font-weight: 600;
+    font-weight: 500;
   }
   .word {
     color: var(--fg-subtle);

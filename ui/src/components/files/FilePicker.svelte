@@ -307,7 +307,7 @@
   }
   .where {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .facts {
     flex: none;

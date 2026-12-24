@@ -511,7 +511,9 @@
           <EmptyState lead={`Nothing matches “${library.query.trim()}”.`}>
             {#snippet note()}Try fewer words, or widen the filter to <b>All</b>.{/snippet}
             {#snippet action()}
-              <button class="btn" onclick={() => library.clearFilters()}>Clear the filters</button>
+              <button class="btn btn-outline btn-sm" onclick={() => library.clearFilters()}>
+                Clear the filters
+              </button>
             {/snippet}
           </EmptyState>
         {:else if library.favouritesOnly}
@@ -523,7 +525,9 @@
             lead={`Nothing ${shelf ? `on the ${shelf.name.toLowerCase()} shelf` : 'on any shelf'} is ${filterLabel(library.filter).toLowerCase()}`}
           >
             {#snippet action()}
-              <button class="btn" onclick={() => library.setFilter('all')}>Show everything</button>
+              <button class="btn btn-outline btn-sm" onclick={() => library.setFilter('all')}>
+                Show everything
+              </button>
             {/snippet}
           </EmptyState>
         {:else if target}
@@ -538,7 +542,7 @@
               {/if}
             {/snippet}
             {#snippet action()}
-              <button class="btn btn-primary" onclick={() => library.focusCapture()}>
+              <button class="btn btn-outline" onclick={() => library.focusCapture()}>
                 Add {article(target.singular)}
                 {target.singular.toLowerCase()}
               </button>
@@ -599,7 +603,6 @@
                   <Cover
                     blob={row.cover}
                     title={row.title}
-                    icon={kind?.icon ?? ''}
                     color={kind?.color ?? 'var(--accent)'}
                     ratio="1 / 1"
                     drawn={(phone.on ? 40 : 34) * 1.5}
@@ -685,7 +688,7 @@
     display: contents;
   }
 
-  /* The line to add by, under the list bar and to its right. */
+  /* The line to add by, under the list bar, on the covers' left edge. */
   .addline {
     display: flex;
     flex: none;
@@ -697,7 +700,6 @@
     /* Lets the field shrink below its own content instead of overflowing. */
     min-width: 0;
     max-width: 380px;
-    margin-left: auto;
   }
 
   .note {
@@ -747,6 +749,10 @@
        instead of a column a metre from the name it belongs to. */
     max-width: var(--page-w-wide);
     margin-inline: calc(var(--sp-2) * -1) auto;
+    /* Said, because the auto margin stops the column stretching it: with
+       nothing drawn yet it was no width at all, and a shelf no width at all
+       draws nothing. */
+    width: calc(100% + 2 * var(--sp-2));
   }
   .row {
     display: flex;
@@ -797,9 +803,8 @@
     min-width: 0;
   }
   .name .t {
-    font-family: var(--font-read);
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -812,7 +817,7 @@
     display: inline-flex;
     margin-left: var(--sp-1);
     vertical-align: -2px;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .shelf {
     width: 100px;
@@ -850,7 +855,6 @@
   }
   :global([data-phone]) .capture {
     max-width: none;
-    margin-left: 0;
   }
   :global([data-phone]) .note {
     margin: 0 var(--sp-3) var(--sp-2);
@@ -895,7 +899,6 @@
   :global([data-phone]) .state {
     width: auto;
     max-width: 100%;
-    font-size: var(--text-xs);
   }
   :global([data-phone]) .score {
     width: auto;

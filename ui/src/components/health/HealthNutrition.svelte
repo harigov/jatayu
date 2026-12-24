@@ -412,8 +412,12 @@
 
     <!-- Meals by slot -->
     {#each groups as group (group.slot)}
-      <section class="card page-card" aria-labelledby="slot-{group.slot}">
-        <header class="slot-head">
+      <section
+        class="card page-card"
+        class:empty={group.meals.length === 0}
+        aria-labelledby="slot-{group.slot}"
+      >
+        <header class="slot-head card-head">
           <h2 class="eyebrow" id="slot-{group.slot}">{slotName(group.slot)}</h2>
           {#if group.meals.length > 0}
             {@const t = sumNutrients(group.meals.flatMap((m) => m.items.map((i) => i.nutrients)))}
@@ -426,13 +430,13 @@
             </span>
           {/if}
           <span class="grow"></span>
-          <button class="link" onclick={() => newMeal(group.slot)}>
+          <button class="btn btn-sm btn-outline" onclick={() => newMeal(group.slot)}>
             Add {slotName(group.slot).toLowerCase()}
           </button>
         </header>
 
         {#if group.meals.length === 0}
-          <p class="quiet">Nothing logged.</p>
+          <p class="sr-only">Nothing logged.</p>
         {:else}
           <ul class="meals">
             {#each group.meals as meal (meal.id)}
@@ -828,7 +832,7 @@
   }
 
   .link {
-    color: var(--accent);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
     font-weight: 500;
   }
@@ -837,9 +841,12 @@
   }
 
   .slot-head {
-    display: flex;
-    align-items: baseline;
-    gap: var(--sp-3);
+    justify-content: flex-start;
+  }
+  /* A meal with nothing in it is one line: its name and the way to add it. */
+  .card.empty {
+    padding-block: var(--sp-1);
+    gap: 0;
   }
   .slot-sum {
     font-size: var(--text-xs);
@@ -848,7 +855,8 @@
   }
 
   .meals {
-    margin: 0;
+    /* The rows' inset goes outside the card's text edge, under its heading. */
+    margin: 0 calc(-1 * (var(--sp-2) + var(--sp-3)));
     padding: 0;
     list-style: none;
     display: flex;
@@ -878,7 +886,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
   }
   .meal-time {
@@ -889,18 +897,18 @@
   }
   .meal-items {
     font-size: var(--text-sm);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .meal-macros {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   .est {
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .meal-meter {
@@ -915,10 +923,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    margin: 0 var(--sp-2) var(--sp-2);
-    padding: var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
+    margin: 0 calc(var(--sp-2) + var(--sp-3)) var(--sp-2);
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--border);
   }
   .facts {
     display: flex;
@@ -977,9 +984,9 @@
   }
   .micro-group-name {
     margin: 0;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     font-weight: 600;
-    color: var(--fg-faint);
+    color: var(--fg-muted);
   }
   .micro-list {
     margin: 0;
@@ -996,7 +1003,7 @@
     min-width: 0;
   }
   .micro + .micro {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .micro-top {
     display: flex;
@@ -1078,13 +1085,12 @@
     align-items: center;
     gap: 4px;
     margin-top: 2px;
-    padding: 2px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--warning) 16%, transparent);
-    color: var(--fg);
+    color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
     line-height: var(--leading-normal);
+  }
+  .warn-chip :global(svg) {
+    color: var(--warning);
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
@@ -1094,8 +1100,12 @@
     justify-content: space-between;
   }
   :global([data-phone]) .slot-head {
+    align-items: center;
     flex-wrap: wrap;
     row-gap: 0;
+  }
+  :global([data-phone]) .slot-head .btn {
+    min-height: 40px;
   }
   :global([data-phone]) .link {
     display: inline-flex;

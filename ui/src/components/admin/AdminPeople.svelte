@@ -248,8 +248,8 @@
     padding: var(--sp-3) 0;
     border-top: 1px solid var(--border);
   }
-  .row.off {
-    opacity: 0.7;
+  .row.off .name {
+    color: var(--fg-subtle);
   }
   .none {
     padding: var(--sp-3) 0;
@@ -283,18 +283,14 @@
     color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
+  /* A status is a word, not a chip. */
   .pill {
-    padding: 1px var(--sp-2);
-    border-radius: 999px;
-    background: var(--bg-sunken);
     font-size: var(--text-xs);
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .pill.state-active {
-    color: var(--success, var(--fg-muted));
-  }
-  .pill.state-disabled {
-    color: var(--danger);
+    color: var(--fg-subtle);
   }
   .facts {
     display: flex;

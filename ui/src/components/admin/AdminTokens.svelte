@@ -87,11 +87,10 @@
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
+  /* A status is a word, not a chip. */
   .pill {
-    padding: 1px var(--sp-2);
-    border-radius: 999px;
-    background: var(--bg-sunken);
     font-size: var(--text-xs);
+    font-weight: 500;
     color: var(--fg-muted);
   }
 </style>

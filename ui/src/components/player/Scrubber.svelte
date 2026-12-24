@@ -307,9 +307,9 @@
   .fill {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
-  /* An ad: hatched, in the warning colour ahead and the accent behind. */
+  /* An ad: hatched, in the warning colour ahead and the played colour behind. */
   .bar.ad {
     background: repeating-linear-gradient(
       -45deg,
@@ -320,8 +320,8 @@
   .bar.ad .fill {
     background: repeating-linear-gradient(
       -45deg,
-      var(--accent) 0 2px,
-      color-mix(in oklab, var(--accent) 45%, transparent) 2px 4px
+      var(--app-feed) 0 2px,
+      color-mix(in oklab, var(--app-feed) 45%, transparent) 2px 4px
     );
   }
 
@@ -331,7 +331,7 @@
     width: var(--thumb);
     height: var(--thumb);
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--app-feed);
     box-shadow:
       0 0 0 2px var(--float),
       var(--shadow-sm);

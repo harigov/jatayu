@@ -101,7 +101,7 @@
       onclick={() => screentime.setDevices(picked === d.device ? [] : [d.device])}
     >
       {#if screentime.status && d.device === screentime.status.device}
-        <span class="tag">this one</span>
+        <span class="side-count">this one</span>
       {/if}
     </SideRow>
   {/each}
@@ -117,7 +117,7 @@
     onclick={openSettings}
   >
     {#if notTracking}
-      <span class="tag">off</span>
+      <span class="side-count">off</span>
     {/if}
   </SideRow>
 </nav>
@@ -129,13 +129,16 @@
   /* Still clickable, only quieter: the choice is kept for when the summary or
      the timeline is back. */
   .side-nav :global(.dim) {
+    color: var(--fg-subtle);
+  }
+  .side-nav :global(.dim .side-icon) {
     opacity: 0.55;
   }
 
   .hint {
     margin: 0;
     padding: var(--sp-1) var(--sp-3) var(--sp-2);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 

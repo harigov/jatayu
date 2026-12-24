@@ -23,7 +23,7 @@
       <li>
         <ProposalGhost
           proposal={p}
-          color={p.kind === 'block' ? calendar.colorOfSubject(block!.subject) : 'var(--accent)'}
+          color={p.kind === 'block' ? calendar.colorOfSubject(block!.subject) : 'var(--app-todo)'}
         >
           <span class="plan-time">
             {#if block}{timeOfDay(new Date(block.start))}{:else if task?.dueTime}{formatClock(
@@ -42,7 +42,7 @@
 <style>
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
@@ -69,7 +69,7 @@
     flex: none;
     margin-right: var(--sp-2);
     font-variant-numeric: tabular-nums;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .plan-title {
     overflow: hidden;

@@ -50,7 +50,7 @@
 
   .label {
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-subtle);
   }
 

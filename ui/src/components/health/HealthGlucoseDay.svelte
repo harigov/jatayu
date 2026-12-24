@@ -558,7 +558,7 @@
     stroke: var(--fg-muted);
   }
   .insulin {
-    fill: var(--accent);
+    fill: var(--fg);
     stroke: var(--bg);
     stroke-width: 1.5;
   }
@@ -621,7 +621,7 @@
     height: 0;
     border-left: 5px solid transparent;
     border-right: 5px solid transparent;
-    border-bottom: 9px solid var(--accent);
+    border-bottom: 9px solid var(--fg);
   }
   .k.workout {
     width: 14px;

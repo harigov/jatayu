@@ -322,6 +322,10 @@
     align-items: flex-end;
     font-variant-numeric: tabular-nums;
   }
+  .row .name,
+  .gain .name {
+    font-weight: 500;
+  }
   .more {
     align-self: flex-start;
     color: var(--accent);
@@ -340,7 +344,7 @@
     font-size: var(--text-sm);
   }
   .big {
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     font-weight: 600;
   }
   /* A tint towards the text colour, so the words stay readable in both themes. */
@@ -391,5 +395,8 @@
     right: 50%;
     border-radius: 4px 0 0 4px;
     background: var(--danger);
+  }
+  :global([data-phone]) .sub {
+    font-size: var(--text-sm);
   }
 </style>

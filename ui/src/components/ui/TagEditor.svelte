@@ -166,6 +166,11 @@
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
+  .chip::before {
+    content: '#';
+    margin-right: -3px;
+    color: var(--fg-subtle);
+  }
   .chip:hover,
   .add:hover {
     color: var(--fg);
@@ -232,10 +237,10 @@
     white-space: nowrap;
   }
   .opt-tag .hash {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .opt-n {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }

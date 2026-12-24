@@ -35,6 +35,7 @@
   {#if task}<p class="of">{task.title}</p>{/if}
   <div class="custom">
     <input
+      class="field"
       type="date"
       bind:value={date}
       aria-label="Due date"
@@ -69,10 +70,5 @@
   }
   .custom input {
     flex: 1;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 6px var(--sp-2);
-    background: var(--bg-raised);
-    color: var(--fg);
   }
 </style>

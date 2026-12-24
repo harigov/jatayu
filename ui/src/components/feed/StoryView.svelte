@@ -809,11 +809,13 @@
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
+  /* The colour the article's own page is painted, so it has no edge. */
   .story {
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
+    background: var(--card);
   }
 
   /* What the reading settings hang from: the popover is placed under the pane. */
@@ -839,9 +841,9 @@
   }
   h1 {
     margin: 0;
-    font-size: var(--text-xl);
+    font-size: var(--text-2xl);
     font-weight: 600;
-    letter-spacing: -0.02em;
+    letter-spacing: var(--track-title);
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
     user-select: text;
@@ -897,7 +899,7 @@
   .bar > span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
   .along-label {
     flex: none;
@@ -924,7 +926,7 @@
     font-weight: 500;
   }
   .host {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   /* A small round dot between the facts, drawn rather than typed: the
      middle-dot glyph sits on whatever baseline the font gives it. */
@@ -942,7 +944,7 @@
   }
   .loading {
     padding: var(--sp-3) 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 
@@ -968,6 +970,15 @@
   }
   :global([data-phone]) .reading {
     padding: var(--sp-2) var(--sp-3) var(--sp-8);
+  }
+
+  /* The facts wrap often here, and a wrapped line would leave a dot dangling
+     at its end: the gap alone separates them. */
+  :global([data-phone]) .sep {
+    display: none;
+  }
+  :global([data-phone]) .meta {
+    gap: 4px var(--sp-2);
   }
 
   :global([data-phone]) .link {

@@ -38,10 +38,8 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius);
-    background: color-mix(in oklab, var(--tile) 16%, transparent);
+    width: 18px;
+    height: 18px;
     color: var(--tile);
   }
 
@@ -55,8 +53,8 @@
   }
 
   .title {
-    font-size: var(--text-sm);
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: 500;
     line-height: var(--leading-tight);
   }
 

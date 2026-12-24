@@ -493,14 +493,14 @@
     margin: 0;
     padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius-lg);
-    background: var(--bg-selected);
+    background: var(--bg-hover);
     font-size: var(--text-base);
     line-height: var(--leading-snug);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
   :global(.thread:where(.page)) .said {
-    max-width: 80%;
+    max-width: 75%;
     padding: var(--sp-2) var(--sp-4);
   }
   /* Pictures sit over the person's words, on the same side, as a row of
@@ -567,7 +567,7 @@
   }
   .gone {
     align-self: center;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-style: italic;
   }
@@ -588,7 +588,7 @@
   }
   .digest summary,
   .reasoning summary {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     cursor: pointer;
     user-select: none;
   }
@@ -606,7 +606,7 @@
     gap: var(--sp-2);
     margin: var(--sp-1) 0 0;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .asked a {
     display: inline-flex;
@@ -617,34 +617,20 @@
     color: var(--fg-muted);
   }
 
-  /* What the application said in the thread -- a job coming back. Faint and
-     centred between two hairlines, so that it reads as a mark in the margin of
-     the conversation and not as a message from either side of it. */
+  /* What the application said in the thread -- a job coming back. News to be
+     read, so plain words in the column, quieter than a message from either
+     side of the conversation. */
   .sysline {
     display: flex;
     flex-direction: column;
-    align-items: center;
     gap: var(--sp-1);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    text-align: center;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
   .sysline > p {
-    display: flex;
-    align-items: center;
-    align-self: stretch;
-    gap: var(--sp-3);
     margin: 0;
     line-height: var(--leading-snug);
     overflow-wrap: anywhere;
-  }
-  .sysline > p::before,
-  .sysline > p::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    min-width: var(--sp-4);
-    background: var(--border);
   }
   .sysline summary {
     cursor: pointer;
@@ -692,9 +678,8 @@
     display: grid;
     gap: 2px;
     padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border-strong);
     border-radius: var(--radius);
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     color: var(--fg);
     text-align: left;
   }
@@ -703,8 +688,7 @@
     font-size: var(--text-sm);
   }
   .choice:hover:not(:disabled) {
-    border-color: var(--accent);
-    background: var(--bg-hover);
+    background: var(--bg-active);
   }
   .choice:disabled {
     opacity: 0.6;
@@ -718,7 +702,7 @@
     margin: 0;
     padding: var(--sp-3);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--bg-raised);
     list-style: none;
     font-size: var(--text-sm);
@@ -735,7 +719,7 @@
     font-weight: 500;
   }
   .plan li.done {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .plan li.done > span:last-child {
     text-decoration: line-through;
@@ -783,7 +767,7 @@
     padding: 2px var(--sp-2) 2px 4px;
     margin-left: -4px;
     border-radius: var(--radius-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   .worked:hover {
@@ -830,7 +814,7 @@
   }
   .clock {
     flex: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   /* Held on a question only the person can answer, which may wait for
@@ -851,7 +835,7 @@
 
   .note {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     font-style: italic;
   }
@@ -877,7 +861,7 @@
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);
     font-weight: 500;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .copy:hover {
     background: var(--bg-hover);
@@ -926,7 +910,6 @@
   .md :global(.file-chip) {
     max-width: 100%;
     padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
     background: var(--bg-hover);
     color: var(--accent);
@@ -938,7 +921,7 @@
     cursor: pointer;
   }
   .md :global(.file-chip:hover) {
-    border-color: var(--accent);
+    background: var(--bg-active);
   }
   .md :global(ul),
   .md :global(ol) {
@@ -968,13 +951,11 @@
     font-family: var(--font-mono);
     font-size: 0.88em;
     padding: 0.1em 0.35em;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     background: var(--bg-sunken);
   }
   .md :global(pre) {
     padding: var(--sp-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg-sunken);
     /* Scrolled rather than wrapped: a wrapped command is a command that
@@ -985,7 +966,6 @@
   }
   .md :global(pre code) {
     padding: 0;
-    border: none;
     background: none;
     font-size: inherit;
     white-space: pre;
@@ -1002,7 +982,6 @@
     text-align: left;
   }
   .md :global(th) {
-    background: var(--bg-sunken);
     font-weight: 600;
   }
 

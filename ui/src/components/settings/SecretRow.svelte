@@ -115,7 +115,7 @@
         }}
       />
       {#if onsave}
-        <button class="btn btn-primary" type="submit" disabled={disabled || busy || !typed.trim()}>
+        <button class="btn btn-outline" type="submit" disabled={disabled || busy || !typed.trim()}>
           {busy ? 'Saving…' : 'Save'}
         </button>
       {/if}

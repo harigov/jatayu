@@ -87,11 +87,8 @@
   }
 
   .date {
-    padding: 1px 8px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--tile) 16%, transparent);
-    font-size: var(--text-xs);
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: 500;
     line-height: 18px;
   }
 
@@ -166,7 +163,7 @@
     background: var(--bg-sunken);
     box-shadow: 0 0 0 2px var(--float);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-muted);
   }
 
@@ -176,32 +173,26 @@
     color: var(--fg-muted);
   }
 
+  /* The person's own answer: a word, in the colour of what it says. */
   .yours {
-    align-self: flex-start;
-    padding: 2px 9px;
-    border-radius: var(--radius-pill);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     line-height: 18px;
   }
 
   .yours.yes {
-    background: color-mix(in oklab, var(--success) 14%, transparent);
     color: color-mix(in oklab, var(--success) 70%, var(--fg));
   }
 
   .yours.no {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
     color: color-mix(in oklab, var(--danger) 70%, var(--fg));
   }
 
   .yours.maybe {
-    background: color-mix(in oklab, var(--warning) 14%, transparent);
     color: color-mix(in oklab, var(--warning) 70%, var(--fg));
   }
 
   .yours.waiting {
-    background: color-mix(in oklab, var(--accent) 12%, transparent);
-    color: color-mix(in oklab, var(--accent) 70%, var(--fg));
+    color: var(--fg-muted);
   }
 </style>

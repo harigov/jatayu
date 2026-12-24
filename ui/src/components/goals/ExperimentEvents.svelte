@@ -166,9 +166,6 @@
     font-size: var(--text-sm);
   }
   .caution {
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--warning) 14%, var(--bg-sunken));
-    color: var(--fg);
+    color: var(--warning);
   }
 </style>

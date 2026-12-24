@@ -40,7 +40,7 @@
         <span class="reason" title={reason}>{reason}</span>
       {/if}
     </div>
-    <button class="btn btn-sm open" onclick={() => void open()}> Open Outbox </button>
+    <button class="btn btn-outline btn-sm open" onclick={() => void open()}> Open Outbox </button>
   </div>
 {/if}
 
@@ -51,9 +51,9 @@
     gap: var(--sp-3);
     margin: var(--sp-2);
     padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--danger);
-    border-radius: var(--radius);
-    background: color-mix(in oklab, var(--danger) 12%, var(--bg-raised));
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
     color: var(--fg);
     flex: none;
   }
@@ -80,16 +80,13 @@
   .reason {
     overflow: hidden;
     color: var(--fg-muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .open {
     flex: none;
-    border-color: var(--danger);
-    background: var(--danger);
-    color: #fff;
   }
 
   :global([data-phone]) .open {

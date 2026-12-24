@@ -48,8 +48,10 @@
     Trigger,
     Weekday,
   } from '../../lib/types'
+  import { LETTERED_WEEK } from '../../lib/ui/week'
   import AssistantToday from './AssistantToday.svelte'
   import ChangeLog from './ChangeLog.svelte'
+  import DayPicker from '../ui/DayPicker.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -99,16 +101,6 @@
   $effect(() => {
     void assistant.show(pane)
   })
-
-  const DAYS: { value: Weekday; label: string }[] = [
-    { value: 'mon', label: 'M' },
-    { value: 'tue', label: 'T' },
-    { value: 'wed', label: 'W' },
-    { value: 'thu', label: 'T' },
-    { value: 'fri', label: 'F' },
-    { value: 'sat', label: 'S' },
-    { value: 'sun', label: 'S' },
-  ]
 
   const OUTCOME_WORDS: Record<Outcome, string> = {
     running: 'Running',
@@ -593,19 +585,12 @@
                 <FactRow label="Once a month" value="On the {ordinal(schedule.dayOfMonth)}" />
               {:else}
                 <SettingRow label="Days" hint="No day chosen means every day.">
-                  <div class="days" role="group" aria-label="Days">
-                    {#each DAYS as d, i (i)}
-                      <button
-                        class="day"
-                        class:on={schedule.days.includes(d.value)}
-                        title={d.value}
-                        aria-pressed={schedule.days.includes(d.value)}
-                        onclick={() => toggleDay(d.value)}
-                      >
-                        {d.label}
-                      </button>
-                    {/each}
-                  </div>
+                  <DayPicker
+                    week={LETTERED_WEEK}
+                    picked={schedule.days}
+                    ontoggle={toggleDay}
+                    label="Days"
+                  />
                 </SettingRow>
               {/if}
             {:else if editing.trigger.type === 'beforeEvent'}
@@ -898,21 +883,21 @@
         {#each PROPOSAL_KINDS as kind (kind)}
           {@const rows = proposals.forKind(kind)}
           {#if rows.length > 0}
-            <p class="lead heading">{PROPOSAL_KIND_LABELS[kind]}</p>
+            <p class="eyebrow heading">{PROPOSAL_KIND_LABELS[kind]}</p>
             {#each rows as p (p.id)}
               {#if kind === 'skill'}
-                <ProposalGhost proposal={p} color="var(--accent)" onopen={() => openAbout(p)}>
+                <ProposalGhost proposal={p} color="var(--fg-subtle)" onopen={() => openAbout(p)}>
                   <SkillProposalPreview proposal={p} />
                 </ProposalGhost>
               {:else}
-                <ProposalGhost proposal={p} color="var(--accent)" onopen={() => openAbout(p)} />
+                <ProposalGhost proposal={p} color="var(--fg-subtle)" onopen={() => openAbout(p)} />
               {/if}
             {/each}
           {/if}
         {/each}
       {/if}
 
-      <p class="lead heading">Recently answered</p>
+      <p class="eyebrow heading">Recently answered</p>
       {#if loadingAnswered}
         <Loading />
       {:else if answered.length === 0}
@@ -948,7 +933,8 @@
   }
 
   .dim {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
     font-size: var(--text-sm);
   }
 
@@ -970,12 +956,19 @@
     gap: var(--sp-2);
     padding: var(--sp-4);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
   }
 
-  .card.unseen {
-    border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
+  /* A run not looked at yet has the dot of something unread. */
+  .card.unseen .cardhead::before {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-right: calc(-1 * var(--sp-1));
+    border-radius: 50%;
+    background: var(--accent);
   }
 
   /* Off is said in words and in quieter text, not by fading the whole card:
@@ -997,22 +990,15 @@
     font-weight: 600;
   }
 
+  /* An outcome or a dream's scope: a word, since it is not pressed. */
   .pill {
-    padding: 1px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-xs);
+    font-weight: 500;
   }
 
   .pill.failed {
-    background: color-mix(in oklab, var(--danger) 18%, var(--bg-hover));
-    color: var(--fg);
-  }
-
-  .pill.done {
-    background: color-mix(in oklab, var(--accent) 16%, var(--bg-hover));
-    color: var(--fg);
+    color: var(--danger);
   }
 
   .reason {
@@ -1063,29 +1049,9 @@
   }
 
   .hint {
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
     line-height: 1.5;
-  }
-
-  .days {
-    display: flex;
-    gap: 4px;
-  }
-
-  .day {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    background: var(--bg-hover);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-  }
-
-  .day.on {
-    background: var(--accent);
-    color: var(--fg-on-accent);
   }
 
   .memtext {
@@ -1099,21 +1065,9 @@
     text-decoration: underline dotted;
   }
 
-  /* A group heading in the memory list and the "Waiting for you" pane --
-     the same weight as `.lead` but a touch heavier, so it reads as a label
-     rather than another sentence of explanation. */
+  /* A group of proposals, and what was answered lately. */
   .heading {
     margin-top: var(--sp-2);
-    color: var(--fg);
-    font-size: var(--text-sm);
-    font-weight: 600;
-  }
-
-  /* The dream's scope, beside its name. Its own colour would be one too many
-     -- this reuses the same muted pill every outcome word already draws. */
-  .pill.dream {
-    background: color-mix(in oklab, var(--accent) 14%, var(--bg-hover));
-    color: var(--fg-muted);
   }
 
   .runlog {
@@ -1173,46 +1127,12 @@
     min-height: 44px;
     padding: var(--sp-2) 0;
   }
-  :global([data-phone] .set-row > .set-control:has(> .days)) {
-    flex: 1 1 100%;
-  }
-  :global([data-phone]) .days {
-    width: 100%;
-  }
   :global([data-phone]) .cardfoot:has(.btn) {
     gap: var(--sp-2);
     margin-inline: 0;
   }
   :global([data-phone]) .cardfoot .btn {
     min-height: 44px;
-  }
-  :global([data-phone]) .day {
-    flex: 1;
-    min-width: 0;
-    height: 44px;
-  }
-  /* A proposal's answers on a line of their own, as wide as they need: the
-     card is the width of the screen, and beside a caption two buttons left it
-     a few letters. Over the component's own rule, which only does this in a
-     column under 280px. */
-  :global([data-phone]) .panes :global(.proposal:not(.compact) .answers) {
-    flex-basis: 100%;
-    justify-content: flex-end;
-    gap: var(--sp-2);
-  }
-  :global([data-phone]) .panes :global(.proposal .answers > button) {
-    min-height: 44px;
-    padding: 0 var(--sp-4);
-    font-size: var(--text-sm);
-  }
-  :global([data-phone]) .panes :global(.proposal .open),
-  :global([data-phone]) .panes :global(.proposal .caption),
-  :global([data-phone]) .panes :global(.proposal .why) {
-    white-space: normal;
-  }
-  :global([data-phone]) .panes :global(.proposal .open) {
-    min-height: 44px;
-    padding: var(--sp-1) 0;
   }
   /* What the Overview and Assistant pass added beside it: the card's own
      padding, the head's spacer dropped when it wraps, the "more" links at a
