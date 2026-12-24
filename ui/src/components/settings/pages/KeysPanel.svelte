@@ -176,6 +176,14 @@
     ).map((seconds) => ({ value: seconds, label: seconds === 0 ? 'Never' : `${seconds} s` })),
   )
 
+  /** Where words go in as they are said, by desktop. */
+  const LIVE_HINTS: Record<VoiceTypingSettings['platform'], string> = {
+    wayland: 'On GNOME, the words show where you are typing as you say them.',
+    x11: 'Hands-free, the words are typed as you say them.',
+    windows: 'Hands-free, the words are typed as you say them.',
+    macos: 'Hands-free, the words are typed as you say them.',
+  }
+
   // A menu keeps showing what was picked, so after a refused change these are
   // drawn again from what is stored.
   let refusals = $state(0)
@@ -186,6 +194,7 @@
     mode: VoiceTypingKeyMode | null = null,
     clean: boolean | null = null,
     finishAfterPause: number | null = null,
+    live: boolean | null = null,
   ) {
     voiceTypingNotice = null
     voiceTypingBusy = true
@@ -196,6 +205,7 @@
         mode,
         clean,
         finishAfterPause,
+        live,
       )
       voiceTypingKey = boxed(voiceTyping.key, voiceTyping.shortcut)
       if (voiceTyping.enabled && !voiceTyping.key.registered && voiceTyping.key.problem) {
@@ -523,6 +533,17 @@
             onchange={(seconds: number) => saveVoiceTyping(true, null, null, null, seconds)}
           />
         {/key}
+        <SwitchRow
+          label="Type while you speak"
+          hint={LIVE_HINTS[voiceTyping.platform]}
+          info={voiceTyping.platform === 'wayland'
+            ? 'Needs the GNOME extension from Settings → Screen time, and you must log out and back in once after installing or updating it. In other apps and desktops, the words show in the corner of the screen until you finish.'
+            : 'While you hold the key to talk, the words show in the corner of the screen and are typed when you let go. Words typed as you speak are not written up.'}
+          checked={voiceTyping.live}
+          disabled={voiceTypingBusy}
+          child
+          onchange={(on: boolean) => saveVoiceTyping(true, null, null, null, null, on)}
+        />
         <SwitchRow
           label="Write it up with the medium model"
           hint="Cleans up and punctuates. Off, it types exactly what was heard."

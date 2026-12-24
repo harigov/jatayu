@@ -6,7 +6,9 @@
 //! the speaker's own corrections applied, punctuated -- and pasted there. A
 //! card in the panel ([`crate::panel`]) says what is happening: listening,
 //! with the words as they are heard and a level meter; writing; done; or, when
-//! nothing could be typed, why, with the text and a Copy button. See
+//! nothing could be typed, why, with the text and a Copy button. Where the
+//! desktop allows it the words are in the field too, while they are being said
+//! ([`live`]). See
 //! `docs/plans/voice-typing.md` and `docs/plans/panel.md`.
 //!
 //! Not to be confused with [`crate::dictation`], mail's write-by-voice inside
@@ -33,6 +35,7 @@ use linux as platform;
 mod other;
 #[cfg(not(target_os = "linux"))]
 use other as platform;
+mod live;
 pub mod paste;
 pub mod pill;
 
@@ -56,6 +59,7 @@ use crate::audio::engine::{AudioEngine, EngineEvent, EngineOptions, EngineSink};
 use crate::hotkey::{self, Binding, Hotkeys, KeyStatus};
 use crate::panel::{self, Action, Block, Kind, Mode, Owner, Panel, Speaker, Tone, Turn};
 use crate::state::AppState;
+use live::{Ending, Live, Put};
 
 /// The id of voice typing's card in the panel. There is one microphone, so one
 /// dictation at a time and never more than one card.
@@ -96,6 +100,9 @@ pub struct Config {
     /// saying something. `0` waits for the key. Never while the key is held:
     /// letting go is the end then.
     pub finish_after_pause: f32,
+    /// Put the words in the field while they are being said, where the
+    /// desktop allows it ([`live`]). Off, they are typed when it ends.
+    pub live: bool,
 }
 
 impl Default for Config {
@@ -106,6 +113,7 @@ impl Default for Config {
             mode: KeyMode::Toggle,
             clean: true,
             finish_after_pause: DEFAULT_PAUSE_SECONDS,
+            live: true,
         }
     }
 }
@@ -872,8 +880,8 @@ fn emit(
 }
 
 /// Show what the speech model has made of what was said so far, on the card
-/// of dictation `seq` if it is still up and has not been typed. Said once per
-/// utterance, so this is rare; the same words again change nothing.
+/// of dictation `seq` if it is still up and has not been typed. Said a few
+/// times a second at most; the same words again change nothing.
 fn heard(app: &AppHandle, seq: u64, words: String) {
     let mut inner = locked(app);
     let Some(typing) = inner.last.as_mut().filter(|t| t.seq == seq && t.phase <= Phase::Writing)
@@ -1000,7 +1008,10 @@ async fn run(
 ) {
     let hands_free = config.mode != KeyMode::Hold;
     let pause = pause_after_speech(config.finish_after_pause);
-    let heard = match hear(&app, seq, inbox, messages, pause, hands_free).await {
+    let live = config.live.then(|| Live::start(&app, hands_free));
+    // Dropped wherever this returns, and with the task when it is cancelled:
+    // words only shown in the field are taken away then.
+    let (heard, live) = match hear(&app, seq, inbox, messages, pause, hands_free, live).await {
         Ok(Some(heard)) => heard,
         Ok(None) => return,
         // Said only now that `hear` has let go of the microphone: the card
@@ -1025,6 +1036,24 @@ async fn run(
         fail(&app, seq, "Nothing was heard.", None, NOTHING_LINGER).await;
         return;
     }
+    let ending = match live {
+        Some(live) => live.finish(&text).await,
+        None => Ending::Nothing,
+    };
+    let shown = match ending {
+        Ending::Nothing => None,
+        Ending::Shown(shown) => Some(shown),
+        Ending::Typed => {
+            typed_already(&app, seq, text).await;
+            return;
+        }
+        Ending::Partly(why) => {
+            if hold(&app, seq, text.clone(), None) {
+                fail(&app, seq, &why, Some(text), COPY_LINGER).await;
+            }
+            return;
+        }
+    };
     if !emit(&app, seq, Phase::Writing, None, None) {
         return;
     }
@@ -1044,6 +1073,18 @@ async fn run(
             } else {
                 e.message
             };
+            // It is in the field already, for them to see: better left there
+            // than taken away.
+            if let Some(shown) = shown {
+                match shown.commit(&text).await {
+                    Put::Typed => {
+                        let message = "Typed as it was heard, not written up.";
+                        fail(&app, seq, message, None, NOTHING_LINGER).await;
+                        return;
+                    }
+                    Put::Refused | Put::Unknown => {}
+                }
+            }
             if hold(&app, seq, text.clone(), None) {
                 fail(&app, seq, &message, Some(text), FAILURE_LINGER).await;
             }
@@ -1053,6 +1094,10 @@ async fn run(
     let id = assist["id"].as_str().map(str::to_string);
     let result = assist["result"].as_str().unwrap_or_default().trim().to_string();
     if result.is_empty() {
+        // Now, and not once the card has gone: another may have begun by then.
+        if let Some(shown) = shown {
+            shown.clear().await;
+        }
         settle(&app, id.as_deref(), "cancelled").await;
         fail(&app, seq, "Nothing to type.", None, NOTHING_LINGER).await;
         return;
@@ -1062,8 +1107,23 @@ async fn run(
         settle(&app, id.as_deref(), "cancelled").await;
         return;
     }
-    let token = locked(&app).token.clone();
-    match paste::paste(&app, &result, token).await {
+    // In place of the words shown, or pasted: what cannot go in that way -- a
+    // write-up of several lines -- is taken out of the field first.
+    let put = match shown {
+        Some(shown) => shown.commit(&result).await,
+        None => Put::Refused,
+    };
+    let typed = match put {
+        Put::Typed => Ok(()),
+        // Never pasted as well: a desktop that was only slow would then have
+        // typed it twice.
+        Put::Unknown => Err("The desktop did not say whether it was typed.".to_string()),
+        Put::Refused => {
+            let token = locked(&app).token.clone();
+            paste::paste(&app, &result, token).await
+        }
+    };
+    match typed {
         Ok(()) => {
             let shown = emit(&app, seq, Phase::Done, None, None);
             let typed = locked(&app).pending.take_if(|p| p.seq == seq);
@@ -1082,6 +1142,22 @@ async fn run(
     }
 }
 
+/// Finish a dictation whose words were all typed as they were said: keep the
+/// record of it that every one has, as heard, and say so.
+async fn typed_already(app: &AppHandle, seq: u64, text: String) {
+    let shown = emit(app, seq, Phase::Done, None, None);
+    let session = app.state::<AppState>().session().as_session();
+    let args = json!({ "text": text, "clean": false });
+    match session.call(Ctx::local(), "dictate", args).await {
+        Ok(assist) => settle(app, assist["id"].as_str(), "replaced").await,
+        Err(e) => tracing::debug!(error = %e, "could not keep a record of a dictation"),
+    }
+    if shown {
+        tokio::time::sleep(DONE_LINGER).await;
+        dismiss(app, seq);
+    }
+}
+
 /// Everything from the key to the words: open the microphone, listen, stop,
 /// and take what was heard. `None` when it was cancelled or another has
 /// begun; an error, for the card, when it failed.
@@ -1094,6 +1170,8 @@ async fn run(
 /// and, while `hands_free`, asks the session to end on a pause of `pause`
 /// after somebody's words ([`pause_after_speech`]): stopping talking is then
 /// the end, as the key would be.
+///
+/// `live` is told every word on the way, and handed back with them all.
 async fn hear(
     app: &AppHandle,
     seq: u64,
@@ -1101,7 +1179,8 @@ async fn hear(
     mut messages: UnboundedReceiver<Msg>,
     pause: Option<Duration>,
     mut hands_free: bool,
-) -> Result<Option<String>, Failure> {
+    live: Option<Live>,
+) -> Result<Option<(String, Option<Live>)>, Failure> {
     if !emit(app, seq, Phase::Starting, None, None) {
         return Ok(None);
     }
@@ -1245,6 +1324,9 @@ async fn hear(
             }
             Msg::HandsFree => {
                 hands_free = true;
+                if let Some(live) = &live {
+                    live.hands_free();
+                }
                 if let (Some(input), Some(_)) = (&session, pause) {
                     let _ = input.send(DictationInput::EndAfterPause(pause));
                 }
@@ -1254,7 +1336,12 @@ async fn hear(
             Msg::Session(DictationEvent::Trouble { message }) => {
                 tracing::warn!(error = %message, "a piece of a voice typing was not transcribed");
             }
-            Msg::Session(DictationEvent::Heard { text }) => heard(app, seq, text),
+            Msg::Session(DictationEvent::Heard { text, pending }) => {
+                if let Some(live) = &live {
+                    live.heard(&text, &pending);
+                }
+                heard(app, seq, text);
+            }
             // It stopped listening by itself -- a pause after the words, a
             // long quiet, the time limit -- and hears nothing more: the card
             // stops saying it is listening now, not once the last words are
@@ -1283,7 +1370,7 @@ async fn hear(
         DictationEnd::Stopped
         | DictationEnd::Paused
         | DictationEnd::Silence
-        | DictationEnd::TimeLimit => Ok(Some(text)),
+        | DictationEnd::TimeLimit => Ok(Some((text, live))),
         DictationEnd::Cancelled => Ok(None),
         // A connection to the server that dropped part way still hands over
         // what it had heard: worth keeping, and saying it again is not.
@@ -1466,6 +1553,7 @@ pub struct VoiceTypingSettings {
     pub mode: KeyMode,
     pub clean: bool,
     pub finish_after_pause: f32,
+    pub live: bool,
     pub key: KeyStatus,
     /// `wayland`, `x11`, `windows` or `macos`.
     pub platform: &'static str,
@@ -1479,6 +1567,7 @@ fn settings(app: &AppHandle) -> VoiceTypingSettings {
         mode: config.mode,
         clean: config.clean,
         finish_after_pause: config.finish_after_pause,
+        live: config.live,
         key: app.state::<Hotkeys>().status(app, Binding::VoiceTyping),
         platform: crate::writing::platform_label(app),
     }
@@ -1490,7 +1579,8 @@ pub async fn voice_typing_settings(app: AppHandle) -> CommandResult<VoiceTypingS
 }
 
 /// Switch dictation on or off, or change its key, how the key works,
-/// whether what is heard is written up, or how long a pause finishes it.
+/// whether what is heard is written up, how long a pause finishes it, or
+/// whether the words are typed as they are said.
 #[tauri::command]
 pub async fn set_voice_typing_settings(
     app: AppHandle,
@@ -1499,6 +1589,7 @@ pub async fn set_voice_typing_settings(
     mode: Option<KeyMode>,
     clean: Option<bool>,
     finish_after_pause: Option<f32>,
+    live: Option<bool>,
 ) -> CommandResult<VoiceTypingSettings> {
     let mut config = load_config();
     if let Some(shortcut) = shortcut {
@@ -1508,6 +1599,7 @@ pub async fn set_voice_typing_settings(
     config.enabled = enabled;
     config.mode = mode.unwrap_or(config.mode);
     config.clean = clean.unwrap_or(config.clean);
+    config.live = live.unwrap_or(config.live);
     if let Some(seconds) = finish_after_pause {
         if !seconds.is_finite() || !(0.0..=MAX_PAUSE_SECONDS).contains(&seconds) {
             return Err(CommandError::new(

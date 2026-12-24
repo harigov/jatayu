@@ -1427,6 +1427,7 @@ export interface Commands {
   removeFromQueue: { args: { ids: QueueEntryId[] }; result: void }
   removePronunciation: { args: { word: string }; result: AgentSettings }
   removePushPhone: { args: { id?: string; endpoint?: string }; result: boolean }
+  renameConversation: { args: { id: ConversationId; title: string }; result: Conversation }
   renameFile: { args: { id: string; name: string }; result: FileEntry }
   renameFolder: { args: { path: string; name: string }; result: string }
   renderIllustration: {
@@ -2373,6 +2374,7 @@ export const COMMAND_NAMES = {
   removeFromQueue: 'remove_from_queue',
   removePronunciation: 'remove_pronunciation',
   removePushPhone: 'remove_push_phone',
+  renameConversation: 'rename_conversation',
   renameFile: 'rename_file',
   renameFolder: 'rename_folder',
   renderIllustration: 'render_illustration',
@@ -3180,6 +3182,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'remove_from_queue',
   'remove_pronunciation',
   'remove_push_phone',
+  'rename_conversation',
   'rename_file',
   'rename_folder',
   'render_illustration',
@@ -3697,6 +3700,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'remove_from_queue',
   'remove_pronunciation',
   'remove_push_phone',
+  'rename_conversation',
   'rename_file',
   'rename_folder',
   'render_story_audio',
@@ -4105,6 +4109,7 @@ export const CHANGE_KINDS = {
   remove_from_queue: 'queue',
   remove_pronunciation: 'settings',
   remove_push_phone: 'notice',
+  rename_conversation: 'conversation',
   rename_file: 'file',
   rename_folder: 'file',
   replace_file_content: 'file',

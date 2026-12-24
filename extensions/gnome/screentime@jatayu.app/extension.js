@@ -1,12 +1,15 @@
 // What the Jatayu app needs of GNOME Shell and cannot do from outside it: to
 // know which application had your attention, reported to the app as
-// heartbeats, and to put the app's own windows back where they were.
+// heartbeats, to put the app's own windows back where they were, and to show
+// what you dictate in the field you are dictating it into as you say it.
 //
 // GNOME on Wayland tells no ordinary program which window has focus, so the
 // app cannot watch it from outside; code running inside gnome-shell can. Nor
 // does it tell a program where its windows are, or let it move them: the
 // second half, `Windows` below, answers that over D-Bus, to each program about
-// its own windows alone.
+// its own windows alone. Nor does it let a program write in another's text
+// field, as an input method does: `Typing`, at the end of that, does so for the
+// app's voice typing, and for a caller who knows the token below and no other.
 //
 // The first half watches the focused window, the idle
 // time and the lock screen, joins what it sees into runs, and posts the runs
@@ -32,8 +35,10 @@
 // at every lock. Nothing is drawn, here or on the lock screen; while locked
 // it only stops counting.
 
+import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import Gio from "gi://Gio";
+import IBus from "gi://IBus";
 import Meta from "gi://Meta";
 import Soup from "gi://Soup?version=3.0";
 import Shell from "gi://Shell";
@@ -77,9 +82,34 @@ const WINDOWS_INTERFACE = `
 // How long a window asked for before it appeared is waited for.
 const PLACE_WITHIN_MS = 15 * 1000;
 
+// Writing what is dictated in the field that has the keyboard. Its other half
+// is `crates/jatayu-app/src/voicetyping/live/linux.rs`.
+const TYPING_PATH = "/app/jatayu/Typing";
+const TYPING_INTERFACE = `
+<node>
+  <interface name="app.jatayu.Typing">
+    <method name="Compose">
+      <arg type="s" direction="in" name="token"/>
+      <arg type="s" direction="in" name="text"/>
+      <arg type="b" direction="out" name="shown"/>
+    </method>
+    <method name="Commit">
+      <arg type="s" direction="in" name="token"/>
+      <arg type="s" direction="in" name="text"/>
+      <arg type="b" direction="out" name="typed"/>
+    </method>
+    <method name="Cancel">
+      <arg type="s" direction="in" name="token"/>
+    </method>
+  </interface>
+</node>`;
+// Wayland gives a field at most 4000 bytes at a time.
+const MOST_BYTES = 3900;
+
 export default class ScreenTimeExtension extends Extension {
   enable() {
     this._windows = new Windows();
+    this._typing = new Typing(() => this._config?.token);
 
     // The config as last read (null until there is one), and its text, so
     // an unchanged file is not reparsed.
@@ -145,6 +175,8 @@ export default class ScreenTimeExtension extends Extension {
   disable() {
     this._windows?.destroy();
     this._windows = null;
+    this._typing?.destroy();
+    this._typing = null;
     if (this._focusId) global.display.disconnect(this._focusId);
     for (const id of [
       this._tickId,
@@ -540,6 +572,130 @@ class Windows {
     this._drawing.add(actor);
     actor.connectObject("first-frame", drawn, "destroy", gone, this);
   }
+}
+
+// --- Dictation, in the field it is for --------------------------------------
+
+// Serves `app.jatayu.Typing` beside `Windows`. What is being said is shown in
+// the field that has the keyboard the way an input method shows a word half
+// typed -- underlined, and not yet part of the text -- so it can go on
+// changing, and is only then put in, or taken away.
+//
+// It writes in other programs' windows, which GNOME lets no program do unasked,
+// so a caller must know the token in the app's config, which only this user's
+// own programs can read. Nothing is written while the screen is locked, in a
+// password field, or with a character in it that could press Enter.
+class Typing {
+  constructor(token) {
+    this._token = token;
+    // The caller whose words are showing, and the watch on it: they are taken
+    // away if it goes.
+    this._sender = null;
+    this._watchId = 0;
+    this._object = Gio.DBusExportedObject.wrapJSObject(TYPING_INTERFACE, this);
+    this._object.export(Gio.DBus.session, TYPING_PATH);
+  }
+
+  destroy() {
+    this._clear();
+    this._object.unexport();
+  }
+
+  // Show `text` as what is being typed, in place of what was shown before.
+  // False if there is no field to show it in.
+  ComposeAsync([token, text], invocation) {
+    this._answer(invocation, token, () => {
+      if (!canType(text)) {
+        this._clear();
+        return new GLib.Variant("(b)", [false]);
+      }
+      this._watch(invocation.get_sender());
+      show(text);
+      return new GLib.Variant("(b)", [true]);
+    });
+  }
+
+  // Put `text` in the field, in place of what was shown.
+  CommitAsync([token, text], invocation) {
+    this._answer(invocation, token, () => {
+      this._clear();
+      const can = canType(text);
+      if (can) Main.inputMethod.commit(text);
+      return new GLib.Variant("(b)", [can]);
+    });
+  }
+
+  // Take away what was shown.
+  CancelAsync([token], invocation) {
+    this._answer(invocation, token, () => {
+      this._clear();
+      return null;
+    });
+  }
+
+  _answer(invocation, token, work) {
+    const name = "app.jatayu.Typing.Failed";
+    if (!token || token !== this._token()) {
+      invocation.return_dbus_error(name, "not the Jatayu app");
+      return;
+    }
+    try {
+      invocation.return_value(work());
+    } catch (e) {
+      invocation.return_dbus_error(name, e.message);
+    }
+  }
+
+  _watch(sender) {
+    if (this._sender === sender) return;
+    this._unwatch();
+    this._sender = sender;
+    this._watchId = Gio.bus_watch_name_on_connection(
+      Gio.DBus.session,
+      sender,
+      Gio.BusNameWatcherFlags.NONE,
+      null,
+      () => this._clear(),
+    );
+  }
+
+  _unwatch() {
+    if (this._watchId) Gio.bus_unwatch_name(this._watchId);
+    this._watchId = 0;
+    this._sender = null;
+  }
+
+  _clear() {
+    if (!this._sender) return;
+    this._unwatch();
+    show(null);
+  }
+}
+
+// Whether a field that takes text has the keyboard, and `text` may go in it.
+function canType(text) {
+  const input = Main.inputMethod;
+  if (!input?.currentFocus || Main.sessionMode.isLocked) return false;
+  // Kept by the Shell as IBus says them, not as Clutter does.
+  const { PASSWORD, PIN } = IBus.InputPurpose;
+  if (input._purpose === PASSWORD || input._purpose === PIN) return false;
+  const { HIDDEN_TEXT, PRIVATE } = IBus.InputHints;
+  if (input._hints & (HIDDEN_TEXT | PRIVATE)) return false;
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(text)) return false;
+  return new TextEncoder().encode(text).length <= MOST_BYTES;
+}
+
+// Show `text` with the cursor after it, or nothing for null. Cleared, not put
+// in, if the field loses the keyboard meanwhile.
+function show(text) {
+  const end = text ? [...text].length : 0;
+  Main.inputMethod.set_preedit_text(
+    text || null,
+    end,
+    end,
+    Clutter.PreeditResetMode.CLEAR,
+  );
 }
 
 // Move `win`, which keeps its size, to where `asked` says.

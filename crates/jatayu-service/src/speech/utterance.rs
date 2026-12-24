@@ -95,6 +95,15 @@ pub trait UtteranceTranscriber: Send + Sync {
     fn may_hang(&self) -> bool {
         false
     }
+
+    /// Whether an utterance may be heard while it is still being said, again
+    /// and again as it grows, to show its words as they come
+    /// ([`crate::speech::live::LiveTranscription::start_hearing_early`]). Only
+    /// one on this computer: one reached over a connection would be sent, and
+    /// charged for, the same audio many times over.
+    fn hears_early(&self) -> bool {
+        false
+    }
 }
 
 /// The configured speech model, as a [`UtteranceTranscriber`] told to expect
@@ -412,6 +421,10 @@ impl LocalUtterances {
 
 #[cfg(feature = "speech")]
 impl UtteranceTranscriber for LocalUtterances {
+    fn hears_early(&self) -> bool {
+        true
+    }
+
     fn hear<'a>(&'a self, samples: &'a [i16]) -> BoxFuture<'a, CommandResult<String>> {
         Box::pin(async move { Ok(self.hear_local(samples).await?.text) })
     }

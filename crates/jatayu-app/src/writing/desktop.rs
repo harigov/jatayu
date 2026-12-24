@@ -15,6 +15,7 @@
 //! macOS asks once, in System Settings → Privacy & Security →
 //! Accessibility, before it lets an application press keys anywhere.
 
+use std::cell::RefCell;
 use std::time::Duration;
 
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
@@ -39,6 +40,45 @@ fn press_with_command(key: Key) -> Result<(), String> {
     let typed = enigo.key(key, Direction::Click).map_err(|e| e.to_string());
     let _ = enigo.key(platform::COMMAND, Direction::Release);
     typed
+}
+
+thread_local! {
+    /// What [`type_text`] types with, kept between one piece of text and the
+    /// next. On X11 a character with no key of its own -- a capital, a
+    /// question mark -- is given a spare one, which is taken away again with
+    /// the `Enigo`: made afresh for each piece, it would be gone before a busy
+    /// application had looked up what was pressed.
+    static TYPIST: RefCell<Option<Enigo>> = const { RefCell::new(None) };
+}
+
+/// Why [`type_text`] did not type it all.
+pub(crate) enum NotTyped {
+    /// Nothing was typed.
+    Nothing(String),
+    /// It stopped part way, or may have.
+    PartWay(String),
+}
+
+/// Type `text` as keys would, leaving the clipboard alone, having first let go
+/// of every modifier a shortcut may still be holding. On the main thread.
+pub(crate) fn type_text(text: &str) -> Result<(), NotTyped> {
+    TYPIST.with_borrow_mut(|held| {
+        let typist = match held {
+            Some(typist) => typist,
+            None => held.insert(
+                Enigo::new(&Settings::default()).map_err(|e| NotTyped::Nothing(e.to_string()))?,
+            ),
+        };
+        for modifier in [Key::Shift, Key::Control, Key::Alt, Key::Meta] {
+            let _ = typist.key(modifier, Direction::Release);
+        }
+        let typed = typist.text(text).map_err(|e| NotTyped::PartWay(e.to_string()));
+        // One that failed may have lost the display: the next is made anew.
+        if typed.is_err() {
+            *held = None;
+        }
+        typed
+    })
 }
 
 /// Press the shortcut that copies the selection.

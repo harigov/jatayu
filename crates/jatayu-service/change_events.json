@@ -3948,6 +3948,18 @@
       ]
     },
     {
+      "command": "rename_conversation",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "conversation",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "confirm_tool_call",
       "events": []
     },

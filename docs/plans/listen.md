@@ -47,6 +47,9 @@ Three features on the speech layers in `docs/plans/voice.md`:
   model pass used to do. There is one Listen button; "Read as written" is gone.
 - **Save as audio is the rare case** and lives in the story's menu (the quiet
   end of the toolbar on a desktop); Listen is the button where it was.
+- **The words come while they are being said**, when the speech model is on the
+  computer: since December 2026, see
+  [words-as-you-speak.md](words-as-you-speak.md).
 - **Dictation ends on Stop, after 15 seconds of quiet, or after three minutes.**
   Both limits are counted in audio, not wall-clock time.
 - **A spoken instruction is not a typed one.** `draft_with_ai` takes

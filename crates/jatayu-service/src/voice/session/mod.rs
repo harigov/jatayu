@@ -765,6 +765,8 @@ impl Session {
                     self.send(VoiceOutput::Pause);
                 }
             }
+            // Whole turns are answered, never half of one, and none is asked for.
+            LiveEvent::Hearing { .. } => {}
             LiveEvent::Ended { utterance, .. } => {
                 if self.muted || self.interrupted {
                     self.utterances.remove(&utterance);

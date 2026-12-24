@@ -7,9 +7,10 @@ small extension is the collector: it watches the focused window, the idle
 time and the lock screen, and posts runs of "this application, from then to
 then" to the app every thirty seconds. See `docs/plans/screentime.md`.
 
-It does one more thing GNOME on Wayland keeps from programs: it tells Jatayu
+It does two more things GNOME on Wayland keeps from programs. It tells Jatayu
 where its own windows are, and puts them back there when the app starts (see
-"Windows" below).
+"Windows" below). And it shows what you dictate in the field you are dictating
+into, as you say it (see "Typing" below).
 
 ## Installing
 
@@ -68,6 +69,28 @@ Shell's bus name, `org.gnome.Shell`:
 "The caller's" is by process id, as the bus reports it: no program learns of, or
 moves, a window that is not its own. The app's half is
 `crates/jatayu-app/src/windows/keep/linux/gnome.rs`.
+
+## Typing
+
+The extension serves `app.jatayu.Typing` at `/app/jatayu/Typing` for voice
+typing (`docs/plans/voice-typing.md`):
+
+- `Compose(s token, s text) -> b`: shows `text` in the field that has the
+  keyboard the way an input method shows a word half typed: underlined, not yet
+  part of the text, and replaced by the next `Compose`.
+- `Commit(s token, s text) -> b`: puts `text` in the field in its place.
+- `Cancel(s token)`: takes it away. So does the caller leaving the bus.
+
+Both answer false when they cannot: no field has the keyboard, or it is one
+that takes no input method (an X11 application's, mostly); it is a password or says it is private; the
+screen is locked; or the text has a line break or another control character in
+it, or is too long for Wayland. The app then types the words as it did before,
+all at the end.
+
+Writing in another program's window is what GNOME keeps from programs, so the
+caller must send the token from `screentime-gnome.json`, which only this user's
+own programs can read. The app's half is
+`crates/jatayu-app/src/voicetyping/live/linux.rs`.
 
 An update of the app writes the new extension over an installed one as it
 starts; the Shell loads it at the next login.

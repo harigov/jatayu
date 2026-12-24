@@ -168,11 +168,13 @@ assert.deepEqual(targetsFor(['area', 'goal']), ['purpose'])
 assert.deepEqual(new Set(targetsFor(['task', 'item'])), new Set(['todo', 'library']))
 
 // A kind that deliberately reloads nothing contributes nothing.
-assert.deepEqual(targetsFor(['conversation', 'skill']), [])
+assert.deepEqual(targetsFor(['skill']), [])
+// A conversation's list is read again, for the title it is given.
+assert.deepEqual(targetsFor(['conversation', 'skill']), ['threads'])
 // A memory, the topics it is filed in and the log of what the assistant changed
 // are one store's, drawn in its panes.
 assert.deepEqual(targetsFor(['memory', 'memoryTopic', 'change']), ['assistant'])
-assert.deepEqual(targetsFor(['conversation', 'task']), ['todo'])
+assert.deepEqual(targetsFor(['skill', 'task']), ['todo'])
 // A transcript is read again by the open panel, through the one target.
 assert.deepEqual(targetsFor(['transcript']), ['meetings', 'measures'])
 assert.deepEqual(targetsFor(['transcript', 'recording']), ['meetings', 'measures'])

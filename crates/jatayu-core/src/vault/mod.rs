@@ -336,6 +336,9 @@ struct EditLocks {
     agent_settings: Mutex<()>,
     /// The assistant's book -- see `Vault::update_assistant_book`.
     assistant_book: Mutex<()>,
+    /// A conversation's title and when it was last spoken in -- see
+    /// `Vault::rename_conversation`.
+    conversations: Mutex<()>,
     /// The pages of cards -- see `Vault::update_boards`.
     boards: Mutex<()>,
     /// The stock book -- see `Vault::update_stock_book`.

@@ -2510,7 +2510,7 @@
         ]
       },
       "title": {
-        "description": "Drawn in the history list. Starts empty and is filled from the first\nuser message rather than by asking the model to name it — a title is\nnot worth a second round trip, and the first thing someone typed is a\nbetter label than a model's summary of it anyway.",
+        "description": "Drawn in the history list. Starts empty and is filled from the first\nuser message ([`Conversation::title_of`]), so a thread is never without\na name; the small model then gives a chat a short one of its own\n(`jatayu_service::agent::title`), and the person may write another.\nOnly a title that is still the first message's is ever replaced by the\nmodel's.",
         "type": "string"
       },
       "updatedAt": {

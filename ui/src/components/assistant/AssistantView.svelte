@@ -28,6 +28,7 @@
   import AssistantNav from './AssistantNav.svelte'
   import AssistantPanes from './AssistantPanes.svelte'
   import ChatThread from './ChatThread.svelte'
+  import RenameConversation from './RenameConversation.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -130,6 +131,9 @@
     return asked ? asked.split(/\s+/).slice(0, 8).join(' ') : 'New conversation'
   })
 
+  /** Asked for by the title's own button, or a phone's menu. */
+  let renaming = $state(false)
+
   // ── A phone's top bar ────────────────────────────────────────────────
   //
   // The list of conversations, one of them, or one of the standing tabs: each
@@ -174,6 +178,12 @@
           disabled: agent.busy || agent.turns.length === 0,
           run: () => void agent.startThread(),
         },
+        agent.current && {
+          id: 'rename',
+          label: 'Rename conversation…',
+          icon: 'pencil',
+          run: () => (renaming = true),
+        },
         settings,
       ],
     }
@@ -196,7 +206,18 @@
       <div class="side left">
         <div class="pane-titles">
           <h1 class="pane-title" title={listing ? undefined : pane ? PANE_LABELS[pane] : title}>
-            {listing ? agent.displayName : pane ? PANE_LABELS[pane] : title}
+            {#if listing}
+              {agent.displayName}
+            {:else if pane}
+              {PANE_LABELS[pane]}
+            {:else if agent.current}
+              <button class="rename" title="Rename conversation" onclick={() => (renaming = true)}>
+                <span>{title}</span>
+                <Icon name="pencil" size={13} />
+              </button>
+            {:else}
+              {title}
+            {/if}
           </h1>
         </div>
       </div>
@@ -280,6 +301,10 @@
   {/if}
 </main>
 
+{#if renaming && agent.current}
+  <RenameConversation thread={agent.current} onclose={() => (renaming = false)} />
+{/if}
+
 <style>
   /* No background of its own: the raised surface every app sits on is
      App.svelte's, and the floating header's fade below is drawn in it. */
@@ -339,6 +364,29 @@
   .main.floating .side.left {
     flex: 0 1 auto;
     max-width: calc(50% - 90px);
+  }
+  .rename {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    max-width: 100%;
+    text-align: left;
+  }
+  .rename span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rename :global(svg) {
+    flex: none;
+    color: var(--fg-faint);
+    opacity: 0;
+    transition: opacity var(--fast) var(--ease);
+  }
+  .rename:hover :global(svg),
+  .rename:focus-visible :global(svg) {
+    opacity: 1;
   }
   .stage {
     position: absolute;

@@ -88,8 +88,9 @@ export type DictationEnd = 'stopped' | 'paused' | 'silence' | 'timeLimit' | 'can
  */
 export type DictationEvent =
   | { type: 'state'; state: DictationState }
-  /** Everything heard so far. */
-  | { type: 'heard'; text: string }
+  /** Everything heard so far. `pending` is the end of `text` that may still
+   *  change: a guess at what is being said now. */
+  | { type: 'heard'; text: string; pending?: string }
   | { type: 'trouble'; message: string }
   /** `text` is everything heard (empty when cancelled). */
   | { type: 'ended'; reason: DictationEnd; text: string; error: string | null }
