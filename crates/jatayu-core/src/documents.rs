@@ -1430,7 +1430,7 @@ pub struct DocBlockView {
 /// text, read now or from the cache, and the search index over every
 /// indexed document.
 ///
-/// Handed down in [`crate::agent::tools::ToolContext::documents`] the way
+/// Handed down in `jatayu_assistant::tools::ToolContext::documents` the way
 /// mail's index is, because the core has no cache directory, no index and no
 /// background task of its own to ask. `jatayu_service::documents` is the
 /// one implementation.

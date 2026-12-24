@@ -7,7 +7,7 @@ use jiff::civil::Date;
 
 use super::Vault;
 use super::session::Domain;
-use crate::agent::tools::Domain as PrivacyDomain;
+use crate::domain::Domain as PrivacyDomain;
 use crate::error::Result;
 use crate::id::TrackerId;
 use crate::measure::{

@@ -162,8 +162,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
+use jatayu_assistant::tools::Effect;
 use jatayu_core::account::{Account, Provider};
-use jatayu_core::agent::tools::Effect;
 use jatayu_core::id::{
     AllergyId, BodyCheckinId, DoseId, FoodId, HealthEntryId, HealthSourceId, LabResultId,
     MailMessageId, MailboxId, MealId, MedicationId, NewsSourceId, PackId, PracticeItemId, StoryId,
@@ -806,7 +806,7 @@ async fn every_write() {
     // anything mints on its own -- so this reaches for the vault the same
     // way `tests/mail_outbox.rs` and `tests/meetings_spool.rs` seed what a
     // command needs but cannot itself create. The account is seeded the
-    // same way, straight into the vault: `agent::tools::mail::account_eligible`
+    // same way, straight into the vault: `jatayu_assistant::tools::mail::account_eligible`
     // requires `services.mail` for the tools section below to see any mail
     // tool at all, and seeding it here rather than through `save_account`
     // is what keeps the supervisor out of this test entirely -- see the

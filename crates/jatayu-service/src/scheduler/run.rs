@@ -8,7 +8,7 @@ use crate::agent::aftermath::change_for;
 use crate::agent::{AgentEvent, Turn};
 use crate::events::{Change, Kind, Op};
 use crate::service::{Service, blocking};
-use jatayu_core::agent::tools::Drafting;
+use jatayu_assistant::tools::Drafting;
 use jatayu_core::brief::{BriefDigest, BriefKind, BriefSpec};
 use jatayu_core::routine::{Outcome, Routine, RoutineRun};
 use jatayu_core::store::routines::RunQuery;
@@ -300,7 +300,7 @@ async fn run_brief(
         let vault = vault.clone();
         let spec = spec.clone();
         let now = now.clone();
-        move || Ok(jatayu_core::brief::digest(&vault, &spec, &now, extras)?)
+        move || Ok(jatayu_assistant::brief::digest(&vault, &spec, &now, extras)?)
     })
     .await;
     let Ok(digest) = digest else {

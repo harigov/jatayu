@@ -38,7 +38,7 @@ use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Op};
 use crate::service::Service;
 use futures::future::BoxFuture;
-use jatayu_core::agent::tools::Effect;
+use jatayu_assistant::tools::Effect;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -207,7 +207,7 @@ pub struct Signature {
 /// [`Effect`], spelled the way every snapshot on the wire already agrees to
 /// spell it.
 ///
-/// `Effect` lives in `jatayu_core` beside the tools it classifies, and
+/// `Effect` lives in `jatayu_assistant` beside the tools it classifies, and
 /// nothing there needs a string form of it -- only the handful of places that
 /// put a command or a tool on the wire do. This used to be written out three
 /// times by hand, once each in `domains::meta`, `tests/surface.rs` and
@@ -536,7 +536,7 @@ macro_rules! command {
             name: $name,
             scope: $crate::ctx::Scope::$scope,
             or_scope: $crate::command::or_scope!($($or_scope)?),
-            effect: ::jatayu_core::agent::tools::Effect::$effect,
+            effect: ::jatayu_assistant::tools::Effect::$effect,
             change: $crate::command::change!($($kind / $op)?),
             sensitive: $crate::command::flag!($($sensitive)?),
             streams: $crate::command::flag!($($streams)?),

@@ -4,7 +4,7 @@
 //! real `Service::check_mail_rate_limit`, and the change events `run_tool`
 //! now raises for itself (`agent::aftermath::change_of_direct_call`).
 //!
-//! `crates/jatayu-vault/tests/mail_tools.rs` covers everything else in
+//! `crates/jatayu-assistant/tests/mail_tools.rs` covers everything else in
 //! `docs/plans/mail.md`'s phase 5 that only needs `tools::dispatch` -- the
 //! permissions matrix and the hostile corpus, chiefly.
 
@@ -194,7 +194,7 @@ fn mcp_caller(client: &str) -> serde_json::Value {
 
 /// A `Ctx` shaped like what `jatayu-server`'s `auth::Registry::authenticate`
 /// hands back for a bearer token minted for an MCP client -- device id
-/// prefixed with `jatayu_core::agent::tools::MCP_DEVICE_ID_PREFIX`, which
+/// prefixed with `jatayu_assistant::tools::MCP_DEVICE_ID_PREFIX`, which
 /// is what `domains::meta::resolve_caller` actually keys the caller's
 /// identity on since the fix for the bypass described in `WireCaller`'s
 /// module doc. Built by hand, rather than by pairing a real device, because
@@ -204,7 +204,7 @@ fn mcp_ctx() -> Ctx {
     Ctx {
         caller: Caller::Device(format!(
             "{}test-device",
-            jatayu_core::agent::tools::MCP_DEVICE_ID_PREFIX
+            jatayu_assistant::tools::MCP_DEVICE_ID_PREFIX
         )),
         ..Ctx::local()
     }
@@ -626,7 +626,7 @@ fn the_rate_limit_trips_after_rapid_archives_from_mcp_and_answers_with_something
 /// its cached unread counts -- the same two things a person's own archive,
 /// through `domains::mail::batch_op`, already does (`Service::
 /// notify_mail_write`). Before `ToolContext::after_mail_write` existed, the
-/// tools in `agent::tools::mail` wrote straight through the vault and
+/// tools in `jatayu_assistant::tools::mail` wrote straight through the vault and
 /// stopped there, so neither ever happened for an assistant's or MCP's own
 /// write -- an inbox left open elsewhere would not see the archive, nor its
 /// own badge update, until something unrelated happened to refresh either.
@@ -1094,12 +1094,12 @@ fn screen_sender_blocking_is_confirmed_first_and_needs_remove_access() {
     .unwrap();
 
     // The card names the sender and what happens to their mail.
-    let card_ctx = jatayu_core::agent::tools::ToolContext::new(
+    let card_ctx = jatayu_assistant::tools::ToolContext::new(
         &vault,
         jiff::civil::Date::constant(2026, 9, 16),
         "UTC",
     );
-    let card = jatayu_core::agent::tools::describe(
+    let card = jatayu_assistant::tools::describe(
         &card_ctx,
         "screen_sender",
         &json!({

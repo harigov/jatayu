@@ -117,7 +117,7 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
                 tools::Domain::Jobs => Kind::Job,
                 tools::Domain::Agent => Kind::Memory,
                 tools::Domain::Mail => Kind::Thread,
-                // Read-only today -- `agent::tools::meetings` starts and ends
+                // Read-only today -- `jatayu_assistant::tools::meetings` starts and ends
                 // at `list_meeting_notes`/`get_transcript` -- but the match has
                 // to cover the type, not just the tools that currently write.
                 // A meeting note is a note (`docs/plans/meeting-notes.md`'s

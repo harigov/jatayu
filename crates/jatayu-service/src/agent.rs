@@ -137,9 +137,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use jatayu_assistant::onscreen::OnScreen;
+use jatayu_assistant::tools::{self, Caller as ToolCaller, Drafting, Effect, ToolContext};
 use jatayu_core::RoutineRunId;
-use jatayu_core::agent::onscreen::OnScreen;
-use jatayu_core::agent::tools::{self, Caller as ToolCaller, Drafting, Effect, ToolContext};
 use jatayu_core::agent::{
     AgentSettings, Conversation, MailLink, Message as VaultMessage, Role, ToolCall, sites,
 };
@@ -392,8 +392,8 @@ pub enum AgentEvent {
         /// for the assistant, an accepted proposal -- written after a
         /// stranger's words were read: the subject names it and then gives
         /// the text that would be saved, in full). See
-        /// [`jatayu_core::agent::tools::Effect::Outward`] and
-        /// `agent::tools::mail`'s module docs for the first two, the
+        /// [`jatayu_assistant::tools::Effect::Outward`] and
+        /// `jatayu_assistant::tools::mail`'s module docs for the first two, the
         /// `web_search` doc comment below for the third, and
         /// [`must_confirm_fetch`] for the fourth.
         ///
@@ -413,7 +413,7 @@ pub enum AgentEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         site: Option<String>,
         /// Whether the card may offer "later" beside confirm and decline --
-        /// [`jatayu_core::agent::tools::Tool::can_propose`], plus
+        /// [`jatayu_assistant::tools::Tool::can_propose`], plus
         /// `send_draft`, which already has a builder of its own. `false` for
         /// `"search"` and `"fetch"`: neither tool is in the core catalogue
         /// at all, so neither has a proposal form to park into. See

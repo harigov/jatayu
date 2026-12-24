@@ -7,8 +7,8 @@
 //! the Chat Completions shape, one scripted answer per request, every request
 //! kept.
 
+use jatayu_assistant::onscreen::{App, OnScreen};
 use jatayu_core::ConversationId;
-use jatayu_core::agent::onscreen::{App, OnScreen};
 use jatayu_core::agent::{Message, Role, ToolCall};
 use jatayu_service::Service;
 use jatayu_service::agent::{Reach, Sink, Turn, run_turn, run_turn_routed};

@@ -50,6 +50,7 @@ jatayu-service-engines.workspace = true
 # `documents::{formats, making, cache}` and `infer::parse`.
 jatayu-service-docs.workspace = true
 jatayu-core.workspace = true
+jatayu-assistant.workspace = true
 # The contract sources are written to, and the sources this build carries
 # (see the `source-*` features).
 jatayu-sources.workspace = true

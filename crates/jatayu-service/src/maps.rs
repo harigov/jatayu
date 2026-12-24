@@ -30,7 +30,7 @@
 //! pacing.
 
 use crate::agent::service_tools::{Gate, ServiceTool, text_of};
-use jatayu_core::agent::tools::Effect;
+use jatayu_assistant::tools::Effect;
 use std::time::{Duration, Instant};
 
 use jatayu_core::maps::{

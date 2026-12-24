@@ -21,6 +21,7 @@ tauri-build.workspace = true
 [dependencies]
 jatayu-os.workspace = true
 jatayu-core.workspace = true
+jatayu-assistant.workspace = true
 jatayu-vault.workspace = true
 # Without `speech` or `decisions` here: both are the desktop's, asked for in
 # its table below. The phone shell is always a remote client, so the models

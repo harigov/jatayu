@@ -9,7 +9,7 @@
 //! gate still reads its own rules. A test drives the gate with every spec
 //! and fails where the two disagree.
 
-use jatayu_core::agent::tools::Effect;
+use jatayu_assistant::tools::Effect;
 use serde_json::Value;
 
 /// One tool the service declares.
@@ -137,8 +137,8 @@ mod tests {
     use super::*;
     use crate::agent::tests::{test_gate, test_vault};
     use crate::agent::*;
+    use jatayu_assistant::tools;
     use jatayu_core::ConversationId;
-    use jatayu_core::agent::tools;
     use serde_json::json;
     use std::collections::BTreeSet;
     use std::sync::atomic::Ordering;

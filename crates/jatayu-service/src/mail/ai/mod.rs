@@ -19,7 +19,7 @@
 //!
 //! # Why nothing here is a tool
 //!
-//! [`jatayu_core::agent::tools::mail`] is what the chat assistant and MCP
+//! [`jatayu_assistant::tools::mail`] is what the chat assistant and MCP
 //! reach for, one call at a time, on a thread somebody names. These three
 //! run on their own schedule, over every eligible account, and answer to
 //! nobody's turn — which is also why none of them is rate limited the way a

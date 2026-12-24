@@ -29,7 +29,7 @@
 //! `"add_task: due_date must be a date like 2026-09-14, got \"next
 //! friday\""` gets a corrected call on the next turn. That message is not
 //! incidental — it is exactly what the `Args` accessors in
-//! `jatayu-core/src/agent/tools.rs` were written to produce, and this
+//! `jatayu-assistant/src/tools` were written to produce, and this
 //! function is the reason they were written that way. The only signal we
 //! use to tell the two apart is `HostError::code == "unknown_tool"`,
 //! which is the code `jatayu-service`'s `run_tool` already raises for

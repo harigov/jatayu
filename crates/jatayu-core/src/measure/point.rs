@@ -55,11 +55,11 @@ impl Point {
         Some((self.method.as_deref(), within))
     }
 
-    /// [`Point::like`], for points about to be made one number by `stat`. An
+    /// `Point::like`, for points about to be made one number by `stat`. An
     /// amount adds up every event, however each was measured: leaving some out
     /// would only make it short. One kept within a circumstance is still held
     /// to it.
-    pub(crate) fn like_for(&self, stat: Aggregate) -> Option<Like<'_>> {
+    pub fn like_for(&self, stat: Aggregate) -> Option<Like<'_>> {
         let within = find(&self.measure).and_then(|info| info.within);
         if stat == Aggregate::Sum && within.is_none() {
             return Some((None, None));

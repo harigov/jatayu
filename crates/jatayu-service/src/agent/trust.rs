@@ -195,7 +195,7 @@ pub(super) fn trimmed_page(page: &Value) -> Value {
 /// read puts what somebody earns and spends into the context, which is
 /// exactly what an address composed afterwards could carry away. A money
 /// write hands back only ids and the names of categories, and arms nothing.
-/// See `jatayu_core::agent::tools::money`.
+/// See `jatayu_assistant::tools::money`.
 ///
 /// Screen time's too, for the same two reasons. Its app and site names
 /// arrive from collectors holding a write-only heartbeats token -- one the

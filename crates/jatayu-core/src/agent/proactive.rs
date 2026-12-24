@@ -23,7 +23,7 @@
 //! - [`CheckVerdict`] / [`ContactRequest`] -- what a quick look decides.
 //!
 //! The prompts the model reasons with are in [`prompts`] and, for the nightly
-//! plan, in [`crate::dream`].
+//! plan, in `jatayu_assistant::dream`.
 
 pub mod prompts;
 
@@ -124,7 +124,7 @@ pub enum Push {
 pub const DAYTIME_RUN_NAME: &str = "Thinking the day through";
 
 /// One of the runs in which the assistant thinks the person's day through:
-/// a run of the nightly dream. See [`crate::agent::tools::Drafting::pass`].
+/// a run of the nightly dream. See `jatayu_assistant::tools::Drafting::pass`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pass {
     /// The nightly dream itself: yesterday, and the plan for the day ahead.

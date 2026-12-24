@@ -4,7 +4,7 @@
 //! Disturb on", "lock the screen", "copy that", "set a timer for ten minutes",
 //! "open Files": the assistant acting on the desktop rather than on the
 //! vault. What each of them *means* -- which site, which application, when a
-//! timer rings -- is decided offline in `jatayu_core::agent::desk`, and
+//! timer rings -- is decided offline in `jatayu_assistant::desk`, and
 //! what the model is offered is `jatayu_service::desk`'s. The service
 //! cannot open a browser or find the music player on a session bus, though; it
 //! has no desktop. This is the other half of the contract it is written to,

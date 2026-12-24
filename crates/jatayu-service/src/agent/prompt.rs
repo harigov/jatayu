@@ -540,7 +540,7 @@ pub(super) fn build(
             if narrowed {
                 context.topics = Vec::new();
             }
-            Ok(Some(jatayu_core::agent::system_prompt(
+            Ok(Some(jatayu_assistant::prompt::system_prompt(
                 settings,
                 &profile,
                 &memories,
@@ -557,7 +557,7 @@ pub(super) fn build(
 
     // Only the tools this vault can actually serve, and -- for mail -- only
     // what some account actually permits the assistant to do; see
-    // `tools::available_for` and `agent::tools::mail`.
+    // `tools::available_for` and `jatayu_assistant::tools::mail`.
     let zone = zone_name(settings);
     let wrap = |tool: &'static tools::Tool| {
         let vault = vault.clone();
@@ -758,7 +758,7 @@ pub(super) fn build(
         offered.extend(crate::desk::tools::tools(crate::desk::tools::Here {
             desk: desk.clone(),
             service: meta.service.clone(),
-            sites: jatayu_core::agent::desk::all_sites(&settings.search_sites),
+            sites: jatayu_assistant::desk::all_sites(&settings.search_sites),
             typist: meta.typist_here().cloned(),
             zone: zone.clone(),
         }));
@@ -979,7 +979,7 @@ pub(super) fn model_for_turn(
 }
 
 /// What the preamble says about the tools [`build`] chose, appended to
-/// [`jatayu_core::agent::system_prompt`]'s own text.
+/// [`jatayu_assistant::prompt::system_prompt`]'s own text.
 ///
 /// Here rather than in the core because only `build` knows what it
 /// registered: the core's prompt is written before the toolset is, and a
@@ -1346,7 +1346,7 @@ impl std::fmt::Display for Guidance {
     }
 }
 
-/// What [`jatayu_core::agent::system_prompt`] is told about this vault: the
+/// What [`jatayu_assistant::prompt::system_prompt`] is told about this vault: the
 /// apps it has, so the assistant knows what the person keeps here, and what
 /// the person has said matters ([`priorities_for`]).
 ///
@@ -1360,7 +1360,7 @@ pub(super) fn prompt_context(
     vault: &Vault,
     job: bool,
     may_look_at_files: bool,
-) -> jatayu_core::agent::PromptContext {
+) -> jatayu_assistant::prompt::PromptContext {
     prompt_context_withholding(vault, withheld_for(job), may_look_at_files)
 }
 
@@ -1373,7 +1373,7 @@ pub(super) fn prompt_context_withholding(
     vault: &Vault,
     kept_from: &[tools::Domain],
     may_look_at_files: bool,
-) -> jatayu_core::agent::PromptContext {
+) -> jatayu_assistant::prompt::PromptContext {
     // Kept from this caller, or in an app the person switched off -- whose
     // tools are not offered either (`tools::Domain::app`), so naming it would
     // only invite a question about something they put away.
@@ -1400,7 +1400,7 @@ pub(super) fn prompt_context_withholding(
     add(vault.supports_money() && allowed(tools::Domain::Money), "money");
     add(vault.supports_files() && allowed(tools::Domain::Files) && may_look_at_files, "files");
     add(vault.supports_news() && allowed(tools::Domain::News), "the Feed");
-    jatayu_core::agent::PromptContext {
+    jatayu_assistant::prompt::PromptContext {
         apps: apps.into_iter().map(String::from).collect(),
         priorities: priorities_withholding(vault, kept_from),
         picture: picture_prompt(vault, allowed(tools::Domain::Journals)),
@@ -1422,7 +1422,7 @@ fn memory_topics(vault: &Vault) -> Vec<jatayu_core::agent::topics::MemoryTopic> 
 /// picture it keeps and a line on what that asks of it. `None` when there is
 /// nothing to say, so the prompt is exactly what it was. Anything that cannot
 /// be read is left out.
-fn picture_prompt(vault: &Vault, plans: bool) -> Option<jatayu_core::agent::PicturePrompt> {
+fn picture_prompt(vault: &Vault, plans: bool) -> Option<jatayu_assistant::prompt::PicturePrompt> {
     let settings = vault.agent_settings().ok()?;
     let proactive = settings.enabled && settings.dreaming;
     let book = vault.assistant_book().unwrap_or_default();
@@ -1438,7 +1438,7 @@ fn picture_prompt(vault: &Vault, plans: bool) -> Option<jatayu_core::agent::Pict
     // Here with the priorities because it changes about as often: a day's plan
     // is the most that moves, once a day.
     let plans = if plans { plans_in_force(vault, today) } else { Vec::new() };
-    (proactive || said || !plans.is_empty()).then_some(jatayu_core::agent::PicturePrompt {
+    (proactive || said || !plans.is_empty()).then_some(jatayu_assistant::prompt::PicturePrompt {
         proactive,
         priorities,
         plans,
@@ -1483,7 +1483,7 @@ fn plans_in_force(vault: &Vault, today: jiff::civil::Date) -> Vec<String> {
 /// to a provider's cache. `list_goals` with `include_activity` is one call
 /// away.
 #[cfg(test)]
-pub(super) fn priorities_for(vault: &Vault, job: bool) -> jatayu_core::agent::Priorities {
+pub(super) fn priorities_for(vault: &Vault, job: bool) -> jatayu_assistant::prompt::Priorities {
     priorities_withholding(vault, withheld_for(job))
 }
 
@@ -1492,7 +1492,7 @@ pub(super) fn priorities_for(vault: &Vault, job: bool) -> jatayu_core::agent::Pr
 pub(super) fn priorities_withholding(
     vault: &Vault,
     kept_from: &[tools::Domain],
-) -> jatayu_core::agent::Priorities {
+) -> jatayu_assistant::prompt::Priorities {
     let mut priorities = priorities_of_goals(vault, kept_from);
     priorities.working_on = working_on(vault);
     priorities
@@ -1519,8 +1519,8 @@ fn working_on(vault: &Vault) -> Vec<String> {
 fn priorities_of_goals(
     vault: &Vault,
     kept_from: &[tools::Domain],
-) -> jatayu_core::agent::Priorities {
-    use jatayu_core::agent::{Priorities, PriorityGoal, Standard};
+) -> jatayu_assistant::prompt::Priorities {
+    use jatayu_assistant::prompt::{Priorities, PriorityGoal, Standard};
     use jatayu_core::purpose::GoalStatus;
     use jatayu_core::store::purpose::GoalQuery;
     if !vault.supports_purpose() {
@@ -1624,8 +1624,8 @@ fn priority_plan(
     skills: &[jatayu_core::agent::Skill],
     goal: &jatayu_core::purpose::Goal,
     plan: &jatayu_core::plan::Plan,
-) -> jatayu_core::agent::PriorityPlan {
-    jatayu_core::agent::PriorityPlan {
+) -> jatayu_assistant::prompt::PriorityPlan {
+    jatayu_assistant::prompt::PriorityPlan {
         guardrails: plan.guardrails.clone(),
         skill: plan
             .skill_id

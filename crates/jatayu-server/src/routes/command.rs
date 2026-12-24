@@ -136,7 +136,7 @@ async fn device_unlock(
         // device row backs it, and a key kept "for the device" would hang
         // off nothing. Refused here, before any Argon2 runs.
         Caller::Device(id) | Caller::Desktop(id)
-            if !jatayu_core::agent::tools::is_mcp_device_id(id)
+            if !jatayu_assistant::tools::is_mcp_device_id(id)
                 && !crate::web::session::is_session_id(id) =>
         {
             id.clone()

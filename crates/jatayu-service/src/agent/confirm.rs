@@ -342,7 +342,7 @@ impl Pending {
 /// Runs before any tool body, and stops the destructive ones to ask.
 ///
 /// The list of what is destructive is
-/// [`Effect::Destructive`](jatayu_core::agent::tools::Effect) in the core --
+/// [`Effect::Destructive`](jatayu_assistant::tools::Effect) in the core --
 /// data on the tool rather than a naming convention -- so a tool added later
 /// cannot slip past this by being called something else.
 ///
@@ -433,7 +433,7 @@ pub(super) struct ConfirmGate {
     pub(super) conversation: ConversationId,
     /// The endpoint the assistant is actually configured to use, for
     /// `send_draft`'s own permission check -- see
-    /// [`jatayu_core::agent::tools::ToolContext::assistant_provider`].
+    /// [`jatayu_assistant::tools::ToolContext::assistant_provider`].
     /// Needed only by [`Self::park`]; `describe` never reads it, because
     /// naming what a call is about to act on never needs to check whether it
     /// may.
@@ -493,7 +493,7 @@ pub(super) struct ConfirmGate {
     /// [`ConfirmGate::vet`], read by [`ConfirmGate::on_safe_site`].
     pub(super) vouched_sites: Arc<Mutex<Vec<String>>>,
     /// The sites `search_site` searches, as this turn's tools were built
-    /// with them ([`jatayu_core::agent::desk::all_sites`] of the same
+    /// with them ([`jatayu_assistant::desk::all_sites`] of the same
     /// settings): so the address a question shows is the address the tool
     /// opens, whatever is saved in another window while the card is up.
     pub(super) search_sites: Vec<jatayu_core::agent::desk::SearchSite>,
@@ -506,7 +506,7 @@ pub(super) struct ConfirmGate {
     /// How many more times `create_note` may run for real this turn. `Some`
     /// only while drafting -- see [`Turn::drafting`] -- and always started at
     /// one: a dream may write at most one note, and `direct` on
-    /// [`jatayu_core::agent::tools::Drafting`] is what lets it write for
+    /// [`jatayu_assistant::tools::Drafting`] is what lets it write for
     /// real at all rather than becoming a proposal. Enforced here, not in
     /// the core, because the core has no notion of "this many calls into a
     /// run" -- it sees one call at a time.
@@ -637,7 +637,7 @@ pub(super) struct Ran {
     /// `None` until the result arrives -- a call the run abandoned keeps it.
     pub(super) outcome: Option<std::result::Result<String, String>>,
     /// The id (or ids) a successful write named itself, read out of its own
-    /// JSON result -- see `done` and `agent::tools::mail::draft_result` in
+    /// JSON result -- see `done` and `jatayu_assistant::tools::mail::draft_result` in
     /// the core, both of which put an `id` in every mutating tool's answer.
     /// What lets [`written`] report a `Change` with the record it actually
     /// touched rather than none at all.
@@ -1189,7 +1189,7 @@ pub(super) const READ_BRIEF: &str = "read_brief";
 /// [`pronunciation_tool`]. Named in the core, whose note to a spoken turn
 /// tells the model about it. One of the tools whose work is kept: see
 /// [`ConfirmGate::keeps_what_strangers_may_have_written`].
-pub(super) const REMEMBER_PRONUNCIATION: &str = jatayu_core::agent::PRONUNCIATION_TOOL;
+pub(super) const REMEMBER_PRONUNCIATION: &str = jatayu_assistant::prompt::PRONUNCIATION_TOOL;
 /// In the core catalogue, unlike the ones above, but singled out by the gate:
 /// following a web feed puts a request on the network. See `on_tool_call`.
 pub(super) const FOLLOW_SOURCE: &str = "follow_source";
@@ -1265,7 +1265,7 @@ pub(super) const TRASH_FILES: &str = "trash_files";
 /// for the rest of their files says.
 pub(super) const HANDED_FILE_TOOLS: [&str; 5] =
     [FILE_INFO, READ_FILE, DOCUMENT_OUTLINE, READ_DOCUMENT, SEARCH_DOCUMENT];
-/// The document tools (`agent::tools::documents`): every one hands back a
+/// The document tools (`jatayu_assistant::tools::documents`): every one hands back a
 /// document's own words -- its title and chapter names, its passages -- so
 /// every one arms the fetch check as `read_file` does; and the three that
 /// work on one document work on one the person handed over, as `read_file`

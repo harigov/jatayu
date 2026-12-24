@@ -14,7 +14,7 @@
 //! words; `cancel_job` stops it, even asleep, and `delete_job` removes it.
 //!
 //! The assistant has tools of the same names for the same things -- see
-//! `jatayu_core::agent::tools::jobs`. They are separate tables, and a name
+//! `jatayu_assistant::tools::jobs`. They are separate tables, and a name
 //! being in both is not a clash: `run_routine` already is.
 
 use super::Nothing;

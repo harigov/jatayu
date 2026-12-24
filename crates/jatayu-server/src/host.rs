@@ -933,7 +933,7 @@ impl Host {
         let authed = self.authenticate(token).await?;
         let minted_for_mcp = matches!(
             &authed.ctx.caller,
-            Caller::Device(id) if jatayu_core::agent::tools::is_mcp_device_id(id)
+            Caller::Device(id) if jatayu_assistant::tools::is_mcp_device_id(id)
         );
         let allowed =
             if minted_for_mcp { authed.ctx.names(scope) } else { authed.ctx.holds(scope) };

@@ -12,7 +12,7 @@
 //!   workspace. The tone a model should bring to it is closer to "someone's
 //!   diary" than "a project tracker", and what it writes should read as the
 //!   owner's own.
-//! - **Where ids come from.** `jatayu_core::agent::tools` takes an id
+//! - **Where ids come from.** `jatayu_assistant::tools` takes an id
 //!   for almost every mutating tool and deliberately gives a model no way
 //!   to invent one -- see that module's "Ids, and why every tool takes
 //!   one". The instructions are the only place this constraint can be

@@ -35,7 +35,7 @@ use crate::ctx::{Caller, Ctx};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind};
 use crate::service::{PROTOCOL, Service, blocking};
-use jatayu_core::agent::tools::{self, Caller as ToolCaller};
+use jatayu_assistant::tools::{self, Caller as ToolCaller};
 use jatayu_core::model::local_date_in;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -57,7 +57,7 @@ use super::Nothing;
 /// `devices.json` the ordinary `/v1/call/{name}` route authenticates
 /// against, so a client holding nothing but that token could `POST
 /// /v1/call/run_tool` with no `caller` at all and be read by
-/// [`require_permission`](jatayu_core::agent::tools::mail) as the vault's
+/// [`require_permission`](jatayu_assistant::tools::mail) as the vault's
 /// owner acting directly -- skipping every per-account `mcp_access` switch,
 /// including `send`, which defaults to off.
 ///
@@ -85,7 +85,7 @@ pub enum WireCaller {
 /// doc for the bypass this closes.
 ///
 /// - A connection authenticated as an MCP-issued device (its id carries
-///   `jatayu_core::agent::tools::MCP_DEVICE_ID_PREFIX`, stamped there by
+///   `jatayu_assistant::tools::MCP_DEVICE_ID_PREFIX`, stamped there by
 ///   `auth::Registry::authenticate` and nowhere else) can *never* be read as
 ///   the vault's owner acting directly, no matter what -- or whether -- the
 ///   body claims. `caller: None` on such a connection is not "the owner",
@@ -104,7 +104,7 @@ pub enum WireCaller {
 fn resolve_caller(ctx: &Ctx, claimed: Option<WireCaller>) -> CommandResult<Option<ToolCaller>> {
     let device_is_mcp = matches!(
         &ctx.caller,
-        Caller::Device(id) if jatayu_core::agent::tools::is_mcp_device_id(id)
+        Caller::Device(id) if jatayu_assistant::tools::is_mcp_device_id(id)
     );
     match (device_is_mcp, claimed) {
         (true, Some(WireCaller::Mcp { client })) => Ok(Some(ToolCaller::Mcp { client })),

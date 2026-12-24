@@ -85,7 +85,7 @@ fn mcp_ctx() -> Ctx {
     Ctx {
         caller: Caller::Device(format!(
             "{}test-device",
-            jatayu_core::agent::tools::MCP_DEVICE_ID_PREFIX
+            jatayu_assistant::tools::MCP_DEVICE_ID_PREFIX
         )),
         ..Ctx::local()
     }

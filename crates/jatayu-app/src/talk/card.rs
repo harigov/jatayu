@@ -877,7 +877,7 @@ pub fn tool_icon(tool: &str) -> ToolIcon {
 /// [`tool_line`] and [`tool_icon`] together, read once from the name.
 fn read_tool(tool: &str) -> (String, ToolIcon) {
     let said = |line: &str, icon: ToolIcon| (line.to_string(), icon);
-    if tool == jatayu_core::agent::END_VOICE_TOOL {
+    if tool == jatayu_assistant::prompt::END_VOICE_TOOL {
         return said("Wrapping up…", ToolIcon::Generic);
     }
     if tool == "type_text" {
@@ -1888,7 +1888,7 @@ mod tests {
         assert_eq!(tool_line("read_web_page"), "Looking at the web…");
         assert_eq!(tool_line("browser_open"), "Looking at the web…");
         assert_eq!(tool_line("generate_image"), "Drawing a picture…");
-        assert_eq!(tool_line(jatayu_core::agent::END_VOICE_TOOL), "Wrapping up…");
+        assert_eq!(tool_line(jatayu_assistant::prompt::END_VOICE_TOOL), "Wrapping up…");
         assert_eq!(tool_line(jatayu_service::voice::DICTATE_TOOL), "Getting ready to type…");
         assert_eq!(tool_line("rewrite_selection"), "Rewriting what you selected…");
         assert_eq!(tool_line("write_message"), "Writing it…");
@@ -1930,7 +1930,7 @@ mod tests {
             (jatayu_service::voice::DICTATE_TOOL, ToolIcon::Typing),
             ("rewrite_selection", ToolIcon::Typing),
             ("write_message", ToolIcon::Typing),
-            (jatayu_core::agent::END_VOICE_TOOL, ToolIcon::Generic),
+            (jatayu_assistant::prompt::END_VOICE_TOOL, ToolIcon::Generic),
             ("frobnicate", ToolIcon::Generic),
         ];
         for (tool, icon) in table {

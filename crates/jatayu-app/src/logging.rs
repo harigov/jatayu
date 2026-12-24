@@ -15,10 +15,9 @@ use other as platform;
 /// or in voice mode left nothing behind to read.
 pub(crate) fn init() {
     let log = tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_env("JATAYU_LOG")
-                .unwrap_or_else(|_| "jatayu_app=info,jatayu_core=info,jatayu_service=warn".into()),
-        )
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("JATAYU_LOG").unwrap_or_else(
+            |_| "jatayu_app=info,jatayu_core=info,jatayu_assistant=info,jatayu_service=warn".into(),
+        ))
         .with_target(false);
     platform::init(log);
 }

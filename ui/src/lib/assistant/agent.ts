@@ -1290,7 +1290,7 @@ export function isLoopback(baseUrl: string | null): boolean {
 export const SEARCH_QUERY = '{query}'
 /**
  * The sites the assistant can search without being told how: the names in
- * `BUILT_IN` in `jatayu_core::agent::desk`, in its order. Kept to it by a
+ * `BUILT_IN` in `jatayu_assistant::desk`, in its order. Kept to it by a
  * test that reads the Rust (`scripts/agent.test.mjs`), so Settings never says
  * it knows a site it doesn't.
  */

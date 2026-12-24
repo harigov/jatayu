@@ -21,10 +21,10 @@
 //! `untrusted_text`, and says so.
 
 use crate::agent::service_tools::{Gate, ServiceTool};
-use jatayu_core::agent::tools::Effect;
+use jatayu_assistant::tools::Effect;
 use std::sync::Arc;
 
-use jatayu_core::agent::tools::{Domain, KitSet};
+use jatayu_assistant::tools::{Domain, KitSet};
 use jatayu_core::notice::{
     Away, Channel, Notice, NoticeState, Reply, SOURCES, StandingRequest, Until, Urgency,
 };

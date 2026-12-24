@@ -149,7 +149,7 @@ fn describe_event(event: &jatayu_core::Event) -> String {
 }
 
 /// How far back [`meeting_prep_detail`] looks for a note from the same
-/// people. The same span `agent::tools::meetings::list_meeting_notes` uses
+/// people. The same span `jatayu_assistant::tools::meetings::list_meeting_notes` uses
 /// as its own default window, so a routine's unasked answer and a person's
 /// own question agree on what "recently" means.
 const MEETING_PREP_DAYS: i64 = 90;
@@ -227,7 +227,7 @@ fn meeting_prep_detail(
         // Belt and braces beside the date bound: a hard cap on rows read,
         // independent of how many calls somebody actually recorded in the
         // window -- the same reasoning `RECORDING_SCAN_CAP` gives in
-        // `agent::tools::meetings`.
+        // `jatayu_assistant::tools::meetings`.
         limit: Some(200),
         ..Default::default()
     };

@@ -12,7 +12,7 @@
 //! How a phone's batch is read is the core's (`connect::phone`), and how a
 //! source is found or made is the vault's, and both are tested there.
 
-use jatayu_core::agent::tools::MCP_DEVICE_ID_PREFIX;
+use jatayu_assistant::tools::MCP_DEVICE_ID_PREFIX;
 use jatayu_core::id::MedicationId;
 use jatayu_service::ctx::{Caller, Ctx, Scope};
 use jatayu_service::events::{Change, EventSink, Kind, Op};

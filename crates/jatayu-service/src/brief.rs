@@ -10,11 +10,12 @@
 
 use crate::agent::fenced_as_untrusted;
 use crate::service::{Service, blocking};
+use jatayu_assistant::brief::DigestMarkdown;
+use jatayu_assistant::brief::{DIGEST_MARKER, Extras};
 use jatayu_core::Vault;
 use jatayu_core::account::{Account, Permission};
 use jatayu_core::brief::{
-    self, Brief, BriefDigest, BriefKind, BriefSection, BriefSpec, BriefThread, DIGEST_MARKER,
-    Extras, MailWaiting,
+    self, Brief, BriefDigest, BriefKind, BriefSection, BriefSpec, BriefThread, MailWaiting,
 };
 use jatayu_core::id::AccountId;
 use jatayu_core::llm::ModelTier;
@@ -94,7 +95,12 @@ pub(crate) async fn extras(
     }
     let readable = blocking({
         let vault = vault.clone();
-        move || Ok((readable_mail_accounts(&vault, tier), brief::own_addresses(&vault)))
+        move || {
+            Ok((
+                readable_mail_accounts(&vault, tier),
+                jatayu_assistant::brief::own_addresses(&vault),
+            ))
+        }
     })
     .await;
     let Ok((readable, own)) = readable else { return extras };
@@ -168,7 +174,7 @@ async fn weather(
             }
         }
     };
-    brief::weather_from(&report, spec.brief, ahead)
+    jatayu_assistant::brief::weather_from(&report, spec.brief, ahead)
         .ok_or_else(|| "the forecast had nothing for that day".to_string())
 }
 
@@ -176,7 +182,7 @@ async fn weather(
 /// paragraph if they wrote one, then [`DIGEST_MARKER`] and the digest -- fenced,
 /// because it carries invitations and mail written by other people.
 pub(crate) fn prompt(spec: &BriefSpec, extra: &str, digest: &BriefDigest) -> String {
-    let mut prompt = brief::instructions(spec, &digest.first_name);
+    let mut prompt = jatayu_assistant::brief::instructions(spec, &digest.first_name);
     let extra = extra.trim();
     if !extra.is_empty() {
         prompt.push_str("\n\nWhat they asked for besides, in their own words:\n");
@@ -203,7 +209,7 @@ pub(crate) fn prompt(spec: &BriefSpec, extra: &str, digest: &BriefDigest) -> Str
 /// it was written from. `None` when the model wrote nothing a person could
 /// read.
 pub(crate) fn keep(digest: BriefDigest, text: &str, now: jiff::Timestamp) -> Option<Brief> {
-    let parsed = brief::parse(text);
+    let parsed = jatayu_assistant::brief::parse(text);
     if parsed.headline.trim().is_empty() && parsed.parts.is_empty() {
         return None;
     }
@@ -213,8 +219,11 @@ pub(crate) fn keep(digest: BriefDigest, text: &str, now: jiff::Timestamp) -> Opt
     let (spoken, script) =
         match digest.podcast.as_ref().filter(|_| digest.kind == BriefKind::Podcast) {
             Some(podcast) => {
-                let script =
-                    brief::script(&brief::podcast_title(day), &parsed.spoken, &podcast.speakers);
+                let script = jatayu_assistant::brief::script(
+                    &jatayu_assistant::brief::podcast_title(day),
+                    &parsed.spoken,
+                    &podcast.speakers,
+                );
                 if script.lines.is_empty() {
                     (parsed.spoken, None)
                 } else {

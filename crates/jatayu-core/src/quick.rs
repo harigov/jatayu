@@ -27,7 +27,7 @@
 //! ```
 //!
 //! The same split [`ics`](crate::ics), [`websearch`](crate::websearch) and
-//! [`agent::tools`](crate::agent::tools) make, and for the same payoff: "the
+//! `jatayu_assistant::tools` make, and for the same payoff: "the
 //! quick model put the author in the year field" is a test to write rather
 //! than a network trace to capture.
 //!
@@ -404,7 +404,7 @@ pub fn parse<T: serde::de::DeserializeOwned>(ask: &str, value: Value) -> Result<
 // None of them carries an identifier the model chose. Where an ask has to
 // name an existing record it is given a numbered list and answers with the
 // number, and the mapping back to an id happens here — the same rule
-// `agent::tools` follows for the same reason: "the model picked the wrong
+// `jatayu_assistant::tools` follows for the same reason: "the model picked the wrong
 // task" must not be able to become "the model invented a task id".
 
 /// Fields pulled out of a page: what a shelf wants to know about a thing.
@@ -1532,7 +1532,7 @@ pub static ASKS: &[QuickAsk] = &[
 //
 // Where an ask must name an existing record, the record is offered as a
 // *numbered list* and the answer is a number. Nothing in this file ever puts
-// an id in front of a model, which is the same rule `agent::tools` follows
+// an id in front of a model, which is the same rule `jatayu_assistant::tools` follows
 // and for the stronger reason: these answers are applied to a capture box
 // without anybody reading a tool call first.
 

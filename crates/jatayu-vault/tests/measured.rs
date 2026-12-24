@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use jatayu_core::agent::tools::{self, Domain, ToolContext};
 use jatayu_core::crypto::NullCipher;
+use jatayu_core::domain::Domain;
 use jatayu_core::health::{Activity, Workout};
 use jatayu_core::measure::{
     Access, Bucket, Circumstance, Follow, Observation, ObservationQuery, ObservedValue, Only,
@@ -216,70 +216,6 @@ fn a_goal_that_is_paused_still_shows_where_its_measured_target_stands() {
 }
 
 #[test]
-fn a_weeks_minutes_count_every_meeting_however_each_was_timed() {
-    let dir = tempfile::tempdir().unwrap();
-    let v = vault(dir.path());
-    for (day, minutes, method) in
-        [(MONDAY, 40.0, "lines.1"), (MONDAY, 30.0, "lines.1"), (TUESDAY, 20.0, "voiced.1")]
-    {
-        let at = day.at(9, 0, 0, 0).in_tz("UTC").unwrap().timestamp();
-        v.put_observation(&Observation {
-            origin: Origin::transcript(TranscriptId::new()),
-            at,
-            until: None,
-            tz: "UTC".into(),
-            local_date: day,
-            values: [(
-                meetings::MINUTES.to_string(),
-                ObservedValue { value: minutes, method: method.into() },
-            )]
-            .into(),
-            context: Default::default(),
-            projector: 1,
-            origin_updated_at: at,
-        })
-        .unwrap();
-    }
-    let talking = following(&v, "Talking", meetings::MINUTES, &[]);
-    goal_aiming(&v, &talking, Target::at_most(100.0, Period::Week));
-
-    let target = &v.measured_targets(&all(), SUNDAY).unwrap()[0];
-    assert_eq!((target.points, target.progress.value), (3, 90.0));
-    let weekly = v
-        .measure_summary(&all(), &PointQuery::of_tracker(talking.id, MONDAY, SUNDAY), Bucket::Week)
-        .unwrap();
-    assert_eq!((weekly.len(), weekly[0].value, weekly[0].count), (1, 90.0, 3));
-    let days = v.tracker_days(&all(), &week()).unwrap();
-    assert_eq!(days.iter().map(|d| (d.sum, d.count)).collect::<Vec<_>>(), [(70.0, 2), (20.0, 1)]);
-    // The assistant is told the one total too.
-    let asked = serde_json::json!({ "tracker_id": talking.id, "from": MONDAY, "to": SUNDAY });
-    let ctx = ToolContext::new(&v, SUNDAY, "UTC");
-    let told = tools::dispatch(&ctx, "list_readings", &asked).unwrap().to_string();
-    assert!(told.contains("90 min over 3 meetings"), "{told}");
-    assert!(!told.contains("measured as"), "{told}");
-}
-
-#[test]
-fn the_assistant_is_told_a_loudness_for_each_microphone_and_never_one_for_two() {
-    let dir = tempfile::tempdir().unwrap();
-    let v = vault(dir.path());
-    let loudness = meetings::LOUDNESS;
-    meeting(&v, MONDAY, 9, &[(loudness, -30.0)], &[(context::MIC, "Desk")]);
-    meeting(&v, MONDAY, 11, &[(loudness, -28.0)], &[(context::MIC, "Desk")]);
-    meeting(&v, TUESDAY, 9, &[(loudness, -12.0)], &[(context::MIC, "Headset")]);
-    meeting(&v, TUESDAY, 11, &[(loudness, -55.0)], &[]);
-    let loud = following(&v, "Loudness", loudness, &[]);
-    let ctx = ToolContext::new(&v, SUNDAY, "UTC");
-    let asked = serde_json::json!({ "tracker_id": loud.id, "from": MONDAY, "to": SUNDAY });
-    let told = tools::dispatch(&ctx, "list_readings", &asked).unwrap().to_string();
-    assert!(told.contains("-29 dB over 2 meetings (mic: Desk)"), "{told}");
-    assert!(told.contains("-12 dB over 1 meeting (mic: Headset)"), "{told}");
-    assert!(!told.contains("over 3 meetings") && !told.contains("over 4 meetings"), "{told}");
-    let days = tools::dispatch(&ctx, "tracker_summary", &asked).unwrap().to_string();
-    assert!(days.contains(r#""mic":"Desk""#) && days.contains(r#""mic":"Headset""#), "{days}");
-}
-
-#[test]
 fn days_of_a_measured_tracker_can_be_counted_too() {
     let dir = tempfile::tempdir().unwrap();
     let v = vault(dir.path());
@@ -288,19 +224,6 @@ fn days_of_a_measured_tracker_can_be_counted_too() {
     goal_aiming(&v, &pace, Target::days(3, Period::Week));
     let measured = &v.measured_targets(&all(), SUNDAY).unwrap()[0];
     assert_eq!((measured.progress.value, measured.points), (2.0, 4));
-}
-
-#[test]
-fn a_dream_says_a_measured_week_as_its_median_and_never_a_total() {
-    let dir = tempfile::tempdir().unwrap();
-    let v = vault(dir.path());
-    four_meetings(&v);
-    following(&v, "Pace", meetings::PACE, &[]);
-    let now = SUNDAY.at(20, 0, 0, 0).in_tz("UTC").unwrap();
-    let digest =
-        jatayu_core::dream::digest(&v, jatayu_core::routine::DreamScope::Week, &now, &[]).unwrap();
-    let line = digest.readings.iter().find(|r| r.starts_with("Pace")).unwrap();
-    assert_eq!(line, "Pace: 115 wpm, 4 meetings");
 }
 
 #[test]

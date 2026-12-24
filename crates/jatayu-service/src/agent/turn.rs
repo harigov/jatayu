@@ -17,7 +17,7 @@ pub(super) fn result_ids(output: &ToolOutput) -> Vec<String> {
 
 /// The thread a successful mail write's own JSON result named, if any.
 ///
-/// Every mutating tool in `agent::tools::mail` puts a `thread_id` in its
+/// Every mutating tool in `jatayu_assistant::tools::mail` puts a `thread_id` in its
 /// answer when it knows one -- see that module's `done_thread` and
 /// `draft_result` -- and `done`'s own `name` is already the human subject
 /// every one of those tools reads out of the vault before it acts. Read
@@ -148,7 +148,7 @@ pub struct Turn {
     pub files: Vec<FileId>,
     /// What the person has on screen, if the interface said -- by
     /// reference, and described by [`run_turn`] itself; see
-    /// [`jatayu_core::agent::onscreen`].
+    /// [`jatayu_assistant::onscreen`].
     pub on_screen: Option<OnScreen>,
     /// The web page the person asked about, from the browser extension's
     /// side panel. Shown to the model fenced, for this turn alone, and named
@@ -300,7 +300,7 @@ pub struct Turn {
     /// `Service::send_message` from the caller's scopes; read wherever a turn
     /// builds its [`ToolContext`], its catalogue and its system prompt (which
     /// then carries no memories or profile).
-    pub caller_withheld: Vec<jatayu_core::agent::tools::Domain>,
+    pub caller_withheld: Vec<jatayu_assistant::tools::Domain>,
     /// How sure the recogniser was of `prompt`, for a spoken turn whose
     /// recogniser says (a probability, 0 to 1). `None`: typed, or a
     /// recogniser that gives no confidence. Read by the gate's heard-right
@@ -923,7 +923,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // What this turn may not see: what a job is always kept from, and what
     // the caller that started it is not allowed (`Turn::caller_withheld`).
     // Read by the tools' context, the gate's, and the catalogue.
-    let withheld: Vec<jatayu_core::agent::tools::Domain> =
+    let withheld: Vec<jatayu_assistant::tools::Domain> =
         withheld_for(job.is_some()).iter().copied().chain(caller_withheld).collect();
     // What they have open -- described here rather than by the
     // interface, against the vault and through the same mail gate the tools
@@ -956,7 +956,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
                     .with_documents(
                         documents.as_ref().map(|d| d as &dyn jatayu_core::documents::Documents),
                     );
-                jatayu_core::agent::onscreen::describe(&ctx, &screen)
+                jatayu_assistant::onscreen::describe(&ctx, &screen)
             })
             .await
             .ok()
@@ -1015,7 +1015,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // Where the conversation is happening goes in the preamble, which is the
     // same every turn of it; what is on screen changes from one turn to the
     // next, so it goes with this turn's message -- see
-    // `jatayu_core::agent::turn_note` for why the difference matters.
+    // `jatayu_assistant::prompt::turn_note` for why the difference matters.
     let context = unattended_context;
     let screen = described.as_ref().map(|d| d.text.as_str());
     // A glance at their day, for a conversation somebody is having with the
@@ -1080,8 +1080,8 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         if prompt.trim().is_empty() { (None, attached) } else { (attached, None) };
     // Everything the application says goes inside the note's own tags --
     // nothing is left after the closing tag but the person's words. See
-    // `jatayu_core::agent::turn_note`.
-    let parts = jatayu_core::agent::NoteParts {
+    // `jatayu_assistant::prompt::turn_note`.
+    let parts = jatayu_assistant::prompt::NoteParts {
         today: glance.as_deref(),
         screen,
         more: [
@@ -1102,11 +1102,11 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // that ends one; a spoken turn outside a session says its reply is read
     // aloud instead.
     let note = if meta.in_voice_session() {
-        jatayu_core::agent::spoken_turn_note(&settings.now(), &parts)
+        jatayu_assistant::prompt::spoken_turn_note(&settings.now(), &parts)
     } else if spoken {
-        jatayu_core::agent::voice_message_turn_note(&settings.now(), &parts)
+        jatayu_assistant::prompt::voice_message_turn_note(&settings.now(), &parts)
     } else {
-        jatayu_core::agent::turn_note(&settings.now(), &parts)
+        jatayu_assistant::prompt::turn_note(&settings.now(), &parts)
     };
 
     // The decision model's pick, if it made one in time: part of what the tools
@@ -1188,7 +1188,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         provenance,
         safe_sites: Arc::new(Mutex::new(settings.safe_sites.clone())),
         vouched_sites: Arc::default(),
-        search_sites: jatayu_core::agent::desk::all_sites(&settings.search_sites),
+        search_sites: jatayu_assistant::desk::all_sites(&settings.search_sites),
         site_trusted: site_trusted.clone(),
         note_budget,
         reads_only: read_only,

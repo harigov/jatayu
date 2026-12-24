@@ -9,7 +9,7 @@
 //! when it starts ([`Service::set_desk`](crate::service::Service::set_desk)),
 //! as the talk key hands a turn a [`Typist`](crate::agent::Typist). What each
 //! action *means* -- which site, which application, when a timer rings -- is
-//! decided in [`jatayu_core::agent::desk`], offline; what the model is
+//! decided in [`jatayu_assistant::desk`], offline; what the model is
 //! offered and told is [`tools`]; the timers themselves are [`timers`].
 //!
 //! # Only at this computer
@@ -56,7 +56,7 @@ use jatayu_core::FileId;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-pub use jatayu_core::agent::desk::InstalledApp;
+pub use jatayu_assistant::desk::InstalledApp;
 
 /// What the shell can do to this computer's desktop. Every method answers
 /// with an error in words fit to tell the person, as [`crate::agent::Typist`]

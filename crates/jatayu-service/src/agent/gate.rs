@@ -1809,7 +1809,7 @@ impl ConfirmGate {
     /// What this call does -- the tool's own effect, unless its arguments
     /// reach somebody outside the vault after all (`create_event` with
     /// guests), in which case `Outward`. See
-    /// [`jatayu_core::agent::tools::effect_for`]. Read from the vault
+    /// [`jatayu_assistant::tools::effect_for`]. Read from the vault
     /// alone, like [`Self::describe`]: the gate must answer without a
     /// network round trip.
     pub(super) fn effect_of(&self, name: &str, arguments: &Value) -> Option<Effect> {
@@ -1848,7 +1848,7 @@ impl ConfirmGate {
     /// running it -- the rail's "later" answer, and `on_tool_call`'s own
     /// `unattended` branch when [`Self::park_unattended`](Self) is on. See
     /// `docs/plans/dreaming.md`'s Phase 5 and
-    /// [`jatayu_core::agent::tools::propose_call`], which does the actual
+    /// [`jatayu_assistant::tools::propose_call`], which does the actual
     /// building and saving.
     ///
     /// Unlike [`Self::describe`], this needs `caller` and

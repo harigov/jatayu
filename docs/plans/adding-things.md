@@ -17,7 +17,8 @@ A path that starts with a crate leaves out `crates/`.
   second timer loop is what this page exists to prevent.
 - **Put a thing in the lowest crate that can hold it.** What a record is and
   what may be done with it: `jatayu-core`, which opens no socket and starts no
-  task. What needs the network, a clock or a model: the service. What needs a
+  task. What the assistant does with records and is told: `jatayu-assistant`,
+  on top of the core. What needs the network, a clock or a model: the service. What needs a
   window, a microphone or a tray: `jatayu-app`. Three tests hold the layers:
   `jatayu-core/tests/layering.rs`, `jatayu-service/tests/boundaries.rs` and
   `jatayu-os/tests/platform_convention.rs`. Their lists of exceptions only
@@ -78,7 +79,7 @@ A command of **this computer**, not of the vault, is a Tauri command in
 ## A tool for the assistant
 
 - **It reads or changes records.** One `tool!` entry in the file of its domain
-  in the assistant's `tools/`, added to that file's list. The catalogue's tests
+  in `jatayu-assistant/src/tools/`, added to that file's list. The catalogue's tests
   ask what it keeps, what it hears, and whether what it deletes can be named.
   Then regenerate `jatayu-service/mcp.json`. A tool that must not be offered to
   other programs goes in `NOT_OVER_MCP` in the same `mod.rs`.

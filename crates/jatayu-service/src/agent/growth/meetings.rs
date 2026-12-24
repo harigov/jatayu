@@ -43,7 +43,7 @@ pub fn material(vault: &Vault, now: &Zoned) -> String {
     let mut recordings = vault.recordings(&query).unwrap_or_default();
     recordings.sort_by_key(|r| std::cmp::Reverse(r.started_at));
 
-    let owners = jatayu_core::brief::own_addresses(vault);
+    let owners = jatayu_assistant::brief::own_addresses(vault);
     let mut seen = HashSet::new();
     // Everybody met, by address, for the meetings coming.
     let mut met: BTreeMap<String, String> = BTreeMap::new();

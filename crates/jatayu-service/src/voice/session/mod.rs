@@ -94,7 +94,7 @@ use crate::speech::live::{LiveControl, LiveEvent, LiveTranscription};
 use crate::speech::narrate::{Narrator, Synthesised};
 use crate::speech::script::Shown;
 use crate::speech::text::sentences;
-use jatayu_core::agent::onscreen::OnScreen;
+use jatayu_assistant::onscreen::OnScreen;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;

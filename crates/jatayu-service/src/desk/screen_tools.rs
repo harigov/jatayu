@@ -36,7 +36,7 @@
 //! the mouse stops it.
 
 use crate::agent::service_tools::{Gate, ServiceTool};
-use jatayu_core::agent::tools::Effect;
+use jatayu_assistant::tools::Effect;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

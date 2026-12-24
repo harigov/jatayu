@@ -301,7 +301,7 @@ pub fn validate_password(password: &str) -> Result<()> {
 }
 
 // The rest of this crate's tests moved to `tests/`, split by subject the way
-// `jatayu_core::agent::tools` is: they are end-to-end tests of a real vault
+// `jatayu_assistant::tools` is: they are end-to-end tests of a real vault
 // over the real SQLite backend, and belong beside the other integration
 // tests rather than inside the crate as unit tests. Three stay here because
 // they exercise `read_pointer` and `write_pointer`, which are private and

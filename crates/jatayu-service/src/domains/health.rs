@@ -869,7 +869,7 @@ async fn connect_phone_health(
 ) -> CommandResult<HealthSource> {
     let device = match &ctx.caller {
         Caller::Device(id) | Caller::Desktop(id)
-            if !jatayu_core::agent::tools::is_mcp_device_id(id) =>
+            if !jatayu_assistant::tools::is_mcp_device_id(id) =>
         {
             id.clone()
         }

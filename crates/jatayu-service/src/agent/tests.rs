@@ -3998,7 +3998,7 @@ pub(super) fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> Conf
         provenance: Arc::default(),
         safe_sites: Arc::default(),
         vouched_sites: Arc::default(),
-        search_sites: jatayu_core::agent::desk::all_sites(&[]),
+        search_sites: jatayu_assistant::desk::all_sites(&[]),
         site_trusted: Arc::default(),
         note_budget: None,
         reads_only: false,
@@ -4042,7 +4042,7 @@ fn the_desk_offers_what_it_can_do_and_the_guidance_names_its_tools() {
     let here = |desk: FakeDesk| Here {
         desk: Arc::new(desk),
         service: Arc::new(Service::new()),
-        sites: jatayu_core::agent::desk::all_sites(&[]),
+        sites: jatayu_assistant::desk::all_sites(&[]),
         typist: None,
         zone: "UTC".into(),
     };
@@ -4146,7 +4146,7 @@ async fn the_desk_tools_act_through_the_desk() {
     use crate::desk::testing::FakeDesk;
     use crate::desk::tools::{self as desk_tools, Here};
     let mut desk = FakeDesk::able();
-    desk.apps = vec![jatayu_core::agent::desk::InstalledApp {
+    desk.apps = vec![jatayu_assistant::desk::InstalledApp {
         id: "org.gnome.Nautilus.desktop".into(),
         name: "Files".into(),
         keywords: vec!["folder".into()],
@@ -4155,7 +4155,7 @@ async fn the_desk_tools_act_through_the_desk() {
     let tools = desk_tools::tools(Here {
         desk: desk.clone(),
         service: Arc::new(Service::new()),
-        sites: jatayu_core::agent::desk::all_sites(&[]),
+        sites: jatayu_assistant::desk::all_sites(&[]),
         typist: None,
         zone: "UTC".into(),
     });
@@ -5123,9 +5123,9 @@ fn what_an_invitation_is_called_cannot_break_out_of_its_quotation_marks_or_the_n
     assert!(!line.contains('"'), "{line}");
     assert!(!line.to_lowercase().contains("end text written by somebody else"), "{line}");
     // The note's own tag is taken out by the note itself, whatever is said.
-    let note = jatayu_core::agent::turn_note(
+    let note = jatayu_assistant::prompt::turn_note(
         &a_clock(),
-        &jatayu_core::agent::NoteParts { today: Some(&said), ..Default::default() },
+        &jatayu_assistant::prompt::NoteParts { today: Some(&said), ..Default::default() },
     );
     assert_eq!(note.matches("application_note").count(), 2, "{note}");
 
@@ -5338,13 +5338,13 @@ fn their_priorities_are_read_from_the_vault_in_their_order_without_what_is_set_a
     );
 
     // And what the model reads of it.
-    let prompt = jatayu_core::agent::system_prompt(
+    let prompt = jatayu_assistant::prompt::system_prompt(
         &AgentSettings::default(),
         &jatayu_core::profile::Profile::default(),
         &[],
         &[],
         jiff::civil::date(2026, 11, 24),
-        &jatayu_core::agent::PromptContext { priorities: said, ..Default::default() },
+        &jatayu_assistant::prompt::PromptContext { priorities: said, ..Default::default() },
     );
     assert!(prompt.contains("- Ship the beta (Work) -- by 31 Dec 2026. Tier 1\n"), "{prompt}");
     assert!(prompt.contains("- Walking: at least 150 min a week (Visit Mum)\n"), "{prompt}");

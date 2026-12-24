@@ -31,7 +31,7 @@
 //! field is here so that the day it is, no client needs a new protocol.
 
 use crate::error::{CommandError, CommandResult, codes};
-use jatayu_core::agent::tools;
+use jatayu_core::domain::Domain;
 use serde::{Deserialize, Serialize};
 
 /// How long a paired desktop's password proof lets it make owner-only edits
@@ -518,7 +518,6 @@ impl Ctx {
     /// domains whose scope they do not hold. A tracker counting somebody's
     /// sleep is a Trackers record and Health's number, and needs both.
     pub fn access(&self) -> jatayu_core::measure::Access {
-        use jatayu_core::agent::tools::Domain;
         jatayu_core::measure::Access::withholding(
             Domain::ALL.iter().copied().filter(|domain| !self.holds(scope_of(*domain))),
         )
@@ -663,34 +662,34 @@ impl Ctx {
 /// -- the same standing work these tools reach -- is declared `scope: Agent`.
 /// A routine tool and the command that lists it stay reachable under the
 /// same scope rather than gaining a second one for the same resource.
-pub fn scope_of(domain: tools::Domain) -> Scope {
+pub fn scope_of(domain: Domain) -> Scope {
     match domain {
-        tools::Domain::Journals => Scope::Journals,
-        tools::Domain::Notes => Scope::Notes,
-        tools::Domain::Tasks => Scope::Tasks,
-        tools::Domain::Calendars => Scope::Calendars,
-        tools::Domain::Library => Scope::Library,
-        tools::Domain::Trackers => Scope::Trackers,
-        tools::Domain::Purpose => Scope::Purpose,
-        tools::Domain::Routines => Scope::Agent,
+        Domain::Journals => Scope::Journals,
+        Domain::Notes => Scope::Notes,
+        Domain::Tasks => Scope::Tasks,
+        Domain::Calendars => Scope::Calendars,
+        Domain::Library => Scope::Library,
+        Domain::Trackers => Scope::Trackers,
+        Domain::Purpose => Scope::Purpose,
+        Domain::Routines => Scope::Agent,
         // The same standing reason: its background work is its own.
-        tools::Domain::Jobs => Scope::Agent,
-        tools::Domain::Agent => Scope::Agent,
+        Domain::Jobs => Scope::Agent,
+        Domain::Agent => Scope::Agent,
         // Mail's own scope, not a domain-shaped one of its own reasoning:
         // see `Scope::Mail`'s doc for why a client that could read mail
         // through the ordinary command surface must ask for it by name,
         // never inherit it from a broader grant.
-        tools::Domain::Mail => Scope::Mail,
+        Domain::Mail => Scope::Mail,
         // Its own scope, for the reason `Scope::Meetings`'s own doc gives:
         // a transcript is every word several people said, and a client
         // that reads a diary has no business inheriting a way to read one.
-        tools::Domain::Meetings => Scope::Meetings,
-        tools::Domain::News => Scope::News,
-        tools::Domain::Money => Scope::Money,
-        tools::Domain::ScreenTime => Scope::ScreenTime,
-        tools::Domain::Files => Scope::Files,
-        tools::Domain::Health => Scope::Health,
-        tools::Domain::Practice => Scope::Practice,
+        Domain::Meetings => Scope::Meetings,
+        Domain::News => Scope::News,
+        Domain::Money => Scope::Money,
+        Domain::ScreenTime => Scope::ScreenTime,
+        Domain::Files => Scope::Files,
+        Domain::Health => Scope::Health,
+        Domain::Practice => Scope::Practice,
     }
 }
 
