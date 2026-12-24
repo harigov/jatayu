@@ -473,9 +473,7 @@ async fn back_up(app: &AppHandle) -> Result<(), String> {
 fn in_the_way(app: &AppHandle) -> Option<&'static str> {
     app.state::<AppState>().floor().holders().find_map(|held| match held {
         Use::Meeting => Some("A meeting is being recorded. Stop the recording, then update."),
-        Use::Conversation => {
-            Some("You’re talking to Jatayu. End the chat, then update.")
-        }
+        Use::Conversation => Some("You’re talking to Jatayu. End the chat, then update."),
         // Closing does not wait for these.
         Use::Dictation | Use::Listening => None,
     })

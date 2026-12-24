@@ -1118,7 +1118,7 @@ fn begins_discussion(line: &Line, annual: bool) -> bool {
     }
     let (item, title) = item_of(&line.head);
     let numbered = item.is_none_or(|i| matches!(i, "2" | "5" | "7"));
-    let named = ["management’s discussion", "managements discussion", "management discussion"]
+    let named = ["management's discussion", "managements discussion", "management discussion"]
         .iter()
         .any(|name| title.starts_with(name))
         || (annual && title.starts_with("operating and financial review"));

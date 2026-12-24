@@ -396,7 +396,7 @@ fn something_the_writer_meant_to_do_becomes_one_proposal_and_not_two() {
     let tasks = pending(&vault, ProposalKind::Task);
     assert_eq!(tasks.len(), 1);
     assert_eq!(tasks[0].caption, "Get in touch with Rafa Kumar");
-    assert_eq!(tasks[0].why, "From your journal, 5 Nov: meant to call him");
+    assert_eq!(tasks[0].why, "From your journal, Nov 5: meant to call him");
     let about = tasks[0].about.as_ref().unwrap();
     assert_eq!((about.kind, about.id.as_str()), (AboutKind::Entry, entry.to_string().as_str()));
     assert_eq!(vault.keep_in_touch().unwrap().tracked[0].people, [rafa.id], "followed");

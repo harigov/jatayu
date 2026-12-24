@@ -638,7 +638,7 @@ mod tests {
         drop(Vault::create(dir.path(), config(Some("pw")), registry()).unwrap());
         edit_live(dir.path(), |h| h.cipher = SUITE_NONE.into());
         let Err(err) = Vault::open(dir.path(), registry()) else { panic!("refused") };
-        assert!(err.to_string().contains("not encrypted"), "{err}");
+        assert!(err.to_string().contains("isn’t encrypted"), "{err}");
     }
 
     #[test]

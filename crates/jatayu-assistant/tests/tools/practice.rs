@@ -227,7 +227,7 @@ fn a_case_is_ready_and_no_tool_gives_away_what_it_keeps_to_itself() {
         assert!(!said.contains("airship.") && !said.contains("zeppelins"), "{said}");
     }
     let args = json!({ "card_id": item.id.to_string(), "grade": "gotIt" });
-    assert!(call_err(&vault, "record_practice_answer", args).contains("not a card"));
+    assert!(call_err(&vault, "record_practice_answer", args).contains("isn’t a card"));
 
     // A conversation needs somebody to have it with, and nothing is made for
     // one that is refused.

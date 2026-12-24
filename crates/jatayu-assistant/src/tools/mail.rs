@@ -3202,8 +3202,8 @@ fn describe_screen_sender(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<Stri
                 .ok()
                 .and_then(|screener| jatayu_core::mail::organisation(&email, &screener));
             match organisation {
-                Some(org) => format!("Allow mail from {email}'s organisation ({org})"),
-                None => format!("Allow mail from {email}'s organisation"),
+                Some(org) => format!("Allow mail from {email}'s organization ({org})"),
+                None => format!("Allow mail from {email}'s organization"),
             }
         }
         ScreenVerdict::Block => {

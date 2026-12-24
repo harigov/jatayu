@@ -638,14 +638,21 @@ class AppState {
    *  offers one again. */
   async #firstRecoveryCode(password: string): Promise<string | null> {
     try {
-      return (await api.setRecoveryCode(password)).code
+      const { code } = await api.setRecoveryCode(password)
+      // Whether there is one is in the status, which Home and the lock screen
+      // go by, and creating the vault answered before there was.
+      await this.refreshStatus()
+      return code
     } catch {
       return null
     }
   }
 
   #withoutRecovery(password: string): () => Promise<void> {
-    return () => api.clearRecoveryCode(password)
+    return async () => {
+      await api.clearRecoveryCode(password)
+      await this.refreshStatus()
+    }
   }
 
   /**

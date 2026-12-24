@@ -649,8 +649,9 @@ async fn ask_small(
     checks: &[String],
     email: &Email,
 ) -> CommandResult<Vec<DraftCheckResult>> {
-    let client = crate::llm::client_for(small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(small).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let answer = crate::quick::run_prompt_within(
         client,
         &small.config.model,

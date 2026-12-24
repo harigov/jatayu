@@ -5746,7 +5746,7 @@ fn the_job_tools_each_have_a_line_for_their_card() {
         "ok": true, "action": "cancelled", "kind": "research", "name": "Which e-bike?",
         "id": "j", "status": "cancelled",
     }));
-    assert_eq!(summarise(CANCEL_JOB, &cancelled), "cancelled: Which e-bike?");
+    assert_eq!(summarise(CANCEL_JOB, &cancelled), "canceled: Which e-bike?");
 
     let running = ToolOutput::json(serde_json::json!({
         "id": "j", "title": "Which e-bike?", "status": "running", "progress": "Read 4 sources",
@@ -5757,7 +5757,7 @@ fn the_job_tools_each_have_a_line_for_their_card() {
     }));
     assert_eq!(summarise(JOB_STATUS, &done), "done: Which e-bike?");
     let some = ToolOutput::json(serde_json::json!({ "count": 3, "jobs": [] }));
-    assert_eq!(summarise(JOB_STATUS, &some), "3 jobs");
+    assert_eq!(summarise(JOB_STATUS, &some), "3 in the background");
     let one = ToolOutput::json(serde_json::json!({ "count": 1, "jobs": [] }));
     assert_eq!(summarise(JOB_STATUS, &one), "1 in the background");
 }

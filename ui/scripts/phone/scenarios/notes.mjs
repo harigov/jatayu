@@ -140,10 +140,10 @@ const scenarios = [
   {
     name: 'filter-kind',
     run: async (ctx) => {
-      // The kinds are the list bar's views.
-      await barView(ctx.page, 'Meetings', () =>
-        press(ctx.page.locator('.listbar [data-view="meeting"]')),
-      )
+      // The kinds are the title's views on a phone, rows of the Filter menu
+      // on a desktop.
+      if (globalThis.PHONE_CHECK_DESKTOP) return filter(ctx, ['Meetings'])
+      await barView(ctx.page, 'Meetings')
       await ctx.settle()
     },
   },

@@ -60,6 +60,10 @@ export const STEPS: { id: StepId; todo: string; about: string; minutes: number }
  *  week's suggestions on Home are for (`more.ts`). */
 export const FIRST_RUN = 'first-run'
 
+/** In `done` once setup was asked for again: its screens then start from what
+ *  is set, not from what suits somebody new. */
+const AGAIN = 'again'
+
 /**
  * What every screen is handed. It draws its own `Stage`, does its own saving,
  * and calls `done` once what it set is kept or `skip` to pass over it.
@@ -134,6 +138,11 @@ class Onboarding {
     return withDefaults(app.setup)
   }
 
+  /** Setup was asked for again, on a vault that is already lived in. */
+  get again(): boolean {
+    return this.progress.done.includes(AGAIN)
+  }
+
   /** Joined somebody else's server: AI defaults to the server's models. */
   get invited(): boolean {
     return app.onSharedServer
@@ -193,8 +202,11 @@ class Onboarding {
     return this.steps.filter((s) => s !== 'done' && p.skipped.includes(s) && !p.done.includes(s))
   }
 
-  /** Open the wizard where it was left: the first step neither done nor skipped. */
-  load() {
+  /** Open the wizard where it was left: the first step neither done nor
+   *  skipped. Which steps there are depends on whether the assistant is on, so
+   *  that is read first: a setup closed on the brief comes back to it. */
+  async load() {
+    await agent.loadSettings()
     if (this.#asked) {
       this.step = this.#asked
       this.#asked = null
@@ -297,7 +309,11 @@ class Onboarding {
 
   /** Settings → General → "Set up again", or a row of Home's list: open it at `step`. */
   async rerun(step: StepId = 'you') {
-    await this.save({ finished: false, dismissed: false })
+    await this.save((p) => ({
+      finished: false,
+      dismissed: false,
+      done: this.again ? p.done : [...p.done, AGAIN],
+    }))
     this.step = step
     this.#asked = step
     app.screen = 'onboarding'

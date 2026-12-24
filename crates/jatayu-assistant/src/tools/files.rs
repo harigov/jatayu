@@ -319,10 +319,7 @@ pub(super) static TOOLS: &[Tool] = &[
             Destructive,
             Files,
             schema(
-                vec![(
-                    "ids",
-                    list("Ids of the files to delete, from find_files. At most 200.")
-                )],
+                vec![("ids", list("Ids of the files to delete, from find_files. At most 200."))],
                 &["ids"]
             ),
             "Move files to Recently deleted. They stay there for the number of days their settings say \
@@ -1078,8 +1075,8 @@ fn run_organize_files(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             None => {}
         }
         match update.favourite {
-            Some(true) => said.push("marked as a favourite".to_string()),
-            Some(false) => said.push("unmarked as a favourite".to_string()),
+            Some(true) => said.push("marked as a favorite".to_string()),
+            Some(false) => said.push("unmarked as a favorite".to_string()),
             None => {}
         }
         if !update.add_people.is_empty() {

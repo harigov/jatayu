@@ -331,6 +331,20 @@ async fn check_sending(svc: Arc<Service>, _ctx: Ctx, args: AccountRef) -> Comman
     sender.check().await.map_err(|e| CommandError::new(codes::INVALID, e.to_string()))
 }
 
+/// The same for the incoming server, opening no mailbox: `Ok` or the server's
+/// own words. Adding an account asks both before it says "connected".
+async fn check_receiving(svc: Arc<Service>, _ctx: Ctx, args: AccountRef) -> CommandResult<()> {
+    let vault = svc.require()?;
+    let account = blocking({
+        let vault = vault.clone();
+        move || Ok(vault.account(args.id)?)
+    })
+    .await?;
+    crate::mail::sync::task::check(&svc, &vault, account)
+        .await
+        .map_err(|e| CommandError::new(codes::INVALID, e.to_string()))
+}
+
 /// Refuse an assistant acknowledgement this save gives that does not name
 /// the model endpoints configured right now.
 ///
@@ -583,6 +597,14 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "account_presets", scope: Accounts, effect: Read,
         args: Nothing, returns: "MailProviderInfo[]", signature: &[],
         run: account_presets,
+    },
+    command! {
+        name: "check_receiving", scope: Accounts, effect: Write,
+        // As `check_sending`, at the incoming server.
+        unannounced: true,
+        args: AccountRef, returns: "void",
+        signature: &[("id", "AccountId", true)],
+        run: check_receiving,
     },
     command! {
         name: "check_sending", scope: Accounts, effect: Write,

@@ -170,6 +170,21 @@ async fn connect_over_imap(
     imap::connect(&account.imap.host, account.imap.port, security, credential).await
 }
 
+/// Sign in to `account`'s incoming server and leave again: whether its sync
+/// would get in, asked now.
+pub async fn check(
+    svc: &Arc<Service>,
+    vault: &Arc<Vault>,
+    account: Account,
+) -> jatayu_mail::session::Result<()> {
+    let credential = match credential::resolve(svc, vault, &account).await {
+        credential::Resolved::Ready(credential) => credential,
+        credential::Resolved::NeedsSignIn(reason) => return Err(MailError::Auth(reason)),
+        credential::Resolved::Transient(message) => return Err(MailError::Network(message)),
+    };
+    connect_over_imap(account, credential).await.map(|_| ())
+}
+
 /// One account's whole task, generic over the session type and how one is
 /// obtained, and over the sender type and how *it* is built -- see the
 /// module docs. `build_sender` is called once, after a live session is in

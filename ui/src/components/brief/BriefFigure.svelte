@@ -563,8 +563,9 @@
               <span class="body">
                 <span class="title">{o.name}</span>
                 <span class="meta">
-                  {o.daysOver === 1 ? '1 day' : `${o.daysOver} days`} overdue{#if o.lastContact}
-                    · last spoke {shortDate(o.lastContact)}{/if}
+                  {o.daysOver === 1 ? '1 day' : `${o.daysOver} days`} overdue{o.lastContact
+                    ? ` · last spoke ${shortDate(o.lastContact)}`
+                    : ''}
                 </span>
               </span>
               {#if o.circle}<span class="tag">{o.circle}</span>{/if}

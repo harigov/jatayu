@@ -41,7 +41,13 @@ async function openPage(ctx, label) {
 
 /** A sub-tab of the open page. */
 async function openSub(ctx, label) {
-  const tab = ctx.page.getByRole('tab', { name: label, exact: true })
+  // A tab can carry a count after its name, and some come once their page has
+  // loaded.
+  const tab = ctx.page.getByRole('tab', { name: new RegExp(`^${label}( \\d+)?$`) })
+  await tab
+    .first()
+    .waitFor({ timeout: 2000 })
+    .catch(() => {})
   // Not every sub-tab is offered everywhere: a phone has no site shortcuts.
   if ((await tab.count()) === 0) return
   await press(tab.first())
@@ -153,7 +159,7 @@ onPage('routines-new', 'Routines', async ({ page, settle }) => {
   await settle()
 })
 onPage('memory-add', 'Memory', async ({ page, settle }) => {
-  await press(page.getByRole('button', { name: 'Add a fact' }))
+  await press(page.getByRole('button', { name: 'Add a memory' }))
   await settle()
 })
 onPage('skills-new', 'Skills', async ({ page, settle }) => {
@@ -214,7 +220,7 @@ scenarios.push(
         )
       })
       await settle()
-      await press(page.getByRole('menuitem', { name: /^Settings/ }))
+      await press(page.getByRole('menuitem', { name: /^Source settings/ }))
       await settle()
     },
   },

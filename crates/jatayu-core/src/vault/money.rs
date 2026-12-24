@@ -657,8 +657,7 @@ impl Vault {
             let found = money.get_txns(&ids)?;
             if found.iter().any(|t| linked.contains(&t.account_id)) {
                 return Err(Error::Invalid(
-                    "the bank would bring it back. Leave it out of reports instead."
-                        .into(),
+                    "the bank would bring it back. Leave it out of reports instead.".into(),
                 ));
             }
             let found: Vec<TxnId> = found.into_iter().map(|t| t.id).collect();

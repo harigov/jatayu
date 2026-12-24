@@ -461,7 +461,7 @@
   {#if todo.stats && todo.stats.loggedMinutes > 0}
     <SideHead label="Time" />
     <p class="logged">
-      {formatMinutes(todo.stats.loggedMinutes)} tracked in
+      {formatMinutes(todo.stats.loggedMinutes)} logged in
       {plural(todo.stats.blocks, 'time block')}
     </p>
   {/if}

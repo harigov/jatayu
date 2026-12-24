@@ -1164,7 +1164,7 @@
     <section>
       <h3>Delete</h3>
       <p class="hint">
-        Deletes the journal, its entries and what you tracked there. You can restore them from
+        Deletes the journal, its entries and what you logged there. You can restore them from
         Recently deleted.
       </p>
       <button class="btn btn-danger" onclick={() => (pendingJournalDelete = true)}>
@@ -1187,7 +1187,7 @@
 {#if pendingJournalDelete}
   <ConfirmDialog
     title={'Delete “' + draft.name + '”?'}
-    detail="Its entries and tracked history go to Recently deleted too, where you can restore them."
+    detail="Its entries and what you logged there go to Recently deleted too, where you can restore them."
     confirmLabel="Delete journal"
     onconfirm={async () => {
       pendingJournalDelete = false

@@ -310,7 +310,7 @@ mod tests {
             zone: "America/Los_Angeles".to_string(),
         };
         let (title, body) = ring_words(&timer);
-        assert_eq!(title, "Pasta \u{2014} timer done");
+        assert_eq!(title, "Pasta: timer done");
         // In the person's zone the timer was set in, whatever the machine's.
         assert_eq!(body, "10 minutes, set at 2:05 pm");
         let elsewhere = Timer { zone: "Asia/Kolkata".to_string(), ..timer.clone() };

@@ -83,7 +83,7 @@ use crate::service::{Service, blocking};
 pub(super) const GOOGLE: RestApi = RestApi {
     base: Cow::Borrowed("https://www.googleapis.com/calendar/v3"),
     name: "Google Calendar",
-    possessive: "Google's",
+    possessive: "Google’s",
     writer: "Google",
     product: "Google",
     signer: "Google",

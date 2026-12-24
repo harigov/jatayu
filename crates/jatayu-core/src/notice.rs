@@ -1380,7 +1380,7 @@ mod tests {
     #[test]
     fn a_request_is_said_back_in_words() {
         let r = StandingRequest::new("helpers", "", Some(Voice), None, Until::VoiceEnds, "", now());
-        assert_eq!(r.in_words(), "Agents and helpers, by voice, until you end voice mode");
+        assert_eq!(r.in_words(), "Coding tools and helpers, by voice, until you end voice mode");
         let r = StandingRequest::new(
             "helpers",
             "brave chipmunk",
@@ -1392,7 +1392,7 @@ mod tests {
         );
         assert_eq!(
             r.in_words(),
-            "Agents and helpers (brave chipmunk), on your phone, until the end of your day"
+            "Coding tools and helpers (brave chipmunk), on your phone, until the end of your day"
         );
         let r = StandingRequest::new("*", "", None, None, Until::Stop, "", now());
         assert_eq!(r.in_words(), "everything, wherever you are, until you stop it");
@@ -1417,7 +1417,7 @@ mod tests {
             "",
             now(),
         );
-        assert_eq!(r.in_words_for(&zone, now()), "Agents and helpers, by voice, until 22:00");
+        assert_eq!(r.in_words_for(&zone, now()), "Coding tools and helpers, by voice, until 22:00");
         // What has no time reads the same either way.
         assert_eq!(Until::VoiceEnds.in_words_for(&zone, now()), Until::VoiceEnds.in_words());
         // With no zone at hand, UTC in words -- not the stored timestamp.
@@ -1430,7 +1430,7 @@ mod tests {
             "",
             now(),
         );
-        assert_eq!(r.in_words(), "Agents and helpers, by voice, until Thu, Dec 3, 23:00 UTC");
+        assert_eq!(r.in_words(), "Coding tools and helpers, by voice, until Thu, Dec 3, 23:00 UTC");
         assert!(!r.in_words().contains("2026-12-03T"), "{}", r.in_words());
     }
 

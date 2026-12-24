@@ -537,7 +537,7 @@ mod tests {
         let prompt = admin_prompt(&admin(json!({ "op": "remove", "handle": "alma" })), None)
             .expect("a removal is asked about");
         assert!(prompt.body.contains("@alma"), "{}", prompt.body);
-        assert!(prompt.body.contains("not deleted"), "{}", prompt.body);
+        assert!(prompt.body.contains("aren’t deleted"), "{}", prompt.body);
     }
 
     #[test]

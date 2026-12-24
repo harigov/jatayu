@@ -110,6 +110,7 @@
     flex: 1;
     min-width: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
   .line1,
@@ -231,6 +232,7 @@
   }
   :global([data-phone]) .custom {
     flex: 1 1 100%;
+    min-width: 0;
     gap: var(--sp-2);
   }
   :global([data-phone]) .custom input {

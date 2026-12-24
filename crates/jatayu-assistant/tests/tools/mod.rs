@@ -247,5 +247,5 @@ fn a_read_only_vault_refuses_every_write_and_allows_every_read() {
     assert_eq!(call(&second, "list_journals", serde_json::json!({}))[0]["name"], "Daily");
 
     let err = call_err(&second, "create_task", serde_json::json!({ "title": "x" }));
-    assert!(err.contains("can’t save here"), "got {err}");
+    assert!(err.contains("open read-only"), "got {err}");
 }

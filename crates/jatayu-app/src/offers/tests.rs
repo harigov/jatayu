@@ -436,7 +436,7 @@ fn an_automatic_start_offers_to_stop() {
 #[test]
 fn a_call_that_ended_says_so_without_buttons() {
     let text = call_ended_text("Design sync", Some("Zoom"));
-    assert_eq!(text.summary, "Call ended \u{2014} writing your notes");
+    assert_eq!(text.summary, "Call ended. Writing your notes.");
     assert_eq!(text.body, "Recording of Design sync stopped when Zoom let go of the microphone.");
     assert!(text.actions.is_empty());
     assert!(call_ended_text("Call", None).body.contains("when the call let go"));

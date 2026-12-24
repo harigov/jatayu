@@ -743,8 +743,7 @@ impl Answers {
                 "the application in front didn’t take the text, so nothing was typed".into(),
             )),
             Self { .. } => Err(PasteTextError::Stopped(
-                "the application in front asked for the text but it couldn’t be handed over"
-                    .into(),
+                "the application in front asked for the text but it couldn’t be handed over".into(),
             )),
         }
     }

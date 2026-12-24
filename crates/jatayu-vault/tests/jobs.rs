@@ -228,7 +228,7 @@ fn a_job_that_is_still_running_must_be_stopped_before_it_is_deleted() {
 
     let err = vault.delete_job(job.id).unwrap_err();
     assert_eq!(err.code(), "invalid");
-    assert!(err.to_string().contains("cancel it first"), "got {err}");
+    assert!(err.to_string().contains("Cancel it first"), "got {err}");
     assert_eq!(vault.job(job.id).unwrap().status, JobStatus::Running, "still there");
     assert!(vault.conversation(transcript.id).is_ok(), "and its transcript is untouched");
 

@@ -5,7 +5,7 @@ group: Your data and devices
 settings: backup, data, trash
 order: 2
 related: privacy, devices, troubleshooting
-words: back up, restore, recover, undelete, trash, bin, download my data, migrate, move computer, s3, google drive, dropbox, usb, csv, markdown, zip
+words: back up, restore, recover, undelete, trash, bin, download my data, migrate, move to a new computer, s3, google drive, dropbox, usb, csv, markdown, zip
 ---
 
 Your computer holds the only copy of your vault until you set up a backup. A backup is an encrypted copy that brings everything back. An export is a set of plain files that other apps can read. Recently deleted covers the everyday mistake.
@@ -35,7 +35,11 @@ Restoring isn’t a button. It’s a command for the `jatayu` command line progr
 5. Tell Jatayu to open that folder: put its full path in the file `last-vault` in Jatayu’s settings folder. On Linux that is `~/.config/jatayu/`, on a Mac `~/Library/Application Support/app.Jatayu-Vault.Jatayu/`, on Windows `%APPDATA%\Jatayu Vault\Jatayu\config\`.
 6. Open Jatayu and type your password.
 
-If your old computer is gone, install Jatayu on the new one and set up a vault. Choose the same place under **Where** and press **Save**, then find the command under **Copies**. Leave **Back up automatically** off. **Test** says the place holds another vault’s backups, which is expected. The command asks for the old vault’s password. If you saved an access key for a bucket, set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in the terminal first. If your Files folder wasn’t the usual one, add `--files-to` with the folder to put the files in, then choose that folder in [Settings → Files](settings:files). Add `--config` to bring back the computer’s settings, such as paired devices.
+## Moving to a new computer
+
+This is a restore too, with the same command. If you still have the old computer, press **Back up now** there first. To use both computers, [connect the new one to the old](help:devices) instead.
+
+On the new one, install Jatayu and set up a vault. Choose the same place under **Where** and press **Save**, then find the command under **Copies**. Leave **Back up automatically** off. **Test** says the place holds another vault’s backups, which is expected. The command asks for the old vault’s password. If you saved an access key for a bucket, set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in the terminal first. If your Files folder wasn’t the usual one, add `--files-to` with the folder to put the files in, then choose that folder in [Settings → Files](settings:files). Add `--config` to bring back the computer’s settings, such as paired devices.
 
 ## Exporting your things
 

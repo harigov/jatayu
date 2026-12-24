@@ -24,6 +24,8 @@ class Help {
   chosen = $state<string | null>(null)
   /** The heading to scroll to on it. */
   anchor = $state<string | null>(null)
+  /** Goes up each time a page is gone to, the one already showing included. */
+  visits = $state(0)
   query = $state('')
   /** The pages before this one, for Back. */
   trail = $state<(string | null)[]>([])
@@ -76,6 +78,7 @@ class Help {
     const [page, anchor] = to === null ? [null, null] : to.split('#')
     this.chosen = page ?? null
     this.anchor = anchor ?? null
+    this.visits++
   }
 }
 

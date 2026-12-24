@@ -436,7 +436,7 @@
             "type": "string"
           },
           "board": {
-            "description": "Which page: overview, health, mail, feed, money or screentime. Also home and dashboard for the Overview, email and inbox for the mail home, news for the Feed, and finance for Money.",
+            "description": "Which page: overview (which is Home), health, mail, feed, money or screentime.",
             "type": "string"
           },
           "card": {
@@ -1233,7 +1233,7 @@
             "type": "integer"
           },
           "model": {
-            "description": "Which of their models it runs on, as set up in Settings → Models: large for work that needs the most thought, medium (the assistant's own, and the default) for most, small for something quick and simple. Only if they ask.",
+            "description": "Which of their models it runs on, as set up in Settings → Models: large is Deep, for the hardest work; medium, the default, is Everyday; small is Fast. Only if they ask.",
             "enum": [
               "large",
               "medium",
@@ -6173,7 +6173,7 @@
             "type": "string"
           },
           "topic": {
-            "description": "Where to file it: a topic's id or its path, like 'Tastes › Films'. A path that does not exist yet is made, with any parent it lacks, and the answer says so. Leave it out and the memory waits unfiled for the nightly dream to file.",
+            "description": "Where to file it: a topic's id or its path, like 'Tastes › Films'. A path that does not exist yet is made, with any parent it lacks, and the answer says so. Leave it out and the memory waits unfiled for the nightly review to file.",
             "type": "string"
           }
         },
@@ -6878,6 +6878,29 @@
       "title": "Search documents"
     },
     {
+      "domain": "agent",
+      "effect": "read",
+      "name": "search_help",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "A page's id from an earlier answer, to read the whole of it instead.",
+            "type": "string"
+          },
+          "query": {
+            "description": "What they want to know, in a few plain words: \"snooze mail\", \"karma\".",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "agent",
+      "sensitivity": "ordinary",
+      "title": "Search help"
+    },
+    {
       "domain": "mail",
       "effect": "read",
       "name": "search_mail",
@@ -7535,7 +7558,7 @@
         "additionalProperties": false,
         "properties": {
           "board": {
-            "description": "Which page: overview (the default), health, mail, feed, money or screentime. Also home and dashboard for the Overview, email and inbox for the mail home, news for the Feed, and finance for Money.",
+            "description": "Which page: overview (the default, which is Home), health, mail, feed, money or screentime.",
             "type": "string"
           }
         },
@@ -8071,7 +8094,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
-            "description": "Ids of the files to move to the trash, from find_files. At most 200.",
+            "description": "Ids of the files to delete, from find_files. At most 200.",
             "items": {
               "type": "string"
             },
@@ -8809,7 +8832,7 @@
             "type": "integer"
           },
           "model": {
-            "description": "Which of their models it runs on, as set up in Settings → Models: large for work that needs the most thought, medium (the assistant's own, and the default) for most, small for something quick and simple. Only if they ask.",
+            "description": "Which of their models it runs on, as set up in Settings → Models: large is Deep, for the hardest work; medium, the default, is Everyday; small is Fast. Only if they ask.",
             "enum": [
               "large",
               "medium",

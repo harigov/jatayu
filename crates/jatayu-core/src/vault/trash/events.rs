@@ -33,8 +33,7 @@ impl TrashPayload for TrashedEvent {
         let calendar = vault.calendar(self.event.calendar_id)?;
         if matches!(calendar.origin, CalendarOrigin::Account { .. }) {
             return Err(Error::Invalid(
-                "restore an account’s event from Recently deleted in the app"
-                    .into(),
+                "restore an account’s event from Recently deleted in the app".into(),
             ));
         }
         vault.put_back_event(&self.event)

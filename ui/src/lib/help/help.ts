@@ -112,7 +112,7 @@ function sectionsOf(title: string, body: string): HelpSection[] {
 /** Words that say nothing about which page is meant. */
 const COMMON = new Set(
   `a about all an and any are as at be can do does for from get have how i if in into is it its
-  jatayu make me mean means my not of on or should so that the then there this to use what when where which
+  jatayu make many me mean means much my not of on or should so that the then there this to too use what when where which
   who why will with work works you your`.split(/\s+/),
 )
 

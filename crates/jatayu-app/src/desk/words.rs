@@ -17,7 +17,7 @@ use jiff::civil::Time;
 const MAX_LABEL_CHARS: usize = jatayu_service::desk::timers::MAX_LABEL_CHARS;
 
 /// The title and the body of the notification for a timer that has run out:
-/// "Pasta \u{2014} timer done" and "10 minutes, set at 2:05 pm".
+/// "Pasta: timer done" and "10 minutes, set at 2:05 pm".
 ///
 /// `seconds` is how long the timer was set for, `set_at` the time of day it
 /// was set (the person's own clock, not UTC).
@@ -73,7 +73,7 @@ mod tests {
     fn a_labelled_timer_says_which_one_it_was() {
         assert_eq!(
             timer_done(Some("Pasta"), 600, at(14, 5)),
-            ("Pasta \u{2014} timer done".to_string(), "10 minutes, set at 2:05 pm".to_string())
+            ("Pasta: timer done".to_string(), "10 minutes, set at 2:05 pm".to_string())
         );
     }
 

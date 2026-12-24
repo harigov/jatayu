@@ -1380,7 +1380,7 @@ fn run_cancel_job(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 fn describe_cancel_job(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
     let id: JobId = args.opt_id("id", "job").ok()??;
     let job = ctx.vault.job(id).ok()?;
-    Some(format!("Cancelled {}: {}", job.kind.label().to_lowercase(), job.title()))
+    Some(format!("Canceled {}: {}", job.kind.label().to_lowercase(), job.title()))
 }
 
 #[cfg(test)]

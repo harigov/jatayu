@@ -492,7 +492,7 @@ const scenarios = [
     run: async (ctx) => {
       await sideButton('Browse podcasts and feeds')(ctx)
       await tab('Sites')(ctx)
-      await ctx.page.getByRole('searchbox', { name: /^Search feeds/ }).fill('weather')
+      await ctx.page.getByRole('searchbox', { name: /^Search, or paste/ }).fill('weather')
       await ctx.settle(1200)
     },
   },
@@ -501,7 +501,7 @@ const scenarios = [
   {
     name: 'cards',
     run: async ({ page, settle }) => {
-      if (!desktop()) await press(page.getByRole('button', { name: 'Home', exact: true }))
+      if (!desktop()) await press(page.getByRole('button', { name: 'Overview', exact: true }))
       await settle(700)
     },
   },
@@ -509,7 +509,7 @@ const scenarios = [
     name: 'cards-back',
     run: async ({ page, settle }) => {
       if (desktop()) return
-      await press(page.getByRole('button', { name: 'Home', exact: true }))
+      await press(page.getByRole('button', { name: 'Overview', exact: true }))
       await settle(700)
       await back(page)
       await settle()

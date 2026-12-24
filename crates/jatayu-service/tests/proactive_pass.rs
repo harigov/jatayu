@@ -511,7 +511,7 @@ async fn the_nightly_dream_plans_on_the_large_model_thinking_hard_even_after_an_
     // The night is not one of the day's daytime runs.
     assert_eq!(vault.assistant_book().unwrap().spent.deep, 0);
     // Its account keeps the counts the other dreams have.
-    assert!(night[0].summary.contains("proposals"), "{:?}", night[0].summary);
+    assert!(night[0].summary.contains("suggestions"), "{:?}", night[0].summary);
 }
 
 #[tokio::test]
@@ -733,7 +733,7 @@ async fn a_daytime_run_with_dreaming_off_is_skipped() {
 
     let runs = vault.runs(&RunQuery::default()).unwrap();
     assert_eq!(runs[0].outcome, Outcome::Skipped);
-    assert!(runs[0].reason.contains("switched off"), "{:?}", runs[0].reason);
+    assert!(runs[0].reason.contains("is off in Settings"), "{:?}", runs[0].reason);
     assert!(dream_requests(&model).is_empty());
 }
 

@@ -269,9 +269,7 @@ impl Vault {
             ));
         };
         if edited.kind() != record.kind() || edited.id() != record.id() {
-            return Err(Error::Invalid(
-                "the edit doesn’t match what was suggested".into(),
-            ));
+            return Err(Error::Invalid("the edit doesn’t match what was suggested".into()));
         }
         Ok(())
     }
@@ -312,7 +310,9 @@ impl Vault {
                     return Err("it changed since this was suggested".into());
                 }
                 if self.shipped_text_moved_on(&record) {
-                    return Err("Jatayu’s own version of it changed since this was suggested".into());
+                    return Err(
+                        "Jatayu’s own version of it changed since this was suggested".into()
+                    );
                 }
                 self.save_record(record, confirm, edited_given, now)
             }

@@ -110,8 +110,9 @@ pub async fn draft(svc: &Service, answers: &InterviewAnswers) -> CommandResult<I
         })
         .await?
     };
-    let client = crate::llm::client_for(&access)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(&access).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let answer = crate::quick::run_prompt(
         client,
         &access.config.model,

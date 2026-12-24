@@ -220,13 +220,20 @@ export function oauthAccount(o: {
   }
 }
 
+const anyOn = (switches: object | null | undefined) =>
+  Object.values(switches ?? {}).some((on) => on === true)
+
 /** `account` once "Let Jatayu work with this mail?" is answered yes, for the
- *  models `ack` names (the server's own string). */
+ *  models `ack` names (the server's own string). An account that already has
+ *  switches of its own keeps them: setup can be gone through again, and what
+ *  somebody turned off stays off. */
 export function allowed(account: Account, ack: string): Account {
   return {
     ...account,
-    assistantAccess: { ...DEFAULT_AGENT_ACCESS },
+    assistantAccess: anyOn(account.assistantAccess)
+      ? account.assistantAccess
+      : { ...DEFAULT_AGENT_ACCESS },
     assistantProviderAcknowledged: ack,
-    mailAi: { ...MAIL_AI_ON },
+    mailAi: anyOn(account.mailAi) ? account.mailAi : { ...MAIL_AI_ON },
   }
 }

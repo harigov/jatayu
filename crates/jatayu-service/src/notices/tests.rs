@@ -610,7 +610,7 @@ async fn while_you_were_out_counts_each_notice_once_and_not_the_routers_own_note
     pass(&svc).await;
     assert_eq!(
         while_you_were_out(&svc).text,
-        "Also: Agents and helpers: 2.",
+        "Also: Coding tools and helpers: 2.",
         "the batch is its two members, and the request's end is not counted"
     );
 }
@@ -863,7 +863,7 @@ async fn a_request_until_voice_mode_ends_ends_when_the_session_does_and_says_so_
     assert_eq!(notes[0].source, "assistant");
     assert!(
         notes[0].text.starts_with(
-            "I’ve stopped keeping you informed about agents and helpers by voice: voice mode ended."
+            "I’ve stopped keeping you informed about coding tools and helpers by voice: voice mode ended."
         ),
         "{}",
         notes[0].text
@@ -904,7 +904,7 @@ fn the_end_of_a_request_is_said_in_plain_words() {
         StandingRequest::new("helpers", "", Some(Channel::Voice), None, Until::VoiceEnds, "", now);
     assert_eq!(
         ended_line(&request, "voice mode ended", "They come to your phone now."),
-        "I’ve stopped keeping you informed about agents and helpers by voice: voice mode ended. \
+        "I’ve stopped keeping you informed about coding tools and helpers by voice: voice mode ended. \
          They come to your phone now."
     );
     let about = StandingRequest::new("jobs", "CI", None, None, Until::EndOfDay, "", now);

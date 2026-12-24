@@ -717,10 +717,9 @@ fn card_access<C: Card>(
 ) -> Result<(C, Option<String>)> {
     let config = card.ok_or_else(|| switched_off(slot))?;
     config.validate().map_err(|e| match e {
-        Error::Invalid(why) => Error::Invalid(format!(
-            "Check {} in Settings → Models: {why}.",
-            C::WHAT
-        )),
+        Error::Invalid(why) => {
+            Error::Invalid(format!("Check {} in Settings → Models: {why}.", C::WHAT))
+        }
         other => other,
     })?;
     let endpoint = config.endpoint();

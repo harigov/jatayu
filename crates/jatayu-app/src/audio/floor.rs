@@ -159,10 +159,9 @@ fn refusal(wanted: Use, held: Use) -> Option<CommandError> {
             codes::BUSY,
             "A meeting is being recorded, and it has the microphone. Stop recording to talk to Jatayu.",
         ),
-        (Conversation, Conversation) => (
-            codes::BUSY,
-            "You’re already talking to Jatayu, or the last chat hasn’t quite ended.",
-        ),
+        (Conversation, Conversation) => {
+            (codes::BUSY, "You’re already talking to Jatayu, or the last chat hasn’t quite ended.")
+        }
         (Conversation, Dictation) => (
             codes::BUSY,
             "You are dictating, and it has the microphone. Finish dictating to talk to Jatayu.",

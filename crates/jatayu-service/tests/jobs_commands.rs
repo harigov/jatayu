@@ -411,7 +411,7 @@ async fn a_running_job_is_cancelled_before_it_is_deleted() {
 
     let e = fails(&svc, "delete_job", json!({ "id": job.id.to_string() })).await;
     assert_eq!(e.code, "invalid");
-    assert!(e.message.contains("cancel it first"), "{}", e.message);
+    assert!(e.message.contains("Cancel it first"), "{}", e.message);
 
     call(&svc, "cancel_job", json!({ "id": job.id.to_string() })).await;
     call(&svc, "delete_job", json!({ "id": job.id.to_string() })).await;
@@ -503,8 +503,8 @@ async fn only_a_finished_unanswered_job_asked_from_a_conversation_can_be_answere
     vault.save_job(&answered).unwrap();
 
     let refused = [
-        ("not finished", queued(&vault, Some(asking.id))),
-        ("not finished", running(&vault, Some(asking.id))),
+        ("isn’t finished", queued(&vault, Some(asking.id))),
+        ("isn’t finished", running(&vault, Some(asking.id))),
         ("failed", failed(&vault, Some(asking.id), None)),
         ("nobody to answer", finished(&vault, None, None)),
         ("already been answered", answered),
@@ -522,7 +522,7 @@ async fn only_a_finished_unanswered_job_asked_from_a_conversation_can_be_answere
         job
     };
     let e = fails(&svc, "answer_job", json!({ "id": cancelled.id.to_string() })).await;
-    assert!(e.message.contains("cancelled"), "{}", e.message);
+    assert!(e.message.contains("canceled"), "{}", e.message);
 
     assert!(events.take().is_empty(), "a refusal announces nothing");
 }

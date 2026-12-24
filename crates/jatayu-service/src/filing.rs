@@ -496,8 +496,9 @@ async fn small_ask(
     user: &str,
     schema: Value,
 ) -> CommandResult<Value> {
-    let client = crate::llm::client_for(small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(small).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     crate::quick::run_prompt(client, &small.config.model, system, user, schema).await.map_err(|e| {
         // "Did not answer" is about this record -- asking again would get the
         // same -- where a failed request is about the model.

@@ -210,7 +210,7 @@ mod tests {
         let changed = LATEST.replace("9.9.9-alpha.2", "9.9.9-alpha.3");
         assert_ne!(changed, LATEST);
         let why = read(changed.as_bytes(), &key).unwrap_err();
-        assert!(why.contains("not signed"), "{why}");
+        assert!(why.contains("wasn’t signed"), "{why}");
         assert!(read(b"<html>not found</html>", &key).is_err());
         assert!(read(br#"{"signed":"{}","signature":"AAAA"}"#, &key).is_err());
     }

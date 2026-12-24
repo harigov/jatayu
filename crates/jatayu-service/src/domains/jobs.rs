@@ -308,11 +308,11 @@ mod tests {
     #[test]
     fn a_job_that_is_not_done_has_nothing_to_answer_from() {
         let queued = Job::research("q", "", Some(ConversationId::new()));
-        assert!(unanswerable(&queued).unwrap().contains("not finished"));
+        assert!(unanswerable(&queued).unwrap().contains("isn’t finished"));
 
         let mut running = queued.clone();
         running.begin();
-        assert!(unanswerable(&running).unwrap().contains("not finished"));
+        assert!(unanswerable(&running).unwrap().contains("isn’t finished"));
 
         let mut failed = queued.clone();
         failed.fail("the model refused");
@@ -320,7 +320,7 @@ mod tests {
 
         let mut cancelled = queued;
         cancelled.cancel("canceled by you").unwrap();
-        assert!(unanswerable(&cancelled).unwrap().contains("cancelled"));
+        assert!(unanswerable(&cancelled).unwrap().contains("canceled"));
     }
 
     #[test]
@@ -343,7 +343,7 @@ mod tests {
     #[test]
     fn a_project_is_answered_as_research_is() {
         let mut project = Job::project("Plan a week in Lisbon", "", Some(ConversationId::new()));
-        assert!(unanswerable(&project).unwrap().contains("not finished"));
+        assert!(unanswerable(&project).unwrap().contains("isn’t finished"));
         project.begin();
         project.finish("Planned.");
         assert_eq!(unanswerable(&project), None);

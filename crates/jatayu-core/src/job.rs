@@ -1693,7 +1693,7 @@ mod tests {
         assert_eq!(ci().in_words(), "calls get_pull_request on Work GitHub");
         assert_eq!(
             look().in_words(),
-            "asks the assistant: Check my inbox for a reply from Sam about the lease"
+            "asks Jatayu: Check my inbox for a reply from Sam about the lease"
         );
     }
 

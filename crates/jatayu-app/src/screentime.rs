@@ -344,10 +344,7 @@ fn clean_device(name: &str) -> CommandResult<String> {
         return Err(CommandError::new("invalid", "a machine needs a name"));
     }
     if name.chars().any(char::is_control) {
-        return Err(CommandError::new(
-            "invalid",
-            "a machine’s name can’t hold control characters",
-        ));
+        return Err(CommandError::new("invalid", "a machine’s name can’t hold control characters"));
     }
     Ok(name.chars().take(jatayu_core::screentime::MAX_DEVICE).collect())
 }

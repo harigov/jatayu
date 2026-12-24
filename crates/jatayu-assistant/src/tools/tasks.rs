@@ -1463,7 +1463,7 @@ fn task_change_summary(before: &Task, after: &Task) -> String {
     if before.status != after.status {
         let became = match after.status {
             TaskStatus::Done => return format!("Finished \u{201c}{title}\u{201d}"),
-            TaskStatus::Cancelled => return format!("Cancelled \u{201c}{title}\u{201d}"),
+            TaskStatus::Cancelled => return format!("Canceled \u{201c}{title}\u{201d}"),
             TaskStatus::Backlog => "backlog",
             TaskStatus::Todo => "to do",
             TaskStatus::Doing => "in progress",

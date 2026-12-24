@@ -234,10 +234,7 @@ pub fn handle<R: Runtime>(
                     None => tauri::async_runtime::spawn_blocking(move || serve(&app, &request))
                         .await
                         .unwrap_or_else(|_| {
-                            error(
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                "couldn’t read the attachment",
-                            )
+                            error(StatusCode::INTERNAL_SERVER_ERROR, "couldn’t read the attachment")
                         }),
                 };
                 responder.respond(harden(response));

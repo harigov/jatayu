@@ -246,8 +246,9 @@ pub async fn ask(
         let vault = vault.clone();
         blocking(move || Ok(vault.agent_credentials(ModelTier::Medium)?.1)).await?
     };
-    let client = crate::llm::client_for(&access)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(&access).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let user = format!("{}\n\nThe question: {question}", transcript_so_far(&recording));
     let answer = crate::quick::run_prompt_within(
         client,

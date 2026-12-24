@@ -1546,7 +1546,7 @@ mod tests {
         let mut holiday = fresh("day", 1_792_713_600, 1_792_800_000);
         holiday.all_day = true;
         holiday.local_date = jiff::civil::date(2026, 10, 23);
-        assert_eq!(when_label(&holiday, &TimeZone::system()), "Fri 23 Oct, all day");
+        assert_eq!(when_label(&holiday, &TimeZone::system()), "Fri, Oct 23, all day");
     }
 
     #[test]
@@ -1662,7 +1662,7 @@ mod tests {
         assert_eq!(say(4 * 60 + 59), "Starts in 5 minutes");
         assert_eq!(say(90 * 60), "Starts at 11:43 pm");
         assert_eq!(say(3 * 60 * 60), "Tomorrow at 1:13 am");
-        assert_eq!(say(3 * 24 * 60 * 60), "Fri 17 Nov at 10:13 pm");
+        assert_eq!(say(3 * 24 * 60 * 60), "Fri, Nov 17 at 10:13 pm");
         // Across midnight, within the hour: minutes, not tomorrow.
         let late = ts(1_700_006_100); // 2023-11-14 23:55:00 UTC.
         let soon = reminding("e", ts(late.as_second() + 7 * 60), &[]);

@@ -71,10 +71,9 @@ impl From<Unscored> for CommandError {
     fn from(why: Unscored) -> Self {
         match why {
             Unscored::Model(e) => e,
-            Unscored::Answer => CommandError::new(
-                codes::AGENT,
-                "no score came back that rests on your own words",
-            ),
+            Unscored::Answer => {
+                CommandError::new(codes::AGENT, "no score came back that rests on your own words")
+            }
             Unscored::Changed => CommandError::new(
                 codes::CONFLICT,
                 "the transcript changed while it was being judged; try again",
@@ -86,8 +85,9 @@ impl From<Unscored> for CommandError {
 /// One fresh conversation about `sample`, and one more when the first answer
 /// does not hold up.
 async fn judge(access: &ModelAccess, sample: &Sample) -> Result<Judgement, Unscored> {
-    let client = crate::llm::client_for(access)
-        .map_err(|e| CommandError::new(codes::AGENT, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(access).map_err(|e| {
+        CommandError::new(codes::AGENT, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     for _ in 0..2 {
         let asked = crate::quick::run_prompt_within(
             client.clone(),

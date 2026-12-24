@@ -452,10 +452,7 @@ pub(crate) fn view(
     let (speech, has_key) = vault.speech_and_keyed()?;
 
     let (usable, problem) = match &speech {
-        None => (
-            false,
-            Some(format!("Choose a speech model {FIX_IN_MODELS} first.")),
-        ),
+        None => (false, Some(format!("Choose a speech model {FIX_IN_MODELS} first."))),
         Some(s) => {
             let (local_installed, speech_kit) = installation_state(&s.transcriber);
             match self::usable(&s.transcriber, has_key, local_installed, speech_kit) {

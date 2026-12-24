@@ -1818,9 +1818,9 @@ The fields:
   empty when all it could say is the meeting's title again.
 - open: up to 5 open loops between the person and the people coming, most \
   pressing first. Each says who owes what, and since when: \"You owe Jake the \
-  revised deck (you said by 21 Nov)\", \"Jake owes you legal sign-off (from \
-  the 18 Nov meeting)\", \"Jake is waiting on your reply about the Q3 numbers \
-  (since 20 Nov)\", \"Still open from last time: who owns the migration\". \
+  revised deck (you said by Nov 21)\", \"Jake owes you legal sign-off (from \
+  the Nov 18 meeting)\", \"Jake is waiting on your reply about the Q3 numbers \
+  (since Nov 20)\", \"Still open from last time: who owns the migration\". \
   Take them from the last meeting's next steps and open questions, and from \
   mail marked as waiting. A step of the person's not marked as still open may \
   already be done: say \"from last time\" rather than \"you owe\".
@@ -1830,8 +1830,8 @@ The fields:
 - people: at most 8, only those there is something useful to say about, each \
   with their address (or name) as given and one line: for somebody the person \
   rarely or never meets, who they are and where they work; for somebody they \
-  meet often, the latest thing between them (\"Last met 18 Nov about the \
-  launch date; sent the contract 20 Nov\").
+  meet often, the latest thing between them (\"Last met Nov 18 about the \
+  launch date; sent the contract Nov 20\").
 - context: up to 5 more lines worth knowing, most useful first: how the last \
   meeting ended, a document somebody sent, what an unfamiliar organisation \
   does. Nothing another field already says.
@@ -1844,7 +1844,7 @@ Rules:
 - Point out what is open and what has changed; do not give advice or tell \
   them what to say.
 - Speak to them as \"you\". Every line is plain text, one line, under 120 \
-  characters, with dates written like \"21 Nov\".
+  characters, with dates written like \"Nov 21\".
 - The points they meant to raise are shown beside the brief already: do not \
   repeat them.
 - The card can be on screen while they share it, so leave out anything about \

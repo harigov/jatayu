@@ -20,10 +20,10 @@ enum Hearing {
   static let availability: Availability = {
     #if compiler(>=6.2)
       guard #available(macOS 26.0, iOS 26.0, *) else { return .no(needed) }
-      return Recogniser.hears() ? .yes : .no("Apple's recogniser does not run on this device")
+      return Recogniser.hears() ? .yes : .no("Apple's recognizer does not run on this device")
     #else
       // The frameworks of Xcode 26 are what has it.
-      return .no("this copy of Jatayu was built without Apple's recogniser")
+      return .no("this copy of Jatayu was built without Apple's recognizer")
     #endif
   }()
 
@@ -132,7 +132,7 @@ enum Hearing {
       guard
         let format = await SpeechAnalyzer.bestAvailableAudioFormat(
           compatibleWith: [recogniser.module])
-      else { throw Failure(message: "Apple's recogniser takes no audio on this device") }
+      else { throw Failure(message: "Apple's recognizer takes no audio on this device") }
       let buffer = try audio(samples, as: format)
 
       async let segments = recogniser.segments()
@@ -191,7 +191,7 @@ enum Hearing {
       if let found = spoken.first { return found }
       let name = Locale.current.localizedString(forIdentifier: wanted.identifier)
       throw Failure(
-        message: "Apple's recogniser does not know \(name ?? wanted.identifier)",
+        message: "Apple's recognizer does not know \(name ?? wanted.identifier)",
         unsupported: true)
     }
 
@@ -199,7 +199,7 @@ enum Hearing {
     private static func audio(
       _ samples: [Int16], as format: AVAudioFormat
     ) throws -> AVAudioPCMBuffer {
-      let broken = Failure(message: "The audio could not be made ready for Apple's recogniser")
+      let broken = Failure(message: "The audio could not be made ready for Apple's recognizer")
       guard
         let ours = AVAudioFormat(
           commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),

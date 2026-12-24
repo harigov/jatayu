@@ -42,6 +42,7 @@ import { addDays, addMonths } from '../time'
 import { periodStart } from '../goals/plans'
 import { sitesCover } from '../assistant/agent'
 import { imageEndpointOf, speechEndpointOf, voiceEndpointOf } from '../accounts/accounts'
+import { mockFreshVault } from './mock-setup'
 import { MOCK_SECTIONS, mockBrief, mockBriefRoutine, mockBriefRun } from './mock-brief'
 
 export function str(v: unknown, fallback = ''): string {
@@ -2547,7 +2548,8 @@ export function takeId() {
 }
 
 export let agentSettings: AgentSettings = {
-  enabled: true,
+  // Off in a vault just made, until a provider is connected.
+  enabled: !mockFreshVault(),
   name: '',
   quickAsks: {},
   instructions: '',
@@ -2597,14 +2599,16 @@ export let modelSettings: ModelSettings = {
     maxTokens: null,
     reasoningEffort: 'low',
   },
-  small: {
-    provider: 'openAi',
-    baseUrl: null,
-    model: 'gpt-5.1-nano',
-    temperature: 0,
-    maxTokens: 1024,
-    reasoningEffort: null,
-  },
+  small: mockFreshVault()
+    ? null
+    : {
+        provider: 'openAi',
+        baseUrl: null,
+        model: 'gpt-5.1-nano',
+        temperature: 0,
+        maxTokens: 1024,
+        reasoningEffort: null,
+      },
   voiceMode: null,
   decision: null,
   speech: null,
@@ -2616,7 +2620,8 @@ export let modelSettings: ModelSettings = {
 export function setModelSettings(next: ModelSettings) {
   modelSettings = next
 }
-export const modelKeys = new Set<string>(['https://api.openai.com/v1'])
+/** With `?fresh`, none: a vault just made has no provider, as in the core. */
+export const modelKeys = new Set<string>(mockFreshVault() ? [] : ['https://api.openai.com/v1'])
 
 /** `DecisionConfig::endpoint`: the URL, or the API's own maker's -- none for
  *  a model on this computer. */

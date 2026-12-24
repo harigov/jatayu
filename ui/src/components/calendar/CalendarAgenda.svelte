@@ -97,7 +97,7 @@
         const { mark } = item
         return {
           key: mark.key,
-          when: ['Tracked'],
+          when: ['Logged'],
           label: mark.label,
           sub: '',
           color: mark.tracker.color,

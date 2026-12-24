@@ -49,12 +49,19 @@
     onclose()
   }
 
-  async function finish(allow: boolean) {
+  /** The question about AI is answered; a calendar still to add comes next,
+   *  whichever way it was. */
+  async function answered(allow: boolean) {
     if (allow && !(await box.allow())) return
+    if (!box.calendarLeft) return finish()
+    void accounts.refresh()
+    addingCalendar = true
+  }
+
+  function finish() {
     void box.bringCalendars()
     void accounts.refresh()
-    if (allow && box.calendarLeft) addingCalendar = true
-    else onclose()
+    onclose()
   }
 
   const next = $derived.by<{ label: string; run: () => unknown; ready: boolean } | null>(() => {
@@ -84,8 +91,8 @@
         return null
       case 'connected':
         return asks
-          ? { label: 'Allow', run: () => finish(true), ready: true }
-          : { label: 'Done', run: () => finish(false), ready: true }
+          ? { label: 'Allow', run: () => answered(true), ready: true }
+          : { label: 'Done', run: finish, ready: true }
     }
   })
   function go() {
@@ -101,7 +108,7 @@
   <Sheet
     title={TITLES[box.stage]}
     size="medium"
-    onclose={box.stage === 'connected' ? () => void finish(false) : close}
+    onclose={box.stage === 'connected' ? finish : close}
     locked={box.busy || box.stage === 'waiting'}
     onsubmit={go}
   >
@@ -266,7 +273,7 @@
       {#if box.stage === 'waiting'}
         <button class="btn" onclick={() => box.stopWaiting()}>Stop waiting</button>
       {:else if asks}
-        <button class="btn" disabled={box.busy} onclick={() => void finish(false)}
+        <button class="btn" disabled={box.busy} onclick={() => void answered(false)}
           >Don’t allow</button
         >
       {:else if box.stage !== 'connected'}

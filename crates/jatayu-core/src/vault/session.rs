@@ -452,10 +452,7 @@ mod tests {
             Domain::Trackers.to_string(),
             "tracking (this kind of vault only keeps journals)"
         );
-        assert_eq!(
-            Domain::Agent.to_string(),
-            "Assistant (this kind of vault only keeps journals)"
-        );
+        assert_eq!(Domain::Agent.to_string(), "Assistant (this kind of vault only keeps journals)");
         assert_eq!(
             Domain::Routines.to_string(),
             "routines (this kind of vault only keeps journals)"

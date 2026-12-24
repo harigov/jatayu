@@ -563,8 +563,9 @@ async fn ask(judge: &Judge, small: &ModelAccess, facts: &Facts) -> CommandResult
             return Ok(None);
         }
     }
-    let client = crate::llm::client_for(small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(small).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let answer = crate::quick::run_prompt(
         client,
         &small.config.model,

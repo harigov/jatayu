@@ -2,8 +2,10 @@
   // The morning brief: on or off, and when. Quiet hours are asked with it,
   // since a brief at 7:30 and a notification at 3:00 are the same question,
   // and so is leave to notify at all.
+  import { onMount } from 'svelte'
   import { api, mobileShell } from '../../lib/api'
   import { agent } from '../../lib/assistant/agent.svelte'
+  import { briefs } from '../../lib/brief/brief.svelte'
   import { timeOfDay } from '../../lib/format'
   import { errorMessage } from '../../lib/errors'
   import { addMinutes } from '../../lib/onboarding/interview'
@@ -24,14 +26,29 @@
   const before = onboarding.answers
   let time = $state((before.wake && addMinutes(before.wake, AFTER_WAKING)) || '07:30')
   let quiet = $state(true)
+  /** The quiet hours they keep already, which are theirs. */
+  let kept = $state.raw<{ start: string; end: string } | null>(null)
+  const quietFrom = $derived(kept?.start ?? QUIET_FROM)
   /** Never past the brief itself, which would have to wait for it. */
-  const quietTo = $derived(time && time < QUIET_TO && time > '03:00' ? time : QUIET_TO)
+  const quietTo = $derived(
+    kept?.end ?? (time && time < QUIET_TO && time > '03:00' ? time : QUIET_TO),
+  )
   /** The brief is written where the vault is kept. */
   const here = app.remote ? 'your computer' : mobileShell ? 'this phone' : 'this computer'
   /** "07:30" as this person reads a clock. */
   const clock = (at: string) => timeOfDay(new Date(`2000-01-01T${at || '07:30'}`))
   let busy = $state(false)
   let error = $state<string | null>(null)
+
+  // Setup gone through again starts from what is set.
+  onMount(async () => {
+    await Promise.all([briefs.start(), agent.loadSettings()])
+    const routine = briefs.routineOf('morning')
+    const hours = agent.settings?.quietHours
+    if (routine?.trigger.type === 'schedule' && routine.trigger.at) time = routine.trigger.at
+    if (hours?.enabled) kept = { start: hours.start, end: hours.end }
+    else if (routine) quiet = false
+  })
 
   async function next() {
     busy = true
@@ -43,7 +60,7 @@
       const settings = await api.agentSettings()
       await agent.saveSettings({
         ...settings,
-        quietHours: { enabled: quiet, start: QUIET_FROM, end: quietTo },
+        quietHours: { enabled: quiet, start: quietFrom, end: quietTo },
       })
       // Asked here, where the reason is on the screen. Without it the brief is
       // on Home all the same.
@@ -75,7 +92,7 @@
   <label class="check-row">
     <input type="checkbox" bind:checked={quiet} />
     <span>
-      <b>Keep quiet from {clock(QUIET_FROM)} to {clock(quietTo)}</b>
+      <b>Keep quiet from {clock(quietFrom)} to {clock(quietTo)}</b>
       <small>Notifications wait until morning. Change this in Settings → Notifications.</small>
     </span>
   </label>

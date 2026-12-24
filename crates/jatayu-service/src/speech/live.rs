@@ -423,7 +423,10 @@ async fn work(
                 // behind this one.
                 tokio::time::timeout(deadline, hearing).await.unwrap_or_else(|_| {
                     tracing::warn!(?deadline, "speech recognition took too long");
-                    Err(CommandError::new(codes::NETWORK, "Speech recognition took too long. Try again."))
+                    Err(CommandError::new(
+                        codes::NETWORK,
+                        "Speech recognition took too long. Try again.",
+                    ))
                 })
             });
             running = Some(Running { job, task });

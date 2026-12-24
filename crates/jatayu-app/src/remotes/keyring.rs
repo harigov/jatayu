@@ -36,9 +36,7 @@ pub(super) fn put_token(id: &str, token: &str) -> CommandResult<()> {
 fn keychain_unavailable(e: ::keyring::Error) -> CommandError {
     CommandError::new(
         "no_keychain",
-        format!(
-            "Couldn’t open your system’s password store, so the connection wasn’t saved. {e}"
-        ),
+        format!("Couldn’t open your system’s password store, so the connection wasn’t saved. {e}"),
     )
 }
 

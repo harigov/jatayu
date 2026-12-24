@@ -472,7 +472,7 @@ test("a refusal the app explains is shown in its own words", () => {
   );
   assert.match(
     P.explainRefusal(403, "ask", "Jatayu", "whatever"),
-    /Ask the assistant/,
+    /Ask Jatayu about pages/,
   );
   assert.match(P.explainRefusal(400, "save", "Jatayu", ""), /could not read/);
 });

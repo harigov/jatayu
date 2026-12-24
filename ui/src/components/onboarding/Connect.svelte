@@ -279,8 +279,9 @@
             >
             {#if server.multiUser || server.locked}
               <span class="badges">
-                {#if server.multiUser}<span class="badge">Shared server</span>{/if}
-                {#if server.locked}<span class="badge">Locked</span>{/if}
+                {[server.multiUser ? 'Shared server' : '', server.locked ? 'Locked' : '']
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
             {/if}
           </span>
@@ -490,8 +491,9 @@
     {@render body()}
 
     <p class="caveat">
-      Nothing is copied to this {mobileShell ? 'phone' : 'computer'}. Your other computer has to be
-      on and reachable.
+      {mobileShell
+        ? 'Nothing is copied to this phone. Your computer has to be on and reachable.'
+        : 'Nothing is copied to this computer. Your other computer has to be on and reachable.'}
     </p>
   </section>
 {/if}
@@ -583,8 +585,7 @@
     border-color: var(--accent);
   }
 
-  .badge {
-    flex: none;
+  .badges {
     color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
@@ -725,9 +726,6 @@
     white-space: nowrap;
   }
   :global([data-phone]) .badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
     margin-top: 2px;
   }
 </style>

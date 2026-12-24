@@ -523,7 +523,7 @@ mod tests {
         );
         assert!(!filled.contains("{{"), "{filled}");
         assert!(filled.contains("# Design sync"));
-        assert!(filled.contains("16 September 2026"));
+        assert!(filled.contains("September 16, 2026"));
         assert!(filled.contains("15:00")); // 14:00Z is 15:00 in Europe/London (BST)
         assert!(filled.contains("15:45"));
         assert!(filled.contains("Petra Raman, Bob"));
@@ -717,7 +717,7 @@ mod tests {
         late.event.as_mut().unwrap().start = "2026-09-16T23:30:00Z".parse().unwrap();
         late.event.as_mut().unwrap().end = "2026-09-17T00:00:00Z".parse().unwrap();
         late.tz = "Asia/Tokyo".into();
-        assert_eq!(fill("{{date}}", &late), "Thursday 17 September 2026");
+        assert_eq!(fill("{{date}}", &late), "Thursday, September 17, 2026");
         let mut none = facts();
         none.event = None;
         assert_eq!(fill("[{{date}}] {{title:%A}}", &none), "[] {{title:%A}}");
@@ -744,7 +744,7 @@ mod tests {
         // 14:00Z on Wednesday 16 September is 15:00 in London (BST).
         assert!(
             block.starts_with(
-                "Meeting: Design sync -- Wednesday 16 September 2026, 15:00\u{2013}15:45 (45 min)\n\
+                "Meeting: Design sync -- Wednesday, September 16, 2026, 15:00\u{2013}15:45 (45 min)\n\
                  Days after it: Thu 17 Sep, Fri 18 Sep, Sat 19 Sep,"
             ),
             "{block}"
@@ -769,7 +769,7 @@ mod tests {
         let block = meeting_block(&f);
         assert!(
             block.starts_with(
-                "Meeting: (untitled) -- Wednesday 16 September 2026, 09:00\u{2013}09:20 (20 min); \
+                "Meeting: (untitled) -- Wednesday, September 16, 2026, 09:00\u{2013}09:20 (20 min); \
                  not on the calendar\nDays after it: Thu 17 Sep"
             ),
             "{block}"

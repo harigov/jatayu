@@ -84,8 +84,10 @@
     bind:value={town}
   />
   <p class="hint">
-    For the weather and travel times.{#if guessed && town === guessed}
-      This is a guess from your time zone, so change it if you live somewhere else.{/if}
+    For the weather and travel times.
+    {#if guessed && town === guessed}
+      This is a guess from your time zone, so change it if you live somewhere else.
+    {/if}
   </p>
 </Stage>
 

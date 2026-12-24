@@ -151,8 +151,9 @@ pub async fn summarize_thread(
     // A summary is prose about somebody's correspondence, which is the
     // assistant's model's work rather than the small one's.
     let medium = mail_model(&vault, &account, MailAiFeature::Summaries, ModelTier::Medium)?;
-    let client = crate::llm::client_for(&medium)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(&medium).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let user = thread_prompt(&today.line(), &thread.subject, &text);
     let answer = crate::quick::run_prompt_within(
         client,
@@ -420,8 +421,10 @@ fn briefing_pieces(
                 None => {
                     state.finished = true;
                     if state.text.trim().is_empty() {
-                        let error =
-                            CommandError::new(codes::QUICK, "there was nothing to listen to; try again");
+                        let error = CommandError::new(
+                            codes::QUICK,
+                            "there was nothing to listen to; try again",
+                        );
                         return Some((Err(error), state));
                     }
                     if let Some(done) = state.done.take() {
@@ -489,8 +492,9 @@ pub async fn listen_pieces(
     }
 
     let medium = mail_model(&vault, &account, MailAiFeature::Summaries, ModelTier::Medium)?;
-    let client = crate::llm::client_for(&medium)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(&medium).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let target = listen_target_words(input.messages, input.body_chars);
     let user = listen_user_prompt(&today.line(), &title, &input.text, target);
     let deltas = crate::textstream::stream_text(client, &medium.config.model, LISTEN_SYSTEM, &user);

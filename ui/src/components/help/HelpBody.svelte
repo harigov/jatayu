@@ -38,17 +38,20 @@
 
   let root = $state<HTMLElement>()
 
-  // A new page starts at its top, or at the heading a link named.
+  // A new page starts at its top, or at the heading a link named. The heading
+  // is used once and is not what this runs on: letting go of it would run this
+  // again, and scroll straight back up.
   $effect(() => {
     void page
-    const anchor = help.anchor
     void hits
+    void help.visits
+    const anchor = untrack(() => help.anchor)
+    help.anchor = null
     void tick().then(() => {
       const scroller = root?.closest<HTMLElement>('[data-help-scroll]')
       const at = anchor ? root?.querySelector<HTMLElement>(`#help-${CSS.escape(anchor)}`) : null
       if (at) at.scrollIntoView({ block: 'start' })
       else if (scroller) scroller.scrollTop = 0
-      untrack(() => (help.anchor = null))
     })
   })
 

@@ -17,6 +17,7 @@ import {
   OLLAMA_URL,
   OPENROUTER_URL,
   PROVIDERS,
+  SLOTS,
   applyPreset,
   blankSettings,
   canRunLocal,
@@ -46,17 +47,14 @@ async function current(): Promise<ModelSettings> {
   return JSON.parse(JSON.stringify(settings)) as ModelSettings
 }
 
-/** The settings as they are, for `startFrom` to go back to. */
-export const settingsNow = current
-
 /**
- * Go back to `before`, so that a second choice of provider replaces the first.
- * Each fills only the work it can do: chosen one after another, the second
- * would leave the first still sorting the mail.
+ * The settings as they are, for connecting to build on. Each provider fills
+ * only the work it can do, so the first run gives every choice the settings
+ * from before any of them: a second then replaces the first, rather than
+ * leaving it to sort the mail. Nothing is saved until the new one has
+ * answered, so a wrong key costs nobody the provider that works.
  */
-export async function startFrom(before: ModelSettings) {
-  if (JSON.stringify(await current()) !== JSON.stringify(before)) await models.save(before)
-}
+export const settingsNow = current
 
 /** Every list `id` keeps for what it can do. One that can't be read is left
  *  out, and its card takes the names known by heart. */
@@ -88,8 +86,9 @@ export async function useServersModels() {
   await turnOn()
 }
 
-/** Check `key` with its provider and use it for everything it can do. */
-export async function connectKey(id: ProviderId, key: string) {
+/** Check `key` with its provider and use it for everything it can do, on top
+ *  of `base` (`settingsNow`). */
+export async function connectKey(id: ProviderId, key: string, base: ModelSettings | null = null) {
   const chat = listEndpointOf(id, 'chat')
   if (!chat) return
   // The check itself: the provider's own list, asked for with this key.
@@ -105,7 +104,7 @@ export async function connectKey(id: ProviderId, key: string) {
     )
   }
   const lists: Lists = { ...(await readLists(id, key)), chat: first }
-  const chosen = applyPreset(await current(), id, lists)
+  const chosen = applyPreset(base ?? (await current()), id, lists)
   await models.save(chosen)
   for (const slot of PROVIDERS.find((p) => p.id === id)?.serves ?? []) {
     const endpoint = slotEndpoint(chosen, slot)
@@ -114,11 +113,24 @@ export async function connectKey(id: ProviderId, key: string) {
   await turnOn()
 }
 
+/** Whether some other provider does `slot`'s work. */
+function isElsewhere(settings: ModelSettings, slot: SlotId): boolean {
+  const endpoint = slotEndpoint(settings, slot)
+  return endpoint !== null && !endpoint.startsWith(OPENROUTER_URL)
+}
+
 /** Sign in at OpenRouter: the service fills the models that write, and this
- *  the ones that listen and speak, where OpenRouter lists any. */
-export async function connectRouter() {
+ *  the ones that listen and speak, where OpenRouter lists any. What another
+ *  provider was doing goes to OpenRouter, or back to what `base` had. */
+export async function connectRouter(base: ModelSettings | null = null) {
   await connectOpenRouter()
   await models.refresh()
+  // Signing in fills only what is empty.
+  const signedIn = await current()
+  if (SLOTS.some(({ id }) => isElsewhere(signedIn, id))) {
+    await api.openrouterUseEverywhere()
+    await models.refresh()
+  }
   const before = await current()
   try {
     // With no key of its own given, the list is read with the one just kept.
@@ -126,6 +138,9 @@ export async function connectRouter() {
     for (const kind of ['transcription', 'speech'] as ModelKind[])
       lists[kind] = await api.listModels(kind, OPENROUTER_URL).catch(() => [])
     let chosen = before
+    if (base)
+      for (const { id } of SLOTS)
+        if (id !== 'medium' && isElsewhere(chosen, id)) chosen = { ...chosen, [id]: base[id] }
     if (!chosen.speech) chosen = fillSlot(chosen, 'speech', 'openrouter', lists)
     if (!chosen.voice) chosen = fillSlot(chosen, 'voice', 'openrouter', lists)
     if (chosen !== before) await models.save(chosen)

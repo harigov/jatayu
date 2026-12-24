@@ -36,7 +36,7 @@ pub(super) async fn extension_status(
     });
     if installed && gnome::user_extensions_off().await {
         note = Some(
-            "GNOME has every extension turned off (Extensions → Use Extensions), so the              Screen time one can’t run until that is on again."
+            "GNOME has every extension turned off (Extensions → Use Extensions), so the Screen time one can’t run until that is on again."
                 .into(),
         );
     }

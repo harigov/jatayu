@@ -83,7 +83,7 @@ function presets(): ConnectionPreset[] {
     {
       key: 'google-drive',
       name: 'Google Drive',
-      description: 'Find, read and organise files in Drive.',
+      description: 'Find, read and organize files in Drive.',
       transport: http('https://drivemcp.googleapis.com/mcp/v1'),
       auth: oauth(['https://www.googleapis.com/auth/drive']),
       needs: [

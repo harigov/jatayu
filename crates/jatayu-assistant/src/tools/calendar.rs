@@ -746,7 +746,7 @@ fn editable(ctx: &ToolContext<'_>, id: EventId) -> Result<EditableEvent> {
     let editable = writer(ctx)?.load(id)?;
     if !editable.own {
         let who = if editable.organizer.is_empty() {
-            "whoever organised it".to_string()
+            "whoever organized it".to_string()
         } else {
             editable.organizer.clone()
         };

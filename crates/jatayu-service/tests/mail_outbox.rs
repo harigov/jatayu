@@ -2378,7 +2378,10 @@ async fn a_send_being_retried_says_why_at_once_and_again_once_it_has_gone_on_a_w
         assert_eq!(report.retried, 1, "attempt {attempt}: {report:?}");
         let draft = vault_draft(&svc, id);
         assert!(matches!(draft.state, DraftState::Queued { .. }), "still on its way");
-        assert_eq!(draft.send_error.as_deref(), Some("Can’t reach the mail server. connection timed out"));
+        assert_eq!(
+            draft.send_error.as_deref(),
+            Some("Can’t reach the mail server. connection timed out")
+        );
         // Told on the first failure, and again -- as stuck -- once it has
         // gone on a while; not on every retry in between or after.
         let titles: Vec<String> =
@@ -2510,7 +2513,7 @@ async fn a_draft_moves_to_another_account_with_what_was_written() {
         json!({ "draft": draft.clone(), "account": work_id, "identity": "me@example.com" }),
     )
     .await;
-    assert!(refused.message.contains("not an address of"), "{}", refused.message);
+    assert!(refused.message.contains("isn’t an address of"), "{}", refused.message);
 
     let moved = call(
         &svc,
@@ -2559,7 +2562,7 @@ async fn a_draft_moves_to_another_account_with_what_was_written() {
         json!({ "draft": draft, "account": work_id, "identity": "me@work.example" }),
     )
     .await;
-    assert!(again.message.contains("cannot move"), "{}", again.message);
+    assert!(again.message.contains("can’t move"), "{}", again.message);
 }
 
 #[tokio::test]

@@ -335,9 +335,7 @@ impl Vault {
                 // Removing the password would leave the on-disk records
                 // sealed under a key nobody holds. Rewriting the whole vault
                 // is a different, much heavier operation than this one.
-                return Err(Error::Unsupported(
-                    "removing the password",
-                ));
+                return Err(Error::Unsupported("removing the password"));
             }
         }
 
@@ -631,7 +629,7 @@ mod tests {
         for current in [None, Some("anything")] {
             let err = v.change_password(current, Some("a new password")).unwrap_err();
             assert_eq!(err.code(), "invalid");
-            assert!(err.to_string().contains("no password"), "{err}");
+            assert!(err.to_string().contains("can’t add a password"), "{err}");
         }
 
         assert_eq!(on_disk(dir.path()), before, "a refused change wrote a header");

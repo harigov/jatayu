@@ -322,7 +322,9 @@ fn open(ctx: &ToolContext<'_>, args: &Args<'_>, tool: &'static str) -> Result<Op
             )));
         }
         FileStatus::Trashed { .. } => {
-            return Err(args.bad(format!("{:?} is in Recently deleted, so it cannot be read", file.name)));
+            return Err(
+                args.bad(format!("{:?} is in Recently deleted, so it cannot be read", file.name))
+            );
         }
     }
     let Some(format) = DocFormat::of_file(&file) else {

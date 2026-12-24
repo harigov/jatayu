@@ -574,7 +574,7 @@ mod tests {
         let loaded = load(&bytes).unwrap();
         assert!(!loaded.made_here);
         let left = loaded.left_out.join("; ");
-        assert!(left.contains("colours, borders and fonts"), "{left}");
+        assert!(left.contains("colors, borders and fonts"), "{left}");
         assert!(left.contains("merged cells"), "{left}");
         assert!(left.contains("hidden sheets"), "{left}");
         assert!(left.contains("kept as their values"), "{left}");

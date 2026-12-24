@@ -1158,7 +1158,7 @@ async fn summarize_thread_refuses_when_summaries_are_not_switched_on() {
     );
 
     let err = jatayu_service::mail::ai::summarize_thread(&svc, msg.thread_id).await.unwrap_err();
-    assert!(err.message.contains("AI summaries"), "{}", err.message);
+    assert!(err.message.contains("Summaries"), "{}", err.message);
 }
 
 // ---- auto-drafts ------------------------------------------------------

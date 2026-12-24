@@ -126,10 +126,7 @@ pub struct Caught {
 #[tauri::command]
 pub async fn oauth_catch_begin() -> CommandResult<Begun> {
     let loopback = Loopback::bind().await.map_err(|e| {
-        CommandError::new(
-            codes::IO,
-            format!("Couldn’t listen for the sign-in on this device: {e}"),
-        )
+        CommandError::new(codes::IO, format!("Couldn’t listen for the sign-in on this device: {e}"))
     })?;
     let redirect = loopback.redirect_uri().to_string();
     let (cancel, _) = watch::channel(false);
@@ -207,9 +204,7 @@ fn state_of(auth_url: &str) -> CommandResult<String> {
 
 fn failure(e: LoopbackError) -> CommandError {
     match e {
-        LoopbackError::Cancelled => {
-            CommandError::new(codes::CANCELLED, "The sign-in was canceled")
-        }
+        LoopbackError::Cancelled => CommandError::new(codes::CANCELLED, "The sign-in was canceled"),
         LoopbackError::TimedOut => {
             CommandError::new("timeout", "The sign-in wasn’t finished in ten minutes")
         }

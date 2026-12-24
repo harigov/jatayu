@@ -603,7 +603,7 @@ fn notice_change() -> Change {
     }
 }
 
-/// "I've stopped keeping you informed about agents and helpers by voice:
+/// "I've stopped keeping you informed about coding tools and helpers by voice:
 /// voice mode ended. They come to your phone now."
 pub(crate) fn ended_line(request: &StandingRequest, why: &str, after: &str) -> String {
     let what = if !request.about.is_empty() {
@@ -652,7 +652,7 @@ fn after_words(request: &StandingRequest, person: &PersonNow, away: bool) -> Str
     }
 }
 
-/// `"Agents and helpers"` -> `"agents and helpers"`.
+/// `"Coding tools and helpers"` -> `"coding tools and helpers"`.
 fn lower_first(name: &str) -> String {
     let mut chars = name.chars();
     match chars.next() {

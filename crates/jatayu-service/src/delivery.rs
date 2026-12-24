@@ -334,9 +334,7 @@ pub(crate) fn spoken(name: &str, run: &RoutineRun, waiting: usize) -> String {
     match waiting {
         0 => {}
         1 => out.push_str("\n\nOne thing is waiting on you in the Assistant."),
-        n => out.push_str(&format!(
-            "\n\n{n} things are waiting on you in the Assistant."
-        )),
+        n => out.push_str(&format!("\n\n{n} things are waiting on you in the Assistant.")),
     }
     out.push_str("\n\nAsk me anything about it, or say goodbye to hang up.");
     out
@@ -360,9 +358,7 @@ pub(crate) fn report(name: &str, run: &RoutineRun, waiting: usize) -> Option<Str
                 out.push_str("\n\n");
                 out.push_str(said);
             } else if waiting == 0 {
-                out.push_str(
-                    "\n\nIt finished without a reply. The details are in the Assistant.",
-                );
+                out.push_str("\n\nIt finished without a reply. The details are in the Assistant.");
             }
             if waiting > 0 {
                 let what = if waiting == 1 {
@@ -370,9 +366,7 @@ pub(crate) fn report(name: &str, run: &RoutineRun, waiting: usize) -> Option<Str
                 } else {
                     format!("{waiting} things are")
                 };
-                out.push_str(&format!(
-                    "\n\n_{what} waiting on you in the Assistant._"
-                ));
+                out.push_str(&format!("\n\n_{what} waiting on you in the Assistant._"));
             }
             Some(out)
         }
@@ -634,10 +628,7 @@ mod tests {
         let said = report("Tidy", &run(Outcome::Done, "Done.", 1), 2).unwrap();
         assert!(said.ends_with("_2 things are waiting on you in the Assistant._"));
         let said = report("Tidy", &run(Outcome::Done, "", 1), 1).unwrap();
-        assert_eq!(
-            said,
-            "**Tidy**\n\n_One thing is waiting on you in the Assistant._"
-        );
+        assert_eq!(said, "**Tidy**\n\n_One thing is waiting on you in the Assistant._");
     }
 
     #[test]
@@ -645,8 +636,8 @@ mod tests {
         let said = spoken("Morning brief", &run(Outcome::Done, "Three things are due.", 2), 1);
         assert_eq!(
             said,
-            "This is your Morning brief.\n\nThree things are due.\n\nOne thing is waiting for \
-             you to decide in the Assistant app.\n\nAsk me anything about it, or say goodbye \
+            "This is your Morning brief.\n\nThree things are due.\n\nOne thing is waiting on \
+             you in the Assistant.\n\nAsk me anything about it, or say goodbye \
              to hang up."
         );
     }

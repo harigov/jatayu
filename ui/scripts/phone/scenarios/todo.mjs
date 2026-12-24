@@ -196,7 +196,7 @@ const scenarios = [
     run: async (ctx) => {
       if (desktop()) return
       await openTask(ctx)
-      await press(ctx.page.getByRole('button', { name: 'Back to the list' }))
+      await press(ctx.page.getByRole('button', { name: /^Back to/ }))
       await ctx.settle()
     },
   },
@@ -444,14 +444,14 @@ const scenarios = [
   {
     name: 'proposal',
     run: async ({ page, settle }) => {
-      await press(page.getByRole('button', { name: /^Open proposal: Update task/ }).first())
+      await press(page.getByRole('button', { name: /^Open suggestion: Update task/ }).first())
       await settle(600)
     },
   },
   {
     name: 'proposal-decline',
     run: async (ctx) => {
-      await press(ctx.page.getByRole('button', { name: /^Open proposal: Update task/ }).first())
+      await press(ctx.page.getByRole('button', { name: /^Open suggestion: Update task/ }).first())
       await ctx.settle(600)
       await paneAction(ctx.page, 'dismiss', 'Dismiss')
       await ctx.settle()

@@ -1477,7 +1477,7 @@ pub static DATA_IMPORT_MAP: QuickAsk = QuickAsk {
 
 pub static ASSISTANT_TITLE: QuickAsk = QuickAsk {
     name: "assistant.title",
-    label: "Name a new conversation",
+    label: "Name a new chat",
     blurb: "Sends the start of your first few messages in it. Never the replies, which may \
             quote what is yours.",
     app: QuickApp::Assistant,

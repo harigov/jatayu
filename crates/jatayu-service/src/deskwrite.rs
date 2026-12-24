@@ -511,8 +511,9 @@ async fn write(
     to: Option<&str>,
     app: Option<&str>,
 ) -> CommandResult<String> {
-    let client = crate::llm::client_for(access)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(access).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let voice = gather_voice(service, vault, access, kind).await?;
     let system = compose_system(kind, to, voice.mail.as_ref());
     let user = compose_user(kind, to, said, voice.mail.as_ref(), voice.signer.as_deref(), app);

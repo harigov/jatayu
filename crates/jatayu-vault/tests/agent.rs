@@ -199,7 +199,7 @@ fn set_memory_origin_only_allows_the_transitions_a_person_may_make_by_hand() {
 
     // Nobody sets Inferred by hand -- only a dream infers.
     let err = vault.set_memory_origin(inferred.id, MemoryOrigin::Inferred).unwrap_err();
-    assert!(err.to_string().contains("infers"), "got {err}");
+    assert!(err.to_string().contains("inferred"), "got {err}");
 
     // Confirming an inferred memory is agreeing with the guess.
     let confirmed = vault.set_memory_origin(inferred.id, MemoryOrigin::Confirmed).unwrap();

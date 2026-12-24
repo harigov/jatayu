@@ -312,8 +312,9 @@ async fn ask(
     app: Option<&str>,
     context: Option<&str>,
 ) -> CommandResult<String> {
-    let client = crate::llm::client_for(access)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(access).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     // Windows applications hand over `\r\n`. The model is shown `\n` and the
     // paste gets back what the selection had.
     let crlf = original.contains("\r\n");
@@ -470,8 +471,9 @@ async fn write_up(
     words: &[String],
     context: Option<&str>,
 ) -> CommandResult<String> {
-    let client = crate::llm::client_for(access)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(access).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let answer = crate::quick::run_prompt_within(
         client,
         &access.config.model,

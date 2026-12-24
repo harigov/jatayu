@@ -176,16 +176,16 @@ object SpeechCodec {
     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> null
     SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
       "The phone has not downloaded that language for on-device speech recognition yet"
-    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "This phone cannot recognise that language on the device"
-    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Jatayu needs the microphone permission before the phone will recognise speech"
-    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "The phone's speech recogniser is busy"
-    SpeechRecognizer.ERROR_AUDIO -> "The phone's speech recogniser could not read the audio"
-    SpeechRecognizer.ERROR_CLIENT -> "The phone's speech recogniser stopped early"
+    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "This phone cannot recognize that language on the device"
+    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Jatayu needs the microphone permission before the phone will recognize speech"
+    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "The phone's speech recognizer is busy"
+    SpeechRecognizer.ERROR_AUDIO -> "The phone's speech recognizer could not read the audio"
+    SpeechRecognizer.ERROR_CLIENT -> "The phone's speech recognizer stopped early"
     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
-      "The phone's speech recogniser wanted the network, which Jatayu does not let it use"
-    SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "The phone's speech recogniser went away"
-    SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "The phone's speech recogniser is being asked too often"
-    else -> "The phone's speech recogniser failed (error $code)"
+      "The phone's speech recognizer wanted the network, which Jatayu does not let it use"
+    SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "The phone's speech recognizer went away"
+    SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "The phone's speech recognizer is being asked too often"
+    else -> "The phone's speech recognizer failed (error $code)"
   }
 
   /**

@@ -309,9 +309,7 @@ impl Vault {
 
             if !matches!(op.state, OpState::Pending) {
                 let message = match &op.state {
-                    OpState::InFlight => {
-                        "this message is being sent right now and can’t be undone"
-                    }
+                    OpState::InFlight => "this message is being sent right now and can’t be undone",
                     OpState::Cancelled => "this send has already been canceled",
                     OpState::Failed { permanent: true, .. } => {
                         "this send already failed and was never sent; there is nothing to undo"

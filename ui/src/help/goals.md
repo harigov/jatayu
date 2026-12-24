@@ -4,7 +4,7 @@ about: What you want in each part of your life, and how you’ll get there.
 group: Apps
 order: 5
 related: tasks, karma, journal, assistant
-words: goals, areas, roles, targets, objectives, okr, resolutions, experiments, habits, coaching, life balance
+words: goals, areas, roles, targets, objectives, okr, resolutions, experiments, habits, coaching, life balance, break down, steps
 ---
 
 A goal is something you want, such as running a 10k or learning the piano. Each belongs to an area, a part of your life such as Work or Family. Jatayu counts your progress, and can turn a goal into a plan and put the next steps in your tasks.

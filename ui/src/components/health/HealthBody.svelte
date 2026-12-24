@@ -1433,7 +1433,7 @@
             <div class="panel-head">
               <div class="panel-named">
                 <h3 class="panel-title" id="body-key">
-                  {bySets ? 'Sets this week' : 'Muscle recovery'}
+                  {bySets ? 'Sets this week' : 'Muscles'}
                 </h3>
                 {#if !bySets}
                   <InfoTip
@@ -2111,6 +2111,9 @@
   }
   .head-actions :global(.lenses) {
     flex-wrap: wrap;
+  }
+  .head-actions :global(.lens) {
+    white-space: nowrap;
   }
   .checkin-btn {
     flex: none;

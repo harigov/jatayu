@@ -436,7 +436,9 @@ fn http_client() -> Result<&'static ReqwestClient, OAuthError> {
                 .map_err(|e| e.to_string())
         })
         .as_ref()
-        .map_err(|e| OAuthError::Transient { message: format!("couldn’t start the fetcher: {e}") })
+        .map_err(|e| OAuthError::Transient {
+            message: format!("couldn’t start the fetcher: {e}")
+        })
 }
 
 /// The initial response for `AUTHENTICATE XOAUTH2`

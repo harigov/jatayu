@@ -488,7 +488,7 @@ mod tests {
             plain_from_text(&text),
             Some(
                 "Your share of the server's Large model for this month is used up. \
-                 It starts again on 1 December. Ask the administrator if you need more."
+                 It starts again on December 1. Ask the administrator if you need more."
             )
         );
         let lower = text.to_lowercase();

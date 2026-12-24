@@ -141,6 +141,7 @@ export const MOCK_ACCOUNT_COMMANDS: ReadonlySet<string> = new Set([
   'list_accounts',
   'get_account',
   'check_sending',
+  'check_receiving',
   'save_account',
   'delete_account',
   'account_presets',
@@ -175,15 +176,20 @@ export async function mockAccounts(cmd: string, args: Record<string, unknown>): 
       return structuredClone(found)
     }
 
+    case 'check_receiving':
     case 'check_sending': {
       const account = accounts.find((a) => a.id === args.id)
       if (!account) throw new VaultError('notFound', 'no such account')
       // The two mistakes a hand-typed server most often has, standing in for
       // a server that answers neither.
-      const { host, port, security } = account.smtp
+      const incoming = cmd === 'check_receiving'
+      const { host, port, security } = incoming ? account.imap : account.smtp
       if (!host.trim())
-        throw new VaultError('invalid', 'Can’t reach the mail server. No outgoing server is set.')
-      if (port === 587 && security === 'tls') {
+        throw new VaultError(
+          'invalid',
+          `Can’t reach the mail server. No ${incoming ? 'incoming' : 'outgoing'} server is set.`,
+        )
+      if (port === (incoming ? 143 : 587) && security === 'tls') {
         throw new VaultError('invalid', 'received corrupt message of type InvalidContentType')
       }
       return undefined
@@ -334,7 +340,7 @@ export async function mockAccounts(cmd: string, args: Record<string, unknown>): 
         flow.awaited = true
         await sleep(1200)
       }
-      if (flow.cancelled) throw new VaultError('cancelled', 'the sign-in was cancelled')
+      if (flow.cancelled) throw new VaultError('cancelled', 'the sign-in was canceled')
       return { tokensSavedUnder: signInId }
     }
 

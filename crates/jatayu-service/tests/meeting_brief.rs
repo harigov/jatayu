@@ -566,7 +566,7 @@ async fn a_model_that_fails_leaves_the_facts_as_the_brief() {
     assert_eq!(lines(&brief["agenda"]), ["Roadmap review", "Hiring plan"]);
     assert_eq!(brief["people"][0]["name"], "Jake Smith");
     let gaps = lines(&brief["gaps"]);
-    assert!(gaps.iter().any(|g| g.contains("could not write it up")), "{gaps:?}");
+    assert!(gaps.iter().any(|g| g.contains("Couldn’t write it up")), "{gaps:?}");
 }
 
 // ---- the mail gate ---------------------------------------------------------

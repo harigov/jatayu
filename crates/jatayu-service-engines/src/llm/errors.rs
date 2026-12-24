@@ -178,7 +178,7 @@ mod tests {
             let said = friendly_for(raw, &set);
             assert!(said.contains("reasoning effort"), "{raw} -> {said}");
         }
-        assert!(friendly_for("404 model_not_found", &set).contains("model name"));
+        assert!(friendly_for("404 model_not_found", &set).contains("doesn’t have this model"));
     }
 
     #[test]

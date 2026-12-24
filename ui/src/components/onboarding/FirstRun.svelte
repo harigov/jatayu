@@ -14,7 +14,8 @@
   import GoalsStep from './GoalsStep.svelte'
   import ReadyStep from './ReadyStep.svelte'
 
-  onboarding.load()
+  let loaded = $state(false)
+  void onboarding.load().finally(() => (loaded = true))
 
   const SCREENS: Record<typeof onboarding.step, Component<StepProps>> = {
     you: YouStep,
@@ -31,12 +32,14 @@
   const at = $derived(Math.max(0, onboarding.steps.indexOf(step)))
 </script>
 
-{#key step}
-  <Screen
-    done={() => onboarding.complete(step)}
-    skip={() => onboarding.skip(step)}
-    onback={at > 0 ? () => onboarding.back() : null}
-    {at}
-    of={onboarding.steps.length}
-  />
-{/key}
+{#if loaded}
+  {#key step}
+    <Screen
+      done={() => onboarding.complete(step)}
+      skip={() => onboarding.skip(step)}
+      onback={at > 0 ? () => onboarding.back() : null}
+      {at}
+      of={onboarding.steps.length}
+    />
+  {/key}
+{/if}

@@ -75,7 +75,7 @@ pub(super) fn summarise(tool: &str, output: &ToolOutput) -> String {
                 None => "stopped following".to_string(),
             };
         }
-        CANCEL_JOB => return format!("cancelled: {}", str_of("name")),
+        CANCEL_JOB => return format!("canceled: {}", str_of("name")),
         // A file read or described is named; the reply's own words are what
         // it said, and not what a card should repeat.
         READ_FILE => {

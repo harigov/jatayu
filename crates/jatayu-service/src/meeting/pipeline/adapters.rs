@@ -112,10 +112,7 @@ impl AssistantSummariser {
             )),
             Err(_) => Err(CommandError::new(
                 codes::TIMED_OUT,
-                format!(
-                    "the summary took longer than {}s",
-                    SUMMARISE_TIMEOUT.as_secs()
-                ),
+                format!("the summary took longer than {}s", SUMMARISE_TIMEOUT.as_secs()),
             )),
         }
     }

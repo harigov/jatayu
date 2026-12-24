@@ -187,7 +187,7 @@ const pickTwo = async (ctx) => {
 }
 
 /** A chip of the thread's attachments, by what it is called. */
-const chip = (page, label) => page.locator(`button[title^="Look at ${label}"]`).first()
+const chip = (page, label) => page.locator(`button[title^="Open ${label}"]`).first()
 
 const scenarios = [
   { name: 'home' },
@@ -711,7 +711,7 @@ const scenarios = [
       await pickTwo(ctx)
       await press(
         ctx.page
-          .getByRole('toolbar', { name: 'Actions for the picked conversations' })
+          .getByRole('toolbar', { name: 'Actions for the selected conversations' })
           .locator('[data-action="more"]'),
       )
       await ctx.settle()

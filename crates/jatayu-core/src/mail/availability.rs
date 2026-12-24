@@ -637,7 +637,10 @@ mod tests {
         away.end_date = away.local_date;
         schedule.add_event(&away, false, false, &own_people());
         let brief = schedule.brief(at("2026-11-05", 8, 0), &zone());
-        assert_eq!(line_of(&brief, "Mon, Nov 9"), "Mon, Nov 9 | all day: Out of office | open: none");
+        assert_eq!(
+            line_of(&brief, "Mon, Nov 9"),
+            "Mon, Nov 9 | all day: Out of office | open: none"
+        );
     }
 
     #[test]

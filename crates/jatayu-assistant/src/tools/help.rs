@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 
 use serde_json::{Value, json};
 
-use super::{Args, Hears, Tool, ToolContext, schema, text};
+use super::{Args, Domain, Hears, Tool, ToolContext, schema, text};
 use jatayu_core::error::Result;
 
 macro_rules! pages {
@@ -101,18 +101,13 @@ fn parse(id: &'static str, source: &'static str) -> Option<Page> {
         rest = after[end..].trim_start();
     }
     let (title, about) = (said("title"), said("about"));
-    (!title.is_empty()).then_some(Page {
-        id,
-        title,
-        about,
-        words: said("words"),
-        body,
-        sections,
-    })
+    (!title.is_empty()).then_some(Page { id, title, about, words: said("words"), body, sections })
 }
 
 pub(super) static TOOLS: &[Tool] = &[Tool {
     hears: Some(Hears::Own),
+    // The pages come with the app: nothing of the person's is in them.
+    draws_from: &[Domain::Agent],
     ..tool!(
         "search_help",
         Read,
@@ -121,7 +116,9 @@ pub(super) static TOOLS: &[Tool] = &[Tool {
             vec![
                 (
                     "query",
-                    text("What they want to know, in a few plain words: \"snooze mail\", \"karma\".")
+                    text(
+                        "What they want to know, in a few plain words: \"snooze mail\", \"karma\"."
+                    )
                 ),
                 (
                     "page",
@@ -150,8 +147,10 @@ fn run_search_help(_: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let query = args.opt_str("query").unwrap_or_default();
     let found = search(query);
     if found.is_empty() {
-        let pages: Vec<_> =
-            PAGES.iter().map(|p| json!({ "page": p.id, "title": p.title, "about": p.about })).collect();
+        let pages: Vec<_> = PAGES
+            .iter()
+            .map(|p| json!({ "page": p.id, "title": p.title, "about": p.about }))
+            .collect();
         return Ok(json!({ "results": [], "pages": pages }));
     }
     let results: Vec<_> = found
@@ -193,11 +192,11 @@ fn plain(body: &str) -> String {
 
 /// Words that say nothing about which page is meant.
 const COMMON: &[&str] = &[
-    "about", "all", "an", "and", "any", "are", "as", "at", "be", "can", "do", "does", "for", "from",
-    "get", "have", "how", "if", "in", "into", "is", "it", "its", "jatayu", "make", "me", "mean",
-    "means", "my", "not", "of", "on", "or", "should", "so", "that", "the", "then", "there", "this",
-    "to", "use", "what", "when", "where", "which", "who", "why", "will", "with", "work", "works",
-    "you", "your",
+    "about", "all", "an", "and", "any", "are", "as", "at", "be", "can", "do", "does", "for",
+    "from", "get", "have", "how", "if", "in", "into", "is", "it", "its", "jatayu", "make", "many",
+    "me", "mean", "means", "much", "my", "not", "of", "on", "or", "should", "so", "that", "the",
+    "then", "there", "this", "to", "too", "use", "what", "when", "where", "which", "who", "why",
+    "will", "with", "work", "works", "you", "your",
 ];
 
 fn flat(text: &str) -> String {
@@ -261,7 +260,9 @@ fn search(query: &str) -> Vec<Hit> {
             * found
                 .iter()
                 .map(|t| {
-                    times(&title, t, 1) * 8.0 + times(&words, t, 1) * 6.0 + times(&about, t, 1) * 2.0
+                    times(&title, t, 1) * 8.0
+                        + times(&words, t, 1) * 6.0
+                        + times(&about, t, 1) * 2.0
                 })
                 .sum::<f64>();
         let mut mine: Vec<(f64, Hit)> = page

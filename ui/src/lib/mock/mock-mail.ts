@@ -1901,13 +1901,13 @@ export function mockDefaultSorting(): MailSorting {
       c(
         'newsletters',
         'Newsletters',
-        "Writing you subscribed to read: newsletters, digests, blog posts, columns, and updates from publications, writers, communities and organisations you follow. Not: a shop's or a brand's sales, offers and product announcements, which are Promotions.",
+        "Writing you subscribed to read: newsletters, digests, blog posts, columns, and updates from publications, writers, communities and organizations you follow. Not: a shop's or a brand's sales, offers and product announcements, which are Promotions.",
         'newsletter',
       ),
       c(
         'promotions',
         'Promotions',
-        'Marketing from shops, brands and services: sales, offers, discounts, coupons and deals, product launches and new arrivals, loyalty and reward programmes, and invitations to buy, book, upgrade or come back.',
+        'Marketing from shops, brands and services: sales, offers, discounts, coupons and deals, product launches and new arrivals, loyalty and reward programs, and invitations to buy, book, upgrade or come back.',
         'promotion',
       ),
       c(
@@ -3686,7 +3686,7 @@ function mockFollowUpStatus(): FollowUpStatus {
             }
           : {
               accountId: a.id,
-              blocked: `${a.address} does not have AI categorisation switched on. Turn it on in Settings → AI features → Mail.`,
+              blocked: `${a.address} isn’t sorted by AI. Turn it on in Settings → AI features → Mail.`,
               lookedAt: null,
               fullLookAt: null,
               asked: 0,

@@ -21,7 +21,6 @@
     leftForThisComputer,
     runOnThisComputer,
     settingsNow,
-    startFrom,
     useServersModels,
     type OllamaProblem,
     type OnThisComputer,
@@ -87,7 +86,8 @@
   const keyUrl = $derived(PROVIDERS.find((p) => p.id === provider)?.keyUrl ?? null)
   const name = $derived(labelOf(provider))
 
-  /** What was set before this screen, which choosing again starts over from. */
+  /** What was set before this screen, which every choice on it builds on, so
+   *  that a second replaces the first (`settingsNow`). */
   let before: ModelSettings | null = null
 
   onMount(() => {
@@ -98,12 +98,6 @@
       .then((can) => (oneTap = can))
       .catch(() => {})
   })
-
-  /** Connect one provider in place of any chosen a moment ago. */
-  async function connect(how: () => Promise<unknown>) {
-    if (before) await startFrom(before)
-    await how()
-  }
 
   async function work(what: () => Promise<unknown>) {
     if (busy) return
@@ -122,7 +116,7 @@
     if (provider === 'local') return void work(tryOllama)
     if (provider === 'openrouter' && oneTap) {
       return void work(async () => {
-        await connect(connectRouter)
+        await connectRouter(before)
         await connected()
       })
     }
@@ -131,7 +125,7 @@
   }
 
   async function tryOllama() {
-    await connect(async () => (missing = await connectOllama()))
+    missing = await connectOllama()
     if (missing) showing = 'ollama'
     else await connected()
   }
@@ -265,7 +259,7 @@
       disabled: !key.trim(),
       run: () =>
         work(async () => {
-          await connect(() => connectKey(provider, key.trim()))
+          await connectKey(provider, key.trim(), before)
           await connected()
         }),
     }}

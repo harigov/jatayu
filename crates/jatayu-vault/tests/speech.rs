@@ -42,7 +42,7 @@ fn a_speech_key_is_kept_while_speech_points_at_its_endpoint() {
 
     choose(&vault, Some(google()));
     let err = vault.speech_access().unwrap_err().to_string();
-    assert!(err.contains("API key") && err.contains("speech"), "{err}");
+    assert!(err.contains("Add an API key for") && err.contains("Settings → Models"), "{err}");
 }
 
 /// The speech card's key commands: filed under its endpoint, which at

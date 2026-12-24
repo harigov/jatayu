@@ -1491,7 +1491,7 @@ mod tests {
         assert_eq!(out["untrusted_text"]["answers"], json!(["Allow"]));
         assert_eq!(out["untrusted_text"]["recommended"], "Allow");
         assert!(out.get("text").is_none() && out.get("title").is_none());
-        assert_eq!(out["source"], "Agents and helpers");
+        assert_eq!(out["source"], "Coding tools and helpers");
         assert_eq!(out["short"], n.id.short());
         assert_eq!(out["when"], "15:00 (now)");
     }

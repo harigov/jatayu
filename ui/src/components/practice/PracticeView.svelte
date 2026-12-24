@@ -265,8 +265,9 @@
                         <span class="topic">{practice.topicName(row.topicId)}</span>
                       </span>
                       <span class="line">
-                        {#if row.unseen}<span class="state">New</span> ·
-                        {/if}{rowLine(row)}
+                        {#if row.unseen}<span class="state">New</span>{/if}{row.unseen
+                          ? ` · ${rowLine(row)}`
+                          : rowLine(row)}
                       </span>
                     </button>
                   {/if}

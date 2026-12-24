@@ -101,13 +101,13 @@ assert.deepEqual(
   'newest first, as the service answers',
 )
 assert.equal(notices.sources[0]?.key, 'helpers', 'the sources, in the order to list them')
-assert.equal(notices.sources.length, 18)
+assert.equal(notices.sources.length, 19)
 assert.ok(notices.settings, 'the settings are read with the list')
 assert.equal(notices.away, false, 'nobody is away')
 assert.equal(notices.standing.length, 1)
 assert.equal(
   requestText(notices.standing[0], notices.sources),
-  'Agents and helpers, by voice, until you end voice mode',
+  'Coding tools and helpers, by voice, until you end voice mode',
 )
 
 // What needs the person: the agent's question, not the answered permission,

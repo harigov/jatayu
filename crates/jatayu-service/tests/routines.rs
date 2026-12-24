@@ -1350,7 +1350,7 @@ async fn the_delete_routine_command_refuses_a_dream() {
         )
         .await
         .expect_err("a dream is not somebody's to delete by hand");
-    assert!(err.message.contains("dream"), "got {:?}", err.message);
+    assert!(err.message.contains("review is built in"), "got {:?}", err.message);
     assert!(vault.routine(nightly.id).is_ok(), "still there");
 }
 
@@ -1368,8 +1368,8 @@ async fn the_save_routine_command_lists_a_dream_with_its_kind_and_next_run() {
     let rows = listed.as_array().unwrap();
     let nightly = rows
         .iter()
-        .find(|r| r["name"] == "Nightly dream")
-        .expect("the nightly dream is listed like any other routine");
+        .find(|r| r["name"] == "Nightly review")
+        .expect("the nightly review is listed like any other routine");
     assert_eq!(nightly["kind"]["type"], "dream");
     assert_eq!(nightly["kind"]["scope"], "day");
     assert!(nightly["nextDue"].is_string(), "a clock trigger still says when it runs next");

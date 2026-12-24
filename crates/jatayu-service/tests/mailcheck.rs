@@ -500,7 +500,7 @@ async fn an_account_without_writing_help_is_not_read_and_the_report_says_it_is_o
     assert!(report.get("model").is_none(), "nothing was asked: {report}");
     assert!(report.get("skipped").is_none(), "not a failure of this time: {report}");
     let off = report["off"].as_str().unwrap();
-    assert!(off.contains("writing help"), "{off}");
+    assert!(off.contains("Writing help"), "{off}");
     assert!(off.contains("sam@example.com"), "{off}");
     assert_eq!((fake.asked(), decisions.asked()), (0, 0), "no request at all");
 }
@@ -518,7 +518,7 @@ async fn mail_not_acknowledged_for_the_model_is_not_sent_to_it() {
 
     assert!(report.get("skipped").is_none(), "{report}");
     let off = report["off"].as_str().unwrap();
-    assert!(off.contains("may reach"), "{off}");
+    assert!(off.contains("until you allow it"), "{off}");
     assert_eq!(fake.asked(), 0);
 }
 

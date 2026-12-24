@@ -159,8 +159,7 @@ impl Vault {
         let off = calendars.iter().any(|c| c.is_default && c.this_computer_off);
         if off && id.is_none() {
             return Err(Error::Invalid(
-                "this computer is turned off as a calendar. Turn it back on first."
-                    .into(),
+                "this computer is turned off as a calendar. Turn it back on first.".into(),
             ));
         }
         if let Some(id) = id {
@@ -347,8 +346,7 @@ impl Vault {
         let mut calendar = self.calendar(id)?;
         if !matches!(calendar.origin, CalendarOrigin::Account { .. }) {
             return Err(Error::Invalid(
-                "sync_account_calendar was asked to sync a calendar that isn’t an account’s"
-                    .into(),
+                "sync_account_calendar was asked to sync a calendar that isn’t an account’s".into(),
             ));
         }
         self.with_calendars(|c| c.upsert_events(id, upsert, remove))?;

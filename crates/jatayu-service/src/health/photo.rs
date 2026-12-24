@@ -271,8 +271,9 @@ pub(super) async fn ask_with_pictures(
     schema: Value,
     within: Duration,
 ) -> CommandResult<Value> {
-    let client = crate::llm::client_for(access)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(access).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     crate::quick::run_prompt_with_pictures(
         client,
         &access.config.model,

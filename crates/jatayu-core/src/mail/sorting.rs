@@ -274,7 +274,7 @@ pub fn starting_categories() -> Vec<SortCategory> {
 
 /// What Newsletters says now: reading, and not a shop's marketing.
 const NEWSLETTERS: &str = "Writing you subscribed to read: newsletters, digests, blog posts, \
-     columns, and updates from publications, writers, communities and organisations you follow. \
+     columns, and updates from publications, writers, communities and organizations you follow. \
      Not: a shop's or a brand's sales, offers and product announcements, which are Promotions.";
 
 fn newsletters() -> SortCategory {
@@ -286,7 +286,7 @@ pub fn promotions() -> SortCategory {
         "promotions",
         "Promotions",
         "Marketing from shops, brands and services: sales, offers, discounts, coupons and deals, \
-         product launches and new arrivals, loyalty and reward programmes, and invitations to \
+         product launches and new arrivals, loyalty and reward programs, and invitations to \
          buy, book, upgrade or come back.",
         Category::Promotion,
     )
@@ -593,7 +593,7 @@ mod tests {
     #[test]
     fn names_must_differ_and_be_present() {
         let mut s = MailSorting::default();
-        s.categories[1].name = " needs YOU ".into();
+        s.categories[1].name = " PRIORITY ".into();
         let err = s.validate().unwrap_err().to_string();
         assert!(err.contains("two categories"), "{err}");
 

@@ -237,7 +237,7 @@ fn a_sealed_file_has_no_place_in_the_folder_and_reads_back() {
     assert!(w.listing().is_empty(), "nothing was written to the folder");
     assert_eq!(w.vault.file_len(f.id).unwrap(), 12);
     assert_eq!(w.vault.read_file_range(f.id, 0, 100).unwrap(), b"secret plans");
-    assert!(invalid(w.vault.plain_path(f.id)).contains("sealed"));
+    assert!(invalid(w.vault.plain_path(f.id)).contains("kept encrypted"));
     assert_eq!(w.vault.files_usage().unwrap().sealed_files, 1);
 }
 
@@ -323,9 +323,9 @@ fn text_is_read_up_to_a_limit_and_only_when_it_is_text() {
     assert_eq!(w.vault.read_file_text(words.id, 2).unwrap(), "h");
 
     let binary = import(&w, "binary.txt", b"abc\0def");
-    assert!(invalid(w.vault.read_file_text(binary.id, 100)).contains("not a text file"));
+    assert!(invalid(w.vault.read_file_text(binary.id, 100)).contains("isn’t a text file"));
     let picture = import(&w, "picture.png", b"\x89PNG\r\n\x1a\n");
-    assert!(invalid(w.vault.read_file_text(picture.id, 100)).contains("not a text file"));
+    assert!(invalid(w.vault.read_file_text(picture.id, 100)).contains("isn’t a text file"));
 }
 
 #[test]
@@ -415,7 +415,7 @@ fn files_move_into_a_folder_under_free_names() {
     assert_eq!(path_of(&again[0]), "Archive/b.txt");
 
     let secret = w.vault.import_bytes(b"s", "s.txt", &sealed(FileOrigin::Files)).unwrap();
-    assert!(invalid(w.vault.move_files(&[secret.id], "Archive")).contains("sealed"));
+    assert!(invalid(w.vault.move_files(&[secret.id], "Archive")).contains("kept encrypted"));
 }
 
 #[test]
@@ -534,7 +534,7 @@ fn a_sealed_file_is_trashed_and_restored_without_touching_the_disk() {
 fn deleting_for_good_needs_the_trash_and_takes_the_bytes_and_the_record() {
     let w = world();
     let f = import(&w, "doomed.txt", b"x");
-    assert!(invalid(w.vault.delete_files_forever(&[f.id])).contains("not in the trash"));
+    assert!(invalid(w.vault.delete_files_forever(&[f.id])).contains("isn’t in Recently deleted"));
     assert!(w.at("doomed.txt").exists());
 
     let trashed = w.vault.trash_files(&[f.id]).unwrap();
@@ -618,7 +618,7 @@ fn only_a_missing_file_can_be_forgotten() {
     std::fs::remove_file(w.at("gone.txt")).unwrap();
     w.vault.apply_scan(&ScanChanges { vanished: vec![gone.id], ..Default::default() }).unwrap();
 
-    assert!(invalid(w.vault.forget_missing_files(&[here.id])).contains("not missing"));
+    assert!(invalid(w.vault.forget_missing_files(&[here.id])).contains("isn’t missing"));
     assert_eq!(w.vault.forget_missing_files(&[gone.id]).unwrap(), 1);
     assert!(matches!(w.vault.file(gone.id), Err(Error::NotFound { .. })));
     assert!(w.vault.file(here.id).is_ok());
@@ -647,7 +647,7 @@ fn a_folder_that_is_not_there_is_unavailable_and_never_empty() {
 
     // Writes of plain files are refused, and say why.
     let refused = w.vault.import_bytes(b"x", "new.txt", &opts(FileOrigin::Files));
-    assert!(invalid(refused).contains("not available"));
+    assert!(invalid(refused).contains("isn’t available"));
     assert!(matches!(w.vault.trash_files(&[plain.id]), Err(Error::Invalid(_))));
     assert!(matches!(w.vault.rename_file(plain.id, "other.txt"), Err(Error::Invalid(_))));
     assert!(matches!(w.vault.create_folder("", "New"), Err(Error::Invalid(_))));
@@ -659,7 +659,7 @@ fn a_folder_that_is_not_there_is_unavailable_and_never_empty() {
     assert!(!w.at(".jatayu").exists());
 
     // Reads of plain files say the folder is not there; sealed ones work.
-    assert!(invalid(w.vault.read_file_range(plain.id, 0, 10)).contains("not available"));
+    assert!(invalid(w.vault.read_file_range(plain.id, 0, 10)).contains("isn’t available"));
     assert_eq!(w.vault.read_file_range(secret.id, 0, 10).unwrap(), b"secret");
     let sealed_import =
         w.vault.import_bytes(b"still works", "s2.txt", &sealed(FileOrigin::Files)).unwrap();

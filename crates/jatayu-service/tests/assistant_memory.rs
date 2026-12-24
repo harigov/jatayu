@@ -98,7 +98,7 @@ async fn set_memory_origin_goes_through_the_command_layer_and_keeps_its_refusal(
         .call(Ctx::local(), "set_memory_origin", json!({ "id": inferred.id, "origin": "inferred" }))
         .await
         .expect_err("only a dream infers");
-    assert!(err.message.contains("infers"), "{}", err.message);
+    assert!(err.message.contains("inferred"), "{}", err.message);
 }
 
 #[tokio::test]

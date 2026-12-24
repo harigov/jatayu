@@ -307,9 +307,7 @@ impl Vault {
         let Ok(start) =
             zone.to_ambiguous_zoned(date.to_datetime(time)).later().map(|z| z.timestamp())
         else {
-            return Err(Error::Invalid(format!(
-                "couldn’t place a session on {date} at that time"
-            )));
+            return Err(Error::Invalid(format!("couldn’t place a session on {date} at that time")));
         };
         let tz = self.zone_name();
         // A session planned on a day that has already passed is still a

@@ -18,7 +18,7 @@
 
   const offered = OFFERED.filter((o) => APPS[o.section].supported(app))
   // The first time, what most people start with; again, what they have.
-  const again = onboarding.progress.done.includes('apps')
+  const again = onboarding.again || onboarding.progress.done.includes('apps')
   let picked = $state<Section[]>(
     offered.filter((o) => (again ? !onboarding.isAppOff(o.section) : o.on)).map((o) => o.section),
   )

@@ -37,7 +37,7 @@
   let box = $state(new Mailbox(services))
   /** Adding one, or looking at what is connected. */
   let asked = $state<boolean | null>(null)
-  const adding = $derived(asked ?? accounts.list.length === 0)
+  const adding = $derived(asked ?? !accounts.list.some((a) => a.id !== box.id))
   let who = $state<MailProvider>('google')
   /** Pasting a calendar's address. */
   let feeding = $state(false)
@@ -150,8 +150,8 @@
       </li>
     </ol>
     {#snippet under()}
-      Anyone with this address can see the calendar, so it’s encrypted with everything else. You’ll
-      see events here but can’t change them. Help, under Calendar, explains how to do both.
+      Anyone with this address can see the calendar, so it’s encrypted with everything else. To
+      change events from here too, open Help and read Calendar.
     {/snippet}
   </Stage>
 {:else if !adding}

@@ -183,7 +183,8 @@ that the question "may Jatayu work with this mail?" can be asked with both names
 in it: whose mail, and who it is sent to. Every step after the recovery code can
 be passed over, closing the app resumes where it stopped (`setup` in the vault
 keeps what was done and skipped), and Settings → General → **Set up again** goes
-through it once more without taking anything away.
+through it once more without taking anything away: every step starts from what
+is already set.
 
 **An address, not a provider.** `lib/accounts/new-account.ts` works out who
 runs a mailbox from its domain, asks when the domain does not say, and gives
@@ -193,15 +194,21 @@ or Microsoft password opens mail and not calendars, which
 `Account::has_calendars` knows, so neither is promised: a Google calendar is
 added by its private address, to read.
 
+Both servers are asked before anything is promised: `check_receiving` signs in
+to the one mail comes from and closes, and the sending one answers the check it
+always did. The sentence on a refusal names the server that refused. An attempt
+that fails takes its account away with it, so trying again never leaves two.
+
 **Connecting grants nothing.** The account is saved with no access for the
 assistant and none for other AI tools. A yes on the consent screen turns on
 reading, sorting, summaries and writing help for the provider named there, and
 never sending. Drafting ahead of time stays a switch of its own.
 
 **One provider for every kind of work it can do** (`lib/models/connect.ts`),
-and the assistant is on from then. Choosing another one first goes back to the
+and the assistant is on from then. Choosing another one starts from the
 settings from before the first, or the first would keep whatever the second
-can't do.
+can't do; and only once the new one has answered, so a mistyped key leaves
+things as they were.
 
 **Get more from Jatayu**, on Home, holds what was passed over and a few things
 for the first week, each only while it would do something (`more.ts`). It goes

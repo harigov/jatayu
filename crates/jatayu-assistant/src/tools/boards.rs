@@ -550,7 +550,7 @@ mod tests {
             .iter()
             .find(|card| card["id"] == "reading:1")
             .expect("reading was added to the Feed's home");
-        assert_eq!(new["label"], "Reading");
+        assert_eq!(new["label"], "Unread in the Feed");
         assert_eq!(new["size"], "medium");
 
         let shown = call(&ctx, "show_board", json!({ "board": "feed" }));

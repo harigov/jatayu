@@ -524,7 +524,7 @@ mod tests {
         assert_eq!(notices[0].key, Some(format!("health-stale:{}:{spell}", iphone.id)));
         assert_eq!(notices[1].key, Some(format!("health-stale:{}:{spell}", android.id)));
         let body = notices[0].body.as_deref().unwrap_or_default();
-        assert!(body.contains("sends only while it is open"), "{body}");
+        assert!(body.contains("Open Jatayu on your phone"), "{body}");
         assert!(!body.contains("Health Auto Export"), "{body}");
     }
 

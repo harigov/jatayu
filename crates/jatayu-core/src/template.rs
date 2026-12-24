@@ -157,8 +157,7 @@ impl Template {
         // the model would be asked to write a call up in no shape at all.
         if self.body.trim().is_empty() && self.is_for(TemplateUse::Meetings) {
             return Err(Error::Invalid(
-                "a template for meeting notes needs text: Jatayu keeps its headings"
-                    .into(),
+                "a template for meeting notes needs text: Jatayu keeps its headings".into(),
             ));
         }
         Ok(())
@@ -886,7 +885,7 @@ mod tests {
     fn lint_wants_headings_only_for_meetings_and_somewhere_to_be_offered() {
         let mut t = Template::new("Plain");
         t.body = "Just a line.".into();
-        assert!(lint(&t).iter().any(|i| i.contains("not offered anywhere")));
+        assert!(lint(&t).iter().any(|i| i.contains("isn’t offered anywhere")));
         t.uses = vec![TemplateUse::Journal];
         assert!(lint(&t).is_empty());
         t.uses.push(TemplateUse::Meetings);

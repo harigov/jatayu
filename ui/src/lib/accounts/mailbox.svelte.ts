@@ -12,8 +12,10 @@
 //   waiting    that page is open in the browser
 //   connected  signed in; may Jatayu work with it
 //
-// A password is tried before anything says "connected": the account is saved,
-// signed in to, and taken away again if whoever is adding it gives up.
+// A password is tried on both servers before anything says "connected". The
+// account is saved to be tried, and taken away again when it fails or whoever
+// is adding it gives up: a record left behind would show as an account, and a
+// phone may not change the servers of one that exists.
 
 import { api } from '../api'
 import { errorMessage } from '../errors'
@@ -86,9 +88,13 @@ export class Mailbox {
   /** What it is added for. */
   services: Services
 
-  /** The same record however often a sign-in is tried again. */
-  readonly id = mintAccountId()
+  /** A new one for each attempt, since a failed one is taken away whole. */
+  #id = $state(mintAccountId())
   #saved: Account | null = null
+  /** The last failed attempt being taken away, which the next waits for. */
+  #leaving: Promise<unknown> = Promise.resolve()
+  /** Told to stop waiting for the provider's page. */
+  #stopped = false
 
   constructor(services: Services) {
     this.services = { ...services }
@@ -105,6 +111,9 @@ export class Mailbox {
       .catch(() => {})
   }
 
+  get id() {
+    return this.#id
+  }
   readonly preset = $derived(accounts.preset(this.provider))
   readonly guide = $derived(APP_PASSWORDS[this.provider] ?? null)
   /** Who the mail would be sent to: nobody, until a provider is connected. */
@@ -155,8 +164,10 @@ export class Mailbox {
   }
 
   back() {
-    this.error = null
     if (this.stage === 'waiting') return this.stopWaiting()
+    // Signing in would go on, and then say so on whatever screen came next.
+    if (this.busy) return
+    this.error = null
     if (this.stage === 'signIn' && !this.oneTap) {
       this.stage = this.provider === 'microsoft' ? 'microsoft' : 'password'
       return
@@ -178,8 +189,9 @@ export class Mailbox {
         : null
     if (this.error) return
     this.busy = true
+    await this.#leaving
     const account = passwordAccount({
-      id: this.id,
+      id: this.#id,
       address: this.address,
       name: this.name,
       preset,
@@ -190,17 +202,45 @@ export class Mailbox {
     try {
       await api.saveAccount(account)
       this.#saved = account
-      await api.saveAccountPassword(this.id, cleanPassword(this.provider, this.password))
-      await api.checkSending(this.id)
-      this.password = ''
-      this.stage = 'connected'
-      await accounts.refresh()
+      await api.saveAccountPassword(account.id, cleanPassword(this.provider, this.password))
+      const refused = await this.#refusedBy(account)
+      if (refused) {
+        this.error = this.whyNot(refused.message, refused.host)
+        await this.#takeAway()
+      } else {
+        this.password = ''
+        this.stage = 'connected'
+        await accounts.refresh()
+      }
     } catch (e) {
-      this.error = this.whyNot(errorMessage(e))
-      await accounts.refresh()
+      this.error = errorMessage(e)
+      await this.#takeAway()
     } finally {
       this.busy = false
     }
+  }
+
+  /** Sign in to both servers, and answer with the first that says no. Mail
+   *  that goes and never comes is not a connected account. */
+  async #refusedBy(account: Account): Promise<{ host: string; message: string } | null> {
+    const [receiving, sending] = await Promise.allSettled([
+      account.services.mail ? api.checkReceiving(account.id) : Promise.resolve(),
+      api.checkSending(account.id),
+    ])
+    if (receiving.status === 'rejected')
+      return { host: account.imap.host, message: errorMessage(receiving.reason) }
+    if (sending.status === 'rejected')
+      return { host: account.smtp.host, message: errorMessage(sending.reason) }
+    return null
+  }
+
+  /** Take the record of an attempt that came to nothing off the vault. */
+  #takeAway(): Promise<unknown> {
+    if (!this.#saved) return this.#leaving
+    this.#saved = null
+    const id = this.#id
+    this.#leaving = accounts.remove(id).then(() => (this.#id = mintAccountId()))
+    return this.#leaving
   }
 
   /** The provider's own page, in the browser: the way in that brings Google's
@@ -212,9 +252,11 @@ export class Mailbox {
     this.error = clientId || this.oneTap ? null : 'Paste the client ID first.'
     if (this.error) return
     this.busy = true
+    this.#stopped = false
+    await this.#leaving
     const { scopes } = signInArgs(preset.oauth, this.services, clientId, this.address.trim())
     const account = oauthAccount({
-      id: this.id,
+      id: this.#id,
       address: this.address,
       name: this.name,
       preset,
@@ -227,7 +269,7 @@ export class Mailbox {
       await api.saveAccount(account)
       this.#saved = account
       await accounts.refresh()
-      this.signIn = await beginAccountSignIn(this.id, {
+      const signIn = await beginAccountSignIn(account.id, {
         authUrl: preset.oauth.authUrl,
         tokenUrl: preset.oauth.tokenUrl,
         clientId,
@@ -235,16 +277,20 @@ export class Mailbox {
         scopes: [...scopes],
         loginHint: account.address,
       })
+      this.signIn = signIn
       this.stage = 'waiting'
-      this.opened = await this.signIn.open()
+      this.opened = await signIn.open()
       this.busy = false
-      await this.signIn.finished
+      await signIn.finished
       await accounts.refresh()
       this.stage = 'connected'
     } catch (e) {
-      // Stopped from here: nothing went wrong.
-      if (this.signIn || this.stage !== 'signIn') this.error = errorMessage(e)
-      this.stage = 'signIn'
+      // Stopped from here, nothing went wrong, and `stopWaiting` has moved on.
+      if (!this.#stopped) {
+        this.error = errorMessage(e)
+        this.stage = 'signIn'
+      }
+      await this.#takeAway()
     } finally {
       this.signIn = null
       this.busy = false
@@ -254,15 +300,16 @@ export class Mailbox {
   /** Stop waiting for the provider's page. */
   stopWaiting() {
     const waited = this.signIn
+    this.#stopped = true
     this.signIn = null
     this.stage = 'signIn'
     waited?.cancel()
   }
 
-  private whyNot(message: string): string {
+  private whyNot(message: string, host: string): string {
     if (!passwordRefused(message)) {
       return this.provider === 'custom'
-        ? `Couldn’t sign in to ${this.servers.smtp.host}. ${message}`
+        ? `Couldn’t sign in to ${host}. ${message}`
         : `Couldn’t reach ${this.guide?.maker ?? 'the mail server'}. Check your connection and try again.`
     }
     return this.guide
@@ -272,7 +319,7 @@ export class Mailbox {
 
   /** The account as it is kept now: signing in changed it. */
   private get record(): Account | null {
-    const kept = this.#saved && accounts.account(this.id)
+    const kept = this.#saved && accounts.account(this.#id)
     return kept ? $state.snapshot(kept) : this.#saved
   }
 
@@ -310,8 +357,6 @@ export class Mailbox {
   /** Somebody who stops halfway leaves nothing behind. */
   async giveUp() {
     if (this.stage === 'waiting') this.stopWaiting()
-    if (!this.#saved || this.stage === 'connected') return
-    this.#saved = null
-    await accounts.remove(this.id)
+    if (this.stage !== 'connected') await this.#takeAway()
   }
 }

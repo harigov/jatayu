@@ -1963,7 +1963,7 @@ mod tests {
                 panic!("a folder that is not there is not available");
             };
             assert_eq!(path, folder.root().display().to_string());
-            assert!(reason.contains("not there"), "{reason}");
+            assert!(reason.contains("isn’t there"), "{reason}");
             assert!(reason.contains("connect or unlock it"), "{reason}");
         }
         // And looking never creates it.

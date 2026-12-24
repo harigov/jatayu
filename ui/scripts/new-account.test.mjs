@@ -81,6 +81,19 @@ check('sending is not', yes.assistantAccess.send, false)
 check('drafting ahead is a choice of its own', yes.mailAi.autoDraft, false)
 check('other AI tools still get nothing', none(yes.mcpAccess), true)
 
+// Setup can be gone through again, with another provider: what somebody turned
+// off since stays off, and only whose models may read it changes.
+const picky = {
+  ...yes,
+  assistantProviderAcknowledged: null,
+  assistantAccess: { ...yes.assistantAccess, remove: false, archive: false },
+  mailAi: { ...yes.mailAi, categorize: false },
+}
+const again = a.allowed(picky, 'Google')
+check('a second yes names the new provider', again.assistantProviderAcknowledged, 'Google')
+check('and grants nothing that was taken away', again.assistantAccess, picky.assistantAccess)
+check('nor turns a switch back on', again.mailAi, picky.mailAi)
+
 const oauth = a.oauthAccount({
   ...base,
   preset: preset('microsoft'),

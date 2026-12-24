@@ -166,8 +166,7 @@ fn sorted(e: CommandError) -> CommandError {
         return e;
     }
     let lower = e.message.to_lowercase();
-    let code = if lower.contains("api key was refused")
-        || lower.contains("doesn’t have this model")
+    let code = if lower.contains("api key was refused") || lower.contains("doesn’t have this model")
     {
         codes::UNSUPPORTED
     } else if lower.contains("reach the model") {
@@ -317,7 +316,10 @@ mod tests {
     #[test]
     fn model_errors_are_sorted_into_the_setup_and_the_picture() {
         let of = |said: &str| sorted(CommandError::new(codes::QUICK, said)).code;
-        assert_eq!(of("The API key was refused. Check it in Settings → Models."), codes::UNSUPPORTED);
+        assert_eq!(
+            of("The API key was refused. Check it in Settings → Models."),
+            codes::UNSUPPORTED
+        );
         assert_eq!(of("Can’t reach the model. Check its address."), codes::UNREACHABLE);
         assert_eq!(of("Your AI provider is limiting requests."), codes::RATE_LIMITED);
         assert_eq!(of("the model took longer than 60s"), codes::TIMED_OUT);

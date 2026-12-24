@@ -404,8 +404,9 @@
                     <span class="text">
                       <span class="name">{row.title}</span>
                       <span class="line" class:failed={gaveUp(row)}>
-                        {#if row.unseen}<span class="state">New</span> ·
-                        {/if}{rowLine(row)}
+                        {#if row.unseen}<span class="state">New</span>{/if}{row.unseen
+                          ? ` · ${rowLine(row)}`
+                          : rowLine(row)}
                       </span>
                     </span>
                   </button>

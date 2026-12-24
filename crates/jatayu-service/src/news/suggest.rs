@@ -393,8 +393,9 @@ async fn make(svc: &Arc<Service>, vault: &Arc<Vault>) -> CommandResult<FeedSetti
         return Err(CommandError::new(codes::INVALID, NOT_ENOUGH));
     }
     let had: Vec<String> = settings.ranking.criteria.iter().map(|c| c.text.clone()).collect();
-    let client = crate::llm::client_for(&small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
+    let client = crate::llm::client_for(&small).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let answer = crate::quick::run_prompt_within(
         client,
         &small.config.model,

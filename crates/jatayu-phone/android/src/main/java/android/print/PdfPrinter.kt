@@ -67,7 +67,7 @@ class PdfPrinter(private val attributes: PrintAttributes) {
 
                   override fun onWriteCancelled() {
                     closeQuietly(target)
-                    end(false, "Writing the PDF was cancelled")
+                    end(false, "Writing the PDF was canceled")
                   }
                 },
               )
