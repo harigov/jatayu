@@ -203,8 +203,9 @@
   const saved = $derived(savedMonths(moneyHome.cashFlow ?? []).slice(large ? -12 : -6))
   const savedNow = $derived(summary ? savingsRate(summary.income, summary.spending) : null)
   /** Of what came in, the share gone out. Taken from the share kept, so that
-   *  the two ends of the bar agree with the figure above it. */
-  const outPercent = $derived(100 - Math.round((savedNow ?? 0) * 100))
+   *  the two ends of the bar agree with the figure above it. Refunds can come
+   *  to more than was spent, and then nothing has. */
+  const outPercent = $derived(Math.max(0, 100 - Math.round((savedNow ?? 0) * 100)))
 
   const flow = $derived(summary ? flowOf(summary) : null)
 
