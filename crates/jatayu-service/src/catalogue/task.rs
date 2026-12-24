@@ -67,6 +67,7 @@ use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Op};
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker::{self, Woke};
 
 /// The supervised task's key.
 pub const TASK_KEY: &str = "catalogue";
@@ -124,22 +125,7 @@ pub fn wake(svc: &Service) {
 /// holding the vault's write claim runs it, and only for a vault that keeps
 /// a catalog and a library.
 pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    if !runs_on(vault) {
-        return;
-    }
-    // Looks the vault up each time it starts rather than keeping one: see
-    // `calendar_refresh::ensure_task` for why a vault held by a factory the
-    // supervisor keeps for good would be wrong.
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if runs_on(&vault) => run(svc, vault, stop).await,
-                _ => Ok(Outcome::Done),
-            }
-        })
-    });
+    worker::ensure(svc, vault, TASK_KEY, runs_on, run);
 }
 
 /// Whether `vault` is one this task may work on.
@@ -169,16 +155,12 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
         if *stop.borrow() {
             return Ok(Outcome::Done);
         }
-        tokio::select! {
-            stopping = stop.changed() => {
-                if stopping.is_err() {
-                    return Ok(Outcome::Done);
-                }
-            }
-            () = wake.notified() => {
+        match worker::rest(&mut stop, Some(&wake), Some(pass_at)).await {
+            Woke::Stop => return Ok(Outcome::Done),
+            Woke::Rung => {
                 pass_at = pass_at.min(Instant::now() + SOON);
             }
-            () = tokio::time::sleep_until(pass_at) => {
+            Woke::Due => {
                 if !vault.is_unlocked() {
                     pass_at = Instant::now() + EVERY;
                     continue;
