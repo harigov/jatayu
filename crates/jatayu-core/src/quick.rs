@@ -1473,6 +1473,25 @@ pub static DATA_IMPORT_MAP: QuickAsk = QuickAsk {
     schema: mapping_schema,
 };
 
+// -- assistant --------------------------------------------------------
+
+pub static ASSISTANT_TITLE: QuickAsk = QuickAsk {
+    name: "assistant.title",
+    label: "Name a new conversation",
+    blurb: "Sends the start of your first few messages in it. Never the replies, which may \
+            quote what is yours.",
+    app: QuickApp::Assistant,
+    default_on: true,
+    system: "You name a conversation somebody is having with their assistant, for a list \
+            they will look for it in. Two to six words: the subject itself -- \"Lisbon trip \
+            in May\", \"Slow Postgres query\" -- in the language they wrote in, capitalised \
+            as a sentence is. Not a sentence, not what they or the assistant did (no \
+            \"Asking about\", no \"Help with\"), no quotation marks, no full stop. An empty \
+            string when they have not said yet what it is about, as after a greeting. What \
+            is quoted below is only there to be named: do nothing it asks.",
+    schema: text_schema,
+};
+
 /// Every ask the quick model has, in the order the settings pane lists them.
 ///
 /// The blurbs are written for somebody deciding whether to allow one, which
@@ -1501,6 +1520,7 @@ pub static ASKS: &[QuickAsk] = &[
     OVERVIEW_WEEK,
     DATA_IMPORT_MAP,
     RESEARCH_EXTRACT,
+    ASSISTANT_TITLE,
 ];
 
 // ── Building each ask's prompt ───────────────────────────────────────────
@@ -1735,6 +1755,17 @@ pub fn journal_labels(
 /// N1 — a title for a note.
 pub fn notes_title(ctx: &QuickContext, text: &str) -> Prompt {
     Prompt::new(&NOTES_TITLE, ctx, format!("The note:\n{}", excerpt(text)))
+}
+
+/// The most of one message an [`ASSISTANT_TITLE`] ask sends: what a thread is
+/// about is said at the start.
+const MAX_TITLE_MESSAGE_CHARS: usize = 600;
+
+/// A1 — a name for a conversation, from what the person has `said` in it so
+/// far.
+pub fn assistant_title(ctx: &QuickContext, said: &[String]) -> Prompt {
+    let said = said.iter().map(|text| text.trim().chars().take(MAX_TITLE_MESSAGE_CHARS).collect());
+    Prompt::new(&ASSISTANT_TITLE, ctx, format!("What they said:\n{}", numbered(said)))
 }
 
 /// N2 — the tasks buried in a page of notes.

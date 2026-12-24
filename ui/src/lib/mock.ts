@@ -9078,6 +9078,15 @@ export const mockInvoke = async <T>(
       requireUnlocked()
       return agentMessages.filter((m) => m.conversationId === args.id) as T
 
+    case 'rename_conversation': {
+      requireUnlocked()
+      const thread = conversations.find((c) => c.id === args.id)
+      if (!thread) throw new VaultError('not_found', 'no such conversation')
+      thread.title = str(args.title).split(/\s+/).filter(Boolean).join(' ')
+      if (!thread.title) throw new VaultError('invalid', 'a conversation needs a name')
+      return thread as T
+    }
+
     case 'delete_conversation': {
       requireUnlocked()
       const i = conversations.findIndex((c) => c.id === args.id)

@@ -1567,6 +1567,7 @@ export const api = {
     mode: VoiceTypingKeyMode | null = null,
     clean: boolean | null = null,
     finishAfterPause: number | null = null,
+    live: boolean | null = null,
   ) =>
     invoke<VoiceTypingSettings>('set_voice_typing_settings', {
       enabled,
@@ -1574,6 +1575,7 @@ export const api = {
       mode,
       clean,
       finishAfterPause,
+      live,
     }),
 
   /**
@@ -2734,6 +2736,10 @@ export const api = {
   conversationMessages: (id: ConversationId) => call('conversationMessages', { id }),
 
   deleteConversation: (id: ConversationId) => call('deleteConversation', { id }),
+
+  /** Give a thread a title of the person's own, which nothing writes over. */
+  renameConversation: (id: ConversationId, title: string) =>
+    call('renameConversation', { id, title }),
 
   /**
    * Answer a confirmation the assistant is waiting on. False means nothing

@@ -301,6 +301,12 @@ impl GnomeConfig {
     }
 }
 
+/// The token the GNOME extension knows this app by, when it is installed.
+#[cfg(target_os = "linux")]
+pub(crate) fn gnome_token() -> Option<String> {
+    GnomeConfig::load(&jatayu_vault::config_dir()).map(|config| config.token)
+}
+
 fn write_private(dir: &Path, name: &str, bytes: &[u8]) -> CommandResult<()> {
     jatayu_core::fsutil::create_private_dir(dir)
         .map_err(|e| CommandError::new("io", e.to_string()))?;

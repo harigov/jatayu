@@ -31,6 +31,22 @@
 //! hangs does not hold every utterance after it. One on this computer is
 //! waited for: it may be loading, and stopping waiting would not stop it.
 //!
+//! # Words before the end of an utterance
+//!
+//! [`LiveTranscription::start_hearing_early`] also hears an utterance while it
+//! is still being said, for a caller that shows the words as they come. The
+//! recognisers here take audio whole, so what has been said so far is given to
+//! one from its beginning, again and again as it grows, and each answer is a
+//! [`LiveEvent::Hearing`]: a guess at the words up to now, of which the last
+//! few often change with the next one, and all of which the utterance's
+//! `Transcribed` replaces.
+//!
+//! It never makes the real words wait for long. A guess is made only when
+//! nothing else is being heard, never about an utterance that has ended, no
+//! sooner after the last than that one took to make, and not at all on a
+//! recogniser that has shown itself too slow for it ([`TOO_SLOW`]) or that is
+//! reached over a connection ([`UtteranceTranscriber::hears_early`]).
+//!
 //! # Times
 //!
 //! `start_ms` and `end_ms` are milliseconds of audio fed to the stream, from the
@@ -58,11 +74,11 @@
 //! next thing it finds or the next [`LiveControl::feed`] after that.
 
 use super::detect::{self, Detected, DetectorMode, Heard, ListenerInput, SpeechDetector};
-use super::pcm;
 use super::utterance::{HeardWords, UtteranceTranscriber};
+use super::{SAMPLE_RATE, pcm};
 use crate::error::{CommandError, CommandResult, codes};
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::task::{JoinError, JoinHandle};
@@ -73,6 +89,9 @@ use tokio::task::{JoinError, JoinHandle};
 pub enum LiveEvent {
     /// Somebody has begun talking.
     Started { utterance: u64 },
+    /// What they seem to have said so far, while they are still talking. Only
+    /// from a stream begun with [`LiveTranscription::start_hearing_early`].
+    Hearing { utterance: u64, text: String },
     /// They have stopped; their words are being worked out.
     Ended { utterance: u64, start_ms: u64, end_ms: u64 },
     /// What they said. Empty when it turned out to be nothing.
@@ -136,12 +155,176 @@ impl LiveTranscription {
         detector: Box<dyn SpeechDetector>,
         transcriber: Arc<dyn UtteranceTranscriber>,
     ) -> Self {
+        Self::start_with(detector, transcriber, None)
+    }
+
+    /// [`Self::start`], with [`LiveEvent::Hearing`] while somebody is talking
+    /// (see the module doc) -- when `transcriber` can: with one that cannot,
+    /// it is `start`.
+    pub fn start_hearing_early(
+        detector: Box<dyn SpeechDetector>,
+        transcriber: Arc<dyn UtteranceTranscriber>,
+    ) -> Self {
+        if !transcriber.hears_early() {
+            return Self::start(detector, transcriber);
+        }
+        let so_far = Arc::new(Mutex::new(SoFar::default()));
+        let detector = Box::new(Keeping { inner: detector, so_far: so_far.clone() });
+        Self::start_with(detector, transcriber, Some(so_far))
+    }
+
+    fn start_with(
+        detector: Box<dyn SpeechDetector>,
+        transcriber: Arc<dyn UtteranceTranscriber>,
+        so_far: Option<Arc<Mutex<SoFar>>>,
+    ) -> Self {
         let (events_tx, events) = mpsc::unbounded_channel();
         let (heard_tx, heard) = mpsc::unbounded_channel();
         let input = detect::spawn_detector(detector, move |found| heard_tx.send(found).is_ok());
         let control = LiveControl { input, transcriber: transcriber.clone() };
-        tokio::spawn(work(heard, events_tx, transcriber));
+        tokio::spawn(work(heard, events_tx, transcriber, so_far));
         Self { control, events }
+    }
+}
+
+/// How much sound from before somebody is noticed talking belongs to what they
+/// said: the detector says so only once they have been at it for a while, and
+/// the first word began before that. Half a second.
+const LEAD: usize = SAMPLE_RATE as usize / 2;
+
+/// The least an utterance must have grown for its words to be worth another
+/// guess: 0.4 s, about a word.
+const GROWN: usize = SAMPLE_RATE as usize * 2 / 5;
+
+/// The least of an utterance to make a first guess at: 0.8 s with the lead. A
+/// recogniser given less writes words nobody said.
+const ENOUGH: usize = SAMPLE_RATE as usize * 4 / 5;
+
+/// How often to look whether there is something new to guess at.
+const LOOK_EVERY: Duration = Duration::from_millis(100);
+
+/// A guess that takes longer than this is worth less than what it costs: the
+/// words are old by then, and the utterance's own wait behind it.
+const TOO_SLOW: Duration = Duration::from_millis(1500);
+
+/// This many slow guesses in a row and no more are made for the rest of the
+/// stream. More than one: the first waits for the recogniser to load.
+const SLOW_IN_A_ROW: u32 = 3;
+
+/// The audio of the utterance somebody is in the middle of, which the detector
+/// itself hands over only when it ends.
+#[derive(Default)]
+struct SoFar {
+    /// Somebody is talking, and `samples` is what they have said and
+    /// [`LEAD`] before it; otherwise it is the last `LEAD` heard.
+    open: bool,
+    /// Which utterance this is, counted from the start of the stream, so
+    /// that growth is not measured against the one before.
+    number: u64,
+    samples: Vec<i16>,
+}
+
+/// A detector that also keeps the utterance being said, on the detector's own
+/// thread and in step with it.
+struct Keeping {
+    inner: Box<dyn SpeechDetector>,
+    so_far: Arc<Mutex<SoFar>>,
+}
+
+impl SoFar {
+    fn keep_lead(&mut self) {
+        let over = self.samples.len().saturating_sub(LEAD);
+        self.samples.drain(..over);
+    }
+}
+
+impl SpeechDetector for Keeping {
+    fn push(&mut self, samples: &[i16]) -> Vec<Detected> {
+        let found = self.inner.push(samples);
+        let mut so_far = self.so_far.lock().unwrap_or_else(|e| e.into_inner());
+        so_far.samples.extend_from_slice(samples);
+        for one in &found {
+            so_far.open = matches!(one, Detected::Started);
+            if so_far.open {
+                so_far.number += 1;
+            }
+            // At its start, what came before the lead is not part of it; at
+            // its end, what is left is the lead of the next.
+            so_far.keep_lead();
+        }
+        if !so_far.open {
+            so_far.keep_lead();
+        }
+        found
+    }
+
+    fn set_mode(&mut self, mode: DetectorMode) {
+        self.inner.set_mode(mode);
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+        let mut so_far = self.so_far.lock().unwrap_or_else(|e| e.into_inner());
+        so_far.open = false;
+        so_far.samples.clear();
+    }
+}
+
+/// When the next guess at an unfinished utterance is due.
+struct Guessing {
+    so_far: Arc<Mutex<SoFar>>,
+    /// The utterance last guessed at, and how much of it there was.
+    last: (u64, usize),
+    not_before: tokio::time::Instant,
+    slow: u32,
+}
+
+impl Guessing {
+    /// The audio to guess at now, if there is enough that is new.
+    fn due(&mut self) -> Option<Vec<i16>> {
+        if self.slow >= SLOW_IN_A_ROW || tokio::time::Instant::now() < self.not_before {
+            return None;
+        }
+        let so_far = self.so_far.lock().unwrap_or_else(|e| e.into_inner());
+        let (number, len) = (so_far.number, so_far.samples.len());
+        let had = if self.last.0 == number { self.last.1 } else { 0 };
+        if !so_far.open || len < ENOUGH || len < had + GROWN {
+            return None;
+        }
+        self.last = (number, len);
+        Some(so_far.samples.clone())
+    }
+
+    /// A guess took `took` to make.
+    fn took(&mut self, took: Duration) {
+        self.slow = if took > TOO_SLOW { self.slow + 1 } else { 0 };
+        if self.slow == SLOW_IN_A_ROW {
+            tracing::info!(?took, "this speech model is too slow to hear words as they are said");
+        }
+        // As long again before the next, so that hearing early never has the
+        // recogniser more than half the time.
+        self.not_before = tokio::time::Instant::now() + took;
+    }
+}
+
+/// A guess being made at the words of an utterance not yet over.
+struct Guess {
+    utterance: u64,
+    asked: tokio::time::Instant,
+    task: JoinHandle<CommandResult<HeardWords>>,
+}
+
+impl Drop for Guess {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+/// Wait for the guess being made, or for ever if there is none.
+async fn guessed(guess: &mut Option<Guess>) -> Result<CommandResult<HeardWords>, JoinError> {
+    match guess {
+        Some(guess) => (&mut guess.task).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -194,7 +377,17 @@ async fn work(
     mut heard: mpsc::UnboundedReceiver<Heard>,
     events: mpsc::UnboundedSender<LiveEvent>,
     transcriber: Arc<dyn UtteranceTranscriber>,
+    so_far: Option<Arc<Mutex<SoFar>>>,
 ) {
+    let mut guessing = so_far.map(|so_far| Guessing {
+        so_far,
+        last: (0, 0),
+        not_before: tokio::time::Instant::now(),
+        slow: 0,
+    });
+    let mut guess: Option<Guess> = None;
+    let mut look = tokio::time::interval(LOOK_EVERY);
+    look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut next_id = 1_u64;
     // Started, and not yet ended.
     let mut open: Option<u64> = None;
@@ -237,9 +430,49 @@ async fn work(
         if audio_over && running.is_none() {
             return;
         }
+        // Only when there is nothing to hear that has been said.
+        let may_guess = guessing.is_some()
+            && guess.is_none()
+            && running.is_none()
+            && open.is_some()
+            && !audio_over;
 
         tokio::select! {
             _ = events.closed() => return,
+            _ = look.tick(), if may_guess => {
+                if let (Some(utterance), Some(guessing)) = (open, &mut guessing)
+                    && let Some(samples) = guessing.due()
+                {
+                    let transcriber = transcriber.clone();
+                    let task = tokio::spawn(async move { transcriber.hear_scored(&samples).await });
+                    guess = Some(Guess { utterance, asked: tokio::time::Instant::now(), task });
+                }
+            }
+            done = guessed(&mut guess) => {
+                if let Some(finished) = guess.take() {
+                    if let Some(guessing) = &mut guessing {
+                        guessing.took(finished.asked.elapsed());
+                    }
+                    match done {
+                        // Of an utterance that ended meanwhile, the words
+                        // themselves are on their way.
+                        Ok(Ok(words)) if open == Some(finished.utterance) => {
+                            let utterance = finished.utterance;
+                            let hearing = LiveEvent::Hearing { utterance, text: words.text };
+                            if events.send(hearing).is_err() {
+                                return;
+                            }
+                        }
+                        Ok(Ok(_)) => {}
+                        // Said once the utterance is over, if it fails again.
+                        Ok(Err(e)) => tracing::debug!(error = %e.message, "a guess failed"),
+                        Err(e) => {
+                            tracing::debug!(error = %e, "a guess failed; making no more");
+                            guessing = None;
+                        }
+                    }
+                }
+            }
             found = heard.recv(), if !audio_over => match found {
                 None => audio_over = true,
                 Some(Heard::Found(Detected::Started)) => {
@@ -331,7 +564,6 @@ fn send_transcribed(
 mod tests {
     use super::*;
     use crate::speech::transcribe::BoxFuture;
-    use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::Duration;
     use tokio::sync::Notify;
@@ -442,6 +674,7 @@ mod tests {
     fn show(event: &LiveEvent) -> String {
         match event {
             LiveEvent::Started { utterance } => format!("S{utterance}"),
+            LiveEvent::Hearing { utterance, text } => format!("H{utterance} {text:?}"),
             LiveEvent::Ended { utterance, start_ms, end_ms } => {
                 format!("E{utterance} {start_ms}-{end_ms}")
             }
@@ -714,5 +947,112 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert!(watch.dropped.load(Ordering::SeqCst));
+    }
+
+    /// Says how many samples it was given, as somebody talking would be heard
+    /// to say more and more. Holds each answer until it is let go when
+    /// `held`.
+    struct Counting {
+        gate: Arc<Notify>,
+        held: bool,
+        early: bool,
+        calls: AtomicUsize,
+    }
+
+    impl Counting {
+        fn new(held: bool, early: bool) -> Arc<Self> {
+            Arc::new(Self { gate: Arc::default(), held, early, calls: AtomicUsize::new(0) })
+        }
+    }
+
+    impl UtteranceTranscriber for Counting {
+        fn hear<'a>(&'a self, samples: &'a [i16]) -> BoxFuture<'a, CommandResult<String>> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                if self.held {
+                    self.gate.notified().await;
+                }
+                Ok(format!("{} from {}", samples.len(), samples[0]))
+            })
+        }
+
+        fn hears_early(&self) -> bool {
+            self.early
+        }
+    }
+
+    const SECOND: usize = SAMPLE_RATE as usize;
+
+    #[tokio::test]
+    async fn an_unfinished_utterance_is_heard_as_it_grows_and_then_whole() {
+        let (detector, _) =
+            detector(vec![vec![], vec![Detected::Started], vec![], vec![ended(7, 10, 0)]]);
+        let mut live = LiveTranscription::start_hearing_early(detector, Counting::new(false, true));
+        // A second of nothing in particular, of which half belongs to what
+        // is said next.
+        live.control.feed(vec![1; SECOND]);
+        live.control.feed(vec![2; SECOND / 2]);
+        assert_eq!(take(&mut live.events, 2).await, ["S1", "H1 \"8000 from 2\""]);
+        live.control.feed(vec![3; SECOND]);
+        assert_eq!(take(&mut live.events, 1).await, ["H1 \"24000 from 2\""]);
+        live.control.feed(vec![4; SECOND]);
+        let rest = take(&mut live.events, 2).await;
+        assert!(rest[0].starts_with("E1") && rest[1].ends_with("said \"10 from 7\""), "{rest:?}");
+        // Nothing is guessed at once it is over.
+        let more = tokio::time::timeout(Duration::from_millis(400), live.events.recv()).await;
+        assert!(more.is_err(), "{more:?}");
+    }
+
+    #[tokio::test]
+    async fn a_guess_that_comes_after_the_end_is_dropped() {
+        let (detector, _) = detector(vec![vec![Detected::Started], vec![], vec![ended(7, 10, 0)]]);
+        let hearing = Counting::new(true, true);
+        let mut live = LiveTranscription::start_hearing_early(detector, hearing.clone());
+        live.control.feed(vec![1; SECOND]);
+        live.control.feed(vec![1; SECOND]);
+        while hearing.calls.load(Ordering::SeqCst) < 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        live.control.feed(vec![1; SECOND]);
+        assert_eq!(take(&mut live.events, 1).await, ["S1"]);
+        assert!(take(&mut live.events, 1).await[0].starts_with("E1"));
+        while hearing.calls.load(Ordering::SeqCst) < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        hearing.gate.notify_waiters();
+        assert!(take(&mut live.events, 1).await[0].ends_with("said \"10 from 7\""));
+    }
+
+    #[tokio::test]
+    async fn a_recogniser_over_a_connection_hears_each_utterance_once() {
+        let (detector, _) = detector(vec![vec![Detected::Started], vec![], vec![ended(7, 10, 0)]]);
+        let hearing = Counting::new(false, false);
+        let mut live = LiveTranscription::start_hearing_early(detector, hearing.clone());
+        for _ in 0..3 {
+            live.control.feed(vec![1; SECOND]);
+            tokio::time::sleep(LOOK_EVERY * 2).await;
+        }
+        assert_eq!(take(&mut live.events, 3).await.len(), 3);
+        assert_eq!(hearing.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn guesses_stop_on_a_recogniser_that_is_too_slow_for_them() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let _on = runtime.enter();
+        let mut guessing = Guessing {
+            so_far: Arc::new(Mutex::new(SoFar { open: true, number: 1, samples: vec![0; ENOUGH] })),
+            last: (0, 0),
+            not_before: tokio::time::Instant::now(),
+            slow: 0,
+        };
+        assert!(guessing.due().is_some());
+        assert!(guessing.due().is_none(), "nothing new since");
+        for _ in 0..SLOW_IN_A_ROW {
+            guessing.took(TOO_SLOW + Duration::from_millis(1));
+        }
+        guessing.not_before = tokio::time::Instant::now();
+        guessing.so_far.lock().unwrap().samples.extend(vec![0; SECOND * 5]);
+        assert!(guessing.due().is_none());
     }
 }

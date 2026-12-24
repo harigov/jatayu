@@ -30,9 +30,11 @@
   import { app } from '../lib/state.svelte'
   import type { ConversationSummary } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
+  import RenameConversation from './RenameConversation.svelte'
   import Symbol from './Symbol.svelte'
 
   let pendingDelete = $state<ConversationSummary | null>(null)
+  let renaming = $state<ConversationSummary | null>(null)
 
   // The "Needs you" count is kept current while the sidebar is on screen:
   // notices are polled, not pushed, so something has to be looking.
@@ -87,6 +89,7 @@
         disabled: agent.busy,
         run: () => open(thread),
       },
+      { label: 'Rename…', icon: 'pencil', run: () => (renaming = thread) },
       SEP,
       {
         label: 'Delete conversation…',
@@ -209,6 +212,10 @@
     <span class="side-text">Routines and memory</span>
   </button>
 </footer>
+
+{#if renaming}
+  <RenameConversation thread={renaming} onclose={() => (renaming = null)} />
+{/if}
 
 {#if pendingDelete}
   <ConfirmDialog

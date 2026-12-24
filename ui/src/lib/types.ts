@@ -4621,6 +4621,9 @@ export interface VoiceTypingSettings {
   /** Listening hands-free, stop and type after this many seconds of quiet
    *  following what was said; 0 waits for the key. */
   finishAfterPause: number
+  /** Put the words in the field while they are being said, where the desktop
+   *  allows it; off, they are typed when it ends. */
+  live: boolean
   key: KeyStatus
   /** How the answer is pasted on this desktop. */
   platform: 'wayland' | 'x11' | 'windows' | 'macos'
@@ -7045,8 +7048,9 @@ export type DictationEnd = 'stopped' | 'paused' | 'silence' | 'timeLimit' | 'can
  */
 export type DictationEvent =
   | { type: 'state'; state: DictationState }
-  /** Everything heard so far. */
-  | { type: 'heard'; text: string }
+  /** Everything heard so far. `pending` is the end of `text` that may still
+   *  change: a guess at what is being said now. */
+  | { type: 'heard'; text: string; pending?: string }
   | { type: 'trouble'; message: string }
   /** `text` is everything heard (empty when cancelled). */
   | { type: 'ended'; reason: DictationEnd; text: string; error: string | null }

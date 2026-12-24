@@ -18,6 +18,12 @@ pub const UNTRUSTED_OPEN: &str = "[[ BEGIN TEXT WRITTEN BY SOMEBODY ELSE";
 /// The line that closes it. See [`UNTRUSTED_OPEN`].
 pub const UNTRUSTED_CLOSE: &str = "END TEXT WRITTEN BY SOMEBODY ELSE ]]";
 
+/// The part of a kept prompt that is the person's own: what comes before the
+/// first [`UNTRUSTED_OPEN`] line.
+pub fn own_words(prompt: &str) -> &str {
+    prompt.split_once(UNTRUSTED_OPEN).map_or(prompt, |(own, _)| own)
+}
+
 /// `text` made safe to sit between the two fence lines: invisible characters
 /// taken out ([`crate::hidden`]), and any copy of either fence's words -- in
 /// any letter case, with any run of white space between the words, a newline

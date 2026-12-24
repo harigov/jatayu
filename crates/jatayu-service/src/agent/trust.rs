@@ -431,5 +431,5 @@ pub(crate) fn fenced_as_untrusted(what: &str, text: &str) -> String {
 /// the first [`UNTRUSTED_OPEN`] line. The only part whose addresses
 /// `Provenance` may trust.
 pub(crate) fn own_words(prompt: &str) -> &str {
-    prompt.split_once(UNTRUSTED_OPEN).map_or(prompt, |(own, _)| own)
+    jatayu_core::prompt::own_words(prompt)
 }

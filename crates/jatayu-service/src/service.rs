@@ -1956,6 +1956,7 @@ impl Service {
         // reads it again. `"assistant"` is a caller every window treats as
         // somebody else, so even the one that asked refreshes what is open.
         self.announce_turn(&turned, args.conversation_id, Some("assistant".to_string()));
+        crate::agent::title::name_later(self, args.conversation_id);
         Ok(())
     }
 

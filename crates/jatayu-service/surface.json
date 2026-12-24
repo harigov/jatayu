@@ -10469,6 +10469,31 @@
         {
           "name": "id",
           "required": true,
+          "type": "ConversationId"
+        },
+        {
+          "name": "title",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "conversation",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "rename_conversation",
+      "orScope": null,
+      "returns": "Conversation",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
           "type": "string"
         },
         {

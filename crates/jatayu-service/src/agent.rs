@@ -179,6 +179,7 @@ mod prompt;
 mod replay;
 mod stream;
 mod summary;
+pub(crate) mod title;
 mod trust;
 mod turn;
 mod vetting;

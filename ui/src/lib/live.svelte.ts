@@ -34,6 +34,7 @@ import { quietly } from './errors'
 import { isoDate } from './time'
 import { onWebStream } from './web'
 import { accounts } from './accounts.svelte'
+import { agent } from './agent.svelte'
 import { calendar } from './calendar.svelte'
 import { feed } from './feed.svelte'
 import { files } from './files.svelte'
@@ -181,6 +182,7 @@ const HELD: readonly Held[] = [
  */
 export const RELOAD = {
   accounts: () => accounts.refresh(),
+  threads: () => agent.threadsChanged(),
   journals: () => app.refreshJournals(),
   entries: () => app.queueListRefresh(),
   todo: () => todo.refresh(),
@@ -534,9 +536,10 @@ export const RELOADS: Record<Routed, ReloadTarget | null> = {
   proposal: 'proposals',
   // The assistant's own thread. The panel reads it when it is opened, and a
   // reply arriving on another machine is not something to interrupt this one
-  // with -- so nothing reloads, and the event exists for a future history
-  // list. Its memory is drawn by the Memory pane, which redraws.
-  conversation: null,
+  // with -- so only the list of threads is read again, for the title a new one
+  // is given a moment after its first answer. Its memory is drawn by the
+  // Memory pane, which redraws.
+  conversation: 'threads',
   memory: 'assistant',
   // The tree it is filed in, and the log of what the assistant changed on
   // its own (which Undo writes to). Both are drawn in the assistant's panes.

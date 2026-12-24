@@ -241,6 +241,15 @@ class AgentState {
     }
   }
 
+  async renameThread(id: ConversationId, title: string) {
+    try {
+      const renamed = await api.renameConversation(id, title)
+      this.threads = this.threads.map((t) => (t.id === id ? { ...t, title: renamed.title } : t))
+    } catch (e) {
+      await handle(e)
+    }
+  }
+
   async deleteThread(id: ConversationId) {
     try {
       await api.deleteConversation(id)
@@ -416,6 +425,16 @@ class AgentState {
     // Not while a typed turn is running beside it: that one clears it.
     if (this.#reply === null) this.busy = false
     settle(reply)
+  }
+
+  /**
+   * A conversation changed: its title was written, which happens a moment
+   * after its first answer, or it was renamed or carried on elsewhere. The
+   * list alone is read again, never the thread on screen; and not during a
+   * turn, which reads it when it ends.
+   */
+  async threadsChanged() {
+    if (this.ready && !this.busy) await this.refreshThreads()
   }
 
   /** Read the thread list again: a spoken turn gives a new thread its title. */

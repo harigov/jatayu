@@ -2371,6 +2371,14 @@ async fn every_write() {
     run(&svc, &h, "cancel_job", json!({ "id": job_id })).await;
     run(&svc, &h, "delete_job", json!({ "id": job_id })).await;
 
+    run(
+        &svc,
+        &h,
+        "rename_conversation",
+        json!({ "id": asking.id.to_string(), "title": "Heat pumps" }),
+    )
+    .await;
+
     // Nothing is parked on this id -- `Pending::answer` says so plainly
     // rather than erroring (see `crate::agent::Pending`'s own unit test),
     // which is what makes this reachable with no in-flight turn at all.

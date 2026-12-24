@@ -63,6 +63,13 @@ pub struct ConversationRef {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RenameConversation {
+    pub id: ConversationId,
+    pub title: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Confirm {
     pub call_id: String,
     pub approved: bool,
@@ -377,6 +384,16 @@ async fn conversation_messages(
     args: ConversationRef,
 ) -> CommandResult<Vec<Message>> {
     svc.on_vault(move |vault| vault.messages(args.id)).await
+}
+
+/// Give a thread the name the person wrote for it. The small model never
+/// writes over it: see [`crate::agent::title`].
+async fn rename_conversation(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: RenameConversation,
+) -> CommandResult<Conversation> {
+    svc.on_vault(move |vault| vault.rename_conversation(args.id, &args.title)).await
 }
 
 async fn delete_conversation(
@@ -871,6 +888,14 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: ConversationRef, returns: "AgentMessage[]",
         signature: &[("id", "ConversationId", true)],
         run: conversation_messages,
+    },
+    command! {
+        name: "rename_conversation", scope: Agent, effect: Write,
+        change: Conversation / Updated,
+        id: |a: &RenameConversation| Some(a.id.to_string()),
+        args: RenameConversation, returns: "Conversation",
+        signature: &[("id", "ConversationId", true), ("title", "string", true)],
+        run: rename_conversation,
     },
     command! {
         name: "delete_conversation", scope: Agent, effect: Destructive,

@@ -80,6 +80,7 @@ line below. When a later note replaces one, say so on both lines.
 | [wake-word.md](wake-word.md)                 | Calling it by name                                                  |
 | [mic-filtering.md](mic-filtering.md)         | Leaving out noise and other people's voices                         |
 | [voice-typing.md](voice-typing.md)           | Speaking into any text field                                        |
+| [words-as-you-speak.md](words-as-you-speak.md) | Dictated words in the field while they are said; conversations named by the small model |
 | [writing-tools.md](writing-tools.md)         | Rewriting selected text in any application                          |
 | [listen.md](listen.md)                       | Listening to mail and articles, and writing mail by voice           |
 
