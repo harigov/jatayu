@@ -155,6 +155,8 @@ pub struct Shown {
 }
 
 /// What became of text put in the field in place of the words shown there.
+// Only GNOME is asked to put words in a field, so elsewhere it is always `Refused`.
+#[cfg_attr(not(target_os = "linux"), expect(dead_code))]
 pub enum Put {
     Typed,
     /// It cannot go in that way, and nothing is left there.
