@@ -121,6 +121,7 @@ async fn files_go_to_the_open_vaults_folder_only_when_it_is_the_same_vault() {
 
     std::fs::create_dir_all(&usual).unwrap();
     ask.open = Some(OpenVault { identity: "another vault".into(), files: Some(usual.clone()) });
+    ask.settle_files = true;
     let other = bring_back(&target, ask, data.path(), &Progress::new(true)).await.unwrap();
     let folder = std::path::PathBuf::from(other.report.files_folder.unwrap());
     assert_eq!(folder.parent(), usual.parent());
