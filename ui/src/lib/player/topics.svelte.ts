@@ -273,6 +273,11 @@ class Topics {
     if (to !== null) player.seek(to)
   }
 
+  /** The episode that is playing, or `null` when what is playing is not one. */
+  get episode(): StoryId | null {
+    return this.#episode === true ? this.#story : null
+  }
+
   /** Whether Find is worth offering: an episode with no topics that can have them. */
   get canFind(): boolean {
     if (this.#story === null || this.#episode !== true || !this.#findable) return false

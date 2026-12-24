@@ -1435,6 +1435,19 @@ else in the Feed. Episodes are transcribed when they are first played, or when
 they are downloaded, or only when asked — per show, with a default in Settings
 → Feed. A recording in Files is transcribed when you ask, never by playing it.
 
+**A transcript is read as it is made.** The Transcript tab shows each paragraph
+as soon as it is heard, and an episode somebody is partway through is begun a
+little before where they are, with its beginning heard after. The episode being
+played goes ahead of the others waiting. Several pieces are heard at once: four
+requests at a time to OpenAI or Gemini, and a batch on the graphics card with
+Qwen. Parakeet and Whisper on this computer still hear one piece at a time.
+Dictation, voice mode and a meeting never wait for an episode: Qwen leaves the
+batch after the word it is on, answers them, and goes back to it.
+
+**The player shows the show notes** in a Notes tab between Topics and Up Next.
+Links open in the browser, and a time in the notes plays from there. The notes
+are drawn as text and links the app makes itself, never as the feed's HTML.
+
 **An article can be heard.** Listen still reads one aloud on the spot; **Save
 as audio** renders it, in the voice chosen in Settings → Models, as an Opus
 file under `Feed/Audio/` that plays in the player and waits in Up Next like an
@@ -4093,7 +4106,7 @@ the same argument that put every action in one table.
 
 ### From anywhere on the desktop
 
-`Ctrl/Cmd Shift Space` raises the window with the bar in command mode,
+`Ctrl Shift Space` raises the window with the bar in command mode,
 whatever you are looking at. Both modifiers, because the unshifted version is an
 input-method switcher on most desktops and claiming it would break typing in
 another language — a worse outcome than having no hotkey.
@@ -4103,8 +4116,17 @@ Wayland has no protocol for an application to claim a global key without the
 compositor's portal, and not every compositor implements one. Settings says
 whether it was granted and points at the tray instead. Nothing about the
 bar depends on it. The desktop keeps such a key, so a different one is chosen in
-its settings; on GNOME, which may have no page to show it on, it is typed in Settings
+its settings; on GNOME, which may have no page to show it on, it is chosen in Settings
 here and confirmed in GNOME's dialog.
+
+**A shortcut is chosen by pressing it.** In Settings → Keyboard & voice, click
+the shortcut and press the new one; Esc cancels, and **Type it** is there for a
+key that cannot be pressed. While it listens, Jatayu's own shortcuts do nothing
+but be recorded. This works for all four keys on Windows, macOS, X11 and GNOME;
+on another Wayland desktop they are changed in the desktop's own settings. On a
+Mac, Fn on its own can be recorded for the two talking keys. A key the desktop
+keeps for itself, such as one GNOME already uses, never reaches the window and
+cannot be recorded.
 
 The honest limit: it raises the *window*. A bar in a window of its own,
 appearing over whatever is in front without taking focus from it, is the

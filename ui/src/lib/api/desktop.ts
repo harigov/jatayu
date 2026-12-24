@@ -77,10 +77,16 @@ export const desktopApi = {
   /**
    * Ask the desktop for a different key, where it keeps them and
    * `asksDesktop` says it can be asked. Answers once the person has said yes
-   * or no in the desktop's own dialog.
+   * or no in the desktop's own dialog. Where Jatayu claims the keys itself,
+   * this changes the palette's; the others are saved with their own settings.
    */
   chooseShortcut: (binding: KeyBinding, shortcut: string) =>
     invoke<KeyStatus>('choose_shortcut', { binding, shortcut }),
+  /**
+   * A shortcut is being recorded, or that is over. Meanwhile the keys the shell
+   * has claimed do nothing but say what they are (`onShortcutPressed`).
+   */
+  recordShortcut: (on: boolean) => invoke<void>('record_shortcut', { on }),
 
   /**
    * Writing help: a second OS-wide key, over text selected in any

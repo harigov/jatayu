@@ -58,6 +58,7 @@ export {
   onChange,
   onLockState,
   onPalette,
+  onShortcutPressed,
   onUpdateChange,
   onOpenCalendar,
   onShowInMain,

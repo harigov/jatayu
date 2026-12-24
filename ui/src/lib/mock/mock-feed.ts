@@ -89,6 +89,7 @@ import type {
   StoryPage,
   StoryPart,
   StoryQuery,
+  HeardPart,
   WorkItem,
   AccountId,
   MailCategory,
@@ -793,8 +794,10 @@ function articleBody(item: Story, count: number): string {
 function showNotes(item: Story): string {
   return (
     `<p>${escapeHtml(item.summary)}</p><h3>In this episode</h3>` +
-    `<ul><li>Opening, and what the week held</li><li>The main piece</li>` +
-    `<li>Listeners’ letters</li></ul><p>Music by a friend of the show.</p>`
+    `<ul><li>0:00 Opening, and what the week held</li><li>4:10 The main piece</li>` +
+    `<li>(12:30) Listeners’ letters</li></ul>` +
+    `<p>More at <a href="https://example.com/show">the show’s own page</a>. ` +
+    `Music by a friend of the show.</p>`
   )
 }
 
@@ -2627,6 +2630,28 @@ export function mockListeningWork(): WorkItem[] {
   })
 }
 
+/**
+ * What a transcript under way has come to: begun two fifths of the way in, as
+ * for an episode somebody is that far through, and then the beginning.
+ */
+export function mockTranscriptSoFar(id: StoryId): HeardPart[] {
+  const going = workQueue.find((w) => !w.error)
+  if (going?.kind !== 'transcript' || going.storyId !== id) return []
+  const step = Math.max(
+    1000,
+    Math.floor((find(id).media?.durationMs ?? 8 * MINUTE) / SPOKEN.length),
+  )
+  const said = SPOKEN.map((text, i) => ({ startMs: i * step, text }))
+  const from = Math.floor(said.length * 0.4)
+  const heard = Math.floor((going.step / going.steps) * said.length)
+  const later = said.slice(from, from + heard)
+  const earlier = said.slice(0, Math.max(0, heard - (said.length - from)))
+  return [
+    { fromMs: 0, paragraphs: earlier },
+    { fromMs: from * step, paragraphs: later },
+  ].filter((part) => part.paragraphs.length > 0)
+}
+
 // ── What the Feed starts with that needs the files catalog ───────────────
 
 let seeded = false
@@ -3533,6 +3558,7 @@ export const MOCK_FEED_COMMANDS: ReadonlySet<string> = new Set([
   'summarize_story',
   'render_story_audio',
   'listening_work',
+  'transcript_so_far',
   'feed_settings',
   'save_feed_settings',
   'recommended',
@@ -3731,6 +3757,9 @@ export function mockFeedCommands(cmd: string, args: Record<string, unknown>): un
 
     case 'listening_work':
       return mockListeningWork()
+
+    case 'transcript_so_far':
+      return mockTranscriptSoFar(str(args.id))
 
     case 'feed_settings':
       return mockFeedSettings()

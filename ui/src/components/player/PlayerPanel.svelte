@@ -1,16 +1,16 @@
 <script lang="ts">
   // The player, opened out: a video's picture, the large controls, a scrubber
   // drawn in the episode's topics and ads, speed and volume, "Mark played",
-  // and below them the topics to jump between and Up Next to play from,
-  // reorder and clear. On the desktop a panel standing over the right edge of
+  // and below them the topics to jump between, the show notes, and Up Next to
+  // play from, reorder and clear. On the desktop a panel standing over the right edge of
   // the window rather than a dialog: nothing behind it is blocked, no focus is
   // trapped, and what is playing goes on whatever is done in the app beside it.
   //
   // On a phone it is the whole screen, over the top bar and the bar of apps --
   // a "Now playing" sheet, as a phone's own players have: a chevron to put it
   // away and a menu at the top, the artwork large, the title, the topic, the
-  // scrubber, large controls, one row of labelled smaller ones, and the topics
-  // or Up Next under them, the whole sheet scrolling as one. No volume there:
+  // scrubber, large controls, one row of labelled smaller ones, and the topics,
+  // the notes or Up Next under them, the whole sheet scrolling as one. No volume there:
   // a page cannot set it on an iPhone, and a phone has buttons of its own for
   // it. "Mark played", "Stop" and the typed conversation are in the menu, so
   // nothing floats over the list.
@@ -65,6 +65,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
+  import PlayerNotes from './PlayerNotes.svelte'
   import Scrubber from './Scrubber.svelte'
   import SubTabs from '../ui/SubTabs.svelte'
   import Symbol from '../ui/Symbol.svelte'
@@ -222,15 +223,17 @@
     return formatDuration(Math.ceil(ms / 1000) * 1000)
   }
 
-  // ── Topics | Up Next ─────────────────────────────────────────────────
+  // ── Topics | Notes | Up Next ─────────────────────────────────────────
 
-  type Section = 'topics' | 'upnext'
+  type Section = 'topics' | 'notes' | 'upnext'
+  const NAMES: Record<Section, string> = { topics: 'Topics', notes: 'Notes', upnext: 'Up Next' }
   /** Topics are offered for an episode, whatever has become of them so far. */
   const topicsOffered = $derived(topics.state !== 'none')
   const playingKey = $derived(current ? `${current.what.type}:${current.what.id}` : '')
   /** What was chosen, and for what: a new episode starts from the default again. */
   let chosen = $state<{ key: string; section: Section } | null>(null)
-  /** Topics when there are some to show, Up Next otherwise, unless one was chosen. */
+  /** Topics when there are some to show, Up Next otherwise, unless one was chosen.
+   *  An episode has all three, and anything else only Up Next. */
   const section = $derived<Section>(
     !topicsOffered
       ? 'upnext'
@@ -244,8 +247,9 @@
     chosen = { key: playingKey, section: next }
   }
   const tabs = $derived<{ id: Section; label: string; count?: number }[]>([
-    { id: 'topics', label: 'Topics', count: topics.list.length },
-    { id: 'upnext', label: 'Up Next', count: upnext.items.length },
+    { id: 'topics', label: NAMES.topics, count: topics.list.length },
+    { id: 'notes', label: NAMES.notes },
+    { id: 'upnext', label: NAMES.upnext, count: upnext.items.length },
   ])
 
   let lower = $state<HTMLElement | null>(null)
@@ -641,11 +645,11 @@
           {/if}
           <button
             class="control"
-            aria-label={section === 'topics' ? 'Show the topics' : 'Show Up Next'}
+            aria-label={section === 'upnext' ? 'Show Up Next' : `Show the ${section}`}
             onclick={toList}
           >
             <span class="sign"><Icon name="list" size={22} /></span>
-            <span class="word">{section === 'topics' ? 'Topics' : 'Up Next'}</span>
+            <span class="word">{NAMES[section]}</span>
           </button>
         </div>
       {:else}
@@ -735,14 +739,10 @@
       </p>
     {/if}
 
-    <section
-      class="lower"
-      bind:this={lower}
-      aria-label={section === 'topics' ? 'Topics' : 'Up Next'}
-    >
+    <section class="lower" bind:this={lower} aria-label={NAMES[section]}>
       {#if topicsOffered}
         <div class="lower-head">
-          <SubTabs {tabs} bind:value={() => section, choose} label="Topics or Up Next" />
+          <SubTabs {tabs} bind:value={() => section, choose} label="Topics, notes or Up Next" />
         </div>
       {:else}
         <div class="lower-head">
@@ -753,6 +753,8 @@
 
       {#if section === 'topics'}
         <TopicList />
+      {:else if section === 'notes' && topics.episode}
+        <PlayerNotes story={topics.episode} />
       {:else}
         {#if upnext.error}
           <p class="error" role="alert">
@@ -1272,7 +1274,7 @@
     font-weight: 550;
   }
 
-  /* Topics or Up Next take what is left, and are the only part that scrolls. */
+  /* Topics, notes or Up Next take what is left, and are the only part that scrolls. */
   .lower {
     flex: 1;
     min-height: 7rem;
@@ -1308,7 +1310,8 @@
   }
   /* The last of a list scrolls clear of the round assistant button. */
   .panel.asks .rows,
-  .panel.asks .lower :global(.topic-list) {
+  .panel.asks .lower :global(.topic-list),
+  .panel.asks .lower :global(.player-notes) {
     padding-bottom: calc(var(--fab-size) + var(--sp-6));
   }
   /* The window's assistant button, in the panel's corner: the same size,
@@ -1620,8 +1623,8 @@
     height: 20px;
   }
 
-  /* Topics or Up Next, as part of the sheet: no scroller of their own, and
-     two halves of one control to choose between them. */
+  /* Topics, notes or Up Next, as part of the sheet: no scroller of their own,
+     and equal parts of one control to choose between them. */
   :global([data-phone]) .lower {
     flex: none;
     min-height: 0;

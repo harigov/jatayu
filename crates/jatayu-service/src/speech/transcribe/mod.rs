@@ -52,6 +52,11 @@ impl SpeechChunk {
     }
 }
 
+/// How many requests of one recording a provider's own service is sent at a
+/// time: an hour in a few minutes, and well inside what the smallest account
+/// may ask for in a minute.
+pub(crate) const CLOUD_AT_ONCE: usize = 4;
+
 /// What a request is told besides the audio.
 #[derive(Debug, Clone, Default)]
 pub struct Hints {
@@ -65,12 +70,17 @@ pub struct Hints {
     /// Parakeet -- names and unusual words only. See
     /// `jatayu_core::speech::words::Expected::boosted`.
     pub boosted: Vec<String>,
+    /// Nobody is waiting on this one request: it is one of a recording's many,
+    /// asked several at a time ([`Transcriber::at_once`]). A recogniser on
+    /// this computer may hear them together, and hears anybody who is
+    /// talking to it first.
+    pub together: bool,
 }
 
 impl Hints {
     /// Told `language` and to expect `expected`.
     pub fn new(language: Option<String>, expected: Expected) -> Self {
-        Self { language, prompt: expected.prompt, boosted: expected.boosted }
+        Self { language, prompt: expected.prompt, boosted: expected.boosted, together: false }
     }
 
     /// The words to expect, as a recogniser on this computer takes them.
@@ -133,6 +143,11 @@ pub trait Transcriber: Send + Sync {
     fn limits(&self) -> Limits;
     /// Whether segments come back with speaker labels.
     fn diarises(&self) -> bool;
+    /// How many requests of one recording are worth making at a time: one,
+    /// unless it answers several sooner than it would one after another.
+    fn at_once(&self) -> usize {
+        1
+    }
     fn transcribe<'a>(
         &'a self,
         chunk: &'a SpeechChunk,

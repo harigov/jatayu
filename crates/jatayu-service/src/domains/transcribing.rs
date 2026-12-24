@@ -14,7 +14,7 @@
 use crate::command;
 use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult, codes};
-use crate::news::transcribe::{self, Job};
+use crate::news::transcribe::{self, HeardPart, Job};
 use crate::news::{WorkItem, article, audio};
 use crate::service::{Service, blocking};
 use std::sync::Arc;
@@ -113,6 +113,20 @@ async fn listening_work(
     Ok(work)
 }
 
+/// What an episode's transcript has come to so far, while it is being made:
+/// its parts in the episode's order, each with where it begins and its
+/// paragraphs. Two while the beginning is still being heard after the place
+/// somebody was listening at. Empty when nothing has been heard yet, or it is
+/// not being transcribed; the finished transcript is the story's file.
+async fn transcript_so_far(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: StoryRef,
+) -> CommandResult<Vec<HeardPart>> {
+    svc.require_unlocked()?;
+    Ok(transcribe::so_far(&svc, Job::Story(args.id)))
+}
+
 /// Refuses, in a sentence, a vault this process may not write to: a transcript
 /// is a file and a link.
 fn ready_to_write(vault: &jatayu_core::Vault) -> CommandResult<()> {
@@ -166,5 +180,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "listening_work", scope: News, effect: Read,
         args: Nothing, returns: "WorkItem[]", signature: &[],
         run: listening_work,
+    },
+    command! {
+        name: "transcript_so_far", scope: News, effect: Read,
+        args: StoryRef, returns: "HeardPart[]",
+        signature: &[("id", "StoryId", true)],
+        run: transcript_so_far,
     },
 ];

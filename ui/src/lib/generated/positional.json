@@ -281,6 +281,7 @@
   "trainingSummary": ["from", "to"],
   "transcribeEpisode": ["id"],
   "transcribeFile": ["id"],
+  "transcriptSoFar": ["id"],
   "trustEloquence": ["trusted"],
   "tryPracticeCaseAgain": ["id"],
   "undoMoves": ["ops"],

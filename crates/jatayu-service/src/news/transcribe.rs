@@ -67,7 +67,7 @@ use crate::http;
 use crate::http::BROWSER_USER_AGENT;
 use crate::service::{Service, blocking};
 use crate::speech::decode;
-use crate::speech::recording::{Hearing, PlainCopy, listen};
+use crate::speech::recording::{Hearing, PlainCopy, Stretch, listen};
 use crate::speech::transcribe::Hints;
 use futures::future::BoxFuture;
 use jatayu_core::Vault;
@@ -81,11 +81,12 @@ use jatayu_core::news::transcript::{
     PARAGRAPH_MS, TRANSCRIPT_OF_PROPERTY, TRANSCRIPT_PROPERTY, TimedText, TranscriptMeta,
     TranscriptOrigin, paragraphs, parse_json, parse_plain, parse_vtt, to_markdown,
 };
-use jatayu_core::news::{ContentRef, Enclosure};
+use jatayu_core::news::{Consumption, ContentRef, Enclosure};
 use reqwest::header::{ACCEPT, CONTENT_TYPE, USER_AGENT};
+use serde::Serialize;
 use std::ops::ControlFlow;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// The supervisor key of the transcription task.
 pub const TASK_KEY: &str = "news-transcripts";
@@ -194,20 +195,109 @@ impl Task for Work {
     }
 }
 
-/// How far one transcription has got, written by the job and read by
-/// [`status`].
+/// How far one transcription has got, and what has been said so far. Written
+/// by the job, and read by [`status`] and [`so_far`].
 #[derive(Default)]
 pub struct Progress {
+    /// How far into the recording this pass over it has got.
     done_ms: AtomicU64,
     /// Zero while it is not known.
     total_ms: AtomicU64,
+    heard: Mutex<Vec<Heard>>,
+}
+
+/// One pass over part of a recording: from where it began, what it has heard.
+struct Heard {
+    from_ms: u64,
+    /// Where it was to stop, when that was not the end.
+    until_ms: Option<u64>,
+    words: Vec<TimedText>,
+}
+
+impl Progress {
+    fn heard(&self) -> MutexGuard<'_, Vec<Heard>> {
+        self.heard.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Another pass over the recording begins.
+    fn begin(&self, from_ms: u64, until_ms: Option<u64>) {
+        let mut heard = self.heard();
+        self.done_ms.store(from_ms, Ordering::Relaxed);
+        heard.push(Heard { from_ms, until_ms, words: Vec::new() });
+    }
+
+    /// Everything has been heard, whatever the recording said its length was.
+    fn finish(&self) {
+        let total = self.total_ms.load(Ordering::Relaxed);
+        let until = self.heard().last().and_then(|pass| pass.until_ms);
+        self.done_ms.store(until.unwrap_or(total), Ordering::Relaxed);
+    }
+
+    /// The pass under way has heard `words`.
+    fn say(&self, words: &[TimedText]) {
+        if let Some(pass) = self.heard().last_mut() {
+            pass.words.extend_from_slice(words);
+        }
+    }
 }
 
 impl Measured for Progress {
+    /// Of the whole recording: the pass under way, and what the one before it
+    /// went through, which was everything this one is to stop short of.
     fn fraction(&self) -> Option<f32> {
         let total = self.total_ms.load(Ordering::Relaxed);
-        (total > 0).then(|| (self.done_ms.load(Ordering::Relaxed) as f32 / total as f32).min(1.0))
+        if total == 0 {
+            return None;
+        }
+        let heard = self.heard();
+        let (from, until) = heard.last().map_or((0, None), |pass| (pass.from_ms, pass.until_ms));
+        let before = until.map_or(0, |until| total.saturating_sub(until));
+        let done = before + self.done_ms.load(Ordering::Relaxed).saturating_sub(from);
+        Some((done as f32 / total as f32).min(1.0))
     }
+}
+
+/// What a transcript under way has come to so far, for somebody to read while
+/// the rest is heard: its parts in the recording's order, with what has not
+/// been heard yet between them. There are two when it was begun from where the
+/// episode was being listened to ([`listening_from`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeardPart {
+    /// Where in the recording it begins.
+    pub from_ms: u64,
+    pub paragraphs: Vec<HeardParagraph>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeardParagraph {
+    pub start_ms: u64,
+    pub text: String,
+}
+
+/// What has been heard of `job`, while it is being transcribed. Empty when
+/// it is not, or nothing has been said yet.
+pub fn so_far(svc: &Service, job: Job) -> Vec<HeardPart> {
+    let under_way = svc
+        .listening
+        .transcripts
+        .under_way(|work| matches!(work, Work::Transcript { job: running, .. } if running == job));
+    let Some(progress) = under_way else { return Vec::new() };
+    let mut parts: Vec<HeardPart> = progress
+        .heard()
+        .iter()
+        .filter(|pass| !pass.words.is_empty())
+        .map(|pass| HeardPart {
+            from_ms: pass.from_ms,
+            paragraphs: paragraphs(&pass.words, PARAGRAPH_MS)
+                .into_iter()
+                .map(|p| HeardParagraph { start_ms: p.start_ms, text: p.text })
+                .collect(),
+        })
+        .collect();
+    parts.sort_by_key(|part| part.from_ms);
+    parts
 }
 
 /// One thing to transcribe.
@@ -223,18 +313,17 @@ pub enum Job {
 
 /// Put `job` on the list (once) and wake the task.
 ///
-/// For what a policy or a first play asks for: a transcript already linked is
-/// left as it is. Quiet about everything else too -- nothing here can fail
-/// for the one asking; what goes wrong with a job is shown against it in
-/// [`status`].
+/// For what a policy asks for: a transcript already linked is left as it is.
+/// Quiet about everything else too -- nothing here can fail for the one
+/// asking; what goes wrong with a job is shown against it in [`status`].
 pub fn request(svc: &Arc<Service>, job: Job) {
     ask(svc, Work::Transcript { job, again: false, asked: false });
 }
 
-/// [`request`] for what somebody is waiting on -- an episode whose topics
-/// they asked for, which need its transcript first: ahead of what nobody is
-/// waiting for ([`Queue::queue_first`]). A transcript already linked is left
-/// as it is, as for [`request`].
+/// [`request`] for what somebody is waiting on -- an episode they have just
+/// begun to play, or whose topics they asked for, which need its transcript
+/// first: ahead of what nobody is waiting for ([`Queue::queue_first`]). A
+/// transcript already linked is left as it is, as for [`request`].
 pub(crate) fn request_first(svc: &Arc<Service>, job: Job) {
     svc.listening
         .transcripts
@@ -244,9 +333,13 @@ pub(crate) fn request_first(svc: &Arc<Service>, job: Job) {
 
 /// [`request`] for somebody who wants it made again: a transcript already
 /// linked is not a reason to do nothing. The new one is written beside the
-/// old, which is left where it is.
+/// old, which is left where it is. They pressed a button and are waiting, so
+/// it goes ahead of what a policy asked for.
 pub fn request_again(svc: &Arc<Service>, job: Job) {
-    ask(svc, Work::Transcript { job, again: true, asked: false });
+    svc.listening
+        .transcripts
+        .queue_first(Work::Transcript { job, again: true, asked: false }, String::new());
+    svc.listening.transcripts.wake();
 }
 
 /// Put the writing of `story`'s article, from the transcript it has, on the
@@ -902,32 +995,75 @@ async fn hear(
     let hints =
         Hints::new(hearing.language.clone(), jatayu_core::speech::words::for_meeting(&words));
 
-    let (recording, known) = blocking({
+    let what = found.story.map_or(ContentRef::File(media.id), ContentRef::Story);
+    let named = found.enclosure.as_ref().and_then(|e| e.duration_ms);
+    let (recording, total, from_ms) = blocking({
         let (vault, entry) = (vault.clone(), media.clone());
         let known = entry.media.duration_ms;
         move || {
             let recording = PlainCopy::of(&vault, &entry)?;
-            let known = known.or_else(|| decode::duration_of(&recording.path));
-            Ok((recording, known))
+            let total = known.or_else(|| decode::duration_of(&recording.path)).or(named);
+            let record = vault.consumption(&what).unwrap_or_default();
+            Ok((recording, total, listening_from(record.as_ref(), total)))
         }
     })
     .await?;
-    let total = known.or_else(|| found.enclosure.as_ref().and_then(|e| e.duration_ms));
     progress.total_ms.store(total.unwrap_or(0), Ordering::Relaxed);
 
     // Nothing stops a Feed transcription short but its own failure: it is
     // one supervised task that is only ever ended by the vault locking, which
     // takes the process's state with it.
     let never = AtomicBool::new(false);
-    let words =
-        listen(&hearing, &hints, &recording.path, 0, &progress.done_ms, &never, &mut |_, _| {
-            ControlFlow::Continue(())
-        })
-        .await;
+    let pass = async |stretch: Stretch| {
+        let stretch = Arc::new(stretch);
+        progress.begin(stretch.start_ms(), stretch.until_ms());
+        let words = listen(
+            &hearing,
+            &hints,
+            &recording.path,
+            &stretch,
+            &progress.done_ms,
+            &never,
+            &mut |said, _| {
+                progress.say(said);
+                ControlFlow::Continue(())
+            },
+        )
+        .await?;
+        CommandResult::Ok((words, stretch.began_ms()))
+    };
+    let (mut words, began) = pass(Stretch::from_the_next_turn(from_ms)).await?;
+    if from_ms > 0 {
+        // What comes before, up to the very turn the first pass began with. All
+        // of it, should there have been nothing to hear after that.
+        let before = began.map_or_else(Stretch::default, Stretch::before);
+        let (mut earlier, _) = pass(before).await?;
+        earlier.append(&mut words);
+        words = earlier;
+    }
     drop(recording);
-    let words = words?;
-    progress.done_ms.store(progress.total_ms.load(Ordering::Relaxed), Ordering::Relaxed);
+    progress.finish();
     Ok(words)
+}
+
+/// How long before the place somebody is listening at their transcript is
+/// begun, in milliseconds: enough to read back over what was just said, and
+/// for a turn already under way to be left out of it.
+const LEAD_MS: u64 = 45_000;
+
+/// The least there may be before that place, and after it, for beginning there
+/// to be worth hearing the recording in two parts.
+const WORTH_MS: u64 = 2 * 60_000;
+
+/// Where to begin to hear a recording: a little before where somebody is
+/// listening to it, so that the words they are waiting for come first and
+/// the beginning after; and at the beginning for one that nobody is partway
+/// through.
+fn listening_from(record: Option<&Consumption>, total_ms: Option<u64>) -> u64 {
+    let Some(at) = record.filter(|r| !r.finished).and_then(|r| r.position_ms) else { return 0 };
+    let from = at.saturating_sub(LEAD_MS);
+    let after = total_ms.unwrap_or(u64::MAX).saturating_sub(at);
+    if from < WORTH_MS || after < WORTH_MS { 0 } else { from }
 }
 
 /// The unusual words of an episode's show notes: the names and acronyms the
@@ -1072,15 +1208,23 @@ mod tests {
         seen: Mutex<Vec<(u64, u32)>>,
         /// Errors it answers the next requests with, before it answers.
         failures: Mutex<VecDeque<CommandError>>,
+        /// How many requests it takes at a time. With more than one, the
+        /// later of them are answered first.
+        at_once: usize,
         limits: Limits,
     }
 
     impl Recogniser {
         fn new(says: Says) -> Arc<Self> {
+            Self::taking(1, says)
+        }
+
+        fn taking(at_once: usize, says: Says) -> Arc<Self> {
             Arc::new(Self {
                 says,
                 seen: Mutex::new(Vec::new()),
                 failures: Mutex::new(VecDeque::new()),
+                at_once,
                 limits: Limits { max_bytes: 2_000_000_000, max_seconds: 3_600 },
             })
         }
@@ -1099,17 +1243,23 @@ mod tests {
             false
         }
 
+        fn at_once(&self) -> usize {
+            self.at_once
+        }
+
         fn transcribe<'a>(
             &'a self,
             chunk: &'a SpeechChunk,
             _hints: &'a Hints,
         ) -> BoxFuture<'a, CommandResult<Vec<RawSegment>>> {
             Box::pin(async move {
-                let n = {
-                    let mut seen = self.seen.lock().unwrap();
-                    seen.push((chunk.duration_ms(), chunk.scope));
-                    seen.len()
-                };
+                let n = chunk.scope;
+                self.seen.lock().unwrap().push((chunk.duration_ms(), n));
+                if self.at_once > 1 {
+                    let turn = u64::from(n) % self.at_once as u64;
+                    let wait = 10 * (self.at_once as u64 - turn);
+                    tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+                }
                 if let Some(e) = self.failures.lock().unwrap().pop_front() {
                     return Err(e);
                 }
@@ -1188,16 +1338,27 @@ mod tests {
 
     /// A whole recording heard, as the Feed hears one.
     async fn hear_all(hearing: &Arc<Hearing>, path: &Path) -> CommandResult<Vec<TimedText>> {
-        listen(
+        hear_some(hearing, path, Stretch::default()).await.map(|(words, _)| words)
+    }
+
+    /// Part of one, and where the first turn heard of it began.
+    async fn hear_some(
+        hearing: &Arc<Hearing>,
+        path: &Path,
+        stretch: Stretch,
+    ) -> CommandResult<(Vec<TimedText>, Option<u64>)> {
+        let stretch = Arc::new(stretch);
+        let words = listen(
             hearing,
             &Hints::default(),
             path,
-            0,
+            &stretch,
             &AtomicU64::new(0),
             &AtomicBool::new(false),
             &mut |_, _| ControlFlow::Continue(()),
         )
-        .await
+        .await?;
+        Ok((words, stretch.began_ms()))
     }
 
     fn hearing(recogniser: &Arc<Recogniser>, detect: bool) -> Arc<Hearing> {
@@ -1523,6 +1684,134 @@ mod tests {
         assert_eq!(starts, [0, 25_000, 50_000]);
         let seen = recogniser.seen.lock().unwrap().clone();
         assert_eq!(seen.iter().map(|(ms, _)| *ms).collect::<Vec<_>>(), [25_000, 25_000, 10_000]);
+    }
+
+    #[tokio::test]
+    async fn requests_made_at_once_are_put_back_in_the_recordings_order() {
+        let recogniser = Recogniser::taking(3, Says::Words);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("talk.wav");
+        std::fs::write(&path, wav(&loud(180.0))).unwrap();
+        let hearing = hearing(&recogniser, false);
+        let mut reached = Vec::new();
+        let words = listen(
+            &hearing,
+            &Hints::default(),
+            &path,
+            &Arc::new(Stretch::default()),
+            &AtomicU64::new(0),
+            &AtomicBool::new(false),
+            &mut |said, reaches| {
+                reached.push((said[0].text.clone(), reaches));
+                // Enough heard: the rest is let go of.
+                if reaches >= 125_000 { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+            },
+        )
+        .await
+        .unwrap();
+        let expected: Vec<(String, u64)> =
+            (1..=5).map(|n| (format!("Words {n}."), n * 25_000)).collect();
+        assert_eq!(reached, expected);
+        assert_eq!(words.len(), 5, "{words:?}");
+    }
+
+    #[tokio::test]
+    async fn one_failure_among_requests_made_at_once_ends_the_listening() {
+        let recogniser = Recogniser::taking(3, Says::Words);
+        let refused = CommandError::new(codes::INVALID, "The key was refused.");
+        recogniser.failures.lock().unwrap().push_back(refused);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("talk.wav");
+        std::fs::write(&path, wav(&loud(300.0))).unwrap();
+        let e = hear_all(&hearing(&recogniser, false), &path).await.unwrap_err();
+        assert_eq!(e.message, "The key was refused.");
+        assert!(recogniser.requests() < 12, "and the rest was not asked for");
+    }
+
+    #[tokio::test]
+    async fn a_recording_heard_from_partway_and_then_up_to_there_says_nothing_twice() {
+        let recogniser = Recogniser::new(Says::Runs);
+        // Speech from 0-2, 4-7, 9-11 and 13-14 s.
+        let mut samples = loud(2.0);
+        for part in [quiet(2.0), loud(3.0), quiet(2.0), loud(2.0), quiet(2.0), loud(1.0)] {
+            samples.extend(part);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("talk.wav");
+        std::fs::write(&path, wav(&samples)).unwrap();
+        let hearing = hearing(&recogniser, true);
+        let starts = |words: &[TimedText]| words.iter().map(|w| w.start_ms).collect::<Vec<_>>();
+
+        // In the middle of the second turn, which is left to the other part.
+        let (words, began) =
+            hear_some(&hearing, &path, Stretch::from_the_next_turn(5_000)).await.unwrap();
+        assert_eq!((starts(&words), began), (vec![9_000, 13_000], Some(9_000)));
+        let (words, _) = hear_some(&hearing, &path, Stretch::before(9_000)).await.unwrap();
+        assert_eq!(starts(&words), [0, 4_000]);
+        assert_eq!(words[1].end_ms, 7_000);
+
+        // In a silence, there is nobody to leave out.
+        let (words, began) =
+            hear_some(&hearing, &path, Stretch::from_the_next_turn(8_000)).await.unwrap();
+        assert_eq!((starts(&words), began), (vec![9_000, 13_000], Some(9_000)));
+        // In the last turn, there is nothing after it.
+        let (words, began) =
+            hear_some(&hearing, &path, Stretch::from_the_next_turn(13_000)).await.unwrap();
+        assert_eq!((starts(&words), began), (vec![], None));
+    }
+
+    #[test]
+    fn a_transcript_is_begun_a_little_before_where_somebody_is_listening() {
+        let at = |position_ms: u64, finished: bool| {
+            let mut record =
+                Consumption::new(ContentRef::Story(StoryId::new()), "Ep", ConsumeMode::Listen);
+            record.position_ms = Some(position_ms);
+            record.finished = finished;
+            listening_from(Some(&record), Some(3_600_000))
+        };
+        assert_eq!(at(1_800_000, false), 1_755_000);
+        // Not worth it so near either end, or for one that is over.
+        assert_eq!(at(120_000, false), 0);
+        assert_eq!(at(3_540_000, false), 0);
+        assert_eq!(at(1_800_000, true), 0);
+        assert_eq!(listening_from(None, Some(3_600_000)), 0);
+    }
+
+    #[test]
+    fn what_has_been_heard_so_far_is_shown_in_the_recordings_order() {
+        let f = fixture();
+        let job = Job::Story(StoryId::new());
+        let list = &f.svc.listening.transcripts;
+        assert!(so_far(&f.svc, job).is_empty());
+        list.queue(Work::Transcript { job, again: false, asked: false }, "Ep".into());
+        assert!(so_far(&f.svc, job).is_empty(), "it is only waiting");
+        let (_, _, progress) = list.start_next().unwrap();
+        progress.total_ms.store(1_000_000, Ordering::Relaxed);
+        let said = |start_ms, text: &str| TimedText {
+            start_ms,
+            end_ms: start_ms + 1_000,
+            text: text.into(),
+            speaker: None,
+        };
+        progress.begin(600_000, None);
+        assert!(so_far(&f.svc, job).is_empty(), "nothing has been said yet");
+        progress.say(&[said(601_000, "In the middle."), said(603_000, "Going on.")]);
+        progress.done_ms.store(700_000, Ordering::Relaxed);
+        assert_eq!(progress.fraction(), Some(0.1));
+        progress.begin(0, Some(601_000));
+        assert_eq!(progress.fraction(), Some(0.399));
+        progress.say(&[said(0, "The beginning.")]);
+        let part = |from_ms, start_ms, text: &str| HeardPart {
+            from_ms,
+            paragraphs: vec![HeardParagraph { start_ms, text: text.into() }],
+        };
+        assert_eq!(
+            so_far(&f.svc, job),
+            [part(0, 0, "The beginning."), part(600_000, 601_000, "In the middle. Going on.")]
+        );
+        assert!(so_far(&f.svc, Job::Story(StoryId::new())).is_empty(), "another's is not this");
+        progress.finish();
+        assert_eq!(progress.fraction(), Some(1.0));
     }
 
     #[tokio::test]

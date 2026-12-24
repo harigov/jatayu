@@ -34,6 +34,22 @@
 //! after all is heard on a copy loaded on the processor, which takes the
 //! card copy's place, freeing it, for the clips after it; the card is tried
 //! again once the recogniser is next loaded.
+//!
+//! # Several clips at once
+//!
+//! A card spends most of its time on one clip waiting: it writes the words a
+//! token at a time, and a token for eight clips takes it about as long as a
+//! token for one. So the clips of a recording nobody is talking into -- an
+//! episode, a file -- are heard together ([`Qwen::transcribe_together`]), in
+//! a context of their own beside the one a person's words are heard in
+//! ([`Crowd`]). It is there only while there are such clips, and only when
+//! there is room for it; without it they are heard one after another, as
+//! everything was before.
+//!
+//! A person comes first. Whoever is hearing the crowd stops after the token
+//! it is on when somebody asks with [`Qwen::transcribe`], and carries on once
+//! that is answered. No thread is kept for the crowd: of those waiting on
+//! their own clip, one at a time does the hearing for all of them ([`Line`]).
 
 // Without llama.cpp nothing runs Qwen, but its plain parts are still built
 // and tested.
@@ -50,6 +66,10 @@ const CUT_MEASURE_MS: usize = 100;
 /// The shortest clip Qwen hears; a shorter one is padded with silence, as
 /// Qwen's toolkit does.
 const MIN_CLIP_MS: usize = 500;
+
+/// How many clips are worth asking for at once: as many as are heard
+/// together, and a few more to take the places of those that finish.
+pub(crate) const AT_ONCE: usize = 12;
 
 /// The languages Qwen3-ASR names, by the BCP-47 code Settings keeps, as its
 /// toolkit spells them (`SUPPORTED_LANGUAGES`). Cantonese is `yue`.
@@ -250,10 +270,11 @@ pub use run::Qwen;
 mod run {
     use super::*;
     use crate::error::{CommandError, CommandResult, codes};
-    use crate::local::llama::{self, Context, Hearing, Model};
+    use crate::local::llama::{self, Context, Hearing, Model, Next, Step};
     use jatayu_core::meeting::{LocalModel, SAMPLE_RATE};
+    use std::collections::{HashMap, VecDeque};
     use std::path::{Path, PathBuf};
-    use std::sync::Mutex;
+    use std::sync::{Condvar, Mutex, MutexGuard};
 
     /// Room, in positions, for one clip and its words: a full window's audio
     /// tokens (Qwen's encoder gives about thirteen a second), the longest
@@ -271,6 +292,16 @@ mod run {
     /// the machine, up to this, leaves the rest for the person using it.
     const MAX_THREADS: usize = 8;
 
+    /// How many clips are heard together at most. More were no quicker, on an
+    /// RTX 3070 with five minutes of talk: four to sixteen took much the same,
+    /// and more need more room.
+    const LANES: usize = 8;
+    /// Room, in positions, for the clips heard together, the most first: what
+    /// there is no room for on the card is tried smaller. A position takes
+    /// about 115 KB, so the first is about 470 MB -- eight or nine of the
+    /// ten-second turns a conversation is made of.
+    const CROWD_ROOMS: [u32; 2] = [4096, 2048];
+
     fn threads() -> i32 {
         let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
         (cores / 2).clamp(1, MAX_THREADS) as i32
@@ -286,6 +317,8 @@ mod run {
     /// than found again for each clip. Fields drop in order: the context and
     /// the encoder before the model they were made for.
     struct Loaded {
+        /// The clips being heard together, while there are any.
+        crowd: Option<Crowd>,
         context: Context<'static>,
         hearing: Hearing,
         model: Model,
@@ -302,12 +335,10 @@ mod run {
                 ));
             }
             let context = model.context_batched(ROOM, BATCH, threads())?;
-            // SAFETY: a context borrows its model only in name -- it holds
-            // llama.cpp's own pointer, which moving `model` does not move --
-            // and `context` is declared first, so it is dropped before the
-            // model it was made for.
-            let context = unsafe { std::mem::transmute::<Context<'_>, Context<'static>>(context) };
-            Ok(Self { context, hearing, model })
+            // SAFETY: `context` is declared before `model`, so it is dropped
+            // before the model it was made for.
+            let context = unsafe { unborrowed(context) };
+            Ok(Self { crowd: None, context, hearing, model })
         }
 
         /// Hear one clip of at most [`MAX_WINDOW_SECONDS`]. With `exactly`,
@@ -343,6 +374,216 @@ mod run {
         }
     }
 
+    /// `context`, no longer borrowing its model.
+    ///
+    /// # Safety
+    ///
+    /// A context borrows its model only in name -- it holds llama.cpp's own
+    /// pointer, which moving the model does not move -- so whoever holds
+    /// both must only drop the context first.
+    unsafe fn unborrowed(context: Context<'_>) -> Context<'static> {
+        // SAFETY: only the lifetime differs, and the caller answers for it.
+        unsafe { std::mem::transmute::<Context<'_>, Context<'static>>(context) }
+    }
+
+    /// A clip to be heard together with others, as [`Line`] holds it.
+    struct Clip {
+        /// Whose it is: what its words are filed under.
+        ticket: u64,
+        samples: Vec<f32>,
+        language: Option<String>,
+        expected: String,
+        /// The room it wants, once it has been prepared and there was not
+        /// enough: it is not prepared again until there is.
+        wants: Option<usize>,
+    }
+
+    /// One clip of a [`Crowd`], being written down.
+    struct Lane {
+        clip: Clip,
+        next: Next,
+        /// The room set aside for it, clip and words.
+        room: usize,
+        written: Vec<u8>,
+        /// How many more tokens it may write.
+        left: usize,
+    }
+
+    /// Clips heard together, each in a lane of one context.
+    struct Crowd {
+        step: Step,
+        context: Context<'static>,
+        lanes: Vec<Option<Lane>>,
+        room: usize,
+    }
+
+    impl Crowd {
+        fn taken(&self) -> usize {
+            self.lanes.iter().flatten().map(|l| l.room).sum()
+        }
+
+        fn is_empty(&self) -> bool {
+            self.lanes.iter().all(Option::is_none)
+        }
+    }
+
+    /// What became of a clip offered to the crowd.
+    enum Joined {
+        In,
+        /// Not until one of those in it has finished.
+        Full(Clip),
+        /// Nothing to do with the others: it could not be read at all, or
+        /// had nothing to say.
+        Over(u64, Result<String, String>),
+    }
+
+    impl Loaded {
+        /// Make room to hear clips together, beside the copy's own context.
+        /// On a card, only what still leaves other programs theirs.
+        fn gather(&mut self, on_gpu: bool) -> Result<(), String> {
+            let mut why = String::new();
+            for room in CROWD_ROOMS {
+                match self.model.context_shared(room, BATCH, LANES as u32, threads()) {
+                    Ok(context) => {
+                        // SAFETY: `crowd` is declared before `model`, so it is
+                        // dropped before the model it was made for.
+                        let context = unsafe { unborrowed(context) };
+                        if on_gpu && !llama::room_for(&llama::gpus(), 0) {
+                            why = "it would leave other programs too little".into();
+                            continue;
+                        }
+                        self.crowd = Some(Crowd {
+                            step: Step::new(LANES),
+                            context,
+                            lanes: (0..LANES).map(|_| None).collect(),
+                            room: room as usize,
+                        });
+                        return Ok(());
+                    }
+                    Err(e) => why = e,
+                }
+            }
+            Err(why)
+        }
+
+        /// Give `clip` a lane of the crowd and read it there. `Err` is the
+        /// crowd's trouble, with the clip to be heard some other way.
+        fn join(&mut self, mut clip: Clip) -> Result<Joined, (Clip, String)> {
+            let Some(crowd) = self.crowd.as_mut() else { return Ok(Joined::Full(clip)) };
+            let Some(lane) = crowd.lanes.iter().position(Option::is_none) else {
+                return Ok(Joined::Full(clip));
+            };
+            if clip.wants.is_some_and(|room| crowd.taken() + room > crowd.room) {
+                return Ok(Joined::Full(clip));
+            }
+            let rate = SAMPLE_RATE as usize;
+            let samples = padded(&clip.samples, rate);
+            let language = clip.language.as_deref();
+            let asked = prompt(Hearing::marker(), language, &clip.expected);
+            let heard = match self.hearing.tokenize(&asked, &samples) {
+                Ok(heard) => heard,
+                Err(e) => return Ok(Joined::Over(clip.ticket, Err(e))),
+            };
+            let budget = token_budget(samples.len(), rate, language);
+            let room = heard.tokens().max(heard.positions()) + budget;
+            if crowd.taken() + room > crowd.room {
+                if crowd.is_empty() {
+                    return Err((clip, format!("{room} positions are more than it has room for")));
+                }
+                clip.wants = Some(room);
+                return Ok(Joined::Full(clip));
+            }
+            let id = lane as i32;
+            let read = crowd
+                .context
+                .read(&self.hearing, &heard, id)
+                .and_then(|past| Ok((past, crowd.context.likeliest(&self.model, -1, false)?)));
+            match read {
+                Err(e) => Err((clip, e)),
+                Ok((_, None)) => match crowd.context.leave(id) {
+                    Ok(()) => Ok(Joined::Over(clip.ticket, Ok(String::new()))),
+                    Err(e) => Err((clip, e)),
+                },
+                Ok((past, Some(token))) => {
+                    crowd.lanes[lane] = Some(Lane {
+                        clip,
+                        next: Next { lane: id, token, past },
+                        room,
+                        written: Vec::new(),
+                        left: budget,
+                    });
+                    Ok(Joined::In)
+                }
+            }
+        }
+
+        /// Write one token for every clip in the crowd, and answer those that
+        /// have ended with it, their lanes free again.
+        fn write_on(&mut self) -> Result<Vec<(u64, String)>, String> {
+            let Some(crowd) = self.crowd.as_mut() else { return Ok(Vec::new()) };
+            let next: Vec<Next> = crowd.lanes.iter().flatten().map(|l| l.next).collect();
+            if next.is_empty() {
+                return Ok(Vec::new());
+            }
+            crowd.context.go_on(&mut crowd.step, &next)?;
+            let mut ended = Vec::new();
+            for (i, next) in next.iter().enumerate() {
+                let token = crowd.context.likeliest(&self.model, i as i32, false)?;
+                let slot = &mut crowd.lanes[next.lane as usize];
+                let Some(lane) = slot.as_mut() else { continue };
+                lane.written.extend(self.model.piece(next.token));
+                lane.left = lane.left.saturating_sub(1);
+                match token {
+                    Some(token) if lane.left > 0 => {
+                        lane.next = Next { token, past: next.past + 1, ..*next };
+                    }
+                    stopped => {
+                        if stopped.is_some() {
+                            tracing::warn!(
+                                "Qwen was stopped at its budget; the end of this clip may be \
+                                 missing"
+                            );
+                        }
+                        if let Some(lane) = slot.take() {
+                            crowd.context.leave(next.lane)?;
+                            let told =
+                                lane.clip.language.as_deref().and_then(language_name).is_some();
+                            let answer = String::from_utf8_lossy(&lane.written);
+                            ended.push((lane.clip.ticket, words(&answer, told)));
+                        }
+                    }
+                }
+            }
+            Ok(ended)
+        }
+
+        /// Let go of the crowd and its room on the card: the clips that were
+        /// in it, not finished.
+        fn disperse(&mut self) -> Vec<Clip> {
+            let crowd = self.crowd.take();
+            crowd.into_iter().flat_map(|c| c.lanes).flatten().map(|lane| lane.clip).collect()
+        }
+    }
+
+    /// The clips waiting to be heard together, what became of those that
+    /// were, and who is doing the hearing.
+    #[derive(Default)]
+    struct Line {
+        waiting: VecDeque<Clip>,
+        answered: HashMap<u64, Result<String, CommandError>>,
+        tickets: u64,
+        /// Somebody waiting on a clip of theirs is hearing everybody's.
+        leading: bool,
+        /// How many people are being heard, or waiting to be: they go first.
+        people: usize,
+        /// How many calls have clips here. With the last of them the crowd's
+        /// room goes back to the card.
+        calls: usize,
+        /// Not to be heard together after all: there was no room, or it
+        /// failed. Tried again once every call here has been answered.
+        singly: bool,
+    }
+
     /// The copy a recogniser is hearing with, and the cards it is on.
     struct Copy {
         loaded: Loaded,
@@ -358,6 +599,69 @@ mod run {
         /// swapped for one on the processor the first time a clip fails
         /// there.
         copy: Mutex<Copy>,
+        line: Mutex<Line>,
+        /// Something in [`Self::line`] is not as it was.
+        moved: Condvar,
+    }
+
+    /// Somebody being heard: the crowd waits until it is dropped.
+    struct Person<'a>(&'a Qwen);
+
+    impl<'a> Person<'a> {
+        fn new(qwen: &'a Qwen) -> Self {
+            qwen.line().people += 1;
+            Self(qwen)
+        }
+    }
+
+    impl Drop for Person<'_> {
+        fn drop(&mut self) {
+            self.0.line().people -= 1;
+            self.0.moved.notify_all();
+        }
+    }
+
+    /// A call with clips in the line. The last to be dropped lets go of the
+    /// room they were heard in, and whoever comes next may try for it again.
+    struct Call<'a>(&'a Qwen);
+
+    impl<'a> Call<'a> {
+        fn new(qwen: &'a Qwen) -> Self {
+            qwen.line().calls += 1;
+            Self(qwen)
+        }
+    }
+
+    impl Drop for Call<'_> {
+        fn drop(&mut self) {
+            let last = {
+                let mut line = self.0.line();
+                line.calls -= 1;
+                line.calls == 0
+            };
+            if !last {
+                return;
+            }
+            let mut copy = self.0.copy();
+            let mut line = self.0.line();
+            // Looked at again with the copy held: another may have come.
+            if line.calls == 0 {
+                line.singly = false;
+                drop(line);
+                copy.loaded.disperse();
+            }
+        }
+    }
+
+    /// Whoever hears the crowd for everybody, until it is dropped -- by a
+    /// panic too, which would otherwise leave the rest waiting for ever.
+    struct Leading<'a>(&'a Qwen);
+
+    impl Drop for Leading<'_> {
+        fn drop(&mut self) {
+            self.0.line().leading = false;
+            self.0.moved.notify_all();
+        }
     }
 
     impl Qwen {
@@ -365,12 +669,28 @@ mod run {
         /// and the processor otherwise. Blocking.
         pub fn load(which: LocalModel, model: PathBuf, mmproj: PathBuf) -> CommandResult<Self> {
             let (loaded, gpu) = place(which, &model, &mmproj)?;
-            Ok(Self { which, paths: (model, mmproj), copy: Mutex::new(Copy { loaded, gpu }) })
+            Ok(Self {
+                which,
+                paths: (model, mmproj),
+                copy: Mutex::new(Copy { loaded, gpu }),
+                line: Mutex::default(),
+                moved: Condvar::new(),
+            })
         }
 
         /// The graphics cards it is on, by name, or `None` on the processor.
         pub fn gpu(&self) -> Option<String> {
-            self.copy.lock().unwrap_or_else(|e| e.into_inner()).gpu.clone()
+            // Asked as a person is, or it could wait on a whole crowd.
+            let _person = Person::new(self);
+            self.copy().gpu.clone()
+        }
+
+        fn copy(&self) -> MutexGuard<'_, Copy> {
+            self.copy.lock().unwrap_or_else(|e| e.into_inner())
+        }
+
+        fn line(&self) -> MutexGuard<'_, Line> {
+            self.line.lock().unwrap_or_else(|e| e.into_inner())
         }
 
         /// What was said in `samples` (16 kHz mono, -1..1), in the language
@@ -401,36 +721,215 @@ mod run {
             expected: &str,
             tokens_a_second: Option<usize>,
         ) -> CommandResult<String> {
-            let mut copy = self.copy.lock().unwrap_or_else(|e| e.into_inner());
+            let _person = Person::new(self);
+            let mut copy = self.copy();
             crate::infer::engine_entered();
             let mut said = Vec::new();
             for window in windows(samples, SAMPLE_RATE as usize) {
                 let exactly = tokens_a_second.map(|n| n * window.len() / SAMPLE_RATE as usize);
-                let text = match copy.loaded.hear(window, language, expected, exactly) {
-                    Err(e) if copy.gpu.is_some() => {
-                        tracing::info!(
-                            model = self.which.as_str(),
-                            "a clip failed on the graphics card ({e}); hearing on the \
-                             processor from now on"
-                        );
-                        let processor = Loaded::load(&self.paths.0, &self.paths.1, false)
-                            .map_err(|e| failed(self.which.as_str(), e))?;
-                        // The copy on the cards is let go of here, and its
-                        // memory with it. The processor copy is kept whatever
-                        // this clip does on it, so a clip that fails for its
-                        // own reasons does not load it again for every clip
-                        // after. The cards are tried again on the next load.
-                        *copy = Copy { loaded: processor, gpu: None };
-                        copy.loaded.hear(window, language, expected, exactly)
-                    }
-                    other => other,
-                }
-                .map_err(|e| failed(&format!("{} could not hear it", self.which.as_str()), e))?;
+                let text = self.hear_alone(&mut copy, window, language, expected, exactly)?;
                 if !text.is_empty() {
                     said.push(text);
                 }
             }
             Ok(said.join(" "))
+        }
+
+        /// Hear one window by itself, on the processor from then on if the
+        /// card cannot.
+        fn hear_alone(
+            &self,
+            copy: &mut Copy,
+            window: &[f32],
+            language: Option<&str>,
+            expected: &str,
+            exactly: Option<usize>,
+        ) -> CommandResult<String> {
+            match copy.loaded.hear(window, language, expected, exactly) {
+                Err(e) if copy.gpu.is_some() => {
+                    tracing::info!(
+                        model = self.which.as_str(),
+                        "a clip failed on the graphics card ({e}); hearing on the processor \
+                         from now on"
+                    );
+                    // The clips heard together were on the card too: they are
+                    // heard again, ahead of those still waiting.
+                    let left = copy.loaded.disperse();
+                    let mut line = self.line();
+                    for clip in left.into_iter().rev() {
+                        line.waiting.push_front(clip);
+                    }
+                    drop(line);
+                    let processor = Loaded::load(&self.paths.0, &self.paths.1, false)
+                        .map_err(|e| failed(self.which.as_str(), e))?;
+                    // The copy on the cards is let go of here, and its memory
+                    // with it. The processor copy is kept whatever this clip
+                    // does on it, so a clip that fails for its own reasons
+                    // does not load it again for every clip after. The cards
+                    // are tried again on the next load.
+                    *copy = Copy { loaded: processor, gpu: None };
+                    copy.loaded.hear(window, language, expected, exactly)
+                }
+                other => other,
+            }
+            .map_err(|e| self.not_heard(e))
+        }
+
+        fn not_heard(&self, e: impl std::fmt::Display) -> CommandError {
+            failed(&format!("{} could not hear it", self.which.as_str()), e)
+        }
+
+        /// [`Self::transcribe`] for a clip nobody is waiting to have
+        /// answered, one of many: heard together with whichever others there
+        /// are, and after anybody who asks with [`Self::transcribe`]
+        /// meanwhile. Blocking, so it is asked from several threads at once
+        /// ([`AT_ONCE`]).
+        pub fn transcribe_together(
+            &self,
+            samples: &[f32],
+            language: Option<&str>,
+            expected: &str,
+        ) -> CommandResult<String> {
+            let _call = Call::new(self);
+            let tickets: Vec<u64> = {
+                let mut line = self.line();
+                windows(samples, SAMPLE_RATE as usize)
+                    .into_iter()
+                    .map(|window| {
+                        line.tickets += 1;
+                        let ticket = line.tickets;
+                        line.waiting.push_back(Clip {
+                            ticket,
+                            samples: window.to_vec(),
+                            language: language.map(str::to_string),
+                            expected: expected.to_string(),
+                            wants: None,
+                        });
+                        ticket
+                    })
+                    .collect()
+            };
+            // Every window is waited for, so that none is left behind in the
+            // line, even when an earlier one failed.
+            let answers: Vec<_> = tickets.into_iter().map(|t| self.wait_for(t)).collect();
+            let mut said = Vec::new();
+            for answer in answers {
+                let text = answer?;
+                if !text.is_empty() {
+                    said.push(text);
+                }
+            }
+            Ok(said.join(" "))
+        }
+
+        /// Wait for what `ticket`'s clip says, hearing the crowd meanwhile if
+        /// nobody else is.
+        fn wait_for(&self, ticket: u64) -> CommandResult<String> {
+            let mut line = self.line();
+            loop {
+                if let Some(answer) = line.answered.remove(&ticket) {
+                    return answer;
+                }
+                if line.leading || line.people > 0 {
+                    line = self.moved.wait(line).unwrap_or_else(|e| e.into_inner());
+                    continue;
+                }
+                line.leading = true;
+                drop(line);
+                let leading = Leading(self);
+                self.lead(ticket);
+                drop(leading);
+                line = self.line();
+            }
+        }
+
+        /// Hear the crowd until `ticket`'s clip is answered, a person wants
+        /// to be heard, or there is nothing left to hear.
+        fn lead(&self, ticket: u64) {
+            let mut copy = self.copy();
+            crate::infer::engine_entered();
+            loop {
+                let (clip, singly) = {
+                    let mut line = self.line();
+                    if line.people > 0 || line.answered.contains_key(&ticket) {
+                        return;
+                    }
+                    (line.waiting.pop_front(), line.singly)
+                };
+                if clip.is_none() && copy.loaded.crowd.as_ref().is_none_or(Crowd::is_empty) {
+                    // Neither waiting nor being heard, and not answered: it
+                    // went with somebody who panicked while hearing it.
+                    self.answer(ticket, Err(self.not_heard("it was lost")));
+                    return;
+                }
+                if singly {
+                    let Some(clip) = clip else { return };
+                    let text = self.hear_alone(
+                        &mut copy,
+                        &clip.samples,
+                        clip.language.as_deref(),
+                        &clip.expected,
+                        None,
+                    );
+                    self.answer(clip.ticket, text);
+                    continue;
+                }
+                if let Some((left, e)) = self.hear_together(&mut copy, clip) {
+                    tracing::info!(
+                        model = self.which.as_str(),
+                        "clips are not heard together ({e}); hearing them one at a time"
+                    );
+                    let mut line = self.line();
+                    line.singly = true;
+                    for clip in left.into_iter().rev() {
+                        line.waiting.push_front(clip);
+                    }
+                }
+            }
+        }
+
+        /// Take `clip` into the crowd if it has room, then write everybody's
+        /// next token. When the crowd cannot go on, the clips it had and why.
+        fn hear_together(
+            &self,
+            copy: &mut Copy,
+            clip: Option<Clip>,
+        ) -> Option<(Vec<Clip>, String)> {
+            let on_gpu = copy.gpu.is_some();
+            let loaded = &mut copy.loaded;
+            if let Some(clip) = clip {
+                if loaded.crowd.is_none()
+                    && let Err(e) = loaded.gather(on_gpu)
+                {
+                    return Some((vec![clip], e));
+                }
+                match loaded.join(clip) {
+                    Ok(Joined::In) => {}
+                    Ok(Joined::Full(clip)) => self.line().waiting.push_front(clip),
+                    Ok(Joined::Over(ticket, answer)) => {
+                        self.answer(ticket, answer.map_err(|e| self.not_heard(e)));
+                    }
+                    Err((clip, e)) => {
+                        let mut left = loaded.disperse();
+                        left.push(clip);
+                        return Some((left, e));
+                    }
+                }
+            }
+            match loaded.write_on() {
+                Ok(ended) => {
+                    for (ticket, text) in ended {
+                        self.answer(ticket, Ok(text));
+                    }
+                    None
+                }
+                Err(e) => Some((loaded.disperse(), e)),
+            }
+        }
+
+        fn answer(&self, ticket: u64, answer: CommandResult<String>) {
+            self.line().answered.insert(ticket, answer);
+            self.moved.notify_all();
         }
     }
 

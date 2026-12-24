@@ -431,6 +431,7 @@ export const commandApi = {
   trainingSummary: (from: string, to: string) => call('trainingSummary', { from, to }),
   transcribeEpisode: (id: StoryId) => call('transcribeEpisode', { id }),
   transcribeFile: (id: FileId) => call('transcribeFile', { id }),
+  transcriptSoFar: (id: StoryId) => call('transcriptSoFar', { id }),
   trustEloquence: (trusted: boolean) => call('trustEloquence', { trusted }),
   tryPracticeCaseAgain: (id: PracticeItemId) => call('tryPracticeCaseAgain', { id }),
   undoMoves: (ops: OpId[]) => call('undoMoves', { ops }),

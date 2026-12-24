@@ -198,9 +198,8 @@ impl<T: Task, P: Measured> Queue<T, P> {
     /// [`Queue::queue`] for a piece of work a person asked for: it goes ahead
     /// of everything waiting that was not asked for so, and behind what was,
     /// in the order they were asked. What is already waiting is moved up to
-    /// there, folded with this ask as ever; what is under way, or parked for a
-    /// download, is left alone -- the person's ask is the same thing, and
-    /// it will be done when its turn comes.
+    /// there, folded with this ask as ever; what is under way is left alone, and
+    /// what is parked for a download comes back ahead of the others.
     pub fn queue_first(&self, work: T, title: String) -> bool {
         self.put(work, title, true)
     }
@@ -226,6 +225,7 @@ impl<T: Task, P: Measured> Queue<T, P> {
         }
         if let Some(there) = state.parked.iter_mut().find(|w| w.work.same(work)) {
             there.work.absorb(work);
+            there.first |= first;
             return false;
         }
         state.failed.retain(|f| !f.work.same(work));
@@ -293,12 +293,16 @@ impl<T: Task, P: Measured> Queue<T, P> {
     }
 
     /// Put back on the list every parked piece of work that `still_waiting`
-    /// does not say is still waiting.
+    /// does not say is still waiting: what was asked for first ahead of what
+    /// was not, as it was before.
     pub fn release_parked(&self, still_waiting: impl Fn(T) -> bool) {
         let mut state = self.state();
         for waiting in std::mem::take(&mut state.parked) {
             if still_waiting(waiting.work) {
                 state.parked.push(waiting);
+            } else if waiting.first {
+                let at = after_last_ask(&state.waiting);
+                state.waiting.insert(at, waiting);
             } else {
                 state.waiting.push_back(waiting);
             }
@@ -359,6 +363,12 @@ impl<T: Task, P: Measured> Queue<T, P> {
             .iter()
             .map(|f| item(f.work, &f.title, WorkState::Failed, None, Some(f.error.clone())));
         running.chain(waiting).chain(failed).collect()
+    }
+
+    /// How far the piece under way has got, when it is one `asked` says is
+    /// meant.
+    pub fn under_way(&self, asked: impl Fn(T) -> bool) -> Option<Arc<P>> {
+        self.state().running.as_ref().filter(|r| asked(r.work)).map(|r| r.progress.clone())
     }
 
     /// How many are waiting, for a test to look at.
@@ -718,6 +728,33 @@ mod tests {
         list.end(Ended::Parked(Number::new(5)));
         assert!(!list.queue_first(Number::new(5), "x".into()), "parked: folded in, not moved");
         assert_eq!((list.parked_len(), list.waiting_len()), (1, 0));
+    }
+
+    #[test]
+    fn a_first_ask_that_was_parked_comes_back_ahead_of_the_others() {
+        let list = List::default();
+        list.queue_first(Number::new(10), "ten".into());
+        list.start_next().unwrap();
+        list.end(Ended::Parked(Number::new(10)));
+        for n in [1, 2] {
+            list.queue(Number::new(n), "x".into());
+        }
+        list.release_parked(|_| false);
+        // And one made after it is not behind everything else either.
+        list.queue_first(Number::new(11), "eleven".into());
+        assert_eq!(order(&list), [10, 11, 1, 2]);
+    }
+
+    #[test]
+    fn a_first_ask_for_what_is_parked_brings_it_back_first() {
+        let list = List::default();
+        list.queue(Number::new(5), "x".into());
+        list.start_next().unwrap();
+        list.end(Ended::Parked(Number::new(5)));
+        list.queue(Number::new(1), "x".into());
+        assert!(!list.queue_first(Number::new(5), "x".into()));
+        list.release_parked(|_| false);
+        assert_eq!(order(&list), [5, 1]);
     }
 
     #[test]

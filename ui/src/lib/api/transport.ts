@@ -175,6 +175,15 @@ export let onLockState: (handler: (locked: boolean) => void) => void = () => {}
  */
 export let onPalette: (handler: () => void) => void = () => {}
 
+/**
+ * Be told of a key the shell has claimed, or Fn on a Mac, pressed while a
+ * shortcut is being recorded (`api.recordShortcut`): neither reaches the page.
+ * Its combination, in the words `chooseShortcut` takes. Answers the way to
+ * stop being told.
+ */
+export let onShortcutPressed: (handler: (accelerator: string) => void) => () => void =
+  () => () => {}
+
 /** What `api.updateStatus` answers has changed. Nothing says so on the web. */
 export let onUpdateChange: (handler: () => void) => void = () => {}
 
@@ -459,6 +468,10 @@ if (SHELL) {
   }
   onPalette = (handler) => {
     void listen('jatayu://palette', () => handler())
+  }
+  onShortcutPressed = (handler) => {
+    const listening = listen<string>('jatayu://shortcut-pressed', (e) => handler(e.payload))
+    return () => void listening.then((stop) => stop())
   }
   onOpenCalendar = (handler) => {
     void listen('jatayu://open-calendar', () => handler())

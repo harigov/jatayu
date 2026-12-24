@@ -54,13 +54,29 @@
     hotkeyNotice = null
     try {
       hotkey = await api.setHotkey(on)
-      hotkeyKey = boxed(hotkey, 'Ctrl+Shift+Space')
+      hotkeyKey = paletteBoxed(hotkey)
       if (on && !hotkey.registered) {
         hotkeyAvailable = false
         hotkeyNotice =
           'This desktop did not grant that key. On Wayland it needs a portal the ' +
           'compositor may not provide; the tray is the way in instead.'
       }
+    } catch (e) {
+      hotkeyNotice = errorMessage(e)
+    }
+  }
+
+  /** What its box starts with: a Mac's signs are not words that can be typed. */
+  function paletteBoxed(key: KeyStatus): string {
+    return platform === 'macos' ? '' : key.shortcut
+  }
+
+  /** Another key for the palette, where Jatayu claims it itself. */
+  async function usePaletteKey() {
+    hotkeyNotice = null
+    try {
+      hotkey = await api.chooseShortcut('palette', hotkeyKey)
+      hotkeyKey = paletteBoxed(hotkey)
     } catch (e) {
       hotkeyNotice = errorMessage(e)
     }
@@ -311,7 +327,7 @@
         .hotkeyStatus()
         .then((s) => {
           hotkey = s
-          hotkeyKey = boxed(s, 'Ctrl+Shift+Space')
+          hotkeyKey = paletteBoxed(s)
           hotkeyNotice = keptProblem(s)
           if (s.registered) hotkeyAvailable = true
         })
@@ -407,7 +423,7 @@
           onchange={setHotkey}
         />
         {@render problem(hotkeyNotice)}
-        {#if hotkey.on && hotkey.asksDesktop}
+        {#if hotkey.on && (hotkey.asksDesktop || !hotkey.desktopManaged)}
           <KeysShortcutRow
             name="Command palette shortcut"
             binding="palette"
@@ -417,6 +433,7 @@
             placeholder="Ctrl+Shift+Space"
             hint={shortcutHint('Ctrl+Shift+Space', false)}
             busy={false}
+            onuse={usePaletteKey}
             onchosen={loadKeys}
           />
         {/if}

@@ -16,6 +16,9 @@ pub fn claim_fn(_: &AppHandle, _: Binding) {}
 
 pub fn release_fn(_: &AppHandle) {}
 
+/// Nor can it be recorded.
+pub fn record_fn(_: &AppHandle, _: bool) {}
+
 pub fn fn_problem() -> Option<String> {
     Some(super::NO_FN.into())
 }
@@ -25,4 +28,3 @@ pub const ALT: &str = "Alt";
 pub const SHIFT: &str = "Shift";
 pub const SUPER: &str = "Super";
 pub const JOIN: &str = "+";
-pub const PALETTE: &str = "Ctrl Shift Space";

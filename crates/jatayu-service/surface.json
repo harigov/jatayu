@@ -15231,6 +15231,23 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": true,
+          "type": "StoryId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "transcript_so_far",
+      "orScope": null,
+      "returns": "HeardPart[]",
+      "scope": "news",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "threads",
           "required": true,
           "type": "ThreadId[]"
