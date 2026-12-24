@@ -331,6 +331,8 @@ export const commandApi = {
   recordProgress: (progress: ProgressReport) => call('recordProgress', { progress }),
   refreshStocks: () => call('refreshStocks', {}),
   removeFromQueue: (ids: QueueEntryId[]) => call('removeFromQueue', { ids }),
+  renameConversation: (id: ConversationId, title: string) =>
+    call('renameConversation', { id, title }),
   renameFolder: (path: string, name: string) => call('renameFolder', { path, name }),
   renderStoryAudio: (id: StoryId) => call('renderStoryAudio', { id }),
   rescanFiles: () => call('rescanFiles', {}),

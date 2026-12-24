@@ -181,6 +181,7 @@ mod replay;
 pub(crate) mod service_tools;
 mod stream;
 mod summary;
+pub(crate) mod title;
 mod trust;
 mod turn;
 mod vetting;

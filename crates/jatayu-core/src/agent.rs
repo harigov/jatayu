@@ -249,6 +249,26 @@ mod tests {
         assert_eq!(title.chars().count(), Conversation::MAX_TITLE_CHARS + 1);
     }
 
+    #[test]
+    fn a_models_title_loses_what_it_was_told_to_leave_out() {
+        let title = Conversation::model_title;
+        assert_eq!(title("Lisbon trip in May"), "Lisbon trip in May");
+        assert_eq!(title("\"Lisbon trip in May.\""), "Lisbon trip in May");
+        assert_eq!(title("**Slow Postgres query**"), "Slow Postgres query");
+        assert_eq!(title("\u{201c}Slow\nquery\u{201d}."), "Slow query");
+        // Quotes that are part of the name stay.
+        assert_eq!(title("\"Dune\" and \"Emma\""), "\"Dune\" and \"Emma\"");
+        assert_eq!(title("Mira's birthday"), "Mira's birthday");
+        assert_eq!(title(" . "), "");
+    }
+
+    #[test]
+    fn a_thread_about_a_page_is_named_by_the_question_and_not_the_fence() {
+        let page = crate::prompt::fence("a web page", "A post\nhttps://example.com");
+        let asked = Message::user(ConversationId::new(), format!("Is this right?\n\n{page}"));
+        assert_eq!(Conversation::title_of(&asked), "Is this right?");
+    }
+
     /// A fixed instant in a named zone, so the prompt tests are about the
     /// wording rather than about what time it happens to be.
     fn at(hour: i8, minute: i8, zone: &str) -> jiff::Zoned {

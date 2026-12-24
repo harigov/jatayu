@@ -277,6 +277,7 @@ async fn a_spoken_conversation_with_the_real_models() {
             .expect("live transcription ended");
         match event {
             LiveEvent::Started { .. } => started = true,
+            LiveEvent::Hearing { .. } => {}
             LiveEvent::Ended { start_ms, end_ms, .. } => {
                 assert!(started, "an utterance ended before it began");
                 assert!(start_ms < end_ms, "{start_ms} to {end_ms}");

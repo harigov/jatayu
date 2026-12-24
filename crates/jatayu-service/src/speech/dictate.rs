@@ -5,6 +5,13 @@
 //! end of an utterance and its words are added to what was heard; nothing here
 //! decides what the words are for. Mail's "write by voice" is the first user.
 //!
+//! With a recogniser that can ([`LiveEvent::Hearing`]) the words come while
+//! they are being said: [`DictationEvent::Heard`] then ends in a guess at the
+//! utterance not yet over, which `pending` marks off, and which the
+//! utterance's own words replace. A guess decides nothing here -- not that
+//! something was said, nor what the session ends with -- unless the words
+//! themselves never come, when it is better than losing what was said.
+//!
 //! A session ends when it is told to stop, when nobody has said anything for
 //! [`SILENCE_LIMIT`], or when it has run for [`TIME_LIMIT`] -- and, when its
 //! transport asks for it ([`DictationInput::EndAfterPause`]), when somebody
@@ -72,6 +79,11 @@ pub enum DictationEvent {
     /// Everything heard so far, utterances joined with a space.
     Heard {
         text: String,
+        /// The words `text` ends with that may still change: a guess at what
+        /// is being said now. Empty when all of it is settled, and from a
+        /// server too old to guess.
+        #[serde(default)]
+        pending: String,
     },
     /// Something went wrong with one utterance, and the session carries on.
     Trouble {
@@ -147,11 +159,23 @@ fn samples_in(span: Duration) -> u64 {
     (span.as_millis() as u64) * u64::from(SAMPLE_RATE) / 1000
 }
 
+/// Put `words` at the end of `text`, with a space between if both have any.
+fn add_words(text: &mut String, words: &str) {
+    if !text.is_empty() && !words.is_empty() {
+        text.push(' ');
+    }
+    text.push_str(words);
+}
+
 /// What a session has heard, and how it is going.
 struct Session {
     events: UnboundedSender<DictationEvent>,
     /// Utterances so far, joined with a space.
     text: String,
+    /// The latest guess at an utterance whose own words have not come, and
+    /// which one. Never more than one: nothing is guessed at while an
+    /// utterance that has ended waits for its words.
+    guess: Option<(u64, String)>,
     /// Somebody is talking: between a `Started` and its `Ended`.
     hearing: bool,
     /// Audio fed in all.
@@ -169,21 +193,61 @@ impl Session {
         self.events.send(event).is_ok()
     }
 
+    /// Everything heard, the guess and all.
+    fn all(&self) -> String {
+        let mut all = self.text.clone();
+        if let Some((_, words)) = &self.guess {
+            add_words(&mut all, words);
+        }
+        all
+    }
+
+    fn say_heard(&self) -> bool {
+        let pending = self.guess.as_ref().map(|(_, words)| words.clone()).unwrap_or_default();
+        self.send(DictationEvent::Heard { text: self.all(), pending })
+    }
+
+    /// Take in a guess at an utterance not yet over.
+    fn hearing_so_far(&mut self, utterance: u64, words: &str) -> bool {
+        let words = words.trim();
+        // A recogniser ends whatever it is given as a sentence. This one is not
+        // over, and a full stop that comes and goes after each word is noise.
+        let words = if words.ends_with("..") {
+            words
+        } else {
+            words.strip_suffix(['.', '\u{3002}']).unwrap_or(words)
+        };
+        // One with no words in it says less than the one before.
+        if words.is_empty() || self.guess.as_ref().is_some_and(|(_, had)| had == words) {
+            return true;
+        }
+        self.guess = Some((utterance, words.to_string()));
+        self.say_heard()
+    }
+
     /// Take in what the recogniser made of an utterance.
-    fn transcribed(&mut self, result: CommandResult<String>) -> bool {
+    fn transcribed(&mut self, utterance: u64, result: CommandResult<String>) -> bool {
+        let guess = self.guess.take_if(|(of, _)| *of == utterance).map(|(_, words)| words);
         match result {
             Ok(words) => {
                 let words = words.trim();
-                if words.is_empty() {
+                add_words(&mut self.text, words);
+                // Nothing in it after all: said only if something was shown.
+                if words.is_empty() && guess.is_none() {
                     return true;
                 }
-                if !self.text.is_empty() {
-                    self.text.push(' ');
-                }
-                self.text.push_str(words);
-                self.send(DictationEvent::Heard { text: self.text.clone() })
+                self.say_heard()
             }
-            Err(e) => self.send(DictationEvent::Trouble { message: e.message }),
+            Err(e) => {
+                // What was made out of it on the way is all there will be.
+                if let Some(words) = guess {
+                    add_words(&mut self.text, &words);
+                    if !self.say_heard() {
+                        return false;
+                    }
+                }
+                self.send(DictationEvent::Trouble { message: e.message })
+            }
         }
     }
 
@@ -196,8 +260,7 @@ impl Session {
 
     /// The end of the session, with the words or without.
     fn end(&self, reason: DictationEnd, error: Option<String>) {
-        let text =
-            if reason == DictationEnd::Cancelled { String::new() } else { self.text.clone() };
+        let text = if reason == DictationEnd::Cancelled { String::new() } else { self.all() };
         let _ = self.send(DictationEvent::Ended { reason, text, error });
     }
 }
@@ -209,8 +272,15 @@ async fn run(
     events: UnboundedSender<DictationEvent>,
 ) {
     let LiveTranscription { control, events: mut live_events } = live;
-    let mut session =
-        Session { events, text: String::new(), hearing: false, fed: 0, quiet: 0, pause: None };
+    let mut session = Session {
+        events,
+        text: String::new(),
+        guess: None,
+        hearing: false,
+        fed: 0,
+        quiet: 0,
+        pause: None,
+    };
     let silence_limit = samples_in(SILENCE_LIMIT);
     let time_limit = samples_in(TIME_LIMIT);
     if !session.send(DictationEvent::State { state: DictationState::Listening }) {
@@ -279,11 +349,16 @@ async fn run(
                         return;
                     }
                 }
-                Some(LiveEvent::Transcribed { result, .. }) => {
+                Some(LiveEvent::Hearing { utterance, text }) => {
+                    if !session.hearing_so_far(utterance, &text) {
+                        return;
+                    }
+                }
+                Some(LiveEvent::Transcribed { utterance, result, .. }) => {
                     if let Ok(words) = &result {
                         control.remember(words);
                     }
-                    if !session.transcribed(result) {
+                    if !session.transcribed(utterance, result) {
                         return;
                     }
                 }
@@ -318,8 +393,8 @@ async fn run(
                 },
                 event = live_events.recv() => match event {
                     None => return true,
-                    Some(LiveEvent::Transcribed { result, .. }) => {
-                        if !session.transcribed(result) {
+                    Some(LiveEvent::Transcribed { utterance, result, .. }) => {
+                        if !session.transcribed(utterance, result) {
                             return false;
                         }
                     }
@@ -482,7 +557,7 @@ mod tests {
     async fn until_heard(link: &mut DictationLink, wanted: &str) {
         loop {
             match next(link).await.expect("the session ended first") {
-                DictationEvent::Heard { text } if text == wanted => return,
+                DictationEvent::Heard { text, .. } if text == wanted => return,
                 DictationEvent::Ended { reason, .. } => panic!("ended ({reason:?}) not {wanted:?}"),
                 _ => {}
             }
@@ -789,5 +864,75 @@ mod tests {
         assert_eq!(reason, DictationEnd::Failed);
         assert_eq!(text, "said 2");
         assert_eq!(error.as_deref(), Some("The microphone was unplugged."));
+    }
+
+    fn bare() -> (Session, UnboundedReceiver<DictationEvent>) {
+        let (events, sent) = tokio::sync::mpsc::unbounded_channel();
+        let session = Session {
+            events,
+            text: String::new(),
+            guess: None,
+            hearing: false,
+            fed: 0,
+            quiet: 0,
+            pause: Some(0),
+        };
+        (session, sent)
+    }
+
+    fn heard(sent: &mut UnboundedReceiver<DictationEvent>) -> Option<(String, String)> {
+        match sent.try_recv() {
+            Ok(DictationEvent::Heard { text, pending }) => Some((text, pending)),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_guess_is_shown_and_then_replaced_by_the_words() {
+        let (mut session, mut sent) = bare();
+        session.transcribed(1, Ok("Hello.".into()));
+        assert_eq!(heard(&mut sent), Some(("Hello.".into(), String::new())));
+        session.hearing_so_far(2, "how our");
+        assert_eq!(heard(&mut sent), Some(("Hello. how our".into(), "how our".into())));
+        // The same again, ended as a sentence, or nothing at all, changes nothing.
+        session.hearing_so_far(2, "how our.");
+        session.hearing_so_far(2, " ");
+        assert_eq!(heard(&mut sent), None);
+        session.transcribed(2, Ok("How are you?".into()));
+        assert_eq!(heard(&mut sent), Some(("Hello. How are you?".into(), String::new())));
+    }
+
+    #[test]
+    fn a_guess_with_no_words_after_all_is_taken_back() {
+        let (mut session, mut sent) = bare();
+        session.hearing_so_far(1, "um");
+        assert!(!session.paused(), "a guess is not something said");
+        heard(&mut sent);
+        session.transcribed(1, Ok(String::new()));
+        assert_eq!(heard(&mut sent), Some((String::new(), String::new())));
+    }
+
+    #[test]
+    fn a_guess_is_kept_when_the_words_never_come() {
+        let (mut session, mut sent) = bare();
+        session.hearing_so_far(1, "buy milk");
+        heard(&mut sent);
+        session.transcribed(1, Err(CommandError::new(codes::INTERNAL, "no good")));
+        assert_eq!(heard(&mut sent), Some(("buy milk".into(), String::new())));
+        assert!(matches!(sent.try_recv(), Ok(DictationEvent::Trouble { .. })));
+        session.hearing_so_far(2, "and eggs");
+        heard(&mut sent);
+        session.end(DictationEnd::Stopped, None);
+        assert!(matches!(
+            sent.try_recv(),
+            Ok(DictationEvent::Ended { text, .. }) if text == "buy milk and eggs"
+        ));
+    }
+
+    #[test]
+    fn an_older_servers_words_are_all_settled() {
+        let event: DictationEvent =
+            serde_json::from_str(r#"{"type":"heard","text":"hi"}"#).unwrap();
+        assert!(matches!(event, DictationEvent::Heard { pending, .. } if pending.is_empty()));
     }
 }

@@ -31,6 +31,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -57,7 +58,11 @@ import kotlin.math.min
  *  The bar over the keys is where Gboard has its own: Ask and Rewrite at one
  *  end and the microphone at the other. When there is something to say -- why
  *  Jatayu cannot help here, what is being heard -- the words take the place of
- *  the buttons. */
+ *  the buttons.
+ *
+ *  What is dictated goes in the field while it is being said, as composing text
+ *  does, and the written-up text takes its place at the end. A request to Ask
+ *  is only heard: its words stay in the bar. */
 class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   private val main = Handler(Looper.getMainLooper())
   private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -99,6 +104,18 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   private var audioRecord: AudioRecord? = null
   private var recordingStop: AtomicBoolean? = null
   private var dictationSeq = 0
+
+  /** Dictated words are in the field, composing: still to be changed. */
+  private var inField = false
+  private var inFieldText = ""
+  /** A space, where they follow on from a word. */
+  private var inFieldLead = ""
+  /** What was selected, which they took the place of. */
+  private var inFieldReplaced = ""
+  /** The field has been seen to say where they are. Not every one does. */
+  private var inFieldSeen = false
+  /** The app began the field again, and they are ordinary text in it now. */
+  private var inFieldPlain = false
 
   private var pendingText = ""
   private var pendingKind = ""
@@ -282,7 +299,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   // ----- what the keys do ---------------------------------------------------------
 
   override fun onText(text: String) {
-    clearUndo()
+    typing()
     val ic = currentInputConnection ?: return
     if (text == " " && secondSpace()) {
       ic.beginBatchEdit()
@@ -316,7 +333,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   override fun onGlobe() = globe()
 
   override fun onMoveCursor(by: Int) {
-    clearUndo()
+    typing()
     val ic = currentInputConnection ?: return
     val field = if (editorInfo()?.inputType == 0) null else ic.getExtractedText(ExtractedTextRequest(), 0)
     if (field == null) {
@@ -344,6 +361,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, candidatesStart: Int, candidatesEnd: Int,
   ) {
     super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd)
+    followInField(newStart, newEnd, candidatesEnd)
     capitalise()
   }
 
@@ -362,6 +380,14 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
 
   override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
     super.onStartInputView(info, restarting)
+    if (restarting && inField && info != null && !isPrivate(info) && fieldSignature() == actionSignature) {
+      // The same field, begun again because its words changed: ours did.
+      currentInputConnection?.finishComposingText()
+      inFieldPlain = true
+      inFieldSeen = false
+      pad.again(info.imeOptions)
+      return
+    }
     cancelDictation()
     clearPreview()
     clearUndo()
@@ -543,6 +569,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     dictationContext = editorContext()
     dictationApp = editorInfo()?.packageName.orEmpty()
     actionSignature = fieldSignature()
+    settleInField()
     clearUndo()
     clearPreview()
     setStatus(if (ask) "Listening for your request…" else "Listening…")
@@ -551,6 +578,8 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
       override fun onHeard(text: String) {
         main.post {
           if (seq != dictationSeq || dictation == null) return@post
+          // Nothing after all, of what seemed to be something, is shown as that.
+          if (dictationMode == "dictate" && (text.isNotBlank() || inField) && showInField(text)) return@post
           if (text.isNotBlank()) showLiveTranscript(text)
         }
       }
@@ -561,11 +590,13 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
           stopAudio()
           dictation = null
           if (reason == "cancelled" || reason == "failed") {
+            settleInField()
             clearPreview()
             notice(if (reason == "failed") "Dictation failed" else "Cancelled")
             return@post
           }
           if (text.isBlank()) {
+            finishInField("")
             clearPreview()
             notice("Nothing heard")
             return@post
@@ -578,7 +609,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
             io.launch { runAsk(text, context, app) }
           } else {
             setStatus("Writing it up…")
-            io.launch { runDictateCleanup(text, context, app) }
+            io.launch { runDictateCleanup(text, context, app, seq) }
           }
         }
       }
@@ -588,6 +619,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
           if (seq != dictationSeq) return@post
           stopAudio()
           dictation = null
+          settleInField()
           clearPreview()
           problem(KeyboardError(code, message))
         }
@@ -670,8 +702,105 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     dictation = null
     session?.cancel()
     stopAudio()
+    settleInField()
     clearPreview()
     updateBar()
+  }
+
+  /** Show the words heard so far in the field, in place of those shown before.
+   *  False when this is not the field they are for, or it takes no words that
+   *  are still to change (a terminal, a game). */
+  private fun showInField(heard: String): Boolean {
+    if (lockedOrPrivate || fieldSignature() != actionSignature || editorInfo()?.inputType == 0) return false
+    val ic = currentInputConnection ?: return false
+    if (!inField) {
+      val before = beforeCursor(1)
+      val follows = before.isNotEmpty() && !before[0].isWhitespace() && before[0] !in "([{\"'“‘"
+      inFieldLead = if (follows) " " else ""
+      inFieldReplaced = selectedText()
+      inFieldText = ""
+      inFieldSeen = false
+      inFieldPlain = false
+      inField = true
+    }
+    val words = if (heard.isBlank()) "" else inFieldLead + heard
+    if (words != inFieldText && !putInField(ic, words, false)) stopForCursor()
+    return true
+  }
+
+  /** Put `words` in place of those shown, to stay or still to change. False
+   *  when they are no longer where they were put. */
+  private fun putInField(ic: InputConnection, words: String, stay: Boolean): Boolean {
+    ic.beginBatchEdit()
+    try {
+      if (inFieldPlain && inFieldText.isNotEmpty()) {
+        if (beforeCursor(inFieldText.length) != inFieldText) return false
+        ic.deleteSurroundingText(inFieldText.length, 0)
+      }
+      inFieldPlain = false
+      if (stay) ic.commitText(words, 1) else ic.setComposingText(words, 1)
+      inFieldText = words
+      return true
+    } finally {
+      ic.endBatchEdit()
+    }
+  }
+
+  /** Somebody touched the field somewhere else, or it settled the words
+   *  itself: putting them in again would write them twice. */
+  private fun followInField(start: Int, end: Int, composingEnd: Int) {
+    if (!inField || inFieldPlain || inFieldText.isEmpty()) return
+    if (composingEnd >= 0) inFieldSeen = true
+    if (inFieldSeen && (start != composingEnd || end != composingEnd)) stopForCursor()
+  }
+
+  private fun stopForCursor() {
+    cancelDictation()
+    notice("Stopped: the cursor moved")
+  }
+
+  /** Leave the words in the field as they are. Undo takes them out, and puts
+   *  back what they took the place of. */
+  private fun settleInField() {
+    if (!inField) return
+    inField = false
+    currentInputConnection?.finishComposingText()
+    undoInField()
+  }
+
+  private fun undoInField() {
+    if (inFieldText.isNotEmpty()) {
+      undoLength = inFieldText.length
+      undoText = inFieldText
+      undoOriginal = inFieldReplaced.ifEmpty { null }
+      undoSignature = actionSignature
+    }
+    inFieldText = ""
+  }
+
+  /** Put `text` in the field in place of the words shown there. When it is
+   *  empty, what they took the place of is put back. */
+  private fun finishInField(text: String) {
+    if (!inField) return
+    val ic = currentInputConnection
+    val same = !lockedOrPrivate && fieldSignature() == actionSignature
+    // Said before the field answers that nothing is composing any more.
+    inField = false
+    val words = if (text.isEmpty()) inFieldReplaced else inFieldLead + text
+    if (ic == null || !same || !putInField(ic, words, true)) ic?.finishComposingText()
+    else if (text.isEmpty()) inFieldText = ""
+    undoInField()
+    setStatus("")
+  }
+
+  /** A key was pressed: the words shown are kept as they are, and what was
+   *  still to come of them is not waited for. */
+  private fun typing() {
+    if (inField) {
+      cancelDictation()
+      setStatus("")
+    }
+    clearUndo()
   }
 
   private fun showLiveTranscript(text: String) = setStatus(text.takeLast(200))
@@ -693,7 +822,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     }
   }
 
-  private fun runDictateCleanup(transcript: String, context: String, app: String) {
+  private fun runDictateCleanup(transcript: String, context: String, app: String, seq: Int) {
     val current = client ?: return
     try {
       val args = JSONObject()
@@ -703,11 +832,18 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
         .put("clean", true)
       val result = current.call("dictate", args)
       val text = result.optString("result", transcript)
-      main.post { showPreview(text.ifBlank { transcript }, "dictate", "", false) }
+      main.post { showDictated(text.ifBlank { transcript }, seq) }
     } catch (e: KeyboardError) {
       // Keep what was heard rather than losing it when the computer refuses.
-      main.post { showPreview(transcript, "dictate", "", false) }
+      main.post { showDictated(transcript, seq) }
     }
+  }
+
+  /** What was dictated, written up: in place of the words in the field, or to
+   *  be put there when they could not be shown in it. */
+  private fun showDictated(text: String, seq: Int) {
+    if (seq != dictationSeq) return
+    if (inField) finishInField(text) else showPreview(text, "dictate", "", false)
   }
 
   private fun startRewrite() {
@@ -837,7 +973,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   }
 
   private fun deleteOne() {
-    clearUndo()
+    typing()
     val ic = currentInputConnection ?: return
     // A field with no type -- a terminal, a game -- takes key presses only.
     if (editorInfo()?.inputType == 0) {
@@ -854,7 +990,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   }
 
   private fun enter() {
-    clearUndo()
+    typing()
     val info = editorInfo()
     val noAction = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
     if (noAction || !sendDefaultEditorAction(true)) {

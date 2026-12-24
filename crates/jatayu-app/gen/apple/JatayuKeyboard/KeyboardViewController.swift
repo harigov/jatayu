@@ -9,6 +9,10 @@
 // of the buttons. A keyboard cannot open its app, so what needs doing there is
 // said in full.
 //
+// What is dictated goes in the field while it is being said, marked as words
+// not yet settled are (`InField`), and the written-up text takes its place at
+// the end. A request to Ask is only heard: its words stay in the bar.
+//
 // In a field that is private (`isPrivate`, at the end) the keyboard only
 // types: nothing is heard, read from it or sent.
 
@@ -53,6 +57,21 @@ final class KeyboardViewController: UIInputViewController {
   private var dictation: KeyboardDictation?
   private var dictationMode = ""
   private var dictationContext = ""
+
+  /// Dictated words in the field, marked: still to be changed.
+  private struct InField {
+    var text = ""
+    /// What they were before, for a field a moment behind.
+    var last = ""
+    /// A space, where they follow on from a word.
+    let lead: String
+    /// What was selected, which they took the place of.
+    let replaced: String
+    /// The field has been seen to say they are before the cursor. Not every
+    /// one counts marked text there.
+    var seen = false
+  }
+  private var inField: InField?
 
   private var pendingText = ""
   private var pendingKind = ""
@@ -299,6 +318,7 @@ final class KeyboardViewController: UIInputViewController {
     super.viewDidDisappear(animated)
     work?.cancel()
     work = nil
+    settleInField()
     endDictation(cancel: true)
     clearPreview()
     clearUndo()
@@ -482,6 +502,7 @@ final class KeyboardViewController: UIInputViewController {
     dictationContext = contextText()
     actionDocument = fieldID()
     work?.cancel()
+    settleInField()
     clearUndo()
     clearPreview()
     guard let session = client.openDictation(listener: self) else {
@@ -499,14 +520,110 @@ final class KeyboardViewController: UIInputViewController {
     microphone.stop()
   }
 
+  /// Show the words heard so far in the field, in place of those shown before.
+  /// False when this is not the field they are for.
+  private func showInField(_ heard: String) -> Bool {
+    guard fieldStillActive else { return false }
+    if cursorMoved {
+      settleInField()
+      endDictation(cancel: true)
+      notice("Stopped: the cursor moved")
+      return true
+    }
+    let proxy = textDocumentProxy
+    if inField == nil {
+      let before = proxy.documentContextBeforeInput?.last
+      let follows = before.map { !$0.isWhitespace && !"([{\"'“‘".contains($0) } ?? false
+      inField = InField(lead: follows ? " " : "", replaced: proxy.selectedText ?? "")
+    }
+    mark(heard)
+    return true
+  }
+
+  private func mark(_ text: String) {
+    guard var shown = inField else { return }
+    let words = text.isEmpty ? "" : shown.lead + text
+    guard words != shown.text else { return }
+    let end = NSRange(location: (words as NSString).length, length: 0)
+    textDocumentProxy.setMarkedText(words, selectedRange: end)
+    shown.last = shown.text
+    shown.text = words
+    inField = shown
+  }
+
+  /// Somebody touched the field somewhere else, which settles the words there
+  /// as they are: marking them again would write them twice.
+  private var cursorMoved: Bool {
+    guard let shown = inField, !shown.text.isEmpty else { return false }
+    let before = textDocumentProxy.documentContextBeforeInput ?? ""
+    if [shown.text, shown.last].contains(where: { !$0.isEmpty && before.hasSuffix($0.suffix(20)) }) {
+      inField?.seen = true
+      return false
+    }
+    return shown.seen
+  }
+
+  /// Leave the words in the field as they are. Undo takes them out, and puts
+  /// back what they took the place of.
+  private func settleInField() {
+    guard let shown = inField else { return }
+    inField = nil
+    textDocumentProxy.unmarkText()
+    guard !shown.text.isEmpty else { return }
+    undoText = shown.text
+    undoOriginal = shown.replaced.isEmpty ? nil : shown.replaced
+    undoDocument = actionDocument
+    updateBar()
+  }
+
+  /// Put `text` in the field in place of the words shown there. When it is
+  /// empty, what they took the place of is put back.
+  private func finishInField(_ text: String) {
+    guard fieldStillActive, !cursorMoved, let shown = inField else {
+      settleInField()
+      setStatus("")
+      return
+    }
+    if text.isEmpty {
+      let end = NSRange(location: (shown.replaced as NSString).length, length: 0)
+      textDocumentProxy.setMarkedText(shown.replaced, selectedRange: end)
+      textDocumentProxy.unmarkText()
+      inField = nil
+    } else {
+      mark(text)
+      settleInField()
+    }
+    setStatus("")
+  }
+
+  /// A key was pressed: the words shown are kept as they are, and what was
+  /// still to come of them is not waited for.
+  private func typing() {
+    guard inField != nil else {
+      clearUndo()
+      return
+    }
+    settleInField()
+    clearUndo()
+    work?.cancel()
+    endDictation(cancel: true)
+    setStatus("")
+  }
+
   private func write(_ heard: String) {
-    guard mayRead, let client else { return }
+    guard mayRead, let client else {
+      settleInField()
+      return
+    }
     let mode = dictationMode
     setStatus(mode == "ask" ? "Thinking…" : "Writing it up…")
     var args: JSONMap = ["text": heard, "context": dictationContext]
     if mode == "dictate" { args["clean"] = true }
     ask(client, mode == "ask" ? "ask_assistant" : "dictate", args) { [weak self] answer in
       switch answer {
+      case .success(let text) where mode == "dictate" && self?.inField != nil:
+        self?.finishInField(text.isEmpty ? heard : text)
+      case .failure where mode == "dictate" && self?.inField != nil: self?.finishInField(heard)
       case .success(let text) where !text.isEmpty: self?.showPreview(text, kind: mode)
       // Keep what was heard rather than losing it when the computer refuses.
       case _ where mode == "dictate": self?.showPreview(heard, kind: mode)
@@ -642,13 +759,13 @@ final class KeyboardViewController: UIInputViewController {
 
 extension KeyboardViewController: KeyboardKeysDelegate {
   func keysTyped(_ text: String) {
-    clearUndo()
+    typing()
     textDocumentProxy.insertText(text)
     followField()
   }
 
   func keysSpaced() {
-    clearUndo()
+    typing()
     let proxy = textDocumentProxy
     // Two spaces quickly after a word are a full stop, as on the phone's own.
     let now = ProcessInfo.processInfo.systemUptime
@@ -666,7 +783,7 @@ extension KeyboardViewController: KeyboardKeysDelegate {
   }
 
   func keysDeleted(word: Bool) {
-    clearUndo()
+    typing()
     let proxy = textDocumentProxy
     var count = 1
     if word, proxy.selectedText == nil, let before = proxy.documentContextBeforeInput {
@@ -678,13 +795,13 @@ extension KeyboardViewController: KeyboardKeysDelegate {
   }
 
   func keysEntered() {
-    clearUndo()
+    typing()
     textDocumentProxy.insertText("\n")
     followField()
   }
 
   func keysMovedCursor(by: Int) {
-    clearUndo()
+    typing()
     textDocumentProxy.adjustTextPosition(byCharacterOffset: by)
   }
 
@@ -706,6 +823,7 @@ extension KeyboardViewController: KeyboardMicrophoneDelegate {
 
   func microphoneFailed(_ message: String) {
     guard dictation != nil else { return }
+    settleInField()
     endDictation(cancel: true)
     notice(message)
   }
@@ -713,16 +831,20 @@ extension KeyboardViewController: KeyboardMicrophoneDelegate {
 
 extension KeyboardViewController: KeyboardDictationListener {
   func dictationHeard(_ text: String) {
-    guard dictation != nil, !text.isEmpty else { return }
-    setStatus(text)
+    // Nothing after all, of what seemed to be something, is shown as that.
+    guard dictation != nil, !text.isEmpty || inField != nil else { return }
+    if dictationMode == "dictate", showInField(text) { return }
+    setStatus(text.isEmpty ? "Listening…" : text)
   }
 
   func dictationEnded(text: String, reason: String) {
     guard dictation != nil else { return }
     endDictation(cancel: false)
     if reason == "cancelled" || reason == "failed" {
+      settleInField()
       notice(reason == "failed" ? "Dictation failed" : "Cancelled")
     } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      finishInField("")
       notice("Nothing heard")
     } else {
       write(text)
@@ -731,6 +853,7 @@ extension KeyboardViewController: KeyboardDictationListener {
 
   func dictationFailed(message: String, code: String) {
     guard dictation != nil else { return }
+    settleInField()
     endDictation(cancel: false)
     problem(KeyboardError(code: code, message: message))
   }
