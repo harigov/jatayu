@@ -21,7 +21,8 @@ The real words come first, so a guess is made only when
 - nothing else is being heard, and the sentence is still going;
 - there is at least 0.8 s of it, and 0.4 s more than last time;
 - as long has passed since the last guess as that one took, so guessing never
-  has the recogniser more than half the time;
+  has the recogniser more than half the time -- 1.5 s at most, since the first
+  one also waits for the model to load;
 - the last three did not each take over 1.5 s: a computer that slow gets none.
 
 A recogniser reached over a connection is not asked for guesses

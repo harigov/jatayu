@@ -302,8 +302,9 @@ impl Guessing {
             tracing::info!(?took, "this speech model is too slow to hear words as they are said");
         }
         // As long again before the next, so that hearing early never has the
-        // recogniser more than half the time.
-        self.not_before = tokio::time::Instant::now() + took;
+        // recogniser more than half the time. Not for longer than that is
+        // worth: the first guess also waits for the recogniser to load.
+        self.not_before = tokio::time::Instant::now() + took.min(TOO_SLOW);
     }
 }
 
@@ -992,7 +993,7 @@ mod tests {
         // is said next.
         live.control.feed(vec![1; SECOND]);
         live.control.feed(vec![2; SECOND / 2]);
-        assert_eq!(take(&mut live.events, 2).await, ["S1", "H1 \"8000 from 2\""]);
+        assert_eq!(take(&mut live.events, 1).await, ["S1"], "too little to guess at yet");
         live.control.feed(vec![3; SECOND]);
         assert_eq!(take(&mut live.events, 1).await, ["H1 \"24000 from 2\""]);
         live.control.feed(vec![4; SECOND]);
@@ -1048,6 +1049,10 @@ mod tests {
         };
         assert!(guessing.due().is_some());
         assert!(guessing.due().is_none(), "nothing new since");
+        guessing.took(Duration::from_secs(60));
+        let rest = guessing.not_before - tokio::time::Instant::now();
+        assert!(rest <= TOO_SLOW, "one that waited for the model does not silence the rest");
+        guessing.slow = 0;
         for _ in 0..SLOW_IN_A_ROW {
             guessing.took(TOO_SLOW + Duration::from_millis(1));
         }

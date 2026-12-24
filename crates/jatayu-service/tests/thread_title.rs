@@ -1,6 +1,7 @@
 //! A conversation's title: written by the small model once its first answer is
 //! in, against a fake model on loopback, and changed by hand.
 
+#[allow(dead_code)]
 mod support;
 
 use std::sync::{Arc, Mutex};
@@ -40,12 +41,10 @@ async fn fake_model(title: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {
                         format!("data: {said}\n\ndata: {done}\n\ndata: [DONE]\n\n"),
                     )
                 } else {
-                    // Other small asks are made around a turn as well.
-                    let asked = request["messages"].to_string();
-                    if asked.contains("You name a conversation") {
-                        kept.lock().unwrap().push(asked);
-                    } else {
-                        eprintln!("another ask: {asked:.400}");
+                    // Not the one that follows, with what `submit` said.
+                    let messages = request["messages"].as_array().cloned().unwrap_or_default();
+                    if !messages.iter().any(|m| m["role"] == json!("tool")) {
+                        kept.lock().unwrap().push(request["messages"].to_string());
                     }
                     let arguments = json!({ "text": title }).to_string();
                     let answer = json!({
@@ -153,7 +152,8 @@ async fn a_new_conversation_is_named_and_a_name_given_by_hand_is_kept() {
     say(&svc, &id, "and with an index?").await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(title(&svc, &id).await, "Database work");
-    assert_eq!(asked.lock().unwrap().len(), 1, "a thread with a name is not asked about");
+    let asked = asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1, "a thread with a name is not asked about: {asked:#?}");
 
     let empty = json!({ "id": id, "title": " " });
     assert!(svc.call(Ctx::local(), "rename_conversation", empty).await.is_err());

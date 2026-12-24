@@ -210,6 +210,13 @@ impl Session {
     /// Take in a guess at an utterance not yet over.
     fn hearing_so_far(&mut self, utterance: u64, words: &str) -> bool {
         let words = words.trim();
+        // A recogniser ends whatever it is given as a sentence. This one is not
+        // over, and a full stop that comes and goes after each word is noise.
+        let words = if words.ends_with("..") {
+            words
+        } else {
+            words.strip_suffix(['.', '\u{3002}']).unwrap_or(words)
+        };
         // One with no words in it says less than the one before.
         if words.is_empty() || self.guess.as_ref().is_some_and(|(_, had)| had == words) {
             return true;
@@ -887,8 +894,8 @@ mod tests {
         assert_eq!(heard(&mut sent), Some(("Hello.".into(), String::new())));
         session.hearing_so_far(2, "how our");
         assert_eq!(heard(&mut sent), Some(("Hello. how our".into(), "how our".into())));
-        // The same again, or nothing at all, changes nothing.
-        session.hearing_so_far(2, "how our");
+        // The same again, ended as a sentence, or nothing at all, changes nothing.
+        session.hearing_so_far(2, "how our.");
         session.hearing_so_far(2, " ");
         assert_eq!(heard(&mut sent), None);
         session.transcribed(2, Ok("How are you?".into()));

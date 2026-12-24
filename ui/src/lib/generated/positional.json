@@ -191,6 +191,7 @@
   "recordProgress": ["progress"],
   "refreshStocks": [],
   "removeFromQueue": ["ids"],
+  "renameConversation": ["id", "title"],
   "renameFolder": ["path", "name"],
   "renderStoryAudio": ["id"],
   "rescanFiles": [],
@@ -291,6 +292,5 @@
   "updateExperiment": ["goal", "experiment", "change"],
   "workoutZones": ["id"],
   "writeArticle": ["id"],
-  "writeImport": ["handle", "offset", "data"],
-  "renameConversation": ["id", "title"]
+  "writeImport": ["handle", "offset", "data"]
 }
