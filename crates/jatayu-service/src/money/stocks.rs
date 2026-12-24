@@ -24,6 +24,7 @@
 //!
 //! Nothing logged here names more than a stock's id.
 
+use super::backoff;
 use super::prices::{self, PriceError, Series};
 use crate::ctx::Scope;
 use crate::error::{CommandError, CommandResult, codes};
@@ -70,8 +71,6 @@ const MINUTE_WAITS: u32 = 2;
 
 const SUCCESS_INTERVAL: SignedDuration = SignedDuration::from_hours(6);
 const UNKNOWN_INTERVAL: SignedDuration = SignedDuration::from_hours(24);
-const BACKOFF_FIRST_MINUTES: i64 = 15;
-const BACKOFF_MOST_MINUTES: i64 = 24 * 60;
 
 const LONGEST_SLEEP: Duration = Duration::from_secs(30 * 60);
 const SHORTEST_SLEEP: Duration = Duration::from_secs(60);
@@ -749,11 +748,6 @@ async fn failed(
         Ok(Step::Failed(why))
     })
     .await
-}
-
-fn backoff(failures_before: u32) -> SignedDuration {
-    let minutes = BACKOFF_FIRST_MINUTES.saturating_mul(1i64 << failures_before.min(16));
-    SignedDuration::from_mins(minutes.min(BACKOFF_MOST_MINUTES))
 }
 
 /// The key was refused: leave it alone until something changes, say so beside
