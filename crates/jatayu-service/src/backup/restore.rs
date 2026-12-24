@@ -128,7 +128,7 @@ pub async fn read_header(target: &Target) -> Result<VaultHeader, BackupError> {
 /// Backups of a vault in another format than this build's: before Jatayu
 /// 1.0, every value was sealed under labels this build no longer knows, so
 /// the password would only fail to open them -- said as it is instead.
-fn refuse_other_format(format: u32) -> Result<(), BackupError> {
+pub(super) fn refuse_other_format(format: u32) -> Result<(), BackupError> {
     use jatayu_core::vault::FORMAT_VERSION;
     match format {
         f if f == FORMAT_VERSION => Ok(()),
@@ -151,12 +151,25 @@ pub async fn open_repository(
     password: Option<&str>,
     allow_unencrypted: bool,
 ) -> Result<(VaultHeader, BackupKeys), BackupError> {
+    open_repository_with(target, allow_unencrypted, |header| {
+        BackupKeys::from_header(header, password, allow_unencrypted)
+    })
+    .await
+}
+
+/// [`open_repository`], with `keys` to take the keys from the header: by the
+/// password, or by the recovery code ([`super::bring_back`]).
+pub(super) async fn open_repository_with(
+    target: &Target,
+    allow_unencrypted: bool,
+    keys: impl FnOnce(&VaultHeader) -> jatayu_core::Result<BackupKeys>,
+) -> Result<(VaultHeader, BackupKeys), BackupError> {
     let header = read_header(target).await?;
     refuse_other_format(header.format)?;
     if !header.is_encrypted() && !allow_unencrypted {
         return Err(BackupError::Refused(UNENCRYPTED_BACKUP_REFUSAL.into()));
     }
-    let keys = BackupKeys::from_header(&header, password, allow_unencrypted)?;
+    let keys = keys(&header)?;
     match repo::marker(target).await? {
         Some(m) if m.repository == keys.repository_id() => Ok((header, keys)),
         Some(_) => Err(BackupError::Refused(
@@ -198,9 +211,6 @@ pub async fn restore_opened(
             options.into.display()
         )));
     }
-    if let Some(p) = progress {
-        p.totals(manifest.files.len() as u64, manifest.bytes());
-    }
 
     // Where the files folder's files go, settled before anything is
     // downloaded: a restore that finds the folder cannot be made -- a path
@@ -215,11 +225,33 @@ pub async fn restore_opened(
         default_folder.as_deref(),
     ) {
         FilesDestination::Nowhere | FilesDestination::NeedsFolder => None,
-        FilesDestination::To(root) => {
-            prepare_files_root(&root)?;
-            Some(root)
-        }
+        FilesDestination::To(root) => Some(root),
     };
+    let stage = files_root.map(Stage::open).transpose()?;
+
+    // What is there already is left alone: neither fetched nor counted.
+    let mut missing: Vec<FileEntry> = Vec::new();
+    let mut kept = 0;
+    if let Some(stage) = &stage {
+        for file in &files {
+            let path = file.path.strip_prefix(FILES_PREFIX).unwrap_or(&file.path);
+            if within(&stage.root, path)?.symlink_metadata().is_ok() {
+                kept += 1;
+            } else {
+                missing.push(FileEntry { path: path.to_string(), ..(*file).clone() });
+            }
+        }
+    }
+    let of =
+        |area: Area| manifest.files.iter().filter(move |f| f.area == area && !f.in_files_folder());
+    if let Some(p) = progress {
+        let config = options.config_into.iter().flat_map(|_| of(Area::Config));
+        let (files, bytes) = of(Area::Vault)
+            .chain(config)
+            .chain(&missing)
+            .fold((0, 0), |(files, bytes), f| (files + 1, bytes + f.size));
+        p.totals(files, bytes);
+    }
 
     jatayu_core::fsutil::create_private_dir(&options.into)?;
     let mut report = RestoreReport {
@@ -228,7 +260,7 @@ pub async fn restore_opened(
         server: manifest.server.clone(),
         ..RestoreReport::default()
     };
-    for file in manifest.files.iter().filter(|f| f.area == Area::Vault && !f.in_files_folder()) {
+    for file in of(Area::Vault) {
         if progress.is_some_and(Progress::cancelled) {
             return Err(BackupError::Cancelled);
         }
@@ -236,7 +268,7 @@ pub async fn restore_opened(
         report.files += 1;
         report.bytes += file.size;
     }
-    for file in manifest.files.iter().filter(|f| f.area == Area::Config) {
+    for file in of(Area::Config) {
         let Some(config) = &options.config_into else {
             report.config_left_out += 1;
             continue;
@@ -250,8 +282,25 @@ pub async fn restore_opened(
         report.config_restored.push(file.path.clone());
     }
 
-    match &files_root {
-        Some(root) => put_back_files(target, keys, &files, root, progress, &mut report).await?,
+    if let Some(stage) = &stage {
+        for file in &missing {
+            if progress.is_some_and(Progress::cancelled) {
+                return Err(BackupError::Cancelled);
+            }
+            write_file(target, keys, file, &stage.dir, false, progress).await?;
+        }
+    }
+
+    // Everything is here. Stopped before this, nothing has changed; from here
+    // on it is a matter of names, and it finishes.
+    if progress.is_some_and(Progress::cancelled) {
+        return Err(BackupError::Cancelled);
+    }
+    match stage {
+        Some(stage) => {
+            report.files_folder_kept = kept;
+            stage.put_in_place(&missing, &mut report)?;
+        }
         None => {
             report.files_folder_left_out = files.len() as u64;
             if !files.is_empty() {
@@ -375,33 +424,80 @@ fn prepare_files_root(root: &Path) -> Result<(), BackupError> {
     Ok(())
 }
 
-/// Put the files folder's files back under `root`, never over one that is
-/// already there, and mark the folder as Jatayu's.
-async fn put_back_files(
-    target: &Target,
-    keys: &BackupKeys,
-    files: &[&FileEntry],
-    root: &Path,
-    progress: Option<&Progress>,
-    report: &mut RestoreReport,
-) -> Result<(), BackupError> {
-    for file in files {
-        if progress.is_some_and(Progress::cancelled) {
-            return Err(BackupError::Cancelled);
+/// How the folders [`Stage`] makes are named.
+const STAGE_PREFIX: &str = "whole-";
+
+/// The files folder's files on their way back.
+///
+/// They are fetched into the files folder's own internal one -- the same
+/// disk, and nothing lists or watches it -- and moved to their places
+/// together once the whole copy is down. That folder may be the one the
+/// person is using right now. Dropped before the move, by a restore that was
+/// stopped or failed, this leaves the files folder as it was.
+struct Stage {
+    root: PathBuf,
+    dir: PathBuf,
+    /// `root` was made for this, and goes again if nothing comes of it.
+    made: bool,
+}
+
+impl Stage {
+    fn open(root: PathBuf) -> Result<Self, BackupError> {
+        let made = !root.exists();
+        prepare_files_root(&root)?;
+        let tmp = root.join(jatayu_core::files::INTERNAL_DIR).join("tmp");
+        // What a restore left when the app was closed or killed under it.
+        for left in std::fs::read_dir(&tmp).into_iter().flatten().flatten() {
+            if left.file_name().to_string_lossy().starts_with(STAGE_PREFIX) {
+                let _ = std::fs::remove_dir_all(left.path());
+            }
         }
-        let relative = file.path.strip_prefix(FILES_PREFIX).unwrap_or(&file.path);
-        if within(root, relative)?.symlink_metadata().is_ok() {
-            report.files_folder_kept += 1;
-            continue;
-        }
-        let entry = FileEntry { path: relative.to_string(), ..(*file).clone() };
-        write_file(target, keys, &entry, root, false, progress).await?;
-        report.files_folder_restored += 1;
-        report.files_folder_bytes += file.size;
+        let dir = tmp.join(format!("{STAGE_PREFIX}{:016x}", rand::random::<u64>()));
+        Ok(Self { root, dir, made })
     }
-    jatayu_core::files::disk::Folder::new(root).set_up()?;
-    report.files_folder = Some(root.display().to_string());
-    Ok(())
+
+    /// Move `files` to their places, never over anything there by now, and
+    /// mark the folder as Jatayu's. All of them, or none.
+    fn put_in_place(
+        mut self,
+        files: &[FileEntry],
+        report: &mut RestoreReport,
+    ) -> Result<(), BackupError> {
+        let mut placed = Vec::new();
+        for file in files {
+            let dest = within(&self.root, &file.path)?;
+            if dest.symlink_metadata().is_ok() {
+                report.files_folder_kept += 1;
+                continue;
+            }
+            if let Err(e) = place(&within(&self.dir, &file.path)?, &dest) {
+                for path in placed {
+                    let _ = std::fs::remove_file(path);
+                }
+                return Err(e);
+            }
+            placed.push(dest);
+            report.files_folder_restored += 1;
+            report.files_folder_bytes += file.size;
+        }
+        jatayu_core::files::disk::Folder::new(&self.root).set_up()?;
+        report.files_folder = Some(self.root.display().to_string());
+        self.made = false;
+        Ok(())
+    }
+}
+
+impl Drop for Stage {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+        if self.made {
+            // Each only if it is empty.
+            let internal = self.root.join(jatayu_core::files::INTERNAL_DIR);
+            for dir in [internal.join("tmp"), internal, self.root.clone()] {
+                let _ = std::fs::remove_dir(dir);
+            }
+        }
+    }
 }
 
 /// A file brought back from a copy.
@@ -526,6 +622,15 @@ fn place(staged: &Path, dest: &Path) -> Result<(), BackupError> {
     Ok(())
 }
 
+/// A file being written, gone with this unless it was given its real name.
+struct Partial(PathBuf);
+
+impl Drop for Partial {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// Lay one file down under `root`: its chunks fetched a few at a time, opened
 /// and checked, and written in order to a temporary name that becomes the
 /// real one once it is whole.
@@ -548,12 +653,15 @@ async fn write_file(
     if let Some(parent) = dest.parent() {
         make_dirs(root, parent, private)?;
     }
-    let partial = dest.with_extension(format!(
+    // Declared before `out`, so that the file is closed when this removes it:
+    // Windows deletes nothing that is open.
+    let partial = Partial(dest.with_extension(format!(
         "{}restoring",
         dest.extension().map(|e| format!("{}.", e.to_string_lossy())).unwrap_or_default()
-    ));
+    )));
+    let partial = &partial.0;
     let mut out =
-        create_partial(&partial, private).map_err(|e| jatayu_core::Error::io(&partial, e))?;
+        create_partial(partial, private).map_err(|e| jatayu_core::Error::io(partial, e))?;
     let mut written = 0u64;
     // Each chunk's name owned by its fetch, not borrowed from `file`: a
     // closure over `&String` returning a future is not general enough over
@@ -573,22 +681,25 @@ async fn write_file(
     }))
     .buffered(target.parallelism());
     while let Some(piece) = pieces.try_next().await? {
-        out.write_all(&piece).map_err(|e| jatayu_core::Error::io(&partial, e))?;
+        // Between pieces, not only between files: the database is one file.
+        if progress.is_some_and(Progress::cancelled) {
+            return Err(BackupError::Cancelled);
+        }
+        out.write_all(&piece).map_err(|e| jatayu_core::Error::io(partial, e))?;
         written += piece.len() as u64;
         if let Some(p) = progress {
             p.read(piece.len() as u64);
         }
     }
     if written != file.size {
-        let _ = std::fs::remove_file(&partial);
         return Err(BackupError::Refused(format!(
             "{} came back {written} bytes long, not {}",
             file.path, file.size
         )));
     }
-    out.sync_all().map_err(|e| jatayu_core::Error::io(&partial, e))?;
+    out.sync_all().map_err(|e| jatayu_core::Error::io(partial, e))?;
     drop(out);
-    std::fs::rename(&partial, &dest).map_err(|e| jatayu_core::Error::io(&dest, e))?;
+    std::fs::rename(partial, &dest).map_err(|e| jatayu_core::Error::io(&dest, e))?;
     if let Some(p) = progress {
         p.file_done();
     }

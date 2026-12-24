@@ -12,7 +12,8 @@ use std::path::PathBuf;
 #[derive(Parser, Debug)]
 #[command(name = "jatayu", about = "A private journal", version, disable_help_subcommand = true)]
 pub struct Cli {
-    /// Vault directory. Defaults to the platform data directory.
+    /// Vault directory. Defaults to the one the app last opened, or the
+    /// platform data directory.
     #[arg(long, short = 'C', global = true, env = "JATAYU_VAULT")]
     pub(crate) vault: Option<PathBuf>,
 

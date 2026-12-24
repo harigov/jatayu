@@ -8,8 +8,7 @@
 // Two things here are the Rust's rules said again, and both say where:
 // `normalizeDestination` is `Destination::normalized`, so the pane can tell
 // an edit from the same place typed differently, and `destinationUrl` is how
-// `jatayu restore` names a destination, so the command the pane offers is
-// one the command line takes.
+// `jatayu restore` names a destination, so what the pane shows can be typed.
 
 import { dateFormat, humanBytes, plural, pluralWord, relativeTime } from '../format'
 import {
@@ -19,6 +18,7 @@ import {
   type BackupReport,
   type BackupSettings,
   type Destination,
+  type OtherVault,
 } from '../types'
 
 export type DestinationKind = Destination['type']
@@ -35,17 +35,6 @@ export const DEFAULT_KEEP = 7
 
 /** `MAX_KEEP` in `crates/jatayu-core/src/backup.rs`. */
 export const MAX_KEEP = 100
-
-/**
- * Where a restore lays the vault down, in the command the pane offers.
- *
- * A real folder rather than a `<new folder>` placeholder: pasted into a
- * shell, angle brackets are redirections, and a command that has to be
- * edited before it does anything is one somebody gets wrong on the one day
- * they need it. Unquoted, so the shell expands the `~`; no spaces, so it
- * needs no quotes.
- */
-export const RESTORE_INTO = '~/jatayu-restored'
 
 /** How often, as the select says it. */
 export function frequencyLabel(hours: number): string {
@@ -206,41 +195,6 @@ export function destinationUrl(d: Destination): string {
 }
 
 /**
- * One word for a POSIX shell: as it is when nothing in it is special,
- * single-quoted when something is. A path with a space in it -- "Backup
- * Disk" -- is the ordinary case, not the odd one.
- */
-export function shellWord(word: string): string {
-  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word)) return word
-  return `'${word.replace(/'/g, `'\\''`)}'`
-}
-
-/**
- * The command that restores from `d`: the newest copy unless `snapshot`
- * names an older one, with whatever else the command line needs to reach
- * the same place -- an S3 region, endpoint or profile, a Google key file.
- */
-export function restoreCommand(
-  d: Destination,
-  opts: { snapshot?: string | null; config?: boolean; into?: string } = {},
-): string {
-  const n = normalizeDestination(d)
-  const words = ['jatayu', 'restore', shellWord(destinationUrl(n)), opts.into ?? RESTORE_INTO]
-  if (n.type === 's3') {
-    if (n.region) words.push('--region', shellWord(n.region))
-    if (n.endpoint) words.push('--endpoint', shellWord(n.endpoint))
-    // A profile only means anything to credentials read from this computer.
-    if (n.profile && n.credentials === 'thisComputer') words.push('--profile', shellWord(n.profile))
-  }
-  if (n.type === 'gcs' && n.credentialsFile) {
-    words.push('--credentials-file', shellWord(n.credentialsFile))
-  }
-  if (opts.snapshot) words.push('--snapshot', shellWord(opts.snapshot))
-  if (opts.config) words.push('--config')
-  return words.join(' ')
-}
-
-/**
  * A message from the vault, as a sentence the pane can show.
  *
  * The Rust writes its errors the way errors are written there -- "choose a
@@ -295,7 +249,13 @@ export function progressNote(p: BackupProgress): string {
   return `${sent} · ${p.filesDone.toLocaleString()} of ${p.filesTotal.toLocaleString()} ${pluralWord(p.filesTotal, 'file')}`
 }
 
-/** How far through the bytes a running backup is; `0` before it knows. */
+/** The line under a restore's meter: `1.2 GB of 24.3 GB · 812 of 4,812 files`. */
+export function restoreNote(p: BackupProgress): string {
+  if (p.filesTotal <= 0) return ''
+  return `${humanBytes(p.bytesDone)} of ${humanBytes(p.bytesTotal)} · ${p.filesDone.toLocaleString()} of ${p.filesTotal.toLocaleString()} ${pluralWord(p.filesTotal, 'file')}`
+}
+
+/** How far through the bytes a running backup or restore is; `0` before it knows. */
 export function progressValue(p: BackupProgress): number {
   return p.bytesTotal > 0 ? p.bytesDone / p.bytesTotal : 0
 }
@@ -319,4 +279,9 @@ export function whenLabel(iso: string): string {
     hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(iso))
+}
+
+/** Which vault it is, for somebody choosing between them. */
+export function otherVaultNote(v: OtherVault): string {
+  return `“${v.name || 'Vault'}”, ${v.until ? `in use until ${whenLabel(v.until)}` : 'not opened yet'}`
 }

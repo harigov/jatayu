@@ -788,6 +788,8 @@ class AppState {
    * that is already locked and, worse, would do it over the wire.
    */
   async lockedElsewhere() {
+    // This window is putting another vault in place of that one.
+    if (this.switching) return
     this.#teardown()
     this.screenOnly = false
     this.screen = 'locked'
@@ -1237,6 +1239,84 @@ class AppState {
       this.error = errorMessage(e)
       throw e
     }
+  }
+
+  /**
+   * Set while this window puts another vault in place of the open one, so that
+   * the old one locking behind it is not taken for being locked out.
+   */
+  switching = false
+
+  /** Leave this vault for the one at `path`. What was typed is written first,
+   *  and nothing of the old one is left on screen. */
+  async #switchTo(path: string) {
+    await this.flushAll()
+    this.switching = true
+    try {
+      this.#teardown()
+      this.error = null
+      this.screenOnly = false
+      this.screen = 'loading'
+      this.status = await api.switchVault(path)
+    } finally {
+      this.switching = false
+    }
+  }
+
+  /**
+   * Open a vault just restored from a backup, with what opened the backup.
+   *
+   * With neither a password nor a recovery code, a vault that has a password
+   * is left at its lock screen. Never rejects: by now the vault is on disk,
+   * and a failure to open it is said on the screen `start` arrives at.
+   */
+  async openRestored(vault: {
+    path: string
+    password: string | null
+    recovery: { code: string; next: string } | null
+  }) {
+    this.unlocking = true
+    let made: string | null = null
+    try {
+      await this.#switchTo(vault.path)
+      if (vault.recovery) {
+        const { code, next } = vault.recovery
+        made = (await api.resetPasswordWithRecovery(code, next)).code
+        this.status = await api.unlock(next)
+      } else if (!this.status?.unlocked && vault.password !== null) {
+        this.status = await api.unlock(vault.password)
+      }
+      if (!this.status?.unlocked) return await this.start()
+      // Whether it opens by itself is about this vault, not the one before.
+      this.boot = await api.bootstrap()
+      this.opensItself = this.boot.opensItself
+      if (made) this.showRecovery(made, () => this.enterMain())
+      else await this.enterMain()
+    } catch (e) {
+      const carryOn = async () => {
+        await this.start()
+        this.error = errorMessage(e)
+      }
+      // The code on their paper stopped working when this one was made, so it
+      // is shown whatever went wrong after.
+      if (made) this.showRecovery(made, carryOn)
+      else await carryOn()
+    } finally {
+      this.unlocking = false
+    }
+  }
+
+  /** Open another vault on this computer in place of this one, by way of its
+   *  own lock screen: `api.otherVaults` says which there are. */
+  async openOtherVault(path: string) {
+    let failed: string | null = null
+    try {
+      await this.#switchTo(path)
+    } catch (e) {
+      failed = errorMessage(e)
+    }
+    await this.start()
+    if (failed) this.error = failed
   }
 
   /**

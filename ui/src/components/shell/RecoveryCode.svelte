@@ -56,14 +56,6 @@
     }
   }
 
-  function print() {
-    try {
-      window.print()
-    } catch {
-      // A webview without a print dialog: write it down by hand.
-    }
-  }
-
   async function go(then: () => void | Promise<void>) {
     if (busy) return
     busy = true
@@ -108,7 +100,6 @@
         <button class="btn btn-outline" type="button" onclick={copy}
           >{copied ? 'Copied' : 'Copy'}</button
         >
-        <button class="btn btn-outline" type="button" onclick={print}>Print</button>
       </div>
       <label class="check-row">
         <input type="checkbox" bind:checked={saved} />
@@ -160,25 +151,5 @@
   .hint {
     margin: var(--sp-5) 0 0;
     text-align: center;
-  }
-
-  /* On paper: the code and the words about it, nothing else. */
-  @media print {
-    .recovery {
-      position: static;
-      color: #000;
-      background: #fff;
-    }
-    .recovery :global(footer),
-    .recovery :global(.mark),
-    .actions,
-    .check-row {
-      display: none !important;
-    }
-    .code {
-      border: 1px solid #000;
-      color: #000;
-      background: #fff;
-    }
   }
 </style>

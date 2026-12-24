@@ -1,9 +1,12 @@
 <script lang="ts">
   import { app } from '../../lib/state.svelte'
-  import { isMock, webAsksName } from '../../lib/api'
+  import { onMount } from 'svelte'
+  import { api, isMock, isWeb, webAsksName } from '../../lib/api'
   import { errorMessage } from '../../lib/errors'
-  import { VaultError } from '../../lib/types'
+  import { otherVaultNote } from '../../lib/settings/backup'
+  import { VaultError, type OtherVault } from '../../lib/types'
   import Logo from '../ui/Logo.svelte'
+  import RecoveryCodeField from './RecoveryCodeField.svelte'
   import VersionGap from './VersionGap.svelte'
 
   let password = $state('')
@@ -36,6 +39,15 @@
         : null,
   )
   const resetReady = $derived(code.trim().length > 0 && fresh.length >= 8 && fresh === again)
+
+  // The other vaults on this computer: a restore leaves one behind, and the
+  // way back must not be only in Settings, behind a password somebody may not
+  // have. Each still asks for its own.
+  let others = $state<OtherVault[]>([])
+  let listed = $state(false)
+  onMount(async () => {
+    if (!isWeb && !app.remote && !app.screenOnly) others = await api.otherVaults().catch(() => [])
+  })
 
   async function reset(e: Event) {
     e.preventDefault()
@@ -100,18 +112,7 @@
     {#if whose}<p class="whose">Signed in as <b>{whose}</b></p>{/if}
 
     {#if forgot}
-      <!-- svelte-ignore a11y_autofocus -->
-      <input
-        class="field pw"
-        type="text"
-        placeholder="Recovery code"
-        aria-label="Recovery code"
-        bind:value={code}
-        autofocus
-        autocomplete="off"
-        spellcheck="false"
-        disabled={busy}
-      />
+      <RecoveryCodeField bind:value={code} disabled={busy} />
       <input
         class="field pw gap"
         type="password"
@@ -206,6 +207,21 @@
           }}>Forgot your password?</button
         >
       {/if}
+      {#if listed}
+        <p class="hint others">Open another vault</p>
+        {#each others as v (v.path)}
+          <button
+            class="btn btn-outline wide other"
+            type="button"
+            disabled={busy}
+            onclick={() => void app.openOtherVault(v.path)}>{otherVaultNote(v)}</button
+          >
+        {/each}
+      {:else if others.length}
+        <button class="forgot" type="button" onclick={() => (listed = true)}
+          >Open another vault</button
+        >
+      {/if}
     {/if}
 
     {#if isMock}
@@ -275,6 +291,22 @@
   }
   .forgot:hover {
     text-decoration: underline;
+  }
+
+  /* One under the other, whichever of the two there are. */
+  .forgot + .forgot {
+    display: block;
+    margin-inline: auto;
+  }
+  .others {
+    margin-top: var(--sp-5);
+  }
+  .other {
+    height: auto;
+    min-height: var(--ctl-lg);
+    margin-top: var(--sp-2);
+    font-size: var(--text-sm);
+    white-space: normal;
   }
 
   .pw {

@@ -17,10 +17,9 @@ pub fn run(cli: Cli) -> Result<()> {
         return done;
     }
 
-    let path = cli.vault.clone().unwrap_or_else(jatayu_vault::default_vault_dir);
-
     // `init` is the one command that must not require an existing vault.
     if let Command::Init { backend, settings, name, no_encryption } = &cli.command {
+        let path = cli.vault.clone().unwrap_or_else(jatayu_vault::default_vault_dir);
         return verbs::init(
             &path,
             backend,
@@ -30,6 +29,15 @@ pub fn run(cli: Cli) -> Result<()> {
             cli.password.as_deref(),
         );
     }
+
+    // The one the app opens, which after a restore is not the default one: a
+    // `backup` or an `export` of the vault that was replaced would hold none
+    // of what was done since.
+    let path = cli
+        .vault
+        .clone()
+        .or_else(|| jatayu_vault::last_vault().filter(|p| jatayu_vault::exists(p)))
+        .unwrap_or_else(jatayu_vault::default_vault_dir);
 
     // `mcp` is the other command dispatched before a vault is even looked
     // for, and for a stronger reason than `init`'s: it must never open one.

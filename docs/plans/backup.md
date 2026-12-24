@@ -190,9 +190,8 @@ writes the header last (until then it is not a vault), checks every chunk's
 name and every file's length. `--config` puts settings files back into the
 config folder, never over one that exists.
 
-Restore is command-line only for now. A "restore from a backup" button on
-the setup screen is the obvious next step; everything it needs is
-`backup::restore`.
+Restore was command-line only when this was written. It is in the app now, on
+the setup screen and in Settings: see [restore-in-app.md](restore-in-app.md).
 
 ## Not done, on purpose or yet
 

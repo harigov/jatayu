@@ -71,6 +71,8 @@
   import Logo from './components/ui/Logo.svelte'
   import Notices from './components/shell/Notices.svelte'
   import Toasts from './components/ui/Toasts.svelte'
+  import Restore from './components/onboarding/Restore.svelte'
+  import { restores } from './lib/settings/restore.svelte'
   import IncomingCall from './components/shell/IncomingCall.svelte'
   import { startCallsAndNotifications } from './lib/phone/calls.svelte'
   import { push } from './lib/phone/push.svelte'
@@ -544,6 +546,12 @@
   <Sheet title="Jatayu needs an update" onclose={() => (updates.needed = false)}>
     <VersionGap gap="here" />
   </Sheet>
+{/if}
+<!-- A restore from a backup, over the whole window. Here and not in Settings,
+     which opens it: it can go on for longer than the window stays unlocked,
+     and is here again afterwards. -->
+{#if restores.shown && app.screen === 'main'}
+  <Restore from={restores.shown.from} replacing onback={() => restores.close()} />
 {/if}
 <!-- The vault could not be copied before an update. Here because the button
      that starts one is in Settings and on the lock and error screens. -->

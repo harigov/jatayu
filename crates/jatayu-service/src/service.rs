@@ -1016,6 +1016,7 @@ impl Service {
     pub fn start_refreshers(self: &Arc<Self>) {
         let Some(vault) = self.get() else { return };
         if vault.is_unlocked() && vault.is_writable() {
+            crate::backup::bring_back::settle_files(&vault);
             crate::news::ensure_task(self, &vault);
             crate::news::downloads::ensure_task(self, &vault);
             crate::news::rank::ensure_task(self, &vault);

@@ -254,7 +254,8 @@ AppIndicator extension).
 
 The desktop app opens the vault named in `last-vault` if it still exists, or
 else the default folder. The setup screen shows the path but does not let you
-change it. The `jatayu` CLI takes `--vault DIR` (`-C`) or `JATAYU_VAULT`.
+change it. The `jatayu` CLI uses the same vault as the app, unless
+`--vault DIR` (`-C`) or `JATAYU_VAULT` names another.
 
 ## Updating and uninstalling
 
@@ -878,21 +879,18 @@ jatayu backups verify [FROM] [--read]       # --read downloads and opens the new
 jatayu restore FROM INTO [--snapshot NAME] [--config] [--files-to DIR] [--unencrypted]
 ```
 
-**Restoring needs the `jatayu` CLI**, which the installers do not include (see
-[Get the binary](#get-the-jatayu-binary)). `INTO` must be empty or not exist
-yet. `--config` puts the settings back without overwriting existing files, and
-`--files-to` puts the Files folder somewhere else. A backup whose header says
-"not encrypted" is refused without `--unencrypted`, because anyone who can
-write to the destination could have replaced that header.
+**To restore**, choose **I already use Jatayu → In a backup** on a new
+computer (**Restore from a backup** on a phone), or Settings → Backup → Copies
+→ **Restore…** on one that has a vault. The app puts the copy in a new folder,
+opens it, and keeps the vault it replaced.
 
-The desktop app opens only the default folder or the one named in
-`last-vault`. To open a restored vault, quit the app, then either move the
-restored folder to the default location or point `last-vault` in the settings
-folder at it:
-
-```sh
-printf '%s' "$HOME/jatayu-restored" > ~/.config/jatayu/last-vault   # Linux; elsewhere, the settings folder above
-```
+The CLI's `restore` is for servers and scripts. `INTO` must be empty or not
+exist yet. `--config` puts the settings back without overwriting existing
+files, and `--files-to` puts the Files folder somewhere else. A backup whose
+header says "not encrypted" is refused without `--unencrypted`, because anyone
+who can write to the destination could have replaced that header. To open the
+result in the desktop app, quit it and point `last-vault` in the settings
+folder at the restored folder.
 
 Two other commands look similar but do different jobs. `jatayu backup DIR`
 makes a one-off plain copy of the vault folder, still sealed. `jatayu export`

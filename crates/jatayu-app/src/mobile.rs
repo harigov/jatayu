@@ -160,6 +160,13 @@ pub fn run() {
             // A vault this phone keeps itself. See `phone::local`.
             commands::vault::create_vault,
             commands::vault::open_vault,
+            // Bringing a vault back from a backup, and opening it here.
+            commands::restore::look_at_backup,
+            commands::restore::restore_backup,
+            commands::restore::restore_progress,
+            commands::restore::cancel_restore,
+            commands::restore::switch_vault,
+            commands::restore::other_vaults,
             commands::call,
             commands::list_remotes,
             commands::connect_remote,

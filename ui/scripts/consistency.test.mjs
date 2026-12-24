@@ -33,6 +33,7 @@ const EXCEPT = {
     'components/feed/ReadingSettings.svelte': 'a popover beside its button',
     'components/meetings/RecordingPill.svelte': 'a popover beside its pill',
     'components/shell/RecoveryCode.svelte': 'shown once: Escape must not lose it',
+    'components/onboarding/Restore.svelte': 'a page of setup, over the window from Settings',
     'components/shell/BottomBar.svelte':
       "the phone's own bar opens it, and it leaves the bar pressable",
   },

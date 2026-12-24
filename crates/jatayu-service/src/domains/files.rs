@@ -43,7 +43,7 @@ use jatayu_core::id::{AlbumId, FileId, MailMessageId};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::backup::{self, BackupError};
+use crate::backup;
 use crate::command;
 use crate::ctx::{Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
@@ -920,7 +920,7 @@ async fn restore_file_from_backup(
     let server = svc.state.backup.server();
     let restored = backup::restore::restore_file_via(&vault, &path, server.as_ref())
         .await
-        .map_err(backup_failure)?;
+        .map_err(backup::failure)?;
     if restored.is_none() {
         return Err(CommandError::new(
             codes::NOT_FOUND,
@@ -936,26 +936,6 @@ async fn restore_file_from_backup(
         Ok(vault.file(id)?)
     })
     .await
-}
-
-/// What a backup's failure is called to a caller.
-fn backup_failure(e: BackupError) -> CommandError {
-    use crate::backup::target::TargetErrorKind;
-    match e {
-        BackupError::Target(e) => {
-            let code = match e.kind {
-                TargetErrorKind::Unreachable => codes::UNREACHABLE,
-                TargetErrorKind::Denied | TargetErrorKind::Credentials => codes::FORBIDDEN,
-                TargetErrorKind::Missing => codes::NOT_FOUND,
-                TargetErrorKind::Other => codes::INVALID,
-            };
-            CommandError::new(code, e.message)
-        }
-        BackupError::Vault(e) => CommandError::from(e),
-        BackupError::Cancelled | BackupError::Refused(_) => {
-            CommandError::new(codes::INVALID, e.to_string())
-        }
-    }
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[

@@ -78,6 +78,7 @@ use desktop as shell;
 pub(crate) mod mobile;
 #[cfg(mobile)]
 use mobile as shell;
+pub(crate) mod restore;
 pub(crate) mod vault;
 
 /// What the interface needs before any vault is open.
