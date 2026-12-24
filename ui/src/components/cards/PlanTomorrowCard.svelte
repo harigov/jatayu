@@ -14,7 +14,7 @@
 
 <!-- ── Plan for tomorrow ─────────────────────────────────────────── -->
 {#if tomorrowProposals.length === 0}
-  <p class="dim">Nothing proposed for tomorrow.</p>
+  <p class="dim">No suggestions for tomorrow. Jatayu makes them in its nightly review.</p>
 {:else}
   <ul class="plain plan-list">
     {#each tomorrowProposals as p (p.id)}

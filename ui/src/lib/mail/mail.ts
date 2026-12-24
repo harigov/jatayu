@@ -567,11 +567,11 @@ export function followUpsFirst(
 
 /** The headings over the follow-ups, keyed apart from anything `dateSection`
  *  can answer: the list keys a heading by it, and two alike freeze the list. */
-const WAITING_HEADING = { key: 'followups:waiting', label: 'Waiting on you' }
+const WAITING_HEADING = { key: 'followups:waiting', label: 'Your turn' }
 const NUDGE_HEADING = { key: 'followups:nudge', label: 'Follow up' }
 
 /**
- * The list column's rows with the follow-ups first: "Waiting on you · N"
+ * The list column's rows with the follow-ups first: "Your turn · N"
  * over the replies and invitations, "Follow up" over the nudges -- each
  * heading only over rows of its own -- then `withDateSections` over the rest
  * of `threads`, without any thread already drawn above. A thread in both
@@ -627,10 +627,12 @@ export function followUpDays(since: string, now = new Date()): number {
   return Number.isFinite(days) ? Math.max(1, days) : 1
 }
 
-/** A follow-up row's pill: "Reply", or "Nudge · 4d" -- how long your own
+/** A follow-up row's pill: "Needs reply", or "No reply · 4d" -- how long your own
  *  message has gone unanswered, which is what decides whether to chase it. */
 export function followUpPill(followUp: Pick<FollowUp, 'kind' | 'since'>, now = new Date()): string {
-  return followUp.kind === 'reply' ? 'Reply' : `Nudge · ${followUpDays(followUp.since, now)}d`
+  return followUp.kind === 'reply'
+    ? 'Needs reply'
+    : `No reply · ${followUpDays(followUp.since, now)}d`
 }
 
 /** "since 9:14", "since yesterday", "since Tuesday", "since 4 November": how
@@ -732,26 +734,26 @@ export function agoLabel(iso: string, now = new Date()): string {
 
 /**
  * Which model decides the follow-ups, as a sentence -- the decision model
- * (named, when `decisionModel` says what it is) or the Small model it falls
+ * (named, when `decisionModel` says what it is) or the Fast model it falls
  * back to -- or `null` when no model can be asked, which `followUpHint` says.
  */
 export function followUpModelLine(
   model: FollowUpModel | null,
   decisionModel: string | null = null,
 ): string | null {
-  if (model === 'small') return 'Follow-ups are decided on the Small model.'
+  if (model === 'small') return 'Your Fast model picks follow-ups.'
   if (model === 'decision') {
     return decisionModel
-      ? `Follow-ups are decided on the decision model (${decisionModel}).`
-      : 'Follow-ups are decided on the decision model.'
+      ? `Your Sorting model (${decisionModel}) picks follow-ups.`
+      : 'Your Sorting model picks follow-ups.'
   }
   return null
 }
 
 /**
- * One account's follow-up status, in a line: "Looked 3 min ago · 9 asked · 2
- * to follow up · 41 set aside by the rules · 5 waiting for sorting · 12 waiting
- * their turn". A count of nothing is left out, and a look with every count at
+ * One account's follow-up status, in a line: "Checked 3 min ago · 9 checked ·
+ * 2 to follow up · 41 skipped as automated · 5 waiting for sorting · 12 still to
+ * check". A count of nothing is left out, and a look with every count at
  * nothing says there was nothing to ask about rather than ending after the
  * time -- never when threads are waiting their turn, which is something asked
  * of it that it has not got to. Not for an account that is `blocked` (its
@@ -762,16 +764,16 @@ export function followUpModelLine(
  */
 export function followUpAccountLine(account: FollowUpAccountStatus, now = new Date()): string {
   const counts = [
-    account.asked > 0 && `${account.asked.toLocaleString()} asked`,
+    account.asked > 0 && `${account.asked.toLocaleString()} checked`,
     account.found > 0 && `${account.found.toLocaleString()} to follow up`,
-    account.marked > 0 && `${account.marked.toLocaleString()} set aside by the rules`,
+    account.marked > 0 && `${account.marked.toLocaleString()} skipped as automated`,
     account.waitingForSorting > 0 &&
       `${account.waitingForSorting.toLocaleString()} waiting for sorting`,
-    account.waitingForTurn > 0 && `${account.waitingForTurn.toLocaleString()} waiting their turn`,
+    account.waitingForTurn > 0 && `${account.waitingForTurn.toLocaleString()} still to check`,
   ].filter((part): part is string => part !== false)
-  if (!account.lookedAt) return ['Not looked at yet', ...counts].join(' · ')
-  const lead = `Looked ${agoLabel(account.lookedAt, now)}`
-  return [lead, ...(counts.length > 0 ? counts : ['nothing to ask about'])].join(' · ')
+  if (!account.lookedAt) return ['Not checked yet', ...counts].join(' · ')
+  const lead = `Checked ${agoLabel(account.lookedAt, now)}`
+  return [lead, ...(counts.length > 0 ? counts : ['nothing new to check'])].join(' · ')
 }
 
 /**
@@ -792,7 +794,7 @@ export function followUpHint(
 /** What the Inbox says when every account is held back and they differ -- each
  *  one's own sentence is in Settings → Mail. */
 const NO_ACCOUNT_READY =
-  'No mail account is ready for follow-ups. Each needs sorting switched on and the assistant allowed to reach its mail: the switch is under Settings → AI features, the permission under Settings → Accounts.'
+  'Follow-ups need two things for each account: turn on Sort mail in Settings → AI features, and give Jatayu access in Settings → Accounts.'
 
 /**
  * Why follow-ups cannot run for the Inbox on screen, in a sentence naming the
@@ -821,7 +823,7 @@ export function followUpStall(
 
 // ── Marks from origin ───────────────────────────────────────────────────
 //
-// "Archived by the assistant", "Moved by an MCP client", "Couldn't archive:
+// "Archived by Jatayu", "Moved by a connected app", "Couldn’t archive it:
 // {error}" -- what `ThreadDetail.recentActions` turns into under a thread's
 // subject. Person-made ops that succeeded say nothing: an action the person
 // themself took needs no origin mark, and is not what this line is for.
@@ -832,10 +834,10 @@ const OP_LABELS: Record<OpKind['type'], { past: string; base: string }> = {
   star: { past: 'Starred', base: 'star it' },
   unstar: { past: 'Unstarred', base: 'unstar it' },
   archive: { past: 'Archived', base: 'archive it' },
-  trash: { past: 'Trashed', base: 'trash it' },
+  trash: { past: 'Moved to Trash', base: 'move it to Trash' },
   move: { past: 'Moved', base: 'move it' },
-  label: { past: 'Labelled', base: 'label it' },
-  unlabel: { past: 'Unlabelled', base: 'unlabel it' },
+  label: { past: 'Labeled', base: 'label it' },
+  unlabel: { past: 'Unlabeled', base: 'unlabel it' },
   snooze: { past: 'Snoozed', base: 'snooze it' },
   send: { past: 'Sent', base: 'send it' },
   appendDraft: { past: 'Saved a draft copy', base: 'save a draft copy' },
@@ -846,13 +848,13 @@ const OP_LABELS: Record<OpKind['type'], { past: string; base: string }> = {
 export function originPhrase(origin: MailOrigin): string | null {
   switch (origin.type) {
     case 'assistant':
-      return 'the assistant'
+      return 'Jatayu'
     case 'mcp':
-      return 'an MCP client'
+      return 'a connected app'
     case 'routine':
       return 'a routine'
     case 'rule':
-      return 'an automatic rule'
+      return 'one of your rules'
     case 'person':
       return null
   }
@@ -865,7 +867,7 @@ export function originPhrase(origin: MailOrigin): string | null {
  */
 export function recentActionLine(action: RecentAction): string | null {
   const label = OP_LABELS[action.kind.type]
-  if (action.state.type === 'failed') return `Couldn't ${label.base}: ${action.state.message}`
+  if (action.state.type === 'failed') return `Couldn’t ${label.base}: ${action.state.message}`
   const by = originPhrase(action.origin)
   return by ? `${label.past} by ${by}` : null
 }
@@ -1224,7 +1226,7 @@ export function parseTypedAddress(text: string): MailAddress | null {
 // is the one tab worth checking before anything else in the split.
 export const CATEGORY_TABS: { key: MailCategory; label: string }[] = [
   { key: 'priority', label: 'Priority' },
-  { key: 'important', label: 'Important' },
+  { key: 'important', label: 'People' },
   { key: 'other', label: 'Other' },
   { key: 'newsletter', label: 'Newsletters' },
   { key: 'promotion', label: 'Promotions' },
@@ -1376,8 +1378,10 @@ export function deleteCategoryProblem(
 ): string | null {
   const sameKind = categories.filter((c) => c.treatAs === category.treatAs)
   if (sameKind.length > 1) return null
-  const label = CATEGORY_TABS.find((t) => t.key === category.treatAs)?.label ?? category.treatAs
-  return `Every kind of mail needs a category: add one that works like ${label} before removing this one.`
+  // Named by the category on screen: the kind's own name ("Important") is not
+  // one a tab says.
+  const name = categories.find((c) => c.id === category.id)?.name || 'this one'
+  return `Every kind of mail needs a category. Add another that works like ${name} before removing it.`
 }
 
 /** What one category's settings would do right now, in a sentence -- the
@@ -1395,7 +1399,7 @@ export function categoryPreviewSentence(counts: PreviewCounts): string {
   if (counts.trash > 0) {
     parts.push(`move ${counts.trash.toLocaleString()} to Trash`)
   }
-  if (parts.length === 0) return 'Right now this would not change anything.'
+  if (parts.length === 0) return 'Right now this wouldn’t change anything.'
   const joined =
     parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}`
   const pace = counts.spread ? ' It moves a few hundred an hour, so this takes a while.' : ''
@@ -1500,22 +1504,22 @@ export function mailboxEmptyCopy(
   if (snoozed)
     return {
       lead: 'Nothing snoozed',
-      note: 'Snooze a conversation and it comes back here until then.',
+      note: 'A snoozed conversation waits here until it returns to your Inbox.',
     }
   if (mailbox?.pseudo === 'starred') {
     return { lead: 'Nothing starred', note: 'Star a conversation to keep it close.' }
   }
   switch (mailbox?.role) {
     case 'inbox':
-      return { lead: 'Nothing needs you', note: 'New mail will show up here.' }
+      return { lead: 'You’re all caught up', note: 'New mail shows up here.' }
     case 'drafts':
-      return { lead: 'No drafts', note: 'Messages you start and leave unfinished are kept here.' }
+      return { lead: 'No drafts', note: 'Unfinished messages are kept here.' }
     case 'sent':
-      return { lead: 'Nothing sent yet', note: 'Messages you send will be listed here.' }
+      return { lead: 'Nothing sent yet', note: 'Messages you send show up here.' }
     case 'trash':
       return {
         lead: 'Trash is empty',
-        note: 'Conversations you delete wait here before they are gone for good.',
+        note: 'Deleted conversations wait here until you empty Trash.',
       }
     case 'spam':
       return { lead: 'No spam', note: 'Mail that looks unwanted is kept here.' }
@@ -1525,7 +1529,7 @@ export function mailboxEmptyCopy(
         note: 'Archived conversations are kept here, out of your Inbox.',
       }
     default:
-      return { lead: 'Nothing here', note: 'This mailbox has no conversations right now.' }
+      return { lead: 'Nothing here', note: 'This folder is empty.' }
   }
 }
 

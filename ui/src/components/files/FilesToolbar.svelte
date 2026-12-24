@@ -52,11 +52,11 @@
     recent: 'Recent',
     photos: 'Photos',
     albums: 'Albums',
-    favourites: 'Favourites',
+    favourites: 'Favorites',
     encrypted: 'Encrypted',
-    unused: 'Unused',
+    unused: 'Not attached',
     missing: 'Missing',
-    trash: 'Trash',
+    trash: 'Recently deleted',
   }
 
   // ── Where this is ──────────────────────────────────────────────────
@@ -73,19 +73,22 @@
   )
 
   const sub = $derived.by(() => {
+    // A search can match only words inside documents, listed below: "0 files"
+    // over those results would be wrong.
+    const insideOnly = files.search.trim() !== '' && files.documentHits.length > 0
     if (browsing) {
       const folders = files.listing?.folders.length ?? 0
       const n = files.visibleFiles.length
-      // A folder of folders only: "0 files" says nothing the cards don't.
+      // A folder of folders only: "0 files" says nothing the cards don’t.
       return [
         folders > 0 ? plural(folders, 'folder') : '',
-        n > 0 || folders === 0 ? plural(n, 'file') : '',
+        n > 0 || (folders === 0 && !insideOnly) ? plural(n, 'file') : '',
       ]
         .filter(Boolean)
         .join(' · ')
     }
     const total = files.page?.total
-    const count = total === undefined ? '' : plural(total, 'file')
+    const count = total === undefined || (total === 0 && insideOnly) ? '' : plural(total, 'file')
     const days = files.settings?.trashDays ?? 0
     switch (view) {
       case 'photos':
@@ -93,13 +96,15 @@
       case 'albums':
         return files.albums.length > 0 ? plural(files.albums.length, 'album') : ''
       case 'trash':
-        return [count, days > 0 ? `emptied after ${plural(days, 'day')}` : '']
+        return [count, days > 0 ? `deleted after ${plural(days, 'day')}` : '']
           .filter(Boolean)
           .join(' · ')
       case 'missing':
-        return [count, 'gone from the folder; what you added is kept'].filter(Boolean).join(' · ')
+        return [count, 'not found in the folder; your tags and captions are kept']
+          .filter(Boolean)
+          .join(' · ')
       case 'unused':
-        return [count, 'in no entry, note or message'].filter(Boolean).join(' · ')
+        return [count, 'not attached to any entry, note or message'].filter(Boolean).join(' · ')
       default:
         return count
     }
@@ -251,13 +256,13 @@
       main: one && {
         id: 'open',
         label: 'Open',
-        icon: 'link',
+        icon: 'eye',
         run: () => files.open(one.id),
       },
       actions: [
         {
           id: 'favourite',
-          label: allFavourite ? 'Unfavourite' : 'Favourite',
+          label: allFavourite ? 'Remove from favorites' : 'Add to favorites',
           icon: 'star',
           on: allFavourite,
           run: () => void files.update(ids, { favourite: !allFavourite }),
@@ -272,7 +277,7 @@
           },
         {
           id: 'delete',
-          label: 'Trash',
+          label: 'Delete',
           icon: 'trash',
           danger: true,
           run: () => void files.trash(ids),
@@ -306,7 +311,7 @@
         },
         pictures && {
           id: 'hide',
-          label: allHidden ? 'Show in the timeline again' : 'Leave out of the timeline',
+          label: allHidden ? 'Show in Photos' : 'Hide from Photos',
           icon: 'hidden',
           on: allHidden || undefined,
           run: () => void files.update(ids, { hidden: !allHidden }),
@@ -314,7 +319,7 @@
         pictures &&
           ids.length > 1 && {
             id: 'stack',
-            label: 'Stack under the first',
+            label: 'Stack pictures',
             icon: 'layers',
             run: () => void files.stack(ids[0]!, ids.slice(1)),
           },
@@ -433,7 +438,7 @@
       tidyMenu([
         view === 'trash' &&
           (files.status?.usage.trashedFiles ?? 0) > 0 && {
-            label: 'Empty trash…',
+            label: 'Delete all forever…',
             icon: 'trash',
             danger: true,
             run: () => files.emptyTrash(),

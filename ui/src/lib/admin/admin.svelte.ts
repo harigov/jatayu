@@ -186,7 +186,7 @@ class AdminState {
       case 'unauthorized':
         // On the site a refusal is the passphrase (the session's end is the
         // site's own business); a token is not a thing there.
-        if (isAdminSite()) this.error = 'That passphrase was not accepted.'
+        if (isAdminSite()) this.error = 'That passphrase wasn’t right. Try again.'
         else this.needsToken = true
         return
       case 'locked':
@@ -480,7 +480,9 @@ class AdminState {
       return who
     } catch (e) {
       this.tokenError =
-        codeOf(e) === 'unauthorized' ? 'The server does not accept that token.' : errorMessage(e)
+        codeOf(e) === 'unauthorized'
+          ? 'The server didn’t accept that token. Check it and try again.'
+          : errorMessage(e)
       return null
     } finally {
       this.busy = false

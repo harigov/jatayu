@@ -50,7 +50,7 @@ await errors.handle(new VaultError('update_there', 'older'))
 assert.equal(app.gap, 'there', 'a call from any app says so as well')
 await errors.handle(new VaultError('network', 'gone'))
 assert.equal(app.gap, null)
-assert.equal(app.error, 'gone')
+assert.equal(app.error, 'Gone')
 
 // It goes with the message it came with: dismissed, or replaced by an error
 // set directly, there is nothing left to offer an update for.

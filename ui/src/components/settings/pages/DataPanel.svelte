@@ -44,8 +44,8 @@
     void app.mediaBytes().then((n) => (mediaBytes = n ?? 0))
   })
   const MODES: { value: typeof transfer.mode; label: string }[] = [
-    { value: 'skip', label: 'Only add what is missing' },
-    { value: 'replace', label: 'Replace what is here' },
+    { value: 'skip', label: 'Only add what’s missing' },
+    { value: 'replace', label: 'Replace what’s here' },
   ]
 
   const stage = $derived(transfer.stage)
@@ -62,11 +62,6 @@
     if (hasShell()) void transfer.chooseFile()
     else picker?.click()
   }
-
-  /** `12 entries` — the count with the word an app would use for it. */
-  function count(n: number, label: string): string {
-    return `${n.toLocaleString()} ${label.toLowerCase()}`
-  }
 </script>
 
 <!-- Said first, where somebody deciding between the two is looking, and with
@@ -74,15 +69,15 @@
 <div class="set-card set-notice">
   <LinkRow
     label="This is not a backup"
-    hint="A backup stays encrypted and keeps your keys and devices; an export does not."
+    hint="Backups are encrypted and keep everything. Exports are plain files."
     tab="backup"
   />
 </div>
 
 <SettingsSection
   title="Export"
-  note="A zip of plain files, not encrypted. Keep it where you would keep the diary itself."
-  info="Your journal and notes as Markdown, your calendars as .ics, your shelves and your tracking as CSV. Nothing in it needs Jatayu to open."
+  note="A zip of plain, unencrypted files. Keep it as safe as your diary."
+  info="Journal and notes are Markdown, calendars .ics, shelves and tracking CSV. You don’t need Jatayu to open them."
 >
   {#if transfer.parts === null}
     <div class="set-pad"><Loading label="Counting what you have…" /></div>
@@ -102,7 +97,6 @@
                 <small class="records">{part.records.toLocaleString()}</small>
               </b>
               <small>{part.summary}</small>
-              <small class="format">{part.format}</small>
             </span>
           </label>
         </li>
@@ -113,8 +107,8 @@
       <SwitchRow
         label="Include photographs, video and cover art"
         hint={mediaBytes > 0
-          ? `About ${humanBytes(mediaBytes)}. Without them you get the words and not the pictures.`
-          : 'Without them you get the words and not the pictures.'}
+          ? `About ${humanBytes(mediaBytes)}. Without them you get the text only.`
+          : 'Without them you get the text only.'}
         checked={transfer.media}
         onchange={(on: boolean) => (transfer.media = on)}
       />
@@ -127,16 +121,16 @@
         disabled={transfer.busy || chosen.length === 0}
         onclick={() => transfer.exportNow()}
       >
-        Export {records ? count(records, 'records') : 'nothing'}…
+        {records ? `Export ${plural(records, 'item')}…` : 'Export…'}
       </button>
-      <span>The file is not encrypted.</span>
+      {#if chosen.length === 0}<span>Check at least one to export.</span>{/if}
     </div>
   {/if}
 </SettingsSection>
 
 <SettingsSection
   title="Import"
-  note="An export from Jatayu, or a zip of Markdown. You see what is in it first."
+  note="A Jatayu export or a zip of Markdown files. You preview it first."
 >
   {#if incoming}
     <div class="set-pad">
@@ -170,9 +164,9 @@
                     : plural(part.files, 'file', 'files')}
                 </small>
               </b>
-              <small>
-                {part.imports ? part.format : 'This one is a reading copy and is not read back.'}
-              </small>
+              {#if !part.imports}
+                <small>This part is for reading only and isn’t imported.</small>
+              {/if}
             </span>
           </label>
         </li>
@@ -180,12 +174,12 @@
     </ul>
 
     <ChoiceRow
-      label="What to do with records already here"
+      label="If something is already here"
       hint={transfer.mode === 'skip'
-        ? 'What this vault already has is left as it is. Nothing can be lost.'
-        : 'Records this vault already has are overwritten from the file.'}
+        ? 'Keeps what you have. Nothing is overwritten.'
+        : 'Replaces your copy with the one in the file.'}
       info={transfer.mode === 'replace'
-        ? 'This is what you want after editing an export in a text editor, and it will replace what is here.'
+        ? 'Use this after editing an export. It replaces what you have.'
         : undefined}
       value={transfer.mode}
       options={MODES}
@@ -227,7 +221,7 @@
         <b>
           {transfer.result.added.toLocaleString()} added,
           {transfer.result.replaced.toLocaleString()} replaced,
-          {transfer.result.skipped.toLocaleString()} left alone.
+          {transfer.result.skipped.toLocaleString()} unchanged.
         </b>
       </p>
       <!-- One unreadable file in four hundred should not have cost the other
@@ -317,10 +311,6 @@
     font-variant-numeric: tabular-nums;
     font-weight: 400;
   }
-  .tick .format {
-    font-style: italic;
-  }
-
   .file {
     display: flex;
     gap: var(--sp-2);

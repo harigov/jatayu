@@ -168,7 +168,7 @@ fn resolved_tz(tz: &str) -> TimeZone {
 
 /// "Wednesday 16 September 2026".
 fn format_date(at: Timestamp, tz: &TimeZone) -> String {
-    at.to_zoned(tz.clone()).strftime("%A %-d %B %Y").to_string()
+    at.to_zoned(tz.clone()).strftime("%A, %B %-d, %Y").to_string()
 }
 
 /// "14:00".
@@ -422,7 +422,7 @@ pub fn meeting_block(facts: &Facts) -> String {
     let mut line = format!("Meeting: {}", if title.is_empty() { "(untitled)" } else { &title });
     if let Some(start) = start {
         let when = start.to_zoned(tz.clone());
-        line.push_str(&format!(" -- {}", when.strftime("%A %-d %B %Y")));
+        line.push_str(&format!(" -- {}", when.strftime("%A, %B %-d, %Y")));
         match end.filter(|end| *end > start) {
             Some(end) => line.push_str(&format!(
                 ", {}\u{2013}{} ({})",

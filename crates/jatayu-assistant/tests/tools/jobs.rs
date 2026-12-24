@@ -578,7 +578,7 @@ fn a_read_only_vault_can_be_asked_after_but_not_told_to_start_or_cancel() {
         ("cancel_job", json!({ "id": job.id.to_string() })),
     ] {
         let err = refused(&ctx, tool, args);
-        assert!(err.contains("read-only"), "{tool}: got {err}");
+        assert!(err.contains("can’t save here"), "{tool}: got {err}");
     }
 }
 

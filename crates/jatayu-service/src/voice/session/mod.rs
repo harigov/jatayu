@@ -304,7 +304,7 @@ enum Part {
 impl Part {
     fn name(self) -> &'static str {
         match self {
-            Part::Hearing => "the recogniser",
+            Part::Hearing => "the recognizer",
             Part::Turn => "the turn",
             Part::Speaking => "the voice",
             Part::Reading => "reading aloud",

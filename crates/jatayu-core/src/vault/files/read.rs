@@ -253,7 +253,7 @@ impl Vault {
                                 owner,
                                 title: format!(
                                     "Body check-in, {}",
-                                    c.at.to_zoned(zone.clone()).strftime("%-d %B %Y")
+                                    c.at.to_zoned(zone.clone()).strftime("%B %-d, %Y")
                                 ),
                                 when: Some(c.at),
                                 parent: None,
@@ -447,11 +447,11 @@ impl Vault {
     pub fn read_file_text(&self, id: FileId, max_bytes: usize) -> Result<String> {
         let entry = self.file(id)?;
         if !is_texty(&entry.mime, &entry.name) {
-            return Err(Error::Invalid(format!("{} is not a text file", entry.name)));
+            return Err(Error::Invalid(format!("{} isn’t a text file", entry.name)));
         }
         let bytes = self.read_file_range(id, 0, max_bytes as u64)?;
         if bytes[..bytes.len().min(HEAD_LEN as usize)].contains(&0) {
-            return Err(Error::Invalid(format!("{} is not a text file", entry.name)));
+            return Err(Error::Invalid(format!("{} isn’t a text file", entry.name)));
         }
         // A cut in the middle of a character is the cut's doing, not the
         // file's: stop before it rather than ending in a replacement mark.
@@ -469,7 +469,7 @@ impl Vault {
         let entry = self.file(id)?;
         match &entry.storage {
             FileStorage::Sealed { .. } => Err(Error::Invalid(format!(
-                "{} is sealed in the vault and has no place in the folder",
+                "{} is kept encrypted in Jatayu and has no place in the folder",
                 entry.name
             ))),
             FileStorage::Plain { path } => self.available_folder()?.resolve(path),

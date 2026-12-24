@@ -21,9 +21,7 @@
 {#if proof.open}
   <Sheet title="Confirm with your password" onclose={() => proof.cancel()} onsubmit={submit}>
     <form id="proof" onsubmit={submit}>
-      <p class="hint">
-        This change is kept for you at the keyboard. Type your password to go ahead.
-      </p>
+      <p class="hint">Type your password to make this change. It shows that it’s really you.</p>
       <input
         class="field"
         type="password"

@@ -67,13 +67,13 @@
 
 {#if app.canShow('mail')}
   <SettingsSection
-    title="Remote pictures"
-    info="Every sender, domain and company whose pictures load without asking, in every account. Revoking one hides its pictures again, unless its company is listed too. A company you revoke is not recognised again."
+    title="Pictures in mail"
+    info="Whose pictures load without asking, in every account. Removing one hides them again, unless its company is listed too. A removed company isn’t recognized again."
   >
     {#if remoteImages}
       <SwitchRow
         label="Show pictures from established companies"
-        hint="A model is asked once about each company, and is sent only its domain."
+        hint="Jatayu asks your AI provider about each company once, sending only its domain."
         info="Never the address, the subject or the message."
         checked={remoteImages.automatic}
         onchange={setAutomatic}
@@ -93,10 +93,10 @@
             <button
               type="button"
               class="btn btn-sm btn-ghost-danger"
-              aria-label="Revoke {a.name}"
+              aria-label="Remove {a.name}"
               onclick={() =>
                 void (a.kind === 'Sender' ? revokeSender(a.name) : revokeDomain(a.name))}
-              >Revoke</button
+              >Remove</button
             >
           </li>
         {/each}

@@ -96,7 +96,7 @@
     <Icon name="sparkle" size={12} /> Write the week
   </button>
 {:else}
-  <p class="footnote">Switch on “Write the week” under the quick model in Settings.</p>
+  <p class="footnote">To use this, turn on “Write the week” in Settings.</p>
 {/if}
 
 <style>

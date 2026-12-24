@@ -156,7 +156,10 @@ async function post<T>(
       keepalive,
     })
   } catch {
-    throw new VaultError('unreachable', 'The computer holding this vault did not answer.')
+    throw new VaultError(
+      'unreachable',
+      'Can’t reach the computer with your vault. Check that it’s on, then try again.',
+    )
   }
   if (!res.ok) throw await failure(res)
   if (res.status === 204) return undefined as T
@@ -458,7 +461,10 @@ export async function webSendMessage(
       credentials: 'same-origin',
     })
   } catch {
-    throw new VaultError('unreachable', 'The computer holding this vault did not answer.')
+    throw new VaultError(
+      'unreachable',
+      'Can’t reach the computer with your vault. Check that it’s on, then try again.',
+    )
   }
   if (!res.ok || !res.body) throw await failure(res)
   await readLines(res.body, (line) => onEvent(JSON.parse(line) as AgentEvent))

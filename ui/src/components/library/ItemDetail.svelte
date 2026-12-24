@@ -116,7 +116,7 @@
 
   /** Where the way back on a phone goes: the shelf the item was opened from. */
   const shelfName = $derived(
-    library.favouritesOnly ? 'Favourites' : (library.kind?.name ?? 'Library'),
+    library.favouritesOnly ? 'Favorites' : (library.kind?.name ?? 'Library'),
   )
 
   // A phone shows the item over its shelf, with the way back in the top bar.
@@ -306,7 +306,7 @@
     listen: playingFile
       ? {
           id: 'listen',
-          label: playingNow ? 'Pause it' : 'Listen to it',
+          label: playingNow ? 'Pause' : 'Listen',
           icon: playingNow ? 'pause' : 'play',
           on: playingNow || undefined,
           run: playIt,
@@ -328,13 +328,13 @@
     actions: [
       !!readingFile && {
         id: 'read',
-        label: 'Read it, with its contents beside it',
+        label: 'Read',
         icon: 'book',
         run: () => read(),
       },
       {
         id: 'favourite',
-        label: item.favourite ? 'Remove from favourites' : 'Add to favourites',
+        label: item.favourite ? 'Remove from favorites' : 'Add to favorites',
         icon: 'star',
         on: item.favourite,
         run: () => void library.toggleFavourite(item.id),
@@ -342,14 +342,14 @@
       !person &&
         app.canShow('feed') && {
           id: 'upnext',
-          label: queued ? 'In Up Next: take it out' : 'Add it to Up Next',
+          label: queued ? 'Remove from Up Next' : 'Add to Up Next',
           icon: 'queue-add',
           on: queued,
           run: toggleQueued,
         },
       !!readingFile && {
         id: 'ask',
-        label: 'Read it with the assistant beside it, ready for a question',
+        label: 'Read and ask about it',
         icon: 'sparkle',
         run: askAbout,
       },
@@ -367,8 +367,8 @@
     return [
       formatName(file),
       formatSize(file.size),
-      file.status.state === 'trashed' ? 'In the trash' : '',
-      file.status.state === 'missing' ? 'Missing from the folder' : '',
+      file.status.state === 'trashed' ? 'In Recently deleted' : '',
+      file.status.state === 'missing' ? 'Not found in your folder' : '',
     ]
       .filter(Boolean)
       .join(' · ')
@@ -744,7 +744,7 @@
           {#each item.external as rating (rating.source)}
             <!-- Plain text on one line, not stars: a row of small stars under
                your own rating read as a second copy of it. -->
-            <div class="theirs" title="{rating.source}, not your rating">
+            <div class="theirs" title="Rating from {rating.source}">
               <!-- The separator is interpolated rather than written as text
                  between the tags: Svelte collapses the newline the formatter
                  puts there, so a literal "·" loses the space before it. -->
@@ -815,7 +815,8 @@
           </p>
         {:else}
           <p class="touch">
-            Give them a circle, or a number of days, to be reminded to keep in touch.
+            Pick a circle (Inner circle, Close, Occasional) or a number of days to see when they’re
+            due.
           </p>
         {/if}
       {/if}
@@ -907,7 +908,7 @@
                     {/if}
                     <span class="held-facts">
                       {#if i === 0}<span class="copy"
-                          >{playsFirst ? 'Plays first' : 'Reading copy'}</span
+                          >{playsFirst ? 'Plays first' : 'Opens with Read'}</span
                         >{/if}
                       {file ? factsOf(file) : ''}
                     </span>
@@ -926,9 +927,9 @@
                     {#if i > 0}
                       <IconButton
                         icon="book"
-                        label="Make {file?.name ?? 'this file'} {playsFirst
-                          ? 'play first'
-                          : 'the reading copy'}"
+                        label={playsFirst
+                          ? `Play ${file?.name ?? 'this file'} first`
+                          : `Open ${file?.name ?? 'this file'} with Read`}
                         size={phone.on ? 'medium' : 'small'}
                         onclick={() => makeReadingCopy(id)}
                       />
@@ -983,7 +984,7 @@
             id="list-{field.key}"
             class="field-quiet list"
             rows="3"
-            placeholder={field.placeholder || 'One to a line'}
+            placeholder={field.placeholder || 'One per line'}
             value={item.facts[field.key] ?? ''}
             onfocus={() => holdOpen(field)}
             oninput={(e) => setFact(field.key, e.currentTarget.value)}
@@ -1061,7 +1062,7 @@
             </dd>
           {/each}
           {#each orphanFacts as key (key)}
-            <dt class="orphan" title="This shelf no longer has a field called “{key}”">{key}</dt>
+            <dt class="orphan" title="This shelf has no “{key}” field anymore">{key}</dt>
             <dd>
               <input
                 class="field-quiet"
@@ -1143,8 +1144,8 @@
 
         {#if library.logs.length === 0}
           <p class="empty">
-            Nothing recorded yet. Marking this {kind?.singular.toLowerCase() ?? 'item'} as
-            {library.label(kind, 'done').toLowerCase()} will add the first line.
+            No history yet. Marking this {kind?.singular.toLowerCase() ?? 'item'} as
+            {library.label(kind, 'done').toLowerCase()} starts it.
           </p>
         {:else}
           <ol class="log">
@@ -1186,7 +1187,7 @@
                 </span>
                 <IconButton
                   icon="close"
-                  label="Remove this line"
+                  label="Remove this entry"
                   size={phone.on ? 'medium' : 'small'}
                   class="unlog"
                   onclick={() => void library.removeLog(entry.id)}
@@ -1202,7 +1203,7 @@
       {#if !kind || looksThingsUp(kind)}
         <section>
           <div class="head-row">
-            <h3 class="eyebrow">Metadata</h3>
+            <h3 class="eyebrow">Details online</h3>
             <div class="head-actions">
               {#if quick.enabled('library.fields')}
                 <button
@@ -1211,7 +1212,7 @@
                   onclick={() => void suggestFields()}
                 >
                   <Icon name="sparkle" size={12} />
-                  Fill gaps
+                  Fill in blanks
                 </button>
               {/if}
               <button
@@ -1246,8 +1247,8 @@
               <p class="empty">Nothing found for “{item.title}”.</p>
             {:else}
               <p class="empty">
-                Picking one replaces the title, byline and details. Your rating, your notes, the
-                history and any list you have written in are never touched.
+                Picking one replaces the title, author and details. Your rating, notes, history and
+                lists stay.
               </p>
               <div class="matches">
                 {#each matches as hit, i (hit.url || hit.title + i)}
@@ -1259,7 +1260,7 @@
                     <span class="m-title">
                       {hit.title}
                       {#if suggested === i}
-                        <span class="hint-tag"><Icon name="sparkle" size={10} /> likely</span>
+                        <span class="hint-tag"><Icon name="sparkle" size={10} /> Best match</span>
                       {/if}
                     </span>
                     {#if hit.creator || hit.year}
@@ -1284,7 +1285,7 @@
 {#if picking}
   <FilePicker
     title="Attach a file"
-    note="Choose documents from your files. The first is the reading copy: the one Read opens."
+    note="Pick files to attach. Read opens the first one."
     multiple
     confirm="Attach"
     taken={item.files}
@@ -1296,7 +1297,7 @@
 {#if confirming}
   <ConfirmDialog
     title={'Delete “' + item.title + '”?'}
-    detail="Its notes, its rating and its whole history go with it. It goes to Recently deleted first, where it can be put back."
+    detail="Its notes, rating and history go too. You can restore it from Recently deleted."
     confirmLabel="Delete"
     onconfirm={() => {
       confirming = false

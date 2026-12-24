@@ -182,6 +182,11 @@ async fn save_account(svc: Arc<Service>, ctx: Ctx, args: SaveAccount) -> Command
             if let jatayu_core::account::AuthMethod::Password { username } = &mut account.auth {
                 *username = username.trim().to_string();
             }
+            // Calendars this sign-in cannot reach are not switched on: every
+            // sync would be refused, and the account's mail marked with it.
+            if !account.has_calendars() {
+                account.services.calendar = false;
+            }
             let stored = vault.account(account_id).ok();
             if stored.as_ref().is_some_and(|old| retargets_credential(old, &account)) {
                 may_retarget?;
@@ -361,8 +366,8 @@ fn check_acknowledgement(
         return Ok(());
     }
     Err(jatayu_core::Error::Invalid(format!(
-        "the models are now at {current}, not {given}: open the account again and tick the \
-         box for the assistant's provider once more"
+        "your AI provider is now {current}, not {given}. Open the account again and check the \
+         box once more."
     )))
 }
 

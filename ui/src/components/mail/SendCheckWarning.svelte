@@ -32,8 +32,8 @@
 
   const title = $derived(
     failed.length > 0
-      ? `${failed.length} ${failed.length === 1 ? 'check' : 'checks'} didn't pass`
-      : "Checks couldn't run",
+      ? `${failed.length} ${failed.length === 1 ? 'check' : 'checks'} didn’t pass`
+      : 'Checks couldn’t run',
   )
 </script>
 

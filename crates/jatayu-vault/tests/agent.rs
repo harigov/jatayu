@@ -338,7 +338,7 @@ fn settings_that_could_not_be_acted_on_are_refused_at_the_pane() {
         ..LLMConfig::large()
     });
     let err = vault.save_model_settings(&models).unwrap_err().to_string();
-    assert!(err.contains("Large"), "the error says which card is wrong: {err}");
+    assert!(err.contains("Deep"), "the error says which card is wrong: {err}");
     assert!(err.contains("unencrypted"), "plain http off this machine would leak the key: {err}");
 }
 
@@ -423,7 +423,7 @@ fn a_quick_ask_needs_a_small_model_and_the_policy_s_yes() {
     vault.set_model_key(ModelTier::Medium, "sk-openai").unwrap();
 
     let err = vault.quick_credentials("library.fields").unwrap_err().to_string();
-    assert!(err.contains("small"), "no small model, so nothing to ask: {err}");
+    assert!(err.contains("fast"), "no fast model, so nothing to ask: {err}");
     assert!(!vault.quick_allows("library.fields"));
 
     let mut models = vault.model_settings().unwrap();

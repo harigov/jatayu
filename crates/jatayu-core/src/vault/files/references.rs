@@ -46,7 +46,7 @@ impl Vault {
                 error = %e,
                 kind = owner.kind.as_str(),
                 id = %owner.id,
-                "could not record which files a record refers to"
+                "couldn’t record which files a record refers to"
             );
         }
     }

@@ -678,7 +678,7 @@ fn a_second_process_opens_read_only_rather_than_racing_the_first() {
     // And refuses every write, naming what is holding it.
     let err = second.save_journal(&Journal::new("Nope")).unwrap_err();
     assert_eq!(err.code(), "vault_in_use");
-    assert!(err.to_string().contains("read-only"), "the message must explain itself");
+    assert!(err.to_string().contains("can’t save here"), "the message must explain itself");
 
     let e = Entry::new(j.id, "UTC");
     assert_eq!(second.save_entry(&e, None).unwrap_err().code(), "vault_in_use");

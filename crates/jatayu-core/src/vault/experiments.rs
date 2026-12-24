@@ -47,7 +47,7 @@ impl Vault {
         let mut goal = self.goal(goal)?;
         if !goal.status.is_open() {
             return Err(Error::Invalid(format!(
-                "\u{201c}{}\u{201d} is {}, so an experiment cannot be started on it",
+                "\u{201c}{}\u{201d} is {}, so an experiment can’t be started on it",
                 goal.title,
                 goal.status.as_str()
             )));
@@ -62,7 +62,7 @@ impl Vault {
             return Err(Error::Invalid("an experiment needs a question".into()));
         }
         if draft.check_by <= today {
-            return Err(Error::Invalid("an experiment's check-by date must be after today".into()));
+            return Err(Error::Invalid("an experiment’s check-by date must be after today".into()));
         }
         // The before has to be over before the trial starts, today, or the
         // two overlap and the comparison means nothing; and collecting it
@@ -70,7 +70,7 @@ impl Vault {
         match draft.baseline {
             Baseline::Window { from, to } if from > to || to >= today => {
                 return Err(Error::Invalid(
-                    "an experiment's baseline is days already recorded: from no later than to, \
+                    "an experiment’s baseline is days already past: from no later than to, \
                      and ending before today"
                         .into(),
                 ));
@@ -96,7 +96,7 @@ impl Vault {
         let deciding = match draft.deciding {
             Some(id) if !measures.contains(&id) => {
                 return Err(Error::Invalid(
-                    "the measure that decides must be one of the experiment's measures".into(),
+                    "the measure that decides must be one of the experiment’s measures".into(),
                 ));
             }
             named => named.or_else(|| measures.first().copied()),
@@ -116,7 +116,7 @@ impl Vault {
             // not see it asked for. Weeks, since most have none at weekends.
             return Err(Error::Invalid(format!(
                 "the measure that decides needs events on {} different days before the change: \
-                 collect for about three weeks, or take a window that long already recorded",
+                 collect for about three weeks, or choose a past stretch that long",
                 by_event::MIN_EVENT_DAYS,
             )));
         }
@@ -165,7 +165,7 @@ impl Vault {
             && !allowed_transition(current, next)
         {
             return Err(Error::Invalid(format!(
-                "an experiment that is {} cannot move to {}",
+                "an experiment that is {} can’t move to {}",
                 status_name(current),
                 status_name(next)
             )));
@@ -347,7 +347,7 @@ impl Vault {
         let inconclusive_because =
             why_inconclusive(deciding, &measures, exposure.as_ref(), kept_back).or_else(|| {
                 exposure_kept_back
-                    .then(|| "whether the change was made cannot be checked here".into())
+                    .then(|| "whether the change was made can’t be checked here".into())
             });
         let other_changes = self.other_changes(access, &goal, held, during_span)?;
         Ok(ExperimentNumbers {
@@ -701,13 +701,13 @@ fn why_inconclusive(
 ) -> Option<String> {
     if deciding.is_none() {
         if measures.is_empty() && kept_back {
-            return Some("the measures are not available here".into());
+            return Some("the measures aren’t available here".into());
         }
         return inconclusive(measures, exposure)
             .or_else(|| measures.iter().find_map(|m| m.events.as_ref()?.too_few.clone()));
     }
     let Some(decider) = measures.iter().find(|m| m.decides) else {
-        return Some("the deciding measure is not available here".into());
+        return Some("the deciding measure isn’t available here".into());
     };
     match &decider.events {
         Some(events) => events.too_few.clone().or_else(|| too_little_kept(exposure)),

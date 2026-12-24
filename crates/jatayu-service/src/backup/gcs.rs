@@ -403,17 +403,17 @@ impl GcsTarget {
             .body(form);
         let reply = creds::send(request, MAX_REPLY_BYTES).await.map_err(|e| match e {
             SendError::TooLarge { .. } => {
-                TargetError::other(format!("Google's sign-in service answered with {}", e.cause()))
+                TargetError::other(format!("Google’s sign-in service answered with {}", e.cause()))
             }
             SendError::Transport(_) => TargetError::new(
                 TargetErrorKind::Unreachable,
-                format!("could not reach Google's sign-in service: {}", e.cause()),
+                format!("could not reach Google’s sign-in service: {}", e.cause()),
             ),
         })?;
         if reply.status.is_success() {
             let (value, lifetime) = parse_token(&reply.body).map_err(|why| {
                 TargetError::other(format!(
-                    "Google's sign-in service answered with something that could not be read: {why}"
+                    "Google’s sign-in service answered with something that could not be read: {why}"
                 ))
             })?;
             return Ok(Token {
@@ -426,7 +426,7 @@ impl GcsTarget {
             return Err(TargetError::new(
                 TargetErrorKind::Unreachable,
                 format!(
-                    "Google's sign-in service is not answering properly (HTTP {})",
+                    "Google’s sign-in service is not answering properly (HTTP {})",
                     reply.status.as_u16()
                 ),
             ));

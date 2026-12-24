@@ -76,7 +76,7 @@ fn a_save_cannot_forge_rename_or_unmark_the_journal_and_it_cannot_be_deleted() {
     assert!(kept.plans && kept.color == "#123456" && kept.name == PLANS_JOURNAL_NAME);
 
     let err = v.delete_journal(plans.id).unwrap_err().to_string();
-    assert!(err.contains("cannot be deleted"), "{err}");
+    assert!(err.contains("can’t be deleted"), "{err}");
     assert!(v.journal(plans.id).is_ok());
 }
 

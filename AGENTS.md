@@ -21,6 +21,8 @@ Search for the part you need: `docs/design.md` alone is over 200 KB.
 | Adding a command, tool, worker, record, model provider, outside service, platform, card or app; where a file goes and what it is called | its section of `docs/plans/adding-things.md` |
 | Adding or moving a setting | `docs/plans/settings.md`: which page, which control, how long the words, how it saves |
 | How anything looks: colour, type, surfaces, states, sizes, themes | `docs/plans/design-language.md` |
+| What a thing is called, or any sentence on screen | `docs/plans/words.md`: the voice, and the one word for each thing |
+| What the app says about itself (the **?**, and what the assistant answers from) | `ui/src/help/`: change a feature, change its page |
 | A button, dialog, tooltip or keyboard shortcut | `docs/plans/consistency.md`: which shared part, what it says, what each key means |
 | Anything drawn on a phone; Android and iOS builds | `docs/mobile.md` |
 | The push relay | `docs/relay.md` |

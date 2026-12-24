@@ -536,7 +536,7 @@ assert.equal((await api.story('st-2')).saved, false)
   // The five that answered brought one each, and each newsletter found
   // among the mail one more; the Newsletters source itself stores nothing.
   assert.equal(feed.stories.length, before + 8, 'the eight that answered each brought one')
-  assert.match(feed.note, /8 new stories, and 1 source could not be reached/)
+  assert.match(feed.note, /8 new stories, and 1 source couldn’t be reached/)
 
   // A folder's menu asks for each of its sources at once, and the spinner
   // has to last until the last of them, not the first.
@@ -765,7 +765,7 @@ assert.equal((await api.story('st-2')).saved, false)
   const moved = notify.toasts.find((t) => t.key === 'feed-not-newsletters')
   assert.ok(moved, 'it says so')
   assert.equal(moved.title, 'Took “TLDR” out of the Feed')
-  assert.equal(moved.body, 'Its emails are now under Other in Mail.')
+  assert.equal(moved.body, 'Its messages are now under Other in Mail.')
   notify.dismiss(moved.id)
 
   // Unsubscribing: each newsletter's sender asked and the newsletter gone, a
@@ -842,7 +842,7 @@ assert.equal((await api.story('st-2')).saved, false)
   assert.equal(unsubscribeVerb([web('A'), letter('B')]), 'Unsubscribe')
   assert.equal(
     unsubscribeDetail([letter('A'), letter('B')]),
-    'Their senders are asked to take you off their lists, and they leave the Feed. Emails you already have stay in Mail.',
+    'Their senders are asked to take you off their lists, and they leave the Feed. Messages you already have stay in Mail.',
   )
   assert.match(
     unsubscribeDetail([letter('A'), web('B')]),
@@ -856,10 +856,10 @@ assert.equal((await api.story('st-2')).saved, false)
   assert.deepEqual(
     notNewsletterChoices(2).map((c) => c.category),
     ['promotion', 'other', 'important', null],
-    'out of Newsletters to Promotions, Other or Important, or left where they are',
+    'out of Newsletters to Promotions, Other or People, or left where they are',
   )
-  assert.equal(notNewsletterChoices(1)[0].label, 'Move its emails to Promotions')
-  assert.equal(notNewsletterChoices(1)[1].label, 'Move its emails to Other')
+  assert.equal(notNewsletterChoices(1)[0].label, 'Move its messages to Promotions')
+  assert.equal(notNewsletterChoices(1)[1].label, 'Move its messages to Other')
 }
 
 // ── locking ──────────────────────────────────────────────────────────

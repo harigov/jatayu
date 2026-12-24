@@ -93,14 +93,14 @@
 
 <SettingsSection
   title="Speech to text"
-  info="Meeting notes, voice typing and anything else in Jatayu that listens use this one model and key. A recorded call has its silence cut on this computer first."
+  info="Meeting notes, voice typing and talking to Jatayu all use this. Silence is cut from a recorded call on this computer before it’s transcribed."
   aside={models.serverOwns('speech') ? serverBadge : undefined}
 >
   <SwitchRow
     label="Use a speech model"
     hint={draft.speech
       ? null
-      : 'Off: nothing turns speech into text, so meeting notes cannot be switched on.'}
+      : 'Off: nothing turns speech into text, so meeting notes can’t be turned on.'}
     checked={draft.speech != null}
     onchange={(on: boolean) => toggleSpeech(on)}
   />
@@ -118,13 +118,13 @@
     <SpeechKitRow {form} />
 
     <ChoiceRow
-      label="Where speech becomes text"
+      label="Where your speech is turned into text"
       hint={t.type === 'local'
-        ? 'Runs here, so a call never leaves this computer.'
+        ? 'Runs on this computer, so a call never leaves it.'
         : needsKey
-          ? `Calls, voice typing and anything else that listens send speech to ${speechProviderLabel(t)}.`
+          ? `Audio from calls and voice typing is sent to ${speechProviderLabel(t)}.`
           : endpoint
-            ? 'Audio never leaves this computer: the server runs here.'
+            ? 'Audio stays on this computer, because the server runs here.'
             : null}
       value={t.type}
       options={[
@@ -139,10 +139,10 @@
     {#if t.type === 'local'}
       {#if !models.localSpeech}
         <p class="set-pad">
-          This copy of Jatayu cannot run a recogniser itself. Choose a provider above.
+          This version of Jatayu can’t transcribe on this computer. Choose a provider above.
         </p>
       {/if}
-      <div role="radiogroup" aria-label="Recogniser on this computer" class="set-rows">
+      <div role="radiogroup" aria-label="Speech model on this computer" class="set-rows">
         {#each LOCAL_RECOGNISERS.filter((m) => !m.llama || models.localDecisions || t.model === m.id) as m (m.id)}
           {@const info = speechInfo(m.id)}
           <div>
@@ -166,9 +166,7 @@
           </div>
         {/each}
       </div>
-      <p class="set-pad">
-        Nothing is transcribed until the chosen model and the speech kit are both downloaded.
-      </p>
+      <p class="set-pad">Download both the model and the speech kit to start.</p>
     {:else if t.type === 'openAi'}
       <NameRow
         id="model-speech"
@@ -208,20 +206,20 @@
           : null}
         stored={keyed}
         storedNote={sharedNote(speechProviderLabel(t), shared)}
-        placeholder={needsKey ? 'Its API key' : 'Not needed for a server on this machine'}
+        placeholder={needsKey ? 'Paste your API key' : 'Not needed for a server on this computer'}
         removable={savedSpeechEndpoint === endpoint}
       />
     {/if}
 
     <TextRow
       label="Language"
-      hint="A code such as en or de. Empty, the recogniser works out which is spoken."
+      hint="A code such as en or de. Leave empty to detect it."
       value={speech.language ?? ''}
       placeholder="Detect automatically"
       oninput={(v: string) => (speech.language = v.trim() || null)}
     />
 
-    <SettingRow label="Test the speech model" hint="Tries what is saved.">
+    <SettingRow label="Test the speech model" hint="Uses your saved settings.">
       <button
         class="btn btn-sm btn-outline"
         disabled={testingSpeech || !models.settings?.speech}
@@ -233,13 +231,13 @@
     {#if speechTested}
       <p class="set-pad" role="status">{speechTested}</p>
     {:else if speechUnsaved}
-      <p class="set-pad" role="status">Test tries what is saved, so save first.</p>
+      <p class="set-pad" role="status">Save first, then test.</p>
     {/if}
     {#if t.type === 'compatible'}
       <Advanced open>
         <TextRow
           label="Server address"
-          hint="Anything that speaks OpenAI’s transcription API."
+          hint="A server that works like OpenAI’s transcription."
           info="For example whisper.cpp’s server, Speaches, or OpenRouter."
           value={t.baseUrl}
           placeholder="http://localhost:8000/v1"

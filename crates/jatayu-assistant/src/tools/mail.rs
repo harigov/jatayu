@@ -858,7 +858,7 @@ fn require_permission(
                 return Err(Error::Invalid(format!(
                     "{tool}: the assistant has not been told it may reach {addr}'s mail yet. \
                      Turn that on in Settings \u{2192} Accounts \u{2192} {addr} \u{2192} \
-                     What agents may do, then ask again.",
+                     AI access, then ask again.",
                     addr = account.address
                 )));
             }
@@ -869,7 +869,7 @@ fn require_permission(
     if !account.access_for(agent).permits(permission) {
         return Err(Error::Invalid(format!(
             "{tool}: {addr} has {switch} switched off for {who}. Turn it on in Settings \
-             \u{2192} Accounts \u{2192} {addr} \u{2192} What agents may do, or ask about a \
+             \u{2192} Accounts \u{2192} {addr} \u{2192} AI access, or ask about a \
              different account.",
             addr = account.address,
             switch = permission_word(permission),

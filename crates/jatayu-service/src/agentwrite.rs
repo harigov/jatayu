@@ -167,7 +167,7 @@ pub(crate) async fn write(
             service.announce_turn(&turned, conversation, Some("writing".to_string()));
             let mut result = turned.text.trim().to_string();
             if result.is_empty() && turned.pictures.is_empty() {
-                let message = "the assistant gave back nothing";
+                let message = "Jatayu got no answer back. Try again.";
                 assist.fail(model, message);
                 let _ = keep(&vault, assist).await;
                 return Err(CommandError::new(codes::AGENT, message));

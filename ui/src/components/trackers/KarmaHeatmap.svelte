@@ -92,10 +92,10 @@
   }
 
   function title(iso: string): string {
-    if (iso < since) return `${when(iso)} — before Karma started`
+    if (iso < since) return `${when(iso)}: before Karma started`
     const day = byDate.get(iso)
-    if (!day) return `${when(iso)} — nothing counted`
-    return `${when(iso)} — ${signed(day.net)} Karma`
+    if (!day) return `${when(iso)}: nothing counted`
+    return `${when(iso)}: ${signed(day.net)} Karma`
   }
 
   const detail = $derived.by(() => {

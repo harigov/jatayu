@@ -286,7 +286,7 @@ impl Stdio {
         let program =
             command::resolve(&wanted, inherited.as_deref(), home.as_deref()).ok_or_else(|| {
                 ConnectError::Spawn(format!(
-                    "{command_name} was not found; install it, or give the full path to it"
+                    "{command_name} wasn’t found; install it, or give the full path to it"
                 ))
             })?;
 
@@ -314,18 +314,18 @@ impl Stdio {
 
         let mut child = process.spawn().map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => ConnectError::Spawn(format!(
-                "{command_name} was not found; install it, or give the full path to it"
+                "{command_name} wasn’t found; install it, or give the full path to it"
             )),
             std::io::ErrorKind::PermissionDenied => {
-                ConnectError::Spawn(format!("{command_name} is not allowed to run"))
+                ConnectError::Spawn(format!("{command_name} isn’t allowed to run"))
             }
-            _ => ConnectError::Spawn(format!("could not start {command_name}: {e}")),
+            _ => ConnectError::Spawn(format!("couldn’t start {command_name}: {e}")),
         })?;
         let (Some(stdin), Some(stdout), Some(stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
             return Err(ConnectError::Spawn(format!(
-                "could not open {command_name}'s input and output"
+                "couldn’t open {command_name}'s input and output"
             )));
         };
 
@@ -477,7 +477,7 @@ async fn read_loop(shared: Arc<Shared>, stdout: ChildStdout, errors: JoinHandle<
             Ok(Line::Read) => shared.handle_line(&line),
             Ok(Line::TooLong) => {
                 *lock(&shared.fault) = Some(format!(
-                    "wrote a single message of more than {} MB, which this app will not hold",
+                    "wrote a single message of more than {} MB, which this app won’t hold",
                     MAX_LINE / (1024 * 1024)
                 ));
                 break;

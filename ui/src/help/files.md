@@ -1,0 +1,73 @@
+---
+title: Files
+about: Your documents and photos, in an ordinary folder you choose.
+group: Apps
+app: files
+settings: files
+order: 11
+related: library, privacy, backup
+words: documents, photos, pictures, videos, drive, dropbox, google photos, finder, albums, folder, sync, syncthing, encrypt
+---
+
+Files shows everything in one folder on your computer, with photos, search inside documents, tags and captions. Other apps and sync tools can use the same folder.
+
+**The folder is not encrypted.** Anyone who can open your computer’s folders can open what is in it. The exceptions are files you choose to encrypt, and the documents and photos you add to Health. Those are kept inside your vault.
+
+## Choosing your folder
+
+Open Files and press **Use this folder**, or **Choose another…**. Do this on the computer that holds your vault. To move it later, move the folder yourself, then choose its new place in [Settings → Files](settings:files).
+
+## Adding and organizing
+
+Press **+** (**Add files**) or drag files in. Right-click a file to **Rename**, **Move**, **Add to album**, **Tag…** or **Export…**. The details panel holds a caption, rating, people, place and custom fields, and shows where the file is used.
+
+**Not attached** lists files that no journal entry, note or message refers to. Nothing there is deleted for you.
+
+## Encrypting files
+
+- **One file:** choose **Encrypt**. It leaves the folder for your vault, where only Jatayu can open it. **Store as a plain file** moves it back.
+- **New files from an app:** under **Encryption** in [Settings → Files](settings:files), turn on the apps you want, such as Journal or Mail.
+
+Other apps and sync tools can’t see encrypted files. **Export…** writes an unencrypted copy.
+
+## Photos and albums
+
+**Photos** shows pictures and videos by the date they were taken. Narrow them by year, person, place, tag or camera. **Albums** group pictures without moving them, so deleting an album keeps the pictures. Press **A** to add the selected pictures to an album.
+
+## Searching
+
+Search matches names, captions, tags, people and places, and finds words inside documents. Encrypted files are read only when you ask.
+
+## Deleting
+
+**Delete** moves a file to **Recently deleted** in Files, where **Restore** brings it back. It’s removed after 30 days unless you change **Keep deleted items for**. **Delete forever…** can’t be undone.
+
+## Missing files
+
+A file that leaves the folder is listed under **Missing**, and Jatayu keeps its tags and captions in case it returns. **Forget…** drops them. If more than half of a large folder vanishes at once, as when a drive is unplugged, none are marked missing.
+
+## What Jatayu does here
+
+By default Jatayu can find, read and organize your files. It also makes them searchable:
+
+- reading documents
+- transcribing recordings and videos with your speech model
+- describing pictures with your AI model, from a small copy without location or camera details
+
+If those models belong to a provider, the sound or pictures are sent there without you opening anything. Turn each off under **Reading** in [Settings → Files](settings:files), choose folders to leave out, or turn off **Let Jatayu find and read your files**.
+
+**Name the places photos were taken** is off until you turn it on. It sends a photo’s coordinates to OpenStreetMap.
+
+## Questions
+
+**Can I use the folder with other apps?**
+Yes. They are ordinary files, and Jatayu picks up changes as they happen and every five minutes.
+
+**Is my folder backed up?**
+Yes, when [backup](help:backup) is on, the folder goes with it.
+
+**Why does it say it can’t reach my folder?**
+The drive or folder isn’t there. Nothing is changed or marked missing. Reconnect it and press **Try again**.
+
+**Do mail attachments show up here?**
+Only the ones you save with **Save to Files**.

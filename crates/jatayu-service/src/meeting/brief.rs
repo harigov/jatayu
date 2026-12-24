@@ -203,7 +203,7 @@ impl Outside for Live {
     ) -> Fut<'a, Result<Value, String>> {
         Box::pin(async move {
             let client = crate::llm::client_for(access)
-                .map_err(|e| format!("could not reach the model: {e}"))?;
+                .map_err(|e| format!("couldn’t reach your AI provider: {e}"))?;
             crate::quick::run_prompt_within(
                 client,
                 &access.config.model,
@@ -737,15 +737,15 @@ impl Setup {
             Err(e) => {
                 let off = vault.agent_settings().map(|s| !s.enabled).unwrap_or(false);
                 Err(if off {
-                    "the assistant is switched off, so no model wrote this".to_string()
+                    "Assistant is off, so this wasn’t written up".to_string()
                 } else {
                     match jatayu_core::usage::plain_from_text(&e.to_string()) {
                         // Used up for the month, not missing: the sentence says when
                         // it starts again, and the next meeting's brief is written
                         // as usual once it has.
-                        Some(sentence) => format!("{sentence} So no model wrote this."),
+                        Some(sentence) => format!("{sentence} So this wasn’t written up."),
                         None => format!(
-                            "no model is set up for the assistant ({e}), so none wrote this"
+                            "no AI model is set up, so this wasn’t written up ({e})"
                         ),
                     }
                 })
@@ -842,9 +842,9 @@ pub(crate) async fn make_with(
             Ok(written) => Some(written),
             Err(why) => {
                 facts.gaps.push(match jatayu_core::usage::plain_from_text(&why.to_string()) {
-                    Some(sentence) => format!("{sentence} This is the facts alone."),
+                    Some(sentence) => format!("{sentence} These are just the facts."),
                     None => {
-                        format!("A model could not write it up ({why}); this is the facts alone.")
+                        format!("Couldn’t write it up ({why}). These are just the facts.")
                     }
                 });
                 None
@@ -941,7 +941,7 @@ fn gather(
             facts.gaps.push("Mail was not read: no model is set up to write the brief.".into());
         } else if inputs.readable.is_empty() {
             facts.gaps.push(
-                "Mail is not shared with the assistant on this model, so none was read.".into(),
+                "Mail isn’t shared with this model, so none was read.".into(),
             );
         } else if let Some(index) = index {
             facts.mail = mail_with(vault, index, inputs.readable, &everyone, inputs.owners, &zone);

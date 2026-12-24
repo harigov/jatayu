@@ -128,7 +128,7 @@ pub async fn oauth_catch_begin() -> CommandResult<Begun> {
     let loopback = Loopback::bind().await.map_err(|e| {
         CommandError::new(
             codes::IO,
-            format!("Could not listen for the sign-in on this device: {e}"),
+            format!("Couldn’t listen for the sign-in on this device: {e}"),
         )
     })?;
     let redirect = loopback.redirect_uri().to_string();
@@ -175,7 +175,7 @@ pub async fn oauth_catch_wait(
                 }
             },
             // Cancelled, or dropped as the oldest, before anything waited.
-            None => return Err(CommandError::new(codes::CANCELLED, "The sign-in was cancelled")),
+            None => return Err(CommandError::new(codes::CANCELLED, "The sign-in was canceled")),
         }
     };
     let outcome = loopback.wait(&state, WAIT, cancel).await;
@@ -208,10 +208,10 @@ fn state_of(auth_url: &str) -> CommandResult<String> {
 fn failure(e: LoopbackError) -> CommandError {
     match e {
         LoopbackError::Cancelled => {
-            CommandError::new(codes::CANCELLED, "The sign-in was cancelled")
+            CommandError::new(codes::CANCELLED, "The sign-in was canceled")
         }
         LoopbackError::TimedOut => {
-            CommandError::new("timeout", "The sign-in was not finished in ten minutes")
+            CommandError::new("timeout", "The sign-in wasn’t finished in ten minutes")
         }
         LoopbackError::Provider { description, code } => {
             let why = if description.trim().is_empty() { code } else { description };

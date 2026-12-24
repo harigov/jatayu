@@ -50,7 +50,7 @@ impl Vault {
         }
         let on = on.unwrap_or(today);
         if on > today {
-            return Err(Error::Invalid("that day has not come yet".into()));
+            return Err(Error::Invalid("that day hasn’t come yet".into()));
         }
         let mut book = self.subscription_book()?;
         book.marks.retain(|m| m.key != key);

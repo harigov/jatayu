@@ -100,7 +100,7 @@ pub fn validate_device_redirect(redirect: &str) -> CommandResult<String> {
         CommandError::new(
             codes::INVALID,
             format!(
-                "the sign-in's return address must be http on this device's loopback with a port: {why}"
+                "the sign-in’s return address must be http on this device’s loopback with a port: {why}"
             ),
         )
     };
@@ -411,7 +411,7 @@ impl SignIns {
                         drop(tokens);
                         Outcome::Failed(CommandError::new(
                             codes::CANCELLED,
-                            "the sign-in was cancelled before it finished",
+                            "the sign-in was canceled before it finished",
                         ))
                     }
                 }

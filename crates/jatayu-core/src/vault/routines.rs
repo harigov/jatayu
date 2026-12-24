@@ -16,7 +16,7 @@ use crate::timestamped::Timestamped;
 /// way -- because the person's fix is the same either way: the switch in
 /// Settings, not this form.
 const DREAM_IS_THE_APPLICATIONS: &str =
-    "a dream belongs to the application; turn dreaming off in Settings instead";
+    "this review is built in. Turn it off in Settings instead.";
 
 /// The same for a brief: made by switching it on in Settings → Briefs, and
 /// removed by switching it off there.

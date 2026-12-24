@@ -99,12 +99,12 @@
   /** What the voice row says about the recording there is. */
   function voiceStatus(m: MicrophoneSettings): string {
     if (!m.voiceRecorded) {
-      return 'Not recorded yet. Talk normally for twenty seconds, alone, at your usual microphone.'
+      return 'Not recorded yet. Talk for 20 seconds, alone, into your usual microphone.'
     }
     if (!m.voiceSample) {
-      return 'Recorded before samples were kept: record it again to remove other voices.'
+      return 'Record your voice again to use Remove other voices.'
     }
-    return 'Recorded. Record it again if you change microphones or rooms.'
+    return 'Recorded. Record again if you change microphones or rooms.'
   }
 
   /** Why a filter that is ticked is not running, if anything is missing. */
@@ -114,7 +114,7 @@
   ): string | null {
     if (!m.isolateVoice) return null
     if (!m.voiceSample) return 'Waiting for a recording of your voice.'
-    if (!model?.installed) return 'Waiting for its model to be downloaded.'
+    if (!model?.installed) return 'Waiting for the download below.'
     return null
   }
 </script>
@@ -122,7 +122,7 @@
 {#snippet modelRow(card: Card, m: LocalModelInfo)}
   {@const fail = (e: unknown) => (notice = { card, text: errorMessage(e) })}
   <SettingRow
-    label={m.name}
+    label={m.name.replace(/\s*\(.*\)$/, '')}
     hint={`${humanBytes(m.bytes)} · ${m.installed ? 'Downloaded' : 'Not downloaded'}`}
     child
   >
@@ -147,7 +147,7 @@
       </button>
     {/if}
   </SettingRow>
-  {#if m.error}<p class="set-pad set-problem">The download failed: {m.error}</p>{/if}
+  {#if m.error}<p class="set-pad set-problem">Download failed. Try again. {m.error}</p>{/if}
 {/snippet}
 
 {#snippet said(card: Card)}
@@ -157,7 +157,7 @@
 {#if shown && mic}
   <SettingsSection
     title="Your voice"
-    info="These filters change what the voice assistant, wake word, voice typing and dictation hear. Meeting recordings are left as they are, everybody in the room included."
+    info="These filters affect voice typing, dictation and talking to Jatayu. Meeting recordings keep every voice."
   >
     <ActionRow
       label="Voice recording"
@@ -175,7 +175,7 @@
       hint={mic.onlyMyVoice && !mic.voiceRecorded
         ? 'Waiting for a recording of your voice.'
         : 'Leaves out other people and the television.'}
-      info="Each thing heard is compared with your voice before it is turned into words. A word too short to tell, like “yes”, is always heard."
+      info="Compares what it hears with your voice first. Very short words like “yes” always get through."
       checked={mic.onlyMyVoice}
       disabled={busy || (!mic.voiceRecorded && !mic.onlyMyVoice)}
       onchange={(on: boolean) => saveMic('voice', { onlyMyVoice: on })}
@@ -183,8 +183,7 @@
     {#if mic.onlyMyVoice}
       <ChoiceRow
         label="How strict"
-        hint="Lenient if it misses you. Strict if other people still get through."
-        info="Try lenient if it misses things you say, especially on another microphone."
+        hint="Lenient if it misses you; strict if others get through."
         value={mic.strictness}
         options={VOICE_CHECKS}
         disabled={busy}
@@ -195,8 +194,8 @@
     <SwitchRow
       label="Remove other voices"
       hint={isolationMissing(mic, isolationModel) ??
-        'Takes out people talking over you. Runs on this computer.'}
-      info="For a television or a room talking while you are quiet, turn on “Only listen to my voice” too. On its own it changes the odd word, and the microphone takes a second or two longer to start."
+        'Removes people talking over you. Runs on this computer.'}
+      info="For TV or chatter while you’re quiet, also turn on “Only listen to my voice”. This can change the odd word."
       checked={mic.isolateVoice}
       disabled={busy}
       onchange={(on: boolean) => saveMic('voice', { isolateVoice: on })}
@@ -211,9 +210,9 @@
     <SwitchRow
       label="Stronger noise filter"
       hint={mic.strongNoiseFilter && !noiseModel?.installed
-        ? 'Waiting for its model to be downloaded.'
+        ? 'Waiting for the download below.'
         : 'For noisy rooms. In a quiet one it can change the odd word.'}
-      info="Takes out noise that comes and goes, such as a fan, dishes or a keyboard, which the ordinary filter leaves in."
+      info="Removes changing noise, like dishes or typing."
       checked={mic.strongNoiseFilter}
       disabled={busy}
       onchange={(on: boolean) => saveMic('noise', { strongNoiseFilter: on })}

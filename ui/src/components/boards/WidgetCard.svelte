@@ -171,27 +171,27 @@
         },
       spec.subject === 'tracker' && {
         label: 'Which tracker',
-        icon: 'refresh',
+        icon: 'chart',
         items: trackerItems(),
       },
       spec.subject === 'stock' && {
         label: 'Which stock',
-        icon: 'refresh',
+        icon: 'chart',
         items: stockItems(),
       },
       spec.windows && {
-        label: 'Window',
+        label: 'Time range',
         icon: 'calendar',
         items: windowItems(),
       },
       SEP,
       {
-        label: board.editing ? 'Stop arranging' : 'Arrange this page',
+        label: board.editing ? 'Done arranging' : 'Arrange this page',
         icon: 'grip',
         run: () => (board.editing = !board.editing),
       },
       {
-        label: 'Take it off the page',
+        label: 'Remove from this page',
         icon: 'close',
         danger: true,
         run: () => board.remove(widget.id),
@@ -270,7 +270,7 @@
     {#if spec.windows && widget.days !== null}
       <!-- The window on show, always: "who sends you the most" means
            nothing without "over what". The same choices as the card menu. -->
-      <button class="window" title="Change the window" aria-haspopup="menu" onclick={pickWindow}>
+      <button class="window" title="Change time range" aria-haspopup="menu" onclick={pickWindow}>
         {windowLabel(widget.days)}
         <span class="down"><Icon name="chevron" size={10} /></span>
       </button>
@@ -310,7 +310,7 @@
         <IconButton
           size="small"
           icon="close"
-          label="Take {spec.label} off the page"
+          label="Remove {spec.label} from this page"
           danger
           onclick={() => board.remove(widget.id)}
         />

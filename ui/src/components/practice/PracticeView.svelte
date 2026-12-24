@@ -63,7 +63,7 @@
     return [
       { label: 'Card…', icon: 'plus', run: () => practice.create() },
       {
-        label: 'Case…',
+        label: 'Decision…',
         icon: 'scan',
         run: () => (practice.sheet = { kind: 'case', mode: 'decide', topicId: null }),
       },
@@ -176,18 +176,18 @@
           {#if practice.loading}
             <Loading centred />
           {:else}
-            <EmptyState lead="Practice could not be read.">
+            <EmptyState lead="Practice couldn’t be loaded">
               {#snippet action()}
                 <button class="btn" onclick={() => void practice.reload()}>Try again</button>
               {/snippet}
             </EmptyState>
           {/if}
         {:else if nothing}
-          <EmptyState lead="Nothing to practise yet." centred={false}>
+          <EmptyState lead="Nothing to practice yet" centred={false}>
             {#snippet icon()}<Icon name="target" size={28} />{/snippet}
             {#snippet note()}
-              Keep what you want to remember as cards, and rehearse decisions and hard conversations
-              before they count. Start with one of these topics, or make your own with New.
+              Remember what you learn and rehearse hard talks before they count. Pick a topic below,
+              or press New.
             {/snippet}
           </EmptyState>
           <ul class="starters">
@@ -201,7 +201,8 @@
             {/each}
           </ul>
         {:else}
-          <section class="page-card today" aria-label="Today's cards">
+          <section class="page-card today" aria-label="Due today">
+            <h2 class="eyebrow">Due today</h2>
             {#if underWay}
               <p class="count">Card {underWay.at + 1} of {underWay.cards.length}</p>
               <button class="btn btn-primary" onclick={() => void practice.startSession()}>
@@ -216,7 +217,7 @@
               <p class="quiet">{sessionLine(home.session)}</p>
             {/if}
             {#if home.session.full}
-              <p class="quiet full">So much is due that no new cards are begun.</p>
+              <p class="quiet full">No new cards while you have a backlog.</p>
             {/if}
           </section>
 
@@ -301,11 +302,11 @@
                 {#if home.unsortedAny}
                   <li>
                     <button class="list-row topic-row" onclick={() => practice.openTopic(null)}>
-                      <span class="name">Unsorted</span>
+                      <span class="name">No topic</span>
                       <span class="line">
                         {home.unsorted.cards > 0
                           ? plural(home.unsorted.cards, 'card')
-                          : 'In no topic'}
+                          : 'Without a topic'}
                       </span>
                     </button>
                   </li>
@@ -412,6 +413,10 @@
     gap: var(--sp-3);
   }
   .today p {
+    margin: 0;
+  }
+  .today h2 {
+    flex-basis: 100%;
     margin: 0;
   }
   .count {

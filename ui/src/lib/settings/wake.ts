@@ -63,13 +63,11 @@ export function plausibleEmail(raw: string): boolean {
 
 /** The line under a test: which channels got it and which did not. */
 export function testSentence(outcomes: WakeOutcome[]): string {
-  if (outcomes.length === 0) return 'Nothing is switched on to test.'
+  if (outcomes.length === 0) return 'Nothing is turned on to test.'
   return outcomes
     .map((o) => {
       const how = o.channel === 'ntfy' ? 'ntfy' : 'email'
-      return o.sent
-        ? `Sent by ${how}.`
-        : `${how === 'ntfy' ? 'ntfy' : 'Email'} did not get through.`
+      return o.sent ? `Sent by ${how}.` : `${how === 'ntfy' ? 'ntfy' : 'Email'} didn’t get through.`
     })
     .join(' ')
 }

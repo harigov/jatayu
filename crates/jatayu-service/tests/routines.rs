@@ -1588,7 +1588,7 @@ async fn later_at_the_desk_parks_it_as_this_runs_proposal_and_the_message_says_s
     assert_eq!(pending[0].made_by, Some(jatayu_core::ProposalSource::Run { run_id: run.id }));
     let draft = &vault.drafts(account.id).unwrap()[0];
     assert!(
-        draft.body_html.contains("One thing is waiting for you to decide in the Assistant app."),
+        draft.body_html.contains("One thing is waiting on you in the Assistant."),
         "{}",
         draft.body_html
     );

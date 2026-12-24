@@ -83,7 +83,7 @@
     try {
       opensItself = await api.setOpensItself(false, null)
       app.opensItself = opensItself
-      notice = 'It will ask for the password again.'
+      notice = 'Jatayu will ask for your password again.'
     } catch (err) {
       notice = err instanceof Error ? err.message : String(err)
     }
@@ -94,7 +94,7 @@
     try {
       opensItself = await api.setOpensItself(true, keyPassword)
       app.opensItself = opensItself
-      notice = "The key is in this computer's keychain."
+      notice = 'This computer now keeps the key.'
     } catch (err) {
       notice = err instanceof Error ? err.message : String(err)
     } finally {
@@ -137,7 +137,7 @@
     try {
       trustsLogin = await api.setTrustsLogin(true, keyPassword)
       app.noteTrustsLogin(trustsLogin)
-      notice = 'This window stays open while you are signed in to this computer.'
+      notice = 'This window stays open while you’re signed in to this computer.'
     } catch (err) {
       notice = err instanceof Error ? err.message : String(err)
     } finally {
@@ -161,7 +161,7 @@
     try {
       remoteUnlock = await api.disableRemoteUnlock()
       app.opensItself = remoteUnlock
-      notice = 'It will ask for the password again after the server restarts.'
+      notice = 'Jatayu will ask for your password again after the server restarts.'
     } catch (err) {
       notice = err instanceof Error ? err.message : String(err)
     }
@@ -172,7 +172,7 @@
     try {
       remoteUnlock = await api.enableRemoteUnlock(keyPassword)
       app.opensItself = remoteUnlock
-      notice = 'This device now keeps half of the key.'
+      notice = 'This device now helps open your vault.'
     } catch (err) {
       notice = err instanceof Error ? err.message : String(err)
     } finally {
@@ -217,9 +217,7 @@
   let recoveryShown = $state<string | null>(null)
   let recoveryNotice = $state<string | null>(null)
 
-  const showsRecovery = $derived(
-    !!status?.encrypted && (app.onSharedServer || !!status?.recoverySet),
-  )
+  const showsRecovery = $derived(!!status?.encrypted)
 
   // Making a code ends the old one, and the new one is shown only here. Leaving
   // the page, by the rail or a phone's back, must not lose it, whether it is on
@@ -248,7 +246,7 @@
         else recoveryShown = code
       } else if (asked === 'remove') {
         await api.clearRecoveryCode(recoveryPassword)
-        recoveryNotice = 'The recovery code is removed.'
+        recoveryNotice = 'Recovery code removed.'
       }
       app.status = await api.status()
       recoveryAsk = null
@@ -286,8 +284,7 @@
 
 {#snippet risk()}
   <p class="set-pad risk">
-    The vault is then only as safe as your login on this computer: anybody already sitting at this
-    desk, logged in as you, can read it.
+    Your vault is then only as safe as this computer’s sign-in. Anyone signed in as you can read it.
   </p>
 {/snippet}
 
@@ -297,8 +294,7 @@
   {#if !mobileShell}
     <SettingsSection title="No password">
       <p class="set-pad">
-        This vault is not encrypted, so there is nothing to lock. Anybody who can read its files can
-        read what is in it.
+        This vault isn’t encrypted, so it can’t be locked. Anyone with its files can read it.
       </p>
     </SettingsSection>
   {/if}
@@ -311,15 +307,15 @@
     <ChoiceRow
       label="Lock after"
       hint={opensItself
-        ? `Off while this computer's keychain holds the key. ${LOCK_SHORTCUT} locks it.`
+        ? `Off because this computer keeps the key. ${LOCK_SHORTCUT} locks it.`
         : trustsLogin
           ? 'Not on this computer, where signing in is the lock. Other devices still follow it.'
           : appLock.on
-            ? `Left alone this long, Jatayu covers itself and asks for ${methodName(appLock.view?.method)}.`
-            : 'Idle this long, the window hides and asks for your password.'}
+            ? `Left alone this long, Jatayu locks and asks for ${methodName(appLock.view?.method)}.`
+            : 'After this long unused, Jatayu asks for your password.'}
       info={opensItself || trustsLogin || appLock.on
         ? null
-        : 'The vault stays open behind the hidden window.'}
+        : 'Your vault stays open behind the locked window.'}
       value={status.autoLockSeconds}
       options={LOCK_CHOICES}
       disabled={opensItself}
@@ -328,9 +324,11 @@
     <ChoiceRow
       label="Forget the key after"
       hint={opensItself
-        ? `Off while this computer's keychain holds the key.`
-        : 'Also stops other windows, paired devices and routines until you type it again.'}
-      info="This computer holds the key while the vault is open, and serves it to your other windows, paired devices and the assistant's routines. Quitting always forgets it."
+        ? `Off because this computer keeps the key.`
+        : 'Also stops phones, other windows and routines until you enter your password.'}
+      info="While your vault is unlocked, this {mobileShell
+        ? 'phone'
+        : 'computer'} lets your other windows, devices and routines use it. Quitting forgets the key."
       value={status.forgetKeySeconds}
       options={KEY_CHOICES}
       disabled={opensItself}
@@ -347,13 +345,13 @@
          this device and one on the server, and neither opens anything alone. -->
     <SettingsSection title="Opening">
       <SwitchRow
-        label="Open this vault when I connect from this device"
-        hint="After a server restart it opens with no password. Revoking this device ends it."
-        info="This device keeps half of the key and the server the other half, so neither can open the vault alone. When the server restarts, this device sends its half back."
+        label="Open this vault when this device connects"
+        hint="After a server restart it opens without a password. Removing this device stops that."
+        info="This device and the server each keep half the key. Neither can open your vault alone."
         checked={remoteUnlock}
         onchange={() => void setRemoteUnlock(!remoteUnlock)}
       />
-      {#if askingRemoteKey}{@render keyForm(confirmRemoteUnlock, 'Keep half the key here')}{/if}
+      {#if askingRemoteKey}{@render keyForm(confirmRemoteUnlock, 'Turn on')}{/if}
       {@render said(notice)}
     </SettingsSection>
     <!-- Beside it: how the server reaches this person after a restart, while
@@ -365,9 +363,9 @@
          and the person may say their login here stands in for it. -->
     <SettingsSection title="Opening">
       <SwitchRow
-        label="Stay open while I'm signed in to this computer"
-        hint="Signing in here is the lock: this window stops hiding itself when left alone."
-        info="{LOCK_SHORTCUT} locks it. If the computer holding the vault restarts or forgets the key, this window asks for the password again. To keep it open there, turn on “Open without a password” on that computer."
+        label="Stay open on this computer"
+        hint="This window won’t lock itself while you’re signed in here."
+        info="{LOCK_SHORTCUT} locks it. If the computer holding your vault restarts or forgets the key, this window asks for your password. To avoid that, turn on “Open without a password” there."
         checked={trustsLogin}
         onchange={() => void setTrustsLogin(!trustsLogin)}
       />
@@ -379,13 +377,13 @@
     <SettingsSection title="Opening">
       <SwitchRow
         label="Open without a password when the app starts"
-        hint="This computer's keychain keeps the key, and both idle locks stop."
-        info="Signing in to this computer unlocks the vault. {LOCK_SHORTCUT} still locks it. Worth it so the assistant's routines, like a morning brief, run after a restart."
+        hint="This computer keeps the key, and both auto-lock timers stop."
+        info="Signing in to this computer unlocks your vault. {LOCK_SHORTCUT} still locks it. Lets routines such as your morning brief run after a restart."
         checked={opensItself}
         onchange={() => void setOpensItself(!opensItself)}
       />
       {@render risk()}
-      {#if askingForKey}{@render keyForm(confirmOpensItself, 'Keep the key')}{/if}
+      {#if askingForKey}{@render keyForm(confirmOpensItself, 'Turn on')}{/if}
       {@render said(notice)}
     </SettingsSection>
   {/if}
@@ -419,12 +417,9 @@
         />
         <p>
           At least 8 characters.
-          {#if repeat && next !== repeat}The two new passwords are not the same.{/if}
+          {#if repeat && next !== repeat}The two new passwords don’t match.{/if}
         </p>
-        <p>
-          The new password locks the same key. Copies and backups made before today still open with
-          the old one, so if it was found out, delete them too.
-        </p>
+        <p>Older backups still open with your old password. If someone learned it, delete them.</p>
         <span class="set-buttons end">
           <button
             class="btn"
@@ -457,7 +452,7 @@
         label={status.recoverySet ? 'A recovery code is set' : 'No recovery code is set'}
         hint={status.recoverySet
           ? 'The only way back in if you forget your password. Nobody can look it up.'
-          : "Forget your password and nobody, not even the server's owner, can let you in."}
+          : 'Without it, a forgotten password can’t be reset, even by the server’s owner.'}
       >
         {#if !recoveryAsk}
           <span class="set-buttons end">

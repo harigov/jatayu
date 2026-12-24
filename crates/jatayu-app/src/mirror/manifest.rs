@@ -114,16 +114,16 @@ pub fn read(root: &Path) -> CommandResult<Option<Manifest>> {
         mirror: u32,
     }
     let probe: Probe = serde_json::from_str(&text).map_err(|e| {
-        CommandError::new(codes::SERDE, format!("{} is not a mirror record: {e}", file.display()))
+        CommandError::new(codes::SERDE, format!("{} isn’t a mirror record: {e}", file.display()))
     })?;
     if probe.mirror != VERSION {
         return Err(CommandError::new(
             codes::UNSUPPORTED_VERSION,
-            "This folder's record was written by another version of Jatayu, so it is left alone.",
+            "This folder’s record was written by another version of Jatayu, so it is left alone.",
         ));
     }
     serde_json::from_str(&text).map(Some).map_err(|e| {
-        CommandError::new(codes::SERDE, format!("{} did not read: {e}", file.display()))
+        CommandError::new(codes::SERDE, format!("{} didn’t read: {e}", file.display()))
     })
 }
 
@@ -167,18 +167,18 @@ pub fn check(root: &Path, connection: &Connection, synced_before: bool) -> RootS
             ));
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return RootState::Unavailable(format!("The folder is not there. {HELP}"));
+            return RootState::Unavailable(format!("The folder isn’t there. {HELP}"));
         }
         Err(e) => {
-            return RootState::Unavailable(format!("The folder cannot be opened ({e}). {HELP}"));
+            return RootState::Unavailable(format!("The folder can’t be opened ({e}). {HELP}"));
         }
     }
     if let Err(e) = std::fs::read_dir(root) {
-        return RootState::Unavailable(format!("The folder cannot be read ({e}). {HELP}"));
+        return RootState::Unavailable(format!("The folder can’t be read ({e}). {HELP}"));
     }
     if is_vault_folder(root) {
         return RootState::Unavailable(
-            "This is the files folder of a vault on this computer, and a mirror cannot share it. \
+            "This is the files folder of a vault on this computer, and a mirror can’t share it. \
              Choose another folder."
                 .to_string(),
         );
@@ -188,8 +188,8 @@ pub fn check(root: &Path, connection: &Connection, synced_before: bool) -> RootS
         Ok(Some(manifest)) if belongs(&manifest, connection) => RootState::Ready(manifest),
         Ok(Some(_)) => RootState::Unavailable("This folder syncs with another account".to_string()),
         Ok(None) if synced_before => RootState::Unavailable(format!(
-            "The folder is there, but none of Jatayu's own files are in it, as happens with a \
-             drive that is not mounted or a volume that is locked. {HELP}"
+            "The folder is there, but none of Jatayu’s own files are in it, as happens with a \
+             drive that isn’t mounted or a volume that is locked. {HELP}"
         )),
         Ok(None) => RootState::Fresh,
     }

@@ -388,7 +388,7 @@ assert.equal(mail.loading, false, 'loading settles back to false once the load l
   api.dismissFollowUp = dismiss
   const nudges = mail.followUpRows.nudge.map((t) => t.id)
   assert.deepEqual(nudges, [googleNudge.id], 'a refusal puts it back')
-  assert.equal(app.error, 'refused', 'and says why')
+  assert.equal(app.error, 'Refused', 'and says why')
   app.error = null
 
   // On a nudge, which is drawn nowhere else: it leaves the list, and the
@@ -500,7 +500,7 @@ async function until(check, what, ms = 2000) {
   const failed = await mail.unsubscribeThreads([other.thread.id], { archive: true })
   api.unsubscribe = unsubscribe
   assert.deepEqual(failed, [])
-  assert.equal(app.error, 'offline', 'and says why')
+  assert.equal(app.error, 'Offline', 'and says why')
   app.error = null
   assert.ok(
     mail.threads.some((t) => t.id === other.thread.id),

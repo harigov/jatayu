@@ -66,7 +66,7 @@ pub(in crate::desk) fn available() -> bool {
 pub(in crate::desk) fn change(change: VolumeChange) -> Result<Volume, String> {
     let search = std::env::var_os("PATH").unwrap_or_default();
     let tool = Tool::found(&search)
-        .ok_or_else(|| "I can't change the volume on this computer.".to_string())?;
+        .ok_or_else(|| "I can’t change the volume on this computer.".to_string())?;
     let now = read(tool)?;
     let plan = plan(now, change);
     if plan.mute.is_none() && plan.percent.is_none() {
@@ -152,24 +152,24 @@ pub(in crate::desk) fn input_muted() -> Result<bool, String> {
 
 fn input_tool() -> Result<Tool, String> {
     let search = std::env::var_os("PATH").unwrap_or_default();
-    Tool::found(&search).ok_or_else(|| "I can't mute the microphone on this computer.".to_string())
+    Tool::found(&search).ok_or_else(|| "I can’t mute the microphone on this computer.".to_string())
 }
 
 fn run_input(tool: Tool, args: &[&str]) -> Result<String, String> {
     let ran = super::run(tool.program(), args).map_err(|e| {
         tracing::warn!(error = %e, "the microphone mute could not be changed");
-        "The sound system didn't answer.".to_string()
+        "The sound system didn’t answer.".to_string()
     })?;
     if ran.success {
         return Ok(ran.stdout);
     }
     tracing::warn!(tool = tool.program(), ?args, stderr = %ran.stderr.trim(), "microphone mute failed");
-    Err("There's no microphone on this computer to mute.".to_string())
+    Err("There’s no microphone on this computer to mute.".to_string())
 }
 
 fn unreadable_input(tool: Tool, text: &str) -> String {
     tracing::warn!(tool = tool.program(), text, "could not read the microphone mute");
-    "I couldn't tell whether the microphone is muted.".to_string()
+    "I couldn’t tell whether the microphone is muted.".to_string()
 }
 
 /// `pactl get-source-mute`'s answer: `Mute: yes` or `Mute: no`.
@@ -186,7 +186,7 @@ fn pactl_muted(text: &str) -> Option<bool> {
 fn ask(tool: Tool, args: &[&str]) -> Result<String, String> {
     let ran = super::run(tool.program(), args).map_err(|e| {
         tracing::warn!(error = %e, "the volume could not be changed");
-        "The sound system didn't answer.".to_string()
+        "The sound system didn’t answer.".to_string()
     })?;
     if ran.success {
         return Ok(ran.stdout);
@@ -195,12 +195,12 @@ fn ask(tool: Tool, args: &[&str]) -> Result<String, String> {
     // `wpctl` says "Object ... not found" and `pactl` "No such entity" when
     // there is no output device to have a volume: headphones that are not
     // plugged into a machine with no speakers.
-    Err("There's no sound output on this computer to change the volume of.".to_string())
+    Err("There’s no sound output on this computer to change the volume of.".to_string())
 }
 
 fn unreadable(tool: Tool, text: &str) -> String {
     tracing::warn!(tool = tool.program(), text, "could not read the volume");
-    "I couldn't tell what the volume is.".to_string()
+    "I couldn’t tell what the volume is.".to_string()
 }
 
 /// What to do to the output, found from where it is and what was asked.

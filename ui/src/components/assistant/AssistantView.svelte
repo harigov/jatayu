@@ -17,6 +17,7 @@
 
   import { untrack } from 'svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
+  import { models } from '../../lib/models/models.svelte'
   import { assistant, PANE_LABELS, PANES, type Pane } from '../../lib/assistant/assistant.svelte'
   import { lookOf } from '../../lib/assistant/companion'
   import { splitDigest } from '../../lib/assistant/dream'
@@ -76,6 +77,8 @@
   const pane = $derived(listing ? null : assistant.pane)
   /** The bird floats over the thread; on a phone it sits in the header's row. */
   const floats = $derived(bird && !phone.on && pane === null)
+  /** No model to run on: the fix is under Models, not the Assistant's page. */
+  const noModel = $derived(!models.usable('medium'))
 
   /** The tabs this vault can fill, as Settings offers them. */
   const paneTabs = $derived(
@@ -128,7 +131,7 @@
     if (run) return run.routineName
     const first = agent.turns.find((t) => t.role === 'user')
     const asked = first ? splitDigest(first.text).text.trim() : ''
-    return asked ? asked.split(/\s+/).slice(0, 8).join(' ') : 'New conversation'
+    return asked ? asked.split(/\s+/).slice(0, 8).join(' ') : 'New chat'
   })
 
   /** Asked for by the title's own button, or a phone's menu. */
@@ -159,7 +162,7 @@
   inTopBar(() => {
     if (listing) return { title: agent.displayName, actions: [settings] }
     const back = {
-      label: 'Conversations',
+      label: 'Chats',
       run: () => {
         assistant.pane = null
         details.close('assistant')
@@ -173,14 +176,14 @@
       actions: [
         agent.ready && {
           id: 'new',
-          label: 'New conversation',
+          label: 'New chat',
           icon: 'plus',
           disabled: agent.busy || agent.turns.length === 0,
           run: () => void agent.startThread(),
         },
         agent.current && {
           id: 'rename',
-          label: 'Rename conversation…',
+          label: 'Rename chat…',
           icon: 'pencil',
           run: () => (renaming = true),
         },
@@ -211,7 +214,7 @@
             {:else if pane}
               {PANE_LABELS[pane]}
             {:else if agent.current}
-              <button class="rename" title="Rename conversation" onclick={() => (renaming = true)}>
+              <button class="rename" title="Rename chat" onclick={() => (renaming = true)}>
                 <span>{title}</span>
                 <Icon name="pencil" size={13} />
               </button>
@@ -230,13 +233,13 @@
       <div class="side">
         {#if pane !== null}
           <button class="btn btn-sm back" onclick={() => (assistant.pane = null)}>
-            Back to conversation
+            Back to chat
           </button>
         {/if}
         {#if agent.ready && !listing && pane === null}
           <IconButton
             icon="plus"
-            label="New conversation"
+            label="New chat"
             size="large"
             shortcut="app:new"
             onclick={() => void agent.startThread()}
@@ -267,7 +270,7 @@
           <SubTabs
             tabs={paneTabs}
             bind:value={() => pane, (v: Pane) => (assistant.pane = v)}
-            label="What the assistant has done and remembers"
+            label="Assistant sections"
           />
         {/if}
         <AssistantPanes {pane} />
@@ -284,14 +287,24 @@
          that fails on the first message. -->
     <div class="wait">
       <!-- No sparkle under a bird: the bird, asleep, is the picture. -->
-      <EmptyState lead="{agent.displayName} is not set up yet." icon={bird ? undefined : sparkle}>
+      <EmptyState
+        lead={noModel ? `Set up ${agent.displayName}` : 'Assistant is off'}
+        icon={bird ? undefined : sparkle}
+      >
         {#snippet note()}
-          Choose a model and add a key in Settings. A model running on this machine — Ollama or LM
-          Studio — needs only its address, and nothing you write leaves the machine.
+          {#if noModel}
+            Choose an AI provider and add its API key. Or run one on this computer with Ollama or LM
+            Studio, so no AI company sees what you write.
+          {:else}
+            Turn it on to ask {agent.displayName} about anything you keep here.
+          {/if}
         {/snippet}
         {#snippet action()}
-          <button class="btn btn-primary" onclick={() => panels.openSettings('assistant')}>
-            Set it up
+          <button
+            class="btn btn-primary"
+            onclick={() => panels.openSettings(noModel ? 'models' : 'assistant')}
+          >
+            {noModel ? 'Set up' : 'Open Settings'}
           </button>
         {/snippet}
       </EmptyState>

@@ -131,6 +131,12 @@ const mailSyncProgress = new Map<string, MailSyncProgress>(
 const oauthSignIns = new Map<string, { cancelled: boolean; awaited: boolean }>()
 let oauthSignInCounter = 0
 
+/** A vault made just now has no accounts in it. */
+export function noAccounts() {
+  accounts.length = 0
+  accountPasswords.clear()
+}
+
 export const MOCK_ACCOUNT_COMMANDS: ReadonlySet<string> = new Set([
   'list_accounts',
   'get_account',
@@ -175,7 +181,8 @@ export async function mockAccounts(cmd: string, args: Record<string, unknown>): 
       // The two mistakes a hand-typed server most often has, standing in for
       // a server that answers neither.
       const { host, port, security } = account.smtp
-      if (!host.trim()) throw new VaultError('invalid', 'network error: no outgoing server is set')
+      if (!host.trim())
+        throw new VaultError('invalid', 'Can’t reach the mail server. No outgoing server is set.')
       if (port === 587 && security === 'tls') {
         throw new VaultError('invalid', 'received corrupt message of type InvalidContentType')
       }

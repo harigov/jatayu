@@ -634,7 +634,7 @@
         </button>
         <div class="daymeta">
           {#if calendar.hasEntry(iso)}
-            <span class="wrote" role="img" aria-label="You wrote something on this day">
+            <span class="wrote" role="img" aria-label="Journal entry on this day">
               <Icon name="quote" size={11} weight={2} />
             </span>
           {/if}
@@ -844,7 +844,7 @@
             <button
               class="more"
               style="top: {m.top}px"
-              aria-label="{m.count} more at this time. Open the day to see them."
+              aria-label="{m.count} more at this time. Open the day to see them all."
               onpointerdown={(e) => e.stopPropagation()}
               onclick={() => {
                 calendar.view = 'day'

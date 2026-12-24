@@ -564,7 +564,7 @@ async fn ask(judge: &Judge, small: &ModelAccess, facts: &Facts) -> CommandResult
         }
     }
     let client = crate::llm::client_for(small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
     let answer = crate::quick::run_prompt(
         client,
         &small.config.model,
@@ -663,7 +663,7 @@ async fn make_task(
         .domain(Scope::Tasks)
         .for_user()
         .key(format!("mail-deadline:{}", task.id))
-        .body(format!("Due {} \u{b7} from an email", due.date.strftime("%a %-d %b")));
+        .body(format!("Due {} \u{b7} found in your mail", due.date.strftime("%a, %b %-d")));
     service.events().notify(notice);
 }
 

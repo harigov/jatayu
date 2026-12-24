@@ -6,6 +6,7 @@
   import { agent } from '../../../lib/assistant/agent.svelte'
   import { APP_ORDER, APPS } from '../../../lib/apps'
   import { humanBytes, plural } from '../../../lib/format'
+  import { mobileShell } from '../../../lib/api'
   import { onboarding } from '../../../lib/onboarding/onboarding.svelte'
   import { trayWord } from '../../../lib/platform'
   import { app } from '../../../lib/state.svelte'
@@ -43,7 +44,7 @@
     const stored = settings?.timezone
     const zones = stored && !ZONES.includes(stored) ? [stored, ...ZONES] : ZONES
     return [
-      { value: '', label: `This computer's (${localZone})` },
+      { value: '', label: `This ${mobileShell ? 'phone' : 'computer'}’s (${localZone})` },
       ...zones.map((zone) => ({ value: zone, label: zone })),
     ]
   })
@@ -61,12 +62,12 @@
 <SettingsSection
   title="Apps"
   note="An app that is off is hidden everywhere. Nothing in it is deleted."
-  info="It steps out of the sidebar, search, Home, notifications and Jatayu's own tools. Jatayu still keeps your library and its own memory. You can turn one back on whenever you like."
+  info="An app you turn off leaves the sidebar, search, Home and notifications. Turn it on again any time."
 >
   {#each APP_ORDER.filter((s) => APPS[s].supported(app)) as s (s)}
     <SwitchRow
       label={APPS[s].label}
-      hint={s === 'journal' ? 'Always on.' : null}
+      hint={s === 'journal' ? `${APPS[s].about} Always on.` : APPS[s].about}
       checked={!onboarding.isAppOff(s)}
       disabled={s === 'journal' || onboarding.busy}
       onchange={(on: boolean) => onboarding.setAppOff(s, !on).catch(() => {})}
@@ -84,12 +85,12 @@
     <SwitchRow
       label="Show Jatayu in the {trayWord}"
       hint={tray.unavailable
-        ? `This desktop session has no ${trayWord} for Jatayu to appear in.`
+        ? `This computer has no ${trayWord}, so there’s nowhere to show it.`
         : tray.showing
           ? `Closing the window keeps Jatayu running. Quit it from the ${trayWord} menu.`
-          : 'Start an entry, a task or an hour without coming back to the window.'}
+          : 'Add a journal entry, a task or a time block without opening the window.'}
       info={tray.showing && !tray.unavailable
-        ? 'From there you can start an entry, a task or an hour without coming back to the window.'
+        ? 'Its menu adds a journal entry, a task or a time block.'
         : null}
       checked={tray.enabled}
       onchange={(on: boolean) => tray.setEnabled(on)}
@@ -98,7 +99,7 @@
       <SwitchRow
         child
         label="Show the next meeting in the {trayWord}"
-        hint="The meeting you are in or the next one today. Nothing while locked."
+        hint="The current or next meeting today. Hidden while locked."
         checked={tray.meetingEnabled}
         onchange={(on: boolean) => tray.setMeetingEnabled(on)}
       />
@@ -110,8 +111,8 @@
   <SettingsSection title="Time zone">
     <ChoiceRow
       label="Your time zone"
-      hint="Where you are, so that seven in the morning means seven there."
-      info="Where you are is not always where the vault is. A vault served from a machine under a desk has that machine's clock."
+      hint="Times like “7 in the morning” follow this zone."
+      info="If your vault is on another computer, this keeps times right for where you are."
       value={settings.timezone ?? ''}
       options={zoneOptions}
       onchange={(zone: string) => agent.change({ timezone: zone || null })}
@@ -119,29 +120,32 @@
   </SettingsSection>
 {/if}
 
-<!-- Offered on a vault made before the wizard too: running it writes a
-     finished record, so the wizard does not come back by itself. -->
+<!-- Offered on a vault made before the first run too: going through it writes a
+     finished record, so it does not come back by itself. -->
 <SettingsSection title="Setup">
   <ActionRow
-    label="Run setup again"
-    hint="AI, about you, accounts and apps. Nothing you have set is undone."
-    button="Run setup"
-    onclick={() => onboarding.rerun('ai')}
+    label="Set up again"
+    hint="The questions you were asked at the start. Nothing you’ve set is lost."
+    button="Set up again"
+    onclick={() => onboarding.rerun()}
   />
 </SettingsSection>
 
 <SettingsSection title="About">
   <UpdatesSection part="rows" />
   <FactRow label="Name" value={status?.name} />
-  <FactRow label="Storage" value={status?.backend} />
+  <FactRow
+    label="Vault kept in"
+    value={status?.backend === 'postgres' ? 'A database server' : 'A file'}
+  />
   <FactRow label="Encryption" value={status?.encrypted ? 'On' : 'Off'} warn={!status?.encrypted} />
   {#if status?.stats}
     <FactRow label="Entries" value={plural(status.stats.entries, 'entry', 'entries')} />
-    <FactRow label="Media">
+    <FactRow label="Photos and videos">
       {#await media()}
         …
       {:then bytes}
-        {bytes === null ? '—' : humanBytes(bytes)}
+        {bytes === null ? 'Unknown' : humanBytes(bytes)}
       {/await}
     </FactRow>
   {/if}

@@ -48,13 +48,13 @@ where
     let joined = match limit {
         Some(limit) => match tokio::time::timeout(limit, task).await {
             Ok(joined) => joined,
-            Err(_) => return Err(NativeError::Native("The phone did not answer in time".into())),
+            Err(_) => return Err(NativeError::Native("The phone didn’t answer in time".into())),
         },
         None => task.await,
     };
     joined.unwrap_or_else(|e| {
         tracing::warn!(error = %e, "phone: a call to the native side failed");
-        Err(NativeError::Native("The phone's side of the app was not ready".into()))
+        Err(NativeError::Native("The phone’s side of the app wasn’t ready".into()))
     })
 }
 

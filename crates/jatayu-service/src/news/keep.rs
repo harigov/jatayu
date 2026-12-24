@@ -205,7 +205,7 @@ fn render(
                 out.push_str("\n\n");
             }
             if story.url.trim().is_empty() {
-                out.push_str("Only the feed's short summary was kept.");
+                out.push_str("Only the feed’s short summary was kept.");
             } else {
                 out.push_str(&format!("The whole article is at <{}>.", story.url.trim()));
             }

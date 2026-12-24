@@ -284,7 +284,7 @@ async fn screen_sender(svc: Arc<Service>, _ctx: Ctx, args: ScreenSenderArgs) -> 
 async fn apply_screen_sender(svc: Arc<Service>, args: ScreenSenderArgs) -> CommandResult<()> {
     let email = args.email.trim().to_lowercase();
     if email.is_empty() || !email.contains('@') {
-        return Err(CommandError::new(codes::INVALID, "name a sender's email address"));
+        return Err(CommandError::new(codes::INVALID, "name a sender’s email address"));
     }
     let vault = svc.require()?;
     let now = svc.now();
@@ -304,7 +304,7 @@ async fn apply_screen_sender(svc: Arc<Service>, args: ScreenSenderArgs) -> Comma
             let Some(org) = org.clone() else {
                 return Err(CommandError::new(
                     codes::INVALID,
-                    "that address belongs to a public mail domain, which has no organisation",
+                    "that address belongs to a public mail domain, which has no organization",
                 ));
             };
             SenderKey::Organisation(org)
@@ -532,7 +532,7 @@ fn sender_keys(
     for address in addresses {
         let key = mailbox_key(address);
         if !key.contains('@') {
-            return Err(CommandError::new(codes::INVALID, "name a sender's email address"));
+            return Err(CommandError::new(codes::INVALID, "name a sender’s email address"));
         }
         keys.push(SenderKey::Address(key));
     }

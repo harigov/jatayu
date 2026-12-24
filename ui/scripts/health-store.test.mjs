@@ -769,7 +769,7 @@ assert.deepEqual(health.editingMeal.items, [])
 
   // Deleting the meal says what becomes of its photo, and does it.
   health.deleteMeal(swapped)
-  assert.match(health.question.body, /Its photo goes to the trash in Files/)
+  assert.match(health.question.body, /Its photo moves to Recently deleted in Files/)
   await health.question.run()
   assert.equal((await api.getFile(second.photo)).file.status.state, 'trashed')
   // A meal without one says nothing of it.
@@ -829,7 +829,7 @@ assert.deepEqual(health.editingMeal.items, [])
     'the picture went to the trash',
   )
   assert.ok(
-    notify.toasts.some((t) => t.title === 'The photo could not be read'),
+    notify.toasts.some((t) => t.title === 'Couldn’t read the photo'),
     'and it was said',
   )
 }
@@ -1128,8 +1128,8 @@ assert.equal(
     null,
     'no results accepted from it, none to offer to delete',
   )
-  assert.match(health.question.body, /trash in Files/, 'its pages are said to go to the trash')
-  assert.doesNotMatch(health.question.body, /for good/)
+  assert.match(health.question.body, /Recently deleted in Files/, 'its pages are said to go there')
+  assert.doesNotMatch(health.question.body, /forever/)
   await health.question.run()
   assert.equal(health.documents.length, 2)
   assert.equal(
@@ -1170,7 +1170,7 @@ assert.equal(
     'the page that did arrive is in the Files trash',
   )
   const toasted = notify.toasts.find((t) => t.key === 'health-failed')
-  assert.equal(toasted?.title, 'The document could not be added')
+  assert.equal(toasted?.title, 'Couldn’t add the document')
   assert.match(toasted?.body ?? '', /Only 1 of 2 files could be added/)
 
   // The files all arrive and the vault refuses the document.
@@ -1192,7 +1192,7 @@ assert.equal(
     'so the file that arrived went to the trash',
   )
   assert.equal(health.documents.length, before)
-  assert.match(notify.toasts.find((t) => t.key === 'health-failed').body, /the vault is full/)
+  assert.match(notify.toasts.find((t) => t.key === 'health-failed').body, /The vault is full/)
 }
 
 // A document with results accepted from it offers to delete them too.
@@ -1845,7 +1845,7 @@ assert.equal(health.date, today)
   ])
   api.estimateBodyCheckin = answer
   assert.equal(failed.estimate, null)
-  assert.match(failed.error, /the model is not available/, 'a missing model is said as it is')
+  assert.match(failed.error, /The model is not available/, 'a missing model is said as it is')
   assert.equal(failed.photos.length, 1)
   assert.equal(
     (await api.getFile(failed.photos[0].file)).file.status.state,
@@ -1866,8 +1866,8 @@ assert.equal(health.date, today)
     { file: new File(['front'], 'heic-front.heic', { type: 'image/heic' }), view: 'front' },
   ])
   api.estimateBodyCheckin = answer
-  assert.match(unread.error, /Set the sizes by hand/)
-  assert.match(notImage.error, /Set the sizes by hand/, 'an unreadable picture is the same')
+  assert.match(unread.error, /Set the sizes yourself/)
+  assert.match(notImage.error, /Set the sizes yourself/, 'an unreadable picture is the same')
   await health.cancelCheckin()
   const now = new Date().toISOString()
   const hand = await health.saveCheckin({
@@ -1959,7 +1959,7 @@ assert.equal(health.date, today)
     reading('chest_circumference', 100),
   ])
   assert.equal(partly.saved, 1, 'the waist went in')
-  assert.match(partly.error, /too large/)
+  assert.match(partly.error, /Too large/)
   const rest = await health.saveCheckinMeasurements([
     reading('neck_circumference', 38),
     reading('chest_circumference', 100),

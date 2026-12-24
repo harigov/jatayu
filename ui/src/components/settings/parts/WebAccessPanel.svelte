@@ -11,6 +11,7 @@
   // signed out when the vault locks, so there is nothing to revoke. Locking
   // the vault is how every browser is sent away at once.
   import { api } from '../../../lib/api'
+  import { userAgentMac, userAgentWindows } from '../../../lib/platform'
   import { app } from '../../../lib/state.svelte'
   import { notify } from '../../../lib/ui/notify.svelte'
   import type { WebStatus } from '../../../lib/types'
@@ -73,9 +74,9 @@
 {#if web}
   <SettingsSection title="Open in a browser">
     <SwitchRow
-      label="Open this vault in a browser on your tailnet"
-      hint="Your devices on Tailscale can then open it, with the vault password."
-      info="Your phone or another computer signed in to Tailscale as you can use this vault in a web browser. Nothing outside your tailnet can reach it, and every browser is signed out when the vault locks."
+      label="Open in a browser through Tailscale"
+      hint="Devices signed in to your Tailscale can open it with your password."
+      info="Tailscale is a private network between your devices. Nothing outside it can reach your vault. Locking signs browsers out."
       checked={web.running}
       disabled={busy || (!web.running && !encrypted)}
       onchange={toggle}
@@ -89,9 +90,10 @@
 
     {#if !web.running}
       <div class="set-pad">
-        Needs Tailscale on this computer with MagicDNS and HTTPS certificates turned on for your
-        tailnet, and permission for this app to ask for a certificate: run
-        <code>sudo tailscale set --operator=$USER</code> once.
+        Needs Tailscale on this computer, with MagicDNS and HTTPS certificates turned on.
+        {#if !userAgentMac && !userAgentWindows}
+          Run <code>sudo tailscale set --operator=$USER</code> once, too.
+        {/if}
       </div>
       <Advanced>
         <NumberRow
@@ -108,7 +110,7 @@
       {#if web.problem}
         <div class="set-pad">
           <p class="problem">{web.problem}</p>
-          <p>It tries again every minute.</p>
+          <p>Jatayu tries again every minute.</p>
         </div>
       {/if}
 
@@ -122,7 +124,7 @@
           {/if}
           <div class="address-what">
             {#if web.qrSvg}
-              <p>Scan this with your phone's camera to open it there.</p>
+              <p>Scan this with your phone’s camera to open it there.</p>
             {/if}
             <div class="row">
               <code class="link">{url}</code>

@@ -254,9 +254,9 @@
       if (m.durationMs) bits.push(formatDuration(m.durationMs))
       return bits.join(' · ')
     }
-    if (file.storage.kind === 'sealed') return 'Encrypted, kept in the vault'
+    if (file.storage.kind === 'sealed') return 'Encrypted, in your vault'
     const at = file.storage.path.lastIndexOf('/')
-    return at < 0 ? 'The top of the files folder' : file.storage.path.slice(0, at)
+    return at < 0 ? 'Files folder' : file.storage.path.slice(0, at)
   }
 
   /** What a phone says under a name: what it is, how big, and when. */
@@ -437,13 +437,12 @@
             {#if showSize}<span class="size">{formatSize(file.size)}</span>{/if}
             <span class="marks">
               {#if missing}
-                <span class="mark bad" title="Missing from the folder"
+                <span class="mark bad" title="Not found in your folder"
                   ><Icon name="alert" size={14} /></span
                 >
               {/if}
               {#if file.favourite}
-                <span class="mark star" title="Favourite"
-                  ><Icon name="star" size={13} filled /></span
+                <span class="mark star" title="Favorite"><Icon name="star" size={13} filled /></span
                 >
               {/if}
               {#if file.rating}

@@ -498,7 +498,7 @@
     if (hasAudio) {
       return {
         id: 'listen',
-        label: playing ? 'Pause the audio this was saved as' : 'Play the audio this was saved as',
+        label: playing ? 'Pause saved audio' : 'Play saved audio',
         icon: playing ? 'pause' : 'play',
         on: playing || undefined,
         run: () => playEpisode(story),
@@ -524,14 +524,14 @@
 
   const saveAction = $derived<TopBarAction>({
     id: 'save',
-    label: story.saved ? 'Remove from saved' : 'Save, and keep it past its age',
+    label: story.saved ? 'Unsave' : 'Save',
     icon: 'star',
     on: story.saved,
     run: () => void feed.toggleSaved(story.id),
   })
   const queueAction = $derived<TopBarAction>({
     id: 'upnext',
-    label: queued ? 'Take it out of Up Next' : 'Add to Up Next',
+    label: queued ? 'Remove from Up Next' : 'Add to Up Next',
     icon: 'queue-add',
     on: queued,
     run: toggleQueued,
@@ -545,7 +545,7 @@
   })
   const playedAction = $derived<TopBarAction>({
     id: 'played',
-    label: played ? 'Say it has not been played' : 'Mark played',
+    label: played ? 'Mark unplayed' : 'Mark played',
     icon: 'tick',
     on: played,
     run: () => void upnext.markFinished(ref, !played),
@@ -576,7 +576,7 @@
         (savingAudio
           ? { label: workLine(audioWork), icon: 'volume', disabled: true }
           : {
-              label: audioFailed ? 'Saving as audio failed, try again' : 'Save as audio',
+              label: audioFailed ? 'Couldn’t save as audio. Try again' : 'Save as audio',
               icon: 'volume',
               run: () => void upnext.renderAudio(story.id),
             }),
@@ -594,7 +594,7 @@
       },
       !!source && SEP,
       !!source && {
-        label: 'Source settings',
+        label: 'Source settings…',
         icon: 'settings',
         run: () => (settings = true),
       },
@@ -648,7 +648,7 @@
       },
       !story.expired && {
         id: 'summarise',
-        label: 'Summarise',
+        label: 'Summarize',
         icon: 'sparkle',
         run: () => void feed.summarise(story.id),
       },
@@ -771,7 +771,7 @@
         <div class="reading">
           {#if story.expired}
             <p class="loading">
-              This story is past its age, so its text was removed. The original may still be there.
+              Jatayu removed this old story’s text to save space. Try the original.
             </p>
           {:else}
             <StoryTabs {story} {body} {failed} {telling} onsettings={() => (settings = true)} />

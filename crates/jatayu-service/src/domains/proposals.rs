@@ -99,7 +99,7 @@ async fn accept_proposal(svc: Arc<Service>, ctx: Ctx, args: Accept) -> CommandRe
     })
     .await?;
     if !proposal.is_pending() {
-        return Err(CommandError::new(codes::INVALID, "this proposal has already been answered"));
+        return Err(CommandError::new(codes::INVALID, "You already answered this suggestion."));
     }
 
     let accepted = match proposal.payload {

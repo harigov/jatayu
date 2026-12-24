@@ -157,7 +157,24 @@
   const line = $derived(toLine(series, metric))
   const lineSecond = $derived(toLine(second, DIA))
 
-  /** Glucose is read against the person's own range, the consensus one if they have not set it. */
+  /** What a measurement is, for one that isn’t plain from its name. */
+  const ABOUT: Partial<Record<Metric, string>> = {
+    resting_heart_rate: 'Your heart rate when still. Compare it with your own usual.',
+    walking_heart_rate: 'Your average heart rate while walking.',
+    heart_rate_variability: 'How much the gap between heartbeats varies.',
+    heart_rate_recovery: 'How fast your heart slows after exercise.',
+    vo2_max: 'How well your body uses oxygen during exercise. Higher is fitter.',
+    respiratory_rate: 'Breaths per minute, usually measured while you sleep.',
+    oxygen_saturation: 'The share of your blood carrying oxygen.',
+    bmi: 'Weight compared with height. It can’t tell muscle from fat.',
+    wrist_temperature: 'Measured at your wrist while you sleep. Not body temperature.',
+    lean_body_mass: 'Everything in your body that isn’t fat.',
+    visceral_fat: 'Fat around your organs, from a body scan.',
+    bone_density: 'How solid your bones are, from a body scan.',
+    blood_pressure_systolic: 'Top: pressure when your heart beats. Bottom: between beats.',
+  }
+
+  /** Glucose is read against the person’s own range, the consensus one if they have not set it. */
   const band = $derived(
     metric === 'blood_glucose'
       ? {
@@ -238,7 +255,7 @@
       actions: [
         {
           id: 'add',
-          label: 'Add reading',
+          label: 'Add a reading',
           icon: 'plus',
           primary: true,
           run: () => (health.readingOpen = true),
@@ -246,7 +263,7 @@
         bar.today,
         {
           id: 'overview',
-          label: tracked[metric] ? 'On the Overview' : 'Show on Overview',
+          label: tracked[metric] ? 'On Home' : 'Show on Home',
           icon: 'pin',
           disabled: tracked[metric] || tracking,
           run: () => void track(),
@@ -266,8 +283,8 @@
     {#if groups.length === 0}
       <section class="card page-card">
         <p class="quiet">
-          Nothing has been measured yet. Readings arrive from Apple Health once it is connected, or
-          you can add one by hand.
+          Heart rate, weight, blood pressure and more show here. Connect your phone, or add a
+          reading.
         </p>
         <div>
           <button class="btn btn-primary" onclick={() => (health.readingOpen = true)}>
@@ -313,18 +330,20 @@
                     onclick={() => (health.readingOpen = true)}
                   >
                     <Icon name="plus" size={13} />
-                    Add reading
+                    Add a reading
                   </button>
                   <button
                     class="btn btn-sm btn-outline"
                     disabled={tracked[metric] || tracking}
                     onclick={() => void track()}
                   >
-                    {tracked[metric] ? 'On the Overview' : 'Show on Overview'}
+                    {tracked[metric] ? 'On Home' : 'Show on Home'}
                   </button>
                 </div>
               </div>
             {/if}
+
+            {#if ABOUT[metric]}<p class="foot">{ABOUT[metric]}</p>{/if}
 
             <div class="tiles">
               <StatTile
@@ -341,7 +360,7 @@
                     aligned
                     label="Average"
                     value={pressure(stats.mean, statsSecond.mean)}
-                    note="Of the daily values"
+                    note="Average of each day’s value"
                   />
                 {:else if !isPressure}
                   <StatTile
@@ -349,7 +368,7 @@
                     aligned
                     label="Average"
                     value={health.display(metric, stats.mean)}
-                    note="Of the daily values"
+                    note="Average of each day’s value"
                   />
                 {/if}
                 {#if !isPressure}
@@ -407,11 +426,14 @@
                   to={health.to}
                 />
                 {#if band}
-                  <p class="foot">The shaded band is your glucose range.</p>
-                {:else if stats && line.some((p) => p.min !== p.value || p.max !== p.value)}
                   <p class="foot">
-                    The faint band behind the line is each day's lowest to highest.
+                    Shaded: your glucose range, {Math.round(band.low * 10) / 10} to {Math.round(
+                      band.high * 10,
+                    ) / 10}
+                    {unit}.
                   </p>
+                {:else if stats && line.some((p) => p.min !== p.value || p.max !== p.value)}
+                  <p class="foot">The faint band shows each day’s lowest to highest.</p>
                 {/if}
               </section>
             {/if}
@@ -422,16 +444,16 @@
                   <button
                     class="btn btn-sm btn-ghost-danger"
                     title="Only the readings in the range shown above"
-                    onclick={() => removeRange(SYS, 'top-number blood pressure')}
+                    onclick={() => removeRange(SYS, 'systolic readings')}
                   >
-                    Delete these top numbers…
+                    Delete systolic readings…
                   </button>
                   <button
                     class="btn btn-sm btn-ghost-danger"
                     title="Only the readings in the range shown above"
-                    onclick={() => removeRange(DIA, 'bottom-number blood pressure')}
+                    onclick={() => removeRange(DIA, 'diastolic readings')}
                   >
-                    Delete these bottom numbers…
+                    Delete diastolic readings…
                   </button>
                 {:else}
                   <button

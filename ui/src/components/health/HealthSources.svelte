@@ -63,12 +63,21 @@
   /** Why the last "Sync now" failed, said on that card. */
   let fetchProblem = $state<{ id: HealthSourceId; text: string } | null>(null)
 
+  /** A connector's description under its name, without saying the name twice:
+   *  "FreeStyle Libre, through LibreLinkUp" reads "Through LibreLinkUp". */
+  function under(name: string, describe: string): string {
+    if (!describe.startsWith(`${name}, `)) return describe
+    const rest = describe.slice(name.length + 2)
+    return rest.charAt(0).toUpperCase() + rest.slice(1)
+  }
+
   async function syncFetched(s: HealthSource) {
     fetching = s.id
     fetchProblem = null
     try {
       const report = await health.syncSource(s.id)
-      if (!report) fetchProblem = { id: s.id, text: 'It could not be fetched just now.' }
+      if (!report)
+        fetchProblem = { id: s.id, text: 'Couldn’t get new data. Try again in a minute.' }
     } finally {
       fetching = null
     }
@@ -307,9 +316,7 @@
     {#if h.medicationsAvailable}
       <SettingRow
         label="Medications"
-        hint={h.medicationsPermitted
-          ? null
-          : 'Not shared yet. Choose which ones Jatayu may read to sync dose events.'}
+        hint={h.medicationsPermitted ? null : 'Not shared yet. Choose which ones Jatayu may read.'}
       >
         <button
           class="btn btn-outline btn-sm"
@@ -326,10 +333,10 @@
     {/if}
     {#if h.unmatchedDoses > 0}
       <SettingRow
-        label="Unmatched doses"
-        hint="{h.unmatchedDoses} dose event{h.unmatchedDoses === 1
-          ? ''
-          : 's'} did not match a medication on the computer."
+        label="Doses not matched"
+        hint="{h.unmatchedDoses} {h.unmatchedDoses === 1
+          ? 'dose didn’t'
+          : 'doses didn’t'} match a medication here. Add it, then send again."
       >
         <button
           class="btn btn-outline btn-sm"
@@ -341,10 +348,7 @@
       </SettingRow>
     {/if}
     {#if paused}
-      <p class="set-pad">
-        Sending is paused on the computer, so this phone reads and sends nothing. Resume starts it
-        again.
-      </p>
+      <p class="set-pad">Paused on your computer. Press Resume to start again.</p>
     {:else if h.lastError}
       <p class="set-pad bad" role="status">The last sync failed: {h.lastError}</p>
     {/if}
@@ -370,7 +374,7 @@
 
 <SettingsSection
   title="Sources"
-  info="Each source is one way health data gets here. Pausing one refuses what it sends. Deleting one never deletes what it already brought."
+  info="Where health data comes from. Pause a source to stop new data. Deleting it keeps what it brought."
   plain
 >
   <div class="stack">
@@ -393,7 +397,7 @@
           </SettingRow>
         {/if}
         {#each health.fetchedConnectors as c (c.id)}
-          <SettingRow label={c.name} hint={c.describe}>
+          <SettingRow label={c.name} hint={under(c.name, c.describe)}>
             <button
               class="btn btn-outline btn-sm"
               disabled={signingIn?.connector === c.id && signingIn.source === null}
@@ -427,9 +431,8 @@
           {/if}
         {:else if lost && phone}
           <p class="set-pad">
-            This phone is set to send its health data, but its source is not in this list: it may
-            have been deleted on another device. Stop sending, then connect {store} again to make a new
-            one.
+            This phone’s source is gone, maybe deleted on another device. Stop sending, then connect
+            {store} again.
           </p>
           {@render thisPhone(phone.health, false)}
         {/if}
@@ -441,11 +444,11 @@
         {#if health.sources.length === 0}
           <p class="set-pad set-empty">
             {#if offerPhone}
-              Nothing is connected yet. Connect {store} to send this phone’s readings here, connect a
-              fetched service, or import an Apple Health export below.
+              Nothing is connected yet. Connect {store} to send this phone’s readings, add a service,
+              or import a file below.
             {:else}
-              Nothing is connected yet. Import an Apple Health export below, or connect this app on
-              your phone to send its readings.
+              Nothing is connected yet. Import an Apple Health export below, or connect Jatayu on
+              your phone.
             {/if}
           </p>
         {/if}
@@ -487,7 +490,7 @@
                 </span>
               {/if}
               <span class="set-hint">
-                {connectorDescribe(health.connectors, s.connector)}{#if s.paused}
+                {under(s.name, connectorDescribe(health.connectors, s.connector))}{#if s.paused}
                   · Paused{/if}
               </span>
             </div>
@@ -542,8 +545,7 @@
             {@render thisPhone(phone.health, s.paused)}
           {:else if isPhoneApp(s.connector)}
             <p class="set-pad">
-              Sent by the Jatayu app on {s.name} while it is open there. A closed app catches up when
-              next opened.
+              Sent by Jatayu on {s.name} while it’s open there.
             </p>
           {/if}
 
@@ -556,7 +558,7 @@
             {:else}
               <SettingRow
                 label="Sync"
-                hint="Fetched every {info?.everyMinutes ?? 5} minutes while Jatayu is unlocked."
+                hint="Updates every {info?.everyMinutes ?? 5} minutes while Jatayu is unlocked."
               >
                 <div class="set-buttons">
                   <button
@@ -592,14 +594,14 @@
 </SettingsSection>
 
 <SettingsSection
-  title="Which device counts first"
-  note="Only the first one listed counts, so a Watch and a phone don’t add up double."
-  info="When two devices counted the same steps or energy in the same quarter hour, only the first on this list is counted. Drag to reorder, or use the arrows."
+  title="Preferred device"
+  note="When two devices count the same steps, the higher one wins."
+  info="Compared every 15 minutes, for steps and energy. Drag to reorder, or use the arrows."
 >
   {#if ranked.length === 0}
     <p class="set-pad set-empty">Devices show up here once a source has sent something.</p>
   {:else}
-    <ol class="set-list" aria-label="Which device counts first">
+    <ol class="set-list" aria-label="Preferred device">
       {#each ranked as name, i (name)}
         <li
           class="rank"

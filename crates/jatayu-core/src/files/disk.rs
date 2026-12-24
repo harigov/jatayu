@@ -176,25 +176,25 @@ impl Folder {
                 ));
             }
             Err(e) if e.kind() == ErrorKind::NotFound => {
-                return Some(format!("The folder is not there. {HELP}"));
+                return Some(format!("The folder isn’t there. {HELP}"));
             }
             Err(e) if e.kind() == ErrorKind::PermissionDenied => {
-                return Some(format!("Jatayu is not allowed to open the folder. {HELP}"));
+                return Some(format!("Jatayu isn’t allowed to open the folder. {HELP}"));
             }
-            Err(e) => return Some(format!("The folder cannot be opened ({e}). {HELP}")),
+            Err(e) => return Some(format!("The folder can’t be opened ({e}). {HELP}")),
         }
         if let Err(e) = fs::read_dir(&self.root) {
-            return Some(format!("The folder cannot be read ({e}). {HELP}"));
+            return Some(format!("The folder can’t be read ({e}). {HELP}"));
         }
         match fs::metadata(self.root.join(INTERNAL_DIR).join(MARKER)) {
             Ok(_) => None,
             Err(e) if e.kind() == ErrorKind::NotFound => expect_files.then(|| {
                 format!(
-                    "The folder is there, but none of Jatayu's own files are in it, as \
-                     happens with a drive that is not mounted or a volume that is locked. {HELP}"
+                    "The folder is there, but none of Jatayu’s own files are in it, as \
+                     happens with a drive that isn’t mounted or a volume that is locked. {HELP}"
                 )
             }),
-            Err(e) => Some(format!("The folder cannot be read ({e}). {HELP}")),
+            Err(e) => Some(format!("The folder can’t be read ({e}). {HELP}")),
         }
     }
 
@@ -394,7 +394,7 @@ impl Folder {
         let mut input = File::open(src).map_err(|e| Error::io(src, e))?;
         let meta = input.metadata().map_err(|e| Error::io(src, e))?;
         if !meta.is_file() {
-            return Err(Error::Invalid(format!("{} is not a file", src.display())));
+            return Err(Error::Invalid(format!("{} isn’t a file", src.display())));
         }
         let (staged, mut out) = self.stage()?;
         let (size, hash) = copy_hashing(&mut input, src, &mut out, &staged.0)?;
@@ -492,7 +492,7 @@ impl Folder {
         let path = self.resolve(&rel)?;
         match path.symlink_metadata() {
             Ok(meta) if meta.is_file() => {}
-            Ok(_) => return Err(Error::Invalid(format!("{rel:?} is not a file"))),
+            Ok(_) => return Err(Error::Invalid(format!("{rel:?} isn’t a file"))),
             Err(e) if e.kind() == ErrorKind::NotFound => {
                 return Err(Error::not_found("file", &rel));
             }
@@ -567,10 +567,10 @@ impl Folder {
         let from = validate_rel(from)?;
         let to = validate_rel(to)?;
         if from.is_empty() || to.is_empty() {
-            return Err(Error::Invalid("the files folder itself cannot be moved".into()));
+            return Err(Error::Invalid("the files folder itself can’t be moved".into()));
         }
         if to.starts_with(&format!("{from}/")) {
-            return Err(Error::Invalid(format!("{from:?} cannot be moved into itself")));
+            return Err(Error::Invalid(format!("{from:?} can’t be moved into itself")));
         }
         let src = self.resolve(&from)?;
         let dst = self.resolve(&to)?;
@@ -598,7 +598,7 @@ impl Folder {
         let rel = validate_rel(rel)?;
         let (_, name) = split(&rel);
         if name.is_empty() {
-            return Err(Error::Invalid("the files folder itself cannot be trashed".into()));
+            return Err(Error::Invalid("the files folder itself can’t be deleted".into()));
         }
         let from = self.resolve(&rel)?;
         if from.symlink_metadata().is_err() {
@@ -608,7 +608,7 @@ impl Folder {
         let dest = dir.join(name);
         fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
         if dest.symlink_metadata().is_ok() {
-            return Err(Error::Invalid(format!("{id} is already in the trash")));
+            return Err(Error::Invalid(format!("{id} is already in Recently deleted")));
         }
         if let Err(e) = fs::rename(&from, &dest) {
             // Nothing was moved; do not leave the empty folder behind.
@@ -622,7 +622,7 @@ impl Folder {
     /// it with [`Folder::unique_path`]). Removes the emptied trash folder.
     pub fn restore(&self, trashed: &str, to: &str) -> Result<()> {
         let Some(parsed) = parse_trashed(trashed) else {
-            return Err(Error::Invalid(format!("{trashed:?} is not a path in the trash")));
+            return Err(Error::Invalid(format!("{trashed:?} isn’t a path in Recently deleted")));
         };
         let (trash_dir, from) = self.trashed(&parsed, trashed)?;
         if from.symlink_metadata().is_err() {
@@ -1089,7 +1089,7 @@ fn ensure_private_root(root: &Path, what: &str) -> Result<()> {
     let meta = fs::symlink_metadata(root).map_err(|e| Error::io(root, e))?;
     if !meta.is_dir() {
         return Err(Error::Invalid(format!(
-            "{} is not a folder, so {what} cannot be kept there",
+            "{} isn’t a folder, so {what} can’t be kept there",
             root.display()
         )));
     }
@@ -1100,7 +1100,7 @@ fn ensure_private_root(root: &Path, what: &str) -> Result<()> {
         let again = fs::symlink_metadata(root).map_err(|e| Error::io(root, e))?;
         if open_to_others(&again) {
             return Err(Error::Invalid(format!(
-                "{} can be read by other people, so {what} cannot be kept there",
+                "{} can be read by other people, so {what} can’t be kept there",
                 root.display()
             )));
         }
@@ -1549,7 +1549,7 @@ fn check_segment(segment: &str) -> std::result::Result<(), Cow<'static, str>> {
 /// not [`INTERNAL_DIR`]. Trims surrounding whitespace.
 pub fn validate_name(name: &str) -> Result<String> {
     let name = name.trim();
-    let bad = |why: &str| Error::Invalid(format!("{name:?} is not a usable name: {why}"));
+    let bad = |why: &str| Error::Invalid(format!("{name:?} isn’t a usable name: {why}"));
     if name.is_empty() {
         Err(bad("it is empty"))
     } else if name == "." || name == ".." {

@@ -110,7 +110,7 @@
       .then((done) => {
         if (!done) return
         said = done.created
-          ? `Made “${done.tracker.name}” and logged it.`
+          ? `Added “${done.tracker.name}” and logged it.`
           : `Logged ${done.tracker.name}.`
       })
       .catch(() => {

@@ -217,7 +217,7 @@ pub(super) fn describe_notices(
                 format!("{said} (id {})", r.id)
             })
             .collect();
-        let mut line = format!("Standing requests: {}", said.join("; "));
+        let mut line = format!("Keep me posted: {}", said.join("; "));
         if requests.len() > MOST_REQUESTS_IN_NOTE {
             line.push_str(&format!(
                 " (and {} more: standing_requests lists them)",
@@ -887,7 +887,7 @@ mod notices_note_tests {
         });
         let note = describe_notices(&NoticeLog::default(), &settings, &now()).unwrap();
         let in_words = request.in_words_for(now().time_zone(), now().timestamp());
-        let said = format!("Standing requests: {in_words} (id {})", request.id);
+        let said = format!("Keep me posted: {in_words} (id {})", request.id);
         assert!(note.contains(&said), "{note}");
         assert!(note.contains("They are away, since 14:30, until 16:00"), "{note}");
         // Nothing quoted, so nothing to warn about.

@@ -499,7 +499,7 @@ pub async fn aws_cli_credentials(
     match run_cli(Tool::Aws, args, env, CLI_TIMEOUT).await {
         Ok(out) if out.success => parse_export_credentials(&out.stdout).map_err(|why| {
             credentials_error(format!(
-                "the AWS CLI's credentials for profile \"{profile}\" could not be read: {why}"
+                "the AWS CLI’s credentials for profile \"{profile}\" could not be read: {why}"
             ))
         }),
         Ok(out) => Err(credentials_error(explain_aws_cli_failure(profile, sso, &out.stderr))),

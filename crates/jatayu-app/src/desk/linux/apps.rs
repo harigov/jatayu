@@ -86,7 +86,7 @@ pub(in crate::desk) async fn launch(app: &AppHandle, id: String) -> Result<(), S
     crate::writing::on_main(app, move || start(&id, done)).await?;
     match tokio::time::timeout(STARTING, answer).await {
         Ok(Ok(result)) => result,
-        Ok(Err(_)) => Err("That application didn't start.".to_string()),
+        Ok(Err(_)) => Err("That application didn’t start.".to_string()),
         Err(_) => Err("That application is taking too long to start.".to_string()),
     }
 }
@@ -100,7 +100,7 @@ fn start(id: &str, done: tokio::sync::oneshot::Sender<Result<(), String>>) {
         bare.then(|| gio::DesktopAppInfo::new(&format!("{id}.desktop"))).flatten()
     });
     let Some(info) = info else {
-        let _ = done.send(Err("That application isn't installed.".to_string()));
+        let _ = done.send(Err("That application isn’t installed.".to_string()));
         return;
     };
     let name = info.display_name().to_string();
@@ -108,7 +108,7 @@ fn start(id: &str, done: tokio::sync::oneshot::Sender<Result<(), String>>) {
     info.launch_uris_async(&[], Some(&context), None::<&gio::Cancellable>, move |result| {
         let answer = result.map_err(|e| {
             tracing::warn!(error = %e, application = %name, "an application would not start");
-            format!("{name} wouldn't start.")
+            format!("{name} wouldn’t start.")
         });
         let _ = done.send(answer);
     });

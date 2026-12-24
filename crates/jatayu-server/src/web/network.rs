@@ -121,7 +121,7 @@ fn judge(
             Some(Owner::Tagged) => {
                 return Err(format!(
                     "this computer is tagged in Tailscale, so it has no owner to compare {device} \
-                     with -- name the logins allowed in web.json instead"
+                     with . Name the logins allowed in web.json instead."
                 ));
             }
             None => false,

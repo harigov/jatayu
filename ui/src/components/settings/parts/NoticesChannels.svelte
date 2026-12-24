@@ -24,15 +24,15 @@
   } = $props()
 
   const ABOUT: Record<NoticeChannel | 'auto', string> = {
-    auto: 'Aloud in an open voice session, else at your desk, else your phone.',
-    voice: 'Said aloud in a voice session that is open.',
+    auto: 'Aloud if you’re talking to Jatayu, else on your computer, else your phone.',
+    voice: 'Said aloud if you’re in a voice chat.',
     push: 'A notification from Jatayu on your phone.',
     call: 'A call to your phone, never at night.',
     desktop: 'A notification on this computer.',
-    panel: 'A card in the corner of the screen, answers and all.',
-    brief: 'Kept for your brief, or for when you are back.',
-    email: 'A mail to your own address.',
-    thread: 'A line in the conversation it belongs to.',
+    panel: 'A card in the corner of the screen that you can answer.',
+    brief: 'Saved for your brief, or for when you’re back.',
+    email: 'An email to your own address.',
+    thread: 'A message in the chat it belongs to.',
   }
 
   // "Wherever you are", the sentence's word for no choice, is too long for a

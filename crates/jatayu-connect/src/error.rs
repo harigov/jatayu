@@ -11,7 +11,7 @@ pub enum ConnectError {
     #[error("the server wants you to sign in")]
     Unauthorized { resource_metadata: Option<String>, scope: Option<String> },
     /// The program could not be started: not found, not executable.
-    #[error("could not start the server: {0}")]
+    #[error("couldn’t start the server: {0}")]
     Spawn(String),
     /// The connection failed or the server answered with something that is
     /// not HTTP success: refused, reset, TLS, a 5xx. The text says which,
@@ -20,12 +20,12 @@ pub enum ConnectError {
     Transport(String),
     /// The server answered, but not in MCP: malformed JSON, a reply to a
     /// request nobody sent, a missing field.
-    #[error("the server answered in a way this client does not understand: {0}")]
+    #[error("the server answered in a way this client doesn’t understand: {0}")]
     Protocol(String),
     /// A JSON-RPC error the server returned.
     #[error("the server refused: {message} ({code})")]
     Rpc { code: i64, message: String, data: Option<serde_json::Value> },
-    #[error("the server did not answer in time")]
+    #[error("the server didn’t answer in time")]
     Timeout,
     /// The connection is gone: the program exited, or the client was closed.
     /// `detail` is the end of what the program wrote to stderr, if anything.

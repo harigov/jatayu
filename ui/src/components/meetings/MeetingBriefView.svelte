@@ -56,7 +56,7 @@
       // The task as it is now, not as the brief remembers it: the direction
       // of the toggle is read from it.
       const written = await todo.toggleDoneOf(await api.task(point.taskId))
-      if (!written) throw new Error('That could not be saved. Try again.')
+      if (!written) throw new Error('Couldn’t save that. Try again.')
       // What was written, which is the other way only when the task had
       // been ticked somewhere else since the brief was made.
       setDone(point.taskId, written.status === 'done')
@@ -72,9 +72,9 @@
   const madeFrom = $derived.by(() => {
     const count = (kind: string) => brief.sources.filter((s) => s.kind === kind).length
     const parts: string[] = []
-    if (count('invite')) parts.push('the invite')
+    if (count('invite')) parts.push('the invitation')
     if (count('contact')) parts.push(plural(count('contact'), 'contact card'))
-    if (count('mail')) parts.push(plural(count('mail'), 'mail thread'))
+    if (count('mail')) parts.push(plural(count('mail'), 'mail conversation'))
     if (count('note')) parts.push(plural(count('note'), 'note'))
     if (count('meeting')) {
       parts.push(count('meeting') === 1 ? 'the last meeting' : plural(count('meeting'), 'meeting'))
@@ -100,7 +100,7 @@
   {#if brief.summary}<p class="summary">{brief.summary}</p>{/if}
 
   {#if brief.forYou}
-    <p class="for-you" title="Feedback, only for you">
+    <p class="for-you" title="Only you see this">
       <span class="eyebrow">For you</span>
       <span>{brief.forYou}</span>
     </p>

@@ -225,8 +225,8 @@ const scenarios = [
   {
     name: 'new',
     run: async ({ page, settle }) => {
-      await barAction(page, 'new', "Today's entry", () =>
-        press(page.getByRole('button', { name: "Today's entry" }).first()),
+      await barAction(page, 'new', 'Today’s entry', () =>
+        press(page.getByRole('button', { name: 'Today’s entry' }).first()),
       )
       await settle(700)
     },

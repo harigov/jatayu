@@ -112,17 +112,16 @@ impl BoardId {
         }
     }
 
-    /// The page as a sentence names it: "the Overview", "Health's
-    /// dashboard", "the mail home", "the Feed's home", "Screen time's
-    /// summary".
+    /// The page as a sentence names it: "Home", "Health's
+    /// overview", "Mail's overview".
     pub fn label(self) -> &'static str {
         match self {
-            BoardId::Overview => "the Overview",
-            BoardId::Health => "Health's dashboard",
-            BoardId::Mail => "the mail home",
-            BoardId::Feed => "the Feed's home",
+            BoardId::Overview => "Home",
+            BoardId::Health => "Health's overview",
+            BoardId::Mail => "Mail's overview",
+            BoardId::Feed => "the Feed's overview",
             BoardId::Money => "Money's overview",
-            BoardId::Screentime => "Screen time's summary",
+            BoardId::Screentime => "Screen time's overview",
         }
     }
 }

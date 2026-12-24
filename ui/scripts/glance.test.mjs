@@ -244,7 +244,7 @@ check('and calm', read('timeSensitive', { timeSensitive: { count: 0 } }).tone, n
 // mail
 check('unread', read('unreadMail', { unreadMail: 12 }).caption, 'unread')
 const needs = read('needsYou', { needsYou: 4 })
-check('needs you', [needs.value, needs.caption, needs.tone], ['4', 'need you', 'warn'])
+check('needs you', [needs.value, needs.caption, needs.tone], ['4', 'waiting on you', 'warn'])
 check('none need you is calm', read('needsYou', { needsYou: 0 }).tone, null)
 
 // goals

@@ -81,7 +81,7 @@ class Dictation {
     this.error = null
     if (!this.available) {
       this.error = isWeb
-        ? 'This browser cannot use the microphone here.'
+        ? 'This browser can’t use the microphone here.'
         : 'Writing by voice needs the Jatayu app.'
       return
     }

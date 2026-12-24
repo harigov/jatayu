@@ -49,7 +49,7 @@ impl DeskPolicy<'_> {
                 if self.lists(id) {
                     Ok(())
                 } else {
-                    Err("That application isn't installed.")
+                    Err("That application isn’t installed.")
                 }
             }
             // By id into the files catalog; what a file may be opened as is

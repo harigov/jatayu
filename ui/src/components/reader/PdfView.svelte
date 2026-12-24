@@ -106,8 +106,8 @@
         if (closed) return
         onfail(
           e instanceof Error && e.name === 'PasswordException'
-            ? 'This PDF is protected by a password. Save it to open it.'
-            : 'This PDF could not be read. Save it to open it.',
+            ? 'This PDF has a password. Save a copy and open it in another app.'
+            : 'Couldn’t read this PDF. Save a copy and open it in another app.',
         )
       }
     })()

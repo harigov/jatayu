@@ -1490,7 +1490,7 @@ async fn undo_send_on_an_already_cancelled_op_says_so_distinctly() {
     vault.update_op(&op).unwrap();
 
     let err = fails(&svc, "undo_send", json!({ "draftId": draft_id })).await;
-    assert!(err.message.contains("already been cancelled"), "{}", err.message);
+    assert!(err.message.contains("already been canceled"), "{}", err.message);
 }
 
 /// ...and a different message again for a send that already failed for
@@ -2378,7 +2378,7 @@ async fn a_send_being_retried_says_why_at_once_and_again_once_it_has_gone_on_a_w
         assert_eq!(report.retried, 1, "attempt {attempt}: {report:?}");
         let draft = vault_draft(&svc, id);
         assert!(matches!(draft.state, DraftState::Queued { .. }), "still on its way");
-        assert_eq!(draft.send_error.as_deref(), Some("network error: connection timed out"));
+        assert_eq!(draft.send_error.as_deref(), Some("Can’t reach the mail server. connection timed out"));
         // Told on the first failure, and again -- as stuck -- once it has
         // gone on a while; not on every retry in between or after.
         let titles: Vec<String> =

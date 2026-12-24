@@ -33,8 +33,8 @@
     onpick,
     onclose,
   }: {
-    /** Whose cards to offer: an app's page offers that app's, the Overview
-     *  (`null`) every app's. */
+    /** Whose cards to offer: an app’s page offers that app’s, Home
+     *  (`null`) every app’s. */
     section: Section | null
     /** What is on the page now, for the counts. */
     widgets: Widget[]
@@ -42,7 +42,7 @@
     onclose: () => void
   } = $props()
 
-  const title = $derived(section === null ? 'Add to the Overview' : `Add to ${APPS[section].label}`)
+  const title = $derived(section === null ? 'Add to Home' : `Add to ${APPS[section].label}`)
 
   /** How many of each type are already on the page, so a tile can say so. */
   const counts = $derived.by(() => {

@@ -101,7 +101,7 @@ pub(super) static TOOLS: &[Tool] = &[
                             "Where to file it: a topic's id or its path, like 'Tastes \u{203a} \
                              Films'. A path that does not exist yet is made, with any parent it \
                              lacks, and the answer says so. Leave it out and the memory waits \
-                             unfiled for the nightly dream to file."
+                             unfiled for the nightly review to file."
                         )
                     ),
                     (
@@ -543,7 +543,7 @@ fn check_rests_on_something(kind: MemoryKind, lines: usize, alone: bool) -> Resu
                 return Err(Error::Invalid(format!(
                     "{name} needs at least two lines of evidence when nobody is there to ask: \
                      one day is not a taste. Give two things it rests on, or keep each as a fact \
-                     and let the weekly dream decide"
+                     and let the weekly review decide"
                 )));
             }
             (

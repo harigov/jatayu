@@ -54,7 +54,7 @@ fn real(tuning: wire::WireTuning) -> Result<Box<dyn RawVad>, wire::WireError> {
 fn real(_tuning: wire::WireTuning) -> Result<Box<dyn RawVad>, wire::WireError> {
     Err(wire::WireError {
         code: codes::UNSUPPORTED.to_string(),
-        message: "this build does not include local speech".to_string(),
+        message: "this copy of Jatayu has no built-in speech".to_string(),
     })
 }
 

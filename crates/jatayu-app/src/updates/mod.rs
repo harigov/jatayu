@@ -247,7 +247,7 @@ fn client() -> CommandResult<&'static reqwest::Client> {
                 .map_err(|e| e.to_string())
         })
         .as_ref()
-        .map_err(|e| CommandError::new(codes::NETWORK, format!("could not start the fetcher: {e}")))
+        .map_err(|e| CommandError::new(codes::NETWORK, format!("couldn’t start the fetcher: {e}")))
 }
 
 /// Look for a new version once a day, for as long as the process lives.
@@ -343,7 +343,7 @@ fn is_due(last: Option<Timestamp>, now: Timestamp) -> bool {
 async fn look(app: &AppHandle) -> CommandResult<()> {
     let (key, url) = source();
     let key = key.ok_or_else(|| {
-        CommandError::new(codes::UNSUPPORTED, "This build does not look for new versions.")
+        CommandError::new(codes::UNSUPPORTED, "This build doesn’t look for new versions.")
     })?;
     let response = client()?
         .get(url)
@@ -355,11 +355,11 @@ async fn look(app: &AppHandle) -> CommandResult<()> {
         return Err(http::status_error("github.com", response.status(), "the list of releases"));
     }
     let body = http::read_capped(response, MANIFEST_MAX, || {
-        "the release's description is too long".into()
+        "the release’s description is too long".into()
     })
     .await?;
     let newest = manifest::read(&body, &key).map_err(|why| {
-        CommandError::new(codes::INVALID, format!("The newest release was not believed: {why}."))
+        CommandError::new(codes::INVALID, format!("The newest release wasn’t believed: {why}."))
     })?;
     let offer = manifest::offer(&newest, &app.package_info().version, &platform());
     let at = Some(Timestamp::now());
@@ -466,7 +466,7 @@ async fn back_up(app: &AppHandle) -> Result<(), String> {
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
-    Err("it did not finish".into())
+    Err("it didn’t finish".into())
 }
 
 /// What closing the app now would cut off, in words.
@@ -474,7 +474,7 @@ fn in_the_way(app: &AppHandle) -> Option<&'static str> {
     app.state::<AppState>().floor().holders().find_map(|held| match held {
         Use::Meeting => Some("A meeting is being recorded. Stop the recording, then update."),
         Use::Conversation => {
-            Some("You are talking to the assistant. End the conversation, then update.")
+            Some("You’re talking to Jatayu. End the chat, then update.")
         }
         // Closing does not wait for these.
         Use::Dictation | Use::Listening => None,
@@ -512,7 +512,7 @@ async fn fetch(
     mut on_progress: impl FnMut(u64),
 ) -> CommandResult<PathBuf> {
     let failed = |e: std::io::Error| {
-        CommandError::new(codes::IO, format!("The new version could not be saved: {e}"))
+        CommandError::new(codes::IO, format!("The new version couldn’t be saved: {e}"))
     };
     // Its own name, for the installers that go by the ending, and no more of
     // a path than that.
@@ -548,7 +548,7 @@ async fn fetch(
         let _ = tokio::fs::remove_file(&path).await;
         return Err(CommandError::new(
             codes::INVALID,
-            "The download was not complete, or not what was released, so it was thrown away. \
+            "The download wasn’t complete, or not what was released, so it was thrown away. \
              Try again.",
         ));
     }
@@ -594,14 +594,14 @@ async fn update(app: &AppHandle, skip_backup: bool) -> CommandResult<()> {
                 back_up(app).await.map_err(|why| {
                     CommandError::new(
                         codes::CONFIRM_REQUIRED,
-                        format!("The vault could not be backed up first: {why}"),
+                        format!("The vault couldn’t be backed up first: {why}"),
                     )
                 })?;
             }
             BackupPlan::Locked => {
                 return Err(CommandError::new(
                     codes::CONFIRM_REQUIRED,
-                    "The vault is locked, so it could not be backed up first.",
+                    "The vault is locked, so it couldn’t be backed up first.",
                 ));
             }
             // Said before the button was pressed.

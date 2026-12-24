@@ -93,7 +93,7 @@
       { label: 'Rename…', icon: 'pencil', run: () => (renaming = thread) },
       SEP,
       {
-        label: 'Delete conversation…',
+        label: 'Delete chat…',
         icon: 'trash',
         danger: true,
         disabled: agent.busy && thread.id === agent.conversationId,
@@ -105,7 +105,7 @@
   function navMenu(): MenuItem[] {
     return tidyMenu([
       {
-        label: 'New conversation',
+        label: 'New chat',
         icon: 'plus',
         hint: 'C',
         disabled: agent.busy,
@@ -113,7 +113,7 @@
       },
       SEP,
       { label: 'Routines', icon: 'clock', run: () => openPane('routines') },
-      { label: 'What it remembers', icon: 'sparkle', run: () => openPane('memory') },
+      { label: 'Memory', icon: 'sparkle', run: () => openPane('memory') },
       {
         label: 'Assistant settings',
         icon: 'settings',
@@ -141,7 +141,7 @@
   oncontextmenu={(e: MouseEvent) => menu.show(e, navMenu())}
 >
   <SideRow
-    label="New conversation"
+    label="New chat"
     icon="plus"
     class="new"
     onclick={start}
@@ -155,7 +155,7 @@
          somebody pressed Assistant to find. -->
     {#if didUnseen > 0}
       <SideRow
-        label="What it did"
+        label="What Jatayu did"
         icon="inbox"
         selected={assistant.pane === 'runs'}
         current={assistant.pane === 'runs'}
@@ -165,7 +165,7 @@
     {/if}
     {#if app.supportsProposals && proposals.unseen > 0}
       <SideRow
-        label="Waiting for you"
+        label="Suggestions"
         icon="tick"
         selected={assistant.pane === 'proposals'}
         current={assistant.pane === 'proposals'}
@@ -202,17 +202,24 @@
       />
     {/each}
   {:else}
-    <p class="hint">Conversations you have with it are kept here.</p>
+    <p class="hint">Your chats are kept here.</p>
   {/each}
 </nav>
 
 <footer class="foot">
   <SideRow
-    label="Routines and memory"
+    label="Routines"
     icon="clock"
     size={16}
-    selected={assistant.pane === 'routines' || assistant.pane === 'memory'}
+    selected={assistant.pane === 'routines'}
     onclick={() => openPane('routines')}
+  />
+  <SideRow
+    label="Memory"
+    icon="sparkle"
+    size={16}
+    selected={assistant.pane === 'memory'}
+    onclick={() => openPane('memory')}
   />
 </footer>
 
@@ -222,11 +229,11 @@
 
 {#if pendingDelete}
   <ConfirmDialog
-    title="Delete this conversation?"
+    title="Delete this chat?"
     detail={'“' +
       (pendingDelete.title || 'Untitled') +
-      '” and everything said in it will be removed. Anything it made — notes, tasks — is left alone. A conversation of your own goes to Recently deleted, where it can be put back; the record of a routine run or a job does not.'}
-    confirmLabel="Delete conversation"
+      '” will be removed. Notes and tasks made in it stay. A chat waits in Recently deleted. The record of a routine or background run doesn’t.'}
+    confirmLabel="Delete chat"
     onconfirm={remove}
     oncancel={() => (pendingDelete = null)}
   />

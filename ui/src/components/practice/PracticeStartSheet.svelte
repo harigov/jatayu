@@ -32,7 +32,7 @@
       label: 'What it should be about',
       action: 'Write the case',
     },
-    teach: { title: 'Teach it back', label: 'What you will explain', action: 'Set it up' },
+    teach: { title: 'Teach it back', label: 'What you’ll explain', action: 'Set it up' },
     gaps: { title: 'Find my gaps', label: 'What to ask about', action: 'Write the questions' },
   }
   const words = $derived(WORDS[kind === 'gaps' ? 'gaps' : mode])
@@ -85,7 +85,7 @@
       </select>
     </label>
     {#if kind === 'case' && mode !== 'teach' && !chosen?.skills.length}
-      <p class="hint">The case chooses what will be judged, as no topic here lists it.</p>
+      <p class="hint">Without skills from a topic, Jatayu picks what to judge.</p>
     {/if}
     {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
   </form>

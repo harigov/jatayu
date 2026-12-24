@@ -45,10 +45,10 @@ impl MailAiFeature {
 
     fn setting_name(self) -> &'static str {
         match self {
-            MailAiFeature::Categorize => "AI categorisation",
-            MailAiFeature::Summaries => "AI summaries",
-            MailAiFeature::AutoDraft => "auto-drafts",
-            MailAiFeature::Writing => "writing help",
+            MailAiFeature::Categorize => "Mail sorting",
+            MailAiFeature::Summaries => "Summaries",
+            MailAiFeature::AutoDraft => "Automatic drafting",
+            MailAiFeature::Writing => "Writing help",
         }
     }
 }
@@ -73,14 +73,12 @@ impl MailAiRefusal {
         let addr = &account.address;
         match self {
             MailAiRefusal::FeatureOff => format!(
-                "{addr} does not have {} switched on. Turn it on in Settings \u{2192} \
-                 AI features \u{2192} Mail.",
+                "{} is off for {addr}. Turn it on in Settings \u{2192} AI features \u{2192} Mail.",
                 feature.setting_name()
             ),
             MailAiRefusal::NotAcknowledged => format!(
-                "the assistant has not been told it may reach {addr}'s mail yet. Turn that \
-                 on in Settings \u{2192} Accounts \u{2192} {addr} \u{2192} What agents may do, \
-                 then try again."
+                "Jatayu can’t read {addr}’s mail until you allow it in Settings \u{2192} Accounts \
+                 \u{2192} {addr} \u{2192} What AI may do."
             ),
         }
     }
@@ -262,10 +260,10 @@ mod tests {
         let account = account_with(MailAi::default(), None);
         let msg = MailAiRefusal::FeatureOff.message(&account, MailAiFeature::Summaries);
         assert!(msg.contains(&account.address), "{msg}");
-        assert!(msg.contains("AI summaries"), "{msg}");
+        assert!(msg.contains("Summaries"), "{msg}");
 
         let msg2 = MailAiRefusal::NotAcknowledged.message(&account, MailAiFeature::Categorize);
         assert!(msg2.contains(&account.address), "{msg2}");
-        assert!(msg2.contains("What agents may do"), "{msg2}");
+        assert!(msg2.contains("What AI may do"), "{msg2}");
     }
 }

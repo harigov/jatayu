@@ -189,8 +189,8 @@
       {options}
       onpick={pick}
       onclose={close}
-      placeholder="Find or make a category"
-      label="Find or make a category"
+      placeholder="Search or add a category"
+      label="Search or add a category"
       listLabel="Categories"
       type="button"
     >
@@ -210,7 +210,7 @@
         {/if}
       {/snippet}
       {#snippet none()}
-        <p class="none">No categories yet. Type a name to make one.</p>
+        <p class="none">No categories yet. Type a name to add one.</p>
       {/snippet}
     </SearchList>
   </Popover>

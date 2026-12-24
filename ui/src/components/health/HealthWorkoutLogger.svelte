@@ -36,6 +36,7 @@
     TrainingRoutine,
     WorkSet,
   } from '../../lib/types'
+  import InfoTip from '../settings/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -367,7 +368,7 @@
         equipment: '',
       })
       if (!saved) {
-        createError = 'The exercise could not be saved. Try again.'
+        createError = 'Couldn’t save the exercise. Try again.'
         return
       }
       void health.addExerciseToSession(saved)
@@ -438,7 +439,7 @@
 <Sheet
   scrimCloses={false}
   title="Workout"
-  label="Workout logger"
+  label="Log a workout"
   size="large"
   onclose={() => void close()}
   onsubmit={() => {
@@ -496,7 +497,7 @@
             {#if met.length > 0}
               <p class="injury-flag" role="note">
                 <Icon name="alert" size={13} />
-                Avoid loading: {met.map((injury) => injury.name).join(', ')}
+                Don’t train: {met.map((injury) => injury.name).join(', ')}
               </p>
             {/if}
           {/if}
@@ -609,7 +610,7 @@
                     inputmode="decimal"
                     min="0"
                     step="any"
-                    aria-label="Metres for {log.name}, set {i + 1}"
+                    aria-label="Meters for {log.name}, set {i + 1}"
                     value={set.metres != null ? String(set.metres) : ''}
                     placeholder={metresPlaceholder(previous, i)}
                     onchange={(e) => setNumber(log.exercise, i, 'metres', e.currentTarget.value)}
@@ -666,7 +667,7 @@
               {#if extraOpen[key]}
                 <div class="set-extra">
                   <label class="rpe">
-                    <span>RPE</span>
+                    <span>Effort</span>
                     <input
                       class="field cell rpe-input"
                       type="number"
@@ -675,11 +676,15 @@
                       max="10"
                       step="0.5"
                       placeholder="1–10"
-                      aria-label="RPE for {log.name}, set {i + 1}"
+                      aria-label="Effort for {log.name}, set {i + 1}"
                       value={set.rpe != null ? String(set.rpe) : ''}
                       onchange={(e) => setNumber(log.exercise, i, 'rpe', e.currentTarget.value)}
                     />
                   </label>
+                  <InfoTip
+                    label="Effort"
+                    text="How hard the set felt. 10 means you couldn’t do another rep."
+                  />
                   {#if set.doneAt}
                     <span class="done-at">Done {formatInstantTime(set.doneAt)}</span>
                   {/if}
@@ -699,12 +704,12 @@
   <div class="picker-toggle">
     <button class="btn btn-outline" onclick={() => (pickerOpen = !pickerOpen)}>
       <Icon name={pickerOpen ? 'close' : 'plus'} size={13} />
-      {pickerOpen ? 'Close exercise picker' : 'Add exercise'}
+      {pickerOpen ? 'Close exercises' : 'Add exercise'}
     </button>
   </div>
 
   {#if pickerOpen}
-    <section class="picker" aria-label="Exercise picker">
+    <section class="picker" aria-label="Exercises">
       <label class="field-label" for="wlog-search">Search exercises</label>
       <input
         id="wlog-search"
@@ -735,7 +740,7 @@
 
       {#if health.settings && health.settings.routines.length > 0}
         <div class="routine-start">
-          <span class="field-label">Start from routine</span>
+          <span class="field-label">Start a saved workout</span>
           <div class="chips-row">
             {#each health.settings.routines as routine (routine.id)}
               <button class="chip outline" onclick={() => void startRoutine(routine)}>
@@ -773,7 +778,7 @@
             </div>
           </div>
           <label class="create-field">
-            <span class="field-label">Measure</span>
+            <span class="field-label">Logged as</span>
             <select class="field" bind:value={createMeasure}>
               {#each MEASURES as measure (measure)}
                 <option value={measure}>{measureName(measure)}</option>

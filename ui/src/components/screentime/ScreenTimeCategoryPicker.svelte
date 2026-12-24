@@ -141,7 +141,7 @@
     {disabled}
     aria-haspopup="listbox"
     aria-expanded={open}
-    aria-label="Category of {itemName}: {current?.name ?? 'uncategorised'}{suggested && current
+    aria-label="Category of {itemName}: {current?.name ?? 'no category'}{suggested && current
       ? ' (suggested)'
       : ''}"
     title={suggested && current ? `Suggested: ${current.name}` : undefined}
@@ -152,7 +152,7 @@
       <span class="name">{current.name}</span>
     {:else}
       <span class="dot empty"></span>
-      <span class="name">Uncategorised</span>
+      <span class="name">No category</span>
     {/if}
     <span class="open" aria-hidden="true"><Icon name="chevron" size={10} weight={2} /></span>
   </button>
@@ -164,8 +164,8 @@
       {options}
       onpick={pick}
       onclose={close}
-      placeholder="Find or make a category"
-      label="Find or make a category"
+      placeholder="Search or add a category"
+      label="Search or add a category"
       listLabel="Categories"
     >
       {#snippet row(option: Option)}
@@ -175,18 +175,18 @@
           {#if value === option.category.id}<Icon name="tick" size={13} />{/if}
         {:else if option.kind === 'none'}
           <span class="dot empty"></span>
-          <span class="name">Uncategorised</span>
+          <span class="name">No category</span>
           {#if value === null}<Icon name="tick" size={13} />{/if}
         {:else if option.kind === 'suggested'}
           <Icon name="refresh" size={13} />
-          <span class="name">Back to the suggestion, {option.category.name}</span>
+          <span class="name">Use suggested: {option.category.name}</span>
         {:else}
           <Icon name="plus" size={13} />
           <span class="name">New category “{option.name}”</span>
         {/if}
       {/snippet}
       {#snippet none()}
-        <p class="nothing">No categories yet. Type a name to make one.</p>
+        <p class="nothing">No categories yet. Type a name to add one.</p>
       {/snippet}
     </SearchList>
   </Popover>

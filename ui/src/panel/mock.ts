@@ -66,7 +66,7 @@ const minutesAgo = (minutes: number) => Date.now() - minutes * 60_000
 
 const TEAM: Person[] = [
   person('Jake Miller', 'jake@northwind.example', {
-    detail: 'Finance lead at Northwind · last met on 3 November',
+    detail: 'Finance lead at Northwind · last met on November 3',
     status: 'accepted',
     organizer: true,
   }),
@@ -134,7 +134,7 @@ const SAMPLES: Record<string, () => Panel> = {
         items: [
           {
             text: 'The revised forecast Jake asked for',
-            detail: 'Mail from Jake Miller, 9 November',
+            detail: 'Mail from Jake Miller, November 9',
           },
         ],
       },
@@ -205,7 +205,7 @@ const SAMPLES: Record<string, () => Panel> = {
         type: 'event',
         title: 'Northwind roadmap review',
         when: '14:00–15:00',
-        date: 'Thu 27 Nov',
+        date: 'Thu, Nov 27',
         place: 'Northwind, 4th floor',
         join: 'Microsoft Teams',
         calendar: 'Work',
@@ -238,7 +238,7 @@ const SAMPLES: Record<string, () => Panel> = {
         heading: 'Worth covering',
         folded: true,
         items: [
-          { text: 'Your note from 3 November: “Push for a Q2 beta”' },
+          { text: 'Your note from November 3: “Push for a Q2 beta”' },
           { text: 'Jake is still waiting on the revised forecast' },
         ],
       },
@@ -258,14 +258,14 @@ const SAMPLES: Record<string, () => Panel> = {
     kind: 'mail',
     tone: 'neutral',
     kicker: 'New mail · Work',
-    title: 'Q3 numbers — are they final?',
+    title: 'Are the Q3 numbers final?',
     meter: false,
     busy: false,
     blocks: [
       {
         type: 'mail',
         from: person('Jake Miller', 'jake@northwind.example'),
-        subject: 'Q3 numbers — are they final?',
+        subject: 'Are the Q3 numbers final?',
         snippet:
           'Hi Sam, before Thursday’s review could you confirm the Q3 numbers are final? Finance wants to lock the forecast by Friday, and I’d rather not send them a draft. The sheet is attached.',
         received: '2:14 pm',
@@ -613,7 +613,7 @@ const SAMPLES: Record<string, () => Panel> = {
         type: 'text',
         folded: false,
         text:
-          'Morning! Two things before your 10:00. Your 2pm with Jake now overlaps the gym block you keep on Tuesdays, and the ' +
+          'Good morning. Two things before your 10:00. Your 2pm with Jake now overlaps the gym block you keep on Tuesdays, and the ' +
           'dentist moved to 4, so the afternoon is tight. I can move the gym to 6, or skip ' +
           'it today and add a walk after lunch instead.\n\nAlso, Petra asked for the Q3 ' +
           'numbers by Friday; the draft is in your Files.',
@@ -786,7 +786,7 @@ const SAMPLES: Record<string, () => Panel> = {
         type: 'event',
         title: 'Venue visit',
         when: '10:00–11:00',
-        date: 'Tue 2 Dec',
+        date: 'Tue, Dec 2',
         place: 'The Old Mill, Leeds',
         calendar: 'Personal',
       },
@@ -896,7 +896,7 @@ const SAMPLES: Record<string, () => Panel> = {
     tone: 'trouble',
     kicker: 'Voice typing',
     title: 'Nothing was typed',
-    body: 'The window you were in does not take pasted text. What you said is below.',
+    body: 'The window you were in doesn’t take pasted text. What you said is below.',
     meter: false,
     busy: false,
     blocks: [{ type: 'quote', text: 'Remind me to send the invoice on Friday.' }],

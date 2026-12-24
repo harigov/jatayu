@@ -37,7 +37,7 @@ pub enum Incoming {
 /// Sort one decoded message. Batches are the caller's to split first.
 pub fn parse(message: Value) -> Result<Incoming, ConnectError> {
     let Value::Object(mut map) = message else {
-        return Err(ConnectError::Protocol("a message was not a JSON object".into()));
+        return Err(ConnectError::Protocol("a message wasn’t a JSON object".into()));
     };
     let method = map.get("method").and_then(Value::as_str).map(str::to_string);
     let id = map.remove("id").filter(|id| !id.is_null());

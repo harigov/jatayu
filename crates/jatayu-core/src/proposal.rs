@@ -381,12 +381,12 @@ impl Payload {
             Payload::Delete { kind, id } => {
                 if *kind == ProposalKind::Mail {
                     return Err(Error::Invalid(
-                        "a mail proposal sends a draft; it cannot delete one".into(),
+                        "a suggested message sends a draft; it can’t delete one".into(),
                     ));
                 }
                 if *kind == ProposalKind::Log {
                     return Err(Error::Invalid(
-                        "a catch-up proposal writes a row; it cannot delete one".into(),
+                        "a suggested catch-up adds one; it can’t delete one".into(),
                     ));
                 }
                 if id.trim().is_empty() {
@@ -738,21 +738,21 @@ impl Proposal {
 
     pub fn validate(&self) -> Result<()> {
         if self.caption.trim().is_empty() {
-            return Err(Error::Invalid("a proposal needs a caption".into()));
+            return Err(Error::Invalid("a suggestion needs a short title".into()));
         }
         if self.caption.chars().count() > MAX_CAPTION_CHARS {
             return Err(Error::Invalid(format!(
-                "a proposal's caption must be under {MAX_CAPTION_CHARS} characters"
+                "a suggestion’s title must be under {MAX_CAPTION_CHARS} characters"
             )));
         }
         if self.why.chars().count() > MAX_WHY_CHARS {
             return Err(Error::Invalid(format!(
-                "a proposal's reason must be under {MAX_WHY_CHARS} characters"
+                "a suggestion’s reason must be under {MAX_WHY_CHARS} characters"
             )));
         }
         if self.kind != self.payload.kind() {
             return Err(Error::Invalid(format!(
-                "a proposal says it is a {} but carries a {}",
+                "a suggestion says it is a {} but carries a {}",
                 self.kind.as_str(),
                 self.payload.kind().as_str()
             )));

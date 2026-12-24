@@ -236,7 +236,7 @@ pub fn handle<R: Runtime>(
                         .unwrap_or_else(|_| {
                             error(
                                 StatusCode::INTERNAL_SERVER_ERROR,
-                                "could not read the attachment",
+                                "couldn’t read the attachment",
                             )
                         }),
                 };

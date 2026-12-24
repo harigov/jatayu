@@ -122,7 +122,7 @@ impl Vault {
         if let Some(effort) = effort
             && !(1..=10).contains(&effort)
         {
-            return Err(Error::Invalid("a session's effort is between 1 and 10".into()));
+            return Err(Error::Invalid("a session’s effort is between 1 and 10".into()));
         }
         let mut task = self.task(id)?;
         let Some(session) = task.session.as_mut() else {

@@ -81,13 +81,13 @@ class Topics {
     const story = this.#story
     if (this.state !== 'failed' || story === null) return null
     const finding = findWork(upnext.work, { story }, 'topics')
-    if (finding?.state === 'failed') return finding.error || 'The topics could not be found.'
+    if (finding?.state === 'failed') return finding.error || 'Couldn’t find topics. Try again.'
     const transcript = findWork(upnext.work, { story }, 'transcript')
     if (transcript?.state === 'failed') {
       const why = transcript.error ? ` ${transcript.error}` : ''
-      return `The topics need a transcript, and it could not be made.${why}`
+      return `Couldn’t transcribe this episode, so there are no topics.${why}`
     }
-    return 'The topics could not be found.'
+    return 'Couldn’t find topics. Try again.'
   })
   /** How far the transcript has got, 0 to 1, while `state` is `transcribing`, when known. */
   transcribing = $derived.by<number | null>(() => {

@@ -118,7 +118,7 @@ impl Remote {
         let Some(token) = token else {
             return Err(CommandError::new(
                 "unauthorized",
-                "this device holds no administrator's token for this server",
+                "this device holds no administrator’s token for this server",
             ));
         };
         let client = Arc::new(self.client.admin(token));
@@ -150,7 +150,7 @@ impl Session {
                 let value =
                     remote.client.call(&Ctx::local(), "owner_voice", serde_json::json!({})).await?;
                 serde_json::from_value(value).map_err(|e| {
-                    CommandError::new("internal", format!("the owner's voice did not read: {e}"))
+                    CommandError::new("internal", format!("the owner’s voice didn’t read: {e}"))
                 })
             }
         }

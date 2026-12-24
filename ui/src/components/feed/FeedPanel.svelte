@@ -64,7 +64,7 @@
   }
 
   function dayTitle(day: ActivityDay): string {
-    return `${shortDate(day.date)} — ${day.read} read, ${day.heard} heard`
+    return `${shortDate(day.date)}: ${day.read} read, ${day.heard} heard`
   }
 
   const activity = $derived(
@@ -103,20 +103,20 @@
 {#if !data}
   {#if feedHome.error}
     <div class="state">
-      <p class="quiet">The Feed's figures could not be read.</p>
+      <p class="quiet">Couldn’t load your Feed numbers.</p>
       <button class="btn btn-sm btn-outline" onclick={() => void feedHome.refresh()}>
         Try again
       </button>
     </div>
   {:else}
-    <Loading label="Reading the Feed…" />
+    <Loading label="Loading the Feed…" />
   {/if}
 {:else if type === 'feedGlance'}
   <div class="glance" data-fill>
     <div class="figures">
       <div class="quad">
         {@render figure(data.unread, 'Unread', () => void open({ kind: 'all' }))}
-        {@render figure(data.upNext, 'Up next', () => void open({ kind: 'upnext' }))}
+        {@render figure(data.upNext, 'Up Next', () => void open({ kind: 'upnext' }))}
         {@render figure(data.inProgress, 'In progress', () => void open({ kind: 'inprogress' }))}
         {@render figure(
           data.readThisWeek,
@@ -148,7 +148,7 @@
   </div>
 {:else if type === 'feedTopSources'}
   {#if data.top.length === 0}
-    <p class="quiet">Nothing read or heard in the last month.</p>
+    <p class="quiet">Nothing read or played in the last month.</p>
   {:else}
     <ul class="rows">
       {#each data.top as row (row.title)}
@@ -187,7 +187,7 @@
   {/if}
 {:else if type === 'feedBacklog'}
   {#if data.backlog.length === 0}
-    <p class="quiet">Nothing unread. You are all caught up.</p>
+    <p class="quiet">Nothing unread. You’re all caught up.</p>
   {:else}
     <ul class="rows">
       {#each data.backlog as row (row.id)}

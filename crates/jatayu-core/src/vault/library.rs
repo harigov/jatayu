@@ -314,7 +314,7 @@ impl Vault {
         };
         match held.iter().find(|f| f.origin == FileOrigin::Health) {
             Some(file) => Err(Error::Invalid(format!(
-                "{} is one of Health's files, which a library item cannot hold",
+                "{} is one of Health’s files, which a library item can’t hold",
                 file.name
             ))),
             None => Ok(()),

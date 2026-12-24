@@ -92,7 +92,7 @@ impl Vault {
     pub fn save_meal(&self, meal: &Meal) -> Result<Meal> {
         self.writable()?;
         let mut meal = meal.clone();
-        meal.name = person_text("a meal's name", &meal.name, MAX_NAME)?;
+        meal.name = person_text("a meal’s name", &meal.name, MAX_NAME)?;
         meal.note = person_text("a note", &meal.note, MAX_NOTES)?;
         if meal.items.len() > MAX_ITEMS {
             return Err(Error::Invalid(format!("a meal can have at most {MAX_ITEMS} foods")));
@@ -271,7 +271,7 @@ fn clean_nutrients(nutrients: &mut Nutrients) -> Result<()> {
     }
     let mut extra = BTreeMap::new();
     for (name, value) in std::mem::take(&mut nutrients.extra) {
-        let name = person_text("a nutrient's name", &name, MAX_SHORT)?;
+        let name = person_text("a nutrient’s name", &name, MAX_SHORT)?;
         if !name.is_empty() {
             extra.insert(name, not_negative("a nutrient", value)?);
         }
@@ -281,7 +281,7 @@ fn clean_nutrients(nutrients: &mut Nutrients) -> Result<()> {
 }
 
 fn clean_food(food: &mut Food) -> Result<()> {
-    food.name = name_text("a food's name", &food.name)?;
+    food.name = name_text("a food’s name", &food.name)?;
     food.brand = person_text("a brand", &food.brand, MAX_NAME)?;
     food.barcode = person_text("a barcode", &food.barcode, MAX_SHORT)?;
     clean_nutrients(&mut food.per_100g)?;
@@ -289,14 +289,14 @@ fn clean_food(food: &mut Food) -> Result<()> {
         return Err(Error::Invalid(format!("a food can have at most {MAX_ITEMS} servings")));
     }
     for serving in &mut food.servings {
-        serving.name = name_text("a serving's name", &serving.name)?;
-        serving.grams = positive("a serving's weight", serving.grams)?;
+        serving.name = name_text("a serving’s name", &serving.name)?;
+        serving.grams = positive("a serving’s weight", serving.grams)?;
     }
     Ok(())
 }
 
 fn clean_item(item: &mut MealItem) -> Result<()> {
-    item.name = name_text("a food's name", &item.name)?;
+    item.name = name_text("a food’s name", &item.name)?;
     item.amount = not_negative("an amount", item.amount)?;
     item.unit = person_text("a unit", &item.unit, MAX_SHORT)?;
     item.grams = opt_not_negative("a weight", item.grams)?;

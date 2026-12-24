@@ -290,7 +290,7 @@
 {#if pendingDelete}
   <ConfirmDialog
     title={'Delete “' + (pendingDelete.title || 'this task') + '”?'}
-    detail="Its subtasks and every block of time booked against them go too. It goes to Recently deleted first, where it can be put back."
+    detail="Its subtasks and booked time go with it. You can restore them from Recently deleted."
     confirmLabel="Delete task"
     onconfirm={() => {
       const doomed = pendingDelete

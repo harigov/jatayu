@@ -45,8 +45,7 @@ impl Vault {
         let key = self.model_key_at(config.endpoint())?;
         if key.is_none() && config.needs_key() {
             return Err(Error::Invalid(format!(
-                "no API key is set for the eloquence model's endpoint ({}); add one in Settings \
-                 → Models",
+                "Add an API key for {} in Settings → Models.",
                 config.endpoint()
             )));
         }

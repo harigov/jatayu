@@ -340,11 +340,11 @@ assert.equal(
 )
 assert.equal(
   syncNote([report({ added: 2 }), report({ error: 'timed out' }), report({ error: 'x' })]),
-  '2 new transactions, and 2 banks could not be reached.',
+  '2 new transactions, and 2 banks couldn’t be reached.',
 )
 assert.equal(
   syncNote([report({ needsLogin: true, error: 'login' }), report({ error: 'down' })]),
-  'Nothing new, and 1 bank wants you to sign in again and 1 bank could not be reached.',
+  'Nothing new, and 1 bank wants you to sign in again and 1 bank couldn’t be reached.',
   'a bank that wants signing in is not also one that could not be reached',
 )
 assert.equal(
@@ -353,7 +353,7 @@ assert.equal(
 )
 assert.equal(
   importNote({ added: 0, skipped: 1, problems: ['Line 4: no date'] }),
-  'Nothing new to import. 1 was already here. 1 line could not be read.',
+  'Nothing new to import. 1 was already here. 1 line couldn’t be read.',
 )
 
 // ── Where a sign-in may be opened ───────────────────────────────────────

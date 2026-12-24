@@ -64,7 +64,12 @@ export interface Bucket {
  */
 export function dueBucket(task: Task, today: string): Bucket {
   if (!task.dueDate) return { key: 'none', label: 'No date', order: 9 }
-  if (task.dueDate < today) return { key: 'overdue', label: 'Overdue', order: 0 }
+  if (task.dueDate < today) {
+    // Finished or dropped work is not late, so it is not said to be.
+    return isOpen(task.status)
+      ? { key: 'overdue', label: 'Overdue', order: 0 }
+      : { key: 'earlier', label: 'Earlier', order: 10 }
+  }
   if (task.dueDate === today) return { key: 'today', label: 'Today', order: 1 }
   // Within a week, the weekday alone is what people navigate by; beyond
   // it, the date. `friendlyDate` already draws that line.
@@ -369,8 +374,8 @@ export type SectionPatch = Partial<{
  * changes its status, so dropping a row in another section changes whatever
  * that section is cut by. An empty patch means it already belongs.
  *
- * The due-date sections that span more than one date -- "Overdue" and
- * "Later" -- have no single date to give a task, so they only take the tasks
+ * The due-date sections that span more than one date -- "Overdue",
+ * "Earlier" and "Later" -- have no single date to give a task, so they only take the tasks
  * already in them. "Not filed" refuses a task whose project is filed, since
  * clearing the task's own purpose would leave it inheriting the project's
  * and drawn right back where it came from.
@@ -390,7 +395,7 @@ export function sectionPatch(
       return task.priority === key ? {} : { priority: key as Priority }
     case 'due': {
       if (dueBucket(task, ctx.today).key === key) return {}
-      if (key === 'overdue' || key === 'later') return null
+      if (key === 'overdue' || key === 'earlier' || key === 'later') return null
       if (key === 'none') return { dueDate: null, dueTime: null }
       return { dueDate: key === 'today' ? ctx.today : key }
     }

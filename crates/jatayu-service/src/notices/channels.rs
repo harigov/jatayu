@@ -279,7 +279,7 @@ async fn email_account(service: &Arc<Service>) -> Result<jatayu_core::AccountId,
         if !account.services.mail {
             return Err(crate::error::CommandError::new(
                 crate::error::codes::INVALID,
-                format!("mail is switched off for {}", account.address),
+                format!("mail is off for {}", account.address),
             ));
         }
         Ok(id)

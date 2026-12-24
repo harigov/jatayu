@@ -310,7 +310,7 @@ pub(in crate::agent) fn weather_args(arguments: &Value, home: &str) -> Result<We
     let place = if named.is_empty() { home.trim() } else { named };
     if place.is_empty() {
         return Err("No place was given and their profile has no location. Ask them where, or \
-                    suggest adding it in Settings \u{2192} About You."
+                    suggest adding it in Settings \u{2192} About you."
             .into());
     }
 

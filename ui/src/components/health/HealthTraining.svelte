@@ -34,6 +34,7 @@
   import HealthLoadChart from './HealthLoadChart.svelte'
   import HealthWorkoutLogger from './HealthWorkoutLogger.svelte'
   import HealthWorkoutSummary from './HealthWorkoutSummary.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -74,7 +75,7 @@
   const FRESHNESS_WORDS: Record<Freshness, string> = {
     fresh: 'Fresh',
     recovering: 'Recovering',
-    fatigued: 'Fatigued',
+    fatigued: 'Tired',
   }
 
   function rangeBar(sets: number) {
@@ -96,7 +97,7 @@
 
   function recordKind(kind: PersonalRecord['kind']): string {
     if (kind === 'heaviestWeight') return 'Heaviest weight'
-    if (kind === 'bestE1rm') return 'Best estimated 1RM'
+    if (kind === 'bestE1rm') return 'Best one-rep max (estimated)'
     if (kind === 'longestDistance') return 'Longest distance'
     if (kind === 'longestDuration') return 'Longest duration'
     if (kind === 'fastestPace') return 'Fastest pace'
@@ -119,16 +120,16 @@
 
   function loadBandText(load: TrainingLoad): string {
     if (load.band === 'unknown') {
-      return 'Not enough training yet to compare the last week with your usual.'
+      return 'Log a few weeks of workouts to compare this week with your usual.'
     }
     const ratio = load.ratio != null ? `${load.ratio.toFixed(1)}×` : ''
     if (load.band === 'building') {
-      return `Building fast — the last week was ${ratio} your usual.`
+      return `Building fast: last week was ${ratio} your usual.`
     }
     if (load.band === 'easing') {
-      return `Easing — the last week was ${ratio} your usual.`
+      return `Easing off: last week was ${ratio} your usual.`
     }
-    return `Steady — the last week was ${ratio} your usual.`
+    return `Steady: last week was ${ratio} your usual.`
   }
 
   function recordDay(at: string): string {
@@ -148,7 +149,7 @@
           Started at {formatInstantTime(open.start)} · last set {relativeTime(openLast)}
         </p>
       {:else if !open}
-        <p class="quiet">Log sets as you go; every change is saved.</p>
+        <p class="quiet">Log sets as you go. Every change is saved.</p>
       {/if}
     </div>
 
@@ -159,7 +160,13 @@
     {:else}
       <section class="card page-card" aria-labelledby="ht-week">
         <div class="card-head">
-          <h2 class="eyebrow" id="ht-week">This week</h2>
+          <div class="named">
+            <h2 class="eyebrow" id="ht-week">This week</h2>
+            <InfoTip
+              label="Weekly sets"
+              text="A set counts in full for the main muscle and half for helpers. Warm-ups don’t count."
+            />
+          </div>
           <span class="quiet">Target {range.weeklySetsLow}–{range.weeklySetsHigh} sets a week</span>
         </div>
         {#if rows.length === 0}
@@ -202,9 +209,9 @@
 
       <div class="pair">
         <section class="card page-card" aria-labelledby="ht-recent">
-          <h2 class="eyebrow" id="ht-recent">Recent sessions</h2>
+          <h2 class="eyebrow" id="ht-recent">Recent workouts</h2>
           {#if sessions.length === 0}
-            <p class="quiet">No logged sessions yet. Start a workout to see one here.</p>
+            <p class="quiet">No workouts logged yet. Start a workout to see one here.</p>
           {:else}
             <ul class="sessions">
               {#each sessions.slice(0, 8) as workout (workout.id)}
@@ -226,7 +233,7 @@
                       <span class="chips">
                         {#each prs as record, i (i)}
                           <span class="pr" title="{recordKind(record.kind)}: {recordValue(record)}">
-                            PR · {record.name}
+                            Best · {record.name}
                           </span>
                         {/each}
                       </span>
@@ -239,9 +246,9 @@
         </section>
 
         <section class="card page-card" aria-labelledby="ht-records">
-          <h2 class="eyebrow" id="ht-records">Records</h2>
+          <h2 class="eyebrow" id="ht-records">Personal bests</h2>
           {#if !summary.records || summary.records.length === 0}
-            <p class="quiet">No records yet. They appear as you log sets with weights or reps.</p>
+            <p class="quiet">No personal bests yet. They appear as you log weights and reps.</p>
           {:else}
             <ul class="records">
               {#each summary.records as record, i (i)}
@@ -263,15 +270,21 @@
 
       <section class="card page-card" aria-labelledby="ht-load">
         <div class="card-head">
-          <h2 class="eyebrow" id="ht-load">Load</h2>
+          <div class="named">
+            <h2 class="eyebrow" id="ht-load">Training load</h2>
+            <InfoTip
+              label="Training load"
+              text="Each workout’s effort times its minutes. Compares your last 7 days with your usual week. Above 1.3× is building fast; below 0.8× is easing off."
+            />
+          </div>
           <span class="quiet">Last 8 weeks</span>
         </div>
         <p class="band">{loadBandText(summary.load)}</p>
         <div class="load-stats">
-          <span><b>{formatNumber(summary.load.acute, 0)}</b> acute</span>
-          <span><b>{formatNumber(summary.load.chronic, 0)}</b> chronic</span>
+          <span><b>{formatNumber(summary.load.acute, 0)}</b> last 7 days</span>
+          <span><b>{formatNumber(summary.load.chronic, 0)}</b> usual week</span>
           {#if summary.load.ratio != null}
-            <span><b>{summary.load.ratio.toFixed(2)}×</b> ratio</span>
+            <span><b>{summary.load.ratio.toFixed(2)}×</b> your usual</span>
           {/if}
         </div>
         <HealthLoadChart days={summary.load.byDay} color={ACCENT} />
@@ -279,7 +292,7 @@
 
       {#if settings && settings.routines.length > 0}
         <section class="card page-card" aria-labelledby="ht-routines">
-          <h2 class="eyebrow" id="ht-routines">Routines</h2>
+          <h2 class="eyebrow" id="ht-routines">Saved workouts</h2>
           <ul class="routines">
             {#each settings.routines as routine (routine.id)}
               <li>
@@ -303,7 +316,7 @@
                   icon="trash"
                   size="small"
                   danger
-                  label="Delete routine {routine.name}"
+                  label="Delete saved workout {routine.name}"
                   onclick={() => health.deleteRoutine(routine)}
                 />
               </li>
@@ -322,6 +335,11 @@
 {/if}
 
 <style>
+  .named {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
   .training {
     flex: 1;
     min-height: 0;

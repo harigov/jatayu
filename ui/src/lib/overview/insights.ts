@@ -64,7 +64,7 @@ export function columnUnit(days: number): 'day' | 'week' {
  * the neutral, because it is the absence of an answer rather than a sixth.
  */
 export const MAIL_KINDS: { key: MailCategory | null; label: string; color: string }[] = [
-  { key: 'important', label: 'Important', color: '#c2410c' },
+  { key: 'important', label: 'People', color: '#c2410c' },
   { key: 'other', label: 'Other', color: '#0f766e' },
   { key: 'newsletter', label: 'Newsletters', color: '#4338ca' },
   { key: 'promotion', label: 'Promotions', color: '#b45309' },

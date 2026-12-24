@@ -49,38 +49,38 @@ export const PHONON_SPEAKERS: Speaker[] = (
 /** Kokoro's speakers, in `jatayu_core::speech::KOKORO_SPEAKERS`' order,
  *  which the same test holds this list to. The prefix of each name says who
  *  it is (`af` an American woman, `bm` a British man); the last column is
- *  hexgrad's own grade of how good each sounds, in words -- blank for the
- *  middling ones. */
+ *  which one to recommend -- blank for the
+ *  others. */
 export const KOKORO_SPEAKERS: Speaker[] = (
   [
     ['af_alloy', 'American', ''],
     ['af_aoede', 'American', ''],
-    ['af_bella', 'American', 'very good'],
-    ['af_heart', 'American', 'the best'],
-    ['af_jessica', 'American', 'rough'],
+    ['af_bella', 'American', ''],
+    ['af_heart', 'American', 'recommended'],
+    ['af_jessica', 'American', ''],
     ['af_kore', 'American', ''],
-    ['af_nicole', 'American', 'good, soft'],
+    ['af_nicole', 'American', ''],
     ['af_nova', 'American', ''],
-    ['af_river', 'American', 'rough'],
+    ['af_river', 'American', ''],
     ['af_sarah', 'American', ''],
     ['af_sky', 'American', ''],
-    ['am_adam', 'American', 'rough'],
-    ['am_echo', 'American', 'rough'],
-    ['am_eric', 'American', 'rough'],
+    ['am_adam', 'American', ''],
+    ['am_echo', 'American', ''],
+    ['am_eric', 'American', ''],
     ['am_fenrir', 'American', ''],
-    ['am_liam', 'American', 'rough'],
+    ['am_liam', 'American', ''],
     ['am_michael', 'American', ''],
-    ['am_onyx', 'American', 'rough'],
+    ['am_onyx', 'American', ''],
     ['am_puck', 'American', ''],
-    ['am_santa', 'American', 'rough'],
-    ['bf_alice', 'British', 'rough'],
-    ['bf_emma', 'British', 'good'],
+    ['am_santa', 'American', ''],
+    ['bf_alice', 'British', ''],
+    ['bf_emma', 'British', ''],
     ['bf_isabella', 'British', ''],
-    ['bf_lily', 'British', 'rough'],
-    ['bm_daniel', 'British', 'rough'],
+    ['bf_lily', 'British', ''],
+    ['bm_daniel', 'British', ''],
     ['bm_fable', 'British', ''],
     ['bm_george', 'British', ''],
-    ['bm_lewis', 'British', 'rough'],
+    ['bm_lewis', 'British', ''],
   ] as [string, 'American' | 'British', string][]
 ).map(([id, accent, grade], value) => {
   const name = id.slice(3, 4).toUpperCase() + id.slice(4)

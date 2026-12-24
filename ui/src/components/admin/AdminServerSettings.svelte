@@ -57,7 +57,7 @@
 
 <div class="settings">
   {#if !view}
-    <Loading label="Reading the server’s settings…" />
+    <Loading label="Loading server settings…" />
   {:else}
     <section class="card" aria-labelledby="srv-address">
       <span class="eyebrow" id="srv-address">Public address</span>
@@ -70,8 +70,7 @@
         bind:value={address}
       />
       <p class="hint">
-        The address people’s phones and computers reach this server by. Invitation and pairing links
-        use it.
+        Where people’s phones and computers reach this server. Invitation and pairing links use it.
       </p>
     </section>
 
@@ -87,11 +86,10 @@
         bind:value={home}
       ></textarea>
       <p class="hint">
-        One address, range or host name per line, up to {MAX}: a computer running Ollama, a NAS.
-        Everything listed is reachable by everyone on this server, so list only what all of them may
-        use.
+        Devices on your network the server may use, such as a computer running Ollama. One per line,
+        up to {MAX}. Everyone here can reach them.
       </p>
-      {#if tooMany}<p class="error" role="alert">That is more than {MAX} lines.</p>{/if}
+      {#if tooMany}<p class="error" role="alert">Keep it to {MAX} lines or fewer.</p>{/if}
     </section>
 
     <section class="card" aria-labelledby="srv-db">
@@ -110,13 +108,13 @@
           <span>This database is backed up elsewhere</span>
         </label>
         <p class="hint">
-          When it is, the database’s dump is left out of people’s backups, so the copies stay small.
-          Turn it on only if something else really keeps that database safe.
+          Backups then skip the database and stay small. Check this only if something else backs it
+          up.
         </p>
         {#if !view.database.dumpAvailable && !elsewhere}
           <p class="warn" role="status">
-            This server cannot make a dump of its database, so backups would be missing it. Back the
-            database up elsewhere and tick the box, or install the Postgres client on the server.
+            Backups can’t include the database. Back it up another way and check the box, or install
+            the Postgres client on the server.
           </p>
         {/if}
       {:else}

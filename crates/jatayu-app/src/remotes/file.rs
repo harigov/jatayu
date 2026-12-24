@@ -28,7 +28,7 @@ fn write_tokens(tokens: &std::collections::BTreeMap<String, String>) -> CommandR
 pub fn token(id: &str) -> CommandResult<String> {
     refuse_under_test()?;
     tokens().remove(id).ok_or_else(|| {
-        CommandError::new("unauthorized", "the token for this connection is gone. Pair again.")
+        CommandError::new("unauthorized", "This computer lost its sign-in to the other one. Pair again.")
     })
 }
 

@@ -23,7 +23,7 @@ export function fadedReason(stats: FadedStats): string {
   if (stats.received >= 10 && stats.opened * 10 <= stats.received) {
     return `You opened ${stats.opened} of ${stats.received} in the last ${stats.days} days`
   }
-  if (stats.unopenedIssues > 0) return `You haven't opened their last ${stats.unopenedIssues}`
+  if (stats.unopenedIssues > 0) return `You haven’t opened their last ${stats.unopenedIssues}`
   return `You opened ${stats.opened} of ${stats.received} in the last ${stats.days} days`
 }
 

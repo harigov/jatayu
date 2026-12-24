@@ -57,14 +57,14 @@ assert.equal(stateLine(status({ on: false }), true, true), 'Off.')
 assert.equal(stateLine(status({ permission: 'ask' }), true, true), 'Not allowed yet.')
 assert.equal(
   stateLine(status({ supported: false }), true, true),
-  'This phone cannot show notifications.',
+  'This phone can’t show notifications.',
 )
 assert.equal(
   stateLine(status({ push: false }), false, null),
   'Allowed while the app is open.',
   'Android: no push to a closed app',
 )
-assert.match(stateLine(status({ registered: false }), true, true), /does not know this phone/)
+assert.match(stateLine(status({ registered: false }), true, true), /doesn’t know this phone/)
 
 assert.ok(switchedOn(status()))
 assert.ok(!switchedOn(status({ on: false })))
@@ -157,7 +157,7 @@ assert.ok(wantsKey([], iphone, true), 'a saved key can be changed')
 
 // The card promises a closed app only where one can be reached.
 assert.match(module.offerLine(true, false), /even when the app is closed/)
-assert.match(module.offerLine(true, true), /add your Apple push key/)
+assert.match(module.offerLine(true, true), /while Jatayu is open/)
 assert.match(module.offerLine(false, false), /while Jatayu is running/)
 
 await close()

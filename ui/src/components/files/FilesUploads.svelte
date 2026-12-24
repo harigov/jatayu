@@ -59,9 +59,9 @@
             </div>
             <span class="sub">{formatSize(u.sent)} of {formatSize(u.size)}</span>
           {:else if u.state === 'failed'}
-            <span class="sub">{u.error || 'Could not be added.'}</span>
+            <span class="sub">{u.error || 'Couldn’t add it.'}</span>
           {:else if u.state === 'cancelled'}
-            <span class="sub">Cancelled</span>
+            <span class="sub">Canceled</span>
           {:else}
             <span class="sub">{formatSize(u.size)}</span>
           {/if}

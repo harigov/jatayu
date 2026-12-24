@@ -162,34 +162,33 @@
             oninput={(name: string) => write({ name })}
           />
           <TextRow
-            label="When should the assistant use this?"
-            hint="It is told this about every skill, so say when it applies."
+            label="When should Jatayu use it?"
+            hint="Jatayu reads this to decide when the skill fits."
             placeholder="Use when asked to plan a trip or a multi-day journey."
             value={editing.description}
             oninput={(description: string) => write({ description })}
           />
           <TextRow
             label="Instructions"
-            hint="Read only when the skill is used, so it costs nothing otherwise."
+            hint="Only read when the skill is used."
             lines={10}
             placeholder={'Check the calendar for the travel dates and flag any conflicts.\n' +
               'Check the weather for the destination over those dates.\n' +
-              'Propose blocks of time for packing and for travel itself.\n' +
+              'Suggest time blocks for packing and travel.\n' +
               'Draft a task with a packing list suited to the weather and the trip.'}
             value={editing.instructions}
             oninput={(instructions: string) => write({ instructions })}
           />
           <SwitchRow
-            label="Switched on"
-            hint="Off keeps it here without offering it."
-            info="For a process written for an occasion that has passed."
+            label="On"
+            hint="Off keeps it here without using it."
+            info="Turn off a skill you don’t need right now."
             checked={editing.enabled}
             onchange={(enabled: boolean) => write({ enabled })}
           />
           {#if shippedAs(editing.id)}
             <p class="set-pad">
-              This skill comes with Jatayu, and improves as Jatayu is updated. Once you change its
-              words, yours stays as you wrote it.
+              Comes with Jatayu and improves with updates. If you edit it, your version stays.
             </p>
           {/if}
         </SettingsSection>
@@ -220,7 +219,7 @@
       <div>
         <SettingsSection
           title="Your skills"
-          info="A skill is a process to follow for a certain kind of request, written once and used whenever it applies."
+          info="Write how a kind of task should be done once. Jatayu follows it every time."
           plain
         >
           {#snippet aside()}
@@ -229,12 +228,11 @@
           {#if loading && own.length === 0}
             <Loading />
           {:else if own.length === 0}
-            <EmptyState lead="You have not written any skills yet">
+            <EmptyState lead="No skills of your own yet">
               {#snippet icon()}<Icon name="book" size={34} weight={1.4} />{/snippet}
               {#snippet note()}
-                A skill is a process to follow for a certain kind of request. "Plan a trip", for
-                instance: check the calendar for conflicts, check the weather, propose blocks of
-                time, and draft a packing-list task — written once, used whenever you ask.
+                Teach Jatayu how you like things done, like planning a trip: check the calendar and
+                weather, then draft a packing list.
                 {#if ready.length > 0}The ones below come ready-made.{/if}
               {/snippet}
               {#snippet action()}
@@ -261,14 +259,14 @@
   <article class="card" class:off={!skill.enabled}>
     <header class="cardhead">
       <span class="name">{skill.name}</span>
-      {#if !skill.enabled}<span class="tag">Switched off</span>{/if}
-      {#if differs}<span class="tag">Yours differs</span>{/if}
+      {#if !skill.enabled}<span class="tag">Off</span>{/if}
+      {#if differs}<span class="tag">Edited by you</span>{/if}
       <span class="spacer"></span>
       <input
         class="switch"
         type="checkbox"
         role="switch"
-        aria-label="{skill.name} switched on"
+        aria-label="{skill.name} on"
         checked={skill.enabled}
         onchange={async (e) => {
           const box = e.currentTarget
@@ -294,13 +292,13 @@
           disabled={restoring}
           onclick={() => (pendingRestore = shipped)}
         >
-          Use Jatayu’s version
+          Restore original
         </button>
       {/if}
     </footer>
     {#if differs}
       <details class="preview">
-        <summary>See Jatayu’s version</summary>
+        <summary>Show original</summary>
         <pre>{shipped.instructions}</pre>
       </details>
     {/if}
@@ -327,8 +325,7 @@
             </header>
             <p class="said">{entry.description}</p>
             <p class="hint">
-              Another of your skills is already called this, so that one is used instead. Rename it
-              to have both.
+              Your skill with this name is used instead. Rename yours to have both.
             </p>
           </article>
         {/each}
@@ -339,11 +336,11 @@
 
 {#if pendingRestore}
   <ConfirmDialog
-    title="Use Jatayu’s version?"
+    title="Restore the original?"
     detail={'Your copy will be replaced by “' +
       pendingRestore.name +
       '” as it ships with this version of Jatayu. Any changes you made to it will be lost.'}
-    confirmLabel="Use Jatayu’s version"
+    confirmLabel="Restore original"
     danger={false}
     onconfirm={restore}
     oncancel={() => (pendingRestore = null)}
@@ -353,9 +350,7 @@
 {#if pendingDelete}
   <ConfirmDialog
     title="Delete this skill?"
-    detail={'“' +
-      pendingDelete.name +
-      '” will be removed. It goes to Recently deleted first, where it can be put back.'}
+    detail={'“' + pendingDelete.name + '” goes to Recently deleted, where you can restore it.'}
     confirmLabel="Delete"
     onconfirm={remove}
     oncancel={() => (pendingDelete = null)}

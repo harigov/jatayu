@@ -266,7 +266,7 @@ pub fn parse_ofx(text: &str, currency: &str) -> (Vec<ImportedTxn>, Option<String
     let mut problems = Problems::default();
     if left_out > 0 {
         problems.push(format!(
-            "this file holds statements for {statements} accounts; only the first account's \
+            "this file holds statements for {statements} accounts; only the first account’s \
              transactions were read, and {left_out} from the others were left out"
         ));
     }

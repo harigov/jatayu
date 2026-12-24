@@ -8,6 +8,7 @@
   import { app } from '../../../lib/state.svelte'
   import AdminTokenSetup from '../../admin/AdminTokenSetup.svelte'
   import Connect from '../../onboarding/Connect.svelte'
+  import HouseholdGuide from '../parts/HouseholdGuide.svelte'
   import RemoteNote from '../parts/RemoteNote.svelte'
   import SharePanel from '../parts/SharePanel.svelte'
   import SettingsSection from '../SettingsSection.svelte'
@@ -20,10 +21,9 @@
   <SettingsSection title="Share on your network">
     <div class="set-pad">
       {#if app.boot?.local && !app.can('serveOthers')}
-        This phone keeps your vault itself. It does not share it with other devices, browsers or
-        agents.
+        Your vault lives on this phone only. Other devices and apps can’t reach it.
       {:else}
-        <RemoteNote what="Access for other devices, browsers and agents" />
+        <RemoteNote what="Sharing with other devices and apps" />
       {/if}
     </div>
   </SettingsSection>
@@ -39,4 +39,5 @@
        this is where one that has a vault does it -- and where "Use a vault on
        another computer" in the palette lands. -->
   <Connect inSettings />
+  {#if !app.onSharedServer && !isWeb}<HouseholdGuide />{/if}
 {/if}

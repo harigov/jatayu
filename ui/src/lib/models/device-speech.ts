@@ -129,7 +129,7 @@ function synthesiserLabel(s: SynthesiserConfig, remote: boolean): string {
  *  list would leave it out. */
 export function speechOptions(view: DeviceSpeechView, installed: LocalModelInfo[]): DeviceOption[] {
   const { device, remote } = view
-  const out: DeviceOption[] = [{ value: SAME, label: 'The same as everywhere' }]
+  const out: DeviceOption[] = [{ value: SAME, label: 'Same as your other devices' }]
   if (view.ownSpeech) {
     out.push({
       value: 'builtin',
@@ -152,7 +152,7 @@ export function speechOptions(view: DeviceSpeechView, installed: LocalModelInfo[
 
 export function voiceOptions(view: DeviceSpeechView, installed: LocalModelInfo[]): DeviceOption[] {
   const { device, remote } = view
-  const out: DeviceOption[] = [{ value: SAME, label: 'The same as everywhere' }]
+  const out: DeviceOption[] = [{ value: SAME, label: 'Same as your other devices' }]
   if (view.ownSpeech) {
     out.push({
       value: 'builtin',

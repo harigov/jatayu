@@ -65,10 +65,7 @@
 
 <!-- ── What's going on ───────────────────────────────────────────── -->
 {#if goingRows.length === 0}
-  <p class="dim">
-    Nothing under way yet. A project in progress, a book you are reading or a goal you are working
-    on shows up here.
-  </p>
+  <p class="dim">Nothing under way yet. Projects, goals and the books you’re reading show here.</p>
 {:else}
   <dl class="going">
     {#each goingRows as row, i (i)}

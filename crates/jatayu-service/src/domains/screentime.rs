@@ -335,7 +335,7 @@ fn devices(list: &[String]) -> CommandResult<()> {
         ));
     }
     if list.iter().any(|d| d.chars().count() > MAX_KEY) {
-        return Err(CommandError::new(codes::INVALID, "that is not a device's name"));
+        return Err(CommandError::new(codes::INVALID, "that is not a device’s name"));
     }
     Ok(())
 }

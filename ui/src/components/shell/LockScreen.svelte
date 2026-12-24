@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app } from '../../lib/state.svelte'
   import { isMock, webAsksName } from '../../lib/api'
+  import { errorMessage } from '../../lib/errors'
   import { VaultError } from '../../lib/types'
   import Logo from '../ui/Logo.svelte'
   import VersionGap from './VersionGap.svelte'
@@ -20,9 +21,9 @@
   // signed in with. A personal computer's vault has no name but its own.
   const whose = $derived(app.remote?.user ?? null)
 
-  // "Forgot your password?": the recovery code and a new password. Only on
-  // somebody's vault on a shared server, where a person who forgot their
-  // password has nobody who could look it up for them.
+  // "Forgot your password?": the recovery code and a new password. Where the
+  // vault has a code; on a server, always, since an older one does not say.
+  const canReset = $derived(!!whose || app.status?.recoverySet === true)
   let forgot = $state(false)
   let code = $state('')
   let fresh = $state('')
@@ -31,7 +32,7 @@
     fresh && fresh.length < 8
       ? 'Use at least 8 characters.'
       : again && fresh !== again
-        ? 'The two passwords are not the same.'
+        ? 'The passwords don’t match.'
         : null,
   )
   const resetReady = $derived(code.trim().length > 0 && fresh.length >= 8 && fresh === again)
@@ -49,8 +50,8 @@
     } catch (err) {
       failure =
         err instanceof VaultError && (err.code === 'bad_password' || err.code === 'bad_code')
-          ? 'That recovery code didn’t work.'
-          : `Could not reset the password: ${err instanceof Error ? err.message : String(err)}`
+          ? 'That recovery code didn’t work. Check it and try again.'
+          : `Couldn’t set the new password. ${errorMessage(err)}`
       shake = true
       setTimeout(() => (shake = false), 420)
     } finally {
@@ -71,8 +72,8 @@
       // The raw message is in `app.error`; the screen words it for a person.
       failure =
         err instanceof VaultError && err.code === 'bad_password'
-          ? 'That password didn’t work.'
-          : `Could not unlock: ${err instanceof Error ? err.message : String(err)}`
+          ? 'That password didn’t work. Try again.'
+          : `Couldn’t unlock. ${errorMessage(err)}`
       // Nudge the form so the failure is felt as well as read.
       shake = true
       setTimeout(() => (shake = false), 420)
@@ -86,14 +87,14 @@
 <div class="lock">
   <form class="card" class:shake onsubmit={forgot ? reset : submit}>
     <div class="mark"><Logo size={46} tile /></div>
-    <h1>Jatayu</h1>
+    <h1>{forgot ? 'Choose a new password' : 'Jatayu is locked'}</h1>
     <p class="sub">
       {#if forgot}
-        Choose a new password with your recovery code.
+        Enter the recovery code you saved, then a new password.
       {:else if app.screenOnly}
-        This screen is locked. {app.status?.name ?? 'Your vault'} is still open.
+        Jatayu is still running. Enter your password to come back.
       {:else}
-        {app.status?.name ?? 'Your vault'} is locked.
+        Enter your password to open it.
       {/if}
     </p>
     {#if whose}<p class="whose">Signed in as <b>{whose}</b></p>{/if}
@@ -123,8 +124,8 @@
       <input
         class="field pw gap"
         type="password"
-        placeholder="Repeat new password"
-        aria-label="Repeat new password"
+        placeholder="New password again"
+        aria-label="New password again"
         bind:value={again}
         autocomplete="new-password"
         disabled={busy}
@@ -134,7 +135,7 @@
           {failure}
         </p>{/if}
       <button class="btn btn-primary wide" type="submit" disabled={busy || !resetReady}>
-        {busy ? 'Resetting…' : 'Set the new password'}
+        {busy ? 'Setting it…' : 'Set password'}
       </button>
       <button
         class="btn wide plain"
@@ -188,13 +189,13 @@
         disabled={busy || !password || (asksName && !name.trim())}
       >
         {#if busy}
-          {app.screenOnly ? 'Checking…' : 'Unlocking…'}
+          Unlocking…
         {:else}
-          {app.screenOnly ? 'Unlock the screen' : 'Unlock'}
+          Unlock
         {/if}
       </button>
 
-      {#if whose}
+      {#if canReset}
         <button
           class="forgot"
           type="button"
@@ -208,7 +209,7 @@
     {/if}
 
     {#if isMock}
-      <p class="hint demo">Demo build — the password is <code>jatayu</code></p>
+      <p class="hint demo">This is a demo. The password is <code>jatayu</code></p>
     {/if}
   </form>
 </div>

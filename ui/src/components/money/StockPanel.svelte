@@ -174,7 +174,7 @@
       {#if closes === undefined}
         <Loading />
       {:else if closes.length < 2}
-        <p class="quiet">Not enough prices to draw a line yet.</p>
+        <p class="quiet">The chart appears after a few days of prices.</p>
       {:else}
         <LineChart
           points={closes.map((c) => ({ day: c.day, value: c.close }))}
@@ -190,7 +190,7 @@
   {:else if held.length === 0}
     <p class="quiet">
       {rows.some((r) => r.value !== null)
-        ? `No shares owned in ${currency}.`
+        ? `You don’t own shares priced in ${currency}.`
         : 'No shares to value yet. Add how many you own to a stock.'}
     </p>
   {:else if widget.type === 'stockPortfolio'}
@@ -211,7 +211,7 @@
     {#if history === undefined}
       <Loading />
     {:else if history.length < 2}
-      <p class="quiet">Not enough days to draw a line yet.</p>
+      <p class="quiet">The chart appears after a few days of prices.</p>
     {:else}
       <LineChart
         points={history}
@@ -235,7 +235,7 @@
     {@render others()}
   {:else if widget.type === 'stockGains'}
     {#if gains.length === 0}
-      <p class="quiet">Add what you paid to see what each holding is up or down.</p>
+      <p class="quiet">Add what you paid to see each gain or loss.</p>
     {:else}
       <ul class="gains">
         {#each gains as r (r.stock.id)}
@@ -265,7 +265,7 @@
 {#snippet others()}
   {#if leftOut.length > 0}
     <p class="sub">
-      {plural(leftOut.length, 'other currency', 'other currencies')} not counted:
+      Not counting {plural(leftOut.length, 'other currency', 'other currencies')}:
       {leftOut.join(', ')}.
     </p>
   {/if}

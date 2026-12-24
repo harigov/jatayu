@@ -67,7 +67,7 @@ pub fn household_schema(user_id: &str) -> Result<String, BackupError> {
         Ok(format!("jatayu_{hex}"))
     } else {
         Err(BackupError::Refused(format!(
-            "{user_id:?} is not a person's id, so it names no schema"
+            "{user_id:?} is not a person’s id, so it names no schema"
         )))
     }
 }
@@ -308,7 +308,7 @@ fn check_schema(schema: &str) -> Result<(), BackupError> {
     if ok {
         Ok(())
     } else {
-        Err(BackupError::Refused(format!("{schema:?} is not a person's schema name")))
+        Err(BackupError::Refused(format!("{schema:?} is not a person’s schema name")))
     }
 }
 
@@ -388,7 +388,7 @@ pub fn load_file(file: &Path, schema: &str) -> Result<(), BackupError> {
 pub fn note_for(restored: &Restored) -> String {
     match restored {
         Restored::Loaded => "The database was restored from the backup.".into(),
-        Restored::NoDump => "This backup has no copy of the database (the server's setting says \
+        Restored::NoDump => "This backup has no copy of the database (the server’s setting says \
              it is backed up elsewhere): restore the database from its own backups."
             .into(),
     }

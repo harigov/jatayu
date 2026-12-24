@@ -652,7 +652,7 @@ pub async fn suggest_replies(
     let chosen = crate::mail::ai::mail_model(&vault, &account, MailAiFeature::Writing, tier)?;
     let model = &chosen.config.model;
     let client = crate::llm::client_for(&chosen)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
 
     let calendar = calendar_brief(service, &vault).await;
     let system =
@@ -945,7 +945,7 @@ pub async fn draft_with_ai(
     let medium =
         crate::mail::ai::mail_model(&vault, &account, MailAiFeature::Writing, ModelTier::Medium)?;
     let client = crate::llm::client_for(&medium)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
 
     let calendar = calendar_brief(service, &vault).await;
     let system = voice_ctx.writing_prompt(&with_calendar_rules(
@@ -1153,7 +1153,7 @@ pub async fn improve_writing(
     let medium =
         crate::mail::ai::mail_model(&vault, &account, MailAiFeature::Writing, ModelTier::Medium)?;
     let client = crate::llm::client_for(&medium)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
 
     let (system, user) = improve_prompts(mode, custom, &text, voice_ctx.as_ref());
 

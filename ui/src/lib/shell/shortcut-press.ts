@@ -137,12 +137,12 @@ export class ShortcutPresses {
       return { type: 'cancel', tab: e.key === 'Tab' }
     }
     const key = keyNameOf(e, this.#mac)
-    if (key === null) return { type: 'refused', why: 'That key cannot be a shortcut.' }
+    if (key === null) return { type: 'refused', why: 'That key can’t be a shortcut.' }
     // Shift alone does not count: Shift and A is how a capital A is typed.
     if (!modifiers.some((m) => m !== 'Shift') && !F_KEY.test(key)) {
       return {
         type: 'refused',
-        why: `Hold ${this.#mac ? 'Control, Option or Command' : 'Ctrl, Alt or Super'} with it, or use an F-key.`,
+        why: `Hold ${this.#mac ? 'Control, Option or Command' : 'Ctrl, Alt or Super'} with it, or use a function key (F1 to F12).`,
       }
     }
     return { type: 'shortcut', accelerator: [...modifiers, key].join('+') }

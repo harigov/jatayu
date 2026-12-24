@@ -302,6 +302,14 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString(locale())} ${pluralWord(n, one, many)}`
 }
 
+/** How long after its time something may still run, as people say it: "4 hours",
+ *  not "240 minutes" -- minutes only when it is not a whole number of hours. */
+export function graceText(minutes: number): string {
+  return minutes >= 60 && minutes % 60 === 0
+    ? plural(minutes / 60, 'hour')
+    : plural(minutes, 'minute')
+}
+
 /**
  * The noun alone, agreeing with `n`. What `plural` is built from.
  *

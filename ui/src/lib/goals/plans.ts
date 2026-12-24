@@ -106,7 +106,7 @@ export function periodChoices(today: string): PeriodChoice[] {
 export const PLAN_MESSAGES = {
   agree: 'I agree to this plan. Mark it agreed and make the changes it calls for.',
   critique: 'Critique this plan: is it realistic, and what would sink it?',
-  review: "Let's look back on this plan together.",
+  review: 'Let’s look back on this plan together.',
   week: 'Plan my week with me',
   month: 'Plan the month with me',
   quarter: 'Plan the quarter with me',

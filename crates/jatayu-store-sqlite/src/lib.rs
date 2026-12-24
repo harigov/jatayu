@@ -63,7 +63,7 @@ impl StoreFactory for SqliteFactory {
     }
 
     fn describe(&self) -> &'static str {
-        "A SQLite database in the vault folder \u{2014} fastest, works offline (recommended)"
+        "In a file here. The fastest, and it works offline. Right for nearly everybody."
     }
 
     fn open(&self, ctx: StoreContext) -> Result<Box<dyn JournalStore>> {

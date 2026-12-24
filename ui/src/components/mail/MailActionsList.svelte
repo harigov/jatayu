@@ -48,10 +48,10 @@
   /** `OpState::as_str`, in words. */
   const STATE_WORDS: Record<string, string> = {
     pending: 'Waiting',
-    in_flight: 'Under way',
+    in_flight: 'In progress',
     done: 'Done',
     failed: 'Failed',
-    cancelled: 'Cancelled',
+    cancelled: 'Canceled',
   }
 
   interface Group {
@@ -63,7 +63,7 @@
     if (kind !== 'mcp') return [{ label: null, rows }]
     const byClient = new Map<string, MailActionByOrigin[]>()
     for (const row of rows) {
-      const label = row.client ?? 'An unnamed client'
+      const label = row.client ?? 'An unnamed app'
       const list = byClient.get(label)
       if (list) list.push(row)
       else byClient.set(label, [row])
@@ -84,9 +84,7 @@
 </script>
 
 {#if loaded && rows.length > 0}
-  <SettingsSection
-    title="What {kind === 'mcp' ? 'connected agents' : 'the assistant'} did with mail"
-  >
+  <SettingsSection title="What {kind === 'mcp' ? 'connected apps' : 'Jatayu'} did with mail">
     {#each groups as group (group.label ?? '')}
       {#if group.label}<div class="set-group">{group.label}</div>{/if}
       {#each group.rows as row (row.opId)}

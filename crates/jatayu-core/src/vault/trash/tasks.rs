@@ -29,7 +29,7 @@ fn check_parents(vault: &Vault, tasks: &[Task], blocks: &[TimeBlock]) -> Result<
             && vault.project(project).is_err()
         {
             return Err(Error::Invalid(
-                "this task's project has been deleted; put the project back first".into(),
+                "this task’s project has been deleted. Restore the project first.".into(),
             ));
         }
         if let Some(parent) = t.parent_id
@@ -37,7 +37,7 @@ fn check_parents(vault: &Vault, tasks: &[Task], blocks: &[TimeBlock]) -> Result<
             && vault.task(parent).is_err()
         {
             return Err(Error::Invalid(
-                "this subtask's parent task has been deleted; put the task back first".into(),
+                "this subtask’s parent task has been deleted. Restore the task first.".into(),
             ));
         }
     }
@@ -45,14 +45,14 @@ fn check_parents(vault: &Vault, tasks: &[Task], blocks: &[TimeBlock]) -> Result<
         match b.subject {
             BlockSubject::Task { id } if !inside(id) && vault.task(id).is_err() => {
                 return Err(Error::Invalid(
-                    "the task this block was booked on has been deleted; put the task back first"
+                    "the task this time block was for has been deleted. Restore the task first."
                         .into(),
                 ));
             }
             BlockSubject::Project { id } if vault.project(id).is_err() => {
                 return Err(Error::Invalid(
-                    "the project this block was booked on has been deleted; put the project \
-                     back first"
+                    "the project this time block was for has been deleted. Restore the project \
+                     first."
                         .into(),
                 ));
             }
@@ -91,7 +91,7 @@ impl TrashPayload for TrashedGoal {
         // step is missing rather than "not found".
         if vault.area(self.goal.area_id).is_err() {
             return Err(Error::Invalid(
-                "this goal's area has been deleted; put the area back first".into(),
+                "this goal’s area has been deleted. Restore the area first.".into(),
             ));
         }
         let mut goal = self.goal;

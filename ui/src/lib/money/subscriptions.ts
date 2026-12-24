@@ -85,7 +85,7 @@ export function worthSentence(w: Worth, today: string = todayIso()): string {
     case 'priceUp':
       return `${s.payee} went up from ${formatMoney(s.previousAmount ?? 0, s.currency)} to ${formatMoney(s.amount, s.currency)} on ${shortDay(s.changedOn ?? s.last, today)}.`
     case 'afterCancel':
-      return `${s.payee} charged you on ${shortDay(s.chargedAfterCancel ?? s.last, today)}, after you cancelled it.`
+      return `${s.payee} charged you on ${shortDay(s.chargedAfterCancel ?? s.last, today)}, after you canceled it.`
   }
 }
 
@@ -105,9 +105,9 @@ export function answeredWords(verdict: SubscriptionVerdict | null): string {
     case 'dismissed':
       return 'Marked as not a subscription.'
     case 'cancelled':
-      return 'Marked as cancelled.'
+      return 'Marked as canceled.'
     case null:
-      return 'Brought back.'
+      return 'Restored.'
   }
 }
 

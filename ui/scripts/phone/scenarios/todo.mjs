@@ -289,7 +289,7 @@ const scenarios = [
     name: 'task-done',
     run: async (ctx) => {
       await openTask(ctx)
-      await paneAction(ctx.page, 'done', 'Complete')
+      await paneAction(ctx.page, 'done', 'Mark as done')
       await ctx.settle()
     },
   },
@@ -440,7 +440,7 @@ const scenarios = [
   },
 
   // What the assistant proposed, under the task it would change; and
-  // Decline, with its reasons.
+  // Dismiss, with its reasons.
   {
     name: 'proposal',
     run: async ({ page, settle }) => {
@@ -453,7 +453,7 @@ const scenarios = [
     run: async (ctx) => {
       await press(ctx.page.getByRole('button', { name: /^Open proposal: Update task/ }).first())
       await ctx.settle(600)
-      await paneAction(ctx.page, 'dismiss', 'Decline')
+      await paneAction(ctx.page, 'dismiss', 'Dismiss')
       await ctx.settle()
     },
   },

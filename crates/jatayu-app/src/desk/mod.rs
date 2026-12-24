@@ -145,7 +145,7 @@ impl Desk for AppDesk {
             off_thread(move || {
                 app.opener().open_url(&url, None::<&str>).map_err(|e| {
                     tracing::warn!(error = %e, "a link could not be opened");
-                    "The browser wouldn't open that link.".to_string()
+                    "The browser wouldn’t open that link.".to_string()
                 })
             })
             .await
@@ -289,7 +289,7 @@ pub(crate) async fn off_thread<T: Send + 'static>(
         Ok(result) => result,
         Err(e) => {
             tracing::warn!(error = %e, "a desk call did not finish");
-            Err("That didn't finish.".to_string())
+            Err("That didn’t finish.".to_string())
         }
     }
 }

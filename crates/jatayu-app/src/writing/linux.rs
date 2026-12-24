@@ -108,7 +108,7 @@ async fn read_selection(app: &AppHandle, primary: bool) -> Result<Option<String>
     .map_err(|e| e.to_string())?;
     tokio::time::timeout(std::time::Duration::from_secs(2), rx)
         .await
-        .map_err(|_| "the selection could not be read in time".to_string())?
+        .map_err(|_| "the selection couldn’t be read in time".to_string())?
         .map_err(|_| "the main thread went away".to_string())
 }
 

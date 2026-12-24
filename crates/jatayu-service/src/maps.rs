@@ -220,7 +220,7 @@ fn explain_status(status: reqwest::StatusCode, who: &str, reason: Option<String>
         (401 | 403, _) => format!("{who} refused the request."),
         (404 | 410, _) => format!("{who} had nothing at that address."),
         (429, _) => format!(
-            "{who} asked us to slow down -- it is a free service that limits how often it is \
+            "{who} asked us to slow down. It’s a free service that limits how often it is \
              asked. Try again in a minute."
         ),
         (500..=599, _) => format!("{who} is having trouble ({status})."),

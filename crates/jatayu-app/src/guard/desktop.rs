@@ -95,7 +95,7 @@ pub fn listening_prompt(what: Served, address: SocketAddr) -> Option<Prompt> {
         Served::Mcp => Prompt {
             title: "Allow other computers to connect?",
             body: format!(
-                "Allow programs on other computers to reach this vault's tools?\n\n\
+                "Allow programs on other computers to reach this vault’s tools?\n\n\
                  It would answer on {reach}. A program that holds a token for this vault could \
                  use it from there.\n\n\
                  Only allow this if you turned the MCP server on yourself."
@@ -133,7 +133,7 @@ pub fn web_access_prompt(port: u16) -> Prompt {
         body: format!(
             "Allow this vault to be opened in a web browser from other devices on your \
              Tailscale network?\n\n\
-             Jatayu would serve its pages on port {port}, to this computer's Tailscale \
+             Jatayu would serve its pages on port {port}, to this computer’s Tailscale \
              addresses only. Anyone who can reach it and knows your vault password could sign \
              in and use everything in the vault.\n\n\
              Only allow this if you turned web access on yourself."
@@ -172,8 +172,7 @@ pub fn remote_unlock_prompt() -> Prompt {
 pub fn destructive_tools_prompt() -> Prompt {
     Prompt {
         title: "Allow programs to delete things?",
-        body: "Let programs connected over MCP use tools that delete or overwrite things in your \
-               vault?\n\n\
+        body: "Let other AI tools connected over MCP delete or change what’s in Jatayu?\n\n\
                They are left out of what MCP offers now. Once allowed, a program that holds a \
                token for this vault can use them, within what its token covers.\n\n\
                Only allow this if you turned it on yourself."
@@ -221,7 +220,7 @@ pub fn admin_prompt(op: &AdminOp, before: Option<&ModelSettings>) -> Option<Prom
             ),
         }),
         AdminOp::Disable { handle, .. } => Some(Prompt {
-            title: "Switch somebody off?",
+            title: "Turn off this person’s access?",
             body: format!(
                 "Sign {} out everywhere and close their vault?\n\n\
                  Their data stays on the server, and they can be let back in.",
@@ -232,8 +231,8 @@ pub fn admin_prompt(op: &AdminOp, before: Option<&ModelSettings>) -> Option<Prom
             title: "Remove somebody from this server?",
             body: format!(
                 "Remove {} from this server?\n\n\
-                 They are signed out everywhere and cannot sign in again. Their files are not \
-                 deleted: they stay on the server's disk until somebody deletes that folder by \
+                 They are signed out everywhere and can’t sign in again. Their files aren’t \
+                 deleted: they stay on the server’s disk until somebody deletes that folder by \
                  hand.",
                 who(handle)
             ),
@@ -249,9 +248,9 @@ pub fn admin_prompt(op: &AdminOp, before: Option<&ModelSettings>) -> Option<Prom
             ),
         }),
         AdminOp::RevokeToken { id, .. } => Some(Prompt {
-            title: "Revoke an administrator's token?",
+            title: "Revoke an administrator’s token?",
             body: format!(
-                "Revoke the administrator's token {}?\n\n\
+                "Revoke the administrator’s token {}?\n\n\
                  Whoever holds it can no longer administer this server. If it is the one this \
                  computer uses, the Server page will ask for another.",
                 plain(id, 64)
@@ -261,8 +260,8 @@ pub fn admin_prompt(op: &AdminOp, before: Option<&ModelSettings>) -> Option<Prom
             title: "Set the key for a shared model?",
             body: format!(
                 "Replace the key the server uses for its {} model?\n\n\
-                 Everybody who has not chosen a model of their own is answered through it. The \
-                 key is kept in the server's own vault and is not shown again.",
+                 Everybody who hasn’t chosen a model of their own is answered through it. The \
+                 key is kept in the server’s own vault and isn’t shown again.",
                 tier.label()
             ),
         }),
@@ -282,38 +281,38 @@ pub fn admin_prompt(op: &AdminOp, before: Option<&ModelSettings>) -> Option<Prom
             };
             let count = settings.home_network.len();
             Some(Prompt {
-                title: "Change the server's settings?",
+                title: "Change the server’s settings?",
                 body: format!(
                     "Save these settings for this server?\n\n\
                      Public address: {address}\n\
                      Home-network addresses: {count}\n\n\
                      Invitations and sign-in links are built from the public address, and the \
-                     server may reach the home-network addresses on everybody's behalf."
+                     server may reach the home-network addresses on everybody’s behalf."
                 ),
             })
         }
         AdminOp::SetBackupKey { .. } => Some(Prompt {
-            title: "Set the server's backup key?",
-            body: "Set the key that seals this server's backups?\n\n\
-                   Anybody who has it can read a backup, and without it a backup cannot be \
+            title: "Set the server’s backup key?",
+            body: "Set the key that seals this server’s backups?\n\n\
+                   Anybody who has it can read a backup, and without it a backup can’t be \
                    restored. Keep a copy somewhere safe."
                 .to_string(),
         }),
         AdminOp::SetRegistration { provider, .. } => Some(Prompt {
-            title: "Set the household's sign-in registration?",
+            title: "Set up sign-in for everyone?",
             body: format!(
-                "Set the household's {} sign-in registration?\n\n\
+                "Set up {} sign-in for everyone?\n\n\
                  Everybody who adds a {} account without a registration of their own signs in \
-                 through it. The secret, if any, is kept in the server's own vault and is not \
+                 through it. The secret, if any, is kept in the server’s own vault and isn’t \
                  shown again.",
                 provider.label(),
                 provider.label()
             ),
         }),
         AdminOp::ClearRegistration { provider } => Some(Prompt {
-            title: "Remove the household's sign-in registration?",
+            title: "Remove sign-in for everyone?",
             body: format!(
-                "Remove the household's {} sign-in registration?\n\n\
+                "Remove {} sign-in for everyone?\n\n\
                  Accounts already added keep working. Anybody adding a {} account afterwards \
                  needs a registration of their own.",
                 provider.label(),
@@ -334,9 +333,9 @@ fn model_change_prompt(before: Option<&ModelSettings>, after: &ModelSettings) ->
     let Some(before) = before else {
         return Some(Prompt {
             title: TITLE,
-            body: "Change the models the server answers with for everybody who has not chosen \
-                   one of their own?\n\nThe shell could not read what they are now, so it cannot \
-                   say what would change.\n\nOnly allow this if you changed them yourself."
+            body: "Change the models the server answers with for everybody who hasn’t chosen \
+                   one of their own?\n\nJatayu couldn’t read the current models, so it can’t show \
+                   what would change.\n\nOnly allow this if you changed them yourself."
                 .to_string(),
         });
     };
@@ -346,9 +345,9 @@ fn model_change_prompt(before: Option<&ModelSettings>, after: &ModelSettings) ->
     };
     let mut lines: Vec<String> = Vec::new();
     for (name, old, new) in [
-        ("Large", before.large.as_ref(), after.large.as_ref()),
-        ("Medium", Some(&before.medium), Some(&after.medium)),
-        ("Small", before.small.as_ref(), after.small.as_ref()),
+        ("Deep", before.large.as_ref(), after.large.as_ref()),
+        ("Everyday", Some(&before.medium), Some(&after.medium)),
+        ("Fast", before.small.as_ref(), after.small.as_ref()),
         ("Voice mode", before.voice_mode.as_ref(), after.voice_mode.as_ref()),
     ] {
         let (old, new) = (shown(old), shown(new));
@@ -357,7 +356,7 @@ fn model_change_prompt(before: Option<&ModelSettings>, after: &ModelSettings) ->
         }
     }
     for (name, changed) in [
-        ("Decision", before.decision != after.decision),
+        ("Sorting", before.decision != after.decision),
         ("Speech", before.speech != after.speech),
         ("Voice", before.voice != after.voice),
         ("Picture", before.image != after.image),
@@ -373,7 +372,7 @@ fn model_change_prompt(before: Option<&ModelSettings>, after: &ModelSettings) ->
         title: TITLE,
         body: format!(
             "Point the models the server answers with at somewhere else?\n\n{}\n\n\
-             Everybody who has not chosen a model of their own is answered there, so what they \
+             Everybody who hasn’t chosen a model of their own is answered there, so what they \
              ask goes to that address.\n\n\
              Only allow this if you changed them yourself.",
             lines.join("\n")
@@ -508,7 +507,7 @@ mod tests {
     fn unlocking_and_destructive_tools_each_have_a_question_that_says_which() {
         assert!(remote_unlock_prompt().body.contains("unlock it"));
         let destructive = destructive_tools_prompt();
-        assert!(destructive.body.contains("delete or overwrite"), "{}", destructive.body);
+        assert!(destructive.body.contains("delete or change"), "{}", destructive.body);
         assert!(destructive.body.contains("MCP"), "{}", destructive.body);
     }
 
@@ -588,7 +587,7 @@ mod tests {
         )
         .unwrap();
         assert!(!prompt.body.contains("sk-very-secret"), "{}", prompt.body);
-        assert!(prompt.body.contains("Large"), "{}", prompt.body);
+        assert!(prompt.body.contains("Deep"), "{}", prompt.body);
     }
 
     #[test]
@@ -654,7 +653,7 @@ mod tests {
         let prompt = admin_prompt(&save(&moved), Some(&before)).expect("an endpoint moved");
         assert!(prompt.body.contains("prompts.example.net"), "{}", prompt.body);
         assert!(prompt.body.contains(before.medium.endpoint()), "{}", prompt.body);
-        assert!(prompt.body.contains("Medium"), "{}", prompt.body);
+        assert!(prompt.body.contains("Everyday"), "{}", prompt.body);
 
         // A model switched on that was not: its address is new.
         let mut with_small = before.clone();
@@ -666,6 +665,6 @@ mod tests {
     #[test]
     fn a_save_the_shell_cannot_compare_is_asked_about_in_general_terms() {
         let prompt = admin_prompt(&save(&ModelSettings::default()), None).unwrap();
-        assert!(prompt.body.contains("could not read"), "{}", prompt.body);
+        assert!(prompt.body.contains("couldn’t read"), "{}", prompt.body);
     }
 }

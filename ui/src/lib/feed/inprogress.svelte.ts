@@ -169,7 +169,7 @@ class InProgressStore {
         const stored = await upnext.report({ what: entry.what, mode: entry.mode, finished: true })
         if (!stored) {
           this.items = before
-          notify.error(`Could not mark “${entry.title.trim() || 'it'}” as finished.`)
+          notify.error(`Couldn’t mark “${entry.title.trim() || 'it'}” as finished.`)
           return
         }
       }

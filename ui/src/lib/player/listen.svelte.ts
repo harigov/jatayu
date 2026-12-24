@@ -194,12 +194,12 @@ class Listening {
   async start(source: ListenSource, title: string): Promise<void> {
     this.error = null
     if (!this.available) {
-      this.error = 'Listening needs the Jatayu app, or a browser on web access.'
+      this.error = 'Listening works in the Jatayu app or over web access.'
       return
     }
     if (this.streamed) {
       if (this.#streams) await this.#streams.start(source, title)
-      else this.error = 'The player is not ready.'
+      else this.error = 'The player isn’t ready yet. Try again.'
       return
     }
     // An article begins where it was left; anything else at its top.

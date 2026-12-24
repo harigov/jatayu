@@ -111,11 +111,12 @@
   <!-- Against no change at all, every stretch moved as much: nothing said. -->
   {#if events.usual && Math.round((events.change ?? 0) * 10) !== 0}
     <p class="line">
-      A change this big came up in {events.usual.asBig} of your last {events.usual.stretches} such stretches.
+      You’ve seen a change this big in {events.usual.asBig} of your last {events.usual.stretches} similar
+      periods.
     </p>
   {/if}
   {#if events.alike.length > 0}
-    <p class="line"><b>Like with like:</b></p>
+    <p class="line"><b>Similar meetings:</b></p>
     <ul>
       {#each events.alike as a (a.kind)}
         <li>
@@ -135,7 +136,7 @@
     </ul>
   {/if}
   {#if events.tooFew}
-    <p class="line caution" role="status">Cannot say yet: {events.tooFew}.</p>
+    <p class="line caution" role="status">Too early to say: {events.tooFew}.</p>
   {/if}
 </div>
 

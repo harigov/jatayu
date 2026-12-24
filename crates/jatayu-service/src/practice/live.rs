@@ -259,7 +259,7 @@ async fn reply_to(asker: &dyn Asker, tier: ModelTier, prompt: Prompt) -> Command
     let answer: Reply = ask_for(asker, tier, prompt, WAITING).await?;
     let mut reply = answer.reply.trim().to_string();
     if reply.is_empty() {
-        return Err(CommandError::new(codes::QUICK, "the model said nothing; try again"));
+        return Err(CommandError::new(codes::QUICK, "nothing came back; try again"));
     }
     clip(&mut reply, MAX_CONTENT_BYTES);
     Ok(reply)

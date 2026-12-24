@@ -19,8 +19,8 @@
         : app.gap === 'page'
           ? 'This page is out of date'
           : reachesComputer
-            ? 'Your computer could not be reached'
-            : 'Jatayu could not start',
+            ? 'Can’t reach your computer'
+            : 'Jatayu couldn’t start',
   )
 
   /** A desktop that could not connect to another computer. What starting over
@@ -44,25 +44,26 @@
 
     {#if app.gap}
       <VersionGap gap={app.gap} />
-    {:else if app.error}
-      <p class="detail">{app.error}</p>
     {/if}
 
     {#if app.gap}
-      <p class="reassure">Your vault has not been changed.</p>
+      <p class="reassure">Your vault is safe.</p>
     {:else if reachesComputer}
       <!-- A phone that keeps no vault of its own: what failed is the way to
            the computer that holds it. -->
       <p class="reassure">
-        Nothing has changed on this phone or on your computer. Check that the computer is on, that
-        Jatayu is running there with Share on your network switched on, and that both are on the
-        same network or tailnet.
+        Nothing has changed. Check that your computer is on, Jatayu is running there with Share on
+        your network turned on, and both are on the same network or Tailscale.
       </p>
     {:else}
       <p class="reassure">
-        Your vault has not been changed. Nothing was written and nothing was deleted; this is a
-        problem reaching where it is stored.
+        Your vault is safe. Nothing was changed or deleted. Jatayu couldn’t open the place where
+        it’s kept.
       </p>
+    {/if}
+
+    {#if !app.gap && app.error}
+      <p class="detail">{app.error}</p>
     {/if}
 
     <button
@@ -90,7 +91,7 @@
     {/if}
 
     {#if app.boot?.defaultPath && !app.gap}
-      <p class="hint">Your vault should be at <code>{app.boot.defaultPath}</code></p>
+      <p class="hint">Jatayu looked for your vault at <code>{app.boot.defaultPath}</code></p>
     {/if}
   </div>
 </div>
@@ -128,7 +129,7 @@
 
   .detail {
     margin-top: var(--sp-4);
-    color: var(--danger);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
     user-select: text;
@@ -138,7 +139,6 @@
     margin-top: var(--sp-4);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
-    color: var(--fg-subtle);
   }
 
   .wide {

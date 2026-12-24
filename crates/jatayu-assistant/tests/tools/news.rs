@@ -318,7 +318,7 @@ fn unread_is_the_default_and_saved_stories_are_listed_whether_or_not_they_were_r
     assert!(!vault.story(two.id).unwrap().saved, "the other story was not touched");
 
     let err = call_err(&vault, "save_story", json!({ "id": StoryId::new().to_string() }));
-    assert!(err.contains("not found"), "got {err}");
+    assert!(err.contains("no longer here"), "got {err}");
 }
 
 #[test]

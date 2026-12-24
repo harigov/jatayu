@@ -39,14 +39,11 @@
     </button>
   {:else if gap === 'there'}
     <p>
-      The computer holding your vault has an older version of Jatayu than this one. Update it there,
-      then try again.
+      Jatayu on the computer with your vault is older than this one. Update it there, then try
+      again.
     </p>
   {:else}
-    <p>
-      This copy of Jatayu is older than the one on the computer holding your vault. Update it to
-      connect.
-    </p>
+    <p>Jatayu here is older than on the computer with your vault. Update this one to connect.</p>
     {#if mobileShell && isIOS()}
       <button class="btn btn-primary" type="button" onclick={() => void openExternal(TESTFLIGHT)}>
         Open TestFlight
@@ -71,8 +68,7 @@
     {:else}
       {#if !error}
         <p class="hint">
-          You have {status.current}, and nothing newer has been released yet. Try again in a little
-          while.
+          You have {status.current}, and nothing newer is out yet. Try again later.
         </p>
       {/if}
       <button class="btn btn-primary" type="button" onclick={() => void updates.check()}>

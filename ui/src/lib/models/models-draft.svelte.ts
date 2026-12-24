@@ -218,7 +218,7 @@ export class ModelsDraft {
   routerEverywhere() {
     return this.routerDo(async () => {
       await api.openrouterUseEverywhere()
-      return 'Large, Medium, Small and pictures now use OpenRouter.'
+      return 'Deep, Everyday, Fast and Image now use OpenRouter.'
     })
   }
 
@@ -293,7 +293,7 @@ export class ModelsDraft {
           : `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`
       this.timed = {
         ...this.timed,
-        [id]: `About ${time} a message on ${b.gpu ?? "this computer's processor"}.`,
+        [id]: `About ${time} a message on ${b.gpu ?? 'the processor'}.`,
       }
     } catch (e) {
       this.timed = { ...this.timed, [id]: e instanceof Error ? e.message : String(e) }
@@ -307,7 +307,7 @@ export class ModelsDraft {
     // The machine's engines and disk are the server's administrator's: the
     // server refuses these for a person too, and this says why before asking.
     if (app.onSharedServer) {
-      this.problem = "Set by the server's administrator."
+      this.problem = 'Set by your server’s administrator.'
       return
     }
     try {
@@ -334,7 +334,7 @@ export class ModelsDraft {
       if (config && endpointOf(config.baseUrl) === endpoint) at.push(c.title)
     }
     if (this.draft.decision && decisionEndpointOf(this.draft.decision) === endpoint)
-      at.push('Decision')
+      at.push('Sorting')
     if (this.draft.speech && speechEndpointOf(this.draft.speech.transcriber) === endpoint)
       at.push('Speech')
     if (this.draft.voice && voiceEndpointOf(this.draft.voice.synthesiser) === endpoint)
@@ -348,9 +348,7 @@ export class ModelsDraft {
     this.speechTiming = id
     try {
       const b = await models.benchmarkSpeech(id)
-      const slow = isTooSlow(b.realtimeFactor)
-        ? ' — a provider will be faster on this machine.'
-        : ''
+      const slow = isTooSlow(b.realtimeFactor) ? '. A cloud provider would be faster.' : ''
       this.speechTimed = {
         ...this.speechTimed,
         [id]: formatRealtimeFactor(b.realtimeFactor, b.gpu) + slow,
@@ -368,7 +366,7 @@ export class ModelsDraft {
     this.speechTested = null
     try {
       await models.testSpeech()
-      this.speechTested = 'Working.'
+      this.speechTested = 'It works.'
     } catch (e) {
       this.speechTested = e instanceof Error ? e.message : String(e)
     } finally {
@@ -430,7 +428,7 @@ export class ModelsDraft {
         const audio = new Audio(url)
         await new Promise<void>((resolve, reject) => {
           audio.onended = () => resolve()
-          audio.onerror = () => reject(new Error('The sample could not be played.'))
+          audio.onerror = () => reject(new Error('Can’t play the sample.'))
           audio.play().catch(reject)
         })
       } finally {

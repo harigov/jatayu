@@ -63,9 +63,7 @@
 
 <div class="server">
   {#if !admin.visible}
-    <p class="hint">
-      This computer holds no administrator’s token for this server, so there is nothing to show.
-    </p>
+    <p class="hint">Paste an administrator token to manage this server.</p>
     <AdminTokenSetup />
   {:else}
     {#if admin.needsToken && !isAdminSite()}
@@ -75,7 +73,7 @@
     {/if}
 
     {#if admin.notOffered}
-      <p class="hint">This server does not offer administration.</p>
+      <p class="hint">This server can’t be managed from the app.</p>
     {:else}
       {#if health}
         <div class="set-card">
@@ -90,9 +88,8 @@
       {/if}
 
       <p class="hint standing">
-        You can see names, sizes, dates and devices. You cannot see anyone’s entries, mail, files or
-        prompts. Anyone with administrator access to this computer can read a signed-in person’s
-        data while their vault is open; that is the cost of the server doing their work.
+        You see names, sizes, dates and devices, not anyone’s content. Whoever controls the server
+        computer could read a person’s data while their vault is unlocked.
       </p>
 
       {#if admin.error}<p class="error" role="alert">{admin.error}</p>{/if}

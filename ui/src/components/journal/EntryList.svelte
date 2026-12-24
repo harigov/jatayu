@@ -110,7 +110,7 @@
     title: heading,
     main: {
       id: 'new',
-      label: "Today's entry",
+      label: 'Today’s entry',
       icon: 'plus',
       run: () => startToday(),
     },
@@ -250,7 +250,7 @@
       },
       SEP,
       {
-        label: 'File under…',
+        label: 'Goal or area…',
         icon: 'compass',
         items: purposeItems(row.purpose, (purpose) => app.setEntryPurpose(row.id, purpose)),
       },
@@ -290,7 +290,7 @@
   /** The list itself, where there is no row under the pointer. */
   function listMenu(): MenuItem[] {
     return tidyMenu([
-      { label: "Today's entry", icon: 'plus', shortcut: 'app:new', run: () => startToday() },
+      { label: 'Today’s entry', icon: 'plus', shortcut: 'app:new', run: () => startToday() },
       !!app.query.trim() && { label: 'Clear search', icon: 'close', run: () => app.clearSearch() },
       SEP,
       {
@@ -384,11 +384,11 @@
       {#if app.searching && app.results.length === 0}
         <Loading label="Searching…" />
       {:else if app.results.length === 0}
-        <EmptyState lead={`Nothing matches “${app.query.trim()}”.`}>
-          {#snippet note()}Try a shorter word, or a different journal.{/snippet}
+        <EmptyState lead={`No entries match “${app.query.trim()}”`}>
+          {#snippet note()}Try fewer words, or another journal.{/snippet}
           {#snippet action()}
             <button class="btn btn-outline btn-sm" onclick={() => app.clearSearch()}>
-              Clear the search
+              Clear search
             </button>
           {/snippet}
         </EmptyState>
@@ -418,9 +418,9 @@
     {:else if !app.entriesLoaded}
       <!-- Still being read: not yet "no entries". -->
     {:else if app.entries.length === 0 && app.journal?.plans && !app.showStarredOnly}
-      <EmptyState lead="No plans yet.">
+      <EmptyState lead="No plans yet">
         {#snippet note()}
-          A plan for a week, a month, a quarter or a year, written with the assistant and kept here.
+          Plan a week, month, quarter or year with Jatayu. Your plans are kept here.
         {/snippet}
         {#snippet action()}
           {#if agent.supported}
@@ -429,7 +429,7 @@
                 class="btn btn-outline"
                 onclick={() => void askAssistant(PLAN_MESSAGES.week, 'new')}
               >
-                Plan my week with the assistant
+                Plan my week
               </button>
               <button class="btn" onclick={() => void askAssistant(PLAN_MESSAGES.month, 'new')}>
                 Plan the month
@@ -442,18 +442,18 @@
         {/snippet}
       </EmptyState>
     {:else if app.entries.length === 0}
-      <EmptyState lead={app.showStarredOnly ? 'Nothing starred yet.' : 'No entries yet.'}>
+      <EmptyState lead={app.showStarredOnly ? 'No starred entries' : 'No entries yet'}>
         {#snippet note()}
           {#if app.showStarredOnly}
-            The star on a row keeps it here, whichever journal it is in.
+            Star an entry to keep it here.
           {:else}
-            One entry a day, in whichever journal it belongs to.
+            A few lines about today is plenty.
           {/if}
         {/snippet}
         {#snippet action()}
           {#if !app.showStarredOnly}
             <button class="btn btn-outline" onclick={() => startToday()}>
-              Write today's entry
+              Write today’s entry
             </button>
           {/if}
         {/snippet}
@@ -480,7 +480,7 @@
 {#if pendingDelete}
   <ConfirmDialog
     title={'Delete “' + (pendingDelete.title || 'Untitled entry') + '”?'}
-    detail="The entry and anything attached to it are removed. It goes to Recently deleted first, where it can be put back."
+    detail="The entry and its attachments go to Recently deleted, where you can restore them."
     confirmLabel="Delete entry"
     onconfirm={remove}
     oncancel={() => (pendingDelete = null)}

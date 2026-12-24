@@ -283,10 +283,10 @@
     if (d.name.trim() === '') return 'Give the test a name.'
     if (d.result.trim() === '') return 'Give the result.'
     if (d.refLow.trim() !== '' && parseNumber(d.refLow) === null) {
-      return 'The low end of the range is not a number.'
+      return 'The low end of the range isn’t a number.'
     }
     if (d.refHigh.trim() !== '' && parseNumber(d.refHigh) === null) {
-      return 'The high end of the range is not a number.'
+      return 'The high end of the range isn’t a number.'
     }
     if (!DATE.test(d.collected)) return 'Give the date it was collected.'
     return null
@@ -342,10 +342,10 @@
         draft = null
         openKey = labKey(saved)
       } else {
-        problem = 'The result could not be saved.'
+        problem = 'Couldn’t save the result. Try again.'
       }
     } catch {
-      problem = 'The result could not be saved.'
+      problem = 'Couldn’t save the result. Try again.'
     } finally {
       saving = false
     }
@@ -450,7 +450,7 @@
           <input type="date" bind:value={draft.collected} />
         </label>
         <label class="f">
-          <span>LOINC code</span>
+          <span>Test code</span>
           <input bind:value={draft.code} autocomplete="off" />
         </label>
         <label class="f wide">
@@ -510,7 +510,7 @@
             />
             <figcaption class="hint">
               {#if bandNote}
-                The shaded band is the reference range of the latest result that printed one: {bandNote}.
+                Shaded: the normal range from your latest report, {bandNote}.
               {/if}
               Every result is in the table below.
             </figcaption>
@@ -524,7 +524,7 @@
               <tr>
                 <th scope="col">Date</th>
                 <th scope="col">Result</th>
-                <th scope="col">Reference</th>
+                <th scope="col">Normal range</th>
                 <th scope="col">From</th>
                 <th scope="col"><span class="sr-only">Actions</span></th>
               </tr>
@@ -584,8 +584,8 @@
           <EmptyState lead="No lab results yet.">
             {#snippet icon()}<Icon name="chart" size={30} weight={1.3} />{/snippet}
             {#snippet note()}
-              Open a lab report under Documents and choose Read results, and what the model finds
-              comes here once you have checked it. Or add a result by hand.
+              See each test’s history here. Open a report under Documents and choose Read results,
+              or add one yourself.
             {/snippet}
             {#snippet action()}
               <button class="btn btn-primary" onclick={startAdd}>Add a result</button>

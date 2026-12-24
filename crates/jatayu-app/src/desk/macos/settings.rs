@@ -24,7 +24,7 @@ const READ: &str =
 /// whether it is on afterwards. Blocking.
 pub(in crate::desk) fn apply(setting: DeskSetting, on: Option<bool>) -> Result<bool, String> {
     if setting != DeskSetting::DarkMode {
-        return Err(format!("{} can't be changed on a Mac from here.", setting.label()));
+        return Err(format!("{} can’t be changed on a Mac from here.", setting.label()));
     }
     if let Some(on) = on {
         run(&format!(
@@ -34,7 +34,7 @@ pub(in crate::desk) fn apply(setting: DeskSetting, on: Option<bool>) -> Result<b
     // Read back, so what is said is what is so.
     parse(&run(READ)?).ok_or_else(|| {
         tracing::warn!("dark mode was not answered with true or false");
-        "I couldn't tell whether dark mode is on.".to_string()
+        "I couldn’t tell whether dark mode is on.".to_string()
     })
 }
 
@@ -42,19 +42,19 @@ pub(in crate::desk) fn apply(setting: DeskSetting, on: Option<bool>) -> Result<b
 fn run(line: &str) -> Result<String, String> {
     let ran = super::script(line).map_err(|e| {
         tracing::warn!(error = %e, "dark mode could not be reached");
-        "The Mac's appearance settings didn't answer.".to_string()
+        "The Mac’s appearance settings didn’t answer.".to_string()
     })?;
     if ran.success {
         return Ok(ran.stdout);
     }
     tracing::warn!(stderr = %ran.stderr.trim(), "dark mode could not be changed");
     if refused(&ran.stderr) {
-        return Err("The Mac hasn't allowed Jatayu to change its appearance. Turn on \
+        return Err("The Mac hasn’t allowed Jatayu to change its appearance. Turn on \
                     System Events for Jatayu in System Settings, under Privacy & \
                     Security, Automation."
             .to_string());
     }
-    Err("The Mac wouldn't change dark mode.".to_string())
+    Err("The Mac wouldn’t change dark mode.".to_string())
 }
 
 /// Did the person (or an earlier answer of theirs) refuse the Automation
@@ -98,7 +98,7 @@ mod tests {
     #[test]
     fn what_a_mac_cannot_switch_is_said_so() {
         let said = apply(DeskSetting::NightLight, Some(true)).unwrap_err();
-        assert!(said.contains("can't be changed"), "{said}");
+        assert!(said.contains("can’t be changed"), "{said}");
     }
 
     /// The real System Events on this Mac, changing nothing anybody would

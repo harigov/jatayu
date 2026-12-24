@@ -96,7 +96,7 @@
     return [
       item.title || 'Untitled',
       span(item),
-      item.kind === 'block' ? 'time set aside' : '',
+      item.kind === 'block' ? 'time block' : '',
       item.location,
       item.video ? 'video call' : '',
       item.clash ? 'clashes with something else' : '',
@@ -258,7 +258,7 @@
         {#each calendars as c (c.name)}
           <li><span class="key event-key" style="--c: {c.color}"></span>{c.name}</li>
         {/each}
-        {#if hasBlocks}<li><span class="key block-key"></span>Set aside</li>{/if}
+        {#if hasBlocks}<li><span class="key block-key"></span>Time block</li>{/if}
         {#if zones.length > 0}<li><span class="key zone-key"></span>Clash</li>{/if}
         {#if tl.free.length > 0}<li><span class="key free-key"></span>Free</li>{/if}
       </ul>

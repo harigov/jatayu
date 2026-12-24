@@ -10,7 +10,7 @@ function mockManifest(parts: string[]) {
   const known: Record<string, [string, string, boolean]> = {
     journal: ['Journal', 'Markdown with YAML front matter', true],
     notes: ['Notes', 'Markdown with YAML front matter', true],
-    todo: ['Todo', 'Markdown task lists', true],
+    todo: ['Tasks', 'Markdown task lists', true],
     library: ['Library', 'CSV, one file per shelf', true],
     assistant: ['Assistant', 'Markdown', false],
   }
@@ -90,7 +90,7 @@ export function mockTransfer(cmd: string, args: Record<string, unknown>): unknow
         },
         {
           id: 'todo',
-          label: 'Todo',
+          label: 'Tasks',
           summary: 'Projects, tasks and the hours booked against them.',
           format: 'Markdown task lists, plus CSV for the hours',
           records: tasks.length,

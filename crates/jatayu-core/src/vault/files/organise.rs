@@ -46,7 +46,7 @@ impl Vault {
             FileStatus::Present => {}
             FileStatus::Missing { .. } => return Err(not_there(&entry)),
             FileStatus::Trashed { .. } => {
-                return Err(Error::Invalid(format!("{} is in the trash", entry.name)));
+                return Err(Error::Invalid(format!("{} is in Recently deleted", entry.name)));
             }
         }
         match entry.storage.clone() {
@@ -93,13 +93,13 @@ impl Vault {
             match (&entry.storage, &entry.status) {
                 (FileStorage::Sealed { .. }, _) if entry.folder.is_none() => {
                     return Err(Error::Invalid(format!(
-                        "{} is sealed in the vault and has no folder to move out of",
+                        "{} is kept encrypted in Jatayu and has no folder to move out of",
                         entry.name
                     )));
                 }
                 (_, FileStatus::Missing { .. }) => return Err(not_there(entry)),
                 (_, FileStatus::Trashed { .. }) => {
-                    return Err(Error::Invalid(format!("{} is in the trash", entry.name)));
+                    return Err(Error::Invalid(format!("{} is in Recently deleted", entry.name)));
                 }
                 _ => {}
             }
@@ -167,7 +167,7 @@ impl Vault {
         let path = folder_path(path)?;
         let into = disk::validate_rel(into)?;
         if into == path || into.starts_with(&format!("{path}/")) {
-            return Err(Error::Invalid("a folder cannot be moved into itself".into()));
+            return Err(Error::Invalid("a folder can’t be moved into itself".into()));
         }
         let to = disk::join(&into, disk::split(&path).1);
         if to == path {
@@ -430,7 +430,7 @@ impl Vault {
         let ids = unique(ids);
         let entries = self.entries_of(&ids)?;
         if let Some(entry) = entries.iter().find(|e| !e.status.is_trashed()) {
-            return Err(Error::Invalid(format!("{} is not in the trash", entry.name)));
+            return Err(Error::Invalid(format!("{} isn’t in Recently deleted", entry.name)));
         }
         let folder =
             if entries.iter().any(|e| !e.is_sealed()) { Some(self.usable_folder()?) } else { None };
@@ -511,7 +511,7 @@ impl Vault {
         let entries = self.entries_of(ids)?;
         let present = entries.iter().find(|e| !matches!(e.status, FileStatus::Missing { .. }));
         if let Some(entry) = present {
-            return Err(Error::Invalid(format!("{} is not missing", entry.name)));
+            return Err(Error::Invalid(format!("{} isn’t missing", entry.name)));
         }
         let mut count = 0;
         for entry in &entries {
@@ -536,7 +536,7 @@ impl Vault {
         // server's disk, where the person who runs the server can read them.
         if !encrypted && crate::host::is_multi_user() {
             return Err(Error::Invalid(
-                "this server keeps every file sealed; a file cannot be taken out of the vault"
+                "this server keeps every file encrypted, so a file can’t be moved out of Jatayu"
                     .into(),
             ));
         }
@@ -544,7 +544,7 @@ impl Vault {
             FileStatus::Present => {}
             FileStatus::Missing { .. } => return Err(not_there(&before)),
             FileStatus::Trashed { .. } => {
-                return Err(Error::Invalid(format!("{} is in the trash", before.name)));
+                return Err(Error::Invalid(format!("{} is in Recently deleted", before.name)));
             }
         }
         let mut entry = before.clone();

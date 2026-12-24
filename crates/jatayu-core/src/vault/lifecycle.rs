@@ -89,7 +89,7 @@ impl Vault {
             // itself already. Saying so is better than handing back an empty
             // string that would look like a key.
             None => Err(Error::Invalid(
-                "this vault is not encrypted, so it already opens without a password".into(),
+                "this vault isn’t encrypted, so it already opens without a password".into(),
             )),
         }
     }
@@ -110,7 +110,7 @@ impl Vault {
         let mut decoded = from_hex(hex)?;
         let taken = <[u8; crate::crypto::KEY_LEN]>::try_from(decoded.as_slice());
         zeroize::Zeroize::zeroize(&mut decoded);
-        let bytes = taken.map_err(|_| Error::Invalid("that is not a key for this vault".into()))?;
+        let bytes = taken.map_err(|_| Error::Invalid("that isn’t a key for this vault".into()))?;
         self.unlock_checked(SecretKey::from_bytes(bytes))
     }
 
@@ -234,7 +234,7 @@ impl Vault {
     pub fn ensure_vault_id(&self) -> Result<uuid::Uuid> {
         if self.write_lock.is_none() {
             return Err(Error::Invalid(
-                "this vault is open for writing elsewhere; close it there first".into(),
+                "Another copy of Jatayu has this vault open. Close it there first.".into(),
             ));
         }
         let mut header = self.header_write();
@@ -298,9 +298,8 @@ impl Vault {
         let header = self.header_read().clone();
         if !header.is_encrypted() {
             return Err(Error::Invalid(
-                "this vault has no password, and one cannot be added to it: every record in it \
-                 would have to be sealed again, which this version cannot do. Export what it \
-                 holds and import it into a new vault made with a password"
+                "You can’t add a password to this vault. Export it, then import into a new vault \
+                 with a password."
                     .into(),
             ));
         }
@@ -337,7 +336,7 @@ impl Vault {
                 // sealed under a key nobody holds. Rewriting the whole vault
                 // is a different, much heavier operation than this one.
                 return Err(Error::Unsupported(
-                    "removing a vault password (re-encrypting the whole vault)",
+                    "removing the password",
                 ));
             }
         }

@@ -275,11 +275,11 @@ impl Vault {
     /// deleted.
     pub fn save_workout(&self, workout: &Workout) -> Result<Workout> {
         self.writable()?;
-        let name = person_text("a workout's name", &workout.name, MAX_NAME)?;
+        let name = person_text("a workout’s name", &workout.name, MAX_NAME)?;
         let note = person_text("a note", &workout.note, MAX_NOTE)?;
         let exercises = clean_exercises(&workout.exercises)?;
         if workout.end < workout.start {
-            return Err(Error::Invalid("a workout cannot end before it starts".into()));
+            return Err(Error::Invalid("a workout can’t end before it starts".into()));
         }
         let measures = [
             workout.active_energy_kcal,
@@ -291,7 +291,7 @@ impl Vault {
             workout.effort,
         ];
         if measures.into_iter().flatten().any(|v| !(v.is_finite() && v >= 0.0)) {
-            return Err(Error::Invalid("a workout's numbers cannot be negative".into()));
+            return Err(Error::Invalid("a workout’s numbers can’t be negative".into()));
         }
         let now = Timestamp::now();
         // The logged row a merge removed, announced beside the one it went to.
@@ -400,7 +400,7 @@ fn zone_of(tz: &str, default: &TimeZone) -> Result<TimeZone> {
         return Ok(default.clone());
     }
     TimeZone::get(tz).map_err(|_| {
-        Error::Invalid(format!("{tz:?} is not a time zone; name one like Europe/London"))
+        Error::Invalid(format!("{tz:?} isn’t a time zone; name one like Europe/London"))
     })
 }
 
@@ -408,7 +408,7 @@ fn zone_of(tz: &str, default: &TimeZone) -> Result<TimeZone> {
 /// longer than [`MAX_RANGE_DAYS`].
 fn range_days(from: Date, to: Date) -> Result<i32> {
     if from > to {
-        return Err(Error::Invalid("a range's last day cannot be before its first".into()));
+        return Err(Error::Invalid("a range’s last day can’t be before its first".into()));
     }
     let days = from.until(to).map(|s| s.get_days()).unwrap_or(i32::MAX).saturating_add(1);
     if i64::from(days) > MAX_RANGE_DAYS {
@@ -420,7 +420,7 @@ fn range_days(from: Date, to: Date) -> Result<i32> {
 /// Refuse instants that run backwards or are more than `max_days` apart.
 fn check_instants(from: Timestamp, to: Timestamp, max_days: i64) -> Result<()> {
     if to < from {
-        return Err(Error::Invalid("a range's end cannot be before its start".into()));
+        return Err(Error::Invalid("a range’s end can’t be before its start".into()));
     }
     if to.as_second().saturating_sub(from.as_second()) > max_days * 86_400 {
         return Err(Error::Invalid(format!("a range can cover at most {max_days} days")));

@@ -109,7 +109,7 @@ impl FollowUpSettings {
         }
         if self.nudge_after_days == 0 || self.nudge_after_days >= self.window_days {
             return Err(Error::Invalid(format!(
-                "a nudge is offered after 1 to {} days, less than the {} days follow-ups look \
+                "a reminder is offered after 1 to {} days, less than the {} days follow-ups look \
                  back",
                 self.window_days - 1,
                 self.window_days

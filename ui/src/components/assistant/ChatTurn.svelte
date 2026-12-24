@@ -18,6 +18,7 @@
     type Turn,
   } from '../../lib/assistant/agent'
   import { agent } from '../../lib/assistant/agent.svelte'
+  import { panels } from '../../lib/ui/panels.svelte'
   import { fileUrl, fileVersion, mediaUrl, thumbnailUrl } from '../../lib/api'
   import InfographicFrame from './InfographicFrame.svelte'
   import { splitDigest } from '../../lib/assistant/dream'
@@ -100,7 +101,7 @@
     const id = agent.conversationId
     held = ''
     void practice.keep(words || reply, {
-      label: 'a conversation with the assistant',
+      label: 'a chat with Jatayu',
       link: id ? { type: 'conversation', id } : null,
     })
   }
@@ -196,7 +197,7 @@
           {:else if file}
             <FileCard {file} compact onopen={() => onopen(turn.files, id)} />
           {:else if file === null}
-            <span class="gone">A file that is no longer in Files</span>
+            <span class="gone">This file was removed</span>
           {/if}
         {/each}
       </div>
@@ -243,7 +244,7 @@
     {/if}
     {#if digest}
       <details class="digest">
-        <summary>What it looked at</summary>
+        <summary>What Jatayu looked at</summary>
         <!-- Safe by the same construction as the reply below: see the
              note on `renderMarkdown` there. -->
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -290,7 +291,7 @@
            is open -- the vault does not store it. -->
       <details class="reasoning">
         <summary>
-          {turn.phase === 'thinking' && !turn.text ? 'Thinking…' : 'How it reasoned'}
+          {turn.phase === 'thinking' && !turn.text ? 'Thinking…' : 'Show thinking'}
         </summary>
         <p>{turn.thinking}</p>
       </details>
@@ -377,7 +378,7 @@
               />
             </button>
           {:else if file === null}
-            <span class="gone">A picture that is no longer in Files</span>
+            <span class="gone">This picture was removed</span>
           {/if}
         {/each}
       </div>
@@ -437,7 +438,14 @@
     {/each}
 
     {#if turn.error}
-      <p class="failed">{turn.error}</p>
+      <p class="failed">
+        {turn.error}
+        <!-- A refused key, spent credit or a wrong model name is put right
+             under Models. -->
+        {#if /API key|credit|model|Models/i.test(turn.error)}
+          <button class="link" onclick={() => panels.openSettings('models')}>Open Models</button>
+        {/if}
+      </p>
     {/if}
 
     {#if status}
@@ -467,7 +475,7 @@
             class="copy keep"
             onpointerdown={(e) => (held = selectedInReply(e.currentTarget))}
             onclick={(e) => keepReply(e, turn.text)}
-            title="Keeps the words selected, or the whole reply"
+            title="Saves the selected text, or the whole reply, to Practice"
           >
             <Icon name="flashcards" size={13} weight={1.8} />
             Keep in Practice

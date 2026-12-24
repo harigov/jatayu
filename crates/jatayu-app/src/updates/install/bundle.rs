@@ -7,7 +7,7 @@ pub(super) fn bundle_of(program: &Path) -> Result<PathBuf, String> {
     let bundle = program
         .ancestors()
         .find(|p| p.extension().is_some_and(|e| e == "app"))
-        .ok_or("This copy of Jatayu is not in an app, so it cannot replace itself.")?;
+        .ok_or("This copy of Jatayu isn’t in an app, so it can’t replace itself.")?;
     // macOS runs a downloaded app that was never moved from a read-only
     // copy somewhere else, and the disk image is read-only itself.
     if bundle.components().any(|c| c.as_os_str() == "AppTranslocation")

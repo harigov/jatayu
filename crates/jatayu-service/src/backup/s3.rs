@@ -991,7 +991,7 @@ fn refusal(
         Some("InvalidAccessKeyId") => TargetError::new(
             Denied,
             format!(
-                "{refused}: it does not recognise the access key in {credentials}, which may have been deleted or made inactive"
+                "{refused}: it does not recognize the access key in {credentials}, which may have been deleted or made inactive"
             ),
         ),
         Some("SignatureDoesNotMatch") => TargetError::new(
@@ -1003,7 +1003,7 @@ fn refusal(
         Some("RequestTimeTooSkewed") => TargetError::new(
             Other,
             format!(
-                "{refused}: this computer's clock is too far from the right time; set it right, then back up again"
+                "{refused}: this computer’s clock is too far from the right time; set it right, then back up again"
             ),
         ),
         Some(
@@ -1014,7 +1014,7 @@ fn refusal(
             Other,
             format!(
                 "{refused}: the bucket is not in region {region}, and {who} did not say which it is in; \
-                     set the bucket's region in Settings → Backup"
+                     set the bucket’s region in Settings → Backup"
             ),
         ),
         _ if expired(code) => {

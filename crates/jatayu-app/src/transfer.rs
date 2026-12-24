@@ -80,7 +80,7 @@ pub async fn save_export(
         let data = value.get("data").and_then(|d| d.as_str()).unwrap_or_default();
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(data)
-            .map_err(|e| CommandError::new("internal", format!("a chunk was not readable: {e}")))?;
+            .map_err(|e| CommandError::new("internal", format!("a chunk wasn’t readable: {e}")))?;
         file.write_all(&bytes).map_err(|e| io(&temp, e))?;
         offset = value.get("offset").and_then(serde_json::Value::as_u64).unwrap_or(offset);
         if value.get("done").and_then(serde_json::Value::as_bool).unwrap_or(false) {

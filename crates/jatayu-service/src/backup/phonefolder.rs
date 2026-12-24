@@ -66,7 +66,7 @@ fn reach() -> TargetResult<std::sync::Arc<dyn FolderAccess>> {
     folder_access().ok_or_else(|| {
         TargetError::new(
             TargetErrorKind::Unreachable,
-            "This device can't write to a folder on the phone.",
+            "This device can’t write to a folder on the phone.",
         )
     })
 }

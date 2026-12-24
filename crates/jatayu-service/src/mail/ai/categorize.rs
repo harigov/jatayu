@@ -337,7 +337,7 @@ async fn categorize_account(
 
     let model = &small.config.model;
     let client = crate::llm::client_for(small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
 
     let user = items
         .iter()
@@ -681,7 +681,7 @@ async fn prioritize_account(
 
     let model = &small.config.model;
     let client = crate::llm::client_for(small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
 
     // Today's date opens the message, so "close" and "overdue" can be judged.
     let user = format!(

@@ -66,11 +66,11 @@ impl OpenAiPainter {
         match status.as_u16() {
             404 => CommandError::new(
                 codes::NOT_FOUND,
-                format!("{host} does not know the model \"{}\"", self.model),
+                format!("{host} doesn’t have the model \"{}\"", self.model),
             ),
             400 | 422 => CommandError::new(
                 codes::INVALID,
-                format!("{host} did not accept the model \"{}\" or the prompt", self.model),
+                format!("{host} didn’t accept the model \"{}\" or the prompt", self.model),
             ),
             _ => http::status_error(&host, status, "image"),
         }

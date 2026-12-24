@@ -154,7 +154,7 @@ async fn think_now(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResul
         if !settings.enabled || !settings.dreaming {
             return Err(CommandError::new(
                 codes::INVALID,
-                "let the assistant dream first, in Settings \u{2192} Assistant",
+                "turn on the nightly review first, in Settings \u{2192} Assistant",
             ));
         }
         // Said here rather than left to the run, which would only be closed
@@ -164,14 +164,13 @@ async fn think_now(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResul
         if spent >= settings.max_deep {
             return Err(CommandError::new(
                 codes::INVALID,
-                "it has used today\u{2019}s times to think it through; raise the limit under \
-                 Settings \u{2192} Assistant \u{2192} Proactive",
+                "Jatayu has used today\u{2019}s thinking limit. Raise it in Settings \u{2192} Assistant.",
             ));
         }
         let Some(routine) = vault.nightly_dream()? else {
             return Err(CommandError::new(
                 codes::INVALID,
-                "let the assistant dream first, in Settings \u{2192} Assistant",
+                "turn on the nightly review first, in Settings \u{2192} Assistant",
             ));
         };
         let waiting = vault.runs(&RunQuery::for_routine(routine.id))?;

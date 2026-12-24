@@ -213,28 +213,28 @@ impl Domain {
     /// "this backend does not support" in [`Error::Unsupported`].
     const fn message(self) -> &'static str {
         match self {
-            Domain::Tasks => "tasks (this vault's backend stores journals only)",
-            Domain::Calendars => "calendars (this vault's backend stores journals only)",
-            Domain::Library => "a library (this vault's backend stores journals only)",
-            Domain::Purpose => "areas and goals (this vault's backend stores journals only)",
-            Domain::Trackers => "tracking (this vault's backend stores journals only)",
-            Domain::Agent => "the assistant (this vault's backend stores journals only)",
-            Domain::Routines => "routines (this vault's backend stores journals only)",
-            Domain::Jobs => "background jobs (this vault's backend stores journals only)",
-            Domain::Writing => "writing help (this vault's backend stores journals only)",
-            Domain::Proposals => "proposals (this vault's backend stores journals only)",
-            Domain::Notes => "notes (this vault's backend stores journals only)",
-            Domain::Secrets => "per-record secrets (this vault's backend stores journals only)",
-            Domain::Accounts => "accounts (this vault's backend stores journals only)",
-            Domain::Mail => "mail (this vault's backend stores journals only)",
-            Domain::Meetings => "meeting notes (this vault's backend stores journals only)",
-            Domain::Observations => "measurements (this vault's backend stores journals only)",
-            Domain::News => "a feed (this vault's backend stores journals only)",
-            Domain::Money => "money (this vault's backend stores journals only)",
-            Domain::ScreenTime => "screen time (this vault's backend stores journals only)",
-            Domain::Files => "files (this vault's backend stores journals only)",
-            Domain::Health => "health (this vault's backend stores journals only)",
-            Domain::Practice => "practice (this vault's backend stores journals only)",
+            Domain::Tasks => "tasks (this kind of vault only keeps journals)",
+            Domain::Calendars => "calendars (this kind of vault only keeps journals)",
+            Domain::Library => "a library (this kind of vault only keeps journals)",
+            Domain::Purpose => "areas and goals (this kind of vault only keeps journals)",
+            Domain::Trackers => "tracking (this kind of vault only keeps journals)",
+            Domain::Agent => "Assistant (this kind of vault only keeps journals)",
+            Domain::Routines => "routines (this kind of vault only keeps journals)",
+            Domain::Jobs => "background jobs (this kind of vault only keeps journals)",
+            Domain::Writing => "writing help (this kind of vault only keeps journals)",
+            Domain::Proposals => "suggestions (this kind of vault only keeps journals)",
+            Domain::Notes => "notes (this kind of vault only keeps journals)",
+            Domain::Secrets => "saved keys (this kind of vault only keeps journals)",
+            Domain::Accounts => "accounts (this kind of vault only keeps journals)",
+            Domain::Mail => "mail (this kind of vault only keeps journals)",
+            Domain::Meetings => "meeting notes (this kind of vault only keeps journals)",
+            Domain::Observations => "measurements (this kind of vault only keeps journals)",
+            Domain::News => "a feed (this kind of vault only keeps journals)",
+            Domain::Money => "money (this kind of vault only keeps journals)",
+            Domain::ScreenTime => "screen time (this kind of vault only keeps journals)",
+            Domain::Files => "files (this kind of vault only keeps journals)",
+            Domain::Health => "health (this kind of vault only keeps journals)",
+            Domain::Practice => "practice (this kind of vault only keeps journals)",
         }
     }
 }
@@ -287,7 +287,7 @@ impl Vault {
         Err(Error::VaultInUse {
             holder: crate::lockfile::holder(&self.root)
                 .map(|h| h.to_string())
-                .unwrap_or_else(|| "another process".into()),
+                .unwrap_or_else(|| "Another copy of Jatayu".into()),
         })
     }
 
@@ -435,45 +435,45 @@ mod tests {
     // one failing.
     #[test]
     fn each_domain_names_the_same_gap_the_old_with_x_methods_did() {
-        assert_eq!(Domain::Tasks.to_string(), "tasks (this vault's backend stores journals only)");
+        assert_eq!(Domain::Tasks.to_string(), "tasks (this kind of vault only keeps journals)");
         assert_eq!(
             Domain::Calendars.to_string(),
-            "calendars (this vault's backend stores journals only)"
+            "calendars (this kind of vault only keeps journals)"
         );
         assert_eq!(
             Domain::Library.to_string(),
-            "a library (this vault's backend stores journals only)"
+            "a library (this kind of vault only keeps journals)"
         );
         assert_eq!(
             Domain::Purpose.to_string(),
-            "areas and goals (this vault's backend stores journals only)"
+            "areas and goals (this kind of vault only keeps journals)"
         );
         assert_eq!(
             Domain::Trackers.to_string(),
-            "tracking (this vault's backend stores journals only)"
+            "tracking (this kind of vault only keeps journals)"
         );
         assert_eq!(
             Domain::Agent.to_string(),
-            "the assistant (this vault's backend stores journals only)"
+            "Assistant (this kind of vault only keeps journals)"
         );
         assert_eq!(
             Domain::Routines.to_string(),
-            "routines (this vault's backend stores journals only)"
+            "routines (this kind of vault only keeps journals)"
         );
-        assert_eq!(Domain::Notes.to_string(), "notes (this vault's backend stores journals only)");
+        assert_eq!(Domain::Notes.to_string(), "notes (this kind of vault only keeps journals)");
         assert_eq!(
             Domain::Secrets.to_string(),
-            "per-record secrets (this vault's backend stores journals only)"
+            "saved keys (this kind of vault only keeps journals)"
         );
         assert_eq!(
             Domain::Accounts.to_string(),
-            "accounts (this vault's backend stores journals only)"
+            "accounts (this kind of vault only keeps journals)"
         );
-        assert_eq!(Domain::Mail.to_string(), "mail (this vault's backend stores journals only)");
+        assert_eq!(Domain::Mail.to_string(), "mail (this kind of vault only keeps journals)");
         assert_eq!(
             Domain::Meetings.to_string(),
-            "meeting notes (this vault's backend stores journals only)"
+            "meeting notes (this kind of vault only keeps journals)"
         );
-        assert_eq!(Domain::News.to_string(), "a feed (this vault's backend stores journals only)");
+        assert_eq!(Domain::News.to_string(), "a feed (this kind of vault only keeps journals)");
     }
 }

@@ -39,16 +39,14 @@
     {
       id: 'duckduckgo',
       label: 'DuckDuckGo',
-      hint: 'No key needed. Sometimes turns searches away.',
-      more:
-        'It has no search service for apps, so it sometimes takes Jatayu for a robot and refuses ' +
-        'searches, for hours or longer.',
+      hint: 'Free, no setup. Sometimes refuses searches.',
+      more: 'DuckDuckGo may mistake Jatayu for a bot and block searches for hours or longer.',
     },
     {
       id: 'brave',
       label: 'Brave Search',
-      hint: 'Your own key. About 1,000 free searches a month; needs a payment card.',
-      more: 'Brave says it keeps searches for up to 90 days and does not train on them.',
+      hint: 'Your own API key. About 1,000 free searches a month. Needs a card.',
+      more: 'Brave says it keeps searches for up to 90 days and doesn’t train on them.',
       keys: {
         url: 'https://api-dashboard.search.brave.com/',
         site: 'api-dashboard.search.brave.com',
@@ -60,7 +58,7 @@
     {
       id: 'exa',
       label: 'Exa',
-      hint: 'Your own key. About 1,400 free searches a month. Trains on what you search for.',
+      hint: 'Your own API key. About 1,400 free searches a month. Exa trains on your searches.',
       more: 'Signing up needs no payment card. Exa uses what you search for to train its models.',
       keys: {
         url: 'https://dashboard.exa.ai/',
@@ -168,7 +166,7 @@
     const { label } = current
     return (await api.checkWebSearch(wanted)) > 0
       ? `${label} answered.`
-      : `${label} answered, but found nothing for a word it should know.`
+      : `${label} answered but found nothing. Check the key.`
   }
 
   /** Try the engine on show, by name: another device may have chosen another
@@ -190,13 +188,11 @@
 </script>
 
 {#if absent}
-  <p class="hint">
-    The computer that holds your vault runs an older Jatayu, which searches with DuckDuckGo.
-  </p>
+  <p class="hint">Update Jatayu on the computer that holds your vault to choose a search engine.</p>
 {:else}
   <SettingsSection
     title="Search engine"
-    info="Who answers a web search: the assistant's, the Library's when a shelf's own catalogue has nothing, and the one a meeting brief makes."
+    info="Used when Jatayu searches the web, when the Library can’t find an item, and when preparing for a meeting."
   >
     <div role="radiogroup" aria-label="Search engine" class="set-rows">
       {#each ENGINES as engine (engine.id)}
@@ -218,7 +214,7 @@
           label="{current.label} key"
           hint={adding
             ? `${inUse} answers until you save a key.`
-            : 'If it cannot answer, DuckDuckGo is asked instead, and the assistant tells you.'}
+            : 'If it fails, Jatayu uses DuckDuckGo and tells you.'}
           stored={stored.set}
           storedNote={stored.hint ? `Ends in ${stored.hint}` : null}
           link={{ label: `Get a key at ${keys.site}`, onclick: () => openExternal(keys.url) }}

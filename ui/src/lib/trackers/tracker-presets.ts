@@ -32,7 +32,7 @@ export const TRACKER_PRESETS: TrackerPreset[] = [
   { name: 'Floss', kind: 'check', icon: 'tooth', color: '#0284c7' },
   { name: 'No alcohol', kind: 'check', icon: 'wine', color: '#9333ea' },
   { name: 'No smoking', kind: 'check', icon: 'cigarette', color: '#78716c' },
-  { name: 'Journalled', kind: 'check', icon: 'pen', color: '#4f46e5' },
+  { name: 'Journaled', kind: 'check', icon: 'pen', color: '#4f46e5' },
   { name: 'Fed the dog', kind: 'check', icon: 'paw', color: '#f59e0b' },
 
   // Doses: the unit matters, and each one is its own reading.
@@ -171,7 +171,7 @@ export const MEASURE_PRESETS: MeasurePreset[] = [
   { measure: 'meetings.minutes', name: 'Minutes speaking', icon: 'stopwatch', color: '#4f46e5' },
   { measure: 'meetings.share', name: 'Share of the talking', icon: 'pulse', color: '#9333ea' },
   { measure: LOUDNESS, name: 'Loudness', icon: 'bolt', color: '#f97316' },
-  { measure: 'meetings.eloquence', name: 'Eloquence', icon: 'pen', color: '#db2777' },
+  { measure: 'meetings.eloquence', name: 'Speaking score', icon: 'pen', color: '#db2777' },
   { measure: 'meetings.clarity', name: 'Clarity', icon: 'pen', color: '#16a34a' },
   { measure: 'meetings.concision', name: 'Concision', icon: 'pen', color: '#f59e0b' },
   { measure: 'meetings.structure', name: 'Structure', icon: 'pen', color: '#78716c' },
@@ -233,8 +233,8 @@ export function fromPreset(tracker: Tracker, preset: TrackerPreset): Tracker {
 
 /** What each kind is for, in the words the picker uses. */
 export const KIND_COPY: Record<TrackerKind, { label: string; hint: string }> = {
-  check: { label: 'Did it', hint: 'A habit: done, or not done yet' },
-  dose: { label: 'Took this much', hint: 'Medication and supplements, one reading per dose' },
-  scale: { label: 'How bad', hint: 'Pain, symptoms, mood — a severity out of ten' },
-  amount: { label: 'A number', hint: 'Minutes, pages, glasses — anything that adds up' },
+  check: { label: 'Did it', hint: 'Done or not done each day' },
+  dose: { label: 'Took this much', hint: 'Medication and supplements, each dose logged' },
+  scale: { label: 'A rating', hint: 'Pain, mood or energy, from 0 to 10' },
+  amount: { label: 'A number', hint: 'Minutes, pages, glasses: anything that adds up' },
 }

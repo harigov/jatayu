@@ -234,7 +234,7 @@ impl Model {
     /// needs the room on it that a model is kept off it for.
     pub fn load(path: &Path, on_gpu: bool) -> Result<Self, String> {
         init();
-        let path = path.to_str().ok_or("the model's path is not text")?;
+        let path = path.to_str().ok_or("the model’s path is not text")?;
         let path = CString::new(path).map_err(|e| e.to_string())?;
         // SAFETY: a valid C string and llama.cpp's own default parameters,
         // with the placement set.
@@ -428,7 +428,7 @@ impl Hearing {
     /// it: whoever holds both drops this first.
     pub fn load(path: &Path, model: &Model, on_gpu: bool, threads: i32) -> Result<Self, String> {
         init();
-        let path = path.to_str().ok_or("the encoder's path is not text")?;
+        let path = path.to_str().ok_or("the encoder’s path is not text")?;
         let path = CString::new(path).map_err(|e| e.to_string())?;
         // SAFETY: a valid C string, a live model, and mtmd's own default
         // parameters with the placement and threads set.

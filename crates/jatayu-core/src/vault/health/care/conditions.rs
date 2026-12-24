@@ -30,7 +30,7 @@ impl Vault {
     pub fn save_allergy(&self, allergy: &Allergy) -> Result<Allergy> {
         self.writable()?;
         let mut allergy = allergy.clone();
-        allergy.substance = name_text("an allergy's substance", &allergy.substance)?;
+        allergy.substance = name_text("an allergy’s substance", &allergy.substance)?;
         allergy.reaction = person_text("a reaction", &allergy.reaction, MAX_NAME)?;
         allergy.notes = person_text("a note", &allergy.notes, MAX_NOTES)?;
         let saved = self.write_in(&self.gates.health, |u| {
@@ -74,7 +74,7 @@ impl Vault {
     pub fn save_condition(&self, condition: &Condition) -> Result<Condition> {
         self.writable()?;
         let mut condition = condition.clone();
-        condition.name = name_text("a condition's name", &condition.name)?;
+        condition.name = name_text("a condition’s name", &condition.name)?;
         condition.notes = person_text("a note", &condition.notes, MAX_NOTES)?;
         clean_codes(&mut condition.codes)?;
         clean_plan(&mut condition.plan)?;
@@ -393,7 +393,7 @@ pub(super) fn mean(values: impl IntoIterator<Item = f64>) -> Option<f64> {
 fn symptom_names(names: &[String]) -> Result<Vec<String>> {
     let mut out: Vec<String> = Vec::new();
     for name in names {
-        let name = person_text("a symptom's name", name, MAX_NAME)?;
+        let name = person_text("a symptom’s name", name, MAX_NAME)?;
         if !name.is_empty() && !out.iter().any(|o| o.to_lowercase() == name.to_lowercase()) {
             out.push(name);
         }
@@ -449,25 +449,25 @@ fn clean_plan(plan: &mut CarePlan) -> Result<()> {
         )));
     }
     for target in &mut plan.targets {
-        target.label = name_text("a target's label", &target.label)?;
-        target.note = person_text("a target's note", &target.note, MAX_NOTES)?;
-        target.low = opt_number("a target's low end", target.low)?;
-        target.high = opt_number("a target's high end", target.high)?;
+        target.label = name_text("a target’s label", &target.label)?;
+        target.note = person_text("a target’s note", &target.note, MAX_NOTES)?;
+        target.low = opt_number("a target’s low end", target.low)?;
+        target.high = opt_number("a target’s high end", target.high)?;
         if target.window_days > MAX_WINDOW_DAYS {
             return Err(Error::Invalid(format!(
                 "a target can be averaged over at most {MAX_WINDOW_DAYS} days"
             )));
         }
         if let Measure::Lab { code } = &mut target.measure {
-            *code = person_text("a test's code", code, MAX_SHORT)?;
+            *code = person_text("a test’s code", code, MAX_SHORT)?;
         }
     }
     for lab in &mut plan.labs {
-        lab.code = person_text("a test's code", &lab.code, MAX_SHORT)?;
+        lab.code = person_text("a test’s code", &lab.code, MAX_SHORT)?;
         if lab.code.is_empty() {
             return Err(Error::Invalid("a scheduled test needs a code".into()));
         }
-        lab.name = name_text("a test's name", &lab.name)?;
+        lab.name = name_text("a test’s name", &lab.name)?;
         lab.after_change_tag =
             person_text("a medication tag", &lab.after_change_tag, MAX_SHORT)?.to_lowercase();
     }

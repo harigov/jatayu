@@ -73,13 +73,13 @@
 {/if}
 
 <p class="privacy">
-  Sealed in your vault. With a cloud model, what the assistant reads goes to it, as do meal, body
-  and document pictures you ask to have read. You choose in
+  Encrypted in your vault. With a cloud model, what Jatayu reads to answer you, and photos or
+  documents you ask it to read, are sent to your AI provider. Choose in
   <button class="set-textlink" onclick={() => panels.openSettings('models')}>Models</button>. Not a
   medical device.
   <InfoTip
     label="Health data"
-    text="Unreadable while the vault is locked. Health Auto Export’s token can only add readings, and you can revoke it. No diagnosis, no dose advice."
+    text="Health data can’t be read while your vault is locked. Jatayu doesn’t diagnose or advise on doses."
   />
 </p>
 

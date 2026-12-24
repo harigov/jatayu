@@ -91,12 +91,12 @@ impl Vault {
                 let name = self.name_of(&change, stamp.record, &mut seen);
                 return Err(Error::Invalid(match (stamp.updated_at, now) {
                     (Some(_), None) => {
-                        format!("{name} has been deleted since, so this cannot be undone.")
+                        format!("{name} has been deleted since, so this can’t be undone.")
                     }
                     (None, Some(_)) => {
-                        format!("{name} has been made again since, so this cannot be undone.")
+                        format!("{name} has been made again since, so this can’t be undone.")
                     }
-                    _ => format!("{name} has changed since, so this cannot be undone."),
+                    _ => format!("{name} has changed since, so this can’t be undone."),
                 }));
             }
         }
@@ -311,12 +311,12 @@ impl Vault {
         };
         name.unwrap_or_else(|| {
             match record {
-                RecordRef::Memory(_) => "A memory it touched",
-                RecordRef::MemoryTopic(_) => "A topic it touched",
-                RecordRef::Task(_) => "A task it touched",
-                RecordRef::Block(_) => "A time block it touched",
-                RecordRef::Note(_) => "A note it touched",
-                RecordRef::Goal(_) => "A goal it touched",
+                RecordRef::Memory(_) => "A memory",
+                RecordRef::MemoryTopic(_) => "A memory topic",
+                RecordRef::Task(_) => "A task",
+                RecordRef::Block(_) => "A time block",
+                RecordRef::Note(_) => "A note",
+                RecordRef::Goal(_) => "A goal",
             }
             .to_string()
         })
@@ -374,7 +374,7 @@ fn topics_after_undo(now: &[MemoryTopic], change: &Change) -> Result<TreeAfter> 
 
     let refused = |why: String| {
         Err(Error::Invalid(format!(
-            "the topics have changed since, so this cannot be undone: {why}"
+            "the topics have changed since, so this can’t be undone: {why}"
         )))
     };
     // What was already there was already within the rules, so whatever breaks

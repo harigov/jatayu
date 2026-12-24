@@ -28,7 +28,7 @@ static SPEC: Spec = Spec {
     label: "Notes",
     summary: "Every note, with its tags and anything pinned to it. A plain folder of \
               Markdown that drops straight into Obsidian or any editor.",
-    format: "Markdown with YAML front matter, one file per note",
+    format: "Markdown, one file per note",
     media: true,
     imports: true,
 };

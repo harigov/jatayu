@@ -81,7 +81,7 @@ fn a_tool_that_names_a_record_that_does_not_exist_says_so() {
         "update_task",
         serde_json::json!({ "task_id": jatayu_core::TaskId::new().to_string(), "status": "done" }),
     );
-    assert!(err.contains("not found") || err.contains("task"), "got {err}");
+    assert!(err.contains("no longer here") || err.contains("task"), "got {err}");
 
     // And an invented tool name comes back with the real ones, which is
     // what a model needs in order to recover on the next turn.
@@ -247,5 +247,5 @@ fn a_read_only_vault_refuses_every_write_and_allows_every_read() {
     assert_eq!(call(&second, "list_journals", serde_json::json!({}))[0]["name"], "Daily");
 
     let err = call_err(&second, "create_task", serde_json::json!({ "title": "x" }));
-    assert!(err.contains("read-only"), "got {err}");
+    assert!(err.contains("can’t save here"), "got {err}");
 }

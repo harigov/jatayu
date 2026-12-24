@@ -14,7 +14,7 @@ pub(super) const SPEECH_KIT: ModelSpec = ModelSpec {
     id: SPEECH_KIT_ID,
     kind: ModelKind::Speech,
     name: "Speech kit",
-    description: "Voice detection, speaker segmentation and speaker embeddings. Needed by every recogniser below, and downloaded once for all of them.",
+    description: "Voice detection, speaker segmentation and speaker embeddings. Every recognizer below needs it, and it downloads once for all of them.",
     languages: "Any",
     sources: SPEECH_KIT_SOURCES,
 };

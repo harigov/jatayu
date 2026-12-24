@@ -102,7 +102,7 @@ pub enum LoopbackError {
     TimedOut,
     /// The caller's `cancel` watch turned true -- the sign-in was withdrawn
     /// from underneath this wait, not refused by anything the browser sent.
-    #[error("the sign-in was cancelled")]
+    #[error("the sign-in was canceled")]
     Cancelled,
     /// A request reached `/callback` whose `state` did not match the one
     /// [`crate::oauth::OAuthClient::begin`] minted. Refused rather than
@@ -110,7 +110,7 @@ pub enum LoopbackError {
     /// protection exists to catch. [`Loopback::wait`] does not end on one --
     /// it answers 400 and keeps waiting, for the reason the module docs
     /// give -- so this is no longer returned by it.
-    #[error("the redirect's state did not match; refusing it")]
+    #[error("the redirect’s state didn’t match; refusing it")]
     StateMismatch,
     /// The provider redirected back with `?error=…` instead of a code --
     /// the person declined consent, or the provider refused the request for
@@ -121,7 +121,7 @@ pub enum LoopbackError {
     /// shape any provider's redirect should take.
     #[error("the redirect had no authorization code")]
     NoCode,
-    #[error("could not accept the browser's connection: {0}")]
+    #[error("couldn’t accept the browser’s connection: {0}")]
     Io(#[from] std::io::Error),
 }
 

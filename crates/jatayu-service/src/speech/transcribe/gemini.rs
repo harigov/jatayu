@@ -123,7 +123,7 @@ impl GeminiTranscriber {
         match status.as_u16() {
             404 => CommandError::new(
                 codes::NOT_FOUND,
-                format!("{host} does not know the model \"{}\"", self.model),
+                format!("{host} doesn’t have the model \"{}\"", self.model),
             ),
             413 => CommandError::new(
                 codes::TOO_LARGE,
@@ -356,7 +356,7 @@ fn parse_response(body: &[u8], chunk_duration_ms: u64) -> CommandResult<Vec<RawS
         .ok_or_else(|| {
             CommandError::new(
                 codes::UNREADABLE,
-                "the transcription service's answer had no text in it".to_string(),
+                "the transcription service’s answer had no text in it".to_string(),
             )
         })?;
     let payload: SegmentsPayload = serde_json::from_str(&text).map_err(unreadable)?;

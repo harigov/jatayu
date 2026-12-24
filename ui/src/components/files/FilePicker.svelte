@@ -207,7 +207,7 @@
         {/if}
         <span class="text">
           <span class="name">{file.name}</span>
-          <span class="where">{placeOf(file) || 'The top of the files folder'}</span>
+          <span class="where">{placeOf(file) || 'Files folder'}</span>
         </span>
         <span class="facts">
           {[formatName(file), formatSize(file.size)].filter(Boolean).join(' · ')}
@@ -217,14 +217,13 @@
     {#if loading && shown.length === 0}
       <Loading label="Looking…" />
     {:else if failed}
-      <p class="status err">The documents could not be listed.</p>
+      <p class="status err">Couldn’t list your documents. Try again.</p>
     {:else if shown.length === 0}
       <p class="status">
         {#if query.trim()}
           No document is named like “{query.trim()}”.
         {:else}
-          Nothing to choose from. A PDF, an EPUB, a Markdown or text file or a web page has to be in
-          your files first.
+          No documents yet. Add a PDF, EPUB or text file to Files first.
         {/if}
       </p>
     {:else if more > 0}
@@ -234,7 +233,7 @@
 
   {#snippet footer()}
     {#if multiple && chosen.length > 0}
-      <span class="count">{chosen.length} ticked</span>
+      <span class="count">{chosen.length} selected</span>
     {/if}
     <span class="spacer"></span>
     <button class="btn" onclick={onclose}>Cancel</button>

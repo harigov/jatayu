@@ -65,7 +65,7 @@
       .sort((a, b) => b.secs - a.secs)
       .map(
         (s) =>
-          `${screentime.categoryOf(s.category)?.name ?? 'Uncategorised'} ${formatDuration(s.secs)}`,
+          `${screentime.categoryOf(s.category)?.name ?? 'No category'} ${formatDuration(s.secs)}`,
       )
     return parts.length > 3
       ? `${parts.slice(0, 3).join(' · ')} and ${parts.length - 3} more`
@@ -88,7 +88,7 @@
       .sort((a, b) => b.secs - a.secs)
       .map(
         (s) =>
-          `${screentime.categoryOf(s.category)?.name ?? 'Uncategorised'} ${formatDuration(s.secs)}`,
+          `${screentime.categoryOf(s.category)?.name ?? 'No category'} ${formatDuration(s.secs)}`,
       )
     return `${c.name}: ${formatDuration(total)}\n${parts.join('\n')}`
   }
@@ -112,7 +112,7 @@
           </button>
         {/if}
       {:else}
-        <span class="r-parts">Touch a column to read it.</span>
+        <span class="r-parts">Select a column to see its time.</span>
       {/if}
     </div>
   {/if}

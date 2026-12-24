@@ -142,7 +142,7 @@ const scenarios = [
     // The assistant's proposals folded away.
     name: 'attention-folded',
     run: async ({ page, settle }) => {
-      await press(page.getByRole('button', { name: 'Hide what needs attention' }))
+      await press(page.getByRole('button', { name: 'Hide suggestions' }))
       await settle()
     },
   },
@@ -152,7 +152,7 @@ const scenarios = [
     name: 'brief-more',
     run: async (ctx) => {
       await brief(ctx)
-      const older = ctx.page.getByRole('button', { name: 'An older brief' })
+      const older = ctx.page.getByRole('button', { name: 'Previous brief' })
       if ((await older.count()) > 0 && (await older.first().isEnabled())) {
         await press(older.first())
         await ctx.settle()

@@ -18,8 +18,7 @@
   // Newest first, as `outbox` lists them: the reason that is freshest news.
   const newest = $derived(mail.outbox[0])
   const reason = $derived(
-    newest?.draft.sendError ??
-      (newest?.waiting ? 'It is waiting to be sent, and has not gone yet.' : ''),
+    newest?.draft.sendError ?? (newest?.waiting ? 'It hasn’t been sent yet.' : ''),
   )
 
   async function open() {

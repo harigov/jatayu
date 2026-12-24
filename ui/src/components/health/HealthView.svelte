@@ -59,7 +59,7 @@
   let adding = $state(false)
 
   const TITLES: Record<Pane, string> = {
-    today: 'Dashboard',
+    today: 'Overview',
     activity: 'Activity',
     training: 'Training',
     sleep: 'Sleep',
@@ -191,26 +191,26 @@
   {/if}
 
   {#if !app.supportsHealth}
-    <EmptyState lead="Health is not available here.">
+    <EmptyState lead="Health isn’t available here.">
       {#snippet icon()}<Icon name="info" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
-        This vault cannot keep health data. Open one on a computer where Jatayu runs, or ask whoever
-        runs this one to turn Health on.
+        This vault can’t keep health data. Open a vault on your computer, or ask whoever runs this
+        server to turn Health on.
       {/snippet}
     </EmptyState>
   {:else if blank}
     <EmptyState lead="No health data yet.">
       {#snippet icon()}<Icon name="info" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
-        Bring in your history from Apple Health or a file, or let an iPhone send new readings as
-        they happen. You can also add a reading by hand.
+        See your sleep, activity, medications and test results in one place. Connect your phone or
+        import a file.
         {#if app.remote}
-          Where readings come from is set up on the computer that holds this vault.
+          Sources are set up on your computer.
         {/if}
       {/snippet}
       {#snippet action()}
         <div class="actions">
-          <button class="btn btn-primary" onclick={openSettings}>Connect Apple Health</button>
+          <button class="btn btn-primary" onclick={openSettings}>Set up Health</button>
           <button class="btn" onclick={() => (health.readingOpen = true)}>Add a reading</button>
         </div>
       {/snippet}

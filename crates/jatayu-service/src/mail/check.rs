@@ -105,8 +105,8 @@ const FAIL: &str = "fail";
 /// Said of a check the Small model gave no answer to.
 const UNANSWERED: &str = "The model did not answer this one.";
 
-const NO_MODEL: &str = "No model can check mail before it is sent: switch on a decision model \
-                        or the Small model in Settings \u{2192} Models.";
+const NO_MODEL: &str = "No model can check mail before it is sent: switch on a Sorting model \
+                        or the Fast model in Settings \u{2192} Models.";
 
 /// Which model ran the checks: the decision model, or the Small model when
 /// no decision model is switched on.
@@ -259,7 +259,7 @@ fn could_not_run(why: &str) -> String {
 /// The same words [`crate::quick`] says it in, so that whichever clock runs
 /// out first, it reads alike.
 fn timed_out() -> String {
-    format!("the model took longer than {}s", CHECK_TIMEOUT.as_secs())
+    format!("the check took longer than {}s", CHECK_TIMEOUT.as_secs())
 }
 
 // ---- who answers --------------------------------------------------------------
@@ -309,7 +309,7 @@ fn pick_judge(vault: &Vault, account: &Account) -> Result<Judge, String> {
             },
             Err(e) => {
                 decision_trouble = Some(format!(
-                    "Checks before sending use the decision model, and it is not ready: {}",
+                    "Checks before sending use the Sorting model, and it is not ready: {}",
                     why_of(e)
                 ));
             }
@@ -323,7 +323,7 @@ fn pick_judge(vault: &Vault, account: &Account) -> Result<Judge, String> {
         Err(e) => Err(decision_trouble.unwrap_or_else(|| {
             if models.small.is_some() {
                 format!(
-                    "Checks before sending use the Small model, and it is not ready: {}",
+                    "Checks before sending use the Fast model, and it is not ready: {}",
                     why_of(e)
                 )
             } else {
@@ -650,7 +650,7 @@ async fn ask_small(
     email: &Email,
 ) -> CommandResult<Vec<DraftCheckResult>> {
     let client = crate::llm::client_for(small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
     let answer = crate::quick::run_prompt_within(
         client,
         &small.config.model,
@@ -694,7 +694,7 @@ fn small_results(checks: &[String], answer: &Value) -> CommandResult<Vec<DraftCh
         *slot = Some((passed, note));
     }
     if said.iter().all(Option::is_none) {
-        return Err(CommandError::new(codes::QUICK, "the model's answer named none of the checks"));
+        return Err(CommandError::new(codes::QUICK, "the answer named none of your checks"));
     }
     Ok(checks
         .iter()

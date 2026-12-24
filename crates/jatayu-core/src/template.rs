@@ -134,18 +134,18 @@ impl Template {
         }
         if self.name.len() > MAX_NAME_BYTES {
             return Err(Error::Invalid(format!(
-                "a template's name must be under {MAX_NAME_BYTES} bytes"
+                "a template’s name must be under {MAX_NAME_BYTES} bytes"
             )));
         }
         if self.title.len() > crate::note::MAX_TITLE_BYTES {
             return Err(Error::Invalid(format!(
-                "a template's title must be under {} bytes",
+                "a template’s title must be under {} bytes",
                 crate::note::MAX_TITLE_BYTES
             )));
         }
         if self.body.len() > MAX_BODY_BYTES {
             return Err(Error::Invalid(format!(
-                "a template's text must be under {MAX_BODY_BYTES} bytes"
+                "a template’s text must be under {MAX_BODY_BYTES} bytes"
             )));
         }
         if self.body.trim().is_empty() && self.title.trim().is_empty() {
@@ -157,7 +157,7 @@ impl Template {
         // the model would be asked to write a call up in no shape at all.
         if self.body.trim().is_empty() && self.is_for(TemplateUse::Meetings) {
             return Err(Error::Invalid(
-                "a template for meeting notes needs text: its headings are what the model keeps"
+                "a template for meeting notes needs text: Jatayu keeps its headings"
                     .into(),
             ));
         }
@@ -319,7 +319,7 @@ pub fn date_value(raw: &str, date: Date) -> Option<String> {
     match (p.name.as_str(), p.format) {
         ("date", Some(f)) => formatted(f),
         (_, Some(_)) => None,
-        ("date", None) => formatted("%A %-d %B %Y"),
+        ("date", None) => formatted("%A, %B %-d, %Y"),
         ("weekday", None) => formatted("%A"),
         ("day", None) => Some(date.day().to_string()),
         ("month", None) => formatted("%B"),
@@ -415,7 +415,7 @@ pub fn lint(template: &Template) -> Vec<String> {
     let both = format!("{}\n{}", template.title, template.body);
 
     if both.matches("{{").count() != both.matches("}}").count() {
-        issues.push("Unbalanced braces: {{ and }} do not match.".to_string());
+        issues.push("Unbalanced braces: {{ and }} don’t match.".to_string());
     }
 
     let mut seen = std::collections::BTreeSet::new();
@@ -427,14 +427,14 @@ pub fn lint(template: &Template) -> Vec<String> {
 
     if template.is_for(TemplateUse::Meetings) && headings(&template.body).is_empty() {
         issues.push(
-            "A template for meeting notes needs headings: they are what the model keeps, and \
-             the text under each tells it what to write there."
+            "A template for meeting notes needs headings. Jatayu keeps them, and writes what \
+             the text under each asks for."
                 .to_string(),
         );
     }
     if template.uses.is_empty() {
         issues.push(
-            "This template is not offered anywhere yet. Tick where it should be used.".to_string(),
+            "This template isn’t offered anywhere yet. Check where it should be used.".to_string(),
         );
     }
     issues
@@ -457,13 +457,13 @@ fn lint_placeholder(raw: &str, uses: &[TemplateUse]) -> Option<String> {
         return Some(format!("Unknown placeholder {shown}"));
     };
     if (p.offset.is_some() || p.format.is_some()) && !is_date {
-        return Some(format!("{shown}: only the day's placeholders take an offset or a format"));
+        return Some(format!("{shown}: only the day’s placeholders take an offset or a format"));
     }
     if p.format.is_some() && name != "date" {
         return Some(format!("{shown}: only {{{{date}}}} takes a format"));
     }
     if is_date && date_value(raw, Date::constant(2026, 1, 15)).is_none() {
-        return Some(format!("{shown}: that format is not one this understands"));
+        return Some(format!("{shown}: that format isn’t one this understands"));
     }
     if let Some(place) = only_in {
         let elsewhere: Vec<&str> =
@@ -712,14 +712,14 @@ mod tests {
         );
         assert_eq!(
             out,
-            "Friday 13 November 2026 | Friday | 13 | November | 2026 | 46 | Q4 | Daily"
+            "Friday, November 13, 2026 | Friday | 13 | November | 2026 | 46 | Q4 | Daily"
         );
     }
 
     #[test]
     fn offsets_and_formats_move_and_shape_the_day() {
         let c = ctx(d(2026, 11, 13));
-        assert_eq!(fill("{{date+7d}}", &c), "Friday 20 November 2026");
+        assert_eq!(fill("{{date+7d}}", &c), "Friday, November 20, 2026");
         assert_eq!(fill("{{weekday-1d}}", &c), "Thursday");
         assert_eq!(fill("{{ week + 1w }}", &c), "47");
         assert_eq!(fill("{{month+2m}}", &c), "January");

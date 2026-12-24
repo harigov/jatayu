@@ -23,7 +23,7 @@ const MAX_LABEL_CHARS: usize = jatayu_service::desk::timers::MAX_LABEL_CHARS;
 /// was set (the person's own clock, not UTC).
 pub(super) fn timer_done(label: Option<&str>, seconds: i64, set_at: Time) -> (String, String) {
     let title = match label.and_then(tidy_label) {
-        Some(label) => format!("{label} \u{2014} timer done"),
+        Some(label) => format!("{label}: timer done"),
         None => "Timer done".to_string(),
     };
     let set = format!("set at {}", clock(set_at));

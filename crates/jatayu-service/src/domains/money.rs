@@ -543,7 +543,7 @@ async fn import_transactions(
         if !account.is_manual() {
             return Err(CommandError::new(
                 codes::INVALID,
-                "a connected bank's transactions come from the bank; import a file into an \
+                "a connected bank’s transactions come from the bank; import a file into an \
                  account you keep by hand",
             ));
         }

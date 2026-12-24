@@ -98,11 +98,11 @@
       r.logged > 0 && `logged ${plural(r.logged, 'catch-up')}`,
       r.asked > 0 && `asked about ${plural(r.asked, 'name')}`,
       r.suggested > 0 && `suggested ${plural(r.suggested, 'person', 'people')}`,
-      r.occasions > 0 && `proposed ${plural(r.occasions, 'occasion')}`,
+      r.occasions > 0 && `suggested ${plural(r.occasions, 'occasion')}`,
     ].filter(Boolean)
     const did = parts.length > 0 ? parts.join(', ') : 'nothing new to do'
     const said = did.charAt(0).toUpperCase() + did.slice(1) + '.'
-    return r.journalProblem ? `${said} The journal was not read: ${r.journalProblem}.` : said
+    return r.journalProblem ? `${said} The journal wasn’t read: ${r.journalProblem}.` : said
   }
 </script>
 
@@ -116,8 +116,8 @@
   <SettingsSection title="Catch-ups">
     <SwitchRow
       label="Keep in touch"
-      hint="Proposes a task when somebody is overdue, and reminds you of birthdays and festivals."
-      info="Logs who you were in touch with. People are the cards on the Library's Contacts shelf."
+      hint="Suggests a task when you haven’t caught up, and reminds you of birthdays."
+      info="Tracks who you’ve talked to. People come from your Library’s Contacts shelf."
       checked={draft.enabled}
       onchange={(on: boolean) => change((s) => (s.enabled = on))}
     />
@@ -125,7 +125,8 @@
 
   <SettingsSection
     title="How often"
-    note="Only people with a circle, or a number of days, on their card are suggested."
+    note="Give a contact a circle, like Inner circle, or a number of days on their card."
+    info="A circle says how close someone is. Jatayu suggests catching up once that many days have passed."
   >
     {#each draft.circles as circle, i (i)}
       <NumberRow
@@ -145,7 +146,7 @@
 
   <SettingsSection
     title="Reminders"
-    info="Each suggestion is a task to accept or decline, gone after a week if you do neither. Festivals come from all-day calendar events: subscribe to a holiday calendar, and say on each card what they celebrate."
+    info="Suggestions expire after a week. For festivals, add a holiday calendar and note on each contact what they celebrate."
   >
     <NumberRow
       label="People suggested a week, at most"
@@ -155,7 +156,7 @@
       onchange={(n: number | null) => n !== null && change((s) => (s.perWeek = n))}
     />
     <NumberRow
-      label="Days ahead of a birthday or festival"
+      label="Remind me this many days before"
       min={0}
       max={6}
       value={draft.leadDays}
@@ -166,8 +167,8 @@
   <SettingsSection title="Your journal">
     <SwitchRow
       label="Read the journal for who you talked to"
-      hint="Once a night, each new entry is sent to the small or medium model."
-      info="Needs the assistant on. A name that could be two people, or somebody not on the shelf, is asked about. Mail you send and small meetings are logged too, without any model."
+      hint="New entries are sent to your AI provider once a night."
+      info="Needs Assistant on. Jatayu asks about unclear or new names. Mail you send and small meetings count too, without AI."
       checked={draft.readJournal}
       onchange={(on: boolean) => change((s) => (s.readJournal = on))}
     />
@@ -181,8 +182,8 @@
       </p>
     {/if}
     <ActionRow
-      label="Check today and the last fortnight"
-      hint="Now, rather than tonight."
+      label="Check today and the last two weeks"
+      hint="Runs now instead of tonight."
       button={running ? 'Checking…' : 'Check now'}
       busy={running}
       disabled={!status.settings.enabled || pending > 0 || !app.supportsLibrary}

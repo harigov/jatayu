@@ -125,7 +125,7 @@ pub(super) fn notice_text(p: &OfferPayload, brief: Option<&MeetingBrief>) -> Not
         if !body.ends_with('.') {
             body.push('.');
         }
-        body.push_str(" Meeting notes aren't set up yet.");
+        body.push_str(" Meeting notes aren’t set up yet.");
         return NoticeText {
             summary,
             body: with_brief(body, brief),
@@ -224,7 +224,7 @@ pub(super) fn shorten(text: &str, max: usize) -> String {
 /// What to tell somebody whose recording stopped because the call did.
 pub(super) fn call_ended_text(title: &str, app_name: Option<&str>) -> NoticeText {
     NoticeText {
-        summary: "Call ended \u{2014} writing your notes".to_string(),
+        summary: "Call ended. Writing your notes.".to_string(),
         body: format!(
             "Recording of {title} stopped when {} let go of the microphone.",
             app_name.unwrap_or("the call")
@@ -239,10 +239,9 @@ pub(super) fn call_ended_text(title: &str, app_name: Option<&str>) -> NoticeText
 /// note; otherwise the pipeline decides whether it was the same conversation.
 pub(super) fn continuing_text(title: &str, sure: bool) -> NoticeText {
     let body = if sure {
-        "You are back in the call; this goes into the same note."
+        "You’re back in the call. This goes into the same note."
     } else {
-        "You are back in the call. If it is the same conversation these notes are joined to \
-         the earlier ones; if not, they are a note of their own."
+        "You’re back. If it’s the same call, these notes join the earlier ones."
     };
     NoticeText {
         summary: format!("Continuing notes for {title}"),
@@ -256,8 +255,8 @@ pub(super) fn continuing_text(title: &str, sure: bool) -> NoticeText {
 pub(super) fn following_text() -> NoticeText {
     NoticeText {
         summary: "Still taking notes".to_string(),
-        body: "A new call has started, so these are fresh notes. If it turns out to be the \
-               same conversation as before, they are joined to the earlier ones."
+        body: "A new call started, so these are new notes. If it’s the same call, they’ll be \
+               joined."
             .to_string(),
         actions: vec![("stop", "Stop recording")],
     }

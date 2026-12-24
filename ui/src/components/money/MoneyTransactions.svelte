@@ -111,19 +111,19 @@
     return tidyMenu([
       !many && { label: 'Open', icon: 'eye', run: () => money.open(t.id) },
       {
-        label: picked.has(t.id) ? 'Untick' : 'Tick',
+        label: picked.has(t.id) ? 'Deselect' : 'Select',
         icon: 'tick',
         run: () => money.toggleSelect(t.id),
       },
       SEP,
       {
-        label: t.excluded ? 'Count it again' : 'Leave out of reports',
+        label: t.excluded ? 'Include in reports' : 'Leave out of reports',
         icon: t.excluded ? 'eye' : 'hidden',
         hint: many ? String(ids.length) : undefined,
         run: () => void money.setExcluded(ids, !t.excluded),
       },
       !!t.category && {
-        label: 'Take the category off',
+        label: 'Remove category',
         icon: 'tag',
         hint: many ? String(ids.length) : undefined,
         run: () => void money.categorize(ids, null),
@@ -178,19 +178,19 @@
     selected: money.selected.length,
     back: phone.on
       ? undefined
-      : { label: 'Untick all', shortcut: 'money:untick', run: () => money.clearSelection() },
-    main: { id: 'categorise', label: 'Categorise', icon: 'tag', menu: categorizeItems },
+      : { label: 'Clear selection', shortcut: 'money:untick', run: () => money.clearSelection() },
+    main: { id: 'categorise', label: 'Categorize', icon: 'tag', menu: categorizeItems },
     voice: askByVoice(),
     actions: [
       {
         id: 'leave-out',
-        label: allExcluded ? 'Count again' : 'Leave out',
+        label: allExcluded ? 'Include' : 'Leave out',
         icon: allExcluded ? 'eye' : 'hidden',
         run: () => void money.setExcluded([...money.selected], !allExcluded),
       },
       !allPicked && {
         id: 'tick-all',
-        label: 'Tick all',
+        label: 'Select all',
         icon: 'tick',
         run: () => money.selectAll(),
       },
@@ -255,11 +255,11 @@
     }
     const parsed = parseMoney(newAmount, account.currency)
     if (parsed === null || parsed === 0) {
-      newError = 'That amount could not be read.'
+      newError = 'Enter the amount as a number, like 25.50.'
       return
     }
     if (!newPayee.trim()) {
-      newError = 'Say who it was.'
+      newError = 'Enter who it was.'
       return
     }
     const amount = newIncoming ? Math.abs(parsed) : -Math.abs(parsed)
@@ -274,7 +274,7 @@
     const made = await money.addManual(txn)
     saving = false
     if (!made) {
-      newError = 'It could not be saved.'
+      newError = 'The transaction couldn’t be saved. Try again.'
       return
     }
     money.closeAdd()
@@ -285,29 +285,26 @@
 <section class="list" style:--tint={money.accent}>
   <!-- A phone has this in its top bar: `MoneyView`. -->
   <ListBar {spec} />
-  <DetailShell
-    spec={money.selected.length > 0 && ticked}
-    label="Actions for the ticked transactions"
-  >
+  <DetailShell spec={money.selected.length > 0 && ticked} label="Actions for selected transactions">
     {#if money.loading && rows.length === 0}
       <Loading label="Loading transactions" centred />
     {:else if rows.length === 0}
       {#if narrowed}
         <EmptyState lead="Nothing matches.">
           {#snippet note()}{money.everyMonth
-              ? 'Nothing fits these filters.'
-              : 'Nothing this month fits these filters.'}{/snippet}
+              ? 'No transactions match these filters.'
+              : 'No transactions this month match these filters.'}{/snippet}
           {#snippet action()}
-            <button class="btn" onclick={clearFilters}>Clear the filters</button>
+            <button class="btn" onclick={clearFilters}>Clear filters</button>
           {/snippet}
         </EmptyState>
       {:else}
         <EmptyState lead="Nothing this month.">
           {#snippet note()}
-            No money moved in or out of your accounts this month, or it has not synced yet.
+            No transactions this month. If you expected some, sync your banks.
           {/snippet}
           {#snippet action()}
-            <button class="btn" onclick={() => void money.shiftMonth(-1)}>The month before</button>
+            <button class="btn" onclick={() => void money.shiftMonth(-1)}>Previous month</button>
           {/snippet}
         </EmptyState>
       {/if}
@@ -342,7 +339,7 @@
   {@const isPicked = picked.has(t.id)}
   {@const category = money.categoryById(t.category)}
   {@const account = money.accountFilter ? null : money.accountById(t.accountId)}
-  {@const name = shownPayee(t) || 'Unnamed'}
+  {@const name = shownPayee(t) || 'No payee'}
   <div
     class="row list-row"
     class:sel={money.openId === t.id}
@@ -353,7 +350,7 @@
       class="tickbox"
       role="checkbox"
       aria-checked={isPicked}
-      aria-label="Tick {name}"
+      aria-label="Select {name}"
       onmousedown={noTextRange}
       onclick={(e) => money.toggleSelect(t.id, e.shiftKey)}
     >
@@ -452,7 +449,7 @@
         </div>
       </div>
 
-      <div class="direction" role="radiogroup" aria-label="Which way">
+      <div class="direction" role="radiogroup" aria-label="Type">
         <label>
           <input
             type="radio"

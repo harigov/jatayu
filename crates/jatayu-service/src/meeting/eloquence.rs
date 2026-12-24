@@ -73,7 +73,7 @@ impl From<Unscored> for CommandError {
             Unscored::Model(e) => e,
             Unscored::Answer => CommandError::new(
                 codes::AGENT,
-                "the model did not give a score that rests on your own words",
+                "no score came back that rests on your own words",
             ),
             Unscored::Changed => CommandError::new(
                 codes::CONFLICT,
@@ -87,7 +87,7 @@ impl From<Unscored> for CommandError {
 /// does not hold up.
 async fn judge(access: &ModelAccess, sample: &Sample) -> Result<Judgement, Unscored> {
     let client = crate::llm::client_for(access)
-        .map_err(|e| CommandError::new(codes::AGENT, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::AGENT, format!("couldn’t reach your AI provider: {e}")))?;
     for _ in 0..2 {
         let asked = crate::quick::run_prompt_within(
             client.clone(),
@@ -272,7 +272,7 @@ pub(crate) async fn score_now(svc: &Arc<Service>, note_id: NoteId) -> CommandRes
             .transcript_for_note(note_id)?
             .ok_or_else(|| jatayu_core::Error::not_found("transcript", note_id))?;
         if !is_final(&vault, &transcript) {
-            return Err(refuse("this meeting's notes are still being written".into()));
+            return Err(refuse("this meeting’s notes are still being written".into()));
         }
         let method = vault.eloquence_method()?;
         let stands = method.as_deref().is_some_and(|m| standing(&transcript, m).is_some());
@@ -455,7 +455,7 @@ async fn run_check(running: &Running, turn: &tokio::sync::Mutex<()>, notes: Vec<
             Ok(false) => continue,
             Err(Unscored::Answer) => {
                 tracing::warn!(note = %note_id, "no eloquence score: no answer held up");
-                "Some meetings could not be scored: the model's answers did not hold up."
+                "Some meetings couldn’t be scored: the answers didn’t hold up."
             }
             Err(Unscored::Changed) => {
                 "A meeting changed while it was being scored. Run the check again."
@@ -555,7 +555,7 @@ pub(crate) async fn rate(
         if fixed {
             return Err(CommandError::new(
                 codes::INVALID,
-                "you have seen this meeting's score, so your rating of it can no longer be changed",
+                "you have seen this meeting’s score, so your rating of it can no longer be changed",
             ));
         }
         Ok((view(&vault)?, kept.is_some_and(|(_, projected)| projected)))

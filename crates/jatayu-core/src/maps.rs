@@ -743,7 +743,7 @@ fn leg_line(
         ));
     }
     if leg.get("cancelled").and_then(Value::as_bool) == Some(true) {
-        line.push_str(" -- cancelled");
+        line.push_str(" (canceled)");
     }
     Some(line)
 }
@@ -795,7 +795,7 @@ pub fn clock(at: Timestamp, zone: &TimeZone, now: Timestamp) -> String {
     if local.date() == now.to_zoned(zone.clone()).date() {
         local.strftime("%H:%M").to_string()
     } else {
-        local.strftime("%a %-d %b, %H:%M").to_string()
+        local.strftime("%a, %b %-d, %H:%M").to_string()
     }
 }
 
@@ -1417,7 +1417,7 @@ mod tests {
         let now = at("2026-10-18T15:00:00Z");
         let trip =
             parse_transit(BUSES, When::Now, &from, &to, Units::Imperial, &lisbon(), now).unwrap();
-        assert_eq!(trip.options[0].depart, "Tue 20 Oct, 17:00");
+        assert_eq!(trip.options[0].depart, "Tue, Oct 20, 17:00");
         assert_eq!(trip.options[0].steps[0], "Walk 8 min (0.3 mi) to Rua do Ouro");
     }
 

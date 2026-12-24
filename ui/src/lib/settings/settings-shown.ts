@@ -125,7 +125,7 @@ function sectionShown(tab: SettingsTab, title: string): boolean {
       return !files.sealsEverything
     case 'files/On this computer':
       return !!app.remote
-    case 'devices/Use another vault':
+    case 'devices/Use Jatayu from another computer':
     case 'devices/Open in a browser':
       return !servesNothing()
     default:

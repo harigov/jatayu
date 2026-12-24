@@ -118,7 +118,7 @@ impl Transfers {
         } else if offset + chunk.len() as u64 > at {
             return Err(CommandError::new(
                 codes::INVALID,
-                format!("this file's parts arrived out of order: expected {at}, got {offset}"),
+                format!("this file’s parts arrived out of order: expected {at}, got {offset}"),
             ));
         }
         if entry.bytes.len() as u64 > entry.expected {
@@ -196,8 +196,8 @@ impl Transfers {
 fn gone() -> CommandError {
     CommandError::new(
         codes::NOT_FOUND,
-        "that transfer is no longer in progress -- it may have finished, been cancelled, \
-         or been dropped when the vault locked",
+        "that transfer has stopped. It may have finished, been canceled, \
+         or been dropped when Jatayu locked",
     )
 }
 

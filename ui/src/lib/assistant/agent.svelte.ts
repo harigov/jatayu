@@ -291,7 +291,7 @@ class AgentState {
       // Nothing to send into: an unlock cleared the thread, or minting one
       // failed. Said out loud, because the composer clears on the strength
       // of this answer and silence would eat what was typed.
-      this.error = 'No conversation is open. Try again in a moment.'
+      this.error = 'No chat is open. Try again in a moment.'
       return false
     }
 

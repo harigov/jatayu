@@ -166,7 +166,7 @@
     | { state: 'pdf'; data: Uint8Array }
     | { state: 'other' }
 
-  const COULD_NOT = 'This file could not be shown here.'
+  const COULD_NOT = 'Can’t show this file here.'
 
   let fileIndex = $state(0)
   let shown = $state.raw<Shown>({ state: 'loading' })
@@ -323,7 +323,7 @@
                     class:zoomed
                     src={shown.url}
                     alt={file.name}
-                    onerror={() => failed('This picture could not be shown here.')}
+                    onerror={() => failed('Can’t show this picture here.')}
                   />
                 </div>
                 <button class="pill" onclick={() => (zoomed = !zoomed)}>
@@ -348,7 +348,7 @@
               <span class="eyebrow" id="read-head">Lab results</span>
               {#if doc.extraction === 'failed' && !busyReading}
                 <p class="error" role="alert">
-                  {doc.extractionError || 'The document could not be read.'}
+                  {doc.extractionError || 'Couldn’t read the document. Try again.'}
                 </p>
               {:else if busyReading}
                 <p class="state" role="status">
@@ -358,7 +358,7 @@
               {:else if doc.extraction === 'proposed'}
                 <p class="state">
                   <Icon name="info" size={14} />
-                  The model found no lab results in this document.
+                  No lab results found in this document.
                 </p>
               {:else if doc.extraction === 'done'}
                 <p class="state">
@@ -367,12 +367,11 @@
                 </p>
               {:else}
                 <p class="hint">
-                  The model can read lab results off the page and propose them. You check them
-                  against the page before anything is kept.
+                  Jatayu can read the results off the page. You check them before they’re saved.
                 </p>
               {/if}
               <p class="hint small">
-                Reading sends this document’s text, or its pages as pictures, to your large model.
+                Reading sends this document’s text or page images to your AI provider.
               </p>
             </section>
           {/if}
@@ -446,10 +445,8 @@
 
           {#if doc.fhir.length > 0}
             <section class="block" aria-labelledby="fhir-head">
-              <span class="eyebrow" id="fhir-head">In this record</span>
-              <p class="hint">
-                What the provider’s record lists, as it arrived. It is shown here, not interpreted.
-              </p>
+              <span class="eyebrow" id="fhir-head">From your provider</span>
+              <p class="hint">Shown as it was sent.</p>
               <ul class="fhir">
                 {#each entries as e, i (i)}
                   <li>
@@ -475,7 +472,7 @@
              can be saved and opened elsewhere, as it arrived. -->
           {#if doc.source}
             <section class="block" aria-labelledby="source-head">
-              <span class="eyebrow" id="source-head">As it arrived</span>
+              <span class="eyebrow" id="source-head">Original file</span>
               <p class="hint">
                 <a href={mediaUrl(doc.source.blob)} download={doc.source.name}>{doc.source.name}</a>
                 · {humanBytes(doc.source.size)}

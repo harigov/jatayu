@@ -35,7 +35,7 @@
       .map((k) => briefs.routineOf(k))
       .find((r) => r?.enabled)
     if (!on) {
-      return 'No brief yet. A brief is the day ahead in a few minutes: what matters most, who you are meeting, what is due.'
+      return 'No brief yet. A brief is the day ahead in a few minutes: what matters most, who you’re meeting, what’s due.'
     }
     const when = on.when ? on.when.charAt(0).toLowerCase() + on.when.slice(1) : ''
     return when
@@ -78,7 +78,7 @@
         aria-expanded={overview.briefOpen}
         onclick={() => (overview.briefOpen = !overview.briefOpen)}
       >
-        {overview.briefOpen ? 'Collapse' : 'Read'}
+        {overview.briefOpen ? 'Show less' : 'Read'}
       </button>
       {#if !overview.briefOpen}
         <button
@@ -88,8 +88,8 @@
           title={listening.available
             ? reading
               ? 'Stop reading it aloud'
-              : 'Hear it, as it was written to be heard'
-            : 'Listening works on your computer for now.'}
+              : 'Hear this brief read aloud'
+            : 'You can’t listen in this window.'}
           onclick={() => listenToBrief(run)}
         >
           <Icon name={reading ? 'stop' : 'play'} size={13} />
@@ -98,7 +98,7 @@
       {/if}
     </div>
     {#if !listening.available && !overview.briefOpen}
-      <p class="footnote">Listening works on your computer for now.</p>
+      <p class="footnote">You can’t listen in this window.</p>
     {/if}
     {#if overview.briefOpen}
       <div class="brief-full">

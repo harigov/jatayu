@@ -84,13 +84,13 @@
       const ok = await money.savePlaid(clientId.trim(), secret.trim(), environment)
       if (ok) {
         clientId = ''
-        say('Saved. Banks can be connected from the Money app.')
+        say('Saved. Connect a bank in Money.')
       } else {
         // The store has already said why, without the secret in it.
-        say('The keys were not saved.', true)
+        say('The keys weren’t saved.', true)
       }
     } catch {
-      say('The keys could not be saved.', true)
+      say('The keys couldn’t be saved. Try again.', true)
     } finally {
       // Whatever happened, the secret does not stay in the field.
       secret = ''
@@ -116,7 +116,7 @@
     const ok = await stocks.saveKey(key)
     pricesNotice = ok
       ? { text: 'Saved.', bad: false }
-      : { text: stocks.error ?? 'The key was not saved.', bad: true }
+      : { text: stocks.error ?? 'The key wasn’t saved. Try again.', bad: true }
     // Taken or not, the key does not stay in the box.
     return true
   }
@@ -126,7 +126,7 @@
     const ok = await stocks.clearKey()
     pricesNotice = ok
       ? { text: 'Key removed.', bad: false }
-      : { text: 'The key could not be removed.', bad: true }
+      : { text: 'The key couldn’t be removed. Try again.', bad: true }
   }
 
   // ── Who the SEC is told is asking ──────────────────────────────────
@@ -151,7 +151,10 @@
       typedContact = ''
       contactNotice = { text: contact ? 'Saved.' : 'Removed.', bad: false }
     } catch (e) {
-      contactNotice = { text: e instanceof Error ? e.message : 'That was not saved.', bad: true }
+      contactNotice = {
+        text: e instanceof Error ? e.message : 'That wasn’t saved. Try again.',
+        bad: true,
+      }
     } finally {
       savingContact = false
     }
@@ -159,9 +162,9 @@
 </script>
 
 <SettingsSection
-  title="Bank links"
-  note="Bank data goes from Plaid to this vault and nowhere else. Free for ten sign-ins."
-  info="Plaid is the service many budgeting apps use to read accounts and transactions from a bank. Jatayu uses keys from your own Plaid account. Connecting is read-only: nothing here can move money."
+  title="Banks"
+  note="Uses your own Plaid account, free for ten bank sign-ins."
+  info="Plaid is the service that connects to your bank. Jatayu only reads your accounts and transactions: nothing here can move money."
 >
   {#if setup === null}
     <div class="set-pad"><Loading /></div>
@@ -170,7 +173,7 @@
       label="Plaid keys"
       hint="Set for {setup.environment === 'sandbox'
         ? 'the sandbox'
-        : 'production'}{setup.clientIdHint ? `, client id …${setup.clientIdHint}` : ''}."
+        : 'production'}{setup.clientIdHint ? `, client ID …${setup.clientIdHint}` : ''}."
     >
       <button
         type="button"
@@ -182,13 +185,13 @@
     </SettingRow>
   {:else}
     <p class="set-pad">
-      No keys yet. In Plaid’s dashboard, under Developers → Keys, copy the client id and the secret
-      for the environment you want.
+      No keys yet. Create a Plaid account, then copy the client ID and secret from Developers →
+      Keys.
     </p>
   {/if}
   <div class="set-pad">
     <button type="button" class="set-textlink" onclick={() => void openExternal(DASHBOARD)}>
-      Plaid’s dashboard
+      Open Plaid’s dashboard
     </button>
   </div>
 
@@ -201,12 +204,12 @@
       void save()
     }}
   >
-    <SettingRow label="Client id" for="plaid-client" stack>
+    <SettingRow label="Client ID" for="plaid-client" stack>
       <input
         id="plaid-client"
         class="field"
         bind:value={clientId}
-        placeholder={setup?.configured ? 'Replace the client id' : 'From Plaid’s dashboard'}
+        placeholder={setup?.configured ? 'Replace the client ID' : 'From Plaid’s dashboard'}
         spellcheck="false"
         autocomplete="off"
       />
@@ -214,7 +217,7 @@
     <SettingRow
       label="Secret"
       for="plaid-secret"
-      info="Sealed in the vault, so unreadable while it is locked. Sent only to Plaid, never to the assistant or an export. Each bank’s own sign-in token is sealed the same way."
+      info="Encrypted in your vault. Sent only to Plaid, never to Jatayu’s AI or an export. Each bank’s sign-in is encrypted the same way."
       stack
     >
       <input
@@ -232,8 +235,8 @@
     {#if setup !== null}
       <ChoiceRow
         label="Environment"
-        hint="Production is your real banks. Sandbox is Plaid’s test banks."
-        info="Each environment has its own secret. A bank stays with the environment it was connected in, so switching does not move existing connections."
+        hint="Production is your real banks. Sandbox is Plaid’s pretend banks, for testing."
+        info="Each has its own secret. Banks you already connected stay where they are."
         value={environment}
         options={ENVIRONMENTS}
         onchange={(next: PlaidEnvironment) => (environment = next)}
@@ -252,12 +255,12 @@
 
 <SettingsSection
   title="Stock prices"
-  note="Tickers and searches go to Twelve Data; a company’s public number goes to the SEC."
-  info="Followed tickers and what you search for go to Twelve Data with your key. How many shares you own, what you paid and your alerts are never sent."
+  note="Tickers and searches go to Twelve Data. Company lookups go to the SEC."
+  info="Twelve Data gets your tickers and searches, with your key. It never gets your shares, costs or price notifications."
 >
   <SecretRow
     label="Twelve Data key"
-    info="Sealed in the vault, so unreadable while it is locked. Sent only to Twelve Data, never to the assistant or an export."
+    info="Encrypted in your vault. Sent only to Twelve Data, never to Jatayu’s AI or an export."
     stored={!!stocks.setup?.configured}
     storedNote={stocks.setup?.keyHint ? `Ends in ${stocks.setup.keyHint}` : null}
     link={{ label: 'Get a free key', onclick: () => openExternal(PRICES_SIGNUP) }}
@@ -275,7 +278,7 @@
   note="Your email goes to the SEC with each request for results, and to nobody else."
 >
   {#if contact}
-    <SettingRow label="Contact" hint={contact}>
+    <SettingRow label="Email sent to the SEC" hint={contact}>
       <button
         type="button"
         class="btn btn-sm btn-outline btn-ghost-danger"
@@ -296,8 +299,8 @@
     <SettingRow
       label="Email address"
       for="sec-contact"
-      hint="Optional, but without it the SEC may refuse."
-      info="The SEC publishes company results and asks who is fetching them."
+      hint="Optional, but the SEC may refuse requests without it."
+      info="The SEC is the US regulator that publishes company results. It asks who is requesting them."
       stack
     >
       <div class="set-inline">
@@ -327,7 +330,7 @@
 {#if removingPrices}
   <ConfirmDialog
     title="Remove the prices key?"
-    detail="Stocks stay, at the last price they had, until a key is set again."
+    detail="Your stocks keep their last price until you add a key again."
     confirmLabel="Remove key"
     onconfirm={() => void removePrices()}
     oncancel={() => (removingPrices = false)}
@@ -337,7 +340,7 @@
 {#if confirming}
   <ConfirmDialog
     title="Remove the Plaid keys?"
-    detail="Connected banks stop syncing until keys are set again. Nothing already synced is deleted."
+    detail="Banks stop syncing until you add keys again. Nothing is deleted."
     confirmLabel="Remove keys"
     onconfirm={() => void remove()}
     oncancel={() => (confirming = false)}

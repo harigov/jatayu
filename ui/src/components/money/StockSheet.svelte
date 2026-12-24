@@ -38,8 +38,8 @@
 
   const SEARCH_WAIT = 300
   const PAID_AS: { value: 'total' | 'each'; label: string }[] = [
-    { value: 'total', label: 'Paid altogether' },
-    { value: 'each', label: 'Paid a share' },
+    { value: 'total', label: 'Total cost' },
+    { value: 'each', label: 'Cost per share' },
   ]
 
   // Read once: the list is re-read under an open sheet, and what somebody has
@@ -91,7 +91,7 @@
     }
     const each = parseScaled(paid, PRICE_PLACES)
     if (!each) return ''
-    return `That is ${formatMoney(costFromEach(owned, each, currency), currency)} altogether.`
+    return `That is ${formatMoney(costFromEach(owned, each, currency), currency)} in total.`
   })
 
   function typing() {
@@ -133,12 +133,12 @@
     let count: number | null = null
     if (shares.trim()) {
       count = parseScaled(shares, SHARES_PLACES)
-      if (count === null) return 'Shares are a number with up to six decimal places.'
+      if (count === null) return 'Enter shares as a number, up to 6 decimals.'
       if (count === 0) count = null
     }
     let cost: number | null = null
     if (paid.trim() && count !== null) {
-      if (!/^[A-Z]{3}$/.test(currency)) return 'The currency is a three-letter code, like USD.'
+      if (!/^[A-Z]{3}$/.test(currency)) return 'Use a three-letter currency code, like USD.'
       if (paidAs === 'total') {
         cost = parseMoney(paid, currency)
       } else {
@@ -147,11 +147,11 @@
       }
       if (cost === null || cost <= 0 || !Number.isSafeInteger(cost)) {
         return minorExponent(currency) === 0
-          ? 'What you paid is a whole number above zero.'
-          : 'What you paid is an amount above zero.'
+          ? 'Enter what you paid as a whole number above zero.'
+          : 'Enter what you paid as an amount above zero.'
       }
     } else if (paid.trim()) {
-      return 'Say how many shares you paid that for.'
+      return 'Enter how many shares you paid that for.'
     }
     const alerts: (number | null)[] = []
     for (const text of [above, below]) {
@@ -160,12 +160,12 @@
         continue
       }
       const price = parseScaled(text, PRICE_PLACES)
-      if (!price) return 'An alert is a price above zero, with up to four decimal places.'
+      if (!price) return 'Enter a price above zero, up to 4 decimals.'
       alerts.push(price)
     }
     const [alertAbove = null, alertBelow = null] = alerts
     if (alertAbove !== null && alertBelow !== null && alertAbove <= alertBelow) {
-      return 'The price to rise to has to be above the price to fall to.'
+      return '“Rises to” must be higher than “Falls to”.'
     }
     return {
       id: from?.id ?? null,
@@ -195,7 +195,7 @@
     const saved = await stocks.save(input)
     saving = false
     if (!saved) {
-      error = stocks.error ?? 'It could not be saved.'
+      error = stocks.error ?? 'The stock couldn’t be saved. Try again.'
       return
     }
     onsaved?.(saved)
@@ -237,7 +237,7 @@
       {#if searching}
         Searching…
       {:else if query.trim() && matches.length === 0}
-        Nothing found. You can still use a ticker you know.
+        No matches. You can still enter a ticker yourself.
       {/if}
     </p>
     <ul class="matches">
@@ -294,12 +294,12 @@
             if (paidAs !== value) paid = ''
             paidAs = value
           }}
-          label="What you paid is"
+          label="Cost is"
           type="button"
         />
         <label>
           <span class="field-label">
-            {paidAs === 'total' ? 'What they cost altogether' : 'What one share cost'}
+            {paidAs === 'total' ? 'Total for all shares' : 'What one share cost'}
           </span>
           <input class="field" bind:value={paid} inputmode="decimal" autocomplete="off" />
         </label>
@@ -324,8 +324,8 @@
           </select>
         </label>
         <p class="hint">
-          Pick the account whose balance already includes these shares, so your net worth does not
-          count them twice.
+          If an account’s balance already includes these shares, pick it so they aren’t counted
+          twice.
         </p>
       </fieldset>
 
@@ -345,7 +345,7 @@
         <input type="checkbox" bind:checked={follow} />
         <span>
           <b>Follow results</b>
-          <small>Quarterly results arrive in the Feed, for companies that file in the US.</small>
+          <small>US companies only. Quarterly results appear in the Feed.</small>
         </span>
       </label>
 

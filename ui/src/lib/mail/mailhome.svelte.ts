@@ -176,7 +176,7 @@ class MailHomeState {
   async setCategorySetting(categoryId: string, kind: 'archive' | 'trash', days: number) {
     if (!sorting.sorting) await sorting.refresh()
     const current = sorting.sorting
-    if (!current) throw new Error('Mail sorting could not be read yet.')
+    if (!current) throw new Error('Mail sorting is still loading. Try again in a moment.')
     const next = structuredClone($state.snapshot(current))
     const category = next.categories.find((c) => c.id === categoryId)
     if (!category) throw new Error('That category is no longer in your list.')
@@ -283,7 +283,7 @@ class MailHomeState {
     const rows = await mailApi.senderMail([{ account, email }])
     const ids = [...new Set(rows.flatMap((row) => row.threads))].slice(0, 20)
     if (ids.length === 0) {
-      notify.info('There are no conversations from them to unsubscribe from.')
+      notify.info('No mail from them is left, so there’s nothing to unsubscribe from.')
       return []
     }
     this.#askedFrom = ids

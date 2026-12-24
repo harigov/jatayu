@@ -34,7 +34,7 @@
       <span class="when">{monthLabel(summary.month)}</span>
     </div>
     {#if rows.length === 0}
-      <p class="hint">You have not used the server’s models yet this month.</p>
+      <p class="hint">You haven’t used the server’s models this month.</p>
     {:else}
       <ul>
         {#each rows as row (row.key)}
@@ -62,7 +62,7 @@
       </ul>
     {/if}
     <p class="hint">
-      {resetSentence(summary.resetsAt)} Ask the administrator if you need more.
+      {resetSentence(summary.resetsAt)} Ask your administrator if you need more.
     </p>
   </section>
 {/if}

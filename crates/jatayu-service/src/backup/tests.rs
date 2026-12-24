@@ -1851,7 +1851,7 @@ mod keyless_tests {
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;
             }
-            assert_eq!(why.as_deref(), Some("the server's backup key has not been set up"));
+            assert_eq!(why.as_deref(), Some("the server’s backup key has not been set up"));
             assert!(handle.status().is_empty());
             stop_tx.send(true).unwrap();
             task.await.unwrap();

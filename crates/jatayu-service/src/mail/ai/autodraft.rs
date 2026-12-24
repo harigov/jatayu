@@ -402,7 +402,7 @@ async fn draft_for_thread(
     };
 
     let client = crate::llm::client_for(small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
     // Spent here, on the call itself -- not below, on whether it led to a
     // saved draft. See this function's own doc for why.
     *budget -= 1;

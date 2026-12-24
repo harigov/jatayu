@@ -31,11 +31,11 @@
     recent: 'Recent',
     photos: 'Photos',
     albums: 'Albums',
-    favourites: 'Favourites',
+    favourites: 'Favorites',
     encrypted: 'Encrypted',
-    unused: 'Unused',
+    unused: 'Not attached',
     missing: 'Missing',
-    trash: 'Trash',
+    trash: 'Recently deleted',
   }
   const ICONS: Record<FilesView, SymbolName> = {
     browse: 'folder',
@@ -100,6 +100,7 @@
     <SideRow
       label={LABELS[view]}
       icon={ICONS[view]}
+      title={view === 'encrypted' ? 'Kept in your vault. Only Jatayu can open these.' : undefined}
       selected={files.view === view && (view !== 'browse' || files.dir === '')}
       also={{ drop: view === 'browse' && over === '' }}
       current={files.view === view}
@@ -149,7 +150,7 @@
   {/each}
 
   <SideRow
-    label="The files folder…"
+    label="Files folder…"
     icon="settings"
     size={16}
     class="settings"
@@ -169,7 +170,7 @@
     title={usage.sealedFiles > 0 ? `${plural(usage.sealedFiles, 'file')} encrypted` : undefined}
   >
     {#if files.status?.scanning}
-      Looking at the folder…
+      Checking the folder…
     {:else}
       {formatSize(usage.bytes)} in {plural(usage.files, 'file')}
     {/if}

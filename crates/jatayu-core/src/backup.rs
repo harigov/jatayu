@@ -85,12 +85,12 @@ impl std::fmt::Debug for BackupKeys {
 /// What a restore says when the header at the backup's destination claims the
 /// vault was never encrypted and the person has not said that is expected.
 /// See [`BackupKeys::from_header`].
-pub const UNENCRYPTED_BACKUP_REFUSAL: &str = "this backup says it is not encrypted, so restoring \
-    it would ask for no password. A backup's header is a plain file that anyone who can write to \
-    the folder or bucket could have replaced, and an unencrypted backup is sealed under a key \
-    everybody knows -- so anyone with that access could have swapped in a vault of their own \
+pub const UNENCRYPTED_BACKUP_REFUSAL: &str = "this backup says it isn’t encrypted, so restoring \
+    it would ask for no password. A backup’s header is a plain file that anyone who can write to \
+    the folder or bucket could have replaced, and an unencrypted backup is encrypted with a key \
+    everybody knows, so anyone with that access could have swapped in a vault of their own \
     making, and nothing here could tell. If this vault really never had a password, run the \
-    restore again with --unencrypted; otherwise, do not restore from this place.";
+    restore again with --unencrypted; otherwise, don’t restore from this place.";
 
 const SEAL_LABEL: &str = "jatayu.backup.seal.v1";
 const NAME_LABEL: &str = "jatayu.backup.name.v1";

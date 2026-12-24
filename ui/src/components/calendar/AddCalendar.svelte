@@ -34,7 +34,7 @@
 
   let { onclose }: { onclose: () => void } = $props()
 
-  /** By address, or from an account already signed in with calendar on. */
+  /** From a link, or from an account already signed in with calendar on. */
   let mode = $state<'address' | 'account'>('address')
 
   let providers = $state<ProviderInfo[]>([])
@@ -75,7 +75,7 @@
     try {
       remoteCalendars = await api.listAccountCalendars(id)
     } catch {
-      problem = 'Could not list this account’s calendars.'
+      problem = 'Couldn’t load this account’s calendars. Try again.'
     } finally {
       loadingRemote = false
     }
@@ -131,12 +131,12 @@
 {#snippet addressButtons()}
   <button class="btn ghost" onclick={() => file?.click()} disabled={busy}>
     <Icon name="upload" size={14} />
-    Import a .ics file
+    Import an .ics file
   </button>
   <span class="spacer"></span>
   <button class="btn" onclick={onclose}>Cancel</button>
   <button class="btn btn-primary" disabled={!url.trim() || busy} onclick={subscribe}>
-    {busy ? 'Fetching…' : 'Subscribe'}
+    {busy ? 'Subscribing…' : 'Subscribe'}
   </button>
 {/snippet}
 
@@ -153,7 +153,7 @@
     <Segmented
       value={mode}
       options={[
-        { value: 'address', label: 'By address' },
+        { value: 'address', label: 'From a link' },
         { value: 'account', label: 'From an account' },
       ]}
       onchange={(value: 'address' | 'account') => (mode = value)}
@@ -177,7 +177,7 @@
       <p class="hint where">{hint}</p>
     {/if}
 
-    <label class="field-label" for="cal-url">Calendar address</label>
+    <label class="field-label" for="cal-url">Calendar link</label>
     <input
       id="cal-url"
       class="field"
@@ -203,14 +203,14 @@
         />
       </div>
       <div>
-        <span class="field-label">Colour</span>
+        <span class="field-label">Color</span>
         <div class="swatches">
-          {#each DEFAULT_COLORS as c (c)}
+          {#each DEFAULT_COLORS as c, i (c)}
             <button
               class="swatch"
               class:on={color === c}
               style="--c: {c}"
-              aria-label="Use this colour"
+              aria-label="Use color {i + 1}"
               onclick={() => (color = c)}
             ></button>
           {/each}
@@ -223,9 +223,8 @@
     <p class="hint terms">
       <Icon name="lock" size={13} />
       <span>
-        The address is a key: anyone holding it can read that calendar, so it is encrypted with
-        everything else in your vault. Events are fetched
-        <strong>read-only</strong> — nothing you do here is ever written back to
+        Anyone with this link can read the calendar, so it’s stored encrypted. Jatayu only reads it
+        and never changes
         {providers.find((p) => p.id === provider)?.label ?? 'the calendar'}.
       </span>
     </p>
@@ -251,7 +250,7 @@
       <Loading label="Looking…" />
     {:else if selectedAccount}
       {#if remoteCalendars.length === 0}
-        <p class="hint">This account has no calendars to offer.</p>
+        <p class="hint">No calendars in this account.</p>
       {:else}
         <ul class="remotelist">
           {#each remoteCalendars as r (r.remoteId)}
@@ -274,7 +273,7 @@
         </ul>
       {/if}
     {:else}
-      <p class="hint">Pick an account above to see its calendars.</p>
+      <p class="hint">Choose an account to see its calendars.</p>
     {/if}
 
     {#if problem}<p class="error">{problem}</p>{/if}

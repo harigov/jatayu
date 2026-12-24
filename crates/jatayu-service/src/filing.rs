@@ -325,15 +325,15 @@ fn pick_judge(vault: &Vault) -> Result<Judge, String> {
             Some(why) => Err(why),
         },
         Err(e) if vault.model_settings().is_ok_and(|m| m.decision.is_some()) => {
-            Err(format!("The decision model is not ready: {}", why_of(e)))
+            Err(format!("The Sorting model is not ready: {}", why_of(e)))
         }
         Err(_) => match vault.model_access(ModelTier::Small) {
             Ok(small) => Ok(Judge::Small(small)),
             Err(e) if vault.model_settings().is_ok_and(|m| m.small.is_some()) => {
-                Err(format!("The Small model is not ready: {}", why_of(e)))
+                Err(format!("The Fast model is not ready: {}", why_of(e)))
             }
-            Err(_) => Err("No model is set up to file things: switch on a decision model or the \
-                           Small model in Settings \u{2192} Models."
+            Err(_) => Err("No model is set up to file things: switch on a Sorting model or the \
+                           Fast model in Settings \u{2192} Models."
                 .to_string()),
         },
     }
@@ -497,12 +497,12 @@ async fn small_ask(
     schema: Value,
 ) -> CommandResult<Value> {
     let client = crate::llm::client_for(small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
     crate::quick::run_prompt(client, &small.config.model, system, user, schema).await.map_err(|e| {
         // "Did not answer" is about this record -- asking again would get the
         // same -- where a failed request is about the model.
         if e.code == codes::QUICK && e.message == crate::quick::NO_ANSWER {
-            CommandError::new(codes::INVALID, "the Small model replied without answering")
+            CommandError::new(codes::INVALID, "The model didn’t give an answer. Try again.")
         } else {
             e
         }
@@ -581,7 +581,7 @@ async fn name_project(small: &ModelAccess, content: &Content) -> CommandResult<O
         &content.text,
         json!({
             "type": "object",
-            "properties": { "name": { "type": "string", "description": "The project's name." } },
+            "properties": { "name": { "type": "string", "description": "The project’s name." } },
             "required": ["name"],
             "additionalProperties": false,
         }),
@@ -628,10 +628,10 @@ async fn propose_goal(
         json!({
             "type": "object",
             "properties": {
-                "title": { "type": "string", "description": "The goal's title." },
+                "title": { "type": "string", "description": "The goal’s title." },
                 "area": {
                     "type": "string",
-                    "description": "An existing area's name, or the name of a new area.",
+                    "description": "An existing area’s name, or the name of a new area.",
                 },
             },
             "required": ["title", "area"],
@@ -954,7 +954,7 @@ async fn name_new_area(
     }
     let Some(small) = small else {
         return unsure(
-            "Naming a new area needs the Small model: set one up in Settings \u{2192} Models.",
+            "Naming a new area needs the Fast model: set one up in Settings \u{2192} Models.",
         );
     };
     let listed = areas.iter().map(|a| a.name.trim()).collect::<Vec<_>>().join(", ");
@@ -974,7 +974,7 @@ async fn name_new_area(
         &content.text,
         json!({
             "type": "object",
-            "properties": { "name": { "type": "string", "description": "The area's name." } },
+            "properties": { "name": { "type": "string", "description": "The area’s name." } },
             "required": ["name"],
             "additionalProperties": false,
         }),
@@ -984,14 +984,14 @@ async fn name_new_area(
         Ok(answer) => answer,
         Err(e) => {
             return Ok(AreaSuggestion::Unsure {
-                why: format!("The Small model could not answer: {}", e.message),
+                why: format!("The Fast model could not answer: {}", e.message),
             });
         }
     };
     let Some(name) =
         answer.get("name").and_then(Value::as_str).and_then(|n| clean_name(n, AREA_NAME_CHARS))
     else {
-        return unsure("The Small model named no area.");
+        return unsure("The Fast model named no area.");
     };
     Ok(match areas.iter().find(|a| a.name.trim().eq_ignore_ascii_case(&name)) {
         Some(existing) => AreaSuggestion::Area { area_id: existing.id, confidence: None },
@@ -1048,10 +1048,10 @@ fn make(vault: &Vault, new: &NewParent, made: &mut Made) -> CommandResult<FiledI
     match new {
         NewParent::Goal { title, area_id } => {
             let area = vault.area(*area_id).map_err(|_| {
-                CommandError::new(codes::INVALID, "that goal's area no longer exists")
+                CommandError::new(codes::INVALID, "that goal’s area no longer exists")
             })?;
             if area.archived {
-                return Err(CommandError::new(codes::INVALID, "that goal's area is archived"));
+                return Err(CommandError::new(codes::INVALID, "that goal’s area is archived"));
             }
             let in_area =
                 vault.goals(&GoalQuery { area_id: Some(area.id), ..GoalQuery::default() })?;

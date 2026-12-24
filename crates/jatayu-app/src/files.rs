@@ -209,11 +209,11 @@ pub(crate) async fn upload_staged(
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
-        .ok_or_else(|| CommandError::new(codes::INVALID, "that is not a file"))?;
+        .ok_or_else(|| CommandError::new(codes::INVALID, "that isn’t a file"))?;
     let file = std::fs::File::open(path).map_err(|e| io(path, e))?;
     let metadata = file.metadata().map_err(|e| io(path, e))?;
     if !metadata.is_file() {
-        return Err(CommandError::new(codes::INVALID, format!("{name} is not a file")));
+        return Err(CommandError::new(codes::INVALID, format!("{name} isn’t a file")));
     }
     drop(file);
 
@@ -351,7 +351,7 @@ fn refuse_program(name: &str) -> CommandError {
         codes::FORBIDDEN,
         format!(
             "{name} is a program, script or web page that can run code when it is opened, \
-             and Jatayu will not open one for you. Show it in its folder to open it \
+             and Jatayu won’t open one for you. Show it in its folder to open it \
              yourself."
         ),
     )
@@ -875,7 +875,7 @@ fn fill(reader: &mut impl Read, buffer: &mut [u8]) -> std::io::Result<usize> {
 
 pub(crate) fn from_value<T: serde::de::DeserializeOwned>(value: Value) -> CommandResult<T> {
     serde_json::from_value(value).map_err(|e| {
-        CommandError::new(codes::INTERNAL, format!("the vault's answer was not understood: {e}"))
+        CommandError::new(codes::INTERNAL, format!("the vault’s answer wasn’t understood: {e}"))
     })
 }
 

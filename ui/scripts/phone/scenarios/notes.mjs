@@ -188,12 +188,12 @@ const scenarios = [
       await ctx.settle()
     },
   },
-  // "Send by email": Mail on a new message holding the note, unsent.
+  // "Send by mail": Mail on a new message holding the note, unsent.
   {
     name: 'note-send-by-mail',
     run: async (ctx) => {
       await openNote(ctx)
-      await paneAction(ctx.page, 'mail', 'Send by email…')
+      await paneAction(ctx.page, 'mail', 'Send by mail…')
       await ctx.settle(900)
     },
   },

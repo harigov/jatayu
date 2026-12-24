@@ -245,8 +245,8 @@
         copied = false
       }, 1500)
     } catch {
-      notify.warn('Could not copy to the clipboard', {
-        body: 'Select the text and copy it by hand; that copies Markdown too.',
+      notify.warn('Couldn’t copy to the clipboard', {
+        body: 'Select the text and copy it yourself. It copies as Markdown too.',
       })
     }
   }

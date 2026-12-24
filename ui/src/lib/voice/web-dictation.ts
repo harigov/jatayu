@@ -25,8 +25,8 @@ const WORKLET = '/voice-worklet.js'
 const TAG_AUDIO = 0
 
 const LOST = 'The connection to the computer was lost.'
-const UNREACHABLE = 'Could not reach the computer to write by voice.'
-const NO_AUDIO = 'This browser could not start its microphone.'
+const UNREACHABLE = 'Can’t reach your computer to write by voice.'
+const NO_AUDIO = 'This browser couldn’t start the microphone.'
 const MIC_STOPPED = 'The microphone stopped.'
 
 /** How long a stop waits for the session to say it has ended before this end
@@ -277,7 +277,7 @@ export function openBrowserDictation(
       return
     }
     if (!browserCanTalk()) {
-      reject(new VaultError('unavailable', 'This browser cannot use the microphone here.'))
+      reject(new VaultError('unavailable', 'This browser can’t use the microphone here.'))
       return
     }
     const session = new BrowserDictation(onEvent, resolve, reject)

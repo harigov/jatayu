@@ -131,7 +131,7 @@
       {#if hovered}
         <b>{clock(hovered.minute)}</b>
         Typical {show(hovered.p50)}
-        {unit}. Middle half {show(hovered.p25)}–{show(hovered.p75)}, most days {show(
+        {unit}. Middle half {show(hovered.p25)}–{show(hovered.p75)}, 9 in 10 {show(
           hovered.p5,
         )}–{show(hovered.p95)}.
       {:else}
@@ -144,7 +144,7 @@
     <div
       class="wrap"
       role="img"
-      aria-label="Ambulatory glucose profile: a typical day, midnight to midnight. The table below has the figures."
+      aria-label="A typical day of glucose, midnight to midnight. The table below has the figures."
       bind:clientWidth={width}
       onpointerdown={track}
       onpointermove={track}
@@ -198,7 +198,7 @@
     <ul class="key">
       <li><span class="sw line"></span>Typical (median)</li>
       <li><span class="sw mid"></span>Middle half of readings</li>
-      <li><span class="sw outer"></span>Most days (5th to 95th)</li>
+      <li><span class="sw outer"></span>Nearly all readings (9 in 10)</li>
       <li>
         <span class="sw goal"></span>Target {show(lowTarget)}–{show(highTarget)}
         {unit}
@@ -213,7 +213,7 @@
             <th scope="col">Time</th>
             <th scope="col" class="num">Typical</th>
             <th scope="col" class="num">Middle half</th>
-            <th scope="col" class="num">Most days</th>
+            <th scope="col" class="num">9 in 10</th>
           </tr>
         </thead>
         <tbody>

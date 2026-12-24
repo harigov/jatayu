@@ -479,8 +479,8 @@ assert.deepEqual([...files.fileById(tunnel.id).people], ['Dev'])
   assert.equal(files.fileById(tunnel.id).rating, before, 'put back when refused')
   const failed = toast('files-failed')
   assert.ok(failed, 'a notice says so')
-  assert.equal(failed.title, 'The change could not be saved.')
-  assert.equal(failed.body, 'the vault said no')
+  assert.equal(failed.title, 'Couldn’t save the change.')
+  assert.equal(failed.body, 'The vault said no')
   api.updateFiles = real
 }
 
@@ -491,7 +491,7 @@ assert.ok(file('Rafa at the top.JPG'), 'renamed')
 assert.equal(file('DSC00170.JPG'), undefined)
 await files.renameFile(file('DSC00204.JPG').id, 'Rafa at the top.JPG')
 assert.ok(file('DSC00204.JPG'), 'a clash is put back')
-assert.equal(toast('files-failed').title, 'The file could not be renamed.')
+assert.equal(toast('files-failed').title, 'Couldn’t rename the file.')
 
 // Stacking one picture under another, and taking it apart.
 await files.stack(file('DSC00204.JPG').id, [file('DSC00260.JPG').id])
@@ -539,7 +539,7 @@ assert.equal(files.listing.files.length, before - 1, 'leaves the list at once')
 assert.equal(files.question, null, 'and the trash does not ask')
 await pending
 const trashed = toast('files-trashed')
-assert.equal(trashed.title, 'Moved 1 file to the trash.')
+assert.equal(trashed.title, 'Moved 1 file to Recently deleted.')
 assert.equal(trashed.action.label, 'Undo', 'the trash is the undo')
 assert.equal(files.status.usage.trashedFiles, 3)
 trashed.action.run()
@@ -556,7 +556,7 @@ assert.equal(files.page.total, 2, 'out of the trash at once')
 // Deleting for good asks first, and "no" is the way out.
 const blurry = file('IMG_0412-blurry.jpg')
 files.deleteForever([blurry.id])
-assert.match(files.question.title, /Delete this file for good/)
+assert.match(files.question.title, /Delete this file forever/)
 assert.equal(files.question.danger, true)
 assert.equal(files.question.confirm, 'Delete')
 await answer(false)
@@ -566,8 +566,8 @@ await answer(true)
 assert.equal(files.page.total, 1)
 assert.equal(files.status.usage.trashedFiles, 1)
 files.emptyTrash()
-assert.equal(files.question.title, 'Empty the trash?')
-assert.match(files.question.body, /^1 file in the trash is deleted/)
+assert.equal(files.question.title, 'Delete everything here forever?')
+assert.match(files.question.body, /^1 file in Recently deleted is removed/)
 await answer(true)
 assert.equal(files.page.total, 0)
 assert.equal(files.status.usage.trashedFiles, 0)
@@ -590,7 +590,7 @@ files.deleteForever(['one'])
 const first = files.question
 files.emptyTrash()
 assert.notEqual(files.question, first)
-assert.equal(files.question.title, 'Empty the trash?')
+assert.equal(files.question.title, 'Delete everything here forever?')
 await answer(false)
 
 // ── folders ──────────────────────────────────────────────────────────
@@ -606,7 +606,7 @@ assert.deepEqual(
 )
 assert.equal(await files.createFolder('   '), null, 'a blank name makes nothing')
 assert.equal(await files.createFolder('2026'), null, 'nor does one already there')
-assert.equal(toast('files-failed').title, 'The folder could not be made.')
+assert.equal(toast('files-failed').title, 'Couldn’t create the folder.')
 files.openFolder('Documents/Scans/2026')
 await loaded()
 await files.renameFolder('Documents/Scans/2026', 'Receipts')
@@ -630,7 +630,7 @@ assert.deepEqual(
   files.listing.folders.map((f) => f.name),
   ['Reports', 'Research'],
 )
-assert.equal(toast('files-trashed').title, 'Moved 1 file to the trash.')
+assert.equal(toast('files-trashed').title, 'Moved 1 file to Recently deleted.')
 
 // ── albums ───────────────────────────────────────────────────────────
 
@@ -728,7 +728,7 @@ api.uploadChunk = async (upload, offset, bytes) => {
 const lost = await files.uploadFiles([new File([new Uint8Array(UPLOAD_CHUNK + 5)], 'lost.bin')])
 assert.deepEqual(lost, [])
 assert.equal(files.uploads.at(-1).state, 'failed')
-assert.equal(files.uploads.at(-1).error, 'offline')
+assert.equal(files.uploads.at(-1).error, 'Offline')
 api.uploadChunk = real
 
 // Cancelling stops it, and nothing arrives.
@@ -819,7 +819,7 @@ await loaded()
 assert.equal(files.showing.view, 'their files folder, in the folder Photos/2024')
 assert.deepEqual(files.showing.open, [])
 files.setView('trash')
-assert.equal(files.showing.view, 'the files in the trash')
+assert.equal(files.showing.view, 'the files in Recently deleted')
 
 // ── live updates ─────────────────────────────────────────────────────
 

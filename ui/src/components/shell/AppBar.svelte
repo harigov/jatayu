@@ -192,7 +192,7 @@
           <span class="glyph app">
             <Symbol name={a.symbol} size={24} />
             {#if a.id === 'mail' && mailStuck > 0}
-              <span class="warn-dot" role="img" aria-label="Mail stuck in the Outbox"></span>
+              <span class="warn-dot" role="img" aria-label="Mail waiting in Outbox"></span>
             {/if}
           </span>
           <span class="barlabel">{a.label}</span>
@@ -219,6 +219,7 @@
         style:--app="var(--app-{ASSISTANT.id})"
         aria-current={on ? 'page' : undefined}
         data-shortcut="go:{ASSISTANT.id}"
+        title={unseen > 0 ? `${unseen} new from Jatayu` : undefined}
         onclick={() => app.setSection(ASSISTANT.id)}
         onpointerenter={() => warm(ASSISTANT.id)}
         onfocus={() => warm(ASSISTANT.id)}
@@ -247,7 +248,12 @@
       <span><Symbol name="settings" size={21} /></span>
       <span class="barlabel">Settings</span>
     </button>
-    <button class="barbtn" onclick={() => app.lockNow()} data-shortcut="app:lock">
+    <button
+      class="barbtn"
+      onclick={() => app.lockNow()}
+      data-shortcut="vault:lock-all"
+      title="Lock the vault everywhere"
+    >
       <span><Symbol name="lock" size={21} /></span>
       <span class="barlabel">Lock</span>
     </button>

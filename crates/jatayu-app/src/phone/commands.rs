@@ -153,7 +153,7 @@ pub async fn phone_sync(app: AppHandle) -> CommandResult<Status> {
 #[tauri::command]
 pub async fn phone_health_reset(app: AppHandle, kind: String) -> CommandResult<Status> {
     if kind != "medications" && kind != "routes" {
-        return Err(CommandError::new(codes::INVALID, "that is not a kind of health data"));
+        return Err(CommandError::new(codes::INVALID, "that isn’t a kind of health data"));
     }
     sync::reset_health_kind(&app, &kind).await?;
     sync::sync(&app).await;
@@ -279,7 +279,7 @@ fn clean_limit_id(raw: &str) -> CommandResult<String> {
     if valid {
         Ok(id.to_string())
     } else {
-        Err(CommandError::new(codes::INVALID, "that is not a limit's id"))
+        Err(CommandError::new(codes::INVALID, "that isn’t a limit’s id"))
     }
 }
 
@@ -307,7 +307,7 @@ pub async fn keyboard_clear(app: AppHandle) -> CommandResult<()> {
 }
 
 /// What the camera view says while it looks. Android's scanner shows its own.
-const SCAN_PROMPT: &str = "Point the camera at the code on your computer's screen";
+const SCAN_PROMPT: &str = "Point the camera at the code on your computer’s screen";
 
 /// Read the QR code another computer shows -- a pairing or invitation link --
 /// with the camera, for the connect screen to use as if it had been pasted.

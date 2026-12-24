@@ -113,7 +113,7 @@ async fn start_research(svc: Arc<Service>, _ctx: Ctx, args: StartResearch) -> Co
 /// cancelling it would rewrite what happened to it.
 async fn cancel_job(svc: Arc<Service>, _ctx: Ctx, args: JobRef) -> CommandResult<Job> {
     let vault = svc.require()?;
-    let job = blocking(move || Ok(vault.cancel_job(args.id, "cancelled by you")?)).await?;
+    let job = blocking(move || Ok(vault.cancel_job(args.id, "canceled by you")?)).await?;
     // `conversation_id` is the job's own transcript, never the thread that
     // asked, so stopping what runs there cannot stop somebody mid-sentence.
     if let Some(transcript) = job.conversation_id {
@@ -175,14 +175,14 @@ fn unanswerable(job: &Job) -> Option<&'static str> {
     }
     let why = match job.status {
         JobStatus::Queued | JobStatus::Running | JobStatus::Waiting => {
-            "that job has not finished yet, so there is nothing to answer from"
+            "that work isn’t finished, so there is nothing to answer from"
         }
-        JobStatus::Failed => "that job failed, so there is nothing to answer from",
-        JobStatus::Cancelled => "that job was cancelled, so there is nothing to answer from",
+        JobStatus::Failed => "that work failed, so there is nothing to answer from",
+        JobStatus::Cancelled => "that work was canceled, so there is nothing to answer from",
         JobStatus::Done if job.asked_in.is_none() => {
-            "that job was not started from a conversation, so there is nobody to answer"
+            "that work wasn’t started from a chat, so there is nobody to answer"
         }
-        JobStatus::Done if job.answered => "that job has already been answered",
+        JobStatus::Done if job.answered => "that work has already been answered",
         JobStatus::Done => return None,
     };
     Some(why)
@@ -319,7 +319,7 @@ mod tests {
         assert!(unanswerable(&failed).unwrap().contains("failed"));
 
         let mut cancelled = queued;
-        cancelled.cancel("cancelled by you").unwrap();
+        cancelled.cancel("canceled by you").unwrap();
         assert!(unanswerable(&cancelled).unwrap().contains("cancelled"));
     }
 

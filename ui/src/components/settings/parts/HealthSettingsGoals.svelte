@@ -52,7 +52,14 @@
   }
 
   const GOALS: GoalField[] = [
-    { key: 'moveKcal', label: 'Move', unit: '', metric: 'active_energy', min: 50, max: 10000 },
+    {
+      key: 'moveKcal',
+      label: 'Active energy',
+      unit: '',
+      metric: 'active_energy',
+      min: 50,
+      max: 10000,
+    },
     { key: 'exerciseMin', label: 'Exercise', unit: 'min', min: 1, max: 600 },
     { key: 'standHours', label: 'Stand', unit: 'hours', min: 1, max: 24 },
     { key: 'steps', label: 'Steps', unit: 'steps', min: 500, max: 100000 },
@@ -81,13 +88,13 @@
   }
 
   const TARGETS: TargetField[] = [
-    { key: 'kcal', label: 'Energy', unit: '', metric: 'dietary_energy', min: 500, max: 10000 },
+    { key: 'kcal', label: 'Calories', unit: '', metric: 'dietary_energy', min: 500, max: 10000 },
     { key: 'proteinG', label: 'Protein', unit: 'g', min: 5, max: 500 },
-    { key: 'carbsG', label: 'Carbohydrate', unit: 'g', min: 5, max: 1000 },
+    { key: 'carbsG', label: 'Carbs', unit: 'g', min: 5, max: 1000 },
     { key: 'fatG', label: 'Fat', unit: 'g', min: 5, max: 500 },
-    { key: 'fiberG', label: 'Fibre', unit: 'g', min: 1, max: 200 },
+    { key: 'fiberG', label: 'Fiber', unit: 'g', min: 1, max: 200 },
     { key: 'sodiumMg', label: 'Sodium', unit: 'mg', min: 100, max: 20000 },
-    { key: 'carbsPerMealG', label: 'Carbohydrate per meal', unit: 'g', min: 5, max: 500 },
+    { key: 'carbsPerMealG', label: 'Carbs per meal', unit: 'g', min: 5, max: 500 },
   ]
 
   function saveTarget(t: TargetField, n: number | null) {
@@ -131,7 +138,7 @@
     const low = which === 'weeklySetsLow' ? next : current.training.weeklySetsLow
     const high = which === 'weeklySetsHigh' ? next : current.training.weeklySetsHigh
     if (high < low) {
-      trainingProblem = 'The top of the range has to be at least the bottom.'
+      trainingProblem = 'The most must be at least the fewest.'
       return
     }
     if (next !== current.training[which]) {
@@ -153,7 +160,7 @@
 {:else}
   <SettingsSection
     title="Activity goals"
-    note="For the meters on Today and Activity. Nothing here is a recommendation."
+    note="Shown on the Overview and Activity. Set what suits you."
   >
     {#each GOALS as g (g.key)}
       <NumberRow
@@ -182,11 +189,11 @@
       />
     {/each}
     <ChoiceRow
-      label="Daily nutrient figures"
+      label="Compare nutrients with"
       value={settings.nutrition.dailyValues === 'label' ? 'label' : ''}
       options={[
-        { value: '', label: 'Automatic (from sex and age)' },
-        { value: 'label', label: 'Food label Daily Values' },
+        { value: '', label: 'Amounts for your sex and age' },
+        { value: 'label', label: 'Food label amounts' },
       ]}
       onchange={setDailyValues}
     />
@@ -194,8 +201,8 @@
 
   <SettingsSection
     title="Training targets"
-    note="Nothing here is a recommendation."
-    info="The band of working sets a week you aim for on each muscle, drawn on Training and on the body, and how long the rest timer runs between sets."
+    note="Set what suits you."
+    info="Weekly sets to aim for on each muscle, shown in Training and on the body, and how long the rest timer runs."
   >
     <NumberRow
       label="Fewest sets a week, per muscle"

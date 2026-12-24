@@ -90,9 +90,9 @@ where
         SampleFormat::F32 => build::<f32, _, _>(device, config, free_rx, deliver, on_error),
         other => return Err(AudioError(format!("unsupported {what} sample format {other}"))),
     }
-    .map_err(|e| AudioError(format!("could not open the {what}: {e}")))?;
+    .map_err(|e| AudioError(format!("couldn’t open the {what}: {e}")))?;
 
-    stream.play().map_err(|e| AudioError(format!("could not start the {what}: {e}")))?;
+    stream.play().map_err(|e| AudioError(format!("couldn’t start the {what}: {e}")))?;
     Ok((stream, free_tx))
 }
 

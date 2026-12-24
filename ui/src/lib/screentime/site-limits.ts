@@ -60,7 +60,7 @@ export const MAX_APP_ID = 200
 
 /** What a limit that names neither websites nor apps covers: whatever was
  *  chosen for it on an iPhone, which this vault never sees. */
-export const IPHONE_ONLY = 'Apps chosen on an iPhone'
+export const IPHONE_ONLY = 'Apps picked on your iPhone'
 
 /** A short id of `[A-Za-z0-9_-]` for a new limit. */
 export function newLimitId(): string {

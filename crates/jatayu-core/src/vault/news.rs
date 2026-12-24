@@ -170,7 +170,7 @@ impl Vault {
             if let Some(body) = body
                 && body.story_id != story.id
             {
-                return Err(Error::Invalid("a story's body names a different story".into()));
+                return Err(Error::Invalid("a story’s body names a different story".into()));
             }
         }
         let inserted = self.with_news(|n| n.insert_stories(stories))?;
@@ -456,7 +456,7 @@ fn validate_source(source: &NewsSource) -> Result<()> {
             let lower = url.to_ascii_lowercase();
             if !(lower.starts_with("https://") || lower.starts_with("http://")) {
                 return Err(Error::Invalid(
-                    "a feed's address must start with https:// or http://".into(),
+                    "a feed’s address must start with https:// or http://".into(),
                 ));
             }
         }
@@ -464,14 +464,14 @@ fn validate_source(source: &NewsSource) -> Result<()> {
         SourceKind::Mail { sender, .. } => {
             if !sender.contains('@') {
                 return Err(Error::Invalid(
-                    "a newsletter source needs the sender's address".into(),
+                    "a newsletter source needs the sender’s address".into(),
                 ));
             }
         }
     }
     if source.trash_mail && !matches!(source.kind, SourceKind::Mail { .. }) {
         return Err(Error::Invalid(
-            "only a newsletter followed from Mail can move its email to Trash".into(),
+            "only a newsletter followed from Mail can move its messages to Trash".into(),
         ));
     }
     if let Some(r) = source.retention

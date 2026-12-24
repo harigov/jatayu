@@ -461,7 +461,7 @@ async fn the_digest_is_fenced_as_other_peoples_words_and_the_instructions_ask_fo
 
     // And the account it wrote is kept after the counts, on lines of its own.
     assert!(
-        run.summary.starts_with("0 proposals, 0 memories, 0 notes.\n\nNoticed:"),
+        run.summary.starts_with("0 suggestions, 0 memories, 0 notes.\n\nNoticed:"),
         "{:?}",
         run.summary
     );

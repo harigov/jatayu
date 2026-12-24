@@ -666,7 +666,7 @@ fn subject(vault: &Vault, job: Job) -> CommandResult<Subject> {
             if !matches!(entry.status, FileStatus::Present) {
                 return Err(CommandError::new(
                     codes::INVALID,
-                    "That recording is in the trash or missing from the files folder, so it \
+                    "That recording is in Recently deleted or missing from the files folder, so it \
                      cannot be transcribed.",
                 ));
             }
@@ -2415,7 +2415,7 @@ mod tests {
             .await;
         // A transcript, and no medium model set up in this vault.
         let e = article::write_article(&f.svc, ep.id).await.unwrap_err();
-        assert!(e.message.starts_with("The article could not be written: "), "{}", e.message);
+        assert!(e.message.starts_with("Couldn’t write the article: "), "{}", e.message);
         assert!(e.message.contains("Settings"), "{}", e.message);
         assert!(article::ready(&f.vault, ep.id).is_err());
         files::settled().await;
@@ -2635,7 +2635,7 @@ mod tests {
         let (ended, _) = run(&f, &seams(None), Work::Topics(timed.id)).await;
         assert_eq!(
             failure(&ended),
-            "Topics need the Small model: set one up in Settings \u{2192} Models."
+            "Topics need the Fast model: set one up in Settings \u{2192} Models."
         );
 
         // Nothing to go on yet is not a failure: the transcript asks when it
@@ -3151,7 +3151,7 @@ mod tests {
 
         let e = article::ready(&f.vault, ep.id).unwrap_err();
         assert!(
-            e.message.starts_with("This episode's transcript is in the trash"),
+            e.message.starts_with("This episode’s transcript is in Recently deleted"),
             "{}",
             e.message
         );

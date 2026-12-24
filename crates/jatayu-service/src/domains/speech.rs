@@ -109,7 +109,7 @@ fn speech_id(id: &str) -> CommandResult<&str> {
 
 fn parse_local_model(id: &str) -> CommandResult<LocalModel> {
     LocalModel::from_id(id)
-        .ok_or_else(|| CommandError::new(codes::INVALID, format!("{id} is not a local recogniser")))
+        .ok_or_else(|| CommandError::new(codes::INVALID, format!("{id} is not a local recognizer")))
 }
 
 /// Whether this copy could run the speech model `id`: every one but a
@@ -239,7 +239,7 @@ async fn owner_voice(
     if !ctx.is_present() {
         return Err(CommandError::new(
             codes::FORBIDDEN,
-            "the owner's recorded voice only goes to a desk of their own",
+            "the owner’s recorded voice only goes to a desk of their own",
         ));
     }
     #[cfg(feature = "speech")]

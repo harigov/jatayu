@@ -83,7 +83,7 @@ function unreached(email, name = '') {
   assert.equal(mixed.title, 'Unsubscribed from 2 senders', 'the senders asked are counted')
   assert.equal(
     mixed.body,
-    "2 senders only unsubscribe on their website; couldn't unsubscribe from 1 sender.",
+    '2 senders only unsubscribe on their website; couldn’t unsubscribe from 1 sender.',
     'what is left over is said after',
   )
   assert.equal(mixed.ok, true, 'somebody was asked, so it went')
@@ -98,8 +98,8 @@ function unreached(email, name = '') {
   assert.equal(none.ok, false)
 
   const failed = summarize([unreached('e@five.example.com')])
-  assert.equal(failed.title, "Couldn't unsubscribe")
-  assert.equal(failed.body, "Couldn't unsubscribe from 1 sender.")
+  assert.equal(failed.title, 'Couldn’t unsubscribe')
+  assert.equal(failed.body, 'Couldn’t unsubscribe from 1 sender.')
   assert.equal(failed.ok, false)
 }
 
@@ -157,8 +157,8 @@ function unreached(email, name = '') {
   assert.match(nameless, /newsletter@economist\.example\.com/, 'no name: the address')
   assert.match(nameless, /their page/, 'no host: still a page')
 
-  assert.match(manyDetail(1), /^The sender is/)
-  assert.match(manyDetail(3), /Each of the 3 senders/)
+  assert.match(manyDetail(1), /^Jatayu asks them/)
+  assert.match(manyDetail(3), /all 3 senders/)
 }
 
 {

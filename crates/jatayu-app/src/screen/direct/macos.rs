@@ -5,7 +5,7 @@ use enigo::Key;
 pub(super) const NO_HAND: &str = "Jatayu may not use the mouse and keyboard yet. They can allow it in System \
                        Settings, under Privacy & Security, Accessibility.";
 
-pub(super) const NO_EYES: &str = "Jatayu could not see the screen. They can allow it in System Settings, \
+pub(super) const NO_EYES: &str = "Jatayu couldn’t see the screen. They can allow it in System Settings, \
                        under Privacy & Security, Screen Recording.";
 
 #[link(name = "CoreGraphics", kind = "framework")]

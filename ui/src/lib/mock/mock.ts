@@ -34,6 +34,7 @@ import { attachMockMemories } from './mock-memory-topics'
 import { connectMockGoals } from './mock-plans'
 import { mockMeasuresInit } from './mock-measures'
 import { mockFreshVault } from './mock-setup'
+import { noAccounts } from './mock-accounts'
 import { isMockFilesCommand, mockFilesInvoke, mockMadePicture } from './mock-files'
 import { mockFollowUps } from './mock-mail'
 import {
@@ -77,7 +78,8 @@ import { trackerDaysOf, mockKarma } from './mock-tracking'
 import { agentMessages, mockPending, mockPendingSite, mockRunning } from './mock-assistant'
 import type { MockAnswer } from './mock-assistant'
 
-const PASSWORD = 'jatayu'
+/** Only `create_vault` changes it. */
+let mockPassword = 'jatayu'
 
 /** A soft gradient standing in for a photograph. */
 function swatch(a: string, b: string, label: string): string {
@@ -248,7 +250,7 @@ function mockRecoveryCode(): string {
 function status(): VaultStatus {
   return {
     name: 'My Journal',
-    recoverySet: MOCK_MULTI_USER ? mockRecoverySet : undefined,
+    recoverySet: MOCK_MULTI_USER || mockRecoverySet ? mockRecoverySet : undefined,
     backend: 'sqlite',
     unlocked,
     encrypted: true,
@@ -467,14 +469,14 @@ export const mockInvoke = async <T>(
             id: 'sqlite',
             name: 'On this computer',
             description:
-              'A SQLite database in the vault folder — fastest, works offline (recommended)',
+              'In a file here. The fastest, and it works offline. Right for nearly everybody.',
             settings: [],
           },
           {
             id: 'postgres',
             name: 'On a Postgres server',
             description:
-              'A Postgres database — Supabase or your own, reachable from more than one computer',
+              'In a Postgres database you run or rent, such as Supabase. For people who already have one.',
             settings: [
               {
                 key: 'url',
@@ -533,12 +535,17 @@ export const mockInvoke = async <T>(
       } satisfies Bootstrap as T
 
     case 'unlock':
-      if (args.password !== PASSWORD) throw new VaultError('bad_password', 'incorrect password')
+      if (args.password !== mockPassword) throw new VaultError('bad_password', 'incorrect password')
       refuseForVersion()
       unlocked = true
       return status() as T
 
     case 'create_vault':
+      // The rest of the visit is with the password just chosen.
+      if (typeof args.password === 'string') mockPassword = args.password
+      mockRecoverySet = false
+      noAccounts()
+      calendars.length = 0
       unlocked = true
       return status() as T
 
@@ -556,7 +563,7 @@ export const mockInvoke = async <T>(
 
     case 'connect_remote_login':
       if (!MOCK_MULTI_USER) throw new VaultError('unsupported', 'no server in the mock')
-      if (args.password !== PASSWORD) throw new VaultError('bad_password', 'incorrect password')
+      if (args.password !== mockPassword) throw new VaultError('bad_password', 'incorrect password')
       unlocked = true
       return {
         status: status(),
@@ -574,7 +581,7 @@ export const mockInvoke = async <T>(
       } as T
 
     case 'enable_remote_unlock':
-      if (args.password !== PASSWORD) throw new VaultError('bad_password', 'incorrect password')
+      if (args.password !== mockPassword) throw new VaultError('bad_password', 'incorrect password')
       mockRemoteUnlock = true
       return true as T
 
@@ -589,19 +596,19 @@ export const mockInvoke = async <T>(
           'this window is looking at a vault on this computer; its key is kept here',
         )
       }
-      if (args.on && args.password !== PASSWORD) {
+      if (args.on && args.password !== mockPassword) {
         throw new VaultError('bad_password', 'incorrect password')
       }
       mockTrustsLogin = !!args.on
       return mockTrustsLogin as T
 
     case 'set_recovery_code':
-      if (args.password !== PASSWORD) throw new VaultError('bad_password', 'incorrect password')
+      if (args.password !== mockPassword) throw new VaultError('bad_password', 'incorrect password')
       mockRecoverySet = true
       return { code: mockRecoveryCode() } as T
 
     case 'clear_recovery_code':
-      if (args.password !== PASSWORD) throw new VaultError('bad_password', 'incorrect password')
+      if (args.password !== mockPassword) throw new VaultError('bad_password', 'incorrect password')
       mockRecoverySet = false
       return undefined as T
 
@@ -617,7 +624,7 @@ export const mockInvoke = async <T>(
       ) as T
 
     case 'change_password':
-      if (args.current !== PASSWORD) throw new VaultError('bad_password', 'incorrect password')
+      if (args.current !== mockPassword) throw new VaultError('bad_password', 'incorrect password')
       return undefined as T
 
     case 'set_opens_itself':
@@ -639,7 +646,7 @@ export const mockInvoke = async <T>(
       throw new VaultError('unsupported', 'Pairing another desktop works in the desktop app.')
 
     case 'verify_password':
-      if (args.password !== PASSWORD) throw new VaultError('bad_password', 'incorrect password')
+      if (args.password !== mockPassword) throw new VaultError('bad_password', 'incorrect password')
       return undefined as T
 
     case 'set_auto_lock':

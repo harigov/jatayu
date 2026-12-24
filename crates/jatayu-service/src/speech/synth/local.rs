@@ -182,7 +182,7 @@ mod in_worker {
                         let samples = wire::bytes_to_i16s(&reply.payload).ok_or_else(|| {
                             CommandError::new(
                                 codes::INTERNAL,
-                                "the engine's speech was not understood",
+                                "the engine’s speech was not understood",
                             )
                         })?;
                         return Ok(Speech { samples, sample_rate: said.sample_rate });

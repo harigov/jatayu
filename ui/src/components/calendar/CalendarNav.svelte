@@ -14,7 +14,7 @@
   import { calendar } from '../../lib/calendar/calendar.svelte'
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { addMonths, todayIso } from '../../lib/time'
-  import { relativeTime } from '../../lib/format'
+  import { plural, relativeTime } from '../../lib/format'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import {
@@ -29,6 +29,7 @@
   import { sidebar } from '../../lib/shell/sidebar.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import SideHead from '../ui/sidebar/SideHead.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import AddCalendar from './AddCalendar.svelte'
@@ -102,6 +103,7 @@
   /** The row's tooltip: where it came from, and what it can take. */
   function rowTitle(cal: CalendarInfo): string {
     const origin = originLabel(cal)
+    if (cal.lastError) return `${origin}. Its earlier events are still here.`
     if (cal.access === 'needsSignIn') {
       return `${origin}. Sign in to ${accountLabel(cal) ?? 'its account'} again to add events here.`
     }
@@ -143,14 +145,14 @@
         // like the rows in `calendarMenu`.
         calendar.thisComputerOn
           ? {
-              label: 'Switch this computer off',
+              label: 'Turn off the Jatayu calendar',
               icon: 'monitor',
               hint: target ? `only ${target.name}` : 'choose a calendar first',
               disabled: !target,
               run: () => calendar.setThisComputer(false),
             }
           : {
-              label: 'Use this computer again',
+              label: 'Turn on the Jatayu calendar',
               icon: 'monitor',
               run: () => calendar.setThisComputer(true),
             },
@@ -212,7 +214,7 @@
       {
         // The label says which way it goes, so there is no tick as well: one
         // row cannot both be a switch and describe the thing it switches.
-        label: cal.visible ? 'Hide from the grid' : 'Show on the grid',
+        label: cal.visible ? 'Hide' : 'Show',
         icon: cal.visible ? 'hidden' : 'calendar',
         run: () => calendar.toggleVisible(cal.id),
       },
@@ -237,14 +239,15 @@
         run: () => panels.openSettings('accounts'),
       },
       {
-        label: 'Colour',
+        label: 'Color',
         dot: cal.color,
         items: colourItems(cal.color, (color) => calendar.setCalendarColor(cal.id, color)),
       },
       {
-        // Areas only: a feed serves one, and its events are not each yours
+        // Areas only: a feed belongs to one, and its events are not each yours
         // to file under a goal.
-        label: 'Serves',
+        label: 'Area',
+        hint: 'for your time reports',
         icon: 'compass',
         items: purposeItems(
           cal.areaId ? { type: 'area', id: cal.areaId } : null,
@@ -274,7 +277,7 @@
   function localCalendarMenu(): MenuItem[] {
     return tidyMenu([
       {
-        label: calendar.thisComputerVisible ? 'Hide from the grid' : 'Show on the grid',
+        label: calendar.thisComputerVisible ? 'Hide' : 'Show',
         icon: calendar.thisComputerVisible ? 'hidden' : 'calendar',
         run: () => calendar.setThisComputerVisible(!calendar.thisComputerVisible),
       },
@@ -292,7 +295,7 @@
     return tidyMenu([
       { label: 'Add a calendar…', icon: 'plus', run: startAdding },
       anySubscribed && {
-        label: 'Refresh every calendar',
+        label: 'Refresh all calendars',
         icon: 'refresh',
         disabled: calendar.syncing,
         run: () => calendar.syncAll(),
@@ -364,7 +367,7 @@
       <button
         class="tick"
         style="--dot: {cal.color}"
-        aria-label="Show {cal.name} on the grid"
+        aria-label="Show {cal.name}"
         aria-pressed={cal.visible}
         onclick={() => calendar.toggleVisible(cal.id)}
       >
@@ -390,7 +393,7 @@
         </span>
         {#if cal.lastError}
           <!-- Said on the row as well as in the tooltip: a phone has no hover. -->
-          <span class="reason">Couldn’t be reached</span>
+          <span class="reason">Couldn’t refresh</span>
         {/if}
       </button>
       {#if cal.origin.type !== 'file'}
@@ -419,7 +422,7 @@
     <button
       class="tick"
       style="--dot: var(--accent)"
-      aria-label="Show this computer on the grid"
+      aria-label="Show the Jatayu calendar"
       aria-pressed={calendar.thisComputerVisible}
       onclick={() => calendar.setThisComputerVisible(!calendar.thisComputerVisible)}
     >
@@ -427,12 +430,10 @@
     </button>
     <button
       class="side-text"
-      title={localDefault
-        ? 'Your own time on this computer. New events go here.'
-        : 'Your own time on this computer'}
+      title={localDefault ? 'Your own time blocks. New events go here.' : 'Your own time blocks'}
       onclick={() => calendar.setThisComputerVisible(!calendar.thisComputerVisible)}
     >
-      <span class="cname">This computer</span>
+      <span class="cname">Jatayu</span>
       <span class="cmeta">
         Your own time
         {#if localDefault}
@@ -440,6 +441,10 @@
         {/if}
       </span>
     </button>
+    <InfoTip
+      label="About the Jatayu calendar"
+      text="Time you set aside here stays in your vault. It isn’t sent to Google, Apple or Outlook."
+    />
   </div>
 
   {#each plainCalendars as cal (cal.id)}
@@ -474,38 +479,29 @@
              again is still where new events are meant to go, and the note
              below says why nothing can be added; with it on, they go here. -->
         <span class="newname"
-          >{target?.name ?? (calendar.thisComputerOn ? null : stale?.name) ?? 'This computer'}</span
+          >{target?.name ?? (calendar.thisComputerOn ? null : stale?.name) ?? 'Jatayu'}</span
         >
         <span class="newchev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
       </button>
     </div>
     {#if !calendar.thisComputerOn}
-      <p class="blank quiet">This computer is switched off: nothing new is put on it.</p>
+      <p class="blank quiet">The Jatayu calendar is off. New events don’t go there.</p>
     {/if}
     {#if stale}
       <p class="blank quiet">
-        {stale.name} needs you to sign in to {accountLabel(stale) ?? 'its account'} again before events
-        can be added to it{calendar.thisComputerOn
-          ? '; until then they stay on this computer.'
-          : '. Until then nothing new can be added.'}
-        <button class="textlink" onclick={() => panels.openSettings('accounts')}>
-          Open Accounts
-        </button>
+        Sign in to {accountLabel(stale) ?? 'its account'} again to add events to {stale.name}.
+        {calendar.thisComputerOn
+          ? 'Until then they go to the Jatayu calendar.'
+          : 'Until then you can’t add events.'}
+        <button class="textlink" onclick={() => panels.openSettings('accounts')}> Sign in </button>
       </p>
     {/if}
   {/if}
 
   {#if calendar.calendars.length === 0}
     <p class="blank">
-      Nothing subscribed. Add the secret address of a Google, Outlook or Apple calendar -- or one of
-      a signed-in account's own calendars -- and its events appear here beside your own time.
-    </p>
-  {/if}
-
-  {#if calendar.calendars.some((c) => c.lastError)}
-    <p class="blank quiet">
-      A calendar that cannot be reached keeps the events it already had, so a dropped connection
-      never empties one.
+      No other calendars yet. Add your Google, Outlook or Apple calendar to see its events here.
+      <button class="textlink" onclick={startAdding}>Add a calendar</button>
     </p>
   {/if}
 </nav>
@@ -521,7 +517,10 @@
   {#if pendingDelete}
     <ConfirmDialog
       title={'Unsubscribe from “' + pendingDelete.name + '”?'}
-      detail="Its {pendingDelete.events} events are removed from this vault. Nothing on the calendar it came from is touched, and you can subscribe again with the same address."
+      detail="{plural(
+        pendingDelete.events,
+        'event',
+      )} will be removed from Jatayu. The original calendar doesn’t change, and you can add it again."
       confirmLabel="Unsubscribe"
       onconfirm={remove}
       oncancel={() => (pendingDelete = null)}

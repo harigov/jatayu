@@ -71,7 +71,7 @@ export const STARTER_TOPICS: readonly StarterTopic[] = [
   },
   {
     name: 'Vocabulary',
-    aim: 'Use the exact word when speaking and writing, not only recognise it.',
+    aim: 'Use the exact word when speaking and writing, not only recognize it.',
     skills: [],
   },
   {
@@ -115,12 +115,12 @@ export const MODE_LABELS: Record<PracticeCaseMode, string> = {
 export const SHOWN_LABELS: Record<PracticeMarkShown, string> = {
   shown: 'Showed it',
   notShown: 'Missed it',
-  notTested: 'Did not come up',
+  notTested: 'Didn’t come up',
 }
 
 /** "5 cards · about 4 minutes". */
 export function sessionLine(plan: PracticeSessionPlan): string {
-  if (plan.cards === 0) return 'Nothing to go over today'
+  if (plan.cards === 0) return 'Nothing due today'
   return `${plural(plan.cards, 'card')} · about ${plural(Math.max(1, plan.minutes), 'minute')}`
 }
 
@@ -129,12 +129,12 @@ export function topicLine(summary: PracticeTopicSummary): string {
   const { any, counts, open, topic } = summary
   const parts: string[] = []
   if (topic.paused) parts.push('Paused')
-  if (open > 0) parts.push(`${open} open`)
+  if (open > 0) parts.push(`${open} in progress`)
   if (counts.cards > 0) parts.push(plural(counts.cards, 'card'))
-  if (counts.waiting > 0) parts.push(`${counts.waiting} waiting`)
-  if (counts.stuck > 0) parts.push(`${counts.stuck} stuck`)
+  if (counts.waiting > 0) parts.push(`${counts.waiting} not started`)
+  if (counts.stuck > 0) parts.push(plural(counts.stuck, 'needs rewriting', 'need rewriting'))
   if (parts.length > 0) return parts.join(' · ')
-  return any ? 'Nothing open' : 'Nothing in it yet'
+  return any ? 'Nothing in progress' : 'Nothing here yet'
 }
 
 /** Whether the work on something was given up on, so that somebody has to
@@ -173,9 +173,9 @@ export function rowLine(row: PracticeRow, now = new Date()): string {
 function cardLine(row: PracticeRow, now: Date): string {
   switch (row.state) {
     case 'waiting':
-      return 'Waiting to be begun'
+      return 'Not started'
     case 'stuck':
-      return 'Stuck: missed four times in a row'
+      return 'Missed 4 times in a row'
     case 'retired':
       return 'Put away'
     default:

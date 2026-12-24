@@ -96,7 +96,7 @@ pub async fn draft(svc: &Service, answers: &InterviewAnswers) -> CommandResult<I
             let access = vault.model_access(ModelTier::Medium).map_err(|e| {
                 CommandError::new(
                     codes::QUICK,
-                    format!("there is no Medium model to write the draft with yet: {e}"),
+                    format!("there is no Everyday model to write the draft with yet: {e}"),
                 )
             })?;
             let areas: Vec<String> = vault
@@ -111,7 +111,7 @@ pub async fn draft(svc: &Service, answers: &InterviewAnswers) -> CommandResult<I
         .await?
     };
     let client = crate::llm::client_for(&access)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
     let answer = crate::quick::run_prompt(
         client,
         &access.config.model,

@@ -369,7 +369,7 @@ async fn running_result(
 /// What a recogniser that panicked, or was cut off, leaves for the utterance.
 fn failed(e: JoinError) -> CommandError {
     tracing::warn!(error = %e, "speech recognition failed");
-    CommandError::new(codes::INTERNAL, "The speech recogniser stopped unexpectedly.")
+    CommandError::new(codes::INTERNAL, "Speech recognition stopped unexpectedly. Try again.")
 }
 
 /// Number what the detector finds, tell the caller at once, and have each
@@ -423,7 +423,7 @@ async fn work(
                 // behind this one.
                 tokio::time::timeout(deadline, hearing).await.unwrap_or_else(|_| {
                     tracing::warn!(?deadline, "speech recognition took too long");
-                    Err(CommandError::new(codes::NETWORK, "The speech recogniser took too long."))
+                    Err(CommandError::new(codes::NETWORK, "Speech recognition took too long. Try again."))
                 })
             });
             running = Some(Running { job, task });
@@ -746,7 +746,7 @@ mod tests {
         tokio::time::pause();
         let paused_at = tokio::time::Instant::now();
         let hung = events.recv().await.expect("an event");
-        assert_eq!(show(&hung), "T1 0-1000 failed The speech recogniser took too long.");
+        assert_eq!(show(&hung), "T1 0-1000 failed Speech recognition took too long. Try again.");
         // Not before the floor and twice its second of audio.
         assert!(paused_at.elapsed() >= Duration::from_secs(32));
         let next = events.recv().await.expect("an event");

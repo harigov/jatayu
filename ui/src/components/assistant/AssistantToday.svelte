@@ -40,9 +40,9 @@
       case 'ignored':
         return 'No answer'
       case 'held':
-        return 'Would have sent (held)'
+        return 'Not sent (practice)'
       case 'failed':
-        return 'Could not be sent'
+        return 'Couldn’t send'
       default:
         return c.expectsReply ? 'Sent, waiting for an answer' : 'Sent'
     }
@@ -85,17 +85,17 @@
     <p class="heading">Today</p>
     {#if view.nextWake}
       <p class="hint">
-        Next look in: <b
+        Next check: <b
           >{friendlyDate(localDay(view.nextWake.at))} at {formatInstantTime(view.nextWake.at)}</b
         >
         — {view.nextWake.reason}
       </p>
     {:else}
-      <p class="hint">It has not set a time to look in next.</p>
+      <p class="hint">No next check planned.</p>
     {/if}
 
     {#if today.length === 0}
-      <p class="hint">It has not been in touch today.</p>
+      <p class="hint">No messages from Jatayu today.</p>
     {:else}
       <ul class="contacts">
         {#each today as c (c.id)}
@@ -114,22 +114,20 @@
     {/if}
 
     {#if agent.settings && !agent.settings.reachOut}
-      <p class="hint">
-        Reaching out is off, so it is practising: it plans and decides, and nothing here was sent.
-      </p>
+      <p class="hint">“Message me first” is off, so nothing here was sent.</p>
     {/if}
 
     <div class="row">
       {#if view.thread}
         <button class="link" onclick={() => void openThread(view.thread!)}>
-          Open today’s conversation
+          Open today’s chat
         </button>
       {/if}
       <button
         class="btn btn-sm btn-outline"
         disabled={assistantDay.thinking || noThinkingLeft}
         title={noThinkingLeft
-          ? 'It has used today’s times to think it through; raise the limit under Settings → Assistant → Proactive.'
+          ? 'Today’s deeper reviews are used up. Raise the limit in Settings → Assistant.'
           : undefined}
         onclick={() => void thinkNow()}
       >

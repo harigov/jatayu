@@ -39,9 +39,9 @@
 // words. Two spellings of one action share the id; the first is the one shown.
 
 import { agent } from '../assistant/agent.svelte'
+import { help } from '../help/help.svelte'
 import { api, isWeb, mobileShell } from '../api'
 import { APPS, BAR_ORDER, hasSidebar } from '../apps'
-import { appLock } from '../phone/applock.svelte'
 import { canOpenWindows, pinned } from './appwindow'
 import { calendar } from '../calendar/calendar.svelte'
 import { EDITOR_KEYS, SCREEN_KEYS } from '../editor/editor-keys'
@@ -544,7 +544,7 @@ export const GROUPS = [
   'Go to',
   'Journal',
   'Notes',
-  'Todo',
+  'Tasks',
   'Calendar',
   'Library',
   'Mail',
@@ -554,7 +554,7 @@ export const GROUPS = [
   'Files',
   'Health',
   'Practice',
-  'Overview',
+  'Home',
   'Assistant',
   'Vault',
 ] as const
@@ -640,7 +640,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'go:back',
     keys: 'mod+[',
-    label: 'Back to the app before',
+    label: 'Previous app',
     group: 'Go to',
     whileTyping: true,
     when: () => !isWeb && anywhere() && app.visited(-1) !== null,
@@ -649,7 +649,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'go:forward',
     keys: 'mod+]',
-    label: 'Forward again',
+    label: 'Next app in history',
     group: 'Go to',
     whileTyping: true,
     when: () => !isWeb && anywhere() && app.visited(1) !== null,
@@ -657,7 +657,7 @@ export const ACTIONS: Row[] = [
   },
   {
     keys: 'mod+j',
-    label: 'The next app',
+    label: 'Cycle through apps',
     group: 'Go to',
     whileTyping: true,
     when: anywhere,
@@ -668,7 +668,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'app:new',
     keys: 'c',
-    label: 'New, in this app',
+    label: 'New in this app',
     group: 'Everywhere',
     when: inAnyApp,
     run: () => create(),
@@ -676,7 +676,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'app:new',
     keys: 'mod+n',
-    label: 'New, in this app',
+    label: 'New in this app',
     group: 'Everywhere',
     whileTyping: true,
     when: inAnyApp,
@@ -704,7 +704,7 @@ export const ACTIONS: Row[] = [
   ...['z', 'mod+z'].map((keys): Row => ({
     id: 'app:undo',
     keys,
-    label: 'Undo what was just done',
+    label: 'Undo the last change',
     group: 'Everywhere',
     when: () => anywhere() && undoable() !== null,
     run: () => undoable()?.(),
@@ -736,7 +736,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'assistant:open',
     keys: 'a',
-    label: 'The assistant',
+    label: 'Ask Jatayu',
     group: 'Everywhere',
     // A window of one app has no rail to open; in the Assistant's own window
     // the key still finds the box.
@@ -750,7 +750,7 @@ export const ACTIONS: Row[] = [
     // Slack's key for the panel at the right, from inside a field too.
     id: 'assistant:open',
     keys: 'mod+.',
-    label: 'The assistant',
+    label: 'Ask Jatayu',
     group: 'Everywhere',
     whileTyping: true,
     when: () => anywhere() && agent.supported && (!pinned || app.section === 'assistant'),
@@ -789,7 +789,7 @@ export const ACTIONS: Row[] = [
   // answered -- and a lock takes every dialog with it on the way out.
   {
     keys: 'mod+s',
-    label: 'Write everything to disk now',
+    label: 'Save everything now',
     group: 'Everywhere',
     whileTyping: true,
     when: () => app.screen === 'main',
@@ -802,8 +802,10 @@ export const ACTIONS: Row[] = [
   {
     id: 'app:lock',
     keys: 'mod+l',
-    label: 'Lock the screen',
+    label: 'Lock this screen',
     group: 'Everywhere',
+    keywords: ['sign out', 'seal', 'away'],
+    icon: 'lock',
     whileTyping: true,
     when: () => app.screen === 'main',
     run: () => void app.lockScreen(),
@@ -823,6 +825,19 @@ export const ACTIONS: Row[] = [
     run: () => panels.toggleShortcuts(),
   })),
 
+  // F1 is help on Windows and Linux; a Mac's F1 dims the screen, and its own
+  // key for help is Cmd ?. Both work while typing, and on every screen.
+  ...['F1', 'mod+shift+?'].map((keys): Row => ({
+    id: 'app:help',
+    keys,
+    label: 'Help',
+    group: 'Everywhere',
+    keywords: ['how to', 'documentation', 'manual', 'guide', 'what is', 'support'],
+    icon: 'help',
+    whileTyping: true,
+    run: () => help.toggle(),
+  })),
+
   // ── Journal ─────────────────────────────────────────────────────────
   ...listKeys('journal', 'entry', stepEntry),
   ...pressKeys('journal', ['Enter'], 'edit', 'Write in this entry', () => app.selectedEntry),
@@ -837,7 +852,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'journal:today',
     keys: 't',
-    label: "Today's entry",
+    label: 'Today’s entry',
     group: 'Journal',
     when: here('journal'),
     run: () => void app.newEntry(),
@@ -859,7 +874,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'notes:pin',
     keys: 's',
-    label: 'Pin this note, or unpin it',
+    label: 'Pin or unpin this note',
     group: 'Notes',
     when: () => here('notes')() && !!notes.open,
     run: () => void notes.togglePinned(),
@@ -877,15 +892,15 @@ export const ACTIONS: Row[] = [
     id: 'todo:done',
     keys: 'e',
     label: 'Complete the task',
-    group: 'Todo',
+    group: 'Tasks',
     when: () => here('todo')() && !!todo.selectedTask,
     run: () => todo.toggleDone(todo.selectedTask!),
   },
   {
     id: 'todo:due',
     keys: 'h',
-    label: 'Put it off to another day…',
-    group: 'Todo',
+    label: 'Move to another day…',
+    group: 'Tasks',
     when: () => here('todo')() && !!todo.selectedTask,
     run: () => (todo.wantsDue = todo.selectedTask),
   },
@@ -894,8 +909,8 @@ export const ACTIONS: Row[] = [
   {
     id: 'todo:back',
     keys: 'Escape',
-    label: 'Close the task',
-    group: 'Todo',
+    label: 'Close task details',
+    group: 'Tasks',
     when: () => here('todo')() && !!todo.selectedTask && !voice.active,
     run: () => void todo.open(null),
   },
@@ -904,15 +919,15 @@ export const ACTIONS: Row[] = [
     id: 'todo:finished',
     keys: 'f',
     label: 'Show or hide finished tasks',
-    group: 'Todo',
+    group: 'Tasks',
     when: here('todo'),
     run: () => todo.setStatusFilter(todo.statusFilter === 'done' ? 'open' : 'done'),
   },
   {
     id: 'todo:layout',
     keys: 'b',
-    label: 'As a board, or a list',
-    group: 'Todo',
+    label: 'Switch between board and list',
+    group: 'Tasks',
     when: () => here('todo')() && todo.boardable,
     run: () => todo.setView(todo.effectiveView === 'board' ? 'list' : 'board'),
   },
@@ -923,21 +938,21 @@ export const ACTIONS: Row[] = [
   // why they are the only group here that is a move rather than an addition.
   {
     keys: 'd',
-    label: 'One day',
+    label: 'Day view',
     group: 'Calendar',
     when: here('calendar'),
     run: () => calendar.setView('day'),
   },
   {
     keys: 'w',
-    label: 'A week',
+    label: 'Week view',
     group: 'Calendar',
     when: here('calendar'),
     run: () => calendar.setView('week'),
   },
   {
     keys: 'm',
-    label: 'A month',
+    label: 'Month view',
     group: 'Calendar',
     when: here('calendar'),
     run: () => calendar.setView('month'),
@@ -961,7 +976,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'calendar:back',
     keys: 'Escape',
-    label: 'Close what is selected',
+    label: 'Close details',
     group: 'Calendar',
     when: () => here('calendar')() && calendar.selection !== null,
     run: () => (calendar.selection = null),
@@ -969,7 +984,7 @@ export const ACTIONS: Row[] = [
   // A block goes at once; an event, which may have guests, asks in its pane.
   ...DELETE_KEYS.map((keys): Row => ({
     keys,
-    label: 'Remove the selected block',
+    label: 'Remove the selected time block',
     group: 'Calendar',
     when: () => here('calendar')() && calendar.selection?.kind === 'block',
     run: () => removeSelectedBlock(),
@@ -984,17 +999,17 @@ export const ACTIONS: Row[] = [
     () => library.selected,
     (id) => library.open(id),
   ),
-  ...pressKeys('library', ['e'], 'status', 'Start it, or mark it done'),
+  ...pressKeys('library', ['e'], 'status', 'Start it or mark it done'),
   {
     id: 'library:favourite',
     keys: 's',
-    label: 'Favourite this item',
+    label: 'Favorite this item',
     group: 'Library',
     when: () => here('library')() && !!library.selected,
     run: () => void library.toggleFavourite(library.selected!),
   },
-  ...pressKeys('library', ['h'], 'upnext', 'Add to Up Next, or take it out'),
-  ...pressKeys('library', ['p'], 'listen', 'Listen, or pause'),
+  ...pressKeys('library', ['h'], 'upnext', 'Add to or remove from Up Next'),
+  ...pressKeys('library', ['p'], 'listen', 'Listen or pause'),
   ...pressKeys('library', DELETE_KEYS, 'delete', 'Delete this item…', () => library.selected),
   {
     id: 'library:back',
@@ -1008,7 +1023,7 @@ export const ACTIONS: Row[] = [
     // Not `v`, which moves a thing in every list where things can be moved.
     id: 'library:layout',
     keys: 'b',
-    label: 'As covers, or a list',
+    label: 'Switch between covers and list',
     group: 'Library',
     when: here('library'),
     run: () => library.setView(library.view === 'grid' ? 'list' : 'grid'),
@@ -1037,14 +1052,14 @@ export const ACTIONS: Row[] = [
   //   same reason.
   {
     keys: 'j',
-    label: 'Next thread',
+    label: 'Next conversation',
     group: 'Mail',
     when: here('mail'),
     run: () => stepThread(1),
   },
   {
     keys: 'k',
-    label: 'Previous thread',
+    label: 'Previous conversation',
     group: 'Mail',
     when: here('mail'),
     run: () => stepThread(-1),
@@ -1054,28 +1069,28 @@ export const ACTIONS: Row[] = [
   // scrolls with them once it is the pane last clicked. See `listOwnsArrows`.
   {
     keys: 'ArrowDown',
-    label: 'Next thread',
+    label: 'Next conversation',
     group: 'Mail',
     when: () => here('mail')() && listOwnsArrows(),
     run: () => stepThread(1),
   },
   {
     keys: 'ArrowUp',
-    label: 'Previous thread',
+    label: 'Previous conversation',
     group: 'Mail',
     when: () => here('mail')() && listOwnsArrows(),
     run: () => stepThread(-1),
   },
   {
     keys: 'shift+ArrowDown',
-    label: 'Select the next thread too',
+    label: 'Extend selection down',
     group: 'Mail',
     when: () => here('mail')() && listOwnsArrows() && mailListShowing(),
     run: () => mail.extendChecked(1),
   },
   {
     keys: 'shift+ArrowUp',
-    label: 'Select the previous thread too',
+    label: 'Extend selection up',
     group: 'Mail',
     when: () => here('mail')() && listOwnsArrows() && mailListShowing(),
     run: () => mail.extendChecked(-1),
@@ -1100,7 +1115,7 @@ export const ACTIONS: Row[] = [
   },
   {
     keys: 'Enter',
-    label: 'Open the thread',
+    label: 'Open the conversation',
     group: 'Mail',
     // Enter opens the thread under the cursor -- from the list, or from
     // another thread when a picked selection has stepped the cursor on to a
@@ -1117,7 +1132,7 @@ export const ACTIONS: Row[] = [
   },
   {
     keys: 'o',
-    label: 'Open the thread',
+    label: 'Open the conversation',
     group: 'Mail',
     when: () => here('mail')() && !!mail.selectedThread,
     run: () => void mail.openThreadById(mail.selectedThread!),
@@ -1144,14 +1159,14 @@ export const ACTIONS: Row[] = [
   {
     id: 'mail:select',
     keys: 'x',
-    label: 'Select the thread',
+    label: 'Select the conversation',
     group: 'Mail',
     when: () => here('mail')() && !!mail.selectedThread,
     run: () => mail.toggleChecked(mail.selectedThread!),
   },
   {
     keys: 'mod+a',
-    label: 'Select every thread',
+    label: 'Select all conversations',
     group: 'Mail',
     when: () => here('mail')() && mailListShowing(),
     run: () => mail.checkAll(),
@@ -1176,7 +1191,7 @@ export const ACTIONS: Row[] = [
       {
         id: 'mail:trash',
         keys,
-        label: 'Trash',
+        label: 'Move to Trash',
         group: 'Mail' as const,
         when: () => reach() && mail.emptiableRole !== 'trash',
         run: () => mail.deleteTargets(),
@@ -1206,7 +1221,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'mail:priority',
     keys: '!',
-    label: 'Toggle priority',
+    label: 'Add to or remove from Priority',
     group: 'Mail',
     when: () => here('mail')() && mail.targets.length > 0,
     run: () => void togglePriority(mail.targets),
@@ -1395,12 +1410,12 @@ export const ACTIONS: Row[] = [
   {
     id: 'mail:summarise',
     keys: 'y',
-    label: 'Summarise',
+    label: 'Summarize',
     group: 'Mail',
     when: () => here('mail')() && !!mail.openThread,
     run: () => void mail.summarizeOpenThread(),
   },
-  ...pressKeys('mail', ['p'], 'listen', 'Listen, or stop'),
+  ...pressKeys('mail', ['p'], 'listen', 'Listen or stop'),
   // The three suggested replies beside Reply -- `MailQuickReplies` offers
   // them through `mailwrite` while they are showing. Digits are free here:
   // nothing else in the table is a bare number.
@@ -1494,9 +1509,9 @@ export const ACTIONS: Row[] = [
     when: () => here('feed')() && !!feed.selected,
     run: () => void feed.markRead([feed.selected!], true),
   })),
-  ...pressKeys('feed', ['h'], 'upnext', 'Add to Up Next, or take it out'),
-  ...pressKeys('feed', ['p'], 'listen', 'Listen, or pause'),
-  ...pressKeys('feed', ['y'], 'summarise', 'Summarise'),
+  ...pressKeys('feed', ['h'], 'upnext', 'Add to or remove from Up Next'),
+  ...pressKeys('feed', ['p'], 'listen', 'Listen or pause'),
+  ...pressKeys('feed', ['y'], 'summarise', 'Summarize'),
   // Delete and Backspace only when no button, field or chip has focus --
   // Backspace belongs to a field, and Delete to a checkbox in the sidebar's
   // picking.
@@ -1511,7 +1526,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'feed:mark-read',
     keys: 'm',
-    label: 'Mark everything in view read',
+    label: 'Mark all shown as read',
     group: 'Feed',
     when: here('feed'),
     run: () => void feed.markAllRead(),
@@ -1519,7 +1534,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'feed:library',
     keys: 'l',
-    label: 'Add to the library',
+    label: 'Add to Library',
     group: 'Feed',
     when: () => here('feed')() && !!feed.selected && app.canShow('library'),
     run: () => void feed.addToLibrary(feed.selected!),
@@ -1548,7 +1563,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'money:tick',
     keys: 'x',
-    label: 'Tick the transaction',
+    label: 'Select the transaction',
     group: 'Money',
     when: () => here('money')() && money.view === 'transactions' && !!money.openId,
     run: () => money.toggleSelect(money.openId!),
@@ -1556,18 +1571,18 @@ export const ACTIONS: Row[] = [
   {
     id: 'money:tick-all',
     keys: 'mod+a',
-    label: 'Tick every transaction',
+    label: 'Select all transactions',
     group: 'Money',
     when: () => here('money')() && money.view === 'transactions',
     run: () => money.selectAll(),
   },
-  ...pressKeys('money', ['l'], 'categorise', 'Categorise…'),
+  ...pressKeys('money', ['l'], 'categorise', 'Categorize…'),
   ...pressKeys('money', DELETE_KEYS, 'delete', 'Delete it…', () => money.openId),
   // The ticks first, and only a second press closes the open one: as in Mail.
   {
     id: 'money:untick',
     keys: 'Escape',
-    label: 'Untick everything',
+    label: 'Clear the selection',
     group: 'Money',
     when: () => here('money')() && money.selected.length > 0,
     run: () => money.clearSelection(),
@@ -1627,7 +1642,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'files:favourite',
     keys: 's',
-    label: 'Favourite the file',
+    label: 'Favorite the file',
     group: 'Files',
     when: () => here('files')() && !!files.focused,
     run: () => void files.toggleFavourite(files.focused!),
@@ -1640,11 +1655,11 @@ export const ACTIONS: Row[] = [
     when: () => here('files')() && files.selection.length > 0 && files.view !== 'trash',
     run: () => filesUi.pickFolder([...files.selection]),
   },
-  ...pressKeys('files', ['p'], 'play', 'Play, or pause'),
+  ...pressKeys('files', ['p'], 'play', 'Play or pause'),
   {
     id: 'files:select-all',
     keys: 'mod+a',
-    label: 'Select every file',
+    label: 'Select all files',
     group: 'Files',
     when: here('files'),
     run: () => files.selectAll(),
@@ -1652,7 +1667,7 @@ export const ACTIONS: Row[] = [
   ...DELETE_KEYS.map((keys): Row => ({
     id: 'files:delete',
     keys,
-    label: 'Move to the trash',
+    label: 'Delete',
     group: 'Files',
     when: () =>
       here('files')() && files.selection.length > 0 && (keys === '#' || !focusIsControl()),
@@ -1661,12 +1676,12 @@ export const ACTIONS: Row[] = [
   {
     id: 'files:back',
     keys: 'Escape',
-    label: 'Select nothing',
+    label: 'Clear the selection',
     group: 'Files',
     when: () => here('files')() && files.selection.length > 0 && !voice.active,
     run: () => files.clearSelection(),
   },
-  ...pressKeys('files', ['b'], 'layout', 'As a grid, or a list'),
+  ...pressKeys('files', ['b'], 'layout', 'Switch between grid and list'),
 
   // ── Health ──────────────────────────────────────────────────────────
   ...timeKeys(
@@ -1683,7 +1698,7 @@ export const ACTIONS: Row[] = [
   // ── Assistant ───────────────────────────────────────────────────────
   ...rowKeys(
     'assistant',
-    'conversation',
+    'chat',
     () => agent.conversationId,
     (id) => agent.openThread(id),
     () => !agent.busy,
@@ -1744,7 +1759,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'todo:add',
     label: 'Add a task',
-    group: 'Todo',
+    group: 'Tasks',
     keywords: ['todo', 'capture'],
     icon: 'plus',
     tray: true,
@@ -1795,8 +1810,8 @@ export const ACTIONS: Row[] = [
     // -- in the palette only. In the tray it was a way to open the window,
     // which "Open" already is, and in the app bar's menu it sat under "Open
     // Overview" saying the same thing twice.
-    label: 'How things are going',
-    group: 'Overview',
+    label: 'Open Home',
+    group: 'Home',
     keywords: ['now', 'day', 'week', 'balance', 'dashboard', 'chart', 'progress'],
     icon: 'compass',
     when: () => app.screen === 'main' && app.canShow('overview'),
@@ -1805,7 +1820,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'overview:log',
     label: 'Log a habit',
-    group: 'Overview',
+    group: 'Home',
     keywords: ['tracker', 'habit', 'dose', 'tick'],
     icon: 'pencil',
     tray: true,
@@ -1819,8 +1834,8 @@ export const ACTIONS: Row[] = [
   },
   {
     id: 'overview:arrange',
-    label: 'Arrange the Overview',
-    group: 'Overview',
+    label: 'Arrange the cards on Home',
+    group: 'Home',
     keywords: ['widget', 'dashboard', 'layout', 'customise', 'customize'],
     icon: 'grip',
     when: () => app.screen === 'main' && app.canShow('overview'),
@@ -1831,7 +1846,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'todo:goals',
     label: 'Goals',
-    group: 'Todo',
+    group: 'Tasks',
     keywords: ['goal', 'aim', 'intention', 'purpose', 'area', 'role'],
     icon: 'target',
     quick: true,
@@ -1845,7 +1860,7 @@ export const ACTIONS: Row[] = [
     // row for the thing that pane opens with would be two ways to say the
     // same thing.
     label: 'Add a goal',
-    group: 'Todo',
+    group: 'Tasks',
     keywords: ['new goal', 'aim'],
     icon: 'plus',
     when: () => app.screen === 'main' && app.supportsOverview && app.canShow('todo'),
@@ -1856,7 +1871,7 @@ export const ACTIONS: Row[] = [
     // The action a tray is for: something was recommended to you while you
     // were doing something else, and it needs to land somewhere before you
     // forget it.
-    label: 'Add to library',
+    label: 'Add to Library',
     group: 'Library',
     keywords: [
       'shelf',
@@ -1879,7 +1894,7 @@ export const ACTIONS: Row[] = [
   },
   {
     id: 'mail:compose',
-    label: 'Compose a message',
+    label: 'New message',
     group: 'Mail',
     keywords: ['email', 'new', 'write'],
     icon: 'plus',
@@ -1891,9 +1906,9 @@ export const ACTIONS: Row[] = [
   },
   {
     id: 'feed:add',
-    label: 'Add a feed',
+    label: 'Follow a source',
     group: 'Feed',
-    keywords: ['follow', 'rss', 'subscribe', 'newsletter', 'hacker news', 'site'],
+    keywords: ['feed', 'add', 'follow', 'rss', 'subscribe', 'newsletter', 'hacker news', 'site'],
     icon: 'plus',
     quick: true,
     when: () => app.screen === 'main' && app.canShow('feed'),
@@ -1903,9 +1918,9 @@ export const ACTIONS: Row[] = [
   },
   {
     id: 'feed:refresh',
-    label: 'Refresh feeds',
+    label: 'Refresh sources',
     group: 'Feed',
-    keywords: ['fetch', 'update', 'news', 'check', 'rss'],
+    keywords: ['feeds', 'fetch', 'update', 'news', 'check', 'rss'],
     icon: 'refresh',
     quick: true,
     // Asking the network is a thing you do on your way past; the window has
@@ -1943,7 +1958,7 @@ export const ACTIONS: Row[] = [
   },
   {
     id: 'screentime:today',
-    label: "Today's screen time",
+    label: 'Today’s screen time',
     group: 'Screen time',
     keywords: ['usage', 'apps', 'sites', 'how long', 'today', 'screen time'],
     icon: 'hourglass',
@@ -1984,7 +1999,7 @@ export const ACTIONS: Row[] = [
   },
   {
     id: 'health:today',
-    label: "Today's health",
+    label: 'Today’s health',
     group: 'Health',
     keywords: ['steps', 'sleep', 'heart', 'medication', 'doses', 'glucose', 'today', 'health'],
     icon: 'heart-pulse',
@@ -2010,12 +2025,9 @@ export const ACTIONS: Row[] = [
   },
   {
     id: 'assistant:runs',
-    // Neutral words rather than "What the assistant did": it is named by
-    // its owner (`agent.displayName`), and a table row's label is a plain
-    // string the tray and the help sheet also read.
-    label: 'Assistant activity',
+    label: 'What Jatayu did',
     group: 'Assistant',
-    keywords: ['runs', 'log', 'routine', 'brief', 'report'],
+    keywords: ['assistant', 'activity', 'runs', 'log', 'routine', 'brief', 'report'],
     icon: 'inbox',
     quick: true,
     when: () => app.screen === 'main' && app.supportsAssistant,
@@ -2027,7 +2039,7 @@ export const ACTIONS: Row[] = [
   // no `tray`): they are for the person who has the bar open already.
   {
     id: 'assistant:new-conversation',
-    label: 'New conversation',
+    label: 'New chat',
     group: 'Assistant',
     keywords: ['chat', 'new chat', 'start', 'ask', 'assistant'],
     icon: 'wing',
@@ -2040,7 +2052,7 @@ export const ACTIONS: Row[] = [
   },
   {
     id: 'assistant:talk',
-    label: 'Talk to the assistant',
+    label: 'Talk to Jatayu',
     group: 'Assistant',
     keywords: ['voice', 'speak', 'say', 'dictate', 'listen', 'chat'],
     icon: 'wing',
@@ -2078,7 +2090,7 @@ export const ACTIONS: Row[] = [
     run: () => void assistant.draft(),
   },
   {
-    label: 'Assistant memory',
+    label: 'What Jatayu remembers',
     group: 'Assistant',
     keywords: ['memory', 'facts', 'forget'],
     icon: 'sparkle',
@@ -2106,19 +2118,6 @@ export const ACTIONS: Row[] = [
     run: async () => {
       if (await app.goTo('notes')) focusSearch()
     },
-  },
-  {
-    id: 'vault:lock',
-    label: 'Lock this screen',
-    group: 'Vault',
-    keywords: ['sign out', 'seal', 'away'],
-    icon: 'lock',
-    // Not in the tray, which offers one lock -- the one below, which is also
-    // the app bar's. A screen hidden behind the tray has nothing on it to
-    // cover, and the key is what a lock from outside the window is for.
-    // Nothing to lock on a vault with no password on it.
-    when: () => app.screen === 'main' && (app.status?.encrypted === true || appLock.on),
-    run: () => void app.lockScreen(),
   },
   {
     id: 'vault:lock-all',
@@ -2159,7 +2158,7 @@ export const ACTIONS: Row[] = [
     run: () => panels.openSettings('vault'),
   },
   {
-    label: 'Export my data',
+    label: 'Export your data',
     group: 'Vault',
     keywords: ['export', 'download', 'markdown', 'csv', 'backup', 'leave', 'zip'],
     icon: 'upload',
@@ -2167,7 +2166,7 @@ export const ACTIONS: Row[] = [
     run: () => panels.openSettings('data'),
   },
   {
-    label: 'Import an export',
+    label: 'Import from a file',
     group: 'Vault',
     keywords: ['import', 'restore', 'markdown', 'csv', 'zip', 'read in'],
     icon: 'upload',
@@ -2180,7 +2179,7 @@ export const ACTIONS: Row[] = [
     keywords: ['remote', 'server', 'connect', 'pair'],
     icon: 'monitor',
     when: () => app.screen === 'main' && !app.remote,
-    run: () => panels.openSettings('devices', null, 'Use another vault'),
+    run: () => panels.openSettings('devices', null, 'Use Jatayu from another computer'),
   },
   {
     label: 'Stop using the other computer',

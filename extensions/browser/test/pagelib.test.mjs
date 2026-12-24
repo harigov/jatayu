@@ -379,9 +379,9 @@ test("describeTool", () => {
   }
 });
 
-test("explainRefusal names the box to tick", () => {
-  assert.match(P.explainRefusal(403, "save"), /Save links and pages/);
-  assert.match(P.explainRefusal(403, "ask"), /Ask the assistant/);
+test("explainRefusal names the box to check", () => {
+  assert.match(P.explainRefusal(403, "save"), /Save links and pages to Jatayu/);
+  assert.match(P.explainRefusal(403, "ask"), /Ask Jatayu about pages/);
   assert.match(P.explainRefusal(409, "save"), /locked/);
   assert.match(P.explainRefusal(401, "ask"), /new code/);
   assert.match(P.explainRefusal(500, "ask", "Jatayu"), /500/);

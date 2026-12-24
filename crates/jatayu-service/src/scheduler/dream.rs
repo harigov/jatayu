@@ -52,11 +52,11 @@ pub(super) async fn run_dream(
     .unwrap_or_default();
 
     if !settings.dreaming {
-        skip_this("dreaming is switched off in Settings").await;
+        skip_this("the nightly review is off in Settings").await;
         return;
     }
     if !supports_proposals {
-        skip_this("this vault's backend does not support proposals").await;
+        skip_this("this vault can’t keep suggestions").await;
         return;
     }
 
@@ -88,7 +88,7 @@ pub(super) async fn run_dream(
     })
     .await
     else {
-        skip_this("could not build tonight's digest").await;
+        skip_this("couldn’t gather what tonight’s review reads").await;
         return;
     };
 
@@ -412,7 +412,7 @@ async fn run_daytime(
     .await
     .unwrap_or(0);
     if spent >= max_deep {
-        skip_queued(service, vault, run, "today's times to think it through are spent").await;
+        skip_queued(service, vault, run, "today’s thinking limit is used up").await;
         return;
     }
 
@@ -424,7 +424,7 @@ async fn run_daytime(
     })
     .await
     else {
-        skip_queued(service, vault, run, "could not build the digest").await;
+        skip_queued(service, vault, run, "couldn’t gather what this check reads").await;
         return;
     };
 
@@ -446,11 +446,11 @@ async fn run_daytime(
     match charged {
         Ok(true) => {}
         Ok(false) => {
-            skip_queued(service, vault, run, "today's times to think it through are spent").await;
+            skip_queued(service, vault, run, "today’s thinking limit is used up").await;
             return;
         }
         Err(_) => {
-            skip_queued(service, vault, run, "could not keep count of today's thinking").await;
+            skip_queued(service, vault, run, "couldn’t keep count of today’s thinking").await;
             return;
         }
     }
@@ -600,7 +600,7 @@ fn tool_counts(vault: &Vault, conversation_id: Option<ConversationId>) -> (usize
 
 fn counts_sentence(proposals: usize, memories: usize, notes: usize, changes: usize) -> String {
     let mut counts = format!(
-        "{proposals} proposal{}, {memories} memor{}, {notes} note{}",
+        "{proposals} suggestion{}, {memories} memor{}, {notes} note{}",
         plural(proposals),
         if memories == 1 { "y" } else { "ies" },
         plural(notes),
@@ -686,10 +686,10 @@ mod tests {
 
     #[test]
     fn the_counts_say_what_was_changed_directly_only_when_something_was() {
-        assert_eq!(counts_sentence(1, 0, 2, 0), "1 proposal, 0 memories, 2 notes");
+        assert_eq!(counts_sentence(1, 0, 2, 0), "1 suggestion, 0 memories, 2 notes");
         assert_eq!(
             counts_sentence(0, 1, 0, 3),
-            "0 proposals, 1 memory, 0 notes, 3 changes made directly"
+            "0 suggestions, 1 memory, 0 notes, 3 changes made directly"
         );
         assert!(counts_sentence(0, 0, 0, 1).ends_with("1 change made directly"));
     }
@@ -725,7 +725,7 @@ mod tests {
         // and what the person added is above it.
         assert_eq!(prompt.matches("--- digest ---").count(), 1, "{prompt}");
         let (before, after) = prompt.split_once("--- digest ---").unwrap();
-        assert!(before.contains("You are the nightly dream"));
+        assert!(before.contains("You are the nightly review"));
         assert!(before.ends_with("Leave my weekends alone.\n\n"), "{before:?}");
         assert!(after.trim_start().starts_with(UNTRUSTED_OPEN), "{after}");
         assert!(after.trim_end().ends_with(UNTRUSTED_CLOSE), "{after}");

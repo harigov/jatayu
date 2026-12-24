@@ -191,7 +191,7 @@ async fn fetch_index(session: &Session, ctx: &Ctx) -> CommandResult<(Vec<MirrorR
             Some(_) => {
                 return Err(CommandError::new(
                     codes::INTERNAL,
-                    "the server's list of files did not move on from a page",
+                    "the server’s list of files didn’t move on from a page",
                 ));
             }
             None => break,
@@ -348,7 +348,7 @@ fn place_checked(
     std::fs::rename(temp, &dest).map_err(|e| io_error(&dest, e))?;
     let stat = folder
         .stat(path)?
-        .ok_or_else(|| CommandError::new(codes::IO, "the file did not stay where it was put"))?;
+        .ok_or_else(|| CommandError::new(codes::IO, "the file didn’t stay where it was put"))?;
     Ok(Some(Base {
         id,
         path: path.to_string(),
@@ -492,7 +492,7 @@ async fn upload_one(
         (None, None) => {
             return Err(CommandError::new(
                 codes::INTERNAL,
-                "the server did not say where it put that file",
+                "the server didn’t say where it put that file",
             ));
         }
     };

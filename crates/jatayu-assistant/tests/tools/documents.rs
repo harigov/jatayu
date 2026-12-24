@@ -557,7 +557,7 @@ fn healths_files_are_never_read_here_and_neither_is_the_trash() {
 
     w.vault.trash_files(&[w.notes.id]).unwrap();
     let err = w.refused("document_outline", json!({ "id": id(&w.notes) }));
-    assert!(err.contains("in the trash"), "{err}");
+    assert!(err.contains("in Recently deleted"), "{err}");
 }
 
 #[test]

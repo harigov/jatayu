@@ -65,23 +65,23 @@
   const CARDS: { tier: AdminLangTier; title: string; uses: string }[] = [
     {
       tier: 'large',
-      title: 'Large',
-      uses: 'Deep research, and the nightly dream’s long thinking.',
+      title: 'Deep',
+      uses: 'Long research and the nightly review.',
     },
     {
       tier: 'medium',
-      title: 'Medium',
-      uses: 'The assistant: conversations, routines, meeting notes.',
+      title: 'Everyday',
+      uses: 'Chats, routines, meeting notes and mail writing.',
     },
     {
       tier: 'small',
-      title: 'Small',
-      uses: 'Quick asks, mail sorting and reply suggestions.',
+      title: 'Fast',
+      uses: 'Mail sorting, reply suggestions and other quick jobs.',
     },
     {
       tier: 'voiceMode',
       title: 'Voice mode',
-      uses: 'Spoken turns: voice mode at the desk, calls and voice messages. Off: Medium answers.',
+      uses: 'Spoken chats, calls and voice messages. When off, Everyday answers.',
     },
   ]
 
@@ -151,28 +151,28 @@
   }
 
   const READ_ONLY: { slot: ModelSlot; title: string }[] = [
-    { slot: 'decision', title: 'Decision model' },
+    { slot: 'decision', title: 'Sorting' },
     { slot: 'speech', title: 'Speech' },
     { slot: 'voice', title: 'Voice' },
-    { slot: 'image', title: 'Pictures' },
+    { slot: 'image', title: 'Image' },
   ]
 </script>
 
 <div class="models">
   <p class="hint">
-    What the server answers with for anyone who has not chosen a model of their own. The keys stay
-    in the server’s own vault and are never shown.
+    The models people use unless they choose their own. API keys are stored encrypted and never
+    shown.
   </p>
 
   {#if locked}
     <div class="banner" role="alert">
-      The server’s own vault is locked, so the shared models cannot be read or changed. Run
-      <code>jatayu admin unlock</code> on the server.
+      The server is locked, so shared models can’t be shown or changed. On the server, run
+      <code>jatayu admin unlock</code>.
     </div>
   {/if}
 
   {#if !view || !draft}
-    {#if !locked}<Loading label="Reading the shared models…" />{/if}
+    {#if !locked}<Loading label="Loading shared models…" />{/if}
   {:else}
     {#each CARDS as card (card.tier)}
       {@const config = configOf(card.tier)}
@@ -187,7 +187,7 @@
                 disabled={locked}
                 onchange={(e) => toggle('large', !e.currentTarget.checked)}
               />
-              <span>Same as Medium</span>
+              <span>Same as Everyday</span>
             </label>
           {:else if card.tier === 'small'}
             <label class="check-row compact">
@@ -226,13 +226,13 @@
             {#each KNOWN_LLM_ENDPOINTS as p (p.label)}
               <option value={p.url}>{p.label}</option>
             {/each}
-            <option value="__custom">Another address…</option>
+            <option value="__custom">Another server…</option>
           </select>
           {#if custom[card.tier]}
             <input
               class="field"
               placeholder="https://example.com/v1"
-              aria-label="{card.title} model address"
+              aria-label="{card.title} server address"
               disabled={locked}
               autocomplete="off"
               spellcheck="false"
@@ -255,7 +255,7 @@
           />
 
           <label class="field-label" for="shared-{card.tier}-key">
-            {keyed(card.tier) ? 'Replace the key' : 'Key'}
+            {keyed(card.tier) ? 'Replace API key' : 'API key'}
           </label>
           <div class="key">
             <input
@@ -263,12 +263,14 @@
               class="field"
               type="password"
               autocomplete="off"
-              placeholder={keyed(card.tier) ? 'A key is stored for this address' : 'Paste a key'}
+              placeholder={keyed(card.tier)
+                ? 'A key is saved for this address'
+                : 'Paste an API key'}
               bind:value={keys[card.tier]}
               disabled={locked}
             />
             {#if keyed(card.tier)}
-              <span class="pill">Key stored</span>
+              <span class="pill">Key saved</span>
               <button
                 class="btn btn-sm btn-ghost-danger"
                 disabled={locked || admin.busy}
@@ -279,17 +281,15 @@
             {/if}
           </div>
           <p class="hint">
-            At {providerLabel(config.baseUrl)}. A key belongs to an address: two cards at one
-            address share it.
+            At {providerLabel(config.baseUrl)}. Models at the same address share one API key.
           </p>
         {:else if card.tier === 'large'}
-          <p class="hint">Research runs on the Medium model.</p>
+          <p class="hint">Research runs on the Everyday model.</p>
         {:else if card.tier === 'voiceMode'}
-          <p class="hint">Spoken turns run on the Medium model.</p>
+          <p class="hint">The Everyday model answers when people talk.</p>
         {:else}
           <p class="hint">
-            Off: none of this is done. It never falls back to a bigger model, since these run as
-            people type.
+            When off, these features are off too. A bigger model is never used instead.
           </p>
         {/if}
       </section>
@@ -310,8 +310,8 @@
 
     {#if changesEndpoint}
       <p class="warn" role="status">
-        This points a model at another address, and so sends everyone’s prompts there. People who
-        allowed mail to reach the old models will be asked again.
+        Everyone’s requests will go to the new address. People who let the old models read their
+        mail will be asked again.
       </p>
     {/if}
     {#if admin.error}<p class="error" role="alert">{admin.error}</p>{/if}

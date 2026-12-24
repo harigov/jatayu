@@ -25,6 +25,7 @@
   import { plural } from '../../lib/format'
   import type { Subscription, SubscriptionVerdict } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import Loading from '../ui/Loading.svelte'
   import StatTile from '../ui/StatTile.svelte'
 
@@ -54,8 +55,8 @@
   )
 
   const FOLDED: { id: SectionId; title: string }[] = [
-    { id: 'stopped', title: 'Stopped arriving' },
-    { id: 'cancelled', title: 'Cancelled' },
+    { id: 'stopped', title: 'Stopped' },
+    { id: 'cancelled', title: 'Canceled' },
     { id: 'dismissed', title: 'Not subscriptions' },
   ]
 
@@ -73,7 +74,7 @@
     const kept = await moneyHome.mark(s.key, verdict)
     if (!kept) {
       forget(s.key)
-      failed = `What you said about ${s.payee} was not saved.`
+      failed = `Couldn’t save that change to ${s.payee}. Try again.`
     }
     busy = null
   }
@@ -88,7 +89,7 @@
     busy = s.key
     failed = null
     if (await moneyHome.mark(s.key, a.was, a.on)) forget(s.key)
-    else failed = `${s.payee} could not be put back.`
+    else failed = `Couldn’t restore ${s.payee}. Try again.`
     busy = null
   }
 
@@ -114,8 +115,7 @@
     {:else if report.subscriptions.length === 0}
       <EmptyState lead="No subscriptions found yet." centred={false}>
         {#snippet note()}
-          Charges that come back month after month, or from well-known services, show up here once
-          your transactions include them.
+          Regular charges show up here once your transactions include a few of them.
         {/snippet}
       </EmptyState>
     {:else}
@@ -124,7 +124,7 @@
         <StatTile
           label="A year"
           value={formatMoney(report.yearly, report.currency)}
-          note={`Still arriving, in ${report.currency}`}
+          note={`Active, in ${report.currency}`}
         />
       </section>
 
@@ -132,7 +132,13 @@
 
       {#if look.length > 0}
         <section class="page-card" aria-label="Worth a look">
-          <h2 class="eyebrow">Worth a look</h2>
+          <h2 class="eyebrow">
+            Worth a look
+            <InfoTip
+              label="Worth a look"
+              text="New charges, price rises, and charges after you canceled."
+            />
+          </h2>
           <ul>
             {#each look as w (w.id)}
               <li class="look">
@@ -151,7 +157,7 @@
       <section class="page-card" aria-label="Your subscriptions">
         <h2 class="eyebrow">Your subscriptions</h2>
         {#if parts.going.length === 0}
-          <p class="quiet">None are still arriving.</p>
+          <p class="quiet">No active subscriptions.</p>
         {:else}
           <ul>
             {#each parts.going as s (s.key)}{@render row(s)}{/each}
@@ -179,7 +185,7 @@
   {@const a = answered[s.key]}
   <li class="row">
     <div class="main">
-      <button class="payee" title="Show its charges" onclick={() => charges(s)}>{s.payee}</button>
+      <button class="payee" title="Show charges" onclick={() => charges(s)}>{s.payee}</button>
       <span class="meta">
         {whenWords(s)} · {formatMoney(s.yearly, s.currency)} a year
       </span>
@@ -196,13 +202,13 @@
           Undo
         </button>
       {:else if s.state === 'cancelled'}
-        {@render act(s, null, 'Not cancelled')}
+        {@render act(s, null, 'Still active')}
       {:else if s.state === 'dismissed'}
-        {@render act(s, null, 'Bring back')}
+        {@render act(s, null, 'Restore')}
       {:else}
         {#if s.state === 'found'}{@render act(s, 'confirmed', 'Keep')}{/if}
         {@render act(s, 'dismissed', 'Not a subscription')}
-        {@render act(s, 'cancelled', 'I cancelled it')}
+        {@render act(s, 'cancelled', 'I canceled it')}
       {/if}
     </div>
   </li>

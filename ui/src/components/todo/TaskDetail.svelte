@@ -44,6 +44,7 @@
   import { purpose } from '../../lib/goals/purpose.svelte'
   import { ask, quick, slot } from '../../lib/assistant/quick.svelte'
   import Suggestions from '../ui/Suggestions.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
 
   const task = $derived(todo.detail)
   const project = $derived(todo.projectOf(task?.projectId))
@@ -67,7 +68,7 @@
       ? {
           title: where,
           mark: project?.icon,
-          back: { label: 'the list', run: () => details.close('todo') },
+          back: { label: 'Tasks', run: () => details.close('todo') },
         }
       : null,
   )
@@ -153,9 +154,9 @@
       case 'plan':
         return goal ? `From the plan for ${goal}` : 'From a plan'
       case 'assistant':
-        return 'Added by the assistant'
+        return 'Added by Jatayu'
       case 'repeat':
-        return 'Made by a repeat'
+        return 'Created by a repeating task'
       default:
         return ''
     }
@@ -214,18 +215,18 @@
       case 'goal': {
         const area = purpose.area(made.areaId)?.name
         return {
-          text: `This could go under a new goal, “${made.title}”${area ? `, in ${area}` : ''}.`,
+          text: `Create a goal “${made.title}”${area ? ` in ${area}` : ''} for this?`,
           button: 'Create goal',
         }
       }
       case 'goalInNewArea':
         return {
-          text: `This could go under a new goal, “${made.title}”, in a new area, “${made.areaName}”.`,
+          text: `Create the goal “${made.title}” and the area “${made.areaName}” for this?`,
           button: 'Create goal',
         }
       case 'area':
         return {
-          text: `This could go under a new area, “${made.name}”.`,
+          text: `Create an area “${made.name}” for this?`,
           button: 'Create area',
         }
     }
@@ -321,7 +322,7 @@
       back: phone.on ? undefined : { label: 'Close', run: () => todo.open(null) },
       main: {
         id: 'done',
-        label: done ? 'Not done' : 'Complete',
+        label: done ? 'Mark as not done' : 'Mark as done',
         icon: 'tick',
         on: done || undefined,
         run: () => todo.toggleDone(t.id),
@@ -347,14 +348,21 @@
           },
         !!source && {
           id: 'open',
-          label: 'Open the email',
+          label: 'Open the message',
           icon: 'link',
           run: () => void openEmail(),
         },
       ],
       more: () => [
         ...(filedInto
-          ? [{ label: 'Undo filing', icon: 'inbox' as const, run: () => todo.unfile(t.id) }, SEP]
+          ? [
+              {
+                label: filedInto.name ? `Remove from ${filedInto.name}` : 'Remove goal or area',
+                icon: 'inbox' as const,
+                run: () => todo.unfile(t.id),
+              },
+              SEP,
+            ]
           : []),
         ...taskMenu(t, { onDelete: () => (confirming = true) }).filter((row) =>
           !row.kind || row.kind === 'item' ? !IN_PANE.has((row as { label: string }).label) : true,
@@ -423,7 +431,7 @@
         {#if source}
           <div class="note-line source">
             <span class="said">
-              From an email: “{source.subject}” — {source.from}
+              From {source.from}: “{source.subject}”
             </span>
           </div>
         {/if}
@@ -435,7 +443,7 @@
         {#if filedInto}
           <div class="note-line">
             <span class="said">
-              {filedInto.name ? `Filed for you under ${filedInto.name}` : 'Filed automatically'}
+              {filedInto.name ? `Jatayu filed this under ${filedInto.name}` : 'Jatayu filed this'}
             </span>
           </div>
         {/if}
@@ -445,7 +453,7 @@
             <p>{filingAsk.text}</p>
             <div class="bannerrow">
               <button class="btn btn-sm" disabled={answering} onclick={() => void answer(false)}>
-                No thanks
+                Dismiss
               </button>
               <button
                 class="btn btn-sm btn-outline"
@@ -534,22 +542,23 @@
              plan moves sessions and a deadline nobody can move is not one. -->
           {#if !task.session}
             <span></span>
-            <label class="check-row ts" class:disabled={!task.dueDate && !task.timeSensitive}>
-              <input
-                type="checkbox"
-                checked={!!task.timeSensitive}
-                disabled={!task.dueDate && !task.timeSensitive}
-                onchange={(e) => todo.setTimeSensitive(task.id, e.currentTarget.checked)}
-              />
-              <span>
-                <b>{TIME_SENSITIVE.label}</b>
-                <small
-                  >{task.dueDate || task.timeSensitive
-                    ? TIME_SENSITIVE.hint
-                    : TIME_SENSITIVE.needsDate}</small
-                >
-              </span>
-            </label>
+            <div class="tsrow">
+              <label class="check-row ts" class:disabled={!task.dueDate && !task.timeSensitive}>
+                <input
+                  type="checkbox"
+                  checked={!!task.timeSensitive}
+                  disabled={!task.dueDate && !task.timeSensitive}
+                  onchange={(e) => todo.setTimeSensitive(task.id, e.currentTarget.checked)}
+                />
+                <span>
+                  <b>{TIME_SENSITIVE.label}</b>
+                  {#if !task.dueDate && !task.timeSensitive}
+                    <small>{TIME_SENSITIVE.needsDate}</small>
+                  {/if}
+                </span>
+              </label>
+              <InfoTip label="Time-sensitive" text={TIME_SENSITIVE.hint} />
+            </div>
           {/if}
 
           <label class="lab" for="d-estimate">Estimate</label>
@@ -574,7 +583,7 @@
               <IconButton
                 size="small"
                 icon="sparkle"
-                label="Guess from similar tasks"
+                label="Suggest an estimate"
                 onclick={() => void suggestEstimate()}
               />
             {/if}
@@ -598,7 +607,13 @@
               <Icon name="plus" size={12} weight={2} /> More
             </button>
           {:else}
-            <label class="lab" for="d-assignee">Done by</label>
+            <span class="lab">
+              <label for="d-assignee">Done by</label>
+              <InfoTip
+                label="Done by"
+                text="Choose Jatayu to have the task done at the time you set, with a note of what happened."
+              />
+            </span>
             <select
               id="d-assignee"
               class="pick field-quiet"
@@ -614,7 +629,7 @@
               }}
             >
               <option value="owner">Me</option>
-              <option value="assistant">The assistant</option>
+              <option value="assistant">Jatayu</option>
             </select>
 
             <label class="lab" for="d-remind">{assistants ? 'Do at' : 'Remind'}</label>
@@ -638,14 +653,14 @@
               <span></span>
               <p class="hint">
                 {#if task.status === 'doing'}
-                  The assistant is on it. What it did is sent to you when it finishes.
+                  Jatayu is working on it and will tell you when it’s done.
                 {:else if ran}
-                  Done once. Set a later time to have it go again.
+                  Jatayu has done this. Set a new time to run it again.
                 {:else if task.remindAt}
-                  The assistant does it then, with its own tools, and sends you what it did.
+                  Jatayu does it then and tells you what it did.
                 {:else}
-                  The assistant starts within a minute, with its own tools, and sends you what it
-                  did. Set a time to have it wait.
+                  Jatayu starts within a minute and tells you what it did. Set a time to start
+                  later.
                 {/if}
               </p>
             {/if}
@@ -664,7 +679,7 @@
               <TaskRepeat {task} />
             {/if}
 
-            <label class="lab" for="d-purpose" title="Which goal or area of your life this is for"
+            <label class="lab" for="d-purpose" title="The goal or area this is for"
               >Goal or area</label
             >
             <div id="d-purpose">
@@ -684,12 +699,12 @@
              it back. -->
           <div class="tags pins">
             {#if pinnedTime}
-              <span class="tag" title="You set the day or time, so the assistant will not move it">
-                Time pinned
+              <span class="tag" title="You set the time, so Jatayu won’t move it">
+                Time locked
                 <button
                   class="x"
-                  title="Let the assistant move it"
-                  aria-label="Unpin the time"
+                  title="Let Jatayu move it"
+                  aria-label="Unlock the time"
                   onclick={() => void todo.unpin(task.id, 'time')}
                 >
                   <Icon name="close" size={10} weight={2} />
@@ -697,15 +712,12 @@
               </span>
             {/if}
             {#if pinnedContent}
-              <span
-                class="tag"
-                title="You changed what is in it, so the assistant will not rewrite it"
-              >
-                Content pinned
+              <span class="tag" title="You edited this, so Jatayu won’t rewrite it">
+                Text locked
                 <button
                   class="x"
-                  title="Let the assistant change it"
-                  aria-label="Unpin the content"
+                  title="Let Jatayu rewrite it"
+                  aria-label="Unlock the text"
                   onclick={() => void todo.unpin(task.id, 'content')}
                 >
                   <Icon name="close" size={10} weight={2} />
@@ -713,7 +725,7 @@
               </span>
             {/if}
           </div>
-          <p class="hint pinhint">You set this by hand, so the assistant leaves it alone.</p>
+          <p class="hint pinhint">You set this, so Jatayu won’t change it.</p>
         {/if}
 
         {#if task.session}<TaskSession {task} />{/if}
@@ -752,7 +764,7 @@
         </div>
 
         {#if showMore}
-          <div class="head"><span class="eyebrow">Bring up with</span></div>
+          <div class="head"><span class="eyebrow">Raise with</span></div>
           <div class="tags">
             {#each task.raiseWith ?? [] as person, i (i)}
               <span class="tag" title={person.email}>
@@ -769,7 +781,7 @@
             <input
               class="tagin who"
               placeholder="Add a person"
-              aria-label="Bring up with"
+              aria-label="Raise with"
               bind:value={raiseDraft}
               onblur={addRaiseWith}
               onkeydown={(e) => {
@@ -781,21 +793,21 @@
               }}
             />
           </div>
-          <p class="hint raise">Shown on the card before your next meeting with them.</p>
+          <p class="hint raise">Shows in the brief before your next meeting with them.</p>
         {/if}
 
         <div class="head"><span class="eyebrow">Notes</span></div>
         <textarea
           class="notes field-quiet"
           rows="4"
-          placeholder="Anything worth remembering about this"
+          placeholder="Add notes"
           value={task.notes}
           oninput={(e) => todo.patch(task.id, { notes: e.currentTarget.value })}
         ></textarea>
 
-        {#if quick.enabled('todo.subtasks') && !task.parentId}
+        {#if quick.enabled('todo.subtasks') && !task.parentId && (breaking || stepChips.length > 0)}
           <div class="head">
-            <span class="eyebrow">Steps</span>
+            <span class="eyebrow">Subtasks</span>
           </div>
           <!-- Proposals, one chip each. Tapping one makes an ordinary subtask
              -- a task with a parent -- rather than going through a second
@@ -840,13 +852,14 @@
                 type="number"
                 min="5"
                 step="15"
-                aria-label="Minutes"
+                aria-label="Length in minutes"
                 bind:value={bookMinutes}
               />
+              <span class="unit">min</span>
             </div>
             <div class="bookrow">
               <button class="btn btn-sm" onclick={() => (booking = false)}>Cancel</button>
-              <button class="btn btn-sm btn-primary" onclick={book}>Book it</button>
+              <button class="btn btn-sm btn-primary" onclick={book}>Book time</button>
             </div>
           </div>
         {/if}
@@ -865,7 +878,7 @@
             <IconButton
               size="small"
               icon="close"
-              label="Remove this block"
+              label="Remove time block"
               onclick={() => todo.removeBlock(block.id)}
             />
           </div>
@@ -873,8 +886,7 @@
 
         {#if todo.detailBlocks.length === 0 && !booking}
           <p class="quiet">
-            Nothing booked yet. Blocks are what the calendar will draw, and what “where did my time
-            go” adds up.
+            No time booked yet. Book a time block to set time aside on your calendar.
           </p>
         {/if}
 
@@ -890,8 +902,8 @@
   {#if unlocking}
     <ConfirmDialog
       title="Change this deadline?"
-      detail="This deadline is time-sensitive. Change it anyway? Clearing the date also turns time-sensitive off."
-      confirmLabel="Change it"
+      detail="It’s time-sensitive. Clearing the date also turns that off."
+      confirmLabel="Change deadline"
       danger={false}
       onconfirm={() => {
         unlocking = false
@@ -905,8 +917,8 @@
     <ConfirmDialog
       title={'Delete “' + (task.title || 'this task') + '”?'}
       detail={todo.progressOf(task.id)[1] > 0
-        ? 'Its subtasks and every block of time booked against them go too. It goes to Recently deleted first, where it can be put back.'
-        : 'Any time booked against it goes too. It goes to Recently deleted first, where it can be put back.'}
+        ? 'Its subtasks and booked time go with it. You can restore them from Recently deleted.'
+        : 'Its booked time goes with it. You can restore it from Recently deleted.'}
       confirmLabel="Delete task"
       onconfirm={() => {
         confirming = false
@@ -1015,6 +1027,11 @@
     background: var(--bg-hover);
   }
   /* The switch sits under the due date, in the field column. */
+  .tsrow {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
   .check-row.ts {
     gap: var(--sp-2);
   }

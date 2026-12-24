@@ -16,11 +16,10 @@
 
 <div class="usage">
   {#if !usage}
-    <Loading label="Reading this month’s use…" />
+    <Loading label="Loading this month’s usage…" />
   {:else}
     <p class="hint">
-      {monthLabel(usage.month)}. Counts only: how many requests and how many tokens, never what was
-      asked.
+      {monthLabel(usage.month)}. Only counts of requests and tokens, never what was asked.
     </p>
     <ul>
       {#each usage.people as p (p.handle)}

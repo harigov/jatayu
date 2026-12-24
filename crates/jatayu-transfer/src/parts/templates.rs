@@ -25,7 +25,7 @@ static SPEC: Spec = Spec {
     label: "Templates",
     summary: "The shapes your journal entries, notes and meeting notes start from, with \
               where each is offered. One Markdown page per template.",
-    format: "Markdown with YAML front matter, one file per template",
+    format: "Markdown, one file per template",
     media: false,
     imports: true,
 };

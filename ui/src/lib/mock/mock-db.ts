@@ -878,7 +878,7 @@ export const journals: Journal[] = [
     name: "Robin's journal",
     color: '#7c3aed',
     icon: '\u{2728}',
-    description: 'Notes the assistant leaves itself, filed under the day they are about.',
+    description: 'Notes Jatayu leaves itself, filed under the day they’re about.',
     sortOrder: 3,
     shownTrackers: [],
     assistant: true,
@@ -892,7 +892,7 @@ export const journals: Journal[] = [
     color: '#b45309',
     icon: '\u{1f9ed}',
     description:
-      'Your plans for the week, the month, the quarter and the year. You and the assistant ' +
+      'Your plans for the week, the month, the quarter and the year. You and Jatayu ' +
       'write them together, and it always reads them.',
     sortOrder: 4,
     shownTrackers: [],

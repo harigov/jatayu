@@ -171,7 +171,7 @@ fn local_utterances(
     _language: Option<String>,
     _words: Arc<ExpectedWords>,
 ) -> CommandResult<Arc<dyn UtteranceTranscriber>> {
-    Err(CommandError::new(codes::UNSUPPORTED, "this build does not include local speech"))
+    Err(CommandError::new(codes::UNSUPPORTED, "this copy of Jatayu has no built-in speech"))
 }
 
 /// Whether `samples` is too short to ask anybody about.

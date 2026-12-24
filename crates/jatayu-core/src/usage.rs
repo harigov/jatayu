@@ -248,7 +248,7 @@ impl QuotaReached {
             _ => self.kind.label().to_string(),
         };
         let when = match month_and_day(&self.resets_at) {
-            Some((m, d)) => format!("It starts again on {d} {m}."),
+            Some((m, d)) => format!("It starts again on {m} {d}."),
             None => "It starts again next month.".to_string(),
         };
         format!(

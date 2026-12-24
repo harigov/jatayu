@@ -43,7 +43,7 @@
         return 'Chosen by a rule'
       case 'bank':
         return txn.bankCategory
-          ? `The bank calls this “${bankCategoryWords(txn.bankCategory)}”`
+          ? `Bank’s category: ${bankCategoryWords(txn.bankCategory)}`
           : 'From the bank'
       default:
         return null
@@ -114,7 +114,7 @@
     <div class="body scroll">
       <div class="hero" class:excluded={txn.excluded}>
         <MoneyAmount amount={txn.amount} currency={txn.currency} size="xl" struck={txn.excluded} />
-        <span class="payee">{payee || 'Unnamed'}</span>
+        <span class="payee">{payee || 'No payee'}</span>
         <span class="meta">
           <!-- A phone's top bar says the date. -->
           {#if !phone.on}<span>{longDate(txn.date)}</span>{/if}
@@ -143,7 +143,7 @@
           {/if}
           {#if category && payee}
             <button class="link" onclick={makeRule}>Always put {payee} in {category.name}</button>
-            <p class="hint">Makes a rule for this and future transactions.</p>
+            <p class="hint">Creates a rule for this and future transactions.</p>
           {/if}
         </section>
 
@@ -153,7 +153,7 @@
             id="txn-payee"
             class="field small"
             value={txn.payeeOverride}
-            placeholder={txn.payee || 'The bank gave no name'}
+            placeholder={txn.payee || 'No name from the bank'}
             autocomplete="off"
             spellcheck="false"
             onchange={(e) => savePayee(e.currentTarget.value)}
@@ -167,7 +167,7 @@
               </button>
             </p>
           {:else if txn.payee}
-            <p class="hint">Your own name for it. Left empty, it shows the bank’s: {txn.payee}.</p>
+            <p class="hint">Your name for it. Leave empty to use the bank’s: {txn.payee}.</p>
           {/if}
         </section>
 
@@ -178,7 +178,7 @@
             class="field note"
             rows="3"
             value={txn.note}
-            placeholder="Anything worth remembering about it"
+            placeholder="Add a note"
             onchange={(e) => saveNote(e.currentTarget.value)}
           ></textarea>
         </section>
@@ -193,7 +193,7 @@
             <span>
               <b>Leave out of reports and budgets</b>
               <small
-                >For a transfer between your own accounts, or anything that is not spending.</small
+                >Use for transfers between your accounts, or anything that isn’t spending.</small
               >
             </span>
           </label>
@@ -202,7 +202,7 @@
 
       {#if txn.description && txn.description !== txn.payee}
         <section>
-          <span class="field-label">From the bank</span>
+          <span class="field-label">Bank’s description</span>
           <p class="raw">{txn.description}</p>
         </section>
       {/if}

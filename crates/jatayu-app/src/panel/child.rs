@@ -457,7 +457,7 @@ fn start(app: &AppHandle, stack: Vec<Panel>) -> std::io::Result<Running> {
     let ready = sent.and_then(|()| {
         ready_rx
             .recv_timeout(READY_WAIT)
-            .map_err(|_| std::io::Error::other("it did not open its window in time"))
+            .map_err(|_| std::io::Error::other("it didn’t open its window in time"))
     });
     if let Err(e) = ready {
         let _ = process.kill();
@@ -597,7 +597,7 @@ pub fn run_child() -> ! {
             }
         }),
         Err(e) => {
-            eprintln!("the panel could not start: {e}");
+            eprintln!("the panel couldn’t start: {e}");
             std::process::exit(1);
         }
     }

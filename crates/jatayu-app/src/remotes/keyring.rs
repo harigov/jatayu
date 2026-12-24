@@ -21,7 +21,7 @@ pub fn token(id: &str) -> CommandResult<String> {
         Ok(token) => Ok(token),
         Err(::keyring::Error::NoEntry) => Err(CommandError::new(
             "unauthorized",
-            "the token for this connection is not in your keychain any more. Pair again.",
+            "This computer lost its sign-in to the other one. Pair again.",
         )),
         Err(other) => Err(keychain_unavailable(other)),
     }
@@ -37,8 +37,7 @@ fn keychain_unavailable(e: ::keyring::Error) -> CommandError {
     CommandError::new(
         "no_keychain",
         format!(
-            "this computer's keychain could not be reached, and a token for another machine's \
-             vault is not something to write into a settings file. ({e})"
+            "Couldn’t open your system’s password store, so the connection wasn’t saved. {e}"
         ),
     )
 }

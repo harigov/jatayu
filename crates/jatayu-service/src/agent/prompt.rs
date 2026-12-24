@@ -405,7 +405,7 @@ pub(super) fn build(
     let model = &access.config.model;
 
     let client = crate::llm::conversation_client(access).map_err(|e| {
-        CommandError::new(codes::AGENT, format!("could not start the assistant: {e}"))
+        CommandError::new(codes::AGENT, format!("couldn’t reach your AI provider: {e}"))
     })?;
 
     // Which core tools this vault can serve, worked out before the preamble
@@ -1145,7 +1145,7 @@ impl std::fmt::Display for Guidance {
                 "Mail: their mail is in the app, but no account lets you read it, so you have \
                  no mail tools here. If they ask about their email, say so, and that they can \
                  allow it per account in Settings \u{2192} Accounts \u{2192} the account \
-                 \u{2192} \u{201c}What agents may do\u{201d}, by ticking \u{201c}I \
+                 \u{2192} \u{201c}AI access\u{201d}, by checking \u{201c}I \
                  understand\u{201d}."
                     .to_string(),
             ),

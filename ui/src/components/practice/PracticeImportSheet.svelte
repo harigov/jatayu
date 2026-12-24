@@ -101,7 +101,7 @@
     })
     busy = false
     if (!done) return
-    notify.info('It is being read', { body: 'What it makes will be listed in Practice.' })
+    notify.info('Reading your document', { body: 'New cards and cases appear in Practice.' })
     onclose()
   }
 
@@ -116,7 +116,7 @@
     try {
       text = await dropped.text()
     } catch {
-      practice.problem = 'That file could not be read.'
+      practice.problem = 'Couldn’t read that file. Choose another.'
     }
   }
 
@@ -143,7 +143,7 @@
   <!-- On its own, and not inside the sheet, whose transform would hold it. -->
   <FilePicker
     title="Choose a document"
-    note="A chapter of it is read into cards or cases."
+    note="Jatayu reads a chapter and writes cards or cases from it."
     onchoose={chose}
     onclose={() => (picking = false)}
   />
@@ -162,7 +162,7 @@
         value={from}
         options={[
           { value: 'document', label: 'A document' },
-          { value: 'json', label: 'A file of cards' },
+          { value: 'json', label: 'Cards file' },
         ]}
         onchange={(value: 'document' | 'json') => (from = value)}
         label="Import from"
@@ -185,7 +185,7 @@
             <label>
               <span class="field-label">Which part</span>
               <select class="field" bind:value={section}>
-                <option value={null}>The whole of it</option>
+                <option value={null}>All of it</option>
                 {#each outline.sections as part, i (i)}
                   <option value={i}>{'\u2003'.repeat(part.level - 1)}{part.title}</option>
                 {/each}
@@ -208,8 +208,8 @@
         {/if}
       {:else}
         <p class="hint">
-          JSON in this shape, with <code>cases</code> beside <code>cards</code> if there are any. Another
-          assistant or a flashcard exporter can write it when asked for this shape:
+          Paste cards as JSON in this format, with <code>cases</code> beside <code>cards</code> if you
+          have any. Another assistant can write it for you.
         </p>
         <pre>{SHAPE}</pre>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -263,7 +263,7 @@
       <span class="spacer"></span>
       <button type="button" class="btn" onclick={onclose}>Cancel</button>
       <button class="btn btn-primary" form={id} disabled={!ready}>
-        {from === 'document' ? 'Read it' : 'Bring in'}
+        {from === 'document' ? 'Read it' : 'Import'}
       </button>
     {/snippet}
   </Sheet>

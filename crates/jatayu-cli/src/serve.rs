@@ -243,7 +243,7 @@ pub(crate) fn serve(
         // this, and a second Ctrl-C is how somebody says they meant it.
         let _ = stop_scheduler.send(true);
         if !scheduling.is_finished() {
-            println!("Waiting for the assistant to finish what it was doing…");
+            println!("Waiting for Jatayu to finish what it was doing…");
         }
         tokio::select! {
             _ = scheduling => {}

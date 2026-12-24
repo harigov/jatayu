@@ -68,7 +68,7 @@
   function moves(): MenuItem[] {
     const at = item
     if (!at) return []
-    return [{ id: null, name: 'Unsorted' }, ...practice.topics].map(({ id, name }) => ({
+    return [{ id: null, name: 'No topic' }, ...practice.topics].map(({ id, name }) => ({
       label: name,
       checked: (at.topicId ?? null) === id,
       run: () => run(() => practice.moveItems([at.id], id)),
@@ -158,7 +158,7 @@
 {/snippet}
 
 {#snippet notDone(why: string, id: string, self: boolean)}
-  <section class="page-card gave-up" aria-label="It could not be done">
+  <section class="page-card gave-up" aria-label="It couldn’t be done">
     <p role="alert">{why}</p>
     <div class="row">
       <button
@@ -184,13 +184,13 @@
   <div class="scroll body">
     <div class="column" class:two={scene?.mode === 'decide' && phase !== 'done'}>
       {#if practice.gone}
-        <EmptyState lead="This is no longer here.">
+        <EmptyState lead="This was deleted.">
           {#snippet action()}
             <button type="button" class="btn" onclick={() => practice.back()}>Go back</button>
           {/snippet}
         </EmptyState>
       {:else if !item && practice.problem}
-        <EmptyState lead="That could not be opened.">
+        <EmptyState lead="Couldn’t open that.">
           {#snippet note()}{practice.problem}{/snippet}
           {#snippet action()}
             <button type="button" class="btn" onclick={reopen}>Try again</button>
@@ -230,7 +230,7 @@
               {@render notDone(item.failure!, item.id, false)}
             {:else}
               {@render waiting(
-                'Reading the chapter. You can leave; a notice will say when it is ready.',
+                'Reading the chapter. You can leave. Jatayu will notify you when it’s ready.',
               )}
             {/if}
           {:else if phase === 'preparing'}
@@ -238,8 +238,8 @@
               {@render notDone(item.failure!, item.id, false)}
             {:else}
               {@render waiting(
-                `Writing your ${scene ? 'case' : 'questions'}. This takes a minute or two; ` +
-                  'you can leave, and a notice will say when it is ready.',
+                `Writing your ${scene ? 'case' : 'questions'}. This takes a minute or two. ` +
+                  'You can leave. Jatayu will notify you when it’s ready.',
               )}
             {/if}
           {:else if phase === 'marking'}
@@ -247,8 +247,8 @@
               {@render notDone(item.failure!, item.id, true)}
             {:else}
               {@render waiting(
-                'Marking it. This takes a minute or two; you can leave, and a notice will say ' +
-                  'when it is ready.',
+                'Marking your case. This takes a minute or two. You can leave. ' +
+                  'Jatayu will notify you when it’s ready.',
               )}
               <!-- Held up, by a limit say: nobody has to wait for that. -->
               {#if item.failure}

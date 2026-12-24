@@ -18,12 +18,12 @@
     disable: 'turn somebody’s access off',
     remove: 'remove somebody',
     revokeDevice: 'sign a device out',
-    revokeToken: 'revoke an administrator’s token',
+    revokeToken: 'revoke an administrator’s key',
     saveModels: 'change the shared models',
-    setModelKey: 'store a model key',
-    clearModelKey: 'remove a model key',
+    setModelKey: 'save an API key',
+    clearModelKey: 'remove an API key',
     saveServerSettings: 'change the server’s settings',
-    setBackupKey: 'keep the backup key',
+    setBackupKey: 'save the backup key',
     setRegistration: 'save a sign-in registration',
     clearRegistration: 'remove a sign-in registration',
   }
@@ -50,7 +50,9 @@
       autofocus
       bind:value={passphrase}
     />
-    {#if wrong}<p class="error" role="alert">That passphrase was not accepted.</p>{/if}
+    {#if wrong}<p class="error" role="alert">
+        That passphrase didn’t work. Check it and try again.
+      </p>{/if}
     <div class="row">
       <button class="btn" type="button" onclick={() => answer(null)}>Cancel</button>
       <button class="btn btn-primary" type="submit" disabled={passphrase === ''}>Continue</button>

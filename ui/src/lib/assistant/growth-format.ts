@@ -23,7 +23,7 @@ export function talkLine(stats: TalkStats): string {
   if (stats.yourWords + stats.theirWords === 0) {
     parts.push('No words were spoken')
   } else if (stats.yourWords === 0) {
-    parts.push('You did not speak')
+    parts.push('You didn’t speak')
   } else {
     parts.push(`You spoke ${Math.round(stats.yourShare * 100)}% of the words`)
   }

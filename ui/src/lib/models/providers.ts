@@ -66,14 +66,14 @@ export interface ProviderPreset {
 
 /** Every slot, in the order the review lists them. */
 export const SLOTS: { id: SlotId; label: string }[] = [
-  { id: 'large', label: 'Large' },
-  { id: 'medium', label: 'Medium' },
-  { id: 'small', label: 'Small' },
+  { id: 'large', label: 'Deep' },
+  { id: 'medium', label: 'Everyday' },
+  { id: 'small', label: 'Fast' },
   { id: 'voiceMode', label: 'Voice mode' },
-  { id: 'decision', label: 'Decision' },
+  { id: 'decision', label: 'Sorting' },
   { id: 'speech', label: 'Speech to text' },
   { id: 'voice', label: 'Voice' },
-  { id: 'image', label: 'Pictures' },
+  { id: 'image', label: 'Images' },
 ]
 
 const PRESET_ORDER: ProviderId[] = [

@@ -230,7 +230,7 @@
         ]
       : []),
     SEP,
-    { label: 'More', checked: moreOn, items: statusItems(MORE_FILTERS) },
+    { label: 'Status', checked: moreOn, items: statusItems(MORE_FILTERS) },
   ]
 
   /** What is narrowing the list besides the search and the three views. */
@@ -354,20 +354,19 @@
 
       {#if filedUnder}
         <p class="filing">
-          <span>Filed for you under {filedUnder}.</span>
+          <span>Jatayu filed this under {filedUnder}.</span>
           <button class="linkbtn" onclick={() => void undoFiling()}>Undo</button>
         </p>
       {:else if asked}
         <div class="filing ask" role="group" aria-label="Where this project could go">
           <span>
             {#if asked.kind === 'goal'}
-              This project could go under a new goal, “{asked.title}”, in {purpose.area(
-                asked.areaId,
-              )?.name ?? 'one of your areas'}.
+              Create a goal “{asked.title}” in {purpose.area(asked.areaId)?.name ??
+                'one of your areas'} for this project?
             {:else if asked.kind === 'goalInNewArea'}
-              This project could go under a new goal, “{asked.title}”, in a new area, “{asked.areaName}”.
+              Create the goal “{asked.title}” and the area “{asked.areaName}” for this project?
             {:else if asked.kind === 'area'}
-              This project could go under a new area, “{asked.name}”.
+              Create an area “{asked.name}” for this project?
             {/if}
           </span>
           <button
@@ -377,7 +376,7 @@
             >{asked.kind === 'area' ? 'Create area' : 'Create goal'}</button
           >
           <button class="btn btn-sm" disabled={answering} onclick={() => answerAsk(false)}
-            >No thanks</button
+            >Dismiss</button
           >
         </div>
       {/if}

@@ -113,8 +113,8 @@ class GrowthState {
    */
   async addSendCheck(note: GrowthNote): Promise<'added' | 'already'> {
     const text = note.sendCheck?.trim()
-    if (!text) throw new Error('this note has no check to add')
-    if (this.adding) throw new Error('another check is being added')
+    if (!text) throw new Error('This note has no check to add.')
+    if (this.adding) throw new Error('Another check is being added.')
     this.adding = note.id
     try {
       const writing = await api.mailWriting()
@@ -124,7 +124,7 @@ class GrowthState {
       if (!checks.some((c) => c.text.trim().toLowerCase() === same)) {
         if (checks.length >= MAX_SEND_CHECKS) {
           throw new Error(
-            `you already have ${MAX_SEND_CHECKS} checks before sending, the most there can be; remove one in Settings → Mail writing first`,
+            `You already have ${MAX_SEND_CHECKS} checks before sending, the most allowed. Remove one in Settings → Mail writing first.`,
           )
         }
         await api.saveMailWriting({ ...writing, sendChecks: [...checks, { text, on: true }] })

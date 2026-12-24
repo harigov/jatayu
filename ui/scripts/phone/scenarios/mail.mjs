@@ -41,7 +41,7 @@ function ignoreSandboxNoise(page) {
 /** The first conversation in the list, opened. */
 /** Write a new message: the top bar's pencil on a phone. */
 const compose = ({ page }) =>
-  barAction(page, 'compose', 'Compose', () => tap(page, '.listbar [data-action="compose"]'))
+  barAction(page, 'compose', 'New message', () => tap(page, '.listbar [data-action="compose"]'))
 
 /** The list bar's Filter button: the top bar's on a phone. */
 const filterButton = (page) =>
@@ -218,7 +218,7 @@ const scenarios = [
     name: 'thread-details',
     run: async (ctx) => {
       await openThread(ctx)
-      await press(ctx.page.getByRole('button', { name: 'Who this was sent to' }).first())
+      await press(ctx.page.getByRole('button', { name: 'Show recipients' }).first())
       await ctx.settle()
     },
   },
@@ -297,7 +297,7 @@ const scenarios = [
     // One message's own menu: Listen, Reply, Reply all, Forward.
     run: async (ctx) => {
       await openThread(ctx)
-      await press(ctx.page.getByRole('button', { name: 'Answer this message' }).first())
+      await press(ctx.page.getByRole('button', { name: 'Message actions' }).first())
       await ctx.settle(300)
     },
   },

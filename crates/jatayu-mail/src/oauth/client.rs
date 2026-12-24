@@ -151,7 +151,7 @@ pub enum OAuthError {
     /// The request never reached the provider, or the provider's answer
     /// could not be read as HTTP at all -- a DNS failure, a dropped
     /// connection, a timeout. Worth retrying with backoff.
-    #[error("could not reach the provider: {message}")]
+    #[error("couldn’t reach the provider: {message}")]
     Transient { message: String },
     /// Every other error shape: a provider-defined error code this enum has
     /// no variant for, or a response that parsed as something other than a
@@ -186,7 +186,7 @@ impl OAuthError {
                 let description = resp
                     .error_description()
                     .cloned()
-                    .unwrap_or_else(|| "the provider did not say why".to_string());
+                    .unwrap_or_else(|| "the provider didn’t say why".to_string());
                 match resp.error() {
                     BasicErrorResponseType::InvalidGrant => {
                         OAuthError::InvalidGrant { description }
@@ -436,7 +436,7 @@ fn http_client() -> Result<&'static ReqwestClient, OAuthError> {
                 .map_err(|e| e.to_string())
         })
         .as_ref()
-        .map_err(|e| OAuthError::Transient { message: format!("could not start the fetcher: {e}") })
+        .map_err(|e| OAuthError::Transient { message: format!("couldn’t start the fetcher: {e}") })
 }
 
 /// The initial response for `AUTHENTICATE XOAUTH2`

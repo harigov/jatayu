@@ -116,8 +116,8 @@
         const s = money.summary
         if (!s) return ''
         return s.budgeted > 0
-          ? `${formatMoney(Math.abs(s.spending), currency)} spent of ${formatMoney(s.budgeted, currency)} budgeted`
-          : `${formatMoney(Math.abs(s.spending), currency)} spent`
+          ? `${formatMoney(s.spending, currency)} of ${formatMoney(s.budgeted, currency)}`
+          : `${formatMoney(s.spending, currency)} spent`
       }
       case 'accounts': {
         const banks = money.links.length
@@ -137,7 +137,7 @@
       case 'rules':
         return money.rules.length > 0 ? plural(money.rules.length, 'rule') : ''
       case 'reports':
-        return 'The last twelve months'
+        return ''
       default:
         return ''
     }
@@ -282,7 +282,7 @@
     money.links.length > 0
       ? {
           id: 'sync',
-          label: money.syncing ? 'Syncing…' : 'Sync every bank now',
+          label: money.syncing ? 'Syncing…' : 'Sync all banks',
           icon: 'refresh' as const,
           busy: money.syncing,
           disabled: money.syncing,
@@ -310,7 +310,7 @@
         { id: 'add-card', label: 'Add a card', icon: 'plus', run: () => (adding = true) },
         {
           id: 'arrange',
-          label: moneyBoard.editing ? 'Done arranging' : 'Arrange this page',
+          label: moneyBoard.editing ? 'Done' : 'Arrange this page',
           icon: 'grip',
           on: moneyBoard.editing || undefined,
           run: () => (moneyBoard.editing = !moneyBoard.editing),
@@ -338,9 +338,9 @@
           detail: sub || undefined,
           step: monthly
             ? {
-                prev: { label: 'The month before', run: () => void money.shiftMonth(-1) },
+                prev: { label: 'Previous month', run: () => void money.shiftMonth(-1) },
                 next: {
-                  label: 'The month after',
+                  label: 'Next month',
                   run: () => void money.shiftMonth(1),
                   disabled: month >= thisMonth(),
                 },
@@ -388,24 +388,23 @@
     {/if}
 
     {#if blank}
-      <EmptyState lead="Connect a bank or import a file.">
+      <EmptyState lead="Connect a bank or import a statement">
         {#snippet icon()}<Icon name="landmark" size={30} weight={1.3} />{/snippet}
         {#snippet note()}
           {#if keysMissing}
-            Banks are connected through Plaid, with keys from your own Plaid account — add them
-            under Settings → Money first. A statement downloaded from your bank (OFX, QFX or CSV)
-            can be imported without them.
+            See where your money goes. To connect a bank, first add your Plaid keys. Or import a
+            statement now.
           {:else}
-            Transactions from a connected bank arrive by themselves. Or keep an account by hand and
-            import the statements your bank lets you download. Everything stays in this vault.
+            See spending, budgets and net worth in one place. Connect a bank, or import a statement
+            from it.
           {/if}
         {/snippet}
         {#snippet action()}
           <div class="actions">
             <button class="btn btn-primary" disabled={money.linking !== null} onclick={connect}>
-              {keysMissing ? 'Set up a bank' : 'Connect a bank'}
+              {keysMissing ? 'Add Plaid keys' : 'Connect a bank'}
             </button>
-            <button class="btn" onclick={() => (importing = true)}>Import a file</button>
+            <button class="link" onclick={() => (importing = true)}>Import a statement</button>
           </div>
         {/snippet}
       </EmptyState>
@@ -475,7 +474,20 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: var(--sp-2);
+    align-items: center;
+    gap: var(--sp-2) var(--sp-4);
+  }
+
+  .link {
+    color: var(--accent);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
+  :global([data-phone]) .link {
+    min-height: 40px;
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────

@@ -579,7 +579,7 @@ fn answer_typing(
     tokio::spawn(async move {
         let error = match typist {
             Some(typist) => typist.type_text(typed).await.err(),
-            None => Some("This desktop cannot type for the assistant here.".to_string()),
+            None => Some("Jatayu can’t type on this desktop.".to_string()),
         };
         let _ = out.send(text(&ClientMessage::TypeResult { id, error }));
     });
@@ -590,7 +590,7 @@ fn answer_selection(id: u64, typist: Option<Arc<dyn Typist>>, out: UnboundedSend
     tokio::spawn(async move {
         let result = match typist {
             Some(typist) => typist.selected_text().await,
-            None => Err("This desktop cannot read a selection for the assistant here.".to_string()),
+            None => Err("Jatayu can’t read a selection on this desktop.".to_string()),
         };
         let message = match result {
             Ok(selected) => {

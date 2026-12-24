@@ -588,8 +588,8 @@ fn due_words(due: Date, today: Date) -> String {
         1 => "Tomorrow".into(),
         -1 => "Yesterday".into(),
         2..=6 => due.strftime("%a").to_string(),
-        _ if due.year() == today.year() => due.strftime("%a %-d %b").to_string(),
-        _ => due.strftime("%-d %b %Y").to_string(),
+        _ if due.year() == today.year() => due.strftime("%a, %b %-d").to_string(),
+        _ => due.strftime("%b %-d, %Y").to_string(),
     }
 }
 
@@ -714,11 +714,11 @@ mod tests {
         busy.deciding.push("p1".into());
         assert!(card(&busy).busy);
         busy.deciding.clear();
-        busy.trouble = Some("That proposal has expired".into());
+        busy.trouble = Some("That suggestion has expired".into());
         let panel = card(&busy);
         assert!(!panel.busy);
         assert_eq!(panel.tone, Tone::Trouble);
-        assert_eq!(panel.body.as_deref(), Some("That proposal has expired"));
+        assert_eq!(panel.body.as_deref(), Some("That suggestion has expired"));
         assert_eq!(undecided(&busy), ["p1"]);
     }
 
@@ -742,7 +742,7 @@ mod tests {
         // A failed one leaves an item pending and nothing under way: the
         // time starts again for it.
         busy.deciding.clear();
-        busy.trouble = Some("That proposal has expired".into());
+        busy.trouble = Some("That suggestion has expired".into());
         assert_eq!(card(&busy).expires, Some(expiry(120_000)));
 
         // Nothing to decide is no reason to keep the card.
@@ -826,9 +826,9 @@ mod tests {
         assert_eq!(due_words(on(11, 24), today), "Yesterday");
         assert_eq!(due_words(on(11, 27), today), "Fri");
         assert_eq!(due_words(on(12, 1), today), "Tue");
-        assert_eq!(due_words(on(12, 4), today), "Fri 4 Dec");
-        assert_eq!(due_words(on(11, 2), today), "Mon 2 Nov");
-        assert_eq!(due_words(jiff::civil::date(2027, 1, 8), today), "8 Jan 2027");
+        assert_eq!(due_words(on(12, 4), today), "Fri, Dec 4");
+        assert_eq!(due_words(on(11, 2), today), "Mon, Nov 2");
+        assert_eq!(due_words(jiff::civil::date(2027, 1, 8), today), "Jan 8, 2027");
     }
 
     fn voice(name: &str, share: f32) -> Voice {
@@ -886,7 +886,7 @@ mod tests {
 
         spoken.items[0].state = Decision::Accepted;
         assert_eq!(card(&spoken).blocks[2], block, "all sorted");
-        spoken.trouble = Some("That proposal has expired".into());
+        spoken.trouble = Some("That suggestion has expired".into());
         assert_eq!(card(&spoken).blocks[2], block, "trouble");
 
         spoken.items.clear();

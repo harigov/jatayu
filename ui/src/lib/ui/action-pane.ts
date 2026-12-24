@@ -40,13 +40,13 @@ export const SLOT = 44
 /** Narrower than this -- a phone, a desktop's side panel -- the gaps go. */
 export const TIGHT = 420
 
-/** The actions drawn in `width`, and those left for the ⋯ menu. The other
- *  slots -- listen, main, voice, ⋯ -- are always
- *  there. */
+/** The actions drawn in `width`, and those left for the ⋯ menu. Listen, main
+ *  and voice come first where there is one, and ⋯ is always there. */
 export function fitPane(spec: ActionPaneSpec, width: number) {
   const all = spec.actions.filter((a): a is TopBarAction => !!a)
   const slot = width < TIGHT ? 40 : SLOT
-  const fixed = slot * 4 + 24 + (spec.back ? slot : 0)
+  const first = [spec.listen, spec.main, spec.voice, spec.back].filter(Boolean).length
+  const fixed = slot * (first + 1) + 24
   const room = Math.max(0, Math.floor((width - fixed) / slot))
   return { shown: all.slice(0, room), rest: all.slice(room) }
 }

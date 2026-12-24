@@ -32,11 +32,11 @@ pub(super) async fn extension_status(
         _ => gnome::listed_in_gsettings().await.unwrap_or(false),
     };
     let mut note = shell.filter(|s| s.known && !s.error.is_empty()).map(|s| {
-        format!("The GNOME Shell extension did not load: {}.", s.error.trim_end_matches('.'))
+        format!("The GNOME Shell extension didn’t load: {}.", s.error.trim_end_matches('.'))
     });
     if installed && gnome::user_extensions_off().await {
         note = Some(
-            "GNOME has every extension switched off (Extensions → Use Extensions), so the              Screen time one cannot run until that is on again."
+            "GNOME has every extension turned off (Extensions → Use Extensions), so the              Screen time one can’t run until that is on again."
                 .into(),
         );
     }
@@ -96,7 +96,7 @@ impl ScreenTime {
         // settings is what makes that login turn it on.
         if gnome::enable_over_dbus().await != Some(true) {
             gnome::enable_in_gsettings().await.map_err(|e| {
-                CommandError::new("gnome", format!("could not enable the extension: {e}"))
+                CommandError::new("gnome", format!("couldn’t enable the extension: {e}"))
             })?;
         }
         Ok(())

@@ -258,8 +258,9 @@ draws it and the words.
 `ui/src/lib/apps.ts` is the table. Adding to `APP_ORDER` leaves the rest as
 compile errors: its entry in `APPS`, its place in the bar, its colour, and
 whether its reloads wait while it is off screen (`BY_APP` in
-`ui/src/lib/live.svelte.ts`). **By hand**: the words about it in onboarding, and
-its line in `README.md`.
+`ui/src/lib/live.svelte.ts`). **By hand**: its row in `OFFERED` in
+`ui/src/lib/onboarding/first-run.ts`, its page of help (below), and its line in
+`README.md`.
 
 Its store keeps to what the others do:
 
@@ -269,6 +270,16 @@ Its store keeps to what the others do:
 - `app.onLock` clears it. A store with something to clear and no `onLock` fails
   a test.
 - `cardRead` (`ui/src/lib/store/card-read.svelte.ts`) is the read behind a card.
+
+## A page of help
+
+`ui/src/help/<id>.md`, with its head: `title`, `about`, `group`, the `app` or
+`settings` it is for, `order`, `related`, and the `words` people type for it that
+the page does not say. Then its name in `FILES` in
+`jatayu-assistant/src/tools/help.rs`, which is how the assistant reads it. Every app
+and every page of Settings needs one, and `ui/scripts/help.test.mjs` says which is
+missing. If the feature sends something somewhere new, add its row to the table in
+`privacy.md`: that is the one list, and it says it is complete.
 
 ## What to run
 

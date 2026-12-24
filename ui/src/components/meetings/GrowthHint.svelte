@@ -52,7 +52,7 @@
     </span>
     {#if note.status === 'offered'}
       <button class="btn btn-sm" disabled={growth.answering !== null} onclick={() => answer('try')}>
-        I'll try it
+        I’ll try it
       </button>
       <button
         class="btn btn-sm"

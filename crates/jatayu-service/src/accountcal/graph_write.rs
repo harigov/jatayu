@@ -394,7 +394,7 @@ fn event_url(base: &str, id: &str) -> String {
 async fn get_event(api: &RestApi, id: &str, token: &str) -> CommandResult<WireEvent> {
     let answer = api.send(Method::GET, &event_url(&api.base, id), token, None).await?;
     serde_json::from_value(answer.unwrap_or(Value::Null)).map_err(|e| {
-        CommandError::new(codes::NETWORK, format!("could not read Microsoft Graph's answer: {e}"))
+        CommandError::new(codes::NETWORK, format!("could not read Microsoft Graph’s answer: {e}"))
     })
 }
 
@@ -733,7 +733,7 @@ fn date_part(raw: &str) -> CommandResult<Date> {
 fn unreadable() -> CommandError {
     CommandError::new(
         codes::NETWORK,
-        "Microsoft Graph's answer had a time in it that could not be read",
+        "Microsoft Graph’s answer had a time in it that could not be read",
     )
 }
 
@@ -1465,7 +1465,7 @@ mod tests {
                 Method::POST,
                 401,
                 codes::FORBIDDEN,
-                "Microsoft Graph refused this account's credential",
+                "Microsoft Graph refused this account’s credential",
             ),
             (Method::POST, 400, codes::INVALID, "Outlook would not take that event: Not yours."),
             (
@@ -1554,13 +1554,13 @@ mod tests {
 
         // A read.
         let reads = [
-            (401, codes::FORBIDDEN, "Microsoft Graph refused this account's credential"),
+            (401, codes::FORBIDDEN, "Microsoft Graph refused this account’s credential"),
             (
                 403,
                 codes::NETWORK,
                 "Microsoft Graph refused this request: this account cannot read that calendar",
             ),
-            (410, codes::CONFLICT, "Microsoft Graph's delta link has expired"),
+            (410, codes::CONFLICT, "Microsoft Graph’s delta link has expired"),
             (500, codes::NETWORK, "Microsoft Graph answered 500"),
             (
                 429,
@@ -1589,7 +1589,7 @@ mod tests {
             let err = err.unwrap_err();
             assert_eq!(
                 (err.code.as_str(), err.message.as_str()),
-                (codes::TOO_LARGE, "Microsoft Graph's answer was larger than this app will read")
+                (codes::TOO_LARGE, "Microsoft Graph’s answer was larger than this app will read")
             );
         }
         let url = &answering(200, "<html>").await;
@@ -1600,7 +1600,7 @@ mod tests {
             let err = err.unwrap_err();
             assert_eq!(err.code, codes::NETWORK);
             assert!(
-                err.message.starts_with("could not read Microsoft Graph's answer: "),
+                err.message.starts_with("could not read Microsoft Graph’s answer: "),
                 "{err:?}"
             );
         }

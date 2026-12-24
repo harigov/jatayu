@@ -219,7 +219,7 @@ async fn check(svc: &Arc<Service>, story: StoryId) -> CommandResult<()> {
         return Err(CommandError::new(
             codes::VAULT_IN_USE,
             "Another copy of Jatayu has this vault open for writing, so nothing can be \
-             summarised here.",
+             summarized here.",
         ));
     }
     blocking(move || ready(&vault, story)).await
@@ -252,7 +252,7 @@ fn subject(vault: &Vault, id: StoryId) -> CommandResult<Subject> {
     if story.media.as_ref().is_some_and(Enclosure::is_playable) {
         return Err(CommandError::new(
             codes::INVALID,
-            "That story is an episode, and an episode's summary is the article written from its \
+            "That story is an episode, and an episode’s summary is the article written from its \
              transcript.",
         ));
     }
@@ -265,7 +265,7 @@ fn subject(vault: &Vault, id: StoryId) -> CommandResult<Subject> {
 }
 
 fn nothing_to_summarise() -> CommandError {
-    CommandError::new(codes::INVALID, "There is nothing in this story to summarise.")
+    CommandError::new(codes::INVALID, "There is nothing in this story to summarize.")
 }
 
 /// A body's words: its plain text, else its HTML made text.
@@ -345,13 +345,13 @@ fn writer_for(vault: &Vault, subject: &Subject) -> CommandResult<ModelWriter> {
             ModelTier::Medium,
         )?,
         None => vault.model_access(ModelTier::Medium).map_err(|e| {
-            CommandError::new(codes::INVALID, format!("The summary could not be written: {e}."))
+            CommandError::new(codes::INVALID, format!("Couldn’t write the summary: {e}."))
         })?,
     };
     let client = crate::llm::client_for(&access).map_err(|e| {
         CommandError::new(
             codes::INVALID,
-            format!("The summary could not be written: the model could not be reached: {e}."),
+            format!("Couldn’t write the summary: your AI provider couldn’t be reached: {e}."),
         )
     })?;
     Ok(ModelWriter { client, model: access.config.model.clone() })
@@ -393,7 +393,7 @@ async fn compose(
     let reply = ask(writer, SUMMARY_SYSTEM, &user).await?;
     let markdown = unfenced(&reply);
     if markdown.trim().is_empty() {
-        return Err(CommandError::new(codes::QUICK, "The model wrote nothing."));
+        return Err(CommandError::new(codes::QUICK, "Jatayu got no answer back. Try again."));
     }
     Ok(markdown)
 }
@@ -734,7 +734,7 @@ mod tests {
 
         let other = article(&f.vault, &source, "Other", Some("Something else happened."));
         let e = write_with(&f.svc, other.id, &Scripted::says("  \n ")).await.unwrap_err();
-        assert_eq!(e.message, "The model wrote nothing.");
+        assert_eq!(e.message, "Jatayu got no answer back. Try again.");
         assert_eq!(f.vault.story(other.id).unwrap().files.summary, None);
         files::settled().await;
     }
@@ -1007,7 +1007,7 @@ mod tests {
         let writer = Scripted::new(Vec::new());
         let e = write_with(&f.svc, bare.id, &writer).await.unwrap_err();
         assert_eq!(e.code, codes::INVALID);
-        assert_eq!(e.message, "There is nothing in this story to summarise.");
+        assert_eq!(e.message, "There is nothing in this story to summarize.");
         assert!(writer.asked().is_empty(), "nothing was sent to the model");
         files::settled().await;
     }
@@ -1086,7 +1086,7 @@ mod tests {
 
         // No model is set up in this vault yet.
         let e = request(&f.svc, story.id).await.unwrap_err();
-        assert!(e.message.starts_with("The summary could not be written: "), "{}", e.message);
+        assert!(e.message.starts_with("Couldn’t write the summary: "), "{}", e.message);
         assert!(e.message.contains("Settings"), "{}", e.message);
         assert!(transcribe::status(&f.svc).is_empty());
 

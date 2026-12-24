@@ -20,7 +20,7 @@ impl Vault {
     pub fn import_file(&self, src: &Path, opts: &ImportOptions) -> Result<FileEntry> {
         let meta = std::fs::metadata(src).map_err(|e| Error::io(src, e))?;
         if !meta.is_file() {
-            return Err(Error::Invalid(format!("{} is not a file", src.display())));
+            return Err(Error::Invalid(format!("{} isn’t a file", src.display())));
         }
         let name = src
             .file_name()
@@ -154,7 +154,7 @@ impl Vault {
             // so a caller that meant a plain file hears it did not get one.
             return match opts.encrypted {
                 Some(false) => Err(Error::Invalid(
-                    "this server keeps every file sealed; a plain file cannot be added".into(),
+                    "this server keeps every file encrypted, so a plain file can’t be added".into(),
                 )),
                 _ => Ok(true),
             };

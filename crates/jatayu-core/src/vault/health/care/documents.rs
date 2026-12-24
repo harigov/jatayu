@@ -127,7 +127,7 @@ impl Vault {
         files: &[FileId],
     ) -> Result<HealthDocument> {
         self.writable()?;
-        let title = name_text("a document's title", title)?;
+        let title = name_text("a document’s title", title)?;
         if files.len() > MAX_FILES {
             return Err(Error::Invalid(format!("a document can have at most {MAX_FILES} files")));
         }
@@ -180,7 +180,7 @@ impl Vault {
     /// stored.
     pub fn save_health_document(&self, document: &HealthDocument) -> Result<HealthDocument> {
         self.writable()?;
-        let title = name_text("a document's title", &document.title)?;
+        let title = name_text("a document’s title", &document.title)?;
         let provider = person_text("a provider", &document.provider, MAX_NAME)?;
         let notes = person_text("a note", &document.notes, MAX_NOTES)?;
         let mut condition_ids = document.condition_ids.clone();
@@ -375,7 +375,7 @@ impl Vault {
     pub fn health_document_file(&self, id: HealthDocumentId, file: FileId) -> Result<Vec<u8>> {
         let document = self.with_health(|h| h.get_document(id))?;
         if !document.files.iter().any(|f| f.file == file) {
-            return Err(Error::Invalid("that file is not one of this document's".into()));
+            return Err(Error::Invalid("that file isn’t one of this document’s".into()));
         }
         self.health_file_bytes(file)
     }

@@ -86,17 +86,21 @@
   /** The apps whose files can be kept encrypted, in the order they are drawn.
    *  `found` is not one: those are put in the folder by something else. */
   const ORIGINS: { id: Exclude<FileOrigin, 'found'>; label: string; words: string }[] = [
-    { id: 'files', label: 'The Files app', words: 'Files added here, by hand.' },
-    { id: 'journal', label: 'Journal', words: 'Pictures and films in entries.' },
-    { id: 'notes', label: 'Notes', words: 'Pictures and films in notes.' },
-    { id: 'assistant', label: 'Assistant', words: 'Files it is handed or makes.' },
+    { id: 'files', label: 'The Files app', words: 'Files you add yourself.' },
+    { id: 'journal', label: 'Journal', words: 'Photos and files in entries.' },
+    { id: 'notes', label: 'Notes', words: 'Photos and files in notes.' },
+    {
+      id: 'assistant',
+      label: 'Assistant',
+      words: 'Files you share in chats, and files Jatayu makes.',
+    },
     { id: 'mail', label: 'Mail', words: 'Attachments saved from messages.' },
-    { id: 'jobs', label: 'Background jobs', words: 'Files a job brings back.' },
+    { id: 'jobs', label: 'Background work', words: 'Files that background work brings back.' },
   ]
 
   const KINDS: Record<FileKind, string> = {
     image: 'Pictures',
-    video: 'Films',
+    video: 'Videos',
     audio: 'Recordings',
     document: 'Documents',
     other: 'Other',
@@ -222,7 +226,7 @@
     return [
       plural(s.indexed, 'document') + ' searchable',
       s.pending > 0 ? `${s.pending.toLocaleString()} waiting` : '',
-      s.failed.length > 0 ? `${s.failed.length.toLocaleString()} could not be read` : '',
+      s.failed.length > 0 ? `${s.failed.length.toLocaleString()} couldn’t be read` : '',
     ]
       .filter(Boolean)
       .join(', ')
@@ -238,7 +242,7 @@
           (m.waitingMs > 0 ? ` (${formatSpan(m.waitingMs)} of sound)` : '')
         : '',
       m.waitingPictures > 0 ? `${plural(m.waitingPictures, 'picture')} waiting` : '',
-      m.failed > 0 ? `${m.failed.toLocaleString()} could not be read` : '',
+      m.failed > 0 ? `${m.failed.toLocaleString()} couldn’t be read` : '',
     ]
       .filter(Boolean)
       .join(', ')
@@ -304,16 +308,16 @@
     if (base && (text === base || text.startsWith(`${base}/`))) {
       path = text.slice(base.length)
     } else if (/^([A-Za-z]:)?\//.test(text)) {
-      problem = 'That is outside the files folder. Give a path inside it, like Reading/Papers.'
+      problem = 'That’s outside your files folder. Enter a folder inside it, like Reading/Papers.'
       return null
     }
     path = path.replace(/^\/+|\/+$/g, '')
     if (path === '') {
-      problem = 'That is the whole folder. To cover all of it, take every folder off the list.'
+      problem = 'That’s the whole folder. To cover all of it, remove every folder from the list.'
       return null
     }
     if (path.split('/').some((part) => part === '..' || part === '.')) {
-      problem = 'A path inside the folder cannot go up with “..”.'
+      problem = 'Folder paths can’t contain “..”.'
       return null
     }
     return path
@@ -375,7 +379,7 @@
             <code class="set-item">{path}</code>
             <button
               class="btn btn-sm btn-outline btn-ghost-danger"
-              title="Take it off the list"
+              title="Remove from the list"
               aria-label="Take {path} off the list"
               onclick={() => dropFolder(list, path)}
             >
@@ -452,7 +456,7 @@
 <SubTabs {tabs} bind:value={() => sub, (v: string) => (picked = v)} label="Files sections" />
 
 {#if !files.supported}
-  <p class="blank-note">This vault cannot hold a catalog of files.</p>
+  <p class="blank-note">This vault can’t keep files.</p>
 {:else if !status || !settings}
   {#if files.error}
     <p class="hint">{files.error}</p>
@@ -463,8 +467,7 @@
   <SettingsSection title="Folder">
     {#if folder?.state === 'notSetUp'}
       <p class="set-pad">
-        No folder yet. Files are kept as ordinary files in a folder you can see, so a photo viewer,
-        a file manager or a sync tool can use them where they lie. Suggested:
+        Choose a folder for your files. Other apps and sync tools can use them there. Suggested:
         <code>{folder.suggested}</code>.
       </p>
       <div class="set-pad set-buttons">
@@ -489,7 +492,7 @@
       <FactRow
         label="Where it is"
         value={folder.path}
-        info="To move the folder, move it with your file manager and then point this at its new place: the catalog keeps paths relative to it."
+        info="To move it, move the folder yourself, then choose its new place here."
       />
       {#if folder.state === 'available'}
         <p class="set-pad state good"><Icon name="tick" size={14} /> Available</p>
@@ -497,8 +500,8 @@
         <div class="set-pad">
           <p class="state bad"><Icon name="alert" size={14} /> Not available: {folder.reason}</p>
           <p>
-            Nothing is changed while it is away: no file is marked missing and nothing is cleared
-            out. What you added to your files is kept in the vault.
+            Nothing changes while the folder is unavailable. Your captions and tags are safe in the
+            vault.
           </p>
         </div>
         <ActionRow
@@ -517,9 +520,9 @@
       {/if}
       <ActionRow
         label="Look at the folder again"
-        hint="Checked as things change and every five minutes. This does it now."
+        hint="Jatayu checks as files change and every five minutes. This checks now."
         info="For something a sync tool just brought in."
-        button={scanning ? 'Looking…' : 'Rescan now'}
+        button={scanning ? 'Looking…' : 'Check now'}
         disabled={scanning || !reachable}
         onclick={() => void files.rescan()}
       />
@@ -530,13 +533,13 @@
       {/if}
       {#if report?.heldBack}
         <p class="set-pad set-problem">
-          So many files vanished at once that none were marked missing. That looks like a drive that
-          is not mounted rather than files that were deleted. Check the folder, then rescan.
+          Many files disappeared at once, so none were marked missing. Is a drive unplugged? Check,
+          then try again.
         </p>
       {/if}
       {#if report?.errors && report.errors.length > 0}
         <details class="set-pad problems">
-          <summary>{plural(report.errors.length, 'file')} could not be read</summary>
+          <summary>Couldn’t read {plural(report.errors.length, 'file')}</summary>
           <ul>
             {#each report.errors.slice(0, 20) as problem, i (i)}<li>{problem}</li>{/each}
           </ul>
@@ -554,8 +557,8 @@
   {#if !files.sealsEverything}
     <SettingsSection
       title="Encryption"
-      note="Files from the apps switched on are kept encrypted in the vault, not in the folder."
-      info="Only Jatayu can read them: other programs and sync tools cannot see them. Any file can be switched either way later, from its own details."
+      note="Files from apps you turn on are encrypted in the vault instead of the folder."
+      info="Other apps and sync tools can’t see them. You can change any file later in its details."
     >
       {#each ORIGINS as o (o.id)}
         <SwitchRow
@@ -568,18 +571,18 @@
     </SettingsSection>
   {/if}
 {:else if sub === 'reading'}
-  <SettingsSection title="The assistant">
+  <SettingsSection title="Assistant">
     <SwitchRow
-      label="Let the assistant find and read your files"
-      hint="Reading a file counts as reading mail: web pages then ask you first."
-      info="It can look for files, read them and organise them. What you hand it yourself, in the message box, it always sees. The asking lasts for the rest of that turn."
+      label="Let Jatayu find and read your files"
+      hint="After reading a file, Jatayu asks before opening web pages."
+      info="Jatayu can find, read and organize files. It always sees files you attach. It asks about web pages until that reply ends."
       checked={settings.assistantAccess}
       onchange={(assistantAccess: boolean) => save({ assistantAccess })}
     />
     <SwitchRow
       label="Name the places photos were taken"
       hint="Sends a photo’s coordinates, not the photo, to OpenStreetMap."
-      info="It finds the town or city. That puts where you were on the network, so it is off until you switch it on."
+      info="Finds the town or city. This sends where you were over the internet, so it’s off until you turn it on."
       checked={settings.namePlaces}
       onchange={(namePlaces: boolean) => save({ namePlaces })}
     />
@@ -587,38 +590,36 @@
 
   <SettingsSection title="Documents">
     <SwitchRow
-      label="Let the assistant search inside documents"
-      hint="PDFs, EPUBs, text and web pages in the folder go into a search index."
-      info="So it can find a passage across them all. Without it, a document can still be opened in the reader and asked about. Only the files folder is read. Encrypted files are not indexed."
+      label="Let Jatayu search inside documents"
+      hint="Makes PDFs, books, text and web pages searchable."
+      info="Lets Jatayu find passages across documents. Only your files folder is read, and encrypted files are skipped."
       checked={settings.indexDocuments}
       onchange={(indexDocuments: boolean) => saveDocuments({ indexDocuments })}
     />
     {#if settings.indexDocuments && !settings.assistantAccess}
-      <p class="set-pad">
-        The assistant cannot search them while “Let the assistant find and read your files” is off.
-      </p>
+      <p class="set-pad">Turn on “Let Jatayu find and read your files” to use this.</p>
     {/if}
 
     {#if settings.indexDocuments || settings.catalogueFiles}
       {@render folderList(
         'indexFolders',
         'Folders to read',
-        'Each with everything under it. None on the list means the whole folder.',
+        'Includes subfolders. An empty list means the whole folder.',
         'The whole folder',
       )}
       {@render folderList(
         'skipFolders',
         'Folders to leave out',
-        'Left out even when they are inside a folder above.',
+        'Skipped even inside a folder listed above.',
         'None',
       )}
     {/if}
 
     {#if settings.indexDocuments}
       <SwitchRow
-        label="Transcribe recordings and films"
-        hint="With the transcriber chosen in Models. Words are kept beside the vault."
-        info="Podcasts, audiobooks, voice memos and videos in the indexed folders are listened to, so they can be searched and asked about. A transcript is not put in your folder."
+        label="Transcribe recordings and videos"
+        hint="With a provider for speech, the sound is sent there."
+        info="Makes podcasts, audiobooks, memos and videos searchable. Uses your speech model, and adds nothing to your folder."
         checked={settings.transcribeRecordings}
         onchange={(transcribeRecordings: boolean) => saveDocuments({ transcribeRecordings })}
       />
@@ -626,20 +627,20 @@
         <SwitchRow
           child
           label="Music too"
-          hint="Otherwise songs are found by tags and lyrics. Listening takes the song’s length."
+          hint="Off: songs are found by tags and lyrics. On takes as long as the songs play."
           checked={settings.transcribeMusic}
           onchange={(transcribeMusic: boolean) => saveDocuments({ transcribeMusic })}
         />
       {/if}
       <SwitchRow
         label="Describe pictures"
-        hint="Shown to the Small or Medium model, without location or camera details."
-        info="The picture is made small first. The Medium model is used if the Small one cannot see. The description is kept beside the vault, so what is in a picture can be found."
+        hint="Sends a small copy of each picture to your model, without location or camera details."
+        info="Uses your Fast model, or Everyday if Fast can’t see pictures. Descriptions make pictures searchable."
         checked={settings.describePictures}
         onchange={(describePictures: boolean) => saveDocuments({ describePictures })}
       />
       <LinkRow
-        label="The index"
+        label="Search index"
         hint={index && (index.media.listenBlocked || index.media.lookBlocked)
           ? 'Some files are waiting. See why.'
           : null}
@@ -654,17 +655,17 @@
   <SettingsSection title="Library">
     <SwitchRow
       label="Put books, films and shows in the Library"
-      hint="Reads the folders chosen under Documents. An item you delete stays gone."
-      info="EPUBs, PDF books, articles, audiobooks, films, TV and podcast episodes and albums are shelved, filled in from what each file says about itself. Several files of one album, show or book become one item."
+      hint="Adds items from your document folders. Deleted items stay deleted."
+      info="Books, audiobooks, films, TV, podcasts and albums go on Library shelves, with details from each file."
       checked={settings.catalogueFiles}
       onchange={(catalogueFiles: boolean) => saveDocuments({ catalogueFiles })}
     />
   </SettingsSection>
 {:else}
-  <SettingsSection title="Trash">
+  <SettingsSection title="Recently deleted">
     <ChoiceRow
-      label="Keep the trash for"
-      hint="A trashed file waits there, and can be put back, until then."
+      label="Keep deleted items for"
+      hint="For files here and everything in Recently deleted."
       info="Nothing in the folder is ever deleted any other way."
       value={settings.trashDays}
       options={trashOptions.map((t) => ({ value: t.days, label: t.label }))}
@@ -702,7 +703,8 @@
             inside the vault.
           {/if}
           {#if usage.trashedFiles > 0}
-            {plural(usage.trashedFiles, 'file')} ({formatSize(usage.trashedBytes)}) in the trash.
+            {plural(usage.trashedFiles, 'file')} ({formatSize(usage.trashedBytes)}) in Recently
+            deleted.
           {/if}
           {#if usage.missingFiles > 0}
             {plural(usage.missingFiles, 'file')} missing from the folder.
@@ -716,7 +718,7 @@
     <SettingsSection title="Index">
       <div class="set-pad lines">
         {#if !index}
-          <p>{asked ? 'The index could not be looked at just now.' : 'Looking…'}</p>
+          <p>{asked ? 'Can’t check the index right now.' : 'Looking…'}</p>
         {:else}
           <p class="state">
             {#if index.running}<Icon name="refresh" size={14} /> Reading documents…{/if}
@@ -735,11 +737,11 @@
             <p>Pictures wait: {index.media.lookBlocked}</p>
           {/if}
           {#if index.lastPass && !index.running}
-            <p>Last pass {relativeTime(index.lastPass)}.</p>
+            <p>Last updated {relativeTime(index.lastPass)}.</p>
           {/if}
           {#if index.failed.length > 0}
             <details class="problems">
-              <summary>{plural(index.failed.length, 'document')} could not be read</summary>
+              <summary>Couldn’t read {plural(index.failed.length, 'document')}</summary>
               <ul>
                 {#each index.failed.slice(0, 20) as failure (failure.file)}
                   <li>{failedNames[failure.file] ?? 'A document'}: {failure.reason}</li>

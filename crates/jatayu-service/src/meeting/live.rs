@@ -247,7 +247,7 @@ pub async fn ask(
         blocking(move || Ok(vault.agent_credentials(ModelTier::Medium)?.1)).await?
     };
     let client = crate::llm::client_for(&access)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
     let user = format!("{}\n\nThe question: {question}", transcript_so_far(&recording));
     let answer = crate::quick::run_prompt_within(
         client,
@@ -264,7 +264,7 @@ pub async fn ask(
         .map(|s| prompt::strip_reasoning(s).trim().to_string())
         .unwrap_or_default();
     if text.is_empty() {
-        return Err(CommandError::new(codes::QUICK, "the model gave no answer"));
+        return Err(CommandError::new(codes::QUICK, "no answer came back; ask again"));
     }
     let answer = if heard { text } else { format!("{FROM_NOTES_ALONE} {text}") };
     Ok(RecordingAnswer { answer, heard })

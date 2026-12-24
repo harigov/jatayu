@@ -91,7 +91,7 @@ pub fn load(bytes: &[u8]) -> Result<Loaded, ParseError> {
 
     let mut left = Left::default();
     if !made_here {
-        left.add("its colours, borders and fonts");
+        left.add("its colors, borders and fonts");
         if rel_of_kind(&package, "/vbaProject").is_some() {
             left.add("macros");
         }

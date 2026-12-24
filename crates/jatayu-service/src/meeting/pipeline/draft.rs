@@ -45,7 +45,7 @@ this note fills in by itself when the summary is ready._";
 /// What the note says when its recording was thrown away before the summary
 /// was written, and the person had written in the note, so it stays.
 pub(crate) const DISCARDED: &str =
-    "_This call's recording was discarded before its summary was written._";
+    "_This call’s recording was discarded before its summary was written._";
 
 const FAILED_PREFIX: &str = "The summary could not be written: ";
 const FAILED_SUFFIX: &str = ". Retry it from the recording in the notes list.";

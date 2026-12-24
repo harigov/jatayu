@@ -33,7 +33,7 @@ use tauri::AppHandle;
 /// is not known here.
 /// Read by the model, so it says in words that this was a key press and
 /// that `playing` is what the key should have done, not what was seen.
-const PLAYER: &str = "whichever app played last (a media key was pressed; macOS does not say \
+const PLAYER: &str = "whichever app played last (a media key was pressed; macOS doesn’t say \
                       what is playing, so whether it is playing now is a guess)";
 
 /// Do `action` and say what was done. Pressed on the main thread, where the
@@ -43,7 +43,7 @@ pub(in crate::desk) async fn control(
     action: MediaAction,
 ) -> Result<Option<NowPlaying>, String> {
     let Some(key) = key_for(action) else {
-        return Err("I can't tell what's playing on a Mac, only press play, pause, next \
+        return Err("I can’t tell what’s playing on a Mac, only press play, pause, next \
                     and previous."
             .to_string());
     };
@@ -76,13 +76,13 @@ fn playing_after(action: MediaAction) -> bool {
 fn press(key: Key) -> Result<(), String> {
     let mut enigo = Enigo::new(&Settings::default()).map_err(|e| {
         tracing::warn!(error = %e, "the media keys could not be pressed");
-        "The Mac hasn't allowed Jatayu to press keys. Turn it on in System Settings, \
+        "The Mac hasn’t allowed Jatayu to press keys. Turn it on in System Settings, \
          under Privacy & Security, Accessibility."
             .to_string()
     })?;
     enigo.key(key, Direction::Click).map_err(|e| {
         tracing::warn!(error = %e, "a media key was not pressed");
-        "The media key wouldn't press.".to_string()
+        "The media key wouldn’t press.".to_string()
     })
 }
 

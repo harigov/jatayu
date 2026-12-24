@@ -591,17 +591,17 @@ async fn meetings_and_plans_reach_the_model_as_different_things() {
     assert!(user.contains("calendar, their own and private"), "{user}");
     assert!(
         user.contains(
-            "Mon 9 Nov | meetings: 14:00-15:00 Q4 review | plans: 10:00-12:00 Write the spec \
+            "Mon, Nov 9 | meetings: 14:00-15:00 Q4 review | plans: 10:00-12:00 Write the spec \
              | open: 09:00-10:00, 12:00-14:00, 15:00-17:00"
         ),
         "{user}"
     );
     assert!(
-        user.contains("Tue 10 Nov | plans: 09:00-10:00 Inbox zero | open: 10:00-17:00"),
+        user.contains("Tue, Nov 10 | plans: 09:00-10:00 Inbox zero | open: 10:00-17:00"),
         "a block on this computer is a plan: {user}"
     );
-    assert!(!user.contains("Thu 3 Dec"), "four weeks and no further: {user}");
-    assert!(user.contains("Wed 2 Dec"), "{user}");
+    assert!(!user.contains("Thu, Dec 3"), "four weeks and no further: {user}");
+    assert!(user.contains("Wed, Dec 2"), "{user}");
     assert!(user.contains("America/Los_Angeles"), "{user}");
 
     // Times and titles, and nothing else off an invitation.
@@ -668,7 +668,7 @@ async fn an_account_without_writing_help_gives_its_times_and_not_its_titles() {
     let (_, user) = fake.prompt(0);
     assert!(!user.contains("Board meeting"), "{user}");
     assert!(
-        user.contains("Wed 11 Nov | meetings: 14:00-15:00 (private) | open: 09:00-14:00"),
+        user.contains("Wed, Nov 11 | meetings: 14:00-15:00 (private) | open: 09:00-14:00"),
         "the time is still kept clear: {user}"
     );
     assert!(user.contains("Q4 review"), "the account that agreed keeps its titles: {user}");
@@ -743,7 +743,7 @@ async fn being_on_your_own_event_under_one_name_is_still_a_plan() {
     suggest(&e).await;
 
     assert!(
-        fake.prompt(0).1.contains("Wed 11 Nov | plans: 10:00-11:00 Practice"),
+        fake.prompt(0).1.contains("Wed, Nov 11 | plans: 10:00-11:00 Practice"),
         "{}",
         fake.prompt(0).1
     );

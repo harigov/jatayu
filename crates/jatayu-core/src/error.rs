@@ -12,50 +12,50 @@ use std::path::PathBuf;
 /// Every fallible operation in the Jatayu core returns this error.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("vault is locked")]
+    #[error("Jatayu is locked. Unlock it and try again.")]
     Locked,
 
-    #[error("incorrect password")]
+    #[error("That password didn’t work.")]
     BadPassword,
 
-    #[error("vault at {0} is already initialised")]
+    #[error("There’s already a vault at {0}.")]
     AlreadyInitialised(PathBuf),
 
-    #[error("no vault found at {0}")]
+    #[error("There’s no vault at {0}.")]
     NoVault(PathBuf),
 
     #[error(
-        "unsupported vault version {found} (this build reads version {supported}){}",
+        "{}",
         if *found < *supported {
-            "; it was made before Jatayu 1.0, and this build cannot open it"
+            "This vault is from before Jatayu 1.0 and can’t be opened."
         } else {
-            "; it was made by a newer Jatayu"
+            "A newer Jatayu made this vault. Update Jatayu to open it."
         }
     )]
     UnsupportedVaultVersion { found: u32, supported: u32 },
 
-    #[error("unknown storage backend {0:?}")]
+    #[error("This Jatayu can’t open a vault kept in {0:?}. Update Jatayu.")]
     UnknownBackend(String),
 
-    #[error("unknown cipher suite {0:?}")]
+    #[error("This Jatayu can’t read how this vault is encrypted ({0}). Update Jatayu.")]
     UnknownCipher(String),
 
-    #[error("{kind} {id} not found")]
+    #[error("That {} is no longer here. It may have been deleted.", plain(.kind))]
     NotFound { kind: &'static str, id: String },
 
-    #[error("decryption failed: the data is corrupt or the wrong key was used")]
+    #[error("Couldn’t read this. It’s damaged, or the key is wrong. Try restoring a backup.")]
     Decrypt,
 
-    #[error("this backend does not support {0}")]
+    #[error("This vault can’t do that: {0}.")]
     Unsupported(&'static str),
 
-    #[error("this vault is open for writing by {holder}; this copy is read-only")]
+    #[error("{holder} has your vault open, so you can’t save here. Close it and try again.")]
     VaultInUse { holder: String },
 
-    #[error("{kind} was changed elsewhere since you loaded it")]
+    #[error("This {} changed somewhere else. Open it again.", plain(.kind))]
     Conflict { kind: &'static str },
 
-    #[error("invalid data: {0}")]
+    #[error("{0}")]
     Invalid(String),
 
     /// A caller has enqueued too many mail ops this turn, or this minute --
@@ -68,7 +68,7 @@ pub enum Error {
     /// which matters to a model reading the refusal exactly as much as a
     /// person does: "slow down" and "that was wrong" are different things
     /// to do next.
-    #[error("too many mail actions: {0}")]
+    #[error("Too many mail actions. {0}")]
     RateLimited(String),
 
     /// A person's share of the server's models is used up for the month.
@@ -78,7 +78,7 @@ pub enum Error {
     #[error("{0}")]
     QuotaReached(String),
 
-    #[error("io error at {path}: {source}")]
+    #[error("Couldn’t read or write {path}. {source}")]
     Io {
         path: PathBuf,
         #[source]
@@ -88,11 +88,22 @@ pub enum Error {
     #[error(transparent)]
     RawIo(#[from] std::io::Error),
 
-    #[error("serialisation error: {0}")]
+    #[error("Couldn’t read some of your data. {0}")]
     Serde(#[from] serde_json::Error),
 
-    #[error("storage backend error: {0}")]
+    #[error("Couldn’t read or write your vault. {0}")]
     Backend(#[source] Box<dyn std::error::Error + Send + Sync>),
+}
+
+/// What a [`Error::NotFound`] or [`Error::Conflict`] kind is called on screen.
+fn plain(kind: &str) -> &str {
+    match kind {
+        "blob" | "body" | "pack" => "file",
+        "queue entry" => "item",
+        "standing request" => "request",
+        "memory topic" => "memory",
+        other => other,
+    }
 }
 
 impl Error {

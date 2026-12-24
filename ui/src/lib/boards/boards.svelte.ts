@@ -62,6 +62,7 @@ import { LAYOUT_KEY, offeredOn, parseCards, parseLayout, type Widget } from './d
 import type { PrefKey } from '../prefs'
 import { app, handle, quietly } from '../state.svelte'
 import { latest } from '../store/latest'
+import { notify } from '../ui/notify.svelte'
 import { VaultError, type BoardCard, type BoardId, type BoardPage, type Boards } from '../types'
 
 export const BOARD_IDS: readonly BoardId[] = [
@@ -376,6 +377,27 @@ class BoardsState {
     delete this.pages[board]
     if (this.#local) return keepLocal(board, null)
     this.#send(board, 'reset')
+  }
+
+  /** `reset`, with an Undo that brings the arranged page back; `after` follows it. */
+  resetWithUndo(board: BoardId, after: () => void) {
+    const was = this.ready ? this.page(board) : null
+    if (!was) return this.reset(board)
+    const { cards, introduced } = $state.snapshot(was)
+    const epoch = this.#epoch
+    this.reset(board)
+    notify.info('Default cards restored', {
+      key: 'board-reset',
+      timeout: 10_000,
+      action: {
+        label: 'Undo',
+        run: () => {
+          if (epoch !== this.#epoch) return
+          this.save(board, cards, introduced)
+          after()
+        },
+      },
+    })
   }
 
   #send(board: BoardId, change: Pending) {

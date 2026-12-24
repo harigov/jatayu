@@ -156,7 +156,7 @@
   const insulin = $derived(tl?.insulin ?? [])
 
   function medName(d: Dose): string {
-    return health.medications.find((m) => m.id === d.medicationId)?.name ?? 'A medicine'
+    return health.medications.find((m) => m.id === d.medicationId)?.name ?? 'A medication'
   }
 
   // ── Workouts and sleep ──────────────────────────────────────────────────

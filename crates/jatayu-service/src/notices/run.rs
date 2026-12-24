@@ -65,7 +65,7 @@ pub(crate) const SAVE_EVERY: Duration = Duration::from_secs(5);
 pub(crate) const WAIT_FOR_DELIVERIES: Duration = Duration::from_secs(2);
 
 /// The title of the note that says a standing request ended.
-pub(crate) const ENDED_TITLE: &str = "Standing request";
+pub(crate) const ENDED_TITLE: &str = "Keep me posted";
 
 /// The title of "while you were out".
 pub(crate) const WHILE_OUT_TITLE: &str = "While you were out";
@@ -626,7 +626,7 @@ pub(crate) fn ended_line(request: &StandingRequest, why: &str, after: &str) -> S
         Some(Channel::Push) => " on your phone",
         Some(Channel::Thread) | None => "",
     };
-    let mut line = format!("I've stopped keeping you informed about {what}{how}: {why}.");
+    let mut line = format!("I’ve stopped keeping you informed about {what}{how}: {why}.");
     if !after.is_empty() {
         line.push(' ');
         line.push_str(after);
@@ -646,7 +646,7 @@ fn after_words(request: &StandingRequest, person: &PersonNow, away: bool) -> Str
     match auto_channel(&probe, person, away) {
         Channel::Push => "They come to your phone now.".into(),
         Channel::Email => "They come to your email now.".into(),
-        Channel::Voice => "I'll still say them while voice mode is on.".into(),
+        Channel::Voice => "I’ll still say them while voice mode is on.".into(),
         Channel::Desktop | Channel::Panel => "They come to your desktop now.".into(),
         _ => String::new(),
     }

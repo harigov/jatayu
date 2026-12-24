@@ -91,14 +91,14 @@
         },
       },
       {
-        label: 'Colour',
+        label: 'Color',
         dot: area.color,
         items: colourItems(area.color, (color) =>
           purpose.saveArea({ ...$state.snapshot(area), color }),
         ),
       },
       {
-        label: area.archived ? 'Bring it back' : 'Archive',
+        label: area.archived ? 'Restore' : 'Archive',
         icon: area.archived ? 'refresh' : 'hidden',
         hint: area.archived ? undefined : 'keeps its history',
         run: () => purpose.saveArea({ ...$state.snapshot(area), archived: !area.archived }),
@@ -123,7 +123,7 @@
         // under it cannot be deleted, and offering the row as though it
         // could is a dialog that ends in a refusal.
         disabled: area.goals > 0,
-        hint: area.goals > 0 ? 'move its goals first' : undefined,
+        hint: area.goals > 0 ? 'Move its goals first' : undefined,
         run: () => (pendingDelete = area),
       },
     ])
@@ -132,14 +132,14 @@
 
 <SettingsSection
   title="Your areas"
-  note="The parts of your life. Anything that takes time can be filed under one."
-  info="Family, Work, Health. Filing under them is what lets the Overview say where a week went. An area carries on; a goal is something you are working towards inside one."
+  note="The parts of your life, like family or work."
+  info="File tasks and time under areas to see where your week went. A goal is something you work toward inside one."
 >
   {#if live.length === 0 && !creating}
     <div class="set-pad">
-      <p>No areas yet. Nothing adds them for you: what your life is made of is yours to say.</p>
+      <p>No areas yet. They show where your time goes. Add your own or start with some examples.</p>
       <button class="btn btn-outline" disabled={!writable} onclick={() => void purpose.seed()}>
-        Start me off with a few
+        Add some examples
       </button>
     </div>
   {/if}
@@ -222,7 +222,7 @@
 {#if archived.length > 0}
   <SettingsSection
     title="Archived"
-    note="An archived area keeps its hours and is no longer offered in pickers."
+    note="Archived areas keep their time but can’t be chosen for new things."
   >
     <ul class="areas">
       {#each archived as area (area.id)}
@@ -249,7 +249,7 @@
 {#if pendingDelete}
   <ConfirmDialog
     title={'Delete the “' + pendingDelete.name + '” area?'}
-    detail="Nothing that was filed under it is deleted. Time already recorded against it stops being counted under any area. It goes to Recently deleted first, where it can be put back."
+    detail="Nothing that was filed under it is deleted. Its recorded time will no longer count under any area. You can restore it from Recently deleted."
     confirmLabel="Delete area"
     onconfirm={() => {
       const area = pendingDelete

@@ -596,9 +596,9 @@ fn is_present(vault: &Vault, file: FileId) -> bool {
 
 /// What [`Route::open`] says when it refuses an episode's address.
 const REFUSALS: Refusals = Refusals {
-    not_a_web_address: "the episode's address is not a web address.",
+    not_a_web_address: "the episode’s address is not a web address.",
     only_web: "only web addresses, starting http:// or https://, can be downloaded.",
-    no_site: "the episode's address has no site in it.",
+    no_site: "the episode’s address has no site in it.",
     private_network: "that episode is on a private network, and episodes are only \
          downloaded from the internet.",
 };

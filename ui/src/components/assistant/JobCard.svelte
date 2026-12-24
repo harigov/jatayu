@@ -71,7 +71,7 @@
     research: 'Research',
     task: 'Task',
     watch: 'Watch',
-    project: 'Project',
+    project: 'Long task',
     follow: 'Following',
   }
 
@@ -113,9 +113,9 @@
     return () => clearInterval(timer)
   })
 
-  /** How many looks it has taken: "14 looks". */
+  /** How many checks it has made: "14 checks". */
   const looks = $derived(
-    job.observed && job.observed.checks > 0 ? plural(job.observed.checks, 'look') : '',
+    job.observed && job.observed.checks > 0 ? plural(job.observed.checks, 'check') : '',
   )
   /** Looking at this moment: due, and not yet written down. */
   const looking = $derived(watch !== null && isLookingNow(job, now))
@@ -127,7 +127,7 @@
     const probe = watch?.probe
     const at = probe?.type === 'connection' ? ` at ${probe.connection}` : ''
     const until = untilText(rules?.until)
-    return `Looks${at} every ${everyText(rules?.everyMinutes)}${until ? ` · ${until}` : ''}`
+    return `Checks${at} every ${everyText(rules?.everyMinutes)}${until ? ` · ${until}` : ''}`
   })
   /** Failed looks, while it is still going: the part of a watch that needs a person. */
   const trouble = $derived(
@@ -180,7 +180,7 @@
       case 'queued':
         return { text: 'Waiting to start', more: '' }
       case 'running':
-        if (watch) return { text: 'Looking now', more: looks }
+        if (watch) return { text: 'Checking now', more: looks }
         return {
           text: job.progress.trim() || 'Working on it',
           more: job.steps > 0 ? `${job.steps} ${job.steps === 1 ? 'step' : 'steps'}` : '',
@@ -197,13 +197,13 @@
           job.startedAt && job.finishedAt
             ? `took ${elapsed(Date.parse(job.finishedAt) - Date.parse(job.startedAt))}`
             : ''
-        const told = owed ? 'not yet answered in the conversation' : ''
+        const told = owed ? 'answer ready' : ''
         return { text: 'Finished', more: [when, took, told].filter(Boolean).join(' · ') }
       }
       case 'failed':
-        return { text: watch ? 'Stopped watching' : 'Could not finish', more: job.reason.trim() }
+        return { text: watch ? 'Stopped watching' : 'Couldn’t finish', more: job.reason.trim() }
       case 'cancelled':
-        return { text: watch ? 'Stopped watching' : 'Cancelled', more: job.reason.trim() }
+        return { text: watch ? 'Stopped watching' : 'Canceled', more: job.reason.trim() }
     }
   })
 
@@ -412,7 +412,7 @@
 {:else if asking === 'delete'}
   <ConfirmDialog
     title="Delete this result?"
-    detail="The result and its conversation will be removed. This cannot be undone."
+    detail="The result and its chat will be removed. This can’t be undone."
     confirmLabel="Delete"
     oncancel={() => (asking = null)}
     onconfirm={() => {

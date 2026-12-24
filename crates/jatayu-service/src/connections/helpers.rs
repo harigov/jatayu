@@ -540,7 +540,7 @@ pub(crate) async fn served(
     let Some(spec) = jatayu_core::connection::helper_spec(&state) else {
         return Err(Unserved::NoHelpers(format!(
             "{} does not run helpers Jatayu can follow: its server is not one Jatayu knows \
-             (Paseo's agent daemon is).",
+             (Paseo’s agent daemon is).",
             connection.name
         )));
     };
@@ -976,7 +976,7 @@ async fn respond(
                         ));
                     };
                     let Some(chosen) = pending.actions.iter().find(|a| a.id == id) else {
-                        return Err("That is not one of the request's answers any more.".into());
+                        return Err("That is not one of the request’s answers any more.".into());
                     };
                     (
                         json!({ "behavior": chosen.behavior, "selectedActionId": chosen.id }),

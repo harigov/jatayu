@@ -50,15 +50,14 @@
       phase = 'drafting'
       try {
         draft = await api.draftInterview(done)
-        how =
-          'Written by your Medium model from what you told me. Read it through; it is yours to change.'
+        how = 'Written by your AI from your answers. Edit anything.'
       } catch {
         draft = composeDraft(done)
-        how = 'The model could not be reached, so this is made from your own words.'
+        how = 'Can’t reach the AI, so this uses your own words.'
       }
     } else {
       draft = composeDraft(done)
-      how = 'No model is set up yet, so this is made from your own words.'
+      how = 'No AI is set up yet, so this uses your own words.'
     }
     phase = 'review'
   }
@@ -69,10 +68,10 @@
     {answers}
     onfinish={(a: InterviewAnswers) => void interviewed(a)}
     {oncancel}
-    finishLabel="That's all"
+    finishLabel="That’s all"
   />
 {:else if phase === 'drafting'}
-  <p class="hint" role="status">Writing your assistant's soul…</p>
+  <p class="hint" role="status">Writing Jatayu’s personality…</p>
 {:else if draft}
   <p class="hint how">{how}</p>
   <InterviewReview

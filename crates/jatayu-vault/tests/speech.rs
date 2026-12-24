@@ -54,7 +54,7 @@ fn the_speech_card_sets_and_clears_its_endpoints_key() {
     let vault = vault(dir.path());
 
     let err = vault.set_model_key(ModelSlot::Speech, "k").unwrap_err().to_string();
-    assert!(err.contains("no speech model"), "{err}");
+    assert!(err.contains("Set up the speech model"), "{err}");
 
     choose(&vault, Some(TranscriberConfig::Local { model: LocalModel::WhisperTurbo }));
     let err = vault.set_model_key(ModelSlot::Speech, "k").unwrap_err().to_string();

@@ -153,7 +153,7 @@ fn usable(
         Ok(engines)
     } else {
         let why = can.reason.unwrap_or_else(|| "it is not available".into());
-        Err(CommandError::new(codes::UNSUPPORTED, format!("this device's own speech: {why}")))
+        Err(CommandError::new(codes::UNSUPPORTED, format!("this device’s own speech: {why}")))
     }
 }
 

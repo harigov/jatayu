@@ -255,7 +255,7 @@ async fn refresh_from(svc: &Arc<Service>, api: &Origin, only: Vec<StockId>) -> C
     if !configured {
         return Err(CommandError::new(
             codes::INVALID,
-            "Add a price key in Money's settings first.",
+            "Add a price key in Settings → Money first.",
         ));
     }
     svc.money.stocks.bad_key.store(false, Ordering::SeqCst);
@@ -264,7 +264,7 @@ async fn refresh_from(svc: &Arc<Service>, api: &Origin, only: Vec<StockId>) -> C
     match done.stop {
         Some(Stop::BadKey) => Err(CommandError::new(
             codes::INVALID,
-            "The price provider did not accept the key. Check it in Money's settings.",
+            "The price provider did not accept the key. Check it in Settings → Money.",
         )),
         Some(Stop::Today) => Err(CommandError::new(
             codes::RATE_LIMITED,
@@ -648,7 +648,7 @@ fn recount(stock: &Stock, was: &str) -> Notification {
     let (title, now) = (stock.title(), &stock.currency);
     Notification::new(Level::Info, format!("{title} is priced in {now}, not {was}"))
         .body(format!(
-            "What you paid and your price alerts were in {was}, so they were taken off. \
+            "Your cost and price alerts were in {was}, so Jatayu removed them. \
              Add them again in {now}."
         ))
         .key(format!("money:stock:{}:currency", stock.id))
@@ -695,7 +695,7 @@ fn alerts(stock: &Stock, prices: &mut StockPrices) -> Vec<Notification> {
                 if above { ("reached", "above", "above") } else { ("fell to", "below", "below") };
             notices.push(
                 Notification::new(Level::Info, format!("{} {verb} {level}", stock.title()))
-                    .body(format!("Now {price}. You asked to hear at {level} or {edge}."))
+                    .body(format!("Now {price}. Your alert was set for {level} or {edge}."))
                     .key(format!("money:stock:{}:{way}", stock.id))
                     .domain(Scope::Money)
                     .for_user(),
@@ -758,7 +758,7 @@ async fn refused(svc: &Arc<Service>, vault: &Arc<Vault>, stock: Stock) -> Comman
     if !runtime.told_bad_key.swap(true, Ordering::SeqCst) {
         svc.events().notify(
             Notification::warning("Stock prices are not updating")
-                .body("The price provider did not accept your key. Check it in Money's settings.")
+                .body("The price provider did not accept your key. Check it in Settings → Money.")
                 .key("money:prices-key")
                 .domain(Scope::Money)
                 .for_user(),

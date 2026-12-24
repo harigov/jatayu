@@ -34,7 +34,7 @@
     { id: 'all', label: 'All' },
     { id: 'apps', label: 'Apps' },
     { id: 'sites', label: 'Sites' },
-    { id: 'uncategorised', label: 'Uncategorised' },
+    { id: 'uncategorised', label: 'No category' },
     { id: 'ignored', label: 'Ignored' },
   ]
 
@@ -159,20 +159,20 @@
         },
       },
       {
-        label: row.label?.ignored ? 'Count it again' : 'Ignore',
+        label: row.label?.ignored ? 'Include in totals' : 'Ignore',
         icon: row.label?.ignored ? 'eye' : 'hidden',
         run: () => void screentime.saveLabel(row.key, row.kind, { ignored: !row.label?.ignored }),
       },
       SEP,
       {
-        label: 'Reset label',
+        label: 'Reset name and category',
         icon: 'refresh',
         disabled: !row.label,
-        hint: row.label ? undefined : 'none set',
+        hint: row.label ? undefined : 'Nothing to reset',
         run: () => void screentime.clearLabel(row.key),
       },
       {
-        label: 'Forget history…',
+        label: 'Delete history…',
         icon: 'trash',
         danger: true,
         run: () => screentime.forgetItem(row.key, name),
@@ -189,7 +189,7 @@
   <div class="list scroll">
     {#if screentime.apps.length === 0}
       <EmptyState lead="No apps or sites seen yet." centred={false}>
-        {#snippet note()}They appear here as they are used.{/snippet}
+        {#snippet note()}Apps and sites appear here as you use them.{/snippet}
       </EmptyState>
     {:else if rows.length === 0}
       <EmptyState
@@ -223,7 +223,8 @@
                   onkeydown={(e) => nameKeys(row, e)}
                 />
                 <span class="key">
-                  {keyText(row.key)}{#if row.lastSeen}&nbsp;· seen {relativeTime(row.lastSeen)}{/if}
+                  {#if keyText(row.key) !== name}{keyText(row.key)}{#if row.lastSeen}&nbsp;·
+                    {/if}{/if}{#if row.lastSeen}seen {relativeTime(row.lastSeen)}{/if}
                 </span>
                 {#if row.kind === 'site' && row.hosts.length > 1}
                   <label class="split">

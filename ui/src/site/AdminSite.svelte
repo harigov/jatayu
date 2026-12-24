@@ -93,7 +93,7 @@
       <button class="btn" onclick={() => void read()}>Try again</button>
     </div>
   {:else if !site}
-    <div class="narrow"><p class="hint">Reading the server…</p></div>
+    <div class="narrow"><p class="hint">Loading…</p></div>
   {:else if site.needsSetup}
     <FirstRun {site} done={(s: SiteState) => entered(s, true)} />
   {:else if !site.signedIn}

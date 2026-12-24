@@ -98,18 +98,18 @@
   {#if topics.state === 'transcribing'}
     <div class="state">
       <Loading label={transcribingLabel} />
-      <p class="hint">The topics follow.</p>
+      <p class="hint">Topics come next.</p>
     </div>
   {:else if topics.state === 'finding'}
     <div class="state"><Loading label="Finding topics…" /></div>
   {:else if topics.state === 'failed'}
     <div class="state">
-      <p class="error" role="alert">{topics.error ?? 'The topics could not be found.'}</p>
+      <p class="error" role="alert">{topics.error ?? 'Couldn’t find topics.'}</p>
       <button class="btn btn-sm btn-outline" onclick={() => void topics.find()}>Try again</button>
     </div>
   {:else if topics.state === 'waiting'}
     <div class="state">
-      <p class="hint">Topics appear after you have listened for a moment.</p>
+      <p class="hint">Topics show up once you’ve listened a little.</p>
       {#if topics.canFind}
         <button class="btn btn-sm btn-outline" onclick={() => void topics.find()}>
           Find topics now

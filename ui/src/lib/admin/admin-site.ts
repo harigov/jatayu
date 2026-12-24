@@ -112,7 +112,7 @@ async function parse<T>(res: Response): Promise<T> {
     const e = said?.error ?? said
     throw new VaultError(
       e?.code ?? (res.status === 404 ? 'not_found' : res.status === 401 ? 'unauthorized' : 'error'),
-      e?.message ?? `The server answered ${res.status}.`,
+      e?.message ?? `The server couldn’t do that. Try again.`,
     )
   }
   return body as T
@@ -133,7 +133,7 @@ async function post<T>(path: string, body: unknown, withCsrf = false): Promise<T
       body: JSON.stringify(body),
     })
   } catch {
-    throw new VaultError('network', 'Could not reach the server.')
+    throw new VaultError('network', 'Can’t reach the server. Check your connection and try again.')
   }
   return parse<T>(res)
 }
@@ -144,7 +144,7 @@ export async function siteState(): Promise<SiteState> {
   try {
     res = await fetch('/v1/admin/site/state', { credentials: 'same-origin' })
   } catch {
-    throw new VaultError('network', 'Could not reach the server.')
+    throw new VaultError('network', 'Can’t reach the server. Check your connection and try again.')
   }
   return parse<SiteState>(res)
 }
@@ -209,7 +209,7 @@ export async function siteOp<T>(op: AdminOp, passphrase?: string): Promise<T> {
   let word = passphrase
   if (word === undefined && needsPassphrase(op) && asker) {
     const given = await asker(op)
-    if (given === null) throw new VaultError('cancelled', 'Cancelled.')
+    if (given === null) throw new VaultError('cancelled', 'Canceled.')
     word = given
   }
   for (let attempt = 0; ; attempt += 1) {
@@ -221,7 +221,7 @@ export async function siteOp<T>(op: AdminOp, passphrase?: string): Promise<T> {
       const asked = code === 'passphrase_required'
       if ((!wrong && !asked) || !asker || attempt >= TRIES) throw e
       const given = await asker(op, wrong)
-      if (given === null) throw new VaultError('cancelled', 'Cancelled.')
+      if (given === null) throw new VaultError('cancelled', 'Canceled.')
       word = given
     }
   }

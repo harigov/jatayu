@@ -40,7 +40,9 @@
       await done(next)
     } catch (err) {
       error =
-        codeOf(err) === 'unauthorized' ? 'That setup code was not accepted.' : errorMessage(err)
+        codeOf(err) === 'unauthorized'
+          ? 'That setup code didn’t work. Check it and try again.'
+          : errorMessage(err)
     } finally {
       busy = false
     }
@@ -53,7 +55,7 @@
   <section>
     <h2>1. The setup code</h2>
     <p class="hint">
-      The server printed a one-time code when it started. Read it with
+      The server printed a one-time code when it started. To see it, run
       <code>docker compose logs jatayu</code>.
     </p>
     <input
@@ -68,9 +70,8 @@
   <section>
     <h2>2. The administrator’s passphrase</h2>
     <p class="hint">
-      At least {MIN} characters. It opens the server’s own vault, where the shared models, backups and
-      sign-in registrations are kept, and it cannot be recovered: if it is lost, so is everything in that
-      vault.
+      At least {MIN} characters. It protects the server’s settings, shared models and backups. It can’t
+      be recovered, so keep it somewhere safe.
     </p>
     <input
       class="field"
@@ -88,7 +89,7 @@
       bind:value={again}
     />
     {#if short}<p class="error">Use at least {MIN} characters.</p>{/if}
-    {#if differs}<p class="error">The two do not match.</p>{/if}
+    {#if differs}<p class="error">The passphrases don’t match.</p>{/if}
   </section>
 
   <section>

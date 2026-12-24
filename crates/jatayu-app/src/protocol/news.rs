@@ -159,7 +159,7 @@ fn respond_news_body(doc: jatayu_service::mail::view::BodyDocument) -> Response<
         .header(header::ACCESS_CONTROL_EXPOSE_HEADERS, "x-news-images-hidden")
         .header("x-news-images-hidden", if doc.images_hidden { "1" } else { "0" })
         .body(doc.html.into_bytes())
-        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "could not build a response"))
+        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "couldn’t build a response"))
 }
 
 #[cfg(test)]

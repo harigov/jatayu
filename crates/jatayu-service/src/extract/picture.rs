@@ -134,7 +134,7 @@ pub async fn describe(vault: &Arc<Vault>, picture: Looking) -> CommandResult<Doc
         }
         tried_any = true;
         let client = crate::llm::client_for(&access).map_err(|e| {
-            CommandError::new(codes::UNREACHABLE, format!("could not reach the model: {e}"))
+            CommandError::new(codes::UNREACHABLE, format!("couldn’t reach your AI provider: {e}"))
         })?;
         let asked = crate::quick::run_prompt_with_pictures(
             client,
@@ -166,12 +166,13 @@ fn sorted(e: CommandError) -> CommandError {
         return e;
     }
     let lower = e.message.to_lowercase();
-    let code = if lower.contains("api key was refused") || lower.contains("does not know the model")
+    let code = if lower.contains("api key was refused")
+        || lower.contains("doesn’t have this model")
     {
         codes::UNSUPPORTED
-    } else if lower.contains("could not reach the model") {
+    } else if lower.contains("reach the model") {
         codes::UNREACHABLE
-    } else if lower.contains("rate limiting") {
+    } else if lower.contains("limiting requests") {
         codes::RATE_LIMITED
     } else if lower.contains("took longer than") {
         codes::TIMED_OUT
@@ -193,7 +194,7 @@ fn prepared(bytes: &[u8], fallback: Option<&[u8]>) -> CommandResult<Prepared> {
     if first_error.code == codes::TOO_LARGE {
         return Err(first_error);
     }
-    Err(CommandError::new(codes::NOT_AN_IMAGE, "This picture's format cannot be looked at here."))
+    Err(CommandError::new(codes::NOT_AN_IMAGE, "This picture’s format cannot be looked at here."))
 }
 
 fn schema() -> Value {
@@ -255,7 +256,7 @@ fn doc_from(answer: &Value, model: &str) -> CommandResult<DocText> {
     if description.is_empty() && words.is_empty() {
         return Err(CommandError::new(
             codes::UNREADABLE,
-            "The model's description of this picture could not be read.",
+            "The model’s description of this picture could not be read.",
         ));
     }
     let kind = answer["kind"]
@@ -316,9 +317,9 @@ mod tests {
     #[test]
     fn model_errors_are_sorted_into_the_setup_and_the_picture() {
         let of = |said: &str| sorted(CommandError::new(codes::QUICK, said)).code;
-        assert_eq!(of("The API key was refused. Check it in Settings."), codes::UNSUPPORTED);
-        assert_eq!(of("Could not reach the model. Check the base URL."), codes::UNREACHABLE);
-        assert_eq!(of("The provider is rate limiting this key."), codes::RATE_LIMITED);
+        assert_eq!(of("The API key was refused. Check it in Settings → Models."), codes::UNSUPPORTED);
+        assert_eq!(of("Can’t reach the model. Check its address."), codes::UNREACHABLE);
+        assert_eq!(of("Your AI provider is limiting requests."), codes::RATE_LIMITED);
         assert_eq!(of("the model took longer than 60s"), codes::TIMED_OUT);
         // One picture's trouble stays what it was.
         assert_eq!(of(crate::quick::NO_ANSWER), codes::QUICK);
@@ -385,7 +386,7 @@ mod tests {
         let junk = b"not a picture";
         let e = prepared(junk, None).unwrap_err();
         assert_eq!(e.code, codes::NOT_AN_IMAGE);
-        assert_eq!(e.message, "This picture's format cannot be looked at here.");
+        assert_eq!(e.message, "This picture’s format cannot be looked at here.");
 
         let mut png = Vec::new();
         image::DynamicImage::new_rgb8(40, 30)

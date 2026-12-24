@@ -177,6 +177,10 @@
     return report?.from === todayIso() ? `h${new Date().getHours()}` : null
   })
 
+  /** A range that holds today is not over, and set against a whole one before
+   *  it would always look like a fall: nothing is said of the one before. */
+  const unfinished = $derived(!!report && report.to >= todayIso())
+
   /** Days of the range that have begun, for a fair average. */
   const daysSoFar = $derived(report ? report.days.filter((d) => d.date <= todayIso()).length : 0)
 
@@ -186,7 +190,7 @@
   const topCeiling = $derived(Math.max(1, ...top.map((i) => i.secs)))
 
   function hint(item: ScreenItem): string {
-    if (item.browserRest) return 'Browser, no site claimed'
+    if (item.browserRest) return 'Browser, site unknown'
     return keyText(item.key)
   }
 
@@ -211,13 +215,13 @@
 {#if !report}
   {#if !onPage && screentimeHome.error}
     <div class="state">
-      <p class="quiet">Your screen time could not be read.</p>
+      <p class="quiet">Screen time couldn’t be loaded.</p>
       <button class="btn btn-sm btn-outline" onclick={() => void screentimeHome.refresh()}>
         Try again
       </button>
     </div>
   {:else}
-    <Loading label="Reading your screen time…" />
+    <Loading label="Loading screen time…" />
   {/if}
 {:else}
   <!-- `data-fill`: the glance's columns stay at its foot however tall the card
@@ -238,8 +242,10 @@
           value={formatDuration(report.totalSecs)}
           units
           hero
-          note={comparison(report.totalSecs, report.previousTotalSecs, range) ||
-            (report.previousTotalSecs === 0 ? `Nothing recorded ${PREVIOUS[range]}` : undefined)}
+          note={unfinished
+            ? undefined
+            : comparison(report.totalSecs, report.previousTotalSecs, range) ||
+              (report.previousTotalSecs === 0 ? `Nothing recorded ${PREVIOUS[range]}` : undefined)}
         />
         {#if range !== 'day' && daysSoFar > 0}
           <StatTile
@@ -261,14 +267,14 @@
       {/if}
     {:else if type === 'screenWhen'}
       {#if report.totalSecs === 0}
-        <p class="quiet">Nothing recorded in this range.</p>
+        <p class="quiet">No screen time in this period.</p>
       {:else}
         <ScreenTimeColumns
           {columns}
           label={range === 'day' ? 'Screen time by hour' : 'Screen time by day'}
         />
         {#if range !== 'day'}
-          <p class="foot">Pick a day to see it on the timeline.</p>
+          <p class="foot">Select a day to see it on the timeline.</p>
         {/if}
       {/if}
     {:else if type === 'screenCategories'}
@@ -282,7 +288,7 @@
       </div>
     {:else if type === 'screenTop'}
       {#if top.length === 0}
-        <p class="quiet">Nothing recorded in this range.</p>
+        <p class="quiet">No screen time in this period.</p>
       {:else}
         <ol class="top">
           {#each top as item (item.key + (item.browserRest ? ':rest' : ''))}
@@ -332,7 +338,7 @@
         columns={['Time']}
         rows={deviceRows}
         limit={8}
-        empty="Nothing recorded in this range."
+        empty="No screen time in this period."
         color="var(--fg-subtle)"
         figureWidth="7em"
       />

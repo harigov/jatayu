@@ -29,7 +29,7 @@
 
   const HORIZONS: { id: PriorityHorizon; label: string; placeholder: string }[] = [
     { id: 'month', label: 'This month', placeholder: 'Ship the beta; run three times a week' },
-    { id: 'week', label: 'This week', placeholder: 'Hire a BDR; finish the quarterly review' },
+    { id: 'week', label: 'This week', placeholder: 'Finish the quarterly review; call Mom' },
     { id: 'day', label: 'Today', placeholder: 'The one thing that has to happen' },
   ]
   let said = $state<Record<PriorityHorizon, string>>({ month: '', week: '', day: '' })
@@ -110,7 +110,7 @@
   <SettingsSection
     title="What matters now"
     note="In your own words, and expected to change. Saved as you leave each box."
-    info="The assistant asks when they have gone stale, and notices when what you are doing has moved away from them."
+    info="Jatayu asks when these get old and notices when your days drift from them."
   >
     {#each HORIZONS as h (h.id)}
       {@const p = view.priorities[h.id]}
@@ -120,7 +120,7 @@
         hint={p
           ? p.fresh
             ? `Said ${saidWhen(p.setOn)}.`
-            : `Said ${saidWhen(p.setOn)}, left over: is it still true?`
+            : `Said ${saidWhen(p.setOn)}, still true?`
           : null}
         stack
       >
@@ -145,8 +145,8 @@
 
   <SettingsSection
     title="Days off"
-    note="Away, ill or on holiday: habits are not expected, and the assistant lets you be."
-    info="These days drop out of streaks. Saved as you add or remove one."
+    note="Vacation or sick days. Habits aren’t expected, and Jatayu leaves you be."
+    info="Days off don’t break streaks. Saved as you add or remove them."
   >
     {#if view.pauses.length > 0}
       <ul class="set-list" aria-label="Days off">
@@ -158,7 +158,7 @@
             </span>
             <button
               class="btn btn-sm btn-ghost-danger"
-              aria-label="Remove the pause {span(p)}"
+              aria-label="Remove days off {span(p)}"
               disabled={pausing}
               onclick={() => void removePause(i)}
             >
@@ -171,7 +171,7 @@
       <p class="set-pad set-empty">None.</p>
     {/if}
 
-    <div class="set-pad add" role="group" aria-label="Add a pause">
+    <div class="set-pad add" role="group" aria-label="Add days off">
       <label>From <input class="field" type="date" bind:value={from} /></label>
       <label>To (inclusive) <input class="field" type="date" bind:value={to} min={from} /></label>
       <label class="why">
@@ -179,7 +179,7 @@
         <input
           class="field"
           bind:value={why}
-          placeholder="Holiday"
+          placeholder="Vacation"
           maxlength="100"
           onkeydown={(e) => {
             if (e.key !== 'Enter' || e.isComposing) return

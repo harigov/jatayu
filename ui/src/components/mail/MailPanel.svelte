@@ -49,6 +49,7 @@
   import Avatar from '../ui/Avatar.svelte'
   import BackColumns from '../ui/charts/BackColumns.svelte'
   import StackedColumns from '../ui/charts/StackedColumns.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -146,7 +147,7 @@
   }
 
   function dayTitle(day: HomeDay): string {
-    return `${shortDate(day.date)} — ${day.personal} personal, ${day.bulk} bulk`
+    return `${shortDate(day.date)}: ${day.personal} personal, ${day.bulk} bulk`
   }
 
   const arrivals = $derived(
@@ -340,7 +341,7 @@
   function markReadFrom(sender: NoisySender) {
     const read = async (ids: ThreadId[]) => {
       if (!(await mail.markThreadsRead(ids))) return false
-      notify.success(`Marked ${plural(ids.length, 'conversation')} from ${nameOf(sender)} read`)
+      notify.success(`Marked ${plural(ids.length, 'conversation')} from ${nameOf(sender)} as read`)
       return true
     }
     void mailHome.dealWith(sender, read, { putAway: true })
@@ -415,25 +416,25 @@
       case 'oneClick':
         return `${ask.name} is asked to take you off their list. Nothing opens in your browser.`
       case 'mail':
-        return `An unsubscribe email goes to ${ask.name} from your address.`
+        return `A message asking to unsubscribe goes to ${ask.name} from your address.`
       case 'web':
-        return `${ask.name} only unsubscribes on their website, so their page opens in your browser to finish there.`
+        return `${ask.name} only unsubscribes on their website, so it opens in your browser for you to finish there.`
       default:
-        return `You are asked to be taken off ${ask.name}'s list.`
+        return `${ask.name} is asked to take you off their list.`
     }
   })
   const unsubscribeConfirm = $derived(
-    unsubscribeAsk?.via === 'web' ? 'Open their page' : unsubscribeLabel(unsubscribeAsk?.via),
+    unsubscribeAsk?.via === 'web' ? 'Open their website' : unsubscribeLabel(unsubscribeAsk?.via),
   )
 </script>
 
 {#snippet loading()}
   {#if mailHome.error}
-    <p class="quiet">The mail home could not be read: {mailHome.error}</p>
+    <p class="quiet">Couldn’t load your mail overview. {mailHome.error}</p>
     <button class="btn btn-sm btn-outline" onclick={() => void mailHome.refresh()}>Try again</button
     >
   {:else}
-    <Loading label="Reading your mail…" />
+    <Loading label="Loading your mail…" />
   {/if}
 {/snippet}
 
@@ -452,7 +453,7 @@
       <div class="row">
         {@render figure(
           (counts?.replies ?? 0) + (counts?.invites ?? 0),
-          'Waiting on you',
+          'Your turn',
           () => void mailHome.openInbox(false),
         )}
         {@render figure(counts?.nudges ?? 0, 'Follow up', () => void mailHome.openInbox(false))}
@@ -481,7 +482,13 @@
 {:else if widget.type === 'mailArrivals'}
   <div class="arrivals">
     {#if !quietFortnight && bulkSentence(days)}
-      <p class="sentence">{bulkSentence(days)}</p>
+      <p class="sentence">
+        {bulkSentence(days)}
+        <InfoTip
+          label="Personal and bulk"
+          text="Personal is mail in Priority and People. Bulk is everything else."
+        />
+      </p>
     {/if}
     <StackedColumns
       columns={arrivals}

@@ -29,10 +29,10 @@ mkdirSync(out, { recursive: true })
 
 // Every app, by the label on its button.
 const APPS = [
-  ['overview', 'Overview'],
+  ['overview', 'Home'],
   ['journal', 'Journal'],
   ['notes', 'Notes'],
-  ['todo', 'Todo'],
+  ['todo', 'Tasks'],
   ['calendar', 'Calendar'],
   ['mail', 'Mail'],
   ['library', 'Library'],
@@ -230,7 +230,7 @@ for (const [section, label] of APPS) {
 
 // ── The frame ────────────────────────────────────────────────────────────
 try {
-  await openApp('Todo')
+  await openApp('Tasks')
   await touch(page, 'button[aria-label="Show the sidebar"]')
   await wait(900)
   await screen('frame--drawer')

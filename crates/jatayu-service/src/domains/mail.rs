@@ -1487,8 +1487,8 @@ fn refuse_a_reply_to_a_stranger(
     Err(CommandError::new(
         codes::INVALID,
         format!(
-            "this invitation names {} as its organiser but was sent by {}, so a reply is not \
-             sent automatically; reply to the organiser by hand if you know them",
+            "this invitation names {} as its organizer but was sent by {}, so a reply isn’t \
+             sent for you; reply to the organizer yourself if you know them",
             if organiser.is_empty() { "nobody" } else { organiser.as_str() },
             if sender.is_empty() { "an unknown sender" } else { sender.as_str() },
         ),
@@ -1537,7 +1537,7 @@ fn respond_to_invite_inner(
     if matches!(inv.method, InviteMethod::Cancel | InviteMethod::Reply) {
         return Err(CommandError::new(
             codes::INVALID,
-            "a cancelled invitation, or another reply, cannot be responded to",
+            "you can’t answer a canceled invitation or another person’s reply",
         ));
     }
 
@@ -1555,14 +1555,14 @@ fn respond_to_invite_inner(
     else {
         return Err(CommandError::new(
             codes::INVALID,
-            "none of this account's addresses were invited to this event",
+            "none of this account’s addresses were invited to this event",
         ));
     };
     let responder = attendee.address.clone();
 
     let raw = packs.read(&message.pack)?;
     let calendar_bytes = mime::parse(&raw).ok().and_then(|p| p.calendar).ok_or_else(|| {
-        CommandError::new(codes::INVALID, "this message's calendar part could not be read")
+        CommandError::new(codes::INVALID, "this message’s calendar part could not be read")
     })?;
 
     let attendee_response = response.as_attendee_response();
@@ -2453,11 +2453,11 @@ async fn fetch_attachment(
         let parsed = mime::parse(&raw).map_err(|e| {
             CommandError::new(
                 codes::INVALID,
-                format!("this message's raw bytes could not be read: {e}"),
+                format!("this message’s raw bytes could not be read: {e}"),
             )
         })?;
         let part = parsed.parts.get(args.index).ok_or_else(|| {
-            CommandError::new(codes::NOT_FOUND, "no such part in this message's raw bytes")
+            CommandError::new(codes::NOT_FOUND, "no such part in this message’s raw bytes")
         })?;
         let bytes = mime::part_bytes(&raw, &part.part_id).map_err(|e| {
             CommandError::new(codes::INVALID, format!("that part could not be extracted: {e}"))

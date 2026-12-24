@@ -561,7 +561,7 @@ impl jatayu_mcp::Host for VaultHost {
                 return Err(HostError {
                     code: "forbidden".to_string(),
                     message: format!(
-                        "{name} looks through the files, and the assistant is not allowed to \
+                        "{name} looks through the files, and Jatayu isn’t allowed to \
                          (Settings \u{2192} Files)"
                     ),
                 });

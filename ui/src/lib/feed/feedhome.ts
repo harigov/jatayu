@@ -199,7 +199,7 @@ export function activitySentence(days: readonly ActivityDay[]): string {
     read += d.read
     heard += d.heard
   }
-  if (read + heard === 0) return 'Nothing read or heard in this time.'
+  if (read + heard === 0) return 'Nothing read or played in this time.'
   const parts: string[] = []
   if (read > 0) parts.push(`${read.toLocaleString()} ${read === 1 ? 'story' : 'stories'} read`)
   if (heard > 0)

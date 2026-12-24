@@ -150,38 +150,39 @@
     void files.read(found.file.id, { block: found.hit.block })
   }
 
-  const EMPTY: Record<string, { lead: string; note: string; phoneNote?: string }> = {
+  const EMPTY = $derived<Record<string, { lead: string; note: string; phoneNote?: string }>>({
     browse: {
       lead: 'This folder is empty.',
-      note: 'Add files with the button, or drag them in from your desktop. They are kept as ordinary files in the folder, so other programs can use them too.',
-      phoneNote:
-        'Add files with the button. They are kept as ordinary files in the folder, so other programs can use them too.',
+      note: 'Add files, or drag them here. They stay ordinary files that other apps can open.',
+      phoneNote: 'Add files. They stay ordinary files that other apps can open.',
     },
     recent: {
       lead: 'Nothing has been added yet.',
-      note: 'The files you add, or that turn up in the folder, are listed here newest first.',
+      note: 'Your newest files show up here.',
     },
     favourites: {
-      lead: 'No favourites yet.',
-      note: 'Open a file and press the star on it, and it is kept here.',
+      lead: 'No favorites yet.',
+      note: 'Star a file to keep it here.',
     },
     encrypted: {
       lead: 'Nothing is encrypted.',
-      note: 'A file you encrypt, and the files of an app set to keep them encrypted in Settings → Files, are kept inside the vault, and listed here. Only Jatayu can open them.',
+      note: 'Encrypted files are kept in your vault, and only Jatayu can open them.',
     },
     unused: {
-      lead: 'Every file is in use.',
-      note: 'A file that no journal entry, note or conversation refers to is listed here, a way to find what could be cleared out. Nothing is ever deleted for you.',
+      lead: 'Everything is attached somewhere.',
+      note: 'Files not attached to any entry, note or message show here. Nothing is deleted for you.',
     },
     missing: {
       lead: 'Nothing is missing.',
-      note: 'A file that was in the folder and is not any more is listed here. What you added to it is kept until it comes back or you forget it.',
+      note: 'Files that left the folder. Their tags and captions are kept until you forget them.',
     },
     trash: {
-      lead: 'The trash is empty.',
-      note: 'Files you move to the trash wait here, and can be put back.',
+      lead: 'Nothing deleted recently.',
+      note: files.settings?.trashDays
+        ? `Deleted files wait here for ${plural(files.settings.trashDays, 'day')} and can be restored.`
+        : 'Deleted files wait here until you empty it, and can be restored.',
     },
-  }
+  })
 
   // ── Dropping files in ──────────────────────────────────────────────
 
@@ -248,24 +249,23 @@
       </button>
     {/if}
     {#if files.documentIndexing}
-      <p class="indexing">Still reading your documents, so more may turn up.</p>
+      <p class="indexing">Still reading your documents. More results may appear.</p>
     {/if}
   </section>
 {/snippet}
 
 <main class="files" class:detailing style:--tint={files.accent} inert={viewing >= 0 || undefined}>
   {#if !files.supported}
-    <EmptyState lead="Files are not kept in this vault.">
+    <EmptyState lead="This vault can’t keep files.">
       {#snippet icon()}<Icon name="folder" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
-        This vault cannot hold a catalog of files. Open one on a backend that can, or update the
-        application.
+        Files isn’t available for this vault. Update Jatayu or open another vault.
       {/snippet}
     </EmptyState>
   {:else if !ready || (!files.status && !files.error)}
     <Loading label="Looking at your files…" centred />
   {:else if !files.status}
-    <EmptyState lead="Files could not be read.">
+    <EmptyState lead="Couldn’t load your files.">
       {#snippet icon()}<Icon name="alert" size={30} weight={1.3} />{/snippet}
       {#snippet note()}{files.error}{/snippet}
       {#snippet action()}
@@ -276,11 +276,8 @@
     <EmptyState lead="Choose where your files live.">
       {#snippet icon()}<Icon name="folder" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
-        Jatayu keeps your files in an ordinary folder, so a photo viewer, a file manager or a sync
-        tool such as Syncthing can use them where they lie. Pictures, films and documents you add
-        from any app land there, in order, and you can move the whole folder later and point
-        Settings at it. Whatever you mark as private is the exception: it is kept encrypted inside
-        the vault instead.
+        Your files stay in a normal folder that other apps can open. Encrypted files are the
+        exception: they stay in your vault.
       {/snippet}
       {#snippet action()}
         <div class="suggest">
@@ -302,23 +299,20 @@
           {/if}
         </div>
         {#if !files.local}
-          <p class="small">
-            To keep them somewhere else, choose the folder in Settings on the computer that holds
-            the vault.
-          </p>
+          <p class="small">To use another folder, choose it in Settings on your computer.</p>
         {/if}
       {/snippet}
     </EmptyState>
   {:else if folder?.state === 'unavailable'}
-    <EmptyState lead="The files folder is not available.">
+    <EmptyState lead="Can’t reach your files folder.">
       {#snippet icon()}<Icon name="alert" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         {folder.reason}
         <br />
         <code>{folder.path}</code>
         <br />
-        Nothing has been changed while it is away, and nothing is marked missing. What you added to your
-        files, such as captions, tags and albums, is safe in the vault.
+        Nothing was changed or marked missing. Your captions, tags and albums are safe in the vault. Reconnect
+        the folder, then try again.
       {/snippet}
       {#snippet action()}
         <div class="actions">
@@ -390,7 +384,7 @@
         {#if view === 'browse' && list.length === 0 && !searching && !phone.on}
           <!-- Folders and nothing else: say that a file can be dropped here,
                as the empty folder does. -->
-          <p class="hint folder-hint">Drag files in, or press Add files.</p>
+          <p class="hint folder-hint">Drag files in, or press +.</p>
         {/if}
         {#if files.layout === 'list'}
           <FilesList />
@@ -413,7 +407,7 @@
             <p class="several-count">{plural(files.selection.length, 'file')} selected</p>
             {#if chosenBytes > 0}<p class="several-size">{formatSize(chosenBytes)}</p>{/if}
             <p class="several-hint">
-              Favourite, tag, move, export or trash them together from the actions above.
+              Use the buttons above to favorite, tag, move, export or delete them.
             </p>
             <button class="btn btn-outline" onclick={() => files.clearSelection()}>
               Clear the selection

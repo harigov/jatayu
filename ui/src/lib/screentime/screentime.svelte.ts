@@ -288,8 +288,8 @@ class ScreenTimeState {
     const where: Record<ScreenView, string> = {
       summary: `their screen time for ${when}`,
       timeline: `the timeline of their screen time for ${on}`,
-      apps: 'the apps and websites they use, and how each is labelled',
-      categories: 'the categories their screen time is sorted into',
+      apps: 'the apps and websites they use, and the name and category of each',
+      categories: 'the categories their screen time is filed under',
     }
     const narrowed = this.view === 'summary' || this.view === 'timeline'
     const words = [
@@ -665,14 +665,14 @@ class ScreenTimeState {
     if (!app.supportsScreenTime) return
     const what = keyKind(key) === 'site' ? 'visit to it' : 'minute in it'
     const yes = await this.#ask(
-      `Forget “${name}”?`,
-      `Every ${what}, on every device, is deleted from this vault for good. Its label, if it has one, stays.`,
-      'Forget',
+      `Delete history for “${name}”?`,
+      `Every ${what}, on every device, is deleted forever. Its name and category stay.`,
+      'Delete history',
     )
     if (!yes) return
     try {
       const gone = await this.#track(api.forgetScreenItem(key))
-      notify.info(gone === 0 ? 'Nothing was recorded of it.' : `Forgot “${name}”.`, {
+      notify.info(gone === 0 ? 'Nothing was recorded for it.' : `Deleted history for “${name}”.`, {
         key: 'screentime-forgot',
       })
     } catch (e) {
@@ -809,14 +809,14 @@ class ScreenTimeState {
    * Answers `null` when saved.
    */
   async saveLimits(limits: SiteLimit[]): Promise<string | null> {
-    if (!app.supportsScreenTime || !this.settings) return 'Settings are not loaded yet.'
+    if (!app.supportsScreenTime || !this.settings) return 'Settings are still loading. Try again.'
     const next = { ...$state.snapshot(this.settings), limits: $state.snapshot(limits) }
     try {
       await this.#track(api.saveScreenTimeSettings(next))
     } catch (e) {
       if (e instanceof VaultError) return errorMessage(e)
       await handle(e)
-      return 'Could not save the limits.'
+      return 'Couldn’t save the limits. Try again.'
     }
     await this.#loadBasics(true)
     return null
@@ -831,7 +831,7 @@ class ScreenTimeState {
     if (!app.supportsScreenTime) return
     const yes = await this.#ask(
       `Delete screen time for ${label}?`,
-      'Everything recorded in that time, on every device, is deleted from this vault for good.',
+      'Everything recorded then, on every device, is deleted forever.',
       'Delete',
     )
     if (!yes) return

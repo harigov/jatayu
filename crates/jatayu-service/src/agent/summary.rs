@@ -98,7 +98,7 @@ pub(super) fn summarise(tool: &str, output: &ToolOutput) -> String {
                 ("made", _) => format!("made {name}"),
                 ("unchanged", _) => format!("{name} already says this"),
                 (_, Some(Value::Bool(false))) => {
-                    format!("rewrote {name}; the earlier version is in the trash")
+                    format!("rewrote {name}; the earlier version is in Recently deleted")
                 }
                 _ => format!("changed {name}"),
             };
@@ -152,8 +152,8 @@ pub(super) fn summarise(tool: &str, output: &ToolOutput) -> String {
             }
             // Or the recent ones, counted.
             return match result.get("count").and_then(Value::as_u64) {
-                Some(1) => "1 job".into(),
-                Some(n) => format!("{n} jobs"),
+                Some(1) => "1 in the background".into(),
+                Some(n) => format!("{n} in the background"),
                 None => String::new(),
             };
         }

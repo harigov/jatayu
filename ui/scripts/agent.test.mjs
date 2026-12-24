@@ -875,8 +875,8 @@ check('delete_log', 'waiting', 'Delete log')
 check('unstar_thread', 'running', 'Unstarring thread')
 check('unstar_thread', 'done', 'Unstarred thread')
 // Ending a spoken conversation: the voice, not the thread.
-check('summarize_thread', 'running', 'Summarising')
-check('summarize_thread', 'done', 'Summarised')
+check('summarize_thread', 'running', 'Summarizing')
+check('summarize_thread', 'done', 'Summarized')
 check('read_aloud', 'done', 'Read aloud')
 check('end_voice_mode', 'running', 'Ending voice mode')
 check('end_voice_mode', 'done', 'Ended voice mode')
@@ -985,7 +985,7 @@ for (const [action, running, done] of [
   ['play', 'Playing', 'Played'],
   ['next', 'Skipping to the next track', 'Skipped to the next track'],
   ['previous', 'Going back a track', 'Went back a track'],
-  ['status', "Checking what's playing", "Checked what's playing"],
+  ['status', 'Checking what’s playing', 'Checked what’s playing'],
 ]) {
   assert.equal(toolLabel('control_media', { action }, 'running').text, running)
   assert.equal(toolLabel('control_media', { action }, 'done').text, done)
@@ -1037,12 +1037,12 @@ assert.deepEqual(toolLabel('set_timer', { at: '07:00', label: 'wake up' }, 'done
   detail: 'at 07:00 · wake up',
 })
 assert.equal(toolLabel('set_timer', {}, 'waiting').detail, null)
-assert.equal(toolLabel('cancel_timer', { id: 2 }, 'running').text, 'Cancelling timer 2')
-assert.equal(toolLabel('cancel_timer', { all: true }, 'done').text, 'Cancelled all timers')
+assert.equal(toolLabel('cancel_timer', { id: 2 }, 'running').text, 'Canceling timer 2')
+assert.equal(toolLabel('cancel_timer', { all: true }, 'done').text, 'Canceled all timers')
 // Practice's tools say what they touch, not their names.
 assert.equal(
   toolLabel('list_practice_topics', {}, 'done').text,
-  'Looked at what you are practising',
+  'Looked at what you are practicing',
 )
 assert.equal(toolLabel('list_practice_cards', {}, 'running').text, 'Looking through your cards')
 assert.equal(toolLabel('add_practice_cards', { cards: [{}, {}] }, 'done').text, 'Added 2 cards')
@@ -1192,7 +1192,7 @@ assert.equal(elapsed(72_000), '1m 12s')
   // A replayed turn has no clock, and says how many steps it took instead.
   const turn = emptyTurn('assistant', 'old')
   turn.cards = ['done', 'failed', 'done'].map((state, i) => ({ callId: `${i}`, name: 'x', state }))
-  assert.equal(workSummary(turn), '3 steps · 1 did not work')
+  assert.equal(workSummary(turn), '3 steps · 1 failed')
 }
 
 // ── the history list ─────────────────────────────────────────────────

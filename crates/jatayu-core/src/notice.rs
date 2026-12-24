@@ -729,12 +729,12 @@ impl Until {
     /// the person hears should come from [`Until::in_words_for`].
     pub fn in_words(&self) -> String {
         match self {
-            Until::Stop => "until you tell me to stop".into(),
+            Until::Stop => "until you stop it".into(),
             Until::EndOfDay => "until the end of your day".into(),
             Until::VoiceEnds => "until you end voice mode".into(),
             Until::BackAtDesk => "until you're back at your desk".into(),
             Until::At { at } => {
-                format!("until {} UTC", at.to_zoned(TimeZone::UTC).strftime("%a %-d %b, %H:%M"))
+                format!("until {} UTC", at.to_zoned(TimeZone::UTC).strftime("%a, %b %-d, %H:%M"))
             }
         }
     }
@@ -753,9 +753,9 @@ fn clock_words(at: Timestamp, zone: &TimeZone, now: Timestamp) -> String {
     } else if today.tomorrow().is_ok_and(|d| d == local.date()) {
         format!("tomorrow {time}")
     } else if local.year() == today.year() {
-        local.strftime("%a %-d %b, %H:%M").to_string()
+        local.strftime("%a, %b %-d, %H:%M").to_string()
     } else {
-        local.strftime("%a %-d %b %Y, %H:%M").to_string()
+        local.strftime("%a, %b %-d, %Y, %H:%M").to_string()
     }
 }
 
@@ -861,10 +861,10 @@ impl StandingRequest {
             Some(Channel::Voice) => "by voice".to_string(),
             Some(Channel::Call) => "by calling you".to_string(),
             Some(Channel::Desktop) => "on the desktop".to_string(),
-            Some(Channel::Panel) => "on the panel".to_string(),
+            Some(Channel::Panel) => "in the mini window".to_string(),
             Some(Channel::Email) => "by email".to_string(),
             Some(Channel::Brief) => "in your brief".to_string(),
-            Some(Channel::Thread) => "in the thread".to_string(),
+            Some(Channel::Thread) => "in the chat".to_string(),
             Some(Channel::Push) => "on your phone".to_string(),
             None => "wherever you are".to_string(),
         };
@@ -1395,19 +1395,19 @@ mod tests {
             "Agents and helpers (brave chipmunk), on your phone, until the end of your day"
         );
         let r = StandingRequest::new("*", "", None, None, Until::Stop, "", now());
-        assert_eq!(r.in_words(), "everything, wherever you are, until you tell me to stop");
+        assert_eq!(r.in_words(), "everything, wherever you are, until you stop it");
         assert_eq!(Until::BackAtDesk.in_words(), "until you're back at your desk");
     }
 
     #[test]
     fn a_requests_time_is_said_on_the_persons_clock_never_as_a_timestamp() {
         let zone = jiff::tz::TimeZone::get("Asia/Kolkata").unwrap();
-        // now() is 20:30 in Kolkata on Thursday 3 December.
+        // now() is 20:30 in Kolkata on Thursday, December 3.
         let said = |local: &str| Until::At { at: kolkata(local) }.in_words_for(&zone, now());
         assert_eq!(said("2026-12-03T22:00"), "until 22:00");
         assert_eq!(said("2026-12-04T09:00"), "until tomorrow 09:00");
-        assert_eq!(said("2026-12-05T09:00"), "until Sat 5 Dec, 09:00");
-        assert_eq!(said("2027-01-04T09:00"), "until Mon 4 Jan 2027, 09:00");
+        assert_eq!(said("2026-12-05T09:00"), "until Sat, Dec 5, 09:00");
+        assert_eq!(said("2027-01-04T09:00"), "until Mon, Jan 4, 2027, 09:00");
         let r = StandingRequest::new(
             "helpers",
             "",
@@ -1430,7 +1430,7 @@ mod tests {
             "",
             now(),
         );
-        assert_eq!(r.in_words(), "Agents and helpers, by voice, until Thu 3 Dec, 23:00 UTC");
+        assert_eq!(r.in_words(), "Agents and helpers, by voice, until Thu, Dec 3, 23:00 UTC");
         assert!(!r.in_words().contains("2026-12-03T"), "{}", r.in_words());
     }
 

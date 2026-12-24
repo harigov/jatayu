@@ -128,7 +128,7 @@ assert.equal(backlogNote({ ...row, oldestAt: null }, now), '')
 
 // ── the sentence ──────────────────────────────────────────────────────
 
-assert.equal(activitySentence(days), 'Nothing read or heard in this time.')
+assert.equal(activitySentence(days), 'Nothing read or played in this time.')
 assert.equal(activitySentence(filled), '2 stories read and 2 episodes heard in 14 days.')
 assert.equal(
   activitySentence([

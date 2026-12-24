@@ -2,6 +2,7 @@
   // Settings → Appearance: the theme, and young Jatayu.
 
   import { onDestroy } from 'svelte'
+  import { mobileShell } from '../../../lib/api'
   import { agent } from '../../../lib/assistant/agent.svelte'
   import {
     DEFAULT_LOOK,
@@ -62,7 +63,7 @@
     { act: 'ask', caption: 'Asking before it goes ahead' },
     { act: 'cheer', caption: 'Done' },
     { act: 'droop', caption: 'Something went wrong' },
-    { act: 'sleep', caption: 'Not set up, or left alone a while' },
+    { act: 'sleep', caption: 'Resting' },
   ]
   let showing = $state(0)
   const showTimer = setInterval(() => (showing = (showing + 1) % SHOW.length), 3800)
@@ -71,7 +72,7 @@
 
 <SettingsSection
   title="Theme"
-  info="Match desktop follows the system between Paper and Ink. Glass themes float the sidebar and the page as frosted cards over a coloured backdrop."
+  info={`Match this ${mobileShell ? 'phone' : 'computer'} switches between Paper and Ink with it. Glass themes look like frosted panes.`}
   plain
 >
   <ThemePicker />
@@ -80,7 +81,7 @@
 {#if settings}
   <SettingsSection
     title="Young Jatayu"
-    info="A young eagle that acts out what the assistant does: looking something up, writing, thinking, waiting for you. It watches the pointer and likes being petted. The wake word is trained on its name, Jatayu."
+    info="A young eagle that shows what Jatayu is doing. It watches your pointer and likes being petted."
   >
     <div class="set-pad stage">
       {#if look}
@@ -92,13 +93,13 @@
     </div>
     <SwitchRow
       label="Show young Jatayu"
-      hint="Over the conversation, in the rail and in the Assistant app."
+      hint="In chats, the sidebar and the Assistant app."
       checked={look !== null}
       onchange={show}
     />
     {#if look}
-      <SettingRow label="Plumage" child>
-        <div class="swatches" role="group" aria-label="Plumage">
+      <SettingRow label="Feathers" child>
+        <div class="swatches" role="group" aria-label="Feather color">
           {#each PLUMAGES as plumage (plumage.id)}
             <button
               type="button"

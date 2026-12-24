@@ -125,13 +125,12 @@
   {#if upnext.historyError}
     <p class="hint wait" role="alert">{upnext.historyError}</p>
   {:else if upnext.historyLoading && upnext.history.length === 0}
-    <Loading label="Loading what you have read and heard" centred />
+    <Loading label="Loading your history…" centred />
   {:else if upnext.history.length === 0}
-    <EmptyState lead="Nothing has been read or heard yet.">
+    <EmptyState lead="No history yet.">
       {#snippet icon()}<Icon name="clock" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
-        The articles you read, the episodes you play and the films you watch are remembered here, by
-        day, so you can find them again.
+        What you read, play and watch is listed here by day.
       {/snippet}
     </EmptyState>
   {:else if records.length === 0}
@@ -185,7 +184,7 @@
                     {#if kept}
                       <IconButton
                         icon="file"
-                        label="Read the words kept from “{titleOf(record)}”"
+                        label="Read the saved text of “{titleOf(record)}”"
                         size={phone.on ? 'medium' : 'small'}
                         onclick={() => void files.read(kept)}
                       />
@@ -234,7 +233,7 @@
 {#if pending}
   <ConfirmDialog
     title={'Forget “' + titleOf(pending) + '”?'}
-    detail="It is taken out of your history, with how far you got, and the assistant will not know you took it in. The story, the file and any words kept from it stay where they are."
+    detail="It leaves your history, along with how far you got, and Jatayu forgets you saw it. The story, file and saved text stay."
     confirmLabel="Forget"
     onconfirm={confirmForget}
     oncancel={() => (pending = null)}

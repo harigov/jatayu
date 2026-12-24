@@ -475,8 +475,8 @@ impl ConfirmGate {
                 };
                 match self.park(&name, &arguments, source) {
                     Ok(_) => ToolCallAction::Skip(
-                        "Not done. It has been saved as a proposal for the person to \
-                         decide later from the Assistant app. Do not try it again or \
+                        "Not done. It has been saved as a suggestion for the person to \
+                         decide later in the Assistant. Do not try it again or \
                          work around it."
                             .into(),
                     ),
@@ -1090,13 +1090,13 @@ impl ConfirmGate {
                 call_id,
                 name,
                 ok: false,
-                summary: "saved as a proposal for the person to decide".into(),
+                summary: "saved as a suggestion for the person to decide".into(),
                 mail_link: None,
                 files: Vec::new(),
             });
             return ToolCallAction::Skip(
-                "Not done. It has been saved as a proposal for the person to decide \
-                 later from the Assistant app. Do not try it again or work around it \
+                "Not done. It has been saved as a suggestion for the person to decide \
+                 later in the Assistant. Do not try it again or work around it \
                  -- say in your reply that it is waiting there for them."
                     .into(),
             );
@@ -1637,46 +1637,46 @@ impl ConfirmGate {
     pub(super) fn keep_subject(&self, name: &str, arguments: &Value) -> String {
         let to_assistant = assigned_to_assistant(arguments);
         let head = match name {
-            REMEMBER => "a memory, read at the start of every conversation",
+            REMEMBER => "a memory, read at the start of every chat",
             CONFIRM_MEMORY => "a noticed memory, made a standing instruction",
-            UPDATE_PROFILE => "what it knows about you, read at the start of every conversation",
-            CREATE_SKILL => "a new skill, offered in every conversation",
-            UPDATE_SKILL => "a change to a skill, offered in every conversation",
+            UPDATE_PROFILE => "what Jatayu knows about you, read at the start of every chat",
+            CREATE_SKILL => "a new skill, offered in every chat",
+            UPDATE_SKILL => "a change to a skill, offered in every chat",
             CREATE_ROUTINE => "a routine that will run on its own",
             UPDATE_ROUTINE => "a change to a routine that runs on its own",
             CREATE_TASK | UPDATE_TASK if to_assistant => {
-                "a task for the assistant to do on its own, with all its tools"
+                "a task for Jatayu to do on its own, with all its tools"
             }
             CREATE_TASK | UPDATE_TASK => "a task with a reminder",
-            ACCEPT_PROPOSAL => "a proposal, accepted on your behalf",
+            ACCEPT_PROPOSAL => "a suggestion, accepted for you",
             REMEMBER_PRONUNCIATION => "how every voice says a word, from now on",
             "restore_deleted" => "something you deleted, put back",
-            "set_priority" | "add_pause" => "what matters to you, read into every conversation",
+            "set_priority" | "add_pause" => "what matters to you, read into every chat",
             "set_growth_focus" | "set_week_theme" => {
-                "what you are working on, read into every conversation"
+                "what you are working on, read into every chat"
             }
             "create_goal" | "update_goal" | "set_purpose" | "set_attention" => {
-                "a goal or an area, read into every conversation as your priority"
+                "a goal or an area, read into every chat as your priority"
             }
             "write_plan"
             | "set_plan_facts"
             | "plan_sessions"
             | "start_experiment"
             | "conclude_experiment" => {
-                "a goal's plan, its sessions or an experiment, read into every conversation"
+                "a goal’s plan, its sessions or an experiment, read into every chat"
             }
             "create_tracker" | "update_tracker" | "set_target" => {
-                "a tracker or a goal's target, read into every conversation"
+                "a tracker or a goal’s target, read into every chat"
             }
             crate::notices::tools::KEEP_INFORMED => {
-                "a standing request: how you are reached from now on"
+                "a Keep me posted request: how you are reached from now on"
             }
             crate::notices::tools::SET_AWAY => {
                 "that you are away: what needs you goes to your phone until you are back"
             }
             crate::notices::tools::STOP_STANDING_REQUEST => "an end to how you asked to be reached",
             crate::notices::tools::FOLLOW_HELPERS => {
-                "following a connection's helpers until you stop it"
+                "following a connection’s helpers until you stop it"
             }
             _ => "something to keep",
         };

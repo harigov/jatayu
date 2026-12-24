@@ -984,7 +984,7 @@ fn sentence(message: &str) -> String {
     let message = message.trim();
     let mut out: String = match message.chars().next() {
         Some(first) => first.to_uppercase().chain(message.chars().skip(1)).collect(),
-        None => return "That did not work.".to_string(),
+        None => return "That didn’t work.".to_string(),
     };
     if !out.ends_with(['.', '!', '?']) {
         out.push('.');
@@ -1081,10 +1081,10 @@ mod tests {
             b,
             Block::Activity { mode: Mode::Muted, label: Some(text), .. } if text == "Muted in the meeting"
         )));
-        live.mute_error = Some("There's no microphone on this computer to mute.".into());
+        live.mute_error = Some("There’s no microphone on this computer to mute.".into());
         assert_eq!(
             card(&live).body.as_deref(),
-            Some("There's no microphone on this computer to mute.")
+            Some("There’s no microphone on this computer to mute.")
         );
     }
 
@@ -1157,9 +1157,9 @@ mod tests {
 
         // It did not work: why, and Resume again.
         stopped.resuming = false;
-        stopped.trouble = Some("A recording is already in progress.".into());
+        stopped.trouble = Some("Already recording.".into());
         let failed = stopped_card(&stopped);
-        assert_eq!(failed.body.as_deref(), Some("A recording is already in progress."));
+        assert_eq!(failed.body.as_deref(), Some("Already recording."));
         assert_eq!(failed.actions[0].id, "resume");
     }
 
@@ -1295,7 +1295,7 @@ mod tests {
         assert_eq!(answer_of(&json!({ "heard": false })), None);
         assert_eq!(sentence("the recording has stopped"), "The recording has stopped.");
         assert_eq!(sentence("Done!"), "Done!");
-        assert_eq!(sentence(""), "That did not work.");
+        assert_eq!(sentence(""), "That didn’t work.");
         assert_eq!(recording_of("event:1:abc"), None);
         assert_eq!(recording_of("recording:not-an-id"), None);
     }

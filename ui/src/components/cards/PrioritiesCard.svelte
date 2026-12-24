@@ -64,13 +64,13 @@
         <button
           class="priority-text"
           class:blank={!p}
-          title="Click to change"
+          title="Change priority"
           onclick={() => editPriority(h.key)}
         >
           {p ? p.text : h.key === 'day' ? 'Set today’s priority' : h.blank}
         </button>
         {#if p && !p.fresh}
-          <span class="priority-old">left over from {friendlyDate(p.setOn)}</span>
+          <span class="priority-old">set {friendlyDate(p.setOn)}</span>
         {/if}
       {/if}
     </li>

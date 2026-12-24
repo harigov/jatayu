@@ -1,201 +1,148 @@
 <script lang="ts">
-  // Which apps this person uses, and a quick setup for the Feed if it is one.
+  // What Jatayu is for, to this person: the apps they want, as tiles. What is
+  // not picked is switched off, so a new window holds four things rather than
+  // fourteen, and Settings → General turns any of them on later.
   //
-  // Only the apps picked here show: the sidebar, search, Home, notifications,
-  // and the assistant's own tools (`Domain::app` in jatayu-core keeps a
-  // switched-off app's tools from it). Nothing is deleted -- its records stay in
-  // the vault and it comes back with the same tick. Each tick is kept at once
-  // (`onboarding.setAppOff`), so leaving the step any way at all keeps the
-  // choice; the feed picks below are written by Continue.
-  //
-  // It comes before Accounts, which then asks only for what was picked (or is
-  // left out when neither Mail nor the Calendar was). Mail's categories are
-  // chosen there, once there is a mailbox to sort.
-  import { APP_ORDER, APPS, type Section } from '../../lib/apps'
+  // Nothing is saved until Continue, unlike the switches in Settings: a choice
+  // of several is one answer.
+  import { APPS, type Section } from '../../lib/apps'
   import { app } from '../../lib/state.svelte'
   import { errorMessage } from '../../lib/errors'
+  import { OFFERED } from '../../lib/onboarding/first-run'
   import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
   import Icon from '../ui/Icon.svelte'
-  import FeedPicks from './FeedPicks.svelte'
+  import Symbol from '../ui/Symbol.svelte'
+  import Stage from './Stage.svelte'
 
-  let { done }: StepProps = $props()
+  let { done, onback, at, of }: StepProps = $props()
 
-  /** What each app is for, in a line. */
-  const BLURB: Record<Section, string> = {
-    overview: '',
-    notes: 'Notes and ideas, with tags, and meeting notes.',
-    todo: 'Tasks, projects and goals.',
-    calendar: 'Your days and events.',
-    library: 'Books, films, recipes, people: anything you keep a shelf of.',
-    mail: 'All your inboxes, sorted for you.',
-    feed: 'Feeds, newsletters and podcasts.',
-    money: 'Accounts and spending.',
-    screentime: 'Where your time on screens goes.',
-    files: 'Plain files, kept sealed.',
-    health: 'Trackers, records and documents.',
-    practice: 'Cards and cases for what you want to get better at.',
-    assistant: 'Talk to Jatayu and see what it did.',
-    journal: 'A page for each day. Always on.',
-  }
-
-  const apps = $derived(
-    APP_ORDER.filter((s) => s !== 'overview' && APPS[s].supported(app)).map((s) => APPS[s]),
+  const offered = OFFERED.filter((o) => APPS[o.section].supported(app))
+  // The first time, what most people start with; again, what they have.
+  const again = onboarding.progress.done.includes('apps')
+  let picked = $state<Section[]>(
+    offered.filter((o) => (again ? !onboarding.isAppOff(o.section) : o.on)).map((o) => o.section),
   )
-  const picked = $derived(apps.filter((a) => !onboarding.isAppOff(a.section)).length)
-
-  let busy = $state(false)
   let error = $state<string | null>(null)
-  // Typed by what is called on it: `ReturnType<typeof Component>` reads as
-  // `any` to the linter.
-  let feedPicks = $state<{ save: () => Promise<unknown> }>()
 
-  const feedOn = $derived(!onboarding.isAppOff('feed') && app.supportsNews)
-
-  async function toggle(section: Section, on: boolean) {
-    error = null
-    try {
-      await onboarding.setAppOff(section, !on)
-    } catch (e) {
-      error = errorMessage(e)
-    }
+  function toggle(section: Section) {
+    picked = picked.includes(section) ? picked.filter((s) => s !== section) : [...picked, section]
   }
 
   async function next() {
-    busy = true
     error = null
     try {
-      await feedPicks?.save()
+      const mine = offered.map((o) => o.section as string)
+      await onboarding.save((p) => ({
+        appsOff: [
+          ...p.appsOff.filter((s) => !mine.includes(s)),
+          ...mine.filter((s) => !picked.includes(s as Section)),
+        ],
+      }))
       await done()
     } catch (e) {
       error = errorMessage(e)
-    } finally {
-      busy = false
     }
   }
 </script>
 
-<section class="step">
-  <p class="hint">
-    Pick the apps you want to use. Only these show up in the sidebar, search, Home and
-    notifications, and Jatayu works only with these. Your journal is always there, and you can
-    change this any time in Settings → General.
-  </p>
-
-  <div class="grid">
-    {#each apps as a (a.section)}
-      {@const locked = a.section === 'journal'}
-      <label class="app" class:off={onboarding.isAppOff(a.section)} class:disabled={locked}>
-        <input
-          type="checkbox"
-          checked={!onboarding.isAppOff(a.section)}
-          disabled={locked || onboarding.busy}
-          onchange={(e) => toggle(a.section, e.currentTarget.checked)}
-        />
-        <Icon name={a.icon} size={18} />
+<Stage
+  mark={{ app: 'grid', tint: 'var(--accent)' }}
+  title="What would you like in one place?"
+  line="Pick what you need today. You can turn on the rest at any time in Settings → General."
+  wide
+  {onback}
+  {at}
+  {of}
+  {error}
+  next={{ label: 'Continue', run: next, busy: onboarding.busy }}
+>
+  <div class="tiles" role="group" aria-label="Apps">
+    {#each offered as { section } (section)}
+      {@const a = APPS[section]}
+      {@const on = picked.includes(section)}
+      <button
+        type="button"
+        class="tile"
+        class:on
+        role="checkbox"
+        aria-checked={on}
+        onclick={() => toggle(section)}
+      >
+        <span class="symbol" style:color="var(--app-{section})"
+          ><Symbol name={a.symbol} size={22} /></span
+        >
         <span class="what">
           <b>{a.label}</b>
-          <small>{BLURB[a.section]}</small>
+          <small>{a.about}</small>
         </span>
-      </label>
+        <span class="check" aria-hidden="true"
+          >{#if on}<Icon name="tick" size={12} />{/if}</span
+        >
+      </button>
     {/each}
   </div>
-
-  <p class="hint small">
-    {picked} of {apps.length} picked. Jatayu still keeps your library and its own memory behind the scenes,
-    whichever you pick, so it knows the people and things in your life.
-  </p>
-
-  {#if feedOn}
-    <FeedPicks bind:this={feedPicks} />
-  {/if}
-
-  {#if error ?? onboarding.error}<p class="error">{error ?? onboarding.error}</p>{/if}
-
-  <div class="save-row">
-    <button class="btn btn-primary" disabled={busy} onclick={next}>
-      {busy ? 'Saving…' : 'Continue'}
-    </button>
-  </div>
-</section>
+  {#snippet under()}Home, your journal and the Assistant are always there.{/snippet}
+</Stage>
 
 <style>
-  .app input {
-    flex: none;
-    accent-color: var(--accent);
-  }
-
-  .step {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-4);
-  }
-
-  .hint {
-    margin: 0;
-  }
-
-  .hint.small {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-
-  .grid {
+  .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(212px, 1fr));
     gap: var(--sp-2);
   }
-
-  .app {
+  .tile {
     display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.55rem 0.7rem;
+    align-items: flex-start;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    cursor: pointer;
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    text-align: left;
+    transition: border-color var(--fast) var(--ease);
   }
-
-  .app.off b {
-    color: var(--fg-subtle);
+  .tile:hover {
+    border-color: var(--border-strong);
   }
-
-  .app.disabled {
-    cursor: default;
+  .tile.on {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
-
+  .symbol {
+    display: grid;
+    flex: none;
+    margin-top: 1px;
+  }
   .what {
-    display: flex;
-    flex-direction: column;
+    flex: 1;
     min-width: 0;
   }
-
-  .what small {
+  b {
+    display: block;
+    font-weight: 600;
+  }
+  small {
+    display: block;
+    margin-top: 2px;
     color: var(--fg-muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
   }
-
-  /* Phones: a compact two-column grid of toggles, icon and name only. */
-  :global([data-phone]) .grid {
-    grid-template-columns: 1fr 1fr;
-  }
-  :global([data-phone]) .app {
-    min-height: 44px;
-    padding: 0.4rem 0.6rem;
-    gap: 0.5rem;
-  }
-  :global([data-phone]) .app input {
+  .check {
+    display: grid;
+    flex: none;
+    place-items: center;
     width: 20px;
     height: 20px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    color: var(--fg-on-accent);
   }
-  :global([data-phone]) .what small {
-    display: none;
+  .on .check {
+    border-color: var(--accent);
+    background: var(--accent);
   }
-  :global([data-phone]) .what b {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  :global([data-phone]) .step .btn {
-    min-height: 44px;
+  :global([data-phone]) .tiles {
+    grid-template-columns: 1fr;
   }
 </style>

@@ -195,7 +195,7 @@
       },
       SEP,
       {
-        label: 'File under…',
+        label: 'Goal or area…',
         icon: 'compass',
         items: purposeItems(p.purpose, (next) =>
           todo
@@ -211,7 +211,7 @@
         ),
       },
       SEP,
-      { label: 'Unfile from this goal', icon: 'close', run: () => unfile(p) },
+      { label: 'Remove from this goal', icon: 'close', run: () => unfile(p) },
     ])
   }
 
@@ -228,7 +228,7 @@
 <div class="pane">
   {#if !goal}
     <!-- Deleted from another window, or a goal the vault no longer has. -->
-    <EmptyState lead="This goal is not here any more">
+    <EmptyState lead="This goal is gone">
       {#snippet action()}
         <button class="btn" onclick={() => todo.setScope({ kind: 'goals' })}>See every goal</button>
       {/snippet}
@@ -309,8 +309,8 @@
       <div class="scroll list" oncontextmenu={(e) => menu.show(e, paneMenu())}>
         {#if filed.length === 0}
           <p class="blank">
-            No projects are filed under this goal yet. Make one below, or file one you already have
-            — everything in it then counts towards the goal.
+            No projects are filed under this goal yet. Make one below, or file one you already have.
+            Everything in it then counts toward the goal.
           </p>
         {/if}
 
@@ -330,9 +330,7 @@
                   <span class="pname">{p.name}</span>
                   {#if p.status === 'paused'}<span class="state">Paused</span>{/if}
                   {#if p.filed?.outcome.type === 'filed' && p.filed.outcome.into.kind === 'goal' && p.filed.outcome.into.id === id}
-                    <span
-                      class="state quiet"
-                      title="Put under this goal for you, when the project was made"
+                    <span class="state quiet" title="Jatayu filed it here when the project was made"
                       >filed for you</span
                     >
                   {/if}
@@ -375,7 +373,7 @@
               {#each fileable as p (p.id)}
                 <option value={p.id}
                   >{p.icon}
-                  {p.name}{p.purpose ? ` — now under ${purpose.label(p.purpose)}` : ''}</option
+                  {p.name}{p.purpose ? ` (now under ${purpose.label(p.purpose)})` : ''}</option
                 >
               {/each}
             </select>

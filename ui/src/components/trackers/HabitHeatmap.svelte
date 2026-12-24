@@ -77,8 +77,8 @@
 
   function title(iso: string): string {
     const day = byDate.get(iso)
-    if (!day || day.count === 0) return `${iso} — nothing recorded`
-    return `${iso} — ${formatValue(tracker, worth(day))}`
+    if (!day || day.count === 0) return `${iso}: nothing logged`
+    return `${iso}: ${formatValue(tracker, worth(day))}`
   }
 
   const recorded = $derived(
@@ -116,7 +116,7 @@
     <StatTile
       value={recorded.toLocaleString()}
       unit={recorded === 1 ? 'day' : 'days'}
-      note="recorded since {shortDay(from)}"
+      note="logged since {shortDay(from)}"
     />
     {#if run}
       <dl>

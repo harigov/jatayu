@@ -93,9 +93,11 @@
 
       {#if status === 'agreed' && plan.agreed}
         <p>
-          Agreed on {shortDay(plan.agreed)}. Changes you make here don't change your to-dos or
-          calendar: ask the assistant to apply them.
+          Agreed on {shortDay(plan.agreed)}. To update your tasks and calendar after an edit, ask
+          Jatayu.
         </p>
+      {:else if status === 'draft' && known && assistant}
+        <p>Agreeing lets Jatayu make the tasks and time blocks the plan calls for.</p>
       {/if}
 
       <div class="actions">
@@ -113,7 +115,7 @@
               disabled={busy || agent.busy}
               onclick={() => void ask(PLAN_MESSAGES.critique)}
             >
-              Critique it
+              Get feedback
             </button>
           {:else}
             <button
@@ -130,7 +132,7 @@
             disabled={busy || agent.busy}
             onclick={() => void ask(PLAN_MESSAGES.review)}
           >
-            Look back on it
+            Review this plan
           </button>
         {/if}
       </div>

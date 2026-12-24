@@ -83,7 +83,7 @@ pub async fn choose(
         return choose_with_language_model(access, content, instructions, options).await;
     }
     let Some(endpoint) = access.config.request_url() else {
-        return Err(CommandError::new(codes::INVALID, "the decision model has no address"));
+        return Err(CommandError::new(codes::INVALID, "the Sorting model has no address"));
     };
     // A request to the server's shared model counts against the person it is
     // for, and is refused before anything is sent once their month's share
@@ -120,14 +120,14 @@ pub async fn choose(
         meter.record(&Counts { requests: 1, ..Counts::default() });
     }
     let bytes = crate::http::read_capped(response, MAX_RESPONSE_BYTES, || {
-        "the decision model's answer was too large to read".into()
+        "the Sorting model’s answer was too large to read".into()
     })
     .await?;
     if !status.is_success() {
         return Err(refused(status.as_u16(), &bytes));
     }
     let answer: Value = serde_json::from_slice(&bytes).map_err(|e| {
-        CommandError::new(codes::PROVIDER, format!("the decision model's answer was not JSON: {e}"))
+        CommandError::new(codes::PROVIDER, format!("the Sorting model’s answer was not JSON: {e}"))
     })?;
     parse_answer(access.config.api, &answer)
 }
@@ -266,7 +266,7 @@ pub fn llm_choice(answer: &Value, options: &[ChoiceOption]) -> CommandResult<Cho
         }
         None => Err(CommandError::new(
             codes::INVALID,
-            "the language model's answer named none of the options",
+            "the Fast model’s answer named none of the options",
         )),
     }
 }
@@ -283,7 +283,7 @@ async fn choose_with_language_model(
         LLMConfig, LLMModelConfig, LLMProviderConfig, ModelAccess, ModelTier, Provider,
     };
     let Some(endpoint) = access.config.endpoint() else {
-        return Err(CommandError::new(codes::INVALID, "the decision model has no address"));
+        return Err(CommandError::new(codes::INVALID, "the Sorting model has no address"));
     };
     let model = LLMModelConfig {
         model: access.config.model.trim().to_string(),
@@ -316,7 +316,7 @@ async fn choose_with_language_model(
             // is passed over like a refusal, the second waited out. Without
             // this, one message a model will not classify stopped sorting.
             if e.code == codes::QUICK && e.message == crate::quick::NO_ANSWER {
-                CommandError::new(codes::INVALID, "the language model replied without answering")
+                CommandError::new(codes::INVALID, "the Fast model replied without answering")
             } else {
                 e
             }
@@ -342,15 +342,15 @@ pub fn parse_answer(api: DecisionApi, response: &Value) -> CommandResult<Choice>
         DecisionApi::Llm => None,
     };
     let Some(answer) = answer else {
-        return Err(CommandError::new(codes::PROVIDER, "the decision model did not answer"));
+        return Err(CommandError::new(codes::PROVIDER, "the Sorting model did not answer"));
     };
     if answer.get("type").and_then(Value::as_str) == Some("refusal") {
-        return Err(CommandError::new(codes::INVALID, "the decision model declined to answer"));
+        return Err(CommandError::new(codes::INVALID, "the Sorting model declined to answer"));
     }
     let Some(name) = answer.get("choice").and_then(Value::as_str) else {
         return Err(CommandError::new(
             codes::PROVIDER,
-            "the decision model's answer named no choice",
+            "the Sorting model’s answer named no choice",
         ));
     };
     let confidence = answer.get("confidence").and_then(Value::as_f64);
@@ -401,17 +401,17 @@ fn refused(status: u16, body: &[u8]) -> CommandError {
     let key_trouble = matches!(status, 400 | 403)
         && (body_has(body, "API_KEY_INVALID") || body_has(body, "PERMISSION_DENIED"));
     let (code, what) = match status {
-        _ if key_trouble => (codes::PROVIDER, "the decision model's key was refused".to_string()),
-        401 | 403 => (codes::PROVIDER, "the decision model's key was refused".to_string()),
-        402 => (codes::PROVIDER, "the decision model's account has no credit left".to_string()),
-        404 => (codes::PROVIDER, "nothing answers at the decision model's address".to_string()),
-        429 | 529 => (codes::RATE_LIMITED, "the decision model is busy".to_string()),
+        _ if key_trouble => (codes::PROVIDER, "the Sorting model’s key was refused".to_string()),
+        401 | 403 => (codes::PROVIDER, "the Sorting model’s key was refused".to_string()),
+        402 => (codes::PROVIDER, "the Sorting model’s account has no credit left".to_string()),
+        404 => (codes::PROVIDER, "nothing answers at the Sorting model’s address".to_string()),
+        429 | 529 => (codes::RATE_LIMITED, "the Sorting model is busy".to_string()),
         // The request itself -- something about this one message's content
         // -- rather than the model: see `about_this_request`.
         400 | 413 | 422 => {
-            (codes::INVALID, format!("the decision model refused the request ({status})"))
+            (codes::INVALID, format!("the Sorting model refused the request ({status})"))
         }
-        _ => (codes::PROVIDER, format!("the decision model refused the request ({status})")),
+        _ => (codes::PROVIDER, format!("the Sorting model refused the request ({status})")),
     };
     let message = if detail.is_empty() { what } else { format!("{what}: {detail}") };
     CommandError::new(code, message)

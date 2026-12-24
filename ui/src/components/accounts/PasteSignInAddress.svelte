@@ -24,7 +24,7 @@
     error = null
     try {
       const { delivered } = await api.deliverOauthCode(parsed.state, parsed.code)
-      if (!delivered) error = 'That sign-in has ended; start again.'
+      if (!delivered) error = 'That sign-in expired. Start again.'
       else ondelivered?.()
     } catch (e) {
       error = errorMessage(e)
@@ -35,7 +35,7 @@
 </script>
 
 <div class="paste">
-  <p class="hint">Didn't come back to the app? Paste the address your browser ended up on.</p>
+  <p class="hint">Didn’t come back to the app? Paste the address your browser ended up on.</p>
   <div class="row">
     <input
       class="field grow"

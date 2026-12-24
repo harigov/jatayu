@@ -144,7 +144,7 @@ pub async fn run_recording(
                     return Ok(());
                 }
                 let Some(summariser) = summariser.clone() else {
-                    let e = CommandError::new(codes::AGENT, "the assistant is not configured");
+                    let e = CommandError::new(codes::AGENT, "no AI model is set up. Add one in Settings → Models.");
                     fail(&vault, id, Stage::Summarising, &e, events.as_ref()).await?;
                     return Err(e);
                 };

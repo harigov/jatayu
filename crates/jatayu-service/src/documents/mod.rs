@@ -250,8 +250,8 @@ impl Flights {
 pub fn readable(file: &FileEntry) -> CoreResult<DocFormat> {
     if file.origin == FileOrigin::Health {
         return Err(Error::Invalid(format!(
-            "{} is one of Health's files, which documents are not read from: \
-             what a clinical document says is Health's to show",
+            "{} is one of Health’s files, which documents are not read from: \
+             what a clinical document says is Health’s to show",
             file.name
         )));
     }
@@ -266,7 +266,7 @@ pub fn readable(file: &FileEntry) -> CoreResult<DocFormat> {
     match file.status {
         FileStatus::Present => Ok(format),
         FileStatus::Trashed { .. } => Err(Error::Invalid(format!(
-            "{} is in the trash; it has to be restored before it can be read",
+            "{} is in Recently deleted. Restore it to read it",
             file.name
         ))),
         FileStatus::Missing { .. } => Err(Error::Invalid(format!(
@@ -1050,7 +1050,7 @@ mod tests {
         vault.trash_files(&[note.id]).unwrap();
         let trashed = vault.file(note.id).unwrap();
         let refused = state.text(&vault, &trashed).unwrap_err().to_string();
-        assert!(refused.contains("in the trash"), "{refused}");
+        assert!(refused.contains("in Recently deleted"), "{refused}");
     }
 
     #[test]

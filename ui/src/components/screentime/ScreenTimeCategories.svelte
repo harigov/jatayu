@@ -103,13 +103,12 @@
 <div class="cats scroll">
   <div class="page">
     <p class="lead">
-      Each app and site counts under one category. The order here is the order the charts stack them
-      in, first at the bottom.
+      Each app or site has one category. Charts stack them in this order, first at the bottom.
     </p>
 
     {#if categories.length === 0}
-      <EmptyState lead="No categories yet." centred={false}>
-        {#snippet note()}Make one below.{/snippet}
+      <EmptyState lead="No categories yet" centred={false}>
+        {#snippet note()}Add one below.{/snippet}
       </EmptyState>
     {:else}
       <ol class="rows">
@@ -122,8 +121,8 @@
                 style:background-color={screentime.colorOf(c.id)}
                 aria-haspopup="true"
                 aria-expanded={choosing === c.id}
-                aria-label="Colour of {c.name}"
-                title="Change the colour"
+                aria-label="Color of {c.name}"
+                title="Change color"
                 onclick={() => (choosing = choosing === c.id ? null : c.id)}
               ></button>
               <Popover
@@ -134,14 +133,14 @@
                 back={false}
                 class="palette"
                 role="group"
-                aria-label="Colours"
+                aria-label="Colors"
               >
                 {#each CATEGORY_COLORS as color, n (color)}
                   <button
                     class="chip"
                     class:on={color.toLowerCase() === c.color.toLowerCase()}
                     style:background={color}
-                    aria-label="Colour {n + 1}"
+                    aria-label="Color {n + 1}"
                     aria-pressed={color.toLowerCase() === c.color.toLowerCase()}
                     onclick={() => pickColor(c, color)}
                   ></button>

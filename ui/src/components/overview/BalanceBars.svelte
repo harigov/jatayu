@@ -62,7 +62,7 @@
       style="--c: {shownColor(row.color)}"
       title={[
         row.name,
-        `${formatMinutes(row.actualMinutes)} recorded`,
+        `${formatMinutes(row.actualMinutes)} logged`,
         row.plannedMinutes > 0 ? `${formatMinutes(row.plannedMinutes)} planned` : null,
         row.eventMinutes > 0 ? `${formatMinutes(row.eventMinutes)} in meetings` : null,
       ]

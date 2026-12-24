@@ -21,6 +21,7 @@
   import { locale, startOfDay } from '../../lib/time'
   import type { SleepNight, SleepStage } from '../../lib/types'
   import Figure from '../ui/Figure.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import StatTile from '../ui/StatTile.svelte'
   import ChartTip from '../ui/charts/ChartTip.svelte'
 
@@ -280,6 +281,7 @@
     efficiency: 'Efficiency',
     deep: 'Deep sleep',
     rem: 'REM sleep',
+    restorative: 'Deep and REM sleep',
     stages: 'Deep and REM sleep',
     deepRem: 'Deep and REM sleep',
     deep_rem: 'Deep and REM sleep',
@@ -334,9 +336,9 @@
       <StatTile
         units
         aligned
-        label="Efficiency"
+        label="Asleep in bed"
         value={avgEfficiency === null ? '—' : percent(avgEfficiency)}
-        note={avgEfficiency === null ? undefined : 'Time asleep of time in bed'}
+        note={avgEfficiency === null ? undefined : 'Share of time in bed you slept'}
       />
       <StatTile
         units
@@ -347,7 +349,8 @@
       <StatTile
         units
         aligned
-        label="HRV while asleep"
+        label="Heart rate variability"
+        note="Higher than your usual often means rested"
         value={avgHrv === null ? '—' : health.display('heart_rate_variability', avgHrv)}
       />
     </div>
@@ -355,7 +358,7 @@
     <section class="card page-card" aria-labelledby="hs-nights">
       <h2 class="eyebrow" id="hs-nights">Nights</h2>
       {#if withData.length === 0}
-        <p class="quiet">No sleep is recorded in this window.</p>
+        <p class="quiet">No sleep recorded in this period.</p>
       {:else}
         <div class="chart" bind:clientWidth={width}>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -501,7 +504,7 @@
             <StatTile
               units
               aligned
-              label="HRV"
+              label="Variability"
               value={health.display('heart_rate_variability', selected.hrvMs)}
             />
           {/if}
@@ -559,6 +562,9 @@
               </li>
             {/each}
           </ul>
+          <p class="quiet">
+            Core is light sleep. Deep restores the body. REM is when most dreaming happens.
+          </p>
         {:else}
           <p class="quiet">No stages were recorded for this night.</p>
         {/if}
@@ -566,12 +572,18 @@
 
       {#if typeof selected.score === 'number'}
         <section class="card page-card" aria-labelledby="hs-score">
-          <h2 class="eyebrow" id="hs-score">How the score was worked out</h2>
+          <div class="named">
+            <h2 class="eyebrow" id="hs-score">How the score was worked out</h2>
+            <InfoTip
+              label="Sleep score"
+              text="Out of 100. Half is how long you slept. The rest is time awake, deep and REM sleep, and regular hours."
+            />
+          </div>
           <StatTile
             units
             label="Sleep score"
             value={count(selected.score)}
-            note="This is a rule of thumb of this app's own, not a medical measure."
+            note="Jatayu’s own rule of thumb, not a medical measure."
           />
           {#if parts.length > 0}
             <ul class="parts">
@@ -594,6 +606,11 @@
 </div>
 
 <style>
+  .named {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
   .sleep {
     flex: 1;
     min-height: 0;

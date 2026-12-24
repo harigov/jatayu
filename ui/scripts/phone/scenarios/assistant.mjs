@@ -76,7 +76,7 @@ const pane =
 
 /** Say something in the open conversation. */
 async function say(ctx, text) {
-  const box = ctx.page.getByRole('textbox', { name: 'Message the assistant' })
+  const box = ctx.page.getByRole('textbox', { name: 'Message Jatayu' })
   await box.fill(text)
   await press(ctx.page.getByRole('button', { name: 'Send', exact: false }).last())
 }
@@ -150,15 +150,15 @@ export default {
 
     // What the rows above the list lead to: the tabs for what it did, what is
     // waiting, and its routines and memory, in the app.
-    { name: 'runs', run: pane('What it did') },
-    { name: 'proposals', run: pane('Waiting for you') },
-    { name: 'routines', run: pane('Routines and memory') },
-    { name: 'memory', run: pane('Routines and memory', 'What it remembers') },
+    { name: 'runs', run: pane('What Jatayu did') },
+    { name: 'proposals', run: pane('Suggestions') },
+    { name: 'routines', run: pane('Routines') },
+    { name: 'memory', run: pane('Routines', 'Memory') },
     {
       // The standing tabs, which the title of a tab opens on a phone.
       name: 'pane-views',
       run: async (ctx) => {
-        await pane('What it did')(ctx)
+        await pane('What Jatayu did')(ctx)
         if (!globalThis.PHONE_CHECK_DESKTOP)
           await press(ctx.page.locator('header.strip .names-button'))
         await ctx.settle()
@@ -193,7 +193,7 @@ export default {
       run: async ({ page, settle }) => {
         await drawn(page)
         await toList(page)
-        await press(page.getByRole('button', { name: 'New conversation' }).first())
+        await press(page.getByRole('button', { name: 'New chat' }).first())
         await settle(600)
       },
     },
@@ -240,7 +240,7 @@ export default {
       run: async (ctx) => {
         await open('Plan a week in Lisbon')(ctx)
         await ctx.page
-          .getByRole('textbox', { name: 'Message the assistant' })
+          .getByRole('textbox', { name: 'Message Jatayu' })
           .fill(
             'Draft a short note to the family about the week in Lisbon: where we are staying, ' +
               'what to book ahead, and who is bringing what. Keep it warm and under a hundred words.',
@@ -270,7 +270,7 @@ export default {
       section: 'todo',
       run: async (ctx) => {
         await panel(ctx)
-        await press(ctx.page.getByRole('button', { name: 'Past conversations' }))
+        await press(ctx.page.getByRole('button', { name: 'Past chats' }))
         await ctx.settle()
       },
     },
@@ -279,7 +279,7 @@ export default {
       section: 'todo',
       run: async (ctx) => {
         await panel(ctx)
-        await press(ctx.page.getByRole('button', { name: 'New conversation' }))
+        await press(ctx.page.getByRole('button', { name: 'New chat' }))
         await ctx.settle(600)
       },
     },
@@ -289,7 +289,7 @@ export default {
       run: async (ctx) => {
         await panel(ctx)
         await ctx.page
-          .getByRole('textbox', { name: 'Message the assistant' })
+          .getByRole('textbox', { name: 'Message Jatayu' })
           .fill(
             'Which of these should I do first, and is there anything I am forgetting about today?',
           )

@@ -157,7 +157,7 @@ impl OpenAiTranscriber {
             404 => CommandError::new(
                 codes::NOT_FOUND,
                 format!(
-                    "{host} does not know the model \"{}\", or the endpoint itself",
+                    "{host} doesn’t have the model \"{}\", or the endpoint itself",
                     self.model
                 ),
             ),

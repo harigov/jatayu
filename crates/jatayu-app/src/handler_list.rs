@@ -18,7 +18,7 @@ pub fn handler(source: &str, file: &str) -> Vec<String> {
             let name = line.trim_end_matches(',').rsplit("::").next().unwrap_or_default();
             assert!(
                 !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'),
-                "{file}: {line:?} in generate_handler! is not one command"
+                "{file}: {line:?} in generate_handler! isn’t one command"
             );
             name.to_string()
         })

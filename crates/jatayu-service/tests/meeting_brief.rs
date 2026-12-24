@@ -293,7 +293,7 @@ async fn a_brief_is_made_of_what_the_vault_knows_when_no_model_writes_it() {
     assert_eq!(people[0]["contact"], json!(jake.id));
     assert_eq!(
         people[0]["line"],
-        "Co-founder; works at Acme; Close; last caught up 3 November 2026: talked about the launch."
+        "Co-founder; works at Acme; Close; last caught up November 3, 2026: talked about the launch."
     );
     assert_eq!(people[1]["line"], "At other.example.");
     assert_eq!(
@@ -314,7 +314,7 @@ async fn a_brief_is_made_of_what_the_vault_knows_when_no_model_writes_it() {
         "{context:?}"
     );
     let gaps = lines(&brief["gaps"]);
-    assert!(gaps[0].starts_with("The assistant is switched off"), "{gaps:?}");
+    assert!(gaps[0].starts_with("Assistant is off"), "{gaps:?}");
     assert!(gaps.iter().any(|g| g.starts_with("Mail was not read")), "{gaps:?}");
 
     let kinds: Vec<&str> =
@@ -656,7 +656,7 @@ async fn mail_is_read_only_where_the_assistant_may_read_it_on_the_model_that_wri
     let context = lines(&brief["context"]);
     assert!(!context.iter().any(|l| l.contains("Q3 budget")), "{context:?}");
     assert!(
-        lines(&brief["gaps"]).iter().any(|g| g.contains("Mail is not shared with the assistant")),
+        lines(&brief["gaps"]).iter().any(|g| g.contains("Mail isn’t shared with this model")),
         "{brief}"
     );
     assert!(

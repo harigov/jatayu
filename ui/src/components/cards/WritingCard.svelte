@@ -62,7 +62,7 @@
   <StatTile
     value={writing.entries.toLocaleString()}
     unit={writing.entries === 1 ? 'entry' : 'entries'}
-    note="{writing.words.toLocaleString()} words in this window"
+    note="{writing.words.toLocaleString()} words in the last {widget.days ?? 90} days"
   />
   <div class="foot">
     <ColumnChart points={writing.points} height={100} every="week" />

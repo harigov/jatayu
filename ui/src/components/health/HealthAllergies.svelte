@@ -14,7 +14,7 @@
   import IconButton from '../ui/IconButton.svelte'
 
   const KINDS: { value: AllergyKind; label: string }[] = [
-    { value: 'drug', label: 'Medicine' },
+    { value: 'drug', label: 'Medication' },
     { value: 'food', label: 'Food' },
     { value: 'environment', label: 'Environment' },
     { value: 'other', label: 'Something else' },
@@ -77,7 +77,7 @@
 
   async function save(base: Allergy) {
     if (!substance.trim()) {
-      formError = 'Say what it is an allergy to.'
+      formError = 'Enter what you’re allergic to.'
       return
     }
     saving = true
@@ -95,7 +95,7 @@
         editing = null
         fresh = null
       } else {
-        formError = 'It could not be saved. Try again.'
+        formError = 'Couldn’t save the allergy. Try again.'
       }
     } finally {
       saving = false
@@ -127,7 +127,7 @@
         {#each KINDS as k (k.value)}<option value={k.value}>{k.label}</option>{/each}
       </select>
 
-      <label for="al-reaction">What happens</label>
+      <label for="al-reaction">Reaction</label>
       <input
         id="al-reaction"
         class="field small"
@@ -164,7 +164,7 @@
   </div>
 
   {#if allergies.length === 0 && !fresh}
-    <p class="quiet">No allergies recorded. Add any you know of; they are worth having to hand.</p>
+    <p class="quiet">No allergies recorded. Add any you have so they’re on hand at a visit.</p>
   {/if}
 
   <ul class="list">

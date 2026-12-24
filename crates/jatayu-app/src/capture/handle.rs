@@ -192,7 +192,7 @@ pub fn start(
         .spawn(move || {
             run(recording, sink, tx, rx, status_for_thread, events, app, auto_stop_quiet)
         })
-        .map_err(|e| CaptureError(format!("could not start the capture thread: {e}")))?;
+        .map_err(|e| CaptureError(format!("couldn’t start the capture thread: {e}")))?;
 
     Ok(CaptureHandle { control, status, join: Some(join), recording_id })
 }

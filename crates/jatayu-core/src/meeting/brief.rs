@@ -1669,7 +1669,7 @@ impl Facts {
         let _ = writeln!(
             out,
             "When: {}\u{2013}{} ({})",
-            start.strftime("%A %-d %B %Y, %H:%M"),
+            start.strftime("%A, %B %-d, %Y, %H:%M"),
             end.strftime("%H:%M"),
             self.tz
         );
@@ -2062,12 +2062,12 @@ fn when_in_words(brief: &MeetingBrief) -> String {
     let zone_name = if brief.tz.trim().is_empty() { "UTC" } else { brief.tz.trim() };
     let zone = zone_of(zone_name);
     let (start, end) = (brief.start.to_zoned(zone.clone()), brief.end.to_zoned(zone));
-    let mut out = start.strftime("%a %-d %b, %H:%M").to_string();
+    let mut out = start.strftime("%a, %b %-d, %H:%M").to_string();
     if brief.end > brief.start {
         if end.date() == start.date() {
             out.push_str(&format!("\u{2013}{}", end.strftime("%H:%M")));
         } else {
-            out.push_str(&format!("\u{2013}{}", end.strftime("%a %-d %b, %H:%M")));
+            out.push_str(&format!("\u{2013}{}", end.strftime("%a, %b %-d, %H:%M")));
         }
     }
     format!("{out} ({zone_name})")
@@ -2092,19 +2092,19 @@ fn cut(text: &str, max: usize) -> String {
     out
 }
 
-/// "3 November 2026".
+/// "November 3, 2026".
 fn fmt_date(date: Date) -> String {
-    date.strftime("%-d %B %Y").to_string()
+    date.strftime("%B %-d, %Y").to_string()
 }
 
-/// "3 Nov 2026".
+/// "Nov 3, 2026".
 fn fmt_day(date: Date) -> String {
-    date.strftime("%-d %b %Y").to_string()
+    date.strftime("%b %-d, %Y").to_string()
 }
 
-/// "3 Nov": the form a card's lines write a day in.
+/// "Nov 3": the form a card's lines write a day in.
 fn fmt_short(date: Date) -> String {
-    date.strftime("%-d %b").to_string()
+    date.strftime("%b %-d").to_string()
 }
 
 /// " (a; b)", or nothing when there is nothing to say.
@@ -2555,7 +2555,7 @@ mod tests {
         assert!(found.guest.aliases.contains(&"Jakey".to_string()), "the card's own nickname");
         assert_eq!(
             found.line(),
-            "Co-founder; works at Acme; Inner circle; last caught up 3 November 2026 on a \
+            "Co-founder; works at Acme; Inner circle; last caught up November 3, 2026 on a \
              video call: talked about the launch."
         );
         // The name the invitation used still finds them.
@@ -2646,7 +2646,7 @@ mod tests {
             brief.context[0].starts_with("Last meeting with these people: \"Design sync 10 Nov\"")
         );
         assert!(
-            brief.context[1].starts_with("Mail with Jake Smith, 20 November 2026"),
+            brief.context[1].starts_with("Mail with Jake Smith, November 20, 2026"),
             "{:?}",
             brief.context
         );
@@ -2744,7 +2744,7 @@ mod tests {
         let prompt = facts_with_a_person().prompt();
         for want in [
             "Meeting: Design sync",
-            "Tuesday 24 November 2026, 18:00\u{2013}18:30 (UTC)",
+            "Tuesday, November 24, 2026, 18:00\u{2013}18:30 (UTC)",
             "Where: Room 4",
             "Agenda lines found in the invitation:",
             "- Jake Smith <jake@acme.com> [on the person's Contacts shelf] Co-founder",
@@ -2944,10 +2944,10 @@ mod tests {
         assert_eq!(
             facts.open_lines(),
             [
-                "Jake Smith is waiting on your reply about \"Q3 numbers\" (since 20 Nov)",
-                "You still owe: Send Acme the revised pricing deck (said by 21 Nov; from the 18 Nov meeting)",
-                "Jake Smith took on: Get legal sign-off (said by 28 Nov; from the 18 Nov meeting)",
-                "You are waiting on Jake Smith about \"Contract\" (since 14 Nov)",
+                "Jake Smith is waiting on your reply about \"Q3 numbers\" (since Nov 20)",
+                "You still owe: Send Acme the revised pricing deck (said by Nov 21; from the Nov 18 meeting)",
+                "Jake Smith took on: Get legal sign-off (said by Nov 28; from the Nov 18 meeting)",
+                "You are waiting on Jake Smith about \"Contract\" (since Nov 14)",
                 "Still open from last time: who owns the migration",
             ]
         );
@@ -2974,19 +2974,19 @@ mod tests {
         let prompt = facts_with_open_loops().prompt();
         for want in [
             "Mail with the people coming, newest first:",
-            "- 20 Nov 2026, from Jake Smith: \"Q3 numbers\" \u{2014} Where are they? \
-             [waiting on your reply since 20 Nov]",
-            "- 14 Nov 2026, from you to Jake Smith: \"Contract\" \u{2014} Attached. \
-             [you are waiting on their answer since 14 Nov]",
-            "- 12 Nov 2026, from Petra Raman: \"Lunch\"",
-            "The last meeting with the same people: \"Design sync\", 18 November 2026",
+            "- Nov 20, 2026, from Jake Smith: \"Q3 numbers\" \u{2014} Where are they? \
+             [waiting on your reply since Nov 20]",
+            "- Nov 14, 2026, from you to Jake Smith: \"Contract\" \u{2014} Attached. \
+             [you are waiting on their answer since Nov 14]",
+            "- Nov 12, 2026, from Petra Raman: \"Lunch\"",
+            "The last meeting with the same people: \"Design sync\", November 18, 2026",
             "Topics: Pricing for the Acme renewal; Desktop launch date",
             "Decided: no paid placements for now",
             "Open: who owns the migration",
             "Next steps:",
-            "- **You:** Send Acme the revised pricing deck, by 21 Nov (still open in your tasks)",
+            "- **You:** Send Acme the revised pricing deck, by Nov 21 (still open in your tasks)",
             "- **You:** Book the room\n",
-            "- **Jake Smith:** Get legal sign-off, by 28 Nov\n",
+            "- **Jake Smith:** Get legal sign-off, by Nov 28\n",
         ] {
             assert!(prompt.contains(want), "missing {want:?} in:\n{prompt}");
         }
@@ -2998,11 +2998,11 @@ mod tests {
         let facts = facts_with_open_loops();
         let context = facts.context_lines();
         assert!(
-            context.iter().any(|l| l.starts_with("Mail with Jake Smith, 20 November 2026")
-                && l.ends_with("[waiting on your reply since 20 Nov]")),
+            context.iter().any(|l| l.starts_with("Mail with Jake Smith, November 20, 2026")
+                && l.ends_with("[waiting on your reply since Nov 20]")),
             "{context:?}"
         );
-        assert!(context[0].starts_with("Last meeting with these people: \"Design sync\", 18 November 2026. Decided: no paid placements"), "{context:?}");
+        assert!(context[0].starts_with("Last meeting with these people: \"Design sync\", November 18, 2026. Decided: no paid placements"), "{context:?}");
         assert!(context.len() <= MAX_CONTEXT);
     }
 
@@ -3016,8 +3016,8 @@ mod tests {
         let found = PersonFacts::from_card(guest("Jake", None), &item, &[log.clone()]);
         let line = found.line();
         assert!(!line.contains("divorce"), "{line}");
-        assert!(line.contains("last caught up 3 November 2026 by phone"), "{line}");
-        assert!(!line.contains("3 November 2026 by phone:"), "{line}");
+        assert!(line.contains("last caught up November 3, 2026 by phone"), "{line}");
+        assert!(!line.contains("November 3, 2026 by phone:"), "{line}");
         let mut facts = Facts::for_event(&event(&[]));
         facts.set_people(vec![found]);
         assert!(!facts.prompt().contains("divorce"));
@@ -3036,14 +3036,14 @@ mod tests {
         let brief = facts.into_brief(None, Timestamp::now());
         let v = brief_for_model(&brief);
         // 18:00Z on 24 November is 18:00 in London (GMT).
-        assert_eq!(v["when"], "Tue 24 Nov, 18:00\u{2013}18:30 (Europe/London)");
+        assert_eq!(v["when"], "Tue, Nov 24, 18:00\u{2013}18:30 (Europe/London)");
         assert_eq!(v["start"], "2026-11-24T18:00:00Z");
         assert_eq!(v["untrusted_text"]["open"][0], brief.open[0].as_str());
         assert!(v.get("open").is_none(), "other people's words stay under untrusted_text");
 
         facts.tz = "Asia/Tokyo".into();
         let tokyo = brief_for_model(&facts.into_brief(None, Timestamp::now()));
-        assert_eq!(tokyo["when"], "Wed 25 Nov, 03:00\u{2013}03:30 (Asia/Tokyo)");
+        assert_eq!(tokyo["when"], "Wed, Nov 25, 03:00\u{2013}03:30 (Asia/Tokyo)");
     }
 
     // ---- the last meeting ------------------------------------------------

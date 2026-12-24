@@ -251,7 +251,7 @@
       },
       phone.on && {
         id: 'unscheduled',
-        label: 'Not scheduled',
+        label: 'To schedule',
         icon: 'clock',
         count: calendar.unscheduled.length,
         run: () => details.open('calendar'),

@@ -118,7 +118,7 @@ pub async fn list_models(
     if provider.needs_key() && key.is_none() {
         return Err(CommandError::new(
             codes::FORBIDDEN,
-            "a key is needed to list this provider's models",
+            "a key is needed to list this provider’s models",
         ));
     }
 

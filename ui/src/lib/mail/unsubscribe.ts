@@ -12,7 +12,7 @@ import type { UnsubscribeOffer, UnsubscribeOutcome, UnsubscribeVia } from '../ty
 
 /** The button for one sender: their site is named when that is the only way. */
 export function unsubscribeLabel(via: UnsubscribeVia | null | undefined): string {
-  return via === 'web' ? 'Unsubscribe on their site' : 'Unsubscribe'
+  return via === 'web' ? 'Unsubscribe on their website' : 'Unsubscribe'
 }
 
 /** What unsubscribing from one sender will do, for the confirm. */
@@ -22,7 +22,7 @@ export function offerDetail(offer: UnsubscribeOffer): string {
     case 'oneClick':
       return `${offer.to || who} is asked to take you off ${who}'s list. Nothing opens in your browser.`
     case 'mail':
-      return `An unsubscribe email goes to ${offer.to} from your address.`
+      return `A message asking to unsubscribe goes to ${offer.to} from your address.`
     case 'web':
       return `${who} only unsubscribes on their website, so ${offer.to || 'their page'} opens in your browser for you to finish there.`
   }
@@ -31,8 +31,8 @@ export function offerDetail(offer: UnsubscribeOffer): string {
 /** What unsubscribing from many senders will do, for the confirm. */
 export function manyDetail(count: number): string {
   return count === 1
-    ? 'The sender is asked to take you off their list, by a one-click request or an email from your address, whichever their mail offers. If they only unsubscribe on a web page, it is listed afterwards for you to open.'
-    : `Each of the ${count} senders that offers a one-click request is asked to take you off their list. Anyone who needs an email from your address, or only unsubscribes on a web page, is listed afterwards for you to send or open one at a time.`
+    ? 'Jatayu asks them to take you off their list. If they need a message or a website visit, you’re told next.'
+    : `Jatayu asks all ${count} senders to take you off their lists. Any that need a message or a website visit are listed afterwards.`
 }
 
 /** "Asked on 26 Nov" for a sender already asked, or `null`. */
@@ -83,13 +83,13 @@ export function summarize(outcomes: readonly UnsubscribeOutcome[]): {
   const rest: string[] = []
   if (confirm.length)
     rest.push(
-      `${plural(confirm.length, 'sender needs', 'senders need')} an email from you, sent one at a time`,
+      `${plural(confirm.length, 'sender needs', 'senders need')} a message from you, sent one at a time`,
     )
   if (pages.length)
     rest.push(
       `${plural(pages.length, 'sender only unsubscribes', 'senders only unsubscribe')} on their website`,
     )
-  if (failed.length) rest.push(`couldn't unsubscribe from ${plural(failed.length, 'sender')}`)
+  if (failed.length) rest.push(`couldn’t unsubscribe from ${plural(failed.length, 'sender')}`)
   const body = rest.length ? sentence(rest.join('; ')) : undefined
   const [only] = done
   if (only) {
@@ -103,7 +103,7 @@ export function summarize(outcomes: readonly UnsubscribeOutcome[]): {
     return { title: sentence(rest[0] ?? ''), ok: true }
   }
   if (!outcomes.length) return { title: 'Nothing to unsubscribe from', ok: false }
-  return { title: "Couldn't unsubscribe", body, ok: false }
+  return { title: 'Couldn’t unsubscribe', body, ok: false }
 }
 
 function sentence(s: string): string {

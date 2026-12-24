@@ -187,7 +187,7 @@ export default {
     {
       name: 'day-before',
       run: async ({ page, settle }) => {
-        await press(page.getByRole('button', { name: 'The one before' }))
+        await press(page.getByRole('button', { name: 'Previous' }))
         await settle()
       },
     },
@@ -206,7 +206,7 @@ export default {
     {
       name: 'timeline-before',
       run: steps(timeline, async ({ page, settle }) => {
-        await press(page.getByRole('button', { name: 'The day before' }))
+        await press(page.getByRole('button', { name: 'Previous day' }))
         await settle()
       }),
     },
@@ -228,9 +228,9 @@ export default {
       name: 'apps-uncategorised',
       run: steps(apps, async ({ page, settle }) => {
         await barAction(page, 'filter', 'Filter', () =>
-          press(page.getByRole('tab', { name: /^Uncategorised/ }).first()),
+          press(page.getByRole('tab', { name: /^No category/ }).first()),
         )
-        if (!desktop()) await menuRow(page, 'Uncategorised')
+        if (!desktop()) await menuRow(page, 'No category')
         await settle()
       }),
     },
@@ -245,7 +245,7 @@ export default {
     {
       name: 'apps-picker-new',
       run: steps(openPicker, async ({ page, settle }) => {
-        await page.getByLabel('Find or make a category').fill('Reading')
+        await page.getByLabel('Search or add a category').fill('Reading')
         await settle()
       }),
     },
@@ -269,7 +269,7 @@ export default {
     {
       name: 'categories-colour',
       run: steps(categories, async ({ page, settle }) => {
-        await press(page.getByRole('button', { name: /^Colour of/ }).first())
+        await press(page.getByRole('button', { name: /^Color of/ }).first())
         await settle()
       }),
     },

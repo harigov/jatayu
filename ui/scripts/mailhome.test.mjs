@@ -34,11 +34,11 @@ assert.equal(
     day(0, 0),
     day(0, 81),
   ]),
-  'Most of it was bulk mail: 81% this week.',
+  'This week, 81% of your mail was bulk.',
   'the last seven days only',
 )
-assert.equal(bulkSentence([day(10, 0), day(9, 1)]), 'Most of it was personal mail: 95% this week.')
-assert.equal(bulkSentence([day(2, 2)]), 'Half of it was bulk mail: 50% this week.')
+assert.equal(bulkSentence([day(10, 0), day(9, 1)]), 'This week, 95% of your mail was personal.')
+assert.equal(bulkSentence([day(2, 2)]), 'This week, half your mail was bulk.')
 
 assert.equal(
   recommendationText({
@@ -48,7 +48,7 @@ assert.equal(
     count: 38,
     days: 7,
   }),
-  '38 promotions older than a week',
+  '38 conversations in Promotions older than a week',
 )
 assert.equal(
   recommendationText({
@@ -68,7 +68,7 @@ assert.equal(
     name: 'Morning Brew',
     unopened: 6,
   }),
-  "You haven't opened Morning Brew's last 6",
+  'You haven’t opened Morning Brew’s last 6',
 )
 assert.equal(
   recommendationText({
@@ -78,7 +78,7 @@ assert.equal(
     name: null,
     unopened: 6,
   }),
-  "You haven't opened hello@morning.example's last 6",
+  'You haven’t opened hello@morning.example’s last 6',
 )
 assert.equal(
   recommendationText({ type: 'clearCodes', category: 'codes', count: 12 }),
@@ -119,7 +119,7 @@ assert.deepEqual(
     category: 'codes',
     count: 12,
   }).map((a) => a.label),
-  ['Move to Trash', 'Automatically after a day'],
+  ['Move to Trash', 'Trash them after a day'],
 )
 assert.deepEqual(
   recommendationActions({ type: 'unsubscribe', account: 'a', email: 'x@y.z', unopened: 6 }).map(
@@ -147,7 +147,7 @@ assert.equal(
   'as the server names it, or a row put away would not stay away',
 )
 assert.equal(tidiedLine({ today: 0 }), '')
-assert.equal(tidiedLine({ today: 214 }), 'Tidied 214 today')
+assert.equal(tidiedLine({ today: 214 }), 'Tidied 214 conversations today')
 
 // Clicking a row searches for its mail.
 assert.equal(noisyQuery({ email: 'news@morning.example' }), 'from:news@morning.example')

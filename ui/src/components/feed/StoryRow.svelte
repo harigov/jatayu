@@ -109,7 +109,7 @@
       run: () => feed.toggleRead(story.id),
     },
     {
-      label: queued ? 'Take out' : 'Up Next',
+      label: queued ? 'Remove from Up Next' : 'Up Next',
       icon: 'queue-add',
       color: 'var(--accent)',
       run: () => (queued ? upnext.removeFor(ref) : upnext.add(ref)),

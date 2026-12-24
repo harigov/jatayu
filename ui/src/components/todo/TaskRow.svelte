@@ -26,7 +26,7 @@
 
   import { todo, statusesFor, type TaskNode } from '../../lib/todo/todo.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
-  import { friendlyDate, formatClock, formatMinutes } from '../../lib/format'
+  import { friendlyDate, formatClock, formatMinutes, plural } from '../../lib/format'
   import { menu } from '../../lib/ui/menu.svelte'
   import { PRIORITY_LABELS, deadlineTitle, deadlineTone } from '../../lib/todo/labels'
   import { taskMenu } from '../../lib/shell/menus'
@@ -360,7 +360,7 @@
           <span class="title">
             <span class="titletext">{task.title}</span>
             {#if filingAsks}
-              <span class="ask" title="Filing has a suggestion"
+              <span class="ask" title="Jatayu suggests where this belongs"
                 ><Icon name="sparkle" size={11} weight={1.7} /></span
               >
             {/if}
@@ -393,7 +393,7 @@
                 {#if assistants || raiseWith.length > 0 || reminder || fixed}
                   <span class="part marks">
                     {#if assistants}
-                      <span role="img" aria-label="The assistant does this one itself">
+                      <span role="img" aria-label="Jatayu does this one">
                         <Icon name="sparkle" size={12} weight={1.7} />
                       </span>
                     {/if}
@@ -406,9 +406,9 @@
                     {#if reminder && task.remindAt}
                       <span
                         role="img"
-                        aria-label="{assistants
-                          ? 'The assistant starts on it'
-                          : 'Reminder'} {reminderLabel(task.remindAt)}"
+                        aria-label="{assistants ? 'Jatayu starts' : 'Reminder'} {reminderLabel(
+                          task.remindAt,
+                        )}"
                       >
                         <Icon name="bell" size={12} weight={1.7} />
                       </span>
@@ -491,25 +491,17 @@
                 <span class="chip" title="Repeats">{repeatText}</span>
               {/if}
               {#if reminder && task.remindAt}
-                <span
-                  class="chip"
-                  title={assistants ? 'When the assistant starts on it' : 'Reminder'}
-                >
+                <span class="chip" title={assistants ? 'When Jatayu starts' : 'Reminder'}>
                   <Icon name="bell" size={11} weight={1.7} />
                   {reminderLabel(task.remindAt)}
                 </span>
               {/if}
               {#if pinned}
-                <span
-                  class="chip"
-                  title="You set this by hand, so the assistant leaves it where it is"
-                >
-                  Pinned
-                </span>
+                <span class="chip" title="You set this, so Jatayu won’t move it"> Locked </span>
               {/if}
               {#if assistants}
-                <span class="chip" title="The assistant does this one itself">
-                  <span class="spark"><Icon name="sparkle" size={11} weight={1.7} /></span>Assistant
+                <span class="chip" title="Jatayu does this one">
+                  <span class="spark"><Icon name="sparkle" size={11} weight={1.7} /></span>Jatayu
                 </span>
               {/if}
               {#if raiseWith.length > 0}
@@ -564,7 +556,7 @@
         <button
           class="disclose"
           class:open
-          aria-label="{progress[0]} of {progress[1]} done — {open ? 'hide' : 'show'} them"
+          aria-label="{open ? 'Hide' : 'Show'} subtasks, {progress[0]} of {progress[1]} done"
           aria-expanded={open}
           onclick={() => todo.toggleExpanded(task.id)}
         >
@@ -596,7 +588,7 @@
            happened to end. -->
         <div class="delete-chip">
           <ProposalGhost proposal={deleteProposal} compact color="var(--danger)">
-            Proposed: delete
+            Suggested: delete
           </ProposalGhost>
         </div>
       {/if}
@@ -653,8 +645,8 @@
   <ConfirmDialog
     title={'Delete “' + (task.title || 'this task') + '”?'}
     detail={progress[1] > 0
-      ? `Its ${progress[1]} ${progress[1] === 1 ? 'subtask' : 'subtasks'} and every block of time booked against them go too. It goes to Recently deleted first, where it can be put back.`
-      : 'Any time booked against it goes too. It goes to Recently deleted first, where it can be put back.'}
+      ? `Its ${plural(progress[1], 'subtask')} and booked time go with it. You can restore them from Recently deleted.`
+      : 'Its booked time goes with it. You can restore it from Recently deleted.'}
     confirmLabel="Delete task"
     onconfirm={() => {
       confirming = false

@@ -330,7 +330,7 @@ async fn cancelling_a_queued_job_cancels_it_and_says_who() {
     let cancelled = call(&svc, "cancel_job", json!({ "id": job.id.to_string() })).await;
 
     assert_eq!(cancelled["status"], "cancelled");
-    assert_eq!(cancelled["reason"], "cancelled by you");
+    assert_eq!(cancelled["reason"], "canceled by you");
     assert!(cancelled.get("finishedAt").is_some());
     assert_eq!(status_of(&vault, job.id), "cancelled");
 
@@ -362,7 +362,7 @@ async fn a_job_that_is_over_cannot_be_cancelled() {
     let done = finished(&vault, None, None);
     let already = {
         let mut job = queued(&vault, None);
-        job.cancel("cancelled by you").unwrap();
+        job.cancel("canceled by you").unwrap();
         vault.save_job(&job).unwrap();
         job
     };
@@ -427,7 +427,7 @@ async fn a_watch_asleep_between_looks_can_be_cancelled_and_says_who() {
     let cancelled = call(&svc, "cancel_job", json!({ "id": watch.id.to_string() })).await;
 
     assert_eq!(cancelled["status"], "cancelled");
-    assert_eq!(cancelled["reason"], "cancelled by you");
+    assert_eq!(cancelled["reason"], "canceled by you");
     assert_eq!(status_of(&vault, watch.id), "cancelled");
     let changes = events.take();
     assert_eq!((changes[0].kind, changes[0].op), (Kind::Job, Op::Updated));
@@ -517,7 +517,7 @@ async fn only_a_finished_unanswered_job_asked_from_a_conversation_can_be_answere
 
     let cancelled = {
         let mut job = queued(&vault, Some(asking.id));
-        job.cancel("cancelled by you").unwrap();
+        job.cancel("canceled by you").unwrap();
         vault.save_job(&job).unwrap();
         job
     };
@@ -749,7 +749,7 @@ async fn only_a_failed_job_somebody_asked_for_is_reported() {
     let done = finished(&vault, Some(asking.id), None);
     let cancelled = {
         let mut job = running(&vault, Some(asking.id));
-        job.cancel("cancelled by you").unwrap();
+        job.cancel("canceled by you").unwrap();
         vault.save_job(&job).unwrap();
         job
     };

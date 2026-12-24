@@ -38,7 +38,7 @@ assert.equal(
 )
 assert.equal(
   screenerReason(faded({ received: 6, opened: 0, unopenedIssues: 6 })),
-  "You haven't opened their last 6",
+  'You haven’t opened their last 6',
   'a newsletter with too few messages for the quiet rule says the unopened streak',
 )
 assert.equal(

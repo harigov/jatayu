@@ -1323,13 +1323,13 @@ fn progress_line(name: &str, arguments: &serde_json::Value) -> String {
         "search_mail" | "list_threads" | "read_thread" | "find_address" | "list_accounts" => {
             "Looking through mail".to_string()
         }
-        "search" | "overview" => "Searching the vault".to_string(),
+        "search" | "overview" => "Searching what you’ve saved".to_string(),
         "list_tasks" | "get_task" | "list_projects" => "Checking tasks".to_string(),
         "list_stories" | "read_story" | "list_news_sources" => "Reading the Feed".to_string(),
         "list_meeting_notes" | "get_transcript" => "Looking through meeting notes".to_string(),
         "start_watch" => "Starting a watch".to_string(),
         "start_project" => "Starting a project".to_string(),
-        "update_job" => "Changing how a job works".to_string(),
+        "update_job" => "Changing some background work".to_string(),
         "report_progress" => "Sending an update".to_string(),
         "ask_owner" => "Asking you on your phone".to_string(),
         "find_connection_tools" => "Looking through connected services' tools".to_string(),
@@ -1400,7 +1400,7 @@ mod tests {
     fn the_tools_of_watches_and_projects_have_a_line_too() {
         assert_eq!(progress_line("start_watch", &json!({})), "Starting a watch");
         assert_eq!(progress_line("start_project", &json!({})), "Starting a project");
-        assert_eq!(progress_line("update_job", &json!({})), "Changing how a job works");
+        assert_eq!(progress_line("update_job", &json!({})), "Changing some background work");
         assert_eq!(progress_line("report_progress", &json!({ "text": "x" })), "Sending an update");
         assert_eq!(progress_line("ask_owner", &json!({})), "Asking you on your phone");
     }

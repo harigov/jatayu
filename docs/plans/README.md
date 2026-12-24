@@ -12,7 +12,8 @@ the plan: read that part first.
 
 **Rules that still hold for every change** are in [adding-things.md](adding-things.md)
 (where each kind of thing goes, and the steps to add one), [consistency.md](consistency.md)
-(shared parts, tooltips, words and keys), [settings.md](settings.md)
+(shared parts, tooltips and keys), [words.md](words.md) (what everything is
+called and how it is said), [settings.md](settings.md)
 (where a setting goes and how it is drawn), [architecture-refactor.md](architecture-refactor.md)
 (what a refactor may not change), "Platforms: the convention" in
 [architecture-review.md](architecture-review.md), and [../mobile.md](../mobile.md)
@@ -37,7 +38,9 @@ line below. When a later note replaces one, say so on both lines.
 | [time-sensitive-filing-glance.md](time-sensitive-filing-glance.md) | Time-sensitive tasks, automatic filing, the counts in the top bar                                   |
 | [panels-library.md](panels-library.md)                             | One catalogue of cards, and app pages made of them                                                  |
 | [layouts-in-vault.md](layouts-in-vault.md)                         | Those pages kept in the vault, and arranged by the assistant                                        |
-| [onboarding.md](onboarding.md)                                     | The setup wizard and the soul interview                                                             |
+| [first-run-words-help.md](first-run-words-help.md)                 | The first run, the review of every word, and help                                                   |
+| [words.md](words.md)                                               | How Jatayu speaks: the voice, and one word for each thing. A rule for every change                  |
+| [onboarding.md](onboarding.md)                                     | The first setup wizard and the interview. Its flow is replaced by first-run-words-help.md           |
 | [trash.md](trash.md)                                               | Recently deleted                                                                                    |
 | [templates.md](templates.md)                                       | Templates for the journal, notes and meeting notes                                                  |
 | [updates.md](updates.md)                                           | How the desktop app finds and installs its next version                                             |

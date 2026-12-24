@@ -75,7 +75,7 @@ impl Vault {
         not_before: Option<Timestamp>,
     ) -> Result<Vec<Op>> {
         if matches!(kind, OpKind::Send | OpKind::AppendDraft | OpKind::DiscardDraft) {
-            return Err(Error::Invalid(format!("{kind:?} does not target a thread")));
+            return Err(Error::Invalid(format!("{kind:?} doesn’t target a thread")));
         }
         if matches!(kind, OpKind::DeleteForever { .. }) {
             return Err(Error::Invalid(
@@ -379,10 +379,10 @@ impl Vault {
                     Err(e) => return Err(e),
                 };
                 let OpTarget::Thread(thread) = op.target else {
-                    return Err(Error::Invalid(format!("{:?} is not a move", op.kind)));
+                    return Err(Error::Invalid(format!("{:?} isn’t a move", op.kind)));
                 };
                 if !matches!(op.kind, OpKind::Archive | OpKind::Trash | OpKind::Move { .. }) {
-                    return Err(Error::Invalid(format!("{:?} is not a move", op.kind)));
+                    return Err(Error::Invalid(format!("{:?} isn’t a move", op.kind)));
                 }
                 if !matches!(op.state, OpState::Pending) || op.attempts > 0 {
                     late.push(thread);
@@ -483,7 +483,7 @@ fn emptiable(mail: &dyn MailStore, id: MailboxId) -> Result<Mailbox> {
     let mailbox = mail.get_mailbox(id)?;
     if !mailbox.role.empties() {
         return Err(Error::Invalid(format!(
-            "mail in {} cannot be deleted forever",
+            "mail in {} can’t be deleted forever",
             mailbox.role.as_str()
         )));
     }

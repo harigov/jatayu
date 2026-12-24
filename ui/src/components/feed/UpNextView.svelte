@@ -68,9 +68,19 @@
     return () => inProgress.watch(false)
   })
 
-  /** What is being heard or watched now, when the player holds something. */
-  const nowPlaying = $derived(player.current && !player.current.reading ? player.current : null)
-  const recent = $derived(inProgress.recent(3, nowPlaying?.what ?? null))
+  /** What is being heard or watched now, unless the queue below already shows it. */
+  const nowPlaying = $derived(
+    player.current && !player.current.reading && !upnext.isQueued(player.current.what)
+      ? player.current
+      : null,
+  )
+  /** Left partway and not queued: what is queued is in the list below. */
+  const recent = $derived(
+    inProgress
+      .recent(inProgress.items.length, player.current?.what ?? null)
+      .filter((e) => !upnext.isQueued(e.what))
+      .slice(0, 3),
+  )
   const hasContinue = $derived(nowPlaying !== null || recent.length > 0)
 
   function continueIcon(entry: InProgress): IconName {
@@ -379,16 +389,15 @@
     <Loading label="Loading Up Next" centred />
   {:else if items.length === 0}
     {#if hasContinue}<div class="continue-wrap">{@render continueStrip()}</div>{/if}
-    <EmptyState lead="Nothing is lined up.">
+    <EmptyState lead="Nothing in Up Next.">
       {#snippet icon()}<Icon name="queue-add" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
-        Put an episode, a file or an article here with the queue button beside it, and it plays when
-        the one before it ends. Recommended has a few to start with.
+        Your listening queue. Add episodes or articles and they play in order.
       {/snippet}
       {#snippet action()}
         <div class="actions">
           <button class="btn btn-primary" onclick={() => void feed.select({ kind: 'recommended' })}>
-            See what is recommended
+            Open Recommended
           </button>
           <button class="btn" onclick={() => feed.openDirectory('podcasts')}>
             Browse podcasts
@@ -519,7 +528,7 @@
               />
               <IconButton
                 icon="close"
-                label="Take “{titleOf(item)}” out of Up Next"
+                label="Remove “{titleOf(item)}” from Up Next"
                 size="small"
                 class="take"
                 onclick={() => void upnext.remove(item.entry.id)}

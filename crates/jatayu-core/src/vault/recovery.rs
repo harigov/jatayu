@@ -97,7 +97,7 @@ fn mint_code() -> Zeroizing<String> {
 /// `I` and `L` are `1`). Anything else that is not in the alphabet, or the
 /// wrong length, is a typo and is refused before any work is done.
 fn normalise(typed: &str) -> Result<Zeroizing<String>> {
-    let typo = || Error::Invalid("that is not a recovery code: check it for a typing slip".into());
+    let typo = || Error::Invalid("that isn’t a recovery code: check it for a typing slip".into());
     let mut out = Zeroizing::new(String::with_capacity(CODE_CHARS));
     for c in typed.chars() {
         if c == '-' || c.is_whitespace() {
@@ -247,7 +247,7 @@ impl Vault {
             Some(_) => return Err(Error::BadPassword),
             None => {
                 return Err(Error::Invalid(
-                    "this vault has nothing to check a recovery code against; it cannot be \
+                    "this vault has nothing to check a recovery code against; it can’t be \
                      reset this way"
                         .into(),
                 ));

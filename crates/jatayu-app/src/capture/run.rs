@@ -441,7 +441,7 @@ pub(super) fn run(
                         tracing::info!(
                             mic_silent_ms = mic_silent,
                             system_silent_ms = system_silent,
-                            "meeting capture: past the event's end and quiet; stopping"
+                            "meeting capture: past the event’s end and quiet; stopping"
                         );
                         break 'outer;
                     }
@@ -538,7 +538,7 @@ pub(super) fn run(
                     jatayu_service::events::Notification::warning(
                         "Recording saved but not finished",
                     )
-                    .body("It will be finished automatically once the vault is reachable again.")
+                    .body("Jatayu will finish it when it can reach your vault.")
                     .domain(jatayu_service::Scope::Meetings)
                     .for_user(),
                 );
@@ -581,7 +581,7 @@ fn call_is_on(app: &Option<AppHandle>) -> bool {
 /// the recording is kept, and the person is told so.
 pub(super) fn mic_lost_text(reason: &str) -> String {
     format!(
-        "The microphone stopped working ({reason}) and did not come back within {} seconds. \
+        "The microphone stopped working ({reason}) and didn’t come back within {} seconds. \
          What was recorded up to then is being written up as notes.",
         MIC_REOPEN_PATIENCE.as_secs()
     )

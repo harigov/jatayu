@@ -208,7 +208,7 @@ pub fn starting_categories() -> Vec<SortCategory> {
     vec![
         category(
             "needs-you",
-            "Needs you",
+            "Priority",
             "A real person directly asks you to do, answer or decide something; a deadline or a \
              time-sensitive matter involves you; or someone is waiting on you. Not: FYI updates, \
              anything automated, threads you are only cc'd on, or a pitch from somebody you have \
@@ -475,7 +475,7 @@ fn starting_id(kind: Category) -> &'static str {
 
 fn kind_label(kind: Category) -> &'static str {
     match kind {
-        Category::Priority => "Needs you",
+        Category::Priority => "Priority",
         Category::Important => "People",
         Category::Newsletter => "Newsletters",
         Category::Promotion => "Promotions",
@@ -618,7 +618,7 @@ mod tests {
     fn an_answer_is_matched_by_name_as_written() {
         let s = MailSorting::default();
         assert_eq!(s.by_name("receipts").unwrap().id, "receipts");
-        assert_eq!(s.by_name(" Needs you ").unwrap().treat_as, Category::Priority);
+        assert_eq!(s.by_name(" Priority ").unwrap().treat_as, Category::Priority);
         assert!(s.by_name("Spam").is_none());
     }
 

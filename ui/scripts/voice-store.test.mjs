@@ -73,7 +73,7 @@ await voice.start()
 check(
   'no conversation, no session',
   [voice.active, voice.error],
-  [false, 'No conversation is open. Try again in a moment.'],
+  [false, 'No chat is open. Try again in a moment.'],
 )
 
 agent.conversationId = 'conv-1'

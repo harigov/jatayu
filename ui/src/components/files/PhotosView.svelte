@@ -85,11 +85,11 @@
           <EmptyState lead="No pictures match.">
             {#snippet note()}
               {#if files.facet}
-                Nothing is filed under that.
+                Nothing matches that filter.
               {:else}
                 Nothing was found for “{files.search.trim()}”.
               {/if}
-              Hidden pictures stay out of the timeline unless Show hidden files is on in the bar’s ⋯ menu.
+              To see hidden pictures, turn on Show hidden files in the ⋯ menu.
             {/snippet}
             {#snippet action()}
               <button
@@ -107,8 +107,7 @@
           <EmptyState lead="No photos yet.">
             {#snippet icon()}<Icon name="image" size={28} weight={1.2} />{/snippet}
             {#snippet note()}
-              Pictures and films you add, or that appear in your files folder, are laid out here by
-              the day they were taken.
+              Photos and videos in your files folder appear here by date.
             {/snippet}
             {#snippet action()}
               <button class="btn btn-primary" onclick={() => files.create()}>Add photos</button>

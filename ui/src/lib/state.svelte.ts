@@ -211,12 +211,6 @@ class AppState {
    * everything else about the wizard. See docs/plans/onboarding.md.
    */
   setup = $state<SetupProgress | null>(null)
-  /**
-   * What Setup's first screen chose before the vault existed: who will use
-   * it and whether other devices will. Written into the record once the
-   * vault is made.
-   */
-  pendingSetup: { audience: Audience; devices: boolean } | null = null
   /** Joined a server just now with an invitation: a new person, walked through. */
   #joined = false
 
@@ -302,11 +296,15 @@ class AppState {
   }
   /**
    * A recovery code just made and not yet written down, with what happens
-   * when the person says they have. Shown full-screen (`RecoveryCode`) and
-   * dropped the moment it is acknowledged: it is the one copy there will ever
-   * be, and the server never keeps it.
+   * when the person says they have, and how to do without it where that is
+   * offered. Shown full-screen (`RecoveryCode`) and dropped the moment it is
+   * acknowledged: it is the one copy there will ever be, and nothing keeps it.
    */
-  recovery = $state<{ code: string; then: () => Promise<void> } | null>(null)
+  recovery = $state<{
+    code: string
+    then: () => Promise<void>
+    without?: () => Promise<void>
+  } | null>(null)
   /** Disconnected on purpose: a phone does not go straight back. */
   private stayAway = false
 
@@ -609,9 +607,12 @@ class AppState {
     }
   }
 
-  /** Show a recovery code, then carry on with `then` once it is acknowledged. */
-  showRecovery(code: string, then: () => Promise<void>) {
-    this.recovery = { code, then }
+  /**
+   * Show a recovery code, then carry on with `then` once it is acknowledged.
+   * Given `without`, the page also offers to do without one, which undoes it.
+   */
+  showRecovery(code: string, then: () => Promise<void>, without?: () => Promise<void>) {
+    this.recovery = { code, then, without }
     this.screen = 'recovery'
   }
 
@@ -620,6 +621,31 @@ class AppState {
     const held = this.recovery
     this.recovery = null
     if (held) await held.then()
+  }
+
+  /** They would rather have none: take it back off the vault, and go on. */
+  async declineRecovery() {
+    await this.recovery?.without?.()
+    // Asked and answered, so Home doesn't ask again.
+    const setup = this.setup
+    if (setup)
+      this.setup = await api.saveSetupProgress({ ...setup, done: [...setup.done, 'recovery'] })
+    await this.finishRecovery()
+  }
+
+  /** A new vault's recovery code, made while its password is still at hand.
+   *  None if it can't be: the vault is made and opens, and Settings → Security
+   *  offers one again. */
+  async #firstRecoveryCode(password: string): Promise<string | null> {
+    try {
+      return (await api.setRecoveryCode(password)).code
+    } catch {
+      return null
+    }
+  }
+
+  #withoutRecovery(password: string): () => Promise<void> {
+    return () => api.clearRecoveryCode(password)
   }
 
   /**
@@ -1195,8 +1221,11 @@ class AppState {
     this.error = null
     try {
       this.status = await api.createVault(opts)
-      await this.beginSetup(this.pendingSetup ?? { audience: 'justMe', devices: true })
-      await this.enterMain()
+      await this.beginSetup({ audience: 'justMe', devices: false })
+      const code = opts.password === null ? null : await this.#firstRecoveryCode(opts.password)
+      if (code)
+        this.showRecovery(code, () => this.enterMain(), this.#withoutRecovery(opts.password!))
+      else await this.enterMain()
     } catch (e) {
       this.error = errorMessage(e)
       throw e
@@ -1591,7 +1620,7 @@ class AppState {
       // Only select it once the backend has confirmed it exists, so a
       // journal can never appear in the sidebar without being on disk.
       if (!this.journals.some((j) => j.id === journal.id)) {
-        this.error = 'The journal could not be saved.'
+        this.error = 'Couldn’t save the journal. Try again.'
         return false
       }
       await this.selectJournal(journal.id)
@@ -1959,8 +1988,8 @@ class AppState {
     if (existing) {
       await this.showTheList()
       await this.openEntry(existing.id)
-      notify.info("You have already started today's entry", {
-        body: 'A journal keeps one entry a day, so this is that one — carry on writing in it.',
+      notify.info('You’ve already started today’s entry', {
+        body: 'A journal has one entry a day. Keep writing in this one.',
         key: 'entry-today',
       })
       return
@@ -2072,7 +2101,7 @@ class AppState {
       this.#baseVersion = day.updatedAt
       this.#pulled = null
     }
-    notify.info("Today's entry had already been started", {
+    notify.info('Today’s entry was already started', {
       body: 'What you wrote here was added to the end of it.',
       key: 'entry-today',
     })
@@ -2179,7 +2208,7 @@ class AppState {
         // did. Being told your writing is not on disk and then never being
         // told that it is leaves you checking.
         notify.success('Your journal is saved again', {
-          body: 'Everything written while saving was failing has been written.',
+          body: 'Everything you wrote in the meantime is saved.',
           reach: 'user',
           key: 'save-failing',
         })
@@ -2217,7 +2246,7 @@ class AppState {
         if (this.#retryDelay === MAX_SAVE_RETRY_MS && !this.#saveAlarmed) {
           this.#saveAlarmed = true
           notify.error('Your journal is not being saved', {
-            body: 'Every attempt for the last minute has failed. What you have written is still in the editor and has not been lost.',
+            body: 'Saving has failed for a minute. Your words are still on screen. Check your disk space.',
             reach: 'user',
             key: 'save-failing',
           })

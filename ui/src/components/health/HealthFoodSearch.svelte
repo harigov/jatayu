@@ -125,7 +125,7 @@
     try {
       const saved = await health.saveFood($state.snapshot(food))
       if (saved) onpick(saved)
-      else pickError = 'That food could not be kept. Try again.'
+      else pickError = 'Couldn’t add that food. Try again.'
     } finally {
       picking = false
     }
@@ -167,7 +167,7 @@
     const p = num(protein)
     const f = num(fat)
     if (energy === null || c === null || p === null || f === null) {
-      makeError = 'Calories, carbs, protein and fat are needed, per 100 g. Use 0 for none.'
+      makeError = 'Enter calories, carbs, protein and fat per 100 g. Use 0 for none.'
       return
     }
     const fiber = num(fibre)
@@ -204,7 +204,7 @@
         making = false
         onpick(saved)
       } else {
-        makeError = 'That food could not be saved. Try again.'
+        makeError = 'Couldn’t save that food. Try again.'
       }
     } finally {
       picking = false
@@ -280,10 +280,7 @@
             {@render row(hit.food, hit.origin)}
           {/each}
         </ul>
-        <p class="foot">
-          Only what you typed is sent to USDA and Open Food Facts, never anything else from this
-          vault.
-        </p>
+        <p class="foot">Only what you type is sent, to USDA and Open Food Facts.</p>
       {/if}
     </div>
   {:else}
@@ -367,23 +364,25 @@
         <p class="hint small">What the label says for 100 g (or 100 ml).</p>
         <div class="five">
           <div>
-            <label class="field-label" for="mk-kcal">{energyUnit}</label>
+            <label class="field-label" for="mk-kcal"
+              >{energyUnit === 'kcal' ? 'Calories' : `Energy (${energyUnit})`}</label
+            >
             <input id="mk-kcal" class="field" bind:value={kcal} inputmode="decimal" />
           </div>
           <div>
-            <label class="field-label" for="mk-carbs">Carbs g</label>
+            <label class="field-label" for="mk-carbs">Carbs (g)</label>
             <input id="mk-carbs" class="field" bind:value={carbs} inputmode="decimal" />
           </div>
           <div>
-            <label class="field-label" for="mk-protein">Protein g</label>
+            <label class="field-label" for="mk-protein">Protein (g)</label>
             <input id="mk-protein" class="field" bind:value={protein} inputmode="decimal" />
           </div>
           <div>
-            <label class="field-label" for="mk-fat">Fat g</label>
+            <label class="field-label" for="mk-fat">Fat (g)</label>
             <input id="mk-fat" class="field" bind:value={fat} inputmode="decimal" />
           </div>
           <div>
-            <label class="field-label" for="mk-fibre">Fibre g</label>
+            <label class="field-label" for="mk-fibre">Fiber (g)</label>
             <input id="mk-fibre" class="field" bind:value={fibre} inputmode="decimal" />
           </div>
         </div>

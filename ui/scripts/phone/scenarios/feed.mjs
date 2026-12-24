@@ -357,13 +357,11 @@ const scenarios = [
     run: async (ctx) => {
       await openPlayer('Episode 41')(ctx)
       if (desktop()) {
-        await press(
-          ctx.page.getByRole('button', { name: 'Ask the assistant about what is playing' }),
-        )
+        await press(ctx.page.getByRole('button', { name: 'Ask about what’s playing' }))
       } else {
         await press(inPlayer(ctx.page).getByRole('button', { name: 'More', exact: true }))
         await ctx.settle()
-        await press(ctx.page.getByRole('menuitem', { name: 'Chat about this' }))
+        await press(ctx.page.getByRole('menuitem', { name: 'Ask about this' }))
       }
       await ctx.settle(900)
     },
@@ -451,14 +449,14 @@ const scenarios = [
     name: 'add-mail',
     run: async (ctx) => {
       await sideButton('Follow something')(ctx)
-      await tab('From your mail')(ctx)
+      await tab('Mail')(ctx)
     },
   },
   {
     name: 'add-opml',
     run: async (ctx) => {
       await sideButton('Follow something')(ctx)
-      await tab('Import OPML')(ctx)
+      await tab('OPML')(ctx)
     },
   },
   {
@@ -467,7 +465,7 @@ const scenarios = [
       await sideButton('Follow something')(ctx)
       const field = ctx.page.getByRole('textbox', { name: 'Web address' })
       await field.fill('https://example.com')
-      await press(ctx.page.getByRole('button', { name: 'Find feeds' }))
+      await press(ctx.page.getByRole('button', { name: 'Look up' }))
       await ctx.settle(900)
     },
   },
@@ -493,7 +491,7 @@ const scenarios = [
     name: 'directory-feeds',
     run: async (ctx) => {
       await sideButton('Browse podcasts and feeds')(ctx)
-      await tab('Feeds')(ctx)
+      await tab('Sites')(ctx)
       await ctx.page.getByRole('searchbox', { name: /^Search feeds/ }).fill('weather')
       await ctx.settle(1200)
     },

@@ -39,10 +39,10 @@ const MIC_STOPPED = 'The microphone stopped.'
 
 /** The browser would not give this page its audio: no context, a worklet
  *  that would not load. */
-const NO_AUDIO = 'This browser could not start its audio for a voice conversation.'
+const NO_AUDIO = 'This browser couldn’t start audio for voice chat.'
 
 /** The socket closed before the session had opened. */
-const UNREACHABLE = 'Could not reach the computer for a voice conversation.'
+const UNREACHABLE = 'Can’t reach your computer for voice chat.'
 
 /** How long a stop waits for the session to say it has ended before this end
  *  lets go anyway. The computer answers within moments; this is for one that
@@ -133,12 +133,12 @@ export function readServerMessage(raw: string): ServerMessage | null {
 export function refuseRequest(message: ServerMessage): Record<string, unknown> | null {
   switch (message.type) {
     case 'typeText':
-      return { type: 'typeResult', id: message.id, error: 'This device cannot type.' }
+      return { type: 'typeResult', id: message.id, error: 'This device can’t type.' }
     case 'selectedText':
       return {
         type: 'selectionResult',
         id: message.id,
-        error: 'This device cannot read a selection.',
+        error: 'This device can’t read a selection.',
       }
     default:
       return null
@@ -157,11 +157,11 @@ export function microphoneTrouble(error: unknown): string {
       return 'No microphone was found. Connect one and try again.'
     case 'NotReadableError':
     case 'AbortError':
-      return 'The microphone could not be opened. Another app may be using it; close that and try again.'
+      return 'Can’t open the microphone. Close any app using it and try again.'
     default:
       return (
         'Jatayu needs the microphone to hear you. Allow the microphone for this site when ' +
-        "the browser asks, or in the browser's settings for it, and try again."
+        'the browser asks, or in the browser’s settings for it, and try again.'
       )
   }
 }
@@ -837,11 +837,11 @@ export function openBrowserVoice(
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     if (current) {
-      reject(new VaultError('busy', 'A voice conversation is already under way.'))
+      reject(new VaultError('busy', 'A voice chat is already on.'))
       return
     }
     if (!browserCanTalk()) {
-      reject(new VaultError('unavailable', 'This browser cannot hold a voice conversation.'))
+      reject(new VaultError('unavailable', 'This browser can’t do voice chat.'))
       return
     }
     const session = new BrowserVoice(conversationId, onScreen, onEvent, resolve, reject)

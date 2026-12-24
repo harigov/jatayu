@@ -1,5 +1,8 @@
 # Onboarding: the setup wizard and the soul interview
 
+**The flow was replaced on 2026-12-24** by [first-run-words-help.md](first-run-words-help.md).
+The interview and the setup record below are still how they work.
+
 Agreed with the owner on 2026-11-29. Somebody new -- setting Jatayu up for the
 first time, or invited onto somebody else's server -- is taken through a
 wizard that leaves the application properly configured, with sensible

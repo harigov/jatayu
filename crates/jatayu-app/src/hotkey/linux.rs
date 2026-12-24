@@ -60,10 +60,10 @@ impl Portal {
 /// What the desktop's shortcut dialog says `binding` does.
 fn description(binding: Binding) -> &'static str {
     match binding {
-        Binding::Palette => "Open Jatayu's command palette",
+        Binding::Palette => "Open Jatayu’s command palette",
         Binding::Writing => "Improve, correct or shorten the selected text",
         Binding::VoiceTyping => "Type what you say into the focused text field",
-        Binding::Talk => "Talk to the assistant",
+        Binding::Talk => "Talk to Jatayu",
     }
 }
 
@@ -85,7 +85,7 @@ pub fn status(inner: &Inner, binding: Binding) -> Option<KeyStatus> {
                 on.then(|| "the desktop has this shortcut with no key assigned".into()),
             ),
             Some((_, trigger)) => (on, crate::portal::readable_trigger(trigger), None),
-            None => (false, fallback, on.then(|| "the desktop did not bind it".into())),
+            None => (false, fallback, on.then(|| "the desktop didn’t bind it".into())),
         },
     };
     Some(KeyStatus {
@@ -241,7 +241,7 @@ pub async fn choose(app: &AppHandle, binding: Binding, accelerator: &str) -> Com
     let invalid = |why: String| CommandError::new("invalid", why);
     let shortcut = super::combination(accelerator).map_err(invalid)?;
     let trigger = crate::portal::xdg_trigger(&shortcut).ok_or_else(|| {
-        invalid("the desktop cannot use that key; try F1 to F12, or F14 to F18".into())
+        invalid("the desktop can’t use that key; try F1 to F12, or F14 to F18".into())
     })?;
     let hotkeys = app.state::<Hotkeys>();
 
@@ -250,7 +250,7 @@ pub async fn choose(app: &AppHandle, binding: Binding, accelerator: &str) -> Com
         let Some(portal) = inner.portal.shortcuts.as_ref().filter(|_| asks_desktop()) else {
             return Err(CommandError::new(
                 "unsupported",
-                "the shortcut is changed in this desktop's own settings",
+                "the shortcut is changed in this desktop’s own settings",
             ));
         };
         let bound = match portal.bound() {
@@ -291,17 +291,17 @@ pub async fn choose(app: &AppHandle, binding: Binding, accelerator: &str) -> Com
             crate::machine_config::save(FILE, &inner.portal.choices).map_err(|e| {
                 CommandError::new(
                     "hotkey",
-                    format!("the shortcut works, but could not be saved for next time: {e}"),
+                    format!("the shortcut works, but couldn’t be saved for next time: {e}"),
                 )
             })
         }
         Ok(Err(crate::portal::Refused { restored: true })) => Err(CommandError::new(
             "refused",
-            "the new shortcut was not confirmed, so nothing has changed",
+            "the new shortcut wasn’t confirmed, so nothing has changed",
         )),
         Ok(Err(_)) | Err(_) => Err(CommandError::new(
             "refused",
-            "the desktop has none of Jatayu's shortcuts now; confirm one, or switch one off and on",
+            "the desktop has none of Jatayu’s shortcuts now; confirm one, or switch one off and on",
         )),
     }
 }

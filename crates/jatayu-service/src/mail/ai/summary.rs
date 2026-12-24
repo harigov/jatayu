@@ -84,7 +84,7 @@ fn summary_schema() -> Value {
 
 /// What a thread with no words in it is summarised as. A sentence, not an empty
 /// string: the panel would draw an empty paragraph.
-const NOTHING_TO_SUMMARISE: &str = "There is nothing written in this thread to summarise.";
+const NOTHING_TO_SUMMARISE: &str = "There is nothing written in this conversation to summarize.";
 
 /// The message a summary or a briefing is asked for in: `opening` (today's
 /// date, and for a briefing the length wanted), then the thread under its
@@ -152,7 +152,7 @@ pub async fn summarize_thread(
     // assistant's model's work rather than the small one's.
     let medium = mail_model(&vault, &account, MailAiFeature::Summaries, ModelTier::Medium)?;
     let client = crate::llm::client_for(&medium)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
     let user = thread_prompt(&today.line(), &thread.subject, &text);
     let answer = crate::quick::run_prompt_within(
         client,
@@ -172,7 +172,7 @@ pub async fn summarize_thread(
     // model that wrote nothing has not summarised the thread, and asking again
     // is the person's to do.
     if summary.is_empty() {
-        return Err(CommandError::new(codes::QUICK, "the model wrote no summary"));
+        return Err(CommandError::new(codes::QUICK, "no summary came back; try again"));
     }
 
     service.mail_summary_cache_put(thread_id, thread.message_count, summary.clone());
@@ -421,7 +421,7 @@ fn briefing_pieces(
                     state.finished = true;
                     if state.text.trim().is_empty() {
                         let error =
-                            CommandError::new(codes::QUICK, "the model wrote nothing to listen to");
+                            CommandError::new(codes::QUICK, "there was nothing to listen to; try again");
                         return Some((Err(error), state));
                     }
                     if let Some(done) = state.done.take() {
@@ -484,13 +484,13 @@ pub async fn listen_pieces(
     if input.text.trim().is_empty() {
         return Err(CommandError::new(
             codes::INVALID,
-            "There is nothing written in this thread to listen to.",
+            "There is nothing written in this conversation to listen to.",
         ));
     }
 
     let medium = mail_model(&vault, &account, MailAiFeature::Summaries, ModelTier::Medium)?;
     let client = crate::llm::client_for(&medium)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+        .map_err(|e| CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}")))?;
     let target = listen_target_words(input.messages, input.body_chars);
     let user = listen_user_prompt(&today.line(), &title, &input.text, target);
     let deltas = crate::textstream::stream_text(client, &medium.config.model, LISTEN_SYSTEM, &user);

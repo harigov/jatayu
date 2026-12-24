@@ -173,7 +173,7 @@
     aria-valuemin={0}
     aria-valuemax={MAX_STARS}
     aria-valuetext={ratingTitle(value)}
-    title="{ratingTitle(value)} — click to set"
+    title="{ratingTitle(value)}. Click to set."
     tabindex="0"
     onkeydown={onKeydown}
     onmouseleave={() => (hovered = null)}

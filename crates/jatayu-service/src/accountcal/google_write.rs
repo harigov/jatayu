@@ -344,7 +344,7 @@ fn event_url(base: &str, cal: &str, id: &str) -> String {
 async fn get_event(api: &RestApi, cal: &str, id: &str, token: &str) -> CommandResult<WireEvent> {
     let answer = api.send(Method::GET, &event_url(&api.base, cal, id), token, None).await?;
     serde_json::from_value(answer.unwrap_or(Value::Null)).map_err(|e| {
-        CommandError::new(codes::NETWORK, format!("could not read Google's answer: {e}"))
+        CommandError::new(codes::NETWORK, format!("could not read Google’s answer: {e}"))
     })
 }
 
@@ -582,7 +582,7 @@ fn parse_instant(raw: &str) -> CommandResult<Timestamp> {
 }
 
 fn unreadable() -> CommandError {
-    CommandError::new(codes::NETWORK, "Google's answer had a time in it that could not be read")
+    CommandError::new(codes::NETWORK, "Google’s answer had a time in it that could not be read")
 }
 
 #[cfg(test)]
@@ -1134,7 +1134,7 @@ mod tests {
     async fn every_refusal_is_worded_exactly_this_way() {
         let why = r#"{"error":{"message":" Not yours. "}}"#;
         let writes = [
-            (Method::POST, 401, codes::FORBIDDEN, "Google refused this account's credential"),
+            (Method::POST, 401, codes::FORBIDDEN, "Google refused this account’s credential"),
             (Method::POST, 400, codes::INVALID, "Google would not take that event: Not yours."),
             (
                 Method::POST,
@@ -1215,16 +1215,16 @@ mod tests {
                 (err.code.as_str(), err.message.as_str()),
                 (
                     codes::RATE_LIMITED,
-                    "Google Calendar is turning this account's requests away for now; try again in a minute"
+                    "Google Calendar is turning this account’s requests away for now; try again in a minute"
                 )
             );
         }
 
         // A read.
         let reads = [
-            (401, codes::FORBIDDEN, "Google refused this account's credential"),
+            (401, codes::FORBIDDEN, "Google refused this account’s credential"),
             (403, codes::NETWORK, "Google Calendar refused this request: Not yours."),
-            (410, codes::CONFLICT, "Google's sync token has expired"),
+            (410, codes::CONFLICT, "Google’s sync token has expired"),
             (500, codes::NETWORK, "Google Calendar answered 500"),
             (
                 429,
@@ -1252,7 +1252,7 @@ mod tests {
             let err = err.unwrap_err();
             assert_eq!(
                 (err.code.as_str(), err.message.as_str()),
-                (codes::TOO_LARGE, "Google's answer was larger than this app will read")
+                (codes::TOO_LARGE, "Google’s answer was larger than this app will read")
             );
         }
         let url = &answering(200, "<html>").await;
@@ -1262,7 +1262,7 @@ mod tests {
         ] {
             let err = err.unwrap_err();
             assert_eq!(err.code, codes::NETWORK);
-            assert!(err.message.starts_with("could not read Google's answer: "), "{err:?}");
+            assert!(err.message.starts_with("could not read Google’s answer: "), "{err:?}");
         }
         // A port nothing listens on: taken, then let go.
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();

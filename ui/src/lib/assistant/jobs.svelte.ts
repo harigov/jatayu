@@ -66,12 +66,12 @@ export function isLookingNow(job: Job, now = Date.now()): boolean {
 /** "Next look in 3 min", "Next look in 1h 30m", or "Looking now" once it is due. */
 export function nextLookText(wakeAt: string | null | undefined, now = Date.now()): string {
   const wake = wakeAt ? Date.parse(wakeAt) : NaN
-  if (Number.isNaN(wake)) return 'Waiting for its next look'
+  if (Number.isNaN(wake)) return 'Waiting for its next check'
   const ms = wake - now
-  if (ms <= 0) return 'Looking now'
-  if (ms < 60_000) return 'Next look in under a minute'
+  if (ms <= 0) return 'Checking now'
+  if (ms < 60_000) return 'Next check in under a minute'
   const minutes = Math.round(ms / 60_000)
-  return `Next look in ${minutes < 60 ? `${minutes} min` : formatMinutes(minutes)}`
+  return `Next check in ${minutes < 60 ? `${minutes} min` : formatMinutes(minutes)}`
 }
 
 /** "5 min", "2 hours": how far apart looks are, for "Looks every 5 min". */
@@ -99,7 +99,7 @@ export function notifyText(notifyWhen: string | undefined): string {
 
 /** Why the last look failed, in a line: "The last 2 looks failed: no answer". */
 export function troubleText(failures: number, trouble: string): string {
-  const lead = failures === 1 ? 'The last look failed' : `The last ${failures} looks failed`
+  const lead = failures === 1 ? 'The last check failed' : `The last ${failures} checks failed`
   return trouble.trim() ? `${lead}: ${trouble.trim()}` : lead
 }
 
@@ -107,10 +107,10 @@ export function troubleText(failures: number, trouble: string): string {
 export function sentToText(update: Pick<JobUpdate, 'delivered' | 'sentTo'>): string {
   if (!update.delivered) return 'Not sent yet'
   const labels: Record<string, string> = {
-    thread: 'the thread',
+    thread: 'this chat',
     phone: 'your phone',
     chat: 'your phone',
-    voice: 'the voice session',
+    voice: 'your voice chat',
     call: 'a call',
     notification: 'a notification',
   }

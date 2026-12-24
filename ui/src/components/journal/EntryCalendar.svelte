@@ -70,8 +70,8 @@
   <MiniMonth
     {anchor}
     {weekStart}
-    prevLabel="The month before"
-    nextLabel="The month after"
+    prevLabel="Previous month"
+    nextLabel="Next month"
     onstep={(months: number) => (anchor = addMonths(anchor, months))}
     ontitle={() => (anchor = todayIso())}
     titleDisabled={anchor.slice(0, 7) === today.slice(0, 7)}
@@ -85,7 +85,7 @@
     isPickable={(iso: string) => marks.has(iso)}
     dayLabel={(iso: string) =>
       dateFormat({ dateStyle: 'full' }).format(startOfDay(iso)) +
-      (marks.has(iso) ? ' — has an entry' : ' — nothing written')}
+      (marks.has(iso) ? ', has an entry' : ', nothing written')}
     onpick={(iso: string) => {
       const id = marks.get(iso)
       if (!id) return

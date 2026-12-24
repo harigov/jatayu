@@ -393,7 +393,7 @@ assert.equal(
     by: 'rule',
     ruleId: 'rule-coffee',
   })
-  assert.match(money.note, /^Sorted \d+ transactions?\.$/)
+  assert.match(money.note, /^Categorized \d+ transactions?\.$/)
 
   // "Always put this payee there": the rule, this one the person's, the
   // rest following.
@@ -404,7 +404,7 @@ assert.equal(
     'a rule for the bank’s own payee, whole',
   )
   assert.deepEqual((await api.getTransaction(fuel.id)).categorizedBy, { by: 'person' })
-  assert.match(money.note, /^Saved the rule, and sorted \d+ more transactions?\.$/)
+  assert.match(money.note, /^Rule saved\. Categorized \d+ more transactions?\.$/)
   assert.ok(
     money.page.txns
       .filter((t) => t.payee === 'SHELL OIL 57392')
@@ -469,7 +469,7 @@ await money.setMonth(thisMonth())
     payee: 'Parking',
   })
   assert.ok(elsewhere)
-  assert.match(money.note, /^Added, in \S+ \d{4}\.$/, 'one for another month says where it went')
+  assert.match(money.note, /^Added to \S+ \d{4}\.$/, 'one for another month says where it went')
 
   assert.equal(
     await money.addManual({ accountId: checking.id, date: today, amount: -100, payee: 'X' }),
@@ -497,7 +497,7 @@ await money.setMonth(thisMonth())
   // A bank's line is refused before anybody is asked.
   await money.deleteTxns([money.page.txns.find((t) => t.origin === 'bank').id])
   assert.equal(money.question, null, 'nothing to ask about')
-  assert.match(app.error, /cannot be deleted/)
+  assert.match(app.error, /can’t be deleted/)
   app.error = null
 
   // Decided by account, as the vault decides: a bank's line kept by hand --
@@ -633,7 +633,7 @@ await money.setMonth(thisMonth())
 
   await money.deleteAccount(checking.id)
   assert.equal(money.question, null, 'a bank’s account is not offered for deleting')
-  assert.match(app.error, /Hide it, or disconnect the bank/)
+  assert.match(app.error, /Hide it or disconnect the bank/)
   app.error = null
 
   await money.setAccount(made.id)
@@ -729,7 +729,7 @@ money.pollMs = 20
   await callCommand('mock_money_link_outcome', { outcome: 'expired' })
   await money.connectBank()
   await until('it runs out', () => money.linking === null)
-  assert.equal(money.linkError, 'The sign-in timed out.')
+  assert.equal(money.linkError, 'The sign-in timed out. Try connecting again.')
 
   // Cancelled: nothing more is asked about a session the service has
   // dropped, and no answer about it lands afterwards.
@@ -767,7 +767,7 @@ money.pollMs = 20
   const account = money.accounts.find((a) => a.linkId === riverside.link.id)
   let pending = money.disconnect(riverside.link.id, true)
   assert.match(money.question.title, /Riverside Credit Union/)
-  assert.match(money.question.detail, /stay, kept by hand/, 'it says what happens to the history')
+  assert.match(money.question.detail, /stay, added by hand/, 'it says what happens to the history')
   answer(true)
   await pending
   assert.ok(!money.links.some((l) => l.link.id === riverside.link.id))

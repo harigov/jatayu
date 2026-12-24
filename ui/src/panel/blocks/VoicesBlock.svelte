@@ -34,10 +34,7 @@
               <span class="level" title="Words a minute while speaking">{voice.pace}</span>
             {/if}
             {#if voice.level}
-              <span
-                class="level"
-                title="Typical level while speaking. 0 dB is the loudest a recording can hold."
-              >
+              <span class="level" title="Usual loudness while speaking. Closer to 0 dB is louder.">
                 {voice.level}{voice.note ? ` · ${voice.note}` : ''}
               </span>
             {/if}

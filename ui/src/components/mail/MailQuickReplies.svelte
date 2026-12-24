@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Three quick replies and "Write with AI…", in the same row as
+  // Three quick replies and "Write with Jatayu…", in the same row as
   // `MailThread.svelte`'s own Reply/Reply all/Forward -- a divider and a
   // handful of small buttons this component owns, rendered by its caller
   // right after Forward rather than as a block of its own, so the row reads
@@ -49,13 +49,13 @@
   const messageId = $derived(message.id)
   const threadId = $derived(message.threadId)
 
-  /** Mail sent to many: no "Write with AI…" when it waits on no reply, as
+  /** Mail sent to many: no "Write with Jatayu…" when it waits on no reply, as
    *  there never was under a newsletter. */
   const bulk = $derived(isBulkCategory(message.category))
 
   let suggestions = $state<ReplySuggestion[] | null>(null)
   let loading = $state(false)
-  /** `needs_reply` said this message waits on no reply: only "Write with AI…"
+  /** `needs_reply` said this message waits on no reply: only "Write with Jatayu…"
    *  is offered, for somebody who means to answer anyway. */
   let unneeded = $state(false)
   /** When the suggestions on show were written. */
@@ -223,8 +223,8 @@
     {/each}
   {:else if stale}
     <button class="qr-btn qr-quiet" onclick={() => again++}> Suggest again </button>
-    <button class="qr-btn qr-quiet" aria-label="Write a reply with AI" onclick={writeWithAi}>
-      Write with AI…
+    <button class="qr-btn qr-quiet" aria-label="Write a reply with Jatayu" onclick={writeWithAi}>
+      Write with Jatayu…
     </button>
   {:else if suggestions && suggestions.length > 0}
     {#each suggestions as s, i (s.label)}
@@ -237,12 +237,12 @@
         {s.label}
       </button>
     {/each}
-    <button class="qr-btn qr-quiet" aria-label="Write a reply with AI" onclick={writeWithAi}>
-      Write with AI…
+    <button class="qr-btn qr-quiet" aria-label="Write a reply with Jatayu" onclick={writeWithAi}>
+      Write with Jatayu…
     </button>
   {:else}
-    <button class="qr-btn qr-quiet" aria-label="Write a reply with AI" onclick={writeWithAi}>
-      Write with AI…
+    <button class="qr-btn qr-quiet" aria-label="Write a reply with Jatayu" onclick={writeWithAi}>
+      Write with Jatayu…
     </button>
   {/if}
 {/if}
