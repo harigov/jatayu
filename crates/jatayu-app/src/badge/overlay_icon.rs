@@ -6,9 +6,9 @@
 /// screen, and the glyphs below are bold enough to survive being halved.
 pub(super) const OVERLAY_SIZE: u32 = 32;
 
-/// `--accent` from `ui/src/styles/theme.css`, the app bar badge's own
+/// `--accent` from Paper in `ui/src/styles/themes.css`, the app bar badge's own
 /// colour, so the taskbar's badge is the same as the one inside the window.
-const BADGE_RGB: [u8; 3] = [0xb4, 0x53, 0x0f];
+const BADGE_RGB: [u8; 3] = [0x2b, 0x45, 0x96];
 
 /// The text an overlay carries: the count up to nine, then "9+" -- the app
 /// bar's own rule (`AppBar.svelte`), and all a 16-pixel disc has room for.
