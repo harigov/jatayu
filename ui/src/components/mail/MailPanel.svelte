@@ -552,13 +552,6 @@
             </span>
           </button>
           <span class="acts">
-            {#if sender.unsubscribe}
-              <button
-                class="btn btn-sm btn-outline"
-                disabled={busy !== null}
-                onclick={() => askUnsubscribe(sender)}>Unsubscribe…</button
-              >
-            {/if}
             <span class="icons">
               <IconButton icon="archive" label="Archive" onclick={() => archiveFrom(sender)} />
               <IconButton
@@ -574,6 +567,13 @@
                 onclick={(e: MouseEvent) => menu.show(e, noisyMenu(sender))}
               />
             </span>
+            {#if sender.unsubscribe}
+              <button
+                class="btn btn-sm btn-outline"
+                disabled={busy !== null}
+                onclick={() => askUnsubscribe(sender)}>Unsubscribe…</button
+              >
+            {/if}
           </span>
         </li>
       {/each}
@@ -683,8 +683,19 @@
     gap: var(--sp-3);
   }
   .tiles {
+    --tile: 120px;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    /* All four in a line, or two and two: never one left over by itself. */
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(
+        max(
+          var(--tile),
+          min(50% - var(--sp-5) / 2 - 1px, (4 * var(--tile) + 3 * var(--sp-5) - 100%) * 999)
+        ),
+        1fr
+      )
+    );
     gap: var(--sp-4) var(--sp-5);
   }
   .arrivals {
@@ -929,7 +940,11 @@
       opacity: 1;
     }
   }
+  /* Beside a pointer the icons come up before the button, so the button stands
+     on the card's edge whether or not they show. A finger always has them, and
+     they follow it. */
   :global([data-phone]) .icons {
+    order: 1;
     opacity: 1;
   }
   :global([data-phone]) .acts,
