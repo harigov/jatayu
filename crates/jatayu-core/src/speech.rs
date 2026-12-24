@@ -16,8 +16,8 @@
 //! # Its key belongs to an endpoint too
 //!
 //! [`TranscriberConfig::endpoint`] names where the audio goes, spelt exactly
-//! as [`LLMProviderConfig::endpoint`] spells a language model's address --
-//! OpenAI's is `https://api.openai.com/v1` in both -- and its key is filed in
+//! as [`LLMProviderConfig::endpoint`](crate::llm::LLMProviderConfig::endpoint)
+//! spells a language model's address -- OpenAI's is `https://api.openai.com/v1` in both -- and its key is filed in
 //! the same sealed map under that string ([`crate::llm::MODEL_KEYS_OWNER_KIND`]).
 //! So OpenAI speech and an OpenAI language model share one key without a
 //! switch having to say so, which is what "use the OpenAI key from Models"
@@ -38,7 +38,7 @@
 pub mod words;
 
 use crate::error::{Error, Result};
-use crate::llm::{LLMProviderConfig, Provider, is_loopback};
+use crate::reach::{Reach, validate_server};
 use serde::{Deserialize, Serialize};
 
 /// Where a Google speech model's audio is sent: the Gemini API, which
@@ -130,6 +130,16 @@ pub enum TranscriberConfig {
 }
 
 impl TranscriberConfig {
+    /// Which of the places a card can point at this is.
+    pub fn reach(&self) -> Reach<'_> {
+        match self {
+            TranscriberConfig::Local { .. } | TranscriberConfig::Builtin => Reach::Here,
+            TranscriberConfig::OpenAi { .. } => Reach::OpenAi,
+            TranscriberConfig::Google { .. } => Reach::Google,
+            TranscriberConfig::Compatible { base_url, .. } => Reach::Server(base_url),
+        }
+    }
+
     /// Where the audio goes, trailing slashes off -- and what its key is
     /// filed under. `None` for a recogniser on this computer, which is sent
     /// nothing.
@@ -140,28 +150,19 @@ impl TranscriberConfig {
     /// `jatayu_service::speech::transcribe::build_transcriber` has a test
     /// holding the two to one spelling, as Google's -- so a key cannot be
     /// filed under one host and sent to another. A compatible server's is
-    /// trimmed the way [`LLMProviderConfig::endpoint`] trims a base URL, so
-    /// one typed both ways finds one key -- and a compatible server that is
-    /// also somebody's language model gateway shares that model's.
+    /// trimmed the way
+    /// [`LLMProviderConfig::endpoint`](crate::llm::LLMProviderConfig::endpoint)
+    /// trims a base URL, so one typed both ways finds one key -- and a
+    /// compatible server that is also somebody's language model gateway shares
+    /// that model's.
     pub fn endpoint(&self) -> Option<&str> {
-        match self {
-            TranscriberConfig::Local { .. } | TranscriberConfig::Builtin => None,
-            TranscriberConfig::OpenAi { .. } => Some(Provider::OpenAi.default_base_url()),
-            TranscriberConfig::Google { .. } => Some(GOOGLE_ENDPOINT),
-            TranscriberConfig::Compatible { base_url, .. } => {
-                Some(base_url.trim_end_matches('/')).filter(|u| !u.is_empty())
-            }
-        }
+        self.reach().endpoint()
     }
 
     /// Whether this backend needs a key. A loopback compatible server does
     /// not, the same rule `Provider::needs_key` applies to the assistant.
     pub fn needs_key(&self) -> bool {
-        match self {
-            TranscriberConfig::Local { .. } | TranscriberConfig::Builtin => false,
-            TranscriberConfig::OpenAi { .. } | TranscriberConfig::Google { .. } => true,
-            TranscriberConfig::Compatible { base_url, .. } => !is_loopback(base_url),
-        }
+        self.reach().needs_key()
     }
 
     /// "local:…", "openai:…" -- what a transcript records as its backend.
@@ -177,11 +178,7 @@ impl TranscriberConfig {
 
     /// Whether audio leaves the machine.
     pub fn is_remote(&self) -> bool {
-        match self {
-            TranscriberConfig::Local { .. } | TranscriberConfig::Builtin => false,
-            TranscriberConfig::Compatible { base_url, .. } => !is_loopback(base_url),
-            _ => true,
-        }
+        self.reach().is_remote()
     }
 
     /// Which recogniser on this computer, when it is one.
@@ -207,11 +204,7 @@ impl TranscriberConfig {
             TranscriberConfig::Local { .. } | TranscriberConfig::Builtin => return Ok(()),
             TranscriberConfig::OpenAi { model } | TranscriberConfig::Google { model } => model,
             TranscriberConfig::Compatible { base_url, model } => {
-                if base_url.trim().is_empty() {
-                    return Err(Error::Invalid("a compatible server needs a base URL".into()));
-                }
-                LLMProviderConfig { provider: Provider::OpenAi, base_url: Some(base_url.clone()) }
-                    .validate()?;
+                validate_server(base_url)?;
                 model
             }
         };
@@ -455,37 +448,32 @@ pub enum SynthesiserConfig {
 }
 
 impl SynthesiserConfig {
+    /// Which of the places a card can point at this is.
+    pub fn reach(&self) -> Reach<'_> {
+        match self {
+            SynthesiserConfig::Local { .. } | SynthesiserConfig::Builtin { .. } => Reach::Here,
+            SynthesiserConfig::OpenAi { .. } => Reach::OpenAi,
+            SynthesiserConfig::Google { .. } => Reach::Google,
+            SynthesiserConfig::Compatible { base_url, .. } => Reach::Server(base_url),
+        }
+    }
+
     /// Where the assistant's words go, and what the key is filed under: the
     /// same spelling rules as [`TranscriberConfig::endpoint`], so OpenAI's
     /// voice, speech model and language models share one key.
     pub fn endpoint(&self) -> Option<&str> {
-        match self {
-            SynthesiserConfig::Local { .. } | SynthesiserConfig::Builtin { .. } => None,
-            SynthesiserConfig::OpenAi { .. } => Some(Provider::OpenAi.default_base_url()),
-            SynthesiserConfig::Google { .. } => Some(GOOGLE_ENDPOINT),
-            SynthesiserConfig::Compatible { base_url, .. } => {
-                Some(base_url.trim_end_matches('/')).filter(|u| !u.is_empty())
-            }
-        }
+        self.reach().endpoint()
     }
 
     /// Whether this backend needs a key: not on this computer, and not from
     /// a compatible server on this machine.
     pub fn needs_key(&self) -> bool {
-        match self {
-            SynthesiserConfig::Local { .. } | SynthesiserConfig::Builtin { .. } => false,
-            SynthesiserConfig::OpenAi { .. } | SynthesiserConfig::Google { .. } => true,
-            SynthesiserConfig::Compatible { base_url, .. } => !is_loopback(base_url),
-        }
+        self.reach().needs_key()
     }
 
     /// Whether the assistant's words leave the machine.
     pub fn is_remote(&self) -> bool {
-        match self {
-            SynthesiserConfig::Local { .. } | SynthesiserConfig::Builtin { .. } => false,
-            SynthesiserConfig::OpenAi { .. } | SynthesiserConfig::Google { .. } => true,
-            SynthesiserConfig::Compatible { base_url, .. } => !is_loopback(base_url),
-        }
+        self.reach().is_remote()
     }
 
     /// Which voice on this computer, when it is one.
@@ -514,11 +502,7 @@ impl SynthesiserConfig {
             SynthesiserConfig::OpenAi { model, voice }
             | SynthesiserConfig::Google { model, voice } => (model, voice),
             SynthesiserConfig::Compatible { base_url, model, voice } => {
-                if base_url.trim().is_empty() {
-                    return Err(Error::Invalid("a compatible server needs a base URL".into()));
-                }
-                LLMProviderConfig { provider: Provider::OpenAi, base_url: Some(base_url.clone()) }
-                    .validate()?;
+                validate_server(base_url)?;
                 (model, voice)
             }
         };
@@ -760,6 +744,7 @@ pub fn validate_pronunciations(list: &[Pronunciation]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::llm::LLMProviderConfig;
 
     #[test]
     fn a_pronunciation_is_tidied_and_checked() {
