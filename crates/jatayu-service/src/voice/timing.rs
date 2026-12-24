@@ -1,6 +1,6 @@
 //! How long the assistant's work has been taking lately, so that what a
 //! conversation says while it waits fits how long the wait will be (see
-//! `session.rs`, item 6).
+//! `session/`, item 6).
 //!
 //! A fixed rule -- a few words after so long, a phrase for every tool --
 //! fits one speed of model. A quick one then says "Hmm, let me think" just as
