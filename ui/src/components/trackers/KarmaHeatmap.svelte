@@ -3,7 +3,7 @@
   //
   // Diverging rather than sequential, because Karma has a sign: a day can
   // come to less than nothing. Two hues and a neutral middle -- teal for
-  // what was earned, orange for what was lost, the sunken surface for a day
+  // what was earned, orange for what was lost, the empty track for a day
   // that came to nothing either way -- never green and red, which are the
   // one pair a red-green colour-blind reader cannot tell apart. The pair is
   // fixed rather than a theme token: it is checked for colour-blind
@@ -201,7 +201,7 @@
     grid-auto-flow: column;
     grid-template-rows: 16px repeat(7, auto);
     grid-template-columns: max-content repeat(var(--weeks), minmax(10px, 24px));
-    gap: 3px;
+    gap: 4px;
   }
   .rows,
   .week {
@@ -229,37 +229,37 @@
     aspect-ratio: 1;
     padding: 0;
     border: 0;
-    border-radius: 3px;
-    background: var(--bg-sunken);
+    border-radius: 4px;
+    background: var(--chart-track);
   }
   button.cell:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
   .cell.today {
-    box-shadow: inset 0 0 0 1px var(--fg-faint);
+    box-shadow: inset 0 0 0 1.5px var(--fg-muted);
   }
 
   .cell[data-level='1'] {
-    background: color-mix(in oklab, var(--good) 30%, var(--bg-sunken));
+    background: color-mix(in oklab, var(--good) 30%, var(--card));
   }
   .cell[data-level='2'] {
-    background: color-mix(in oklab, var(--good) 55%, var(--bg-sunken));
+    background: color-mix(in oklab, var(--good) 55%, var(--card));
   }
   .cell[data-level='3'] {
-    background: color-mix(in oklab, var(--good) 78%, var(--bg-sunken));
+    background: color-mix(in oklab, var(--good) 78%, var(--card));
   }
   .cell[data-level='4'] {
     background: var(--good);
   }
   .cell[data-level='-1'] {
-    background: color-mix(in oklab, var(--bad) 30%, var(--bg-sunken));
+    background: color-mix(in oklab, var(--bad) 30%, var(--card));
   }
   .cell[data-level='-2'] {
-    background: color-mix(in oklab, var(--bad) 55%, var(--bg-sunken));
+    background: color-mix(in oklab, var(--bad) 55%, var(--card));
   }
   .cell[data-level='-3'] {
-    background: color-mix(in oklab, var(--bad) 78%, var(--bg-sunken));
+    background: color-mix(in oklab, var(--bad) 78%, var(--card));
   }
   .cell[data-level='-4'] {
     background: var(--bad);

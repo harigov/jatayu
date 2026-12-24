@@ -3,6 +3,8 @@
   // figure that says where it is. No axes and no reading; the figure next to
   // it is the value.
 
+  import { curve } from '../../../lib/ui/curve'
+
   interface Props {
     values: number[]
     color?: string
@@ -25,7 +27,6 @@
       y: hi > lo ? PAD + (1 - (v - lo) / (hi - lo)) * (height - PAD * 2) : height / 2,
     }))
   })
-  const line = $derived(points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '))
   const last = $derived(points[points.length - 1])
 </script>
 
@@ -38,8 +39,8 @@
   aria-label={label}
   aria-hidden={label ? undefined : 'true'}
 >
-  {#if points.length > 1}<polyline points={line} />{/if}
-  {#if last}<circle cx={last.x} cy={last.y} r="2" />{/if}
+  {#if points.length > 1}<path d={curve(points)} />{/if}
+  {#if last}<circle cx={last.x} cy={last.y} r="2.5" />{/if}
 </svg>
 
 <style>
@@ -48,10 +49,10 @@
     flex: none;
     max-width: 100%;
   }
-  polyline {
+  path {
     fill: none;
     stroke: var(--c);
-    stroke-width: 1.5;
+    stroke-width: 1.75;
     stroke-linejoin: round;
     stroke-linecap: round;
   }

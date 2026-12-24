@@ -83,26 +83,35 @@
 {/if}
 
 <style>
-  /* What's going on: a label per kind of thing, and its names beside it. */
+  /* What's going on: a label per kind of thing, and its names beside it. The
+     column is one width, so the names start in one line whatever the shelves
+     are called. */
   .going {
     display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: var(--sp-2) var(--sp-4);
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    gap: var(--sp-3);
     align-items: baseline;
     margin: 0;
   }
   .going dt {
     color: var(--fg-subtle);
     font-size: var(--text-sm);
+    overflow-wrap: anywhere;
   }
   .going dd {
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-1) var(--sp-2);
-    margin: 0;
+    min-width: 0;
+    /* A name's padding hangs into the gap, so its first letter starts the column. */
+    margin: 0 0 0 calc(var(--sp-2) * -1);
   }
   /* Names, not a field of outlined pills: the fill comes under the pointer. */
   .thing {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     padding: 2px var(--sp-2);
     border-radius: var(--radius-pill);
     color: var(--fg);

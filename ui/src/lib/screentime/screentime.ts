@@ -14,6 +14,7 @@ import { DEFAULT_COLORS } from '../colors'
 import { dateFormat, monthYear, timeOfDay } from '../format'
 import { addDays, addMonths, isoDate, startOfDay, startOfWeek } from '../time'
 import type {
+  ScreenCategoryId,
   ScreenAppRow,
   ScreenCategory,
   ScreenDevice,
@@ -262,4 +263,21 @@ export function parseConnectionCode(
   } catch {
     return null
   }
+}
+
+/** One column of `ScreenTimeColumns`: an hour or a day, its time split by
+ *  category. */
+export interface ScreenColumn {
+  /** Unique within the chart: an hour, a date. */
+  id: string
+  /** What the column is, in words, for its tooltip: "Tue 4 Nov", "9 AM". */
+  name: string
+  /** Written under the column, when set. Kept sparse by the caller. */
+  tick?: string
+  /** Bottom first, in the categories' own order. */
+  segments: { category: ScreenCategoryId | null; secs: number; color: string }[]
+  /** Open what the column stands for. Makes the column a button. */
+  onpick?: () => void
+  /** The button's verb: "Open on the timeline". */
+  pickLabel?: string
 }

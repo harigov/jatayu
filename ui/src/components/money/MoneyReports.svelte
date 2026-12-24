@@ -27,6 +27,7 @@
   import { dateFormat } from '../../lib/format'
   import type { MoneyCategoryId } from '../../lib/types'
   import { phone } from '../../lib/phone/phone.svelte'
+  import { shownColor } from '../../lib/ui/shown-color'
   import RankTable from '../ui/RankTable.svelte'
 
   const currency = $derived(money.mainCurrency)
@@ -86,7 +87,7 @@
         return {
           id: c.categoryId ?? 'none',
           name: category?.name ?? 'No category',
-          dot: category?.color || undefined,
+          dot: category?.color ? shownColor(category.color) : undefined,
           detail: c.count === 1 ? '1 transaction' : `${c.count} transactions`,
           value: Math.max(0, spent),
           cells: [fmt(spent), budget ? fmt(budget) : '—'],
@@ -351,7 +352,7 @@
     min-height: 0;
     overflow-y: auto;
     /* Money in and money out, as `MoneyAmount` colours them. */
-    --money-in: color-mix(in oklab, var(--aqi-1) 82%, var(--fg));
+    --money-in: var(--app-money);
     --money-out: var(--fg-muted);
   }
 

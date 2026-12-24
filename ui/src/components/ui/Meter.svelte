@@ -44,7 +44,7 @@
     <span class="pct">{figure ?? `${pct}%`}</span>
   </span>
   <span class="track">
-    <span class="fill" style="width: {pct}%"></span>
+    {#if pct > 0}<span class="fill viz-bar" style="width: {pct}%"></span>{/if}
   </span>
   {#if note}<span class="note">{note}</span>{/if}
 </svelte:element>
@@ -53,7 +53,7 @@
   .meter {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 5px;
     width: 100%;
     min-width: 0;
     text-align: left;
@@ -98,17 +98,17 @@
      neutral grey, so an empty meter still says which thing it belongs to. */
   .track {
     display: block;
-    height: 4px;
+    height: 8px;
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--c) 16%, transparent);
-    overflow: hidden;
+    background: color-mix(in oklab, var(--c) 15%, transparent);
   }
 
   .fill {
     display: block;
     height: 100%;
+    /* Its own height at least, so a little is a dot and not a sliver. */
+    min-width: 8px;
     border-radius: var(--radius-pill);
-    background: var(--c);
     transition: width var(--med) var(--ease);
   }
 

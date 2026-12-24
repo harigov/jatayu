@@ -12,8 +12,8 @@
   // stays the size of the text around it however wide the pane is.
   //
   // House style: one colour, the subject's own; text in text tokens, never
-  // the series colour; bars at most 24 px wide and rounded 4 px at the data
-  // end, square on the baseline; hairline axes; labels sparing -- a few date
+  // the series colour; bars at most 30 px wide, rounded, the last of them at
+  // full strength; hairline axes; labels sparing -- a few date
   // ticks and the value ticks, everything else in the tooltip. The goal is a
   // dashed hairline, named at its right end.
   //
@@ -59,6 +59,7 @@
   const PAD_TOP = 18
   const AXIS = 22
 
+  const uid = $props.id()
   let width = $state(600)
   let active = $state<number | null>(null)
 
@@ -78,21 +79,13 @@
   const gutter = $derived(Math.max(1, ...ticks.map((t) => tick(t).length)) * 7 + 10)
   const plotW = $derived(Math.max(40, W - gutter - 2))
   const slot = $derived(n > 0 ? plotW / n : plotW)
-  const barW = $derived(Math.min(24, Math.max(1, slot * 0.72)))
+  const barW = $derived(Math.min(30, Math.max(1, slot * 0.72)))
   const svgH = $derived(PAD_TOP + height + AXIS)
 
   const yOf = (v: number) => PAD_TOP + height * (1 - v / ceiling)
 
-  /** A bar rounded 4 px at the top and square on the baseline. */
-  function barPath(x: number, y: number, w: number, h: number): string {
-    const r = Math.min(4, w / 2, h)
-    return (
-      `M${x.toFixed(2)},${(y + h).toFixed(2)}V${(y + r).toFixed(2)}` +
-      `Q${x.toFixed(2)},${y.toFixed(2)} ${(x + r).toFixed(2)},${y.toFixed(2)}` +
-      `H${(x + w - r).toFixed(2)}Q${(x + w).toFixed(2)},${y.toFixed(2)} ` +
-      `${(x + w).toFixed(2)},${(y + r).toFixed(2)}V${(y + h).toFixed(2)}Z`
-    )
-  }
+  /** The corner, which has to give way with the bar. */
+  const corner = $derived(Math.min(6, barW / 2.5))
 
   // ── the date axis ──────────────────────────────────────────────────────
 
@@ -235,6 +228,12 @@
       onblur={() => (active = null)}
     >
       <svg viewBox="0 0 {W} {svgH}" width="100%" height={svgH} aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="{uid}-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" style="stop-color: var(--c)" />
+            <stop offset="1" style="stop-color: var(--c); stop-opacity: 0.62" />
+          </linearGradient>
+        </defs>
         {#if unit}
           <text x="0" y="10" class="t">{unit}</text>
         {/if}
@@ -251,10 +250,15 @@
         {#each points as p, i (i)}
           {#if p.value > 0}
             {@const h = Math.max(3, (height * p.value) / ceiling)}
-            <path
-              d={barPath(gutter + i * slot + (slot - barW) / 2, PAD_TOP + height - h, barW, h)}
+            <rect
+              x={gutter + i * slot + (slot - barW) / 2}
+              y={PAD_TOP + height - h}
+              width={barW}
+              height={h}
+              rx={Math.min(corner, h / 2)}
+              fill="url(#{uid}-fill)"
               class="bar"
-              class:dim={active !== null && active !== i}
+              class:dim={active === null ? i < n - 1 : active !== i}
             />
           {/if}
         {/each}
@@ -316,11 +320,10 @@
   }
 
   .bar {
-    fill: var(--c);
     transition: opacity var(--fast) var(--ease);
   }
   .bar.dim {
-    opacity: 0.55;
+    opacity: 0.66;
   }
 
   .hl {

@@ -139,11 +139,14 @@ assert.deepEqual(
 assert.equal(screentime.statusError, null)
 
 // Colours: a category's own, a palette one for the one without, a neutral
-// for none.
+// for none. A deep one is lifted on a dark card (`lib/ui/shown-color.ts`).
 const work = screentime.categories.find((c) => c.builtin === 'work')
 const utilities = screentime.categories.find((c) => c.builtin === 'utilities')
-assert.equal(screentime.colorOf(work.id), work.color)
-assert.match(screentime.colorOf(utilities.id), /^#[0-9a-f]{6}$/i, 'a palette colour')
+assert.equal(
+  screentime.colorOf(work.id),
+  `color-mix(in oklab, ${work.color}, #fff var(--color-lift))`,
+)
+assert.match(screentime.colorOf(utilities.id), /#[0-9a-f]{6}\b/i, 'a palette colour')
 assert.equal(screentime.colorOf(null), 'var(--fg-faint)')
 assert.equal(screentime.categoryOf(work.id)?.name, 'Work')
 assert.equal(screentime.categoryOf(null), undefined)

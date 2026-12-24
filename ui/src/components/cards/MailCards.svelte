@@ -142,7 +142,6 @@
   .plain {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -150,7 +149,7 @@
   /* "Waiting on you" over one half, "Waiting on them" over the other, as
      the section headings are drawn. */
   .group-head {
-    margin: var(--sp-3) 0 var(--sp-1);
+    margin: var(--sp-4) 0 var(--sp-1);
     color: var(--fg-muted);
     font-size: var(--text-sm);
     font-weight: 600;

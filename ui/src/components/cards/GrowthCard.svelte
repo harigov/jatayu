@@ -147,16 +147,20 @@
     gap: var(--sp-2);
     min-width: 0;
   }
+  /* Prose, held to a length that can be read however wide the card is. */
   .try p {
+    max-width: 68ch;
     margin: 0;
     overflow-wrap: anywhere;
+    line-height: var(--leading-normal);
   }
   .try-obs {
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   .try-suggestion {
-    font-size: var(--text-base);
+    color: var(--fg);
+    font-size: var(--text-md);
     font-weight: 500;
   }
   .try-about {
@@ -167,6 +171,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-2);
+    margin-top: var(--sp-2);
   }
   .try-added {
     align-self: center;
@@ -186,5 +191,9 @@
     color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
+  }
+
+  :global([data-phone]) .try-actions .btn {
+    min-height: 40px;
   }
 </style>

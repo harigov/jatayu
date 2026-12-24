@@ -50,6 +50,8 @@
      * it. Needs a parent that is a grid; empty lines are kept for that.
      */
     aligned?: boolean
+    /** The one figure its card is about: set large. One to a card. */
+    hero?: boolean
     /** Drawn under the note. Where a widget wants a button, or a bar. */
     children?: import('svelte').Snippet
     /** Called when the tile is chosen. Makes the whole tile a button. */
@@ -65,6 +67,7 @@
     note,
     warn = false,
     aligned = false,
+    hero = false,
     children,
     onpick,
   }: Props = $props()
@@ -86,7 +89,7 @@
   onclick={onpick}
 >
   {#if label || aligned}<span class="label">{label ?? ''}</span>{/if}
-  <span class="value"><Figure runs={parts} /></span>
+  <span class="value" class:viz-hero={hero}><Figure runs={parts} /></span>
   {#if note || aligned}<span class="note" class:warn>{note ?? ''}</span>{/if}
   {#if children}<div class="extra">{@render children()}</div>{/if}
 </svelte:element>
@@ -130,11 +133,15 @@
   }
 
   .value {
-    font-size: var(--text-xl);
-    font-weight: 600;
-    line-height: var(--leading-tight);
     color: var(--fg);
     overflow-wrap: anywhere;
+  }
+  .value:not(.viz-hero) {
+    /* A card that is only this figure sets it larger (`WidgetCard`). */
+    font-size: var(--figure-size, var(--text-xl));
+    font-weight: 600;
+    line-height: var(--leading-tight);
+    letter-spacing: -0.015em;
   }
   .note {
     color: var(--fg-subtle);

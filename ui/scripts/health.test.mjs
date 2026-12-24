@@ -371,11 +371,10 @@ for (const colours of [SLEEP_STAGE_COLORS, GLUCOSE_COLORS]) {
   const values = Object.values(colours)
   assert.equal(new Set(values).size, values.length, 'no two share a colour')
   for (const value of values) {
-    assert.match(
-      value,
-      /^(var\(--[a-z0-9-]+\)|color-mix\(.+\))$/,
-      `a theme token, not a hex: ${value}`,
-    )
+    // A token, a mix of tokens, or a token a dark card sets with either as
+    // what it falls back to.
+    assert.match(value, /^(var\(--[a-z0-9-]+(, .+)?\)|color-mix\(.+\))$/, value)
+    assert.doesNotMatch(value, /#/, `a theme token, not a hex: ${value}`)
   }
 }
 assert.deepEqual(Object.keys(SLEEP_STAGE_COLORS).sort(), [

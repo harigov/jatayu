@@ -100,10 +100,12 @@
 {/if}
 
 <style>
+  /* Prose, held to a length that can be read however wide the card is. */
   .words {
+    max-width: 68ch;
     margin: 0;
     color: var(--fg);
-    font-size: var(--text-base);
+    font-size: var(--text-md);
     line-height: var(--leading-normal);
   }
 
@@ -111,7 +113,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    margin-top: var(--sp-2);
+    margin-top: var(--sp-3);
     padding: 0;
     border: 0;
     background: none;
@@ -140,6 +142,7 @@
 
   /* A phone: what a card lists is a thing to press, and a pointer's target is
      not a fingertip's. */
+  :global([data-phone]) .action,
   :global([data-phone]) .footnote-btn {
     min-height: 40px;
   }

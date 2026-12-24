@@ -136,18 +136,28 @@
   .brief {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-3);
+    gap: var(--sp-5);
     min-width: 0;
+    container-type: inline-size;
   }
   .brief-eyebrow {
-    margin: 0;
+    margin: 0 0 calc(-1 * var(--sp-3));
   }
-  /* The one sentence the brief opens on, set the way the page sets reading. */
+  /* The one sentence the brief opens on, set the way the page sets reading,
+     and the largest words on the page it is on. */
   .brief-headline {
+    max-width: 44em;
     color: var(--fg);
     font-family: var(--font-read);
     font-size: var(--text-lg);
     line-height: var(--leading-snug);
+    text-wrap: pretty;
+  }
+  @container (min-width: 640px) {
+    .brief-headline {
+      font-size: var(--text-xl);
+      line-height: 1.38;
+    }
   }
   .brief-headline :global(p) {
     margin: 0;
@@ -163,7 +173,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
-    margin-top: var(--sp-1);
   }
   /* Open, only the way to close it is left: on the card's own heading line,
      which it must not take from the handles while the page is arranged. */

@@ -1,0 +1,174 @@
+/**
+ * Cards that are painted: a sky, a night, the dark the 3D body stands on, or
+ * their app's own colour gone deep. `lib/boards/scenes.ts` says which, and
+ * `docs/plans/design-language.md`, under "Scenes", when a card may be one.
+ *
+ * A scene carries its own colours, white on dark in every theme, light or
+ * dark: whatever is drawn in the card asks for `--fg` and `--border` as it
+ * does anywhere else, and gets these. So a tile, a chart or a button needs to
+ * know nothing about where it stands.
+ *
+ * Flat colour and gradients only. A blur, a shadow or a moving layer on a card
+ * is drawn again for every frame of a scroll in WebKitGTK.
+ *
+ * Nothing here is lighter than 0.52 where words may stand, which keeps every
+ * step of the ink at 4.5:1 on it; the brighter parts are at a corner, behind
+ * nothing.
+ */
+
+[data-scene] {
+  color-scheme: dark;
+  color: var(--fg);
+
+  --fg: #fff;
+  --fg-muted: rgb(255 255 255 / 0.92);
+  --fg-subtle: rgb(255 255 255 / 0.88);
+  --fg-faint: rgb(255 255 255 / 0.5);
+  --border: rgb(255 255 255 / 0.17);
+  --border-strong: rgb(255 255 255 / 0.34);
+  --bg-hover: rgb(255 255 255 / 0.1);
+  --bg-active: rgb(255 255 255 / 0.14);
+  --bg-selected: rgb(255 255 255 / 0.2);
+  --bg-sunken: rgb(255 255 255 / 0.1);
+  --chart-track: rgb(255 255 255 / 0.15);
+
+  /* Ink that is drawn in, and the one filled button: white, its words in the
+     scene's own dark. */
+  --accent: #fff;
+  --accent-hover: rgb(255 255 255 / 0.88);
+  --fg-on-accent: var(--deep);
+  --danger: #ffb3a8;
+  --warning: #ffd38a;
+  --success: #a4f0c1;
+  --star: #ffd56a;
+  --aqi-1: #a4f0c1;
+  --aqi-2: #ffe08a;
+  --aqi-3: #ffc07a;
+  --aqi-4: #ffa79a;
+  --aqi-5: #e2b3ff;
+  --aqi-6: #ff9fb6;
+  --app-lightness: 0.87;
+  --app-chroma: 0.1;
+  --color-lift: 40%;
+
+  /* How much of a calendar's colour fills an event: more than on paper, since
+     what it is mixed into is dark (`BriefTimeline`). */
+  --event-fill: 38%;
+
+  /* A halo round a point, and what floats over a chart: opaque. */
+  --card: var(--deep);
+  --bg-raised: var(--deep);
+  --float: var(--deep);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.16);
+}
+
+/* ── An app's own colour ────────────────────────────────────────────── */
+
+/* `--hue` is the app's own (`theme.css`); `--lit` and `--low`, the colours at
+   its two corners, are neighbours of it on the wheel, chosen by eye: a fixed
+   step either way took money to olive and health to brown. */
+[data-scene][data-app='health'] {
+  --hue: 8;
+  --lit: 24;
+  --low: 338;
+}
+[data-scene][data-app='money'] {
+  --hue: 172;
+  --lit: 200;
+  --low: 160;
+}
+[data-scene][data-app='screentime'] {
+  --hue: 200;
+  --lit: 238;
+  --low: 178;
+}
+[data-scene][data-app='mail'] {
+  --hue: 248;
+  --lit: 284;
+  --low: 220;
+}
+[data-scene][data-app='feed'] {
+  --hue: 328;
+  --lit: 0;
+  --low: 292;
+}
+
+[data-scene='hue'] {
+  --deep: oklch(0.3 0.08 var(--hue));
+  --scene:
+    radial-gradient(90% 150% at 100% -30%, oklch(0.58 0.16 var(--lit) / 0.92), transparent 64%),
+    radial-gradient(80% 130% at -10% 125%, oklch(0.52 0.17 var(--low) / 0.8), transparent 64%),
+    linear-gradient(150deg, oklch(0.45 0.13 var(--hue)), oklch(0.31 0.1 var(--hue)));
+}
+
+/* ── A night's sleep ────────────────────────────────────────────────── */
+
+[data-scene='night'] {
+  --deep: #1a2047;
+  --stage-awake: #ffb774;
+  --stage-rem: #c9a2ff;
+  --stage-core: #86b7ff;
+  --stage-deep: #5c7dfb;
+  --scene:
+    radial-gradient(70% 90% at 92% -12%, oklch(0.52 0.12 290 / 0.65), transparent 66%),
+    linear-gradient(180deg, oklch(0.23 0.07 276), oklch(0.34 0.1 268));
+}
+
+/* ── The dark the body stands on ────────────────────────────────────── */
+
+[data-scene='console'] {
+  --deep: #0d1726;
+  --scene: radial-gradient(70% 80% at 50% 38%, #1e3352 0%, #0d1726 62%, #070c15 100%);
+}
+
+/* ── The sky ────────────────────────────────────────────────────────── */
+
+[data-sky='dawn'] {
+  --deep: #2b2a66;
+  --scene:
+    radial-gradient(46% 70% at 88% 112%, oklch(0.62 0.13 60 / 0.85), transparent 70%),
+    radial-gradient(80% 110% at 100% 108%, oklch(0.54 0.16 24 / 0.85), transparent 72%),
+    linear-gradient(168deg, oklch(0.34 0.11 274), oklch(0.43 0.14 292) 62%, oklch(0.47 0.14 340));
+}
+[data-sky='day'] {
+  --deep: #123a72;
+  --scene:
+    radial-gradient(60% 90% at 100% -14%, oklch(0.7 0.1 225 / 0.9), transparent 68%),
+    linear-gradient(170deg, oklch(0.41 0.13 256), oklch(0.5 0.11 240));
+}
+[data-sky='dusk'] {
+  --deep: #35204f;
+  --scene:
+    radial-gradient(60% 80% at 90% 112%, oklch(0.6 0.16 32 / 0.8), transparent 70%),
+    linear-gradient(168deg, oklch(0.27 0.09 282), oklch(0.36 0.13 312) 58%, oklch(0.44 0.15 356));
+}
+[data-sky='night'] {
+  --deep: #1a2047;
+  --scene:
+    radial-gradient(70% 90% at 92% -12%, oklch(0.5 0.1 285 / 0.6), transparent 66%),
+    linear-gradient(180deg, oklch(0.22 0.06 276), oklch(0.33 0.09 266));
+}
+[data-sky='cloud'] {
+  --deep: #3b4657;
+  --scene:
+    radial-gradient(70% 90% at 96% -16%, oklch(0.66 0.03 240 / 0.9), transparent 68%),
+    linear-gradient(175deg, oklch(0.41 0.035 256), oklch(0.49 0.04 242));
+}
+[data-sky='rain'] {
+  --deep: #2f3f55;
+  --scene:
+    radial-gradient(70% 90% at 96% -16%, oklch(0.6 0.05 240 / 0.8), transparent 68%),
+    linear-gradient(175deg, oklch(0.36 0.05 256), oklch(0.47 0.06 240));
+}
+[data-sky='snow'] {
+  --deep: #3f5470;
+  --scene:
+    radial-gradient(70% 90% at 96% -16%, oklch(0.72 0.04 235 / 0.9), transparent 68%),
+    linear-gradient(175deg, oklch(0.42 0.05 252), oklch(0.5 0.05 238));
+}
+[data-sky='storm'] {
+  --deep: #28244a;
+  --scene:
+    radial-gradient(60% 90% at 94% -14%, oklch(0.52 0.1 300 / 0.7), transparent 68%),
+    linear-gradient(175deg, oklch(0.25 0.05 284), oklch(0.38 0.06 264));
+}

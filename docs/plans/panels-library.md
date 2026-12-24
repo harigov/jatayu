@@ -33,6 +33,11 @@ Hari's asks (Dec 19 2026):
 - The grid takes six columns from **880px**, not 960: an app's page (`--page-w`, less its margins) is 912px, so at 960 a half-width card was always drawn full width there.
 - On a phone the Feed's page opens from **Home** above the list, as Mail's does (`PhoneHomeRow`).
 
+## Since then (Dec 24 2026)
+
+- **Twelve cards are painted** and every chart was drawn again. What may be painted, and how a chart's marks look, is in [design-language.md](design-language.md), *Scenes* and *Charts*. `WidgetCard` puts `data-scene`, `data-app` and `--app` on the card, and `SceneArt` draws what a gradient cannot: stars and a moon, a sun, rain, clouds.
+- **A new card needs nothing for this.** It is paper until `scenes.ts` lists it, its charts take its app's colour from `--app`, and `data-fill` on its outermost element lets it take the height of a taller card beside it.
+
 ## Rules for every agent
 
 - Edit **only** the files in your row. If you need a change elsewhere, say so in your final report under "Cross-asks" -- do not make it.

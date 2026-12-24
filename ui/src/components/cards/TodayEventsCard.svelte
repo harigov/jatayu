@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Today's events, with the one under way picked out.
+  // Today's events down a rail of their calendars' colours, with the one under
+  // way picked out.
 
-  import { plural, timeOfDay } from '../../lib/format'
+  import { formatMinutes, plural, timeOfDay } from '../../lib/format'
   import { calendar } from '../../lib/calendar/calendar.svelte'
   import { overview } from '../../lib/overview/overview.svelte'
   import { app } from '../../lib/state.svelte'
@@ -11,6 +12,7 @@
   import type { CalendarEvent } from '../../lib/types'
   import { rowsInList } from '../../lib/cards/rows'
   import { calendarOf } from '../../lib/cards/calendars'
+  import { shownColor } from '../../lib/ui/shown-color'
 
   const { widget }: { widget: Widget } = $props()
 
@@ -32,6 +34,20 @@
     return timeOfDay(new Date(event.start))
   }
 
+  /** Where it is, or else how long it runs. Empty for a day-long one with no place. */
+  function eventDetail(event: CalendarEvent): string {
+    const place = event.location.trim()
+    if (place || event.allDay) return place
+    const minutes = (Date.parse(event.end) - Date.parse(event.start)) / 60000
+    return minutes > 0 ? formatMinutes(minutes) : ''
+  }
+
+  /** "25m left", for the one under way. Empty where its end is not known. */
+  function timeLeft(event: CalendarEvent, now: number): string {
+    const minutes = Math.ceil((Date.parse(event.end) - now) / 60000)
+    return minutes > 0 ? `${formatMinutes(minutes)} left` : ''
+  }
+
   /**
    * Today's events as rows, each with its calendar's colour and where it
    * stands against the clock. `calendar.now` ticks every half minute while
@@ -43,8 +59,9 @@
       event,
       // The same tidied title the Calendar draws, when that is switched on.
       title: calendar.tidyTitle(event.title).trim() || 'Untitled event',
-      color: calendarOf(event.calendarId)?.color ?? 'var(--fg-subtle)',
+      color: shownColor(calendarOf(event.calendarId)?.color ?? 'var(--fg-subtle)'),
       when: eventWhen(event),
+      detail: eventDetail(event),
       phase: eventPhase(event, calendar.now),
     })),
   )
@@ -75,10 +92,19 @@
           class:cancelled={row.event.status === 'cancelled'}
           onclick={() => void openEvent(row.event.id)}
         >
-          <span class="dot" style="background: {row.color}"></span>
           <span class="when">{row.when}</span>
-          <span class="nname">{row.title}</span>
-          {#if row.phase === 'now'}<span class="now-pill">Now</span>{/if}
+          <span class="rail" style="background: {row.color}" aria-hidden="true"></span>
+          <span class="what">
+            <span class="nname">{row.title}</span>
+            {#if row.detail}<span class="detail">{row.detail}</span>{/if}
+          </span>
+          {#if row.phase === 'now'}
+            {@const left = timeLeft(row.event, calendar.now)}
+            <span class="now">
+              <span class="now-word">Now</span>
+              {#if left}<span class="detail">{left}</span>{/if}
+            </span>
+          {/if}
         </button>
       </li>
     {/each}
@@ -106,24 +132,20 @@
   .plain {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .dot {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-  }
-
+  /* The time in a column of its own, the calendar's colour as a bar the
+     height of the row, then what it is. */
   .notelink {
     display: flex;
     align-items: baseline;
     gap: var(--sp-3);
-    width: 100%;
+    /* Wider than its column by the padding, so the words stand on the card's
+       own margins. */
+    width: calc(100% + var(--sp-2) * 2);
     padding: 6px var(--sp-2);
     margin: 0 calc(var(--sp-2) * -1);
     border-radius: var(--radius);
@@ -134,50 +156,77 @@
   .notelink:hover {
     background: var(--bg-hover);
   }
-  .nname {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fg);
-  }
-
-  /* ── The home cards ─────────────────────────────────────────────── */
-
-  /* Today's events: the calendar's dot, the time in a column of its own so
-     the titles line up, then the title. What is over goes quieter rather
-     than going, so the day still reads as a day; what is on now says so in
-     one word. */
-  .agenda-row .dot {
-    align-self: center;
-  }
-  .agenda-row .when {
+  .when {
     flex: none;
-    min-width: 4.5em;
+    width: 4.75rem;
     color: var(--fg-subtle);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
+  .rail {
+    flex: none;
+    align-self: stretch;
+    width: 3px;
+    border-radius: var(--radius-pill);
+  }
+  .what {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .nname,
+  .detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .nname {
+    color: var(--fg);
+    font-weight: 500;
+  }
+  .detail {
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* What is over goes quieter rather than going, so the day still reads as a
+     day; what is on now is heavier and says so in words. */
   .agenda-row.past .nname {
     color: var(--fg-subtle);
+    font-weight: 400;
+  }
+  .agenda-row.past .rail {
+    opacity: 0.4;
+  }
+  .agenda-row.on .when {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .agenda-row.on .nname,
+  .now-word {
+    font-weight: 600;
   }
   .agenda-row.cancelled .nname {
     text-decoration: line-through;
   }
-  .now-pill {
+  .now {
+    display: flex;
     flex: none;
-    color: var(--accent);
-    font-size: var(--text-xs);
-    font-weight: 500;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 1px;
+  }
+  .now-word {
+    color: var(--fg);
+    font-size: var(--text-sm);
   }
 
   /* A phone: what a card lists is a thing to press, and a pointer's target is
      not a fingertip's. */
   :global([data-phone]) .notelink {
     min-height: 40px;
-  }
-  :global([data-phone]) .notelink:not(.mail-row) {
-    align-items: center;
   }
 </style>

@@ -13,6 +13,11 @@
   // the chip somebody already recognises, and it carries no meaning the
   // labels do not also carry.
   //
+  // Each column stands in a track as tall as the chart, so a day with nothing
+  // is seen to be a day, and the last column is the one at full strength: it
+  // is today, or the nearest there is to it. Ninety columns have no tracks,
+  // which would run together into a grey block.
+  //
   // Labels are deliberately sparse. The tallest column and the last one are
   // named, and nothing else is: a value over every column is the single most
   // reliable way to make a small chart unreadable. Everything else is in the
@@ -106,7 +111,10 @@
    * than data -- the separator becomes the chart. Below that it is a hairline,
    * which is still enough to keep two neighbouring days apart.
    */
-  const gap = $derived(points.length > 40 ? 1 : 2)
+  const gap = $derived(points.length > 40 ? 1 : points.length > 20 ? 3 : 5)
+  /** The corner, which has to give way with the column. */
+  const corner = $derived(points.length > 40 ? 2 : points.length > 20 ? 4 : 6)
+  const tracks = $derived(points.length <= 31)
 
   // A finger cannot hover for a column's tooltip, so on a phone pressing the
   // chart, or dragging along it, reads the column under the finger out in
@@ -134,7 +142,7 @@
 {#if points.length === 0}
   <p class="none">Nothing recorded in this window.</p>
 {:else}
-  <div class="chart" style="--c: {color}; --h: {height}px; --gap: {gap}px">
+  <div class="chart" style="--c: {color}; --h: {height}px; --gap: {gap}px; --corner: {corner}px">
     <div
       class="plot"
       class:touch={phone.on}
@@ -159,21 +167,27 @@
               style="bottom: calc({lift(i)}% + 4px)">{point.label}</span
             >
           {/if}
+          {#if tracks}<span class="track viz-track"></span>{/if}
           {#if point.value > 0}
-            <span class="col" style="height: max(3px, {pct}%)"></span>
+            <span
+              class="col viz-col"
+              class:past={i < points.length - 1}
+              style="height: max(var(--corner), {pct}%)"
+            ></span>
           {/if}
         </div>
       {/each}
     </div>
-    <!-- A hairline, solid, one step off the surface: the baseline the
-         columns grow from, and the only rule this chart draws. -->
     <div class="axis">
       <span>{first ? shortDate(first.date) : ''}</span>
       <span class="cap" class:read={!!chosenPoint && phone.on}>
         {#if chosenPoint && phone.on}
           {shortDate(chosenPoint.date)} — {chosenPoint.label}
-        {:else}
-          {ceiling.toLocaleString()}{unit ? ` ${unit}` : ''} at most
+        {:else if peak && peak.value > 0}
+          Most in a day: {peak?.label ?? ceiling.toLocaleString()}{unit &&
+          !peak?.label.includes(unit)
+            ? ` ${unit}`
+            : ''}
         {/if}
       </span>
       <span>{last ? shortDate(last.date) : ''}</span>
@@ -212,13 +226,20 @@
 
   /* Capped rather than filling the slot: a column that takes the whole band
      reads as a block of colour, and the leftover is the air that makes a
-     chart quiet. 4px rounded at the data end, square on the baseline. */
-  .col {
+     chart quiet. */
+  .col,
+  .track {
     width: 100%;
-    max-width: 20px;
+    max-width: 30px;
     margin: 0 auto;
-    border-radius: 4px 4px 0 0;
-    background: var(--c);
+    border-radius: var(--corner);
+  }
+  .track {
+    position: absolute;
+    inset: 0;
+  }
+  .col {
+    position: relative;
   }
 
   .tip {
@@ -249,9 +270,7 @@
     display: flex;
     justify-content: space-between;
     gap: var(--sp-2);
-    margin-top: 0;
-    padding-top: var(--sp-1);
-    border-top: 1px solid var(--border);
+    padding-top: var(--sp-2);
     color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;

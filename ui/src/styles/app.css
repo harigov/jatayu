@@ -1,6 +1,8 @@
 @import './fonts.css';
 @import './theme.css';
 @import './themes.css';
+@import './scenes.css';
+@import './charts.css';
 @import './settings.css';
 
 /* ── Reset ─────────────────────────────────────────────────────────────── */

@@ -87,6 +87,7 @@
   --accent-hover: #223877;
   --app-lightness: 0.62;
   --app-chroma: 0.125;
+  --color-lift: 0%;
   --danger: #c4302b;
   --success: #1a7f45;
   --warning: #b35900;
@@ -147,6 +148,7 @@
   --accent-hover: #b5c7fa;
   --app-lightness: 0.8;
   --app-chroma: 0.1;
+  --color-lift: 30%;
   --danger: #f98080;
   --success: #5fd38d;
   --warning: #f59e5b;
@@ -213,6 +215,7 @@
   --accent-hover: #0854aa;
   --app-lightness: 0.62;
   --app-chroma: 0.125;
+  --color-lift: 0%;
   --danger: #c4302b;
   --success: #1a7f45;
   --warning: #b35900;
@@ -279,6 +282,7 @@
   --accent-hover: #982556;
   --app-lightness: 0.62;
   --app-chroma: 0.125;
+  --color-lift: 0%;
   --danger: #c4302b;
   --success: #1a7f45;
   --warning: #b35900;
@@ -345,6 +349,7 @@
   --accent-hover: #135f45;
   --app-lightness: 0.62;
   --app-chroma: 0.125;
+  --color-lift: 0%;
   --danger: #c4302b;
   --success: #1a7f45;
   --warning: #b35900;
@@ -411,6 +416,7 @@
   --accent-hover: #853b0b;
   --app-lightness: 0.62;
   --app-chroma: 0.125;
+  --color-lift: 0%;
   --danger: #c4302b;
   --success: #1a7f45;
   --warning: #b35900;
@@ -478,6 +484,7 @@
   --accent-hover: #1a6fc2;
   --app-lightness: 0.62;
   --app-chroma: 0.125;
+  --color-lift: 0%;
   --danger: #c42b1c;
   --success: #0f7b0f;
   --warning: #b35900;
@@ -543,6 +550,7 @@
   --accent-hover: #c6b8ff;
   --app-lightness: 0.8;
   --app-chroma: 0.1;
+  --color-lift: 30%;
   --danger: #ff8f8f;
   --success: #5fd38d;
   --warning: #f59e5b;
@@ -608,6 +616,7 @@
   --accent-hover: #ffbd8a;
   --app-lightness: 0.8;
   --app-chroma: 0.1;
+  --color-lift: 30%;
   --danger: #ff8f8f;
   --success: #5fd38d;
   --warning: #f59e5b;
@@ -673,6 +682,7 @@
   --accent-hover: #ffba85;
   --app-lightness: 0.8;
   --app-chroma: 0.1;
+  --color-lift: 30%;
   --danger: #ff8f8f;
   --success: #5fd38d;
   --warning: #f59e5b;
@@ -738,6 +748,7 @@
   --accent-hover: #8bdfe9;
   --app-lightness: 0.8;
   --app-chroma: 0.1;
+  --color-lift: 30%;
   --danger: #ff8f8f;
   --success: #5fd38d;
   --warning: #f59e5b;
@@ -804,6 +815,7 @@
   --accent-hover: #7ad6ff;
   --app-lightness: 0.8;
   --app-chroma: 0.1;
+  --color-lift: 30%;
   --danger: #ff99a4;
   --success: #6ccb5f;
   --warning: #f59e5b;

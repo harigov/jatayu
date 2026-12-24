@@ -1507,7 +1507,7 @@ sorted.
 **Budgets** are a monthly amount per spending category. The month view
 says what each has used; Reports draws cash flow over a year, spending by
 category, and net worth from the daily balances sync records — as bars and
-a line, never a doughnut. What repeats — rent, a paycheck, the
+a line, never a pie. What repeats — rent, a paycheck, the
 subscriptions you forgot — is found from the transactions themselves.
 
 **The keys never come back out.** The Plaid secret and each bank's access

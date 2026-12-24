@@ -73,16 +73,26 @@
   }
 </script>
 
-<!-- ── Reading ───────────────────────────────────────────────────── -->
-{#if overview.newsSources.length === 0}
-  <p class="dim">{readingWaiting}</p>
-{:else}
+{#snippet total()}
   <StatTile
     value={readingTotal.toLocaleString()}
     note={readingTotal > 0
       ? `unread in ${plural(overview.newsSources.length, 'source')}`
       : 'unread — you are all caught up'}
   />
+{/snippet}
+
+<!-- ── Reading ───────────────────────────────────────────────────── -->
+{#if overview.newsSources.length === 0}
+  <p class="dim">{readingWaiting}</p>
+{:else}
+  <!-- Wrapped only with something under it: alone, the figure has to stay the
+       card's own child to be centred and set large by the frame. -->
+  {#if showFolders || readingTop.length > 0}
+    <div class="lead">{@render total()}</div>
+  {:else}
+    {@render total()}
+  {/if}
   {#if showFolders}
     <RankTable
       head="Folder"
@@ -98,7 +108,7 @@
         <li>
           <button class="notelink" onclick={() => void openStory(story.id)}>
             <span class="nname">{story.title || 'Untitled'}</span>
-            <span class="dim">{readingMeta(story)}</span>
+            <span class="meta">{readingMeta(story)}</span>
           </button>
         </li>
       {/each}
@@ -114,25 +124,31 @@
     line-height: var(--leading-normal);
   }
 
+  .lead {
+    --figure-size: var(--text-3xl);
+    margin-bottom: var(--sp-3);
+  }
+
   .plain {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
+  /* A story's title over its points or its age. */
   .notelink {
     display: flex;
-    align-items: baseline;
-    gap: var(--sp-3);
-    width: 100%;
+    flex-direction: column;
+    gap: 1px;
+    /* Wider than its column by the padding, so the words stand on the card's
+       own margins. */
+    width: calc(100% + var(--sp-2) * 2);
     padding: 6px var(--sp-2);
     margin: 0 calc(var(--sp-2) * -1);
     border-radius: var(--radius);
     text-align: left;
-    color: var(--fg-muted);
     font-size: var(--text-base);
   }
   .notelink:hover {
@@ -144,20 +160,21 @@
     margin-top: var(--sp-3);
   }
   .nname {
-    flex: 1;
-    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--fg);
+    font-weight: 500;
+  }
+  .meta {
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
   }
 
   /* A phone: what a card lists is a thing to press, and a pointer's target is
      not a fingertip's. */
   :global([data-phone]) .notelink {
     min-height: 40px;
-  }
-  :global([data-phone]) .notelink:not(.mail-row) {
-    align-items: center;
   }
 </style>

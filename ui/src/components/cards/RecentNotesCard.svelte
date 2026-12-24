@@ -24,7 +24,7 @@
       <li>
         <button class="notelink" onclick={() => void openNote(note.id)}>
           <span class="nname">{note.title || 'Untitled note'}</span>
-          <span class="dim">{relativeTime(note.updatedAt)}</span>
+          <span class="when">{relativeTime(note.updatedAt)}</span>
         </button>
       </li>
     {/each}
@@ -42,42 +42,43 @@
   .plain {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
+  /* The title over when it was last touched. */
   .notelink {
     display: flex;
-    align-items: baseline;
-    gap: var(--sp-3);
-    width: 100%;
+    flex-direction: column;
+    gap: 1px;
+    /* Wider than its column by the padding, so the words stand on the card's
+       own margins. */
+    width: calc(100% + var(--sp-2) * 2);
     padding: 6px var(--sp-2);
     margin: 0 calc(var(--sp-2) * -1);
     border-radius: var(--radius);
     text-align: left;
-    color: var(--fg-muted);
     font-size: var(--text-base);
   }
   .notelink:hover {
     background: var(--bg-hover);
   }
   .nname {
-    flex: 1;
-    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--fg);
+    font-weight: 500;
+  }
+  .when {
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
 
   /* A phone: what a card lists is a thing to press, and a pointer's target is
      not a fingertip's. */
   :global([data-phone]) .notelink {
     min-height: 40px;
-  }
-  :global([data-phone]) .notelink:not(.mail-row) {
-    align-items: center;
   }
 </style>

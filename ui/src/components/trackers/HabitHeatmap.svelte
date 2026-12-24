@@ -14,7 +14,9 @@
   // that started at the surface colour would erase it.
 
   import { isMeasured } from '../../lib/trackers/measures'
-  import { addDays } from '../../lib/time'
+  import { dateFormat } from '../../lib/format'
+  import { addDays, startOfDay } from '../../lib/time'
+  import StatTile from '../ui/StatTile.svelte'
   import { formatValue } from '../../lib/trackers/tracker'
   import type { Tracker, TrackerDay } from '../../lib/types'
 
@@ -24,9 +26,12 @@
     from: string
     to: string
     weekStart: number
+    /** The run it is on, and the longest there has been: "4 days", "6 days".
+     *  Left out for what has none. */
+    run?: { now: string; best: string }
   }
 
-  const { tracker, days, from, to, weekStart }: Props = $props()
+  const { tracker, days, from, to, weekStart, run }: Props = $props()
 
   const byDate = $derived(new Map(days.map((d) => [d.date, d])))
 
@@ -63,7 +68,7 @@
     const day = byDate.get(iso)
     if (!day || day.count === 0) return 0
     // Four steps. Fewer than that and a good day looks like a poor one;
-    // more and the difference between them stops being visible at 11px.
+    // more and the difference between them stops being visible in a square.
     if (measured) {
       return high > low ? 1 + Math.min(3, Math.floor(((worth(day) - low) / (high - low)) * 4)) : 4
     }
@@ -75,58 +80,172 @@
     if (!day || day.count === 0) return `${iso} — nothing recorded`
     return `${iso} — ${formatValue(tracker, worth(day))}`
   }
+
+  const recorded = $derived(
+    days.filter((d) => d.count > 0 && d.date >= from && d.date <= to).length,
+  )
+
+  const shortDay = (iso: string) =>
+    dateFormat({ day: 'numeric', month: 'short' }).format(startOfDay(iso))
+
+  /**
+   * A month's name over the column holding its first day. The opening column
+   * is named too, unless a first falls close enough for the names to collide.
+   */
+  const months = $derived.by(() => {
+    const name = (iso: string) => dateFormat({ month: 'short' }).format(startOfDay(iso))
+    const firsts = columns.map((week) => week.find((d) => d.endsWith('-01')) ?? null)
+    return columns.map((week, i) => {
+      const first = firsts[i]
+      if (first) return name(first)
+      if (i === 0 && !firsts.slice(1, 4).some(Boolean)) return name(week[0]!)
+      return ''
+    })
+  })
+
+  // A card too narrow for the whole window opens on the newest weeks.
+  let scroller: HTMLDivElement | undefined = $state()
+  $effect(() => {
+    void columns.length
+    if (scroller) scroller.scrollLeft = scroller.scrollWidth
+  })
 </script>
 
-<div class="map" role="img" aria-label="{tracker.name}: the last few months">
-  {#each columns as week (week[0])}
-    <div class="week">
-      {#each week as iso (iso)}
-        {@const inRange = iso >= from && iso <= to}
-        <div
-          class="cell"
-          class:out={!inRange}
-          data-level={inRange ? level(iso) : 0}
-          style="--c: {tracker.color}"
-          title={inRange ? title(iso) : ''}
-        ></div>
+<div class="wrap">
+  <div class="lead">
+    <StatTile
+      value={recorded.toLocaleString()}
+      unit={recorded === 1 ? 'day' : 'days'}
+      note="recorded since {shortDay(from)}"
+    />
+    {#if run}
+      <dl>
+        <div>
+          <dt>In a row</dt>
+          <dd>{run.now}</dd>
+        </div>
+        <div>
+          <dt>Longest</dt>
+          <dd>{run.best}</dd>
+        </div>
+      </dl>
+    {/if}
+  </div>
+
+  <div class="scroller" bind:this={scroller}>
+    <div
+      class="map"
+      role="img"
+      aria-label="{tracker.name}: the last few months"
+      style="--weeks: {columns.length}; --c: {tracker.color}"
+    >
+      {#each columns as week, i (week[0])}
+        <div class="week">
+          <span class="month">{months[i]}</span>
+          {#each week as iso (iso)}
+            {@const inRange = iso >= from && iso <= to}
+            <div
+              class="cell"
+              class:out={!inRange}
+              class:today={iso === to}
+              data-level={inRange ? level(iso) : 0}
+              title={inRange ? title(iso) : ''}
+            ></div>
+          {/each}
+        </div>
       {/each}
     </div>
-  {/each}
+  </div>
 </div>
 
 <style>
-  .map {
+  /* The figures beside the squares on a wide card, over them on a narrow one. */
+  .wrap {
     display: flex;
-    gap: 2px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-5) var(--sp-8);
+    min-width: 0;
+  }
+
+  .lead {
+    display: flex;
+    flex: 1 1 12rem;
+    flex-wrap: wrap;
+    gap: var(--sp-4) var(--sp-8);
+    --figure-size: var(--text-3xl);
+  }
+  dl {
+    display: flex;
+    gap: var(--sp-6);
+    align-self: flex-end;
+    margin: 0;
+  }
+  dt {
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+  }
+  dd {
+    margin: 2px 0 0;
+    color: var(--fg);
+    font-size: var(--text-lg);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .scroller {
+    flex: 0 1 auto;
+    min-width: 0;
     overflow-x: auto;
     padding-bottom: 2px;
   }
 
+  /* Squares fill the width up to a size that still reads as days, and past
+     the smallest the window scrolls sideways. */
+  .map {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: 16px repeat(7, auto);
+    grid-template-columns: repeat(var(--weeks), minmax(10px, 26px));
+    gap: 4px;
+  }
+
   .week {
-    display: flex;
-    flex: none;
-    flex-direction: column;
-    /* The same 2px surface gap that separates every other touching mark. */
-    gap: 2px;
+    display: contents;
+  }
+
+  .month {
+    color: var(--fg-subtle);
+    font-size: var(--text-2xs);
+    line-height: 16px;
+    white-space: nowrap;
+  }
+  /* The last name reads inwards, rather than past the card's edge. */
+  .week:last-child .month {
+    justify-self: end;
   }
 
   .cell {
-    width: 11px;
-    height: 11px;
-    border-radius: 2px;
-    background: var(--bg-sunken);
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: var(--radius-xs);
+    background: var(--chart-track);
   }
 
-  /* Nothing recorded keeps the sunken surface, so an empty day is visibly
-     empty rather than being the palest step of the ramp. */
+  .cell.today {
+    box-shadow: inset 0 0 0 1.5px var(--fg-muted);
+  }
+
+  /* Nothing recorded keeps the track, so an empty day is visibly empty
+     rather than being the palest step of the ramp. */
   .cell[data-level='1'] {
-    background: color-mix(in oklab, var(--c) 28%, var(--bg-sunken));
+    background: color-mix(in oklab, var(--c) 30%, var(--card));
   }
   .cell[data-level='2'] {
-    background: color-mix(in oklab, var(--c) 52%, var(--bg-sunken));
+    background: color-mix(in oklab, var(--c) 54%, var(--card));
   }
   .cell[data-level='3'] {
-    background: color-mix(in oklab, var(--c) 76%, var(--bg-sunken));
+    background: color-mix(in oklab, var(--c) 77%, var(--card));
   }
   .cell[data-level='4'] {
     background: var(--c);
@@ -135,6 +254,6 @@
   /* Days the padding week reaches outside the window. Drawn, so the grid
      keeps its shape, and faint, so they are not read as data. */
   .cell.out {
-    opacity: 0.25;
+    opacity: 0.35;
   }
 </style>

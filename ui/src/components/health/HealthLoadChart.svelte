@@ -9,12 +9,14 @@
   // same days, so they are lines; their key below names them, and the colour
   // only reinforces the names.
   //
-  // House style: bars at most 24 px wide and rounded 4 px at the data end,
-  // square on the baseline; a hairline axis; text in text tokens. Only the
-  // peak and the last day are labelled; every column has its own tooltip.
+  // The house marks: columns at most 24 px wide, the last day at full
+  // strength; hairline rules; the acute line smooth, ending in a dot; text in
+  // text tokens. Only the peak and the last day are labelled; every column
+  // has its own tooltip. No wash under the line: the columns are behind it.
 
   import { dateFormat } from '../../lib/format'
   import { formatNumber } from '../../lib/health/health'
+  import { curve } from '../../lib/ui/curve'
 
   interface Props {
     /** Oldest first, one `[YYYY-MM-DD, load]` per day. */
@@ -43,16 +45,13 @@
   )
   const last = $derived(rows[rows.length - 1] ?? null)
 
-  function points(key: 'acute' | 'chronic'): string {
-    const n = rows.length
-    if (n === 0) return ''
-    return rows
-      .map((row, i) => {
-        const x = ((i + 0.5) / n) * 100
-        const y = 100 - (row[key] / ceiling) * 100
-        return `${x.toFixed(2)},${y.toFixed(2)}`
-      })
-      .join(' ')
+  /** Where a day stands, across and down the plot, in percent. */
+  const across = (i: number) => ((i + 0.5) / rows.length) * 100
+  const down = (value: number) => 100 - (value / ceiling) * 100
+
+  /** A rolling line, on the 1000 by 1000 box the lines are stretched from. */
+  function path(key: 'acute' | 'chronic'): string {
+    return curve(rows.map((row, i) => ({ x: across(i) * 10, y: down(row[key]) * 10 })))
   }
 
   function dayText(date: string): string {
@@ -73,15 +72,9 @@
       role="img"
       aria-label="Daily training load over {rows.length} days, peak {valueText(peak?.load ?? 0)}"
     >
-      <svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <polyline
-          points={points('chronic')}
-          class="line chronic"
-          vector-effect="non-scaling-stroke"
-        />
-        <polyline points={points('acute')} class="line acute" vector-effect="non-scaling-stroke" />
-      </svg>
-      {#each rows as row (row.date)}
+      <span class="rule top" aria-hidden="true"></span>
+      <span class="rule half" aria-hidden="true"></span>
+      {#each rows as row, i (row.date)}
         {@const pct = (row.load / ceiling) * 100}
         <div
           class="slot"
@@ -90,10 +83,25 @@
           )}, chronic {valueText(row.chronic)}"
         >
           {#if row.load > 0}
-            <span class="col" style="height: max(2px, {pct}%)"></span>
+            <span
+              class="col viz-col"
+              class:past={i < rows.length - 1}
+              style="height: max(3px, {pct}%)"
+            ></span>
           {/if}
         </div>
       {/each}
+      <svg class="lines" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+        <path d={path('chronic')} class="chronic" vector-effect="non-scaling-stroke" />
+        <path d={path('acute')} class="viz-line" vector-effect="non-scaling-stroke" />
+      </svg>
+      <!-- A box of its own, unstretched, so the dot stays round. -->
+      {#if last}
+        <svg class="lines" aria-hidden="true">
+          <circle cx="{across(rows.length - 1)}%" cy="{down(last.acute)}%" r="8" class="viz-glow" />
+          <circle cx="{across(rows.length - 1)}%" cy="{down(last.acute)}%" r="4" class="viz-end" />
+        </svg>
+      {/if}
     </div>
     <p class="peaks">
       {#if peak && last && peak.date !== last.date}
@@ -110,9 +118,19 @@
       <span>{dayText(last!.date)}</span>
     </div>
     <ul class="key">
-      <li><span class="swatch bar"></span> Daily load</li>
-      <li><span class="swatch stroke acute"></span> Acute (7-day sum)</li>
-      <li><span class="swatch stroke chronic"></span> Chronic (28-day average)</li>
+      <li><span class="swatch"></span> Daily load</li>
+      <li>
+        <svg width="16" height="3" aria-hidden="true">
+          <line x1="1" x2="15" y1="1.5" y2="1.5" class="acute" />
+        </svg>
+        Acute (7-day sum)
+      </li>
+      <li>
+        <svg width="16" height="3" aria-hidden="true">
+          <line x1="0" x2="16" y1="1.5" y2="1.5" class="chronic" />
+        </svg>
+        Chronic (28-day average)
+      </li>
     </ul>
   </div>
 {/if}
@@ -129,31 +147,41 @@
     display: flex;
     align-items: flex-end;
     gap: 2px;
-    height: 140px;
+    height: 160px;
     padding-top: var(--sp-2);
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--border-strong);
   }
+  .rule {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--border);
+  }
+  .rule.top {
+    top: var(--sp-2);
+  }
+  .rule.half {
+    top: calc(50% + var(--sp-2) / 2);
+  }
+  /* Over the columns, on the same height as they stand in. */
   .lines {
     position: absolute;
-    inset: 0 0 0 0;
+    top: var(--sp-2);
+    left: 0;
     width: 100%;
-    height: 100%;
+    height: calc(100% - var(--sp-2));
+    overflow: visible;
     pointer-events: none;
     z-index: 1;
   }
-  .line {
+  .chronic {
     fill: none;
+    stroke: var(--fg-muted);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-  .line.acute {
-    stroke: var(--c);
-    stroke-width: 2;
-  }
-  .line.chronic {
-    stroke: var(--fg-muted);
-    stroke-width: 2;
-    stroke-dasharray: 4 3;
   }
   .slot {
     position: relative;
@@ -164,12 +192,14 @@
     align-items: flex-end;
     z-index: 0;
   }
+  .slot:hover {
+    background: var(--bg-hover);
+  }
   .col {
     width: 100%;
     max-width: 24px;
     margin: 0 auto;
-    border-radius: 4px 4px 0 0;
-    background: color-mix(in oklab, var(--c) 45%, transparent);
+    border-radius: var(--radius-xs);
   }
   .peaks {
     margin: 0;
@@ -201,23 +231,19 @@
     gap: var(--sp-2);
   }
   .swatch {
-    display: inline-block;
     flex: none;
-  }
-  .swatch.bar {
     width: 9px;
     height: 9px;
-    border-radius: 2px;
-    background: color-mix(in oklab, var(--c) 45%, transparent);
+    border-radius: 3px;
+    background: var(--c);
   }
-  .swatch.stroke {
-    width: 16px;
-    height: 0;
-    border-top: 2px solid var(--c);
+  .key svg {
+    flex: none;
   }
-  .swatch.stroke.chronic {
-    border-top-color: var(--fg-muted);
-    border-top-style: dashed;
+  .acute {
+    stroke: var(--c);
+    stroke-width: 2.5;
+    stroke-linecap: round;
   }
   .none {
     margin: 0;

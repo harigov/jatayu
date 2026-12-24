@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Today's cards to go over, and the cases left open.
+  // Today's cards to go over, their number first, and the cases left open.
 
+  import { plural, pluralWord } from '../../lib/format'
   import { overview } from '../../lib/overview/overview.svelte'
   import { app } from '../../lib/state.svelte'
   import { rowLine, sessionLine } from '../../lib/practice/practice'
@@ -27,7 +28,19 @@
 {:else}
   {@const home = overview.practiceHome}
   {@const cases = home.open.filter((row) => row.kind === 'case').slice(0, 2)}
-  <p class="words">{sessionLine(home.session)}</p>
+  {#if home.session.cards > 0}
+    <p class="due">
+      <span class="count">{home.session.cards.toLocaleString()}</span>
+      <span class="count-line">
+        {pluralWord(home.session.cards, 'card')} · about {plural(
+          Math.max(1, home.session.minutes),
+          'minute',
+        )}
+      </span>
+    </p>
+  {:else}
+    <p class="words">{sessionLine(home.session)}</p>
+  {/if}
   {#if cases.length > 0}
     <ul class="plain cases">
       {#each cases as row (row.id)}
@@ -54,18 +67,37 @@
     margin: 0;
     color: var(--fg);
     font-size: var(--text-base);
+    font-weight: 500;
     line-height: var(--leading-normal);
+  }
+  .due {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--sp-2);
+    margin: 0;
+  }
+  .count {
+    color: var(--fg);
+    font-size: var(--text-3xl);
+    font-weight: 600;
+    line-height: var(--leading-tight);
+    letter-spacing: -0.015em;
+  }
+  .count-line {
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
 
   /* The link under a card's figure: what it opens, in the accent. */
   .card-link.foot {
     align-self: flex-start;
-    margin-top: var(--sp-2);
+    margin-top: var(--sp-3);
   }
 
   /* Practice: a case left open, its name over where it has got to. */
   .cases {
-    margin-top: var(--sp-2);
+    margin-top: var(--sp-3);
   }
   .case {
     display: flex;
@@ -86,7 +118,7 @@
   }
   .case-line {
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .start {
     align-self: flex-start;
@@ -102,7 +134,7 @@
   /* A card's one action, as a button: a faint footnote link is for the
      second thing on a card, not the only thing on it. */
   .action {
-    margin-top: var(--sp-2);
+    margin-top: var(--sp-3);
   }
 
   .dim {

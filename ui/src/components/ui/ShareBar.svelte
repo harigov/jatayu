@@ -13,7 +13,7 @@
   // written inside a segment: a label clipped by its own mark is worse than
   // no label.
   //
-  // Segments are separated by a 2px gap in the surface colour rather than by
+  // Segments are separated by a 3px gap in the surface colour rather than by
   // a stroke -- the same spacer the rest of the application's charts use --
   // so two neighbouring areas with close hues still read as two.
 
@@ -74,8 +74,8 @@
   <div class="stack" role="img" aria-label="Share by area">
     {#each shown as slice (slice.id)}
       <span
-        class="seg"
-        style="flex: {slice.value}; background: {slice.color}"
+        class="seg viz-part"
+        style="flex: {slice.value}; --c: {slice.color}"
         title="{slice.name} — {slice.label} ({share(slice.value)}%)"
       ></span>
     {/each}
@@ -105,20 +105,19 @@
     display: flex;
     /* The gap *is* the separator. A border round each segment would add ink
        that is not data, and would double up where two segments meet. */
-    gap: 2px;
-    height: 14px;
-    border-radius: var(--radius-pill);
-    overflow: hidden;
+    gap: 3px;
+    height: 26px;
   }
 
   .seg {
-    min-width: 3px;
+    min-width: 4px;
+    border-radius: min(var(--radius-sm), 50%);
   }
 
   .key {
     display: grid;
-    gap: var(--sp-1);
-    margin: var(--sp-3) 0 0;
+    gap: 6px;
+    margin: var(--sp-4) 0 0;
     padding: 0;
     list-style: none;
   }
@@ -135,9 +134,9 @@
   }
 
   .swatch {
-    width: 9px;
-    height: 9px;
-    border-radius: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
     translate: 0 -1px;
   }
 

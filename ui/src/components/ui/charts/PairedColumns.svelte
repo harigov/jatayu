@@ -1,8 +1,7 @@
 <script lang="ts">
   // Two amounts side by side for each month: what came in beside what went
-  // out, from one baseline. The first is the theme's green and the second the
-  // neutral text colour, as Money's reports draw them: apart by lightness as
-  // well as hue, and always in that order.
+  // out, from one baseline. The first is Money's own colour and the second the
+  // neutral one: apart by lightness as well as hue, and always in that order.
 
   interface Group {
     id: string
@@ -57,8 +56,10 @@
           onblur={() => (picked = null)}
           onclick={() => (picked = g.id)}
         >
-          <span class="bar a" style="height: {tall(g.a)}"></span>
-          <span class="bar b" style="height: {tall(g.b)}"></span>
+          <span class="bar a viz-col" class:past={g.id !== last?.id} style="height: {tall(g.a)}"
+          ></span>
+          <span class="bar b viz-col" class:past={g.id !== last?.id} style="height: {tall(g.b)}"
+          ></span>
         </button>
       {/each}
     </div>
@@ -74,8 +75,8 @@
 
 <style>
   .chart {
-    --a: color-mix(in oklab, var(--aqi-1) 82%, var(--fg));
-    --b: var(--fg-muted);
+    --a: var(--app-money);
+    --b: var(--chart-rest);
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
@@ -95,31 +96,35 @@
   i {
     width: 8px;
     height: 8px;
-    border-radius: 2px;
+    border-radius: 50%;
   }
-  i.a,
-  .bar.a {
+  i.a {
     background: var(--a);
   }
-  i.b,
-  .bar.b {
+  i.b {
     background: var(--b);
+  }
+  .bar.a {
+    --c: var(--a);
+  }
+  .bar.b {
+    --c: var(--b);
   }
   .plot {
     display: flex;
     gap: 2px;
-    border-bottom: 1px solid var(--border);
   }
   .slot {
     display: flex;
     flex: 1 1 0;
     justify-content: center;
     align-items: flex-end;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
     height: 100%;
-    padding: 0 1px;
+    padding: 0 2px;
     border: 0;
+    border-radius: var(--radius-sm);
     background: none;
     cursor: default;
   }
@@ -128,10 +133,8 @@
   }
   .bar {
     flex: 1 1 0;
-    max-width: 10px;
-    border-radius: 4px 4px 0 0;
-    animation: rise 0.5s var(--ease);
-    transform-origin: bottom;
+    max-width: 20px;
+    border-radius: min(6px, 40%);
   }
   .axis {
     display: flex;
@@ -158,15 +161,5 @@
     margin: 0;
     color: var(--fg-subtle);
     font-size: var(--text-sm);
-  }
-  @keyframes rise {
-    from {
-      transform: scaleY(0);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .bar {
-      animation: none;
-    }
   }
 </style>

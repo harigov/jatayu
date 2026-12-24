@@ -1,23 +1,3 @@
-<script module lang="ts">
-  import type { ScreenCategoryId } from '../../lib/types'
-
-  /** One column: an hour or a day, its time split by category. */
-  export interface Column {
-    /** Unique within the chart: an hour, a date. */
-    id: string
-    /** What the column is, in words, for its tooltip: "Tue 4 Nov", "9 AM". */
-    name: string
-    /** Written under the column, when set. Kept sparse by the caller. */
-    tick?: string
-    /** Bottom first, in the categories' own order. */
-    segments: { category: ScreenCategoryId | null; secs: number; color: string }[]
-    /** Open what the column stands for. Makes the column a button. */
-    onpick?: () => void
-    /** The button's verb: "Open on the timeline". */
-    pickLabel?: string
-  }
-</script>
-
 <script lang="ts">
   // Screen time over a range, as columns stacked by category: one per hour
   // of a day, or one per day of a week or a month.
@@ -28,10 +8,12 @@
   // split under the chart is its legend -- the same swatches, named, with
   // their figures -- so the colour here only reinforces what that list says.
   //
-  // The house marks: at most 20px wide, 4px rounded at the data end and
-  // square on the baseline, a 1px surface gap between segments, one solid
-  // hairline for the axis. Only the tallest column is labelled; everything
-  // else is in each column's tooltip and accessible name.
+  // The house marks (`charts.css`): each hour or day has a track as tall as
+  // the plot, so one with nothing in it is seen to be there, and the column
+  // standing in it is lit from above. The last with any time in it is at full
+  // strength: it is now, or the nearest to it. Only the tallest column is
+  // labelled, above the tracks; everything else is in each column's tooltip
+  // and accessible name.
   //
   // A column that can be opened (a day, onto the timeline) is a real button
   // the width of its slot and the height of the plot, so the target is the
@@ -43,26 +25,32 @@
   // in a line above the chart, and a column that can be opened is opened
   // from that line.
 
-  import { formatDuration } from '../../lib/screentime/screentime'
+  import { formatDuration, type ScreenColumn } from '../../lib/screentime/screentime'
   import { screentime } from '../../lib/screentime/screentime.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
   import Icon from '../ui/Icon.svelte'
 
   interface Props {
-    columns: Column[]
+    columns: ScreenColumn[]
     /** Plot height in pixels, the axis band below it not included. */
     height?: number
     /** Read out before the columns: "Screen time by hour". */
     label: string
   }
 
-  const { columns, height = 132, label }: Props = $props()
+  const { columns, height = 150, label }: Props = $props()
 
   const totals = $derived(columns.map((c) => c.segments.reduce((sum, s) => sum + s.secs, 0)))
   const ceiling = $derived(Math.max(1, ...totals))
   /** The tallest column, labelled; the first of equals. */
   const peak = $derived(totals.reduce((best, t, i) => (t > (totals[best] ?? 0) ? i : best), 0))
-  const gap = $derived(columns.length > 40 ? 1 : 2)
+  /** The last column with time in it, drawn at full strength. */
+  const latest = $derived(totals.reduce((last, t, i) => (t > 0 ? i : last), -1))
+  /** The gap and the corner give way as there are more columns. */
+  const gap = $derived(
+    columns.length > 40 ? 1 : columns.length > 20 ? 3 : columns.length > 8 ? 5 : 8,
+  )
+  const corner = $derived(columns.length > 40 ? 2 : columns.length > 20 ? 4 : 6)
 
   /** The column a finger last touched. */
   let chosen = $state<number | null>(null)
@@ -93,7 +81,7 @@
     chosen = Math.min(columns.length - 1, Math.max(0, Math.floor(at * columns.length)))
   }
 
-  function describe(c: Column, total: number): string {
+  function describe(c: ScreenColumn, total: number): string {
     if (total === 0) return `${c.name}: nothing`
     const parts = c.segments
       .filter((s) => s.secs > 0)
@@ -106,7 +94,7 @@
   }
 </script>
 
-<div class="chart" style:--h="{height}px" style:--gap="{gap}px">
+<div class="chart" style:--h="{height}px" style:--gap="{gap}px" style:--corner="{corner}px">
   {#if phone.on}
     <!-- Reserved whether or not a column is touched, so touching one does
          not move the chart. -->
@@ -151,19 +139,21 @@
         title={tip}
         onclick={phone.on ? undefined : column.onpick}
       >
+        <span class="track viz-track" aria-hidden="true"></span>
         {#if i === peak && total > 0}
-          <span
-            class="peak"
-            class:start={at < 0.12}
-            class:end={at > 0.88}
-            style:bottom="calc({(total / ceiling) * 100}% + 4px)">{formatDuration(total)}</span
+          <span class="peak" class:start={at < 0.12} class:end={at > 0.88}
+            >{formatDuration(total)}</span
           >
         {/if}
         {#if total > 0}
-          <span class="col" style:height="max(3px, {(total / ceiling) * 100}%)">
+          <span
+            class="col"
+            class:past={i !== latest}
+            style:height="max(var(--corner), {(total / ceiling) * 100}%)"
+          >
             {#each column.segments as s, j (j)}
               {#if s.secs > 0}
-                <span class="seg" style:flex-grow={s.secs} style:background={s.color}></span>
+                <span class="seg viz-part" style:flex-grow={s.secs} style:--c={s.color}></span>
               {/if}
             {/each}
           </span>
@@ -171,7 +161,6 @@
       </svelte:element>
     {/each}
   </div>
-  <!-- The baseline, and the only rule drawn. -->
   <div class="axis" aria-hidden="true">
     {#each columns as column (column.id)}
       <span class="tick">{column.tick ?? ''}</span>
@@ -204,16 +193,10 @@
     align-items: flex-end;
     justify-content: center;
     padding: 0;
-    border-radius: 4px 4px 0 0;
+    border-radius: var(--radius-sm);
   }
   .slot.pick {
     cursor: pointer;
-  }
-  .slot.pick:hover {
-    background: var(--bg-hover);
-  }
-  .slot.chosen {
-    background: var(--bg-hover);
   }
   /* A phone: the whole plot is the target, and a drag along it is read, not
      taken for a scroll. */
@@ -225,27 +208,59 @@
     outline-offset: 1px;
   }
 
-  /* Capped, never the whole slot: the leftover is the air. Rounded at the
-     data end only. The clip is on marks alone -- no text lives inside. */
+  /* Capped, never the whole slot: the leftover is the air. */
+  .track,
   .col {
+    width: 100%;
+    max-width: 34px;
+    border-radius: min(var(--corner), 40%);
+  }
+  .track {
+    position: absolute;
+    inset: 0 auto 0 50%;
+    translate: -50% 0;
+  }
+  .slot:hover .track,
+  .slot.chosen .track {
+    background: var(--bg-active);
+  }
+  /* The clip is on marks alone -- no text lives inside. */
+  .col {
+    position: relative;
     display: flex;
     flex-direction: column-reverse;
-    gap: 1px;
-    width: 100%;
-    max-width: 20px;
-    border-radius: 4px 4px 0 0;
+    gap: 2px;
     overflow: hidden;
+    transform-origin: bottom;
+    animation: viz-rise 0.6s var(--ease);
+  }
+  .col.past {
+    opacity: 0.72;
+  }
+  .slot:hover .col,
+  .slot:focus-visible .col,
+  .slot.chosen .col {
+    opacity: 1;
   }
   .seg {
     flex-basis: 0;
-    min-height: 0;
+    min-height: 2px;
+    border-radius: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .col {
+      animation: none;
+    }
   }
 
+  /* In the room over the tracks, so it never lies across one. */
   .peak {
     position: absolute;
+    bottom: calc(100% + 2px);
     left: 50%;
     translate: -50% 0;
     white-space: nowrap;
+    line-height: 16px;
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
@@ -265,7 +280,6 @@
     display: flex;
     gap: var(--gap);
     padding-top: var(--sp-1);
-    border-top: 1px solid var(--border);
   }
   /* A flex box, so a label wider than its slot overhangs both sides
      equally and stays centred under its column. */
@@ -279,6 +293,10 @@
     font-size: var(--text-2xs);
     font-weight: 500;
     font-variant-numeric: tabular-nums;
+  }
+  /* The first starts where the plot does, rather than hanging out of it. */
+  .tick:first-child {
+    justify-content: flex-start;
   }
 
   /* A phone: the line that stands in for the tooltip, above the plot. */

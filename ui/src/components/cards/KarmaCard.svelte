@@ -7,6 +7,7 @@
     DEED_LABELS,
     karmaSummary,
     RANK_NAMES,
+    RANK_THRESHOLDS,
     SIDDHI_EARNED_BY,
     SIDDHI_TITLES,
     signed,
@@ -15,7 +16,8 @@
   import { addDays, localeWeekStart } from '../../lib/time'
   import { currentDay } from '../../lib/today.svelte'
   import type { Widget } from '../../lib/boards/dashboard'
-  import { SIDDHIS } from '../../lib/types'
+  import { RANKS, SIDDHIS, type Rank } from '../../lib/types'
+  import Gauge from '../ui/charts/Gauge.svelte'
   import KarmaHeatmap from '../trackers/KarmaHeatmap.svelte'
   import Loading from '../ui/Loading.svelte'
 
@@ -26,6 +28,14 @@
   const today = $derived(currentDay())
 
   const weekStart = localeWeekStart()
+
+  /** How far from this rank's first point to the next one's. The rank is kept
+   *  when points are lost, so this can be behind its own start: nothing, then. */
+  function toNextRank(stand: { rank: Rank; next?: Rank | null }, total: number): number {
+    if (!stand.next) return 1
+    const from = RANK_THRESHOLDS[stand.rank]
+    return Math.max(0, (total - from) / (RANK_THRESHOLDS[stand.next] - from))
+  }
 </script>
 
 <!-- ── Karma ─────────────────────────────────────────────────────── -->
@@ -48,28 +58,40 @@
     <div class="karma-grid">
       <div class="karma-sum">
         <!-- The rank leads, because it only ever goes up; the number is
-             information and can be put away without losing the card. -->
-        <p class="karma-rank">
-          <span class="karma-rank-name">{RANK_NAMES[stand.rank]}</span>
-          {#if stand.next && stand.toNext != null}
-            {#if !overview.hidePoints}
-              <span class="karma-rank-next">
-                · {stand.toNext.toLocaleString()} to {RANK_NAMES[stand.next]}
-              </span>
-            {/if}
-          {:else if !stand.next}
-            <span class="karma-rank-next">· the highest rank</span>
+             information and can be put away without losing the card. With it
+             put away the gauge is how many ranks have been reached. -->
+        <div class="karma-lead">
+          {#if overview.hidePoints}
+            <Gauge
+              value={(RANKS.indexOf(stand.rank) + 1) / RANKS.length}
+              figure={String(RANKS.indexOf(stand.rank) + 1)}
+              label="of {RANKS.length} ranks"
+              color="var(--app-overview)"
+              size={124}
+            />
+          {:else}
+            <Gauge
+              value={toNextRank(stand, k.total)}
+              figure={signed(k.total)}
+              label="Karma"
+              color="var(--app-overview)"
+              size={124}
+            />
           {/if}
-        </p>
-        {#if !overview.hidePoints}
-          <p class="karma-total" class:neg={k.total < 0}>
-            <span class="karma-num">{signed(k.total)}</span>
-            <span class="karma-unit">Karma</span>
-          </p>
-        {/if}
-        <p class="karma-since">
-          Counting since {k.since === today ? 'today' : friendlyDate(k.since)}
-        </p>
+          <div>
+            <p class="karma-rank">{RANK_NAMES[stand.rank]}</p>
+            {#if !stand.next}
+              <p class="karma-since">The highest rank</p>
+            {:else if stand.toNext != null && !overview.hidePoints}
+              <p class="karma-since">
+                {stand.toNext.toLocaleString()} to {RANK_NAMES[stand.next]}
+              </p>
+            {/if}
+            <p class="karma-since">
+              Counting since {k.since === today ? 'today' : friendlyDate(k.since)}
+            </p>
+          </div>
+        </div>
         {#if !overview.hidePoints}
           <dl class="karma-stats">
             <div>
@@ -102,12 +124,12 @@
               </li>
             {/each}
           </ul>
-          <p class="karma-since">
+          <p class="karma-since found">
             {#if earned.length >= SIDDHIS.length}
               Every Siddhi earned.
             {:else}
               {earned.length === 0 ? '' : `${earned.length} earned, `}{SIDDHIS.length -
-                earned.length} to find
+                earned.length} Siddhis to find
             {/if}
           </p>
         {/if}
@@ -162,40 +184,23 @@
   }
   @container (min-width: 760px) {
     .karma-grid {
-      grid-template-columns: 15rem minmax(0, 1fr);
+      grid-template-columns: 17rem minmax(0, 1fr);
       gap: var(--sp-8);
       align-items: start;
     }
   }
 
-  .karma-total {
+  .karma-lead {
     display: flex;
-    align-items: baseline;
-    gap: var(--sp-2);
-    margin: 0;
-  }
-  .karma-num {
-    color: var(--fg);
-    font-size: var(--text-xl);
-    font-weight: 600;
-    line-height: var(--leading-tight);
-    font-variant-numeric: tabular-nums;
-  }
-  /* Below zero is the day's net being honest, not a failure: no red. */
-  .karma-total.neg .karma-num {
-    color: var(--fg-muted);
+    align-items: center;
+    gap: var(--sp-4);
   }
   .karma-rank {
-    margin: 0 0 var(--sp-2);
+    margin: 0 0 var(--sp-1);
     color: var(--fg);
-    font-size: var(--text-md);
-  }
-  .karma-rank-name {
+    font-size: var(--text-lg);
     font-weight: 600;
-  }
-  .karma-rank-next {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
+    letter-spacing: -0.01em;
   }
   .siddhis {
     display: flex;
@@ -222,23 +227,22 @@
     color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
-  .karma-unit {
-    color: var(--fg-muted);
-    font-size: var(--text-md);
-    font-weight: 500;
-  }
   .karma-since {
-    margin: var(--sp-2) 0 0;
+    margin: 0;
     color: var(--fg-subtle);
     font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+  .karma-since.found {
+    margin-top: var(--sp-2);
   }
 
   /* Four figures: in a square beside the squares, in a row above them. */
   .karma-stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
-    gap: var(--sp-2);
-    margin: var(--sp-4) 0 0;
+    gap: var(--sp-3) var(--sp-4);
+    margin: var(--sp-5) 0 0;
   }
   @container (min-width: 760px) {
     .karma-stats {
