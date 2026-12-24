@@ -195,3 +195,36 @@ pub fn catalog() -> &'static [&'static Command] {
         .collect()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_domain_that_declares_commands_is_in_the_catalog() {
+        // A module here whose slice `catalog` does not list compiles and
+        // passes: its commands are simply not there for anybody to call.
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/domains");
+        let mut declared = 0;
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.ends_with("mod.rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            let code: String = source
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .flat_map(|line| [line, "\n"])
+                .collect();
+            for block in code.split("command! {").skip(1) {
+                let name = block.split("name: \"").nth(1).and_then(|rest| rest.split('"').next());
+                let name = name.unwrap_or_else(|| panic!("{path:?}: a command with no name"));
+                assert!(
+                    crate::command::find(name).is_some(),
+                    "{path:?} declares {name}, which is not in `catalog`"
+                );
+                declared += 1;
+            }
+        }
+        assert_eq!(declared, super::catalog().len(), "a command was not found in its file");
+    }
+}
