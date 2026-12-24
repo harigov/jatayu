@@ -587,9 +587,15 @@ impl AgentSettings {
         }
     }
 
-    /// Now, in that zone.
+    /// Now, in that zone, by the machine's clock.
     pub fn now(&self) -> jiff::Zoned {
-        jiff::Timestamp::now().to_zoned(self.zone())
+        self.at(jiff::Timestamp::now())
+    }
+
+    /// `at` in that zone. For a caller with a clock of its own to read, as the
+    /// service has: a turn and the brief it writes must agree on what day it is.
+    pub fn at(&self, at: jiff::Timestamp) -> jiff::Zoned {
+        at.to_zoned(self.zone())
     }
 }
 

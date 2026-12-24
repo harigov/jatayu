@@ -1,0 +1,823 @@
+{
+ "areas": [
+  {
+   "id": "a-work",
+   "name": "Work",
+   "notes": "4 West ICU, nights"
+  },
+  {
+   "id": "a-home",
+   "name": "Kids & home",
+   "notes": ""
+  },
+  {
+   "id": "a-school",
+   "name": "Grad school",
+   "notes": "Decatur College of Nursing, MSN"
+  }
+ ],
+ "goals": [
+  {
+   "id": "g-msn",
+   "area": "a-school",
+   "title": "Start the MSN in summer 2027",
+   "why": "I don't want to still be turning people on nights at 45. I want options.",
+   "notes": "",
+   "by": "2027-05-17",
+   "attention": "push"
+  },
+  {
+   "id": "g-charge",
+   "area": "a-work",
+   "title": "Get the charge nurse role on 4 West",
+   "why": "I already do half of it at 3am anyway",
+   "notes": "",
+   "by": "2026-12-18",
+   "attention": "push"
+  },
+  {
+   "id": "g-kids",
+   "area": "a-home",
+   "title": "One whole day off with the kids every week",
+   "why": "Zuri asked me if Im always going to be asleep",
+   "notes": "A whole day. Not me on the couch.",
+   "by": null,
+   "attention": "nudge"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-msn",
+   "name": "MSN application",
+   "goal": "g-msn",
+   "area": null,
+   "notes": "Portal closes Dec 1",
+   "due": "2026-12-01"
+  },
+  {
+   "id": "p-charge",
+   "name": "Charge nurse application",
+   "goal": "g-charge",
+   "area": null,
+   "notes": "",
+   "due": "2026-11-20"
+  },
+  {
+   "id": "p-party",
+   "name": "Kofi turns 5",
+   "goal": null,
+   "area": "a-home",
+   "notes": "Sunday the 22nd, Jump Barn",
+   "due": "2026-11-22"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t-charge",
+   "title": "Finish charge nurse application and submit",
+   "notes": "Résumé + the two short answers",
+   "due": "2026-11-20",
+   "priority": "high",
+   "project": "p-charge",
+   "created": "2026-11-12T16:10",
+   "done": null
+  },
+  {
+   "id": "t-essay",
+   "title": "MSN essay - cut it down to 2 pages",
+   "due": "2026-11-23",
+   "priority": "high",
+   "project": "p-msn",
+   "created": "2026-11-04T17:00",
+   "done": null
+  },
+  {
+   "id": "t-msnsubmit",
+   "title": "Submit MSN application",
+   "due": "2026-12-01",
+   "priority": "high",
+   "project": "p-msn",
+   "created": "2026-11-04T17:00",
+   "done": null
+  },
+  {
+   "id": "t-transcript",
+   "title": "Order official transcript",
+   "due": "2026-11-07",
+   "priority": "medium",
+   "project": "p-msn",
+   "created": "2026-11-04T17:00",
+   "done": "2026-11-06T15:22"
+  },
+  {
+   "id": "t-rec",
+   "title": "Ask Brenda for rec letter",
+   "due": "2026-11-09",
+   "priority": "medium",
+   "project": "p-msn",
+   "created": "2026-11-04T17:00",
+   "done": "2026-11-09T16:05"
+  },
+  {
+   "id": "t-adeyemi",
+   "title": "Send Prof. Adeyemi the rec link",
+   "priority": "medium",
+   "project": "p-msn",
+   "created": "2026-11-04T17:05",
+   "done": "2026-11-12T16:40"
+  },
+  {
+   "id": "t-daycare",
+   "title": "Little Acorns re-enrolment form",
+   "notes": "its in the email from Mr. Leon, print at work",
+   "due": "2026-11-20",
+   "priority": "medium",
+   "area": "a-home",
+   "created": "2026-11-10T15:30",
+   "done": null
+  },
+  {
+   "id": "t-cake",
+   "title": "Order Kofi's cake (dinosaur, chocolate)",
+   "due": "2026-11-18",
+   "priority": "medium",
+   "project": "p-party",
+   "created": "2026-11-02T15:00",
+   "done": null
+  },
+  {
+   "id": "t-favors",
+   "title": "Party bags x12",
+   "due": "2026-11-21",
+   "project": "p-party",
+   "created": "2026-11-02T15:00",
+   "done": null
+  },
+  {
+   "id": "t-bike",
+   "title": "Pick up balance bike from Chioma's garage",
+   "due": "2026-11-21",
+   "project": "p-party",
+   "created": "2026-11-08T17:00",
+   "done": null
+  },
+  {
+   "id": "t-invites",
+   "title": "Send party invites",
+   "due": "2026-11-08",
+   "project": "p-party",
+   "created": "2026-11-02T15:00",
+   "done": "2026-11-08T16:20"
+  },
+  {
+   "id": "t-jumpbarn",
+   "title": "Pay Jump Barn deposit",
+   "due": "2026-11-03",
+   "project": "p-party",
+   "created": "2026-11-02T15:00",
+   "done": "2026-11-02T15:41"
+  },
+  {
+   "id": "t-emissions",
+   "title": "Car emissions test",
+   "notes": "tag renewal wont go through without it",
+   "due": "2026-11-13",
+   "priority": "medium",
+   "area": "a-home",
+   "created": "2026-10-20T15:00",
+   "done": null
+  },
+  {
+   "id": "t-library",
+   "title": "Return library books (the shark one is under Kofi's bed)",
+   "due": "2026-11-14",
+   "area": "a-home",
+   "created": "2026-11-01T17:00",
+   "done": null
+  },
+  {
+   "id": "t-flu",
+   "title": "Kids flu shots",
+   "due": "2026-11-14",
+   "area": "a-home",
+   "created": "2026-10-12T15:00",
+   "done": "2026-11-12T17:30"
+  },
+  {
+   "id": "t-bls",
+   "title": "Renew BLS card - upload to HR",
+   "due": "2026-11-15",
+   "priority": "medium",
+   "area": "a-work",
+   "created": "2026-10-28T16:00",
+   "done": "2026-11-12T18:05"
+  },
+  {
+   "id": "t-modules",
+   "title": "Annual competency modules (6 left)",
+   "due": "2026-11-30",
+   "area": "a-work",
+   "created": "2026-11-05T16:30",
+   "done": null
+  },
+  {
+   "id": "t-heater",
+   "title": "Chase Mr. Odom about the heater",
+   "due": "2026-11-12",
+   "area": "a-home",
+   "created": "2026-11-06T15:00",
+   "done": "2026-11-12T15:12"
+  },
+  {
+   "id": "t-soccer",
+   "title": "Orange slices for Zuri's soccer",
+   "due": "2026-11-14",
+   "area": "a-home",
+   "created": "2026-11-09T15:00",
+   "done": "2026-11-13T15:45"
+  },
+  {
+   "id": "t-eye",
+   "title": "Make Zuri an eye appt",
+   "area": "a-home",
+   "created": "2026-10-09T15:30",
+   "done": null
+  },
+  {
+   "id": "t-clothes",
+   "title": "Go through Kofi's too-small clothes",
+   "area": "a-home",
+   "created": "2026-08-30T16:00",
+   "done": null
+  },
+  {
+   "id": "t-529",
+   "title": "Look into the college savings thing for both kids",
+   "area": "a-home",
+   "created": "2026-07-14T15:00",
+   "done": null
+  }
+ ],
+ "calendars": [
+  {
+   "id": "shifts",
+   "name": "Shifts",
+   "account": "home"
+  },
+  {
+   "id": "family",
+   "name": "Family",
+   "account": "home"
+  }
+ ],
+ "events": [
+  {
+   "id": "s1102",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-02T19:00",
+   "end": "2026-11-03T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1103",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-03T19:00",
+   "end": "2026-11-04T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1107",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-07T19:00",
+   "end": "2026-11-08T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1109",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-09T19:00",
+   "end": "2026-11-10T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1110",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-10T19:00",
+   "end": "2026-11-11T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1113",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-13T19:00",
+   "end": "2026-11-14T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1116",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-16T19:00",
+   "end": "2026-11-17T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1119",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-19T19:00",
+   "end": "2026-11-20T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1120",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-20T19:00",
+   "end": "2026-11-21T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1123",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-23T19:00",
+   "end": "2026-11-24T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1124",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-24T19:00",
+   "end": "2026-11-25T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1128",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-28T19:00",
+   "end": "2026-11-29T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1130",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-11-30T19:00",
+   "end": "2026-12-01T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1203",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-12-03T19:00",
+   "end": "2026-12-04T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1205",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-12-05T19:00",
+   "end": "2026-12-06T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1208",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-12-08T19:00",
+   "end": "2026-12-09T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1209",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-12-09T19:00",
+   "end": "2026-12-10T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "s1211",
+   "calendar": "shifts",
+   "title": "Night shift - 4W ICU",
+   "start": "2026-12-11T19:00",
+   "end": "2026-12-12T07:30",
+   "location": "Northlake Memorial"
+  },
+  {
+   "id": "z1103",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-03T08:30",
+   "end": "2026-11-03T14:30"
+  },
+  {
+   "id": "z1104",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-04T08:30",
+   "end": "2026-11-04T14:30"
+  },
+  {
+   "id": "z1108",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-08T08:30",
+   "end": "2026-11-08T14:30"
+  },
+  {
+   "id": "z1110",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-10T08:30",
+   "end": "2026-11-10T14:30"
+  },
+  {
+   "id": "z1111",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-11T08:30",
+   "end": "2026-11-11T14:30"
+  },
+  {
+   "id": "z1114",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-14T08:30",
+   "end": "2026-11-14T14:30"
+  },
+  {
+   "id": "z1117",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-17T08:30",
+   "end": "2026-11-17T14:30"
+  },
+  {
+   "id": "z1120",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-20T08:30",
+   "end": "2026-11-20T14:30"
+  },
+  {
+   "id": "z1121",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-21T08:30",
+   "end": "2026-11-21T14:30"
+  },
+  {
+   "id": "z1124",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-24T08:30",
+   "end": "2026-11-24T14:30"
+  },
+  {
+   "id": "z1125",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-25T08:30",
+   "end": "2026-11-25T14:30"
+  },
+  {
+   "id": "z1129",
+   "calendar": "family",
+   "title": "Sleep",
+   "start": "2026-11-29T08:30",
+   "end": "2026-11-29T14:30"
+  },
+  {
+   "id": "r1103",
+   "calendar": "family",
+   "title": "Emeka on the road",
+   "start": "2026-11-03",
+   "end": "2026-11-04",
+   "all_day": true
+  },
+  {
+   "id": "r1111",
+   "calendar": "family",
+   "title": "Emeka on the road",
+   "start": "2026-11-11",
+   "end": "2026-11-12",
+   "all_day": true
+  },
+  {
+   "id": "r1117",
+   "calendar": "family",
+   "title": "Emeka on the road (back Wed around 6)",
+   "start": "2026-11-17",
+   "end": "2026-11-18",
+   "all_day": true
+  },
+  {
+   "id": "r1122",
+   "calendar": "family",
+   "title": "Emeka leaves for Memphis run",
+   "start": "2026-11-22T17:00",
+   "end": "2026-11-22T17:30",
+   "location": "Home"
+  },
+  {
+   "id": "r1123",
+   "calendar": "family",
+   "title": "Emeka on the road",
+   "start": "2026-11-23",
+   "end": "2026-11-24",
+   "all_day": true
+  },
+  {
+   "id": "pu1103",
+   "calendar": "family",
+   "title": "Pick up Zuri",
+   "start": "2026-11-03T14:50",
+   "end": "2026-11-03T15:15",
+   "location": "Maple Crest Elementary"
+  },
+  {
+   "id": "pu1104",
+   "calendar": "family",
+   "title": "Pick up Zuri",
+   "start": "2026-11-04T14:50",
+   "end": "2026-11-04T15:15",
+   "location": "Maple Crest Elementary"
+  },
+  {
+   "id": "pu1112",
+   "calendar": "family",
+   "title": "Pick up Zuri",
+   "start": "2026-11-12T14:50",
+   "end": "2026-11-12T15:15",
+   "location": "Maple Crest Elementary"
+  },
+  {
+   "id": "pu1117",
+   "calendar": "family",
+   "title": "Pick up Zuri",
+   "start": "2026-11-17T14:50",
+   "end": "2026-11-17T15:15",
+   "location": "Maple Crest Elementary"
+  },
+  {
+   "id": "pu1118",
+   "calendar": "family",
+   "title": "Pick up Zuri",
+   "start": "2026-11-18T14:50",
+   "end": "2026-11-18T15:15",
+   "location": "Maple Crest Elementary"
+  },
+  {
+   "id": "pu1123",
+   "calendar": "family",
+   "title": "Pick up Zuri",
+   "start": "2026-11-23T14:50",
+   "end": "2026-11-23T15:15",
+   "location": "Maple Crest Elementary"
+  },
+  {
+   "id": "pu1124",
+   "calendar": "family",
+   "title": "Pick up Zuri",
+   "start": "2026-11-24T14:50",
+   "end": "2026-11-24T15:15",
+   "location": "Maple Crest Elementary"
+  },
+  {
+   "id": "adv",
+   "calendar": "family",
+   "title": "MSN advising call - Dr. Renfrew",
+   "start": "2026-11-04T16:00",
+   "end": "2026-11-04T16:30",
+   "location": "video",
+   "with": [
+    "renfrew"
+   ]
+  },
+  {
+   "id": "staff",
+   "calendar": "shifts",
+   "title": "4 West staff meeting",
+   "start": "2026-11-05T15:00",
+   "end": "2026-11-05T16:00",
+   "location": "4W conference room",
+   "with": [
+    "brenda",
+    "marisol",
+    "bettina"
+   ],
+   "organizer": "brenda"
+  },
+  {
+   "id": "chat",
+   "calendar": "shifts",
+   "title": "Coffee with Brenda - charge role",
+   "start": "2026-11-12T16:00",
+   "end": "2026-11-12T16:30",
+   "location": "Cafeteria",
+   "with": [
+    "brenda"
+   ]
+  },
+  {
+   "id": "soc1107",
+   "calendar": "family",
+   "title": "Zuri soccer",
+   "start": "2026-11-07T10:00",
+   "end": "2026-11-07T11:00",
+   "location": "Clearwater Park, field 2"
+  },
+  {
+   "id": "soc1114",
+   "calendar": "family",
+   "title": "Zuri soccer (Emeka takes her)",
+   "start": "2026-11-14T10:00",
+   "end": "2026-11-14T11:00",
+   "location": "Clearwater Park, field 2",
+   "with": [
+    "emeka"
+   ]
+  },
+  {
+   "id": "soc1121",
+   "calendar": "family",
+   "title": "Zuri soccer (Emeka takes her)",
+   "start": "2026-11-21T10:00",
+   "end": "2026-11-21T11:00",
+   "location": "Clearwater Park, field 2",
+   "with": [
+    "emeka"
+   ]
+  },
+  {
+   "id": "park",
+   "calendar": "family",
+   "title": "Library and park with Z + K",
+   "start": "2026-11-08T15:00",
+   "end": "2026-11-08T17:30",
+   "location": "Scott Street branch"
+  },
+  {
+   "id": "farm",
+   "calendar": "family",
+   "title": "Kids day - goats at Ridgeview Farm",
+   "start": "2026-11-15T11:00",
+   "end": "2026-11-15T15:30",
+   "location": "Ridgeview Farm",
+   "with": [
+    "emeka"
+   ]
+  },
+  {
+   "id": "hair",
+   "calendar": "family",
+   "title": "Kofi haircut before party",
+   "start": "2026-11-18T16:00",
+   "end": "2026-11-18T16:45",
+   "location": "Fresh Cuts on Ponce"
+  },
+  {
+   "id": "dentist",
+   "calendar": "family",
+   "title": "Kofi dentist - cleaning",
+   "start": "2026-11-19T08:30",
+   "end": "2026-11-19T09:15",
+   "location": "Bright Smiles Pediatric Dentistry"
+  },
+  {
+   "id": "cakepu",
+   "calendar": "family",
+   "title": "Pick up Kofi's cake",
+   "start": "2026-11-22T11:30",
+   "end": "2026-11-22T12:00",
+   "location": "Honeybee Bakery"
+  },
+  {
+   "id": "party",
+   "calendar": "family",
+   "title": "Kofi's 5th birthday party",
+   "start": "2026-11-22T14:00",
+   "end": "2026-11-22T16:00",
+   "location": "Jump Barn, 418 Scott Mill Rd",
+   "with": [
+    "emeka",
+    "chioma",
+    "yesenia"
+   ]
+  },
+  {
+   "id": "kofibday",
+   "calendar": "family",
+   "title": "Kofi's birthday (5!)",
+   "start": "2026-11-24",
+   "end": "2026-11-24",
+   "all_day": true
+  },
+  {
+   "id": "tgiving",
+   "calendar": "family",
+   "title": "Thanksgiving at ours - Chi + Dre coming",
+   "start": "2026-11-26T15:00",
+   "end": "2026-11-26T20:00",
+   "location": "Home",
+   "with": [
+    "chioma",
+    "emeka"
+   ]
+  }
+ ],
+ "blocks": [
+  {
+   "id": "b1",
+   "title": "MSN essay",
+   "start": "2026-11-18T09:30",
+   "minutes": 90,
+   "task": "t-essay"
+  },
+  {
+   "id": "b2",
+   "title": "Charge app - short answers",
+   "start": "2026-11-18T11:30",
+   "minutes": 60,
+   "task": "t-charge"
+  },
+  {
+   "id": "b3",
+   "title": "Party bags",
+   "start": "2026-11-19T11:00",
+   "minutes": 45,
+   "task": "t-favors"
+  },
+  {
+   "id": "b4",
+   "title": "2 competency modules",
+   "start": "2026-11-25T16:00",
+   "minutes": 60,
+   "task": "t-modules"
+  }
+ ],
+ "notes": [
+  {
+   "id": "n-msn",
+   "title": "MSN",
+   "body": "**Start term: SUMMER 2027.** Not fall. Summer lets me do the first clinical while Z is in camp.\n\n- App closes Dec 1\n- Transcript - ordered Nov 6, goes straight to the college\n- Letters: Brenda (asked 11/9), Prof. Adeyemi (sent him the link 11/12)\n- Essay is 3 pages, limit is 2\n- $60 fee\n- ask HR about tuition reimbursement",
+   "created": "2026-11-04T17:10"
+  },
+  {
+   "id": "n-charge",
+   "title": "charge nurse / thanksgiving",
+   "body": "I WANT the charge job. Brenda needs the application by Fri 11/20.\n\nAlso I promised Z and K I am HOME for Thanksgiving. Pinky promise. Not picking it up even if it looks good for the job.",
+   "created": "2026-11-12T16:45"
+  },
+  {
+   "id": "n-party",
+   "title": "Kofi party",
+   "body": "Sun 11/22, 2-4, Jump Barn\n- deposit $75 paid, $150 on the day\n- package is 12 kids, extra kid $14\n- grip socks!! $3 a pair if they forget\n- cake: chocolate, dinosaur, Honeybee. pick up 11:30\n- Kofi turns 5 on Tuesday the 24th\n- big present: balance bike, hiding in Chioma's garage",
+   "created": "2026-11-02T15:45"
+  },
+  {
+   "id": "n-conf",
+   "title": "ask Ms. Whitcomb",
+   "body": "- reading level, is the tutoring still needed\n- the girl at lunch (Z says she saves seats \"for everybody but me\")\n- is she squinting again",
+   "created": "2026-11-11T15:00"
+  },
+  {
+   "id": "n-night",
+   "title": "cant sleep",
+   "body": "Bed 14. Mr. Dorsey. Coded at 3:50 and again at 4:15 and we called it 4:41. His daughter was driving up from Macon and she didnt make it, I held the phone so she could talk to him on the way and Im not sure he was still there for any of it.\n\nI keep going back to the potassium at midnight. I know we did everything. I know.\n\nNot telling E while hes driving. Shower. Blackout curtains. Sleep.",
+   "created": "2026-11-17T08:20"
+  }
+ ],
+ "meeting_notes": [
+  {
+   "id": "m-staff",
+   "event": "staff",
+   "body": "## Staff meeting 11/5\n\n- New pumps go live in January, training sign up later\n- Holiday schedule: Brenda still short for Thanksgiving night and Christmas Eve, she'll ask people one by one\n- Charge nurse opening on nights, posting goes up next week\n- Marisol says the break room fridge is a biohazard\n\n## Next steps\n- Look for the charge posting\n- Competency modules by Nov 30"
+  },
+  {
+   "id": "m-chat",
+   "event": "chat",
+   "body": "## Coffee w/ Brenda 11/12\n\n- She thinks Id be good at charge. Said I need to stop apologizing when I delegate\n- Application closes Fri 11/20, resume plus two short answers, send through the portal and cc her\n- Interviews first week of December\n- Didn't bring up the rec letter and neither did I\n\n## Next steps\n- Submit application by 11/20\n- Think of an example where I ran the unit on a bad night"
+  }
+ ],
+ "plans": [
+  {
+   "period": "week",
+   "day": "2026-11-16",
+   "agreed": true,
+   "body": "- Charge application in by Friday, do the answers Wed morning\n- Essay down to 2 pages\n- Cake ordered by Wed, party bags Thu\n- Daycare form before Friday\n- Sleep. actually sleep."
+  }
+ ]
+}

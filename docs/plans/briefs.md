@@ -62,8 +62,8 @@ handful of things, and the prompt asks for each of them:
   closed set -- your day, who you are meeting, due today, mail waiting on you,
   weather, goals, something to know, people (birthdays and catch-ups), worth
   reading; in the evening, how today went; in the weekly brief, last week and
-  the week ahead. `length` is short (about two
-  minutes), standard (about four) or long (about eight). Anything outside the
+  the week ahead. `length` is short, standard or long, which is a limit in words for each kind of
+  brief (`BriefLength::max_words`; since Dec 24 2026, see below). Anything outside the
   set goes in the paragraph: "end with one line about my Spanish".
 - **A brief is kept on its run.** `RoutineRun.brief` holds the parsed brief:
   the headline, the written sections, the spoken script, and the digest it
@@ -118,6 +118,35 @@ line of guidance, not a new feature:
   tools the person allowed unattended, again so the turn stays offline.
 - **More kinds**: a monthly look ahead would be one more `BriefKind`, a
   prompt and a wider window, as the weekly one was.
+
+## What the made-up people changed (Dec 24 2026)
+
+Twelve made-up people's days were played through the app and their briefs marked
+([evals.md](evals.md)). Most of what was wrong in a brief came from the digest, or
+from asking a small model to do sums. So:
+
+- **The digest settles what can be settled.** Every task carries its own due day,
+  and a week's list holds up to 24 of them with the first words of each note. An
+  event that began last night is the same one going on this morning and is counted
+  once. Two things at one time are listed as a clash.
+- **Mail is three lists, not one**: replies they owe, replies owed to them, and
+  "Probably settled" (the other person has written since, in another thread). Each
+  line says who owes whom in words ("You owe Dana a reply", "Lee owes you a reply"),
+  because "Your turn" and "Their turn" came out the wrong way round. None is left out
+  for want of room without the digest saying so.
+- **A time a mail asks for is looked up on the calendar**, the same way a reply's is
+  (`mail/times.rs`, `mail/availability.rs`), and the answer stands under the mail. A
+  model told somebody to confirm a call in the middle of a site visit.
+- **What is over says so**, and "due today" is counted apart from "overdue".
+- **No remark on how a thing went, what was a first, or what leads to what**, unless
+  the digest says it: half of what small models got wrong was a link of their own.
+- **The length is a number, said once, last.** A morning brief is at most 250 words, an
+  evening one 220, a week's 320, with at most three or four sections. "About four
+  minutes" came out as 850 words.
+- **At most two look-ups, and the last step is for writing.** A model that looked
+  things up one at a time reached the routine's eight steps and was kept as failed,
+  with nothing written. The last step now offers no tools and says so
+  (`agent/stream.rs`, `Closing`), for every turn whose reply is all anybody sees.
 
 ## The daily podcast (Nov 22 2026)
 

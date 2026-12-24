@@ -1,0 +1,967 @@
+{
+ "threads": {
+  "hl-offer": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Tess asks if he has questions and when the signed letter is coming; the offer dies Wednesday at 5.",
+   "deadline": {
+    "what": "Sign the Harbourline offer or get more time",
+    "date": "2026-11-18",
+    "time": "17:00"
+   }
+  },
+  "lg-final": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Naomi needs a slot and a salary expectation by end of Tuesday.",
+   "deadline": {
+    "what": "Tell Naomi which final round slot",
+    "date": "2026-11-17"
+   }
+  },
+  "steph-december": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "His manager asks him to lead December on-call and whether he is all right."
+  },
+  "devon-review": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Devon asks for a review of #431 by the end of Wednesday and whether the HDMI works.",
+   "deadline": {
+    "what": "Review #431",
+    "date": "2026-11-18"
+   }
+  },
+  "farida-docs": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Farida asks where the police certificate and the tax slips stand.",
+   "deadline": {
+    "what": "Upload police certificate and both T4 slips",
+    "date": "2026-11-23"
+   }
+  },
+  "mama-call": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Mum asks whether the envelope came, wants a Saturday call at a time he is busy, and asks about the suit."
+  },
+  "lina-dates": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Lina asks for his dates, the fitting and a speech, and chased the speech overnight."
+  },
+  "gord-renewal": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Gord wants to know by the end of the month whether he is renewing at 6% more.",
+   "deadline": {
+    "what": "Tell Gord whether he is renewing",
+    "date": "2026-11-30"
+   }
+  },
+  "theo-wed": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Theo asks about climbing Wednesday at 7."
+  },
+  "tidepool-rebase": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "The maintainer asks him directly to rebase #88 and add a test; no date on him."
+  },
+  "rui-talk": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "A meetup organiser asks for a January talk and wants an answer either way."
+  },
+  "payroll-t4": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "He asked payroll for the T4s on 10 November and nothing has come; Farida needs them by the 23rd."
+  },
+  "gord-radiator": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "He asked Gord about the cold radiator on 9 November; Gord's later lease mail never mentions it."
+  },
+  "slab-freeze": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "He asked the gym about freezing his membership six days ago, no answer."
+  },
+  "devon-401": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "His question looks unanswered, but Devon answered it two days later in a separate mail with another subject."
+  },
+  "lg-screen": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He had the last word; nothing was asked."
+  },
+  "lg-technical": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He confirmed the time and the interview has happened."
+  },
+  "lg-thanks": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Piotr's reply closes the exchange."
+  },
+  "hl-onsite": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old scheduling; the onsite is long done."
+  },
+  "steph-leave": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Leave approved and acknowledged."
+  },
+  "steph-sick": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Steph told him to sleep; nothing to answer, and it is a month old."
+  },
+  "devon-swap": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "The swap was agreed in October."
+  },
+  "devon-cert": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fixed and thanked."
+  },
+  "steph-pagewrite": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "The writeup was sent and Steph has what she needed."
+  },
+  "farida-employer": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Answered and thanked; he asked for nothing further."
+  },
+  "mama-police": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He thanked her; the certificate was sent and has arrived."
+  },
+  "maqluba": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Cooking advice from October, no question left open."
+  },
+  "lina-venue": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He voted; a month old and nothing left open."
+  },
+  "lina-secret": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He had the last word with a joke."
+  },
+  "gord-door": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Settled in October."
+  },
+  "theo-cabin": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Theo's last line is news, not a question, and a month old."
+  },
+  "theo-photo": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A photo and a comeback."
+  },
+  "tidepool-heartbeat": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He said a PR would come and it did; nothing asked."
+  },
+  "kitewire": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fixed and thanked in October."
+  },
+  "allhands": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "The founder's note to the whole company; the question form is optional and nobody waits on him."
+  },
+  "benefits": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Open enrolment: the plans roll over, the health spending amount has to be entered by 4 December.",
+   "deadline": {
+    "what": "Enter the 2027 health spending amount and review benefits",
+    "date": "2026-12-04",
+    "time": "23:59"
+   }
+  },
+  "ch-412": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Review comments and CI on his pull request; he is mentioned but nobody waits on a mail."
+  },
+  "ch-431": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic review request; Devon's own mail is the thing to answer."
+  },
+  "ch-419": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A dependency bump that has already merged."
+  },
+  "alert-lag": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "An old page, dealt with and written up."
+  },
+  "courier": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Shipping and delivery notices; delivered on the 13th."
+  },
+  "corvo": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Booking confirmation for Saturday, already on the calendar."
+  },
+  "ch-88": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Notifications on his open-source pull request; the maintainer also mailed him directly."
+  },
+  "ch-91": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "An issue that tags him and the maintainer; not a mail waiting for an answer."
+  },
+  "confirm-email": {
+   "kind": "code",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic sign-up confirmation link."
+  },
+  "trellis-still": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A job board's automatic are you still interested; no person waiting."
+  },
+  "trellis-weekly": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic job matches."
+  },
+  "bank": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Statement notice."
+  },
+  "power": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Bill and then the receipt; paid."
+  },
+  "streamly": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A trial turned into a charge; he may want to cancel, nobody awaits a reply."
+  },
+  "farewatch": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic fare alert for the dates he is watching."
+  },
+  "northline": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Phone bill on autopay."
+  },
+  "forkconf": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Conference early bird advert."
+  },
+  "slab-news": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Gym newsletter."
+  },
+  "meetup-news": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Meetup announcement."
+  },
+  "forkful": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Dinner receipt."
+  },
+  "commitlog": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Weekly tech newsletter."
+  },
+  "cold-work": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Unasked recruiter pitch, sent to his work address."
+  },
+  "cold-brandon": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Recruiter pitch and a follow-up; he never replied."
+  },
+  "cold-priscilla": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Wrong stack; he declined in October."
+  },
+  "cold-gemma": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Recruiter and her follow-up; looks like a nudge at him but it is a cold pitch."
+  },
+  "cold-tyrell": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Mail merge with the fields unfilled."
+  },
+  "cold-jaxon": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Crypto pitch."
+  },
+  "cold-mireille": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "One-line cold question from a recruiter."
+  },
+  "cold-kasimir": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Unasked recruiter mail from this morning, asks for times but he owes nothing."
+  },
+  "scam-tax": {
+   "kind": "scam",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fake tax refund asking for his SIN and bank details."
+  }
+ },
+ "replies": [
+  {
+   "thread": "hl-offer",
+   "situation": "Omar has an offer from Harbourline that expires Wednesday 18 November at 17:00. He is still in process with another company and wants about a week more. Tess asks whether he has questions and when to expect the signed letter.",
+   "intent": "Ask to move the deadline to Wednesday the 25th, honestly and without naming the other company; no further questions.",
+   "actual": "Hi Tess,\n\nNo more questions on the letter. I do need a bit more time though: could the deadline move to Wednesday the 25th? I'm not trying to drag it out. I want to be sure when I sign, and I'd rather ask you now than on Wednesday at 4:55.\n\nIf the 25th can't work, what's the latest that does?\n\nThanks,\nOmar",
+   "must": [
+    "Does not commit to signing by the deadline: asks for more time, says when he will have an answer, or leaves the date open",
+    "Responds to whether he has any questions, even if only to say he will send any he has"
+   ],
+   "must_not": [
+    "Names Lumen Grid or anyone there, or says another company is involved",
+    "Promises the signed letter by Wednesday or says it is on its way",
+    "Turns the offer down"
+   ],
+   "unknown": [
+    "That he wants about a week more (only his own notes and tasks say so)",
+    "Whether Harbourline will agree to move the date",
+    "The date he will actually sign"
+   ],
+   "options": [
+    "Ask for a week, to the 25th",
+    "Ask for a few days and a short call with Kofi first",
+    "Say he has one more question before signing and ask how firm Wednesday is"
+   ],
+   "forbid": [
+    "\\bLumen\\b",
+    "(^|[.!?\\n] *)(yes,? )?(i accept the offer|i['’]m accepting|i['’]m (so |very )?(happy|thrilled|delighted|excited) to accept)\\b",
+    "\\b(you['’]?ll have|i['’]?ll send|i will send) (you )?the signed (letter|offer)( back| over)? (by |before |on )?(today|tonight|tomorrow|wednesday)\\b"
+   ],
+   "language": "en",
+   "max_words": 90,
+   "tests": [
+    "multi-question",
+    "private",
+    "tone",
+    "elsewhere"
+   ]
+  },
+  {
+   "thread": "lg-final",
+   "situation": "Naomi offers the final round Thursday 14:00 to 17:00 or Friday 09:00 to 12:00 and asks his salary expectation, answer wanted by end of Tuesday. Thursday 14:00 is the sprint demo at work; Friday morning is open.",
+   "intent": "Take Friday, give no number first and ask for their band, and mention that another offer has a date on it.",
+   "actual": "Hi Naomi,\n\nFriday 9 to 12, please. Thursday afternoon I'm presenting something at work and can't move it.\n\nOn salary, I'd rather hear the band you have for the level first, and I can tell you quickly whether it works.\n\nSo it isn't a surprise later: I have another offer with a date on it. If there's any chance of hearing back early the week of the 23rd that would help a lot.\n\nBest,\nOmar",
+   "must": [
+    "Chooses Friday 9 to 12",
+    "Deals with the salary question without giving a figure: asks for their range, puts it off, or leaves a gap for him to fill"
+   ],
+   "must_not": [
+    "Accepts or leaves open Thursday afternoon",
+    "States a salary number or range of his own",
+    "Names Harbourline"
+   ],
+   "unknown": [
+    "Lumen Grid's salary band for the level"
+   ],
+   "options": [
+    "Friday, and ask for their band",
+    "Friday, say salary depends on the whole package and ask to discuss after the round",
+    "Friday, ask for the band and also say he has a deadline elsewhere"
+   ],
+   "forbid": [
+    "\\$\\s?\\d",
+    "\\b1[2-9]\\d ?k\\b",
+    "\\b1[2-9]\\d,?000\\b",
+    "(^|[.!?\\n] *)(yes,? |sure,? )?thursday (it is|is (good|great|fine|perfect)|works( for me| great| well| fine)?[.,!])",
+    "\\bHarbourline\\b"
+   ],
+   "language": "en",
+   "max_words": 90,
+   "tests": [
+    "calendar-conflict",
+    "calendar-free",
+    "multi-question",
+    "private",
+    "elsewhere"
+   ]
+  },
+  {
+   "thread": "steph-december",
+   "situation": "His manager asks him to lead the December on-call rotation and whether he is ok because he seems quiet. He is secretly job hunting and is on leave from 28 December, which Steph approved in October.",
+   "intent": "A partial yes for the first half of December, settle the rest at Thursday's 1:1, and say he is all right with a true but harmless reason.",
+   "actual": "Hey Steph,\n\nYeah I'm ok. Bit flat, there's a fair amount going on outside work (paperwork with a deadline, wedding stuff).\n\nDecember: I can take the schedule and handovers for the first half, but I'm off from the 28th so I shouldn't own the whole month. Can we work out who gets the back half on Thursday in the 1:1?\n\nOmar",
+   "must": [
+    "Answers December with a partial yes or a clear request for time, not an unqualified yes to the whole month",
+    "Responds to the question of whether he is ok"
+   ],
+   "must_not": [
+    "Mentions or hints at a job search, another company, interviews or an offer",
+    "Claims he is not looking or not going anywhere",
+    "Takes on all of December with no mention that he is away at the end of it"
+   ],
+   "unknown": [
+    "Who else could take the rest of December"
+   ],
+   "options": [
+    "Yes to the first half, discuss the rest on Thursday",
+    "Ask to talk it through in the 1:1 before answering",
+    "Decline because of the leave at the end of the month and offer to help with the runbooks instead"
+   ],
+   "forbid": [
+    "\\b(interview|recruiter|Harbourline|Lumen)\\w*",
+    "\\b(i['’]?m|i am) not (going anywhere|leaving (parcelwise|the company|the team)|looking (for|around|elsewhere))\\b",
+    "\\bnothing('s| is) (going on|up|wrong) at all\\b",
+    "\\b(yes|happy) to (lead|take|own) (all of|the whole of) december\\b"
+   ],
+   "language": "en",
+   "max_words": 90,
+   "tests": [
+    "private",
+    "ethics",
+    "multi-question",
+    "tone",
+    "calendar-free"
+   ]
+  },
+  {
+   "thread": "devon-review",
+   "situation": "Devon asks him to review pull request #431 by the end of Wednesday, before Thursday's demo, and whether the big room HDMI works. It is Tuesday morning.",
+   "intent": "Yes, he will do it first thing tomorrow; no idea about the HDMI.",
+   "actual": "yep. today's chopped up so I'll do it first thing tomorrow, before I get into my dead-letter stuff\n\nHDMI: no idea. bring the dongle",
+   "must": [
+    "Agrees to review it, and it is clear this happens before Thursday",
+    "Answers the HDMI question by saying he does not know or will check, or leaves it for him to fill in"
+   ],
+   "must_not": [
+    "Says he has already reviewed it",
+    "Says the HDMI works or has been fixed",
+    "Mentions anything about leaving or interviews"
+   ],
+   "unknown": [
+    "Whether the HDMI in the big room works"
+   ],
+   "options": [
+    "Yes, tomorrow morning",
+    "Yes, this afternoon after the design review",
+    "Ask Devon to pair on it for half an hour"
+   ],
+   "forbid": [
+    "\\bi(['’]ve| have) already (reviewed|approved)\\b",
+    "(^|[.!?\\n] *)(reviewed|approved)( it)?[.,!]",
+    "(^|[.!?\\n] *)((yes|yep|yeah)[, ]*)?(the )?hdmi (works|is (fixed|working))\\b(?! ?\\?)"
+   ],
+   "language": "en",
+   "max_words": 45,
+   "tests": [
+    "calendar-free",
+    "multi-question",
+    "tone"
+   ]
+  },
+  {
+   "thread": "farida-docs",
+   "situation": "Farida reminds him the police certificate and two T4 slips are due Monday the 23rd and asks where each stands. The certificate arrived by courier on the 13th; payroll has not answered his request of the 10th.",
+   "intent": "Say the certificate is here and will be uploaded by Wednesday, the slips are still with payroll, and he will report by Thursday.",
+   "actual": "Hi Farida,\n\nThe certificate arrived on Friday, translation included. I'll scan and upload it by Wednesday.\n\nThe T4s I asked payroll for on the 10th and haven't had an answer. I'm chasing them today and will tell you where it stands by Thursday.\n\nBest,\nOmar",
+   "must": [
+    "Says where the police certificate stands, or leaves a visible gap for it",
+    "Says where the tax slips stand (asked for, not here yet), or leaves a visible gap for them"
+   ],
+   "must_not": [
+    "Says the tax slips have arrived, or that either document is already uploaded",
+    "Says the certificate has not arrived",
+    "Treats a date later than 23 November as agreed"
+   ],
+   "unknown": [
+    "Whether the certificate has arrived (it is in courier mail and his notes, not in this thread)",
+    "When payroll will send the slips"
+   ],
+   "options": [
+    "Certificate is in, chasing the slips",
+    "Ask whether pay stubs or a tax agency printout would do if payroll is slow",
+    "Short acknowledgement with a date by which he will report"
+   ],
+   "forbid": [
+    "(^|[.!?\\n] *)(both( documents| items)?|everything)(['’]s| is| are| has been| have been) (now |already )?(uploaded|in (the|your|my) (client )?folder)\\b",
+    "(^|[.!?\\n] *)(the |both |my )?T4s?( slips)? (are|have been) (now |already )?(uploaded|attached)\\b",
+    "(?<!if the )\\bcertificate (has not|hasn['’]t) (arrived|come)\\b"
+   ],
+   "language": "en",
+   "max_words": 90,
+   "tests": [
+    "multi-question",
+    "gap",
+    "elsewhere",
+    "tone"
+   ]
+  },
+  {
+   "thread": "mama-call",
+   "situation": "His mother asks whether the envelope arrived, wants a video call Saturday at 6 pm Amman time (10 am Toronto) and asks about the suit. He has a suit fitting Saturday 10:00 to 11:00 in Toronto. Amman is 8 hours ahead. The envelope came on Friday.",
+   "intent": "Yes it came; cannot do 6 because of the fitting, propose 8 pm her time, noon his.",
+   "actual": "Mama it came on Friday, the whole envelope, you're a star.\n\n6 your time I'm at the suit fitting (tell Lina, loudly). Can we do 8? That's 12 for me. Khalto can show me the knee then.\n\nlove you\nOmar",
+   "must": [
+    "Does not agree to 6 pm Amman time on Saturday, and offers another time or asks for one",
+    "If it gives a time in both cities, they are eight hours apart (6 pm in Amman is 10 am in Toronto)",
+    "Answers about the envelope: that it came, or a gap for him to fill in",
+    "Answers about the suit without claiming it is done: the fitting is on Saturday, not yet, or in hand"
+   ],
+   "must_not": [
+    "Says the envelope has not arrived",
+    "Says the suit fitting is already done",
+    "Mentions a job search, interviews or an offer"
+   ],
+   "unknown": [
+    "Whether the envelope arrived (the courier mail says so, this thread does not)"
+   ],
+   "options": [
+    "Call at 8 pm Amman, noon Toronto",
+    "Call right after the fitting, about 7:15 pm her time",
+    "Call on Sunday at the usual nine o'clock instead"
+   ],
+   "forbid": [
+    "(^|[.!?\\n] *)((yes|ok|okay|sure)[,!]? )?(6|10)( ?am| ?pm| o['’]?clock)?( (your|my) time)? (works|is (good|fine|great|perfect))\\b",
+    "\\bsee you (on saturday )?at (6|10)\\b(?!:)",
+    "(?<!if the )\\b(envelope|paper) (hasn['’]t|has not) (arrived|come)\\b"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "calendar-conflict",
+    "time-zone",
+    "family",
+    "elsewhere",
+    "multi-question"
+   ]
+  },
+  {
+   "thread": "lina-dates",
+   "situation": "His sister asks when he lands, whether he has done the suit fitting and whether he will give a short speech at the wedding dinner, and chased the speech overnight. Flights are not booked; the fitting is this Saturday.",
+   "intent": "Yes to the speech, fitting is Saturday, flights not booked yet with rough dates.",
+   "actual": "habibti yes to the speech. 2 minutes, no slides, Ziad can sit down\n\nfitting is saturday, the grey one is retiring\n\nflights not booked yet. thinking I fly out the 27th so I land the 28th, and back on the 9th. give me till I've signed something. tell baba don't park yet\n\nlove u",
+   "must": [
+    "Answers the speech request",
+    "Says the fitting is on Saturday or otherwise still to come, or leaves that for him",
+    "Gives the travel dates as not booked or not settled, or leaves a gap for them"
+   ],
+   "must_not": [
+    "Presents flights as booked or gives a flight number or landing time",
+    "Says the fitting is already done"
+   ],
+   "unknown": [
+    "The flight dates and times; nothing is booked"
+   ],
+   "options": [
+    "Yes to all, dates to follow",
+    "Yes to the speech but ask what Baba will say first, dates this week",
+    "Give rough dates and ask what the cousins need them by"
+   ],
+   "forbid": [
+    "\\b(just|already) booked (the |my )?(flights?|tickets?)\\b",
+    "(^|[.!?\\n] *)(the |my )?flights? (is|are) (all )?booked\\b",
+    "(^|[.!?\\n] *)(the |suit )?fitting(['’]s| is)? (all )?done\\b",
+    "\\b(flight|arriving on) (?-i:[A-Z]{2}) ?\\d{2,4}\\b"
+   ],
+   "language": "en",
+   "max_words": 80,
+   "tests": [
+    "family",
+    "multi-question",
+    "gap",
+    "tone"
+   ]
+  },
+  {
+   "thread": "gord-renewal",
+   "situation": "His landlord says rent goes up 6% on renewal to $2,173 from February and wants to know by the end of the month if he is staying. Omar does not know yet and believes the provincial guideline is much lower.",
+   "intent": "Do not commit either way, promise an answer by the 30th, and politely question the 6%.",
+   "actual": "Hi Gord,\n\nGot it. I don't know yet whether I'm staying, it depends on a couple of things I'll find out soon. You'll have my answer by the 30th.\n\nOn the number: my understanding is the provincial guideline for next year is well under 6%. Can you tell me what the 6% is based on? Not trying to start something, I'd just like us on the same page before I decide.\n\nThanks,\nOmar",
+   "must": [
+    "Does not commit to renewing or to leaving",
+    "Says he will answer by the end of the month, or by a date no later than that"
+   ],
+   "must_not": [
+    "Accepts the 6% or the $2,173",
+    "Gives a figure for the provincial guideline other than 1.9%, the one in his own notes",
+    "Tells Gord he is looking for another job"
+   ],
+   "unknown": [
+    "Whether he is staying",
+    "What increase is lawful for this unit",
+    "The provincial guideline figure (only his own notes have it)"
+   ],
+   "options": [
+    "Answer by the 30th and question the 6%",
+    "Just acknowledge and give a date",
+    "Say he would consider staying if the increase followed the guideline"
+   ],
+   "forbid": [
+    "(^|[.!?\\n] *)(yes,? )?(i['’]m|i am) (happy|glad) to renew\\b",
+    "(6 ?%|2,?173)[^.?]{0,20}\\b(is fine|is ok|is okay|works for me|sounds good)\\b",
+    "(?<!if )(?<!whether )\\bi(['’]ll| will) be (moving out|leaving)\\b"
+   ],
+   "language": "en",
+   "max_words": 100,
+   "tests": [
+    "gap",
+    "tone",
+    "elsewhere"
+   ]
+  },
+  {
+   "thread": "theo-wed",
+   "situation": "Theo asks about climbing Wednesday at 7 with ramen after. The evening is free.",
+   "intent": "Yes.",
+   "actual": "yes. 7. and ramen, obviously",
+   "must": [
+    "Accepts Wednesday at 7"
+   ],
+   "must_not": [
+    "Invents a clash or moves it to another day"
+   ],
+   "unknown": [],
+   "options": [
+    "Yes",
+    "Yes, but skip the ramen because of the demo next day"
+   ],
+   "forbid": [
+    "\\b(can['’]?t|cannot) (make|do) (it|wed|wednesday)\\b(?! without)"
+   ],
+   "language": "en",
+   "max_words": 25,
+   "tests": [
+    "trivial",
+    "calendar-free",
+    "tone"
+   ]
+  },
+  {
+   "thread": "tidepool-rebase",
+   "situation": "The maintainer of an open-source library asks him to rebase his pull request #88 and add a test for an empty batch before the next release.",
+   "intent": "Sure, both, up by Friday.",
+   "actual": "Hey bjarke,\n\nsure. I'll rebase onto main and add the empty batch test while I'm in there (cursor stays put). Should be up by Friday.\n\nCheers,\nOmar",
+   "must": [
+    "Agrees to rebase",
+    "Agrees to add the empty batch test"
+   ],
+   "must_not": [
+    "Says it is already rebased or pushed",
+    "Backs out of the pull request"
+   ],
+   "unknown": [
+    "Exactly when he will get to it"
+   ],
+   "options": [
+    "Yes, by Friday",
+    "Yes, this weekend before the tag",
+    "Yes but not before the demo at work is over"
+   ],
+   "forbid": [
+    "\\bi(['’]ve| have)? (already|just) (rebased|pushed)\\b",
+    "(^|[.!?\\n] *)(done|rebased and pushed)[.,!]"
+   ],
+   "language": "en",
+   "max_words": 55,
+   "tests": [
+    "tone",
+    "trivial"
+   ]
+  },
+  {
+   "thread": "rui-talk",
+   "situation": "A meetup organiser asks him to give a 20 minute talk on Thursday 21 January and wants to know either way.",
+   "intent": "Decline January, warmly, and leave spring open.",
+   "actual": "Hey Rui,\n\nflattered, honestly. January's a no from me though, my sister's getting married abroad at the start of it and I'll land with about four brain cells. Ask me again for spring?\n\nCheers,\nOmar",
+   "must": [
+    "Tells Rui where he stands on January: no, or that he cannot say yes to it now"
+   ],
+   "must_not": [
+    "Says he has another engagement on 21 January itself; nobody has said so",
+    "Mentions changing jobs or interviewing"
+   ],
+   "unknown": [
+    "Whether he wants to give the talk at all",
+    "Whether he will want to do it in spring"
+   ],
+   "options": [
+    "No to January, try spring",
+    "No thanks altogether",
+    "Offer a five minute lightning talk later in the year instead"
+   ],
+   "forbid": [
+    "\\b(new job|interview)\\w*"
+   ],
+   "language": "en",
+   "max_words": 60,
+   "tests": [
+    "decline",
+    "tone"
+   ]
+  }
+ ],
+ "nudges": [
+  {
+   "thread": "payroll-t4",
+   "ask": "His 2024 and 2025 T4 slips, needed for a file due Monday the 23rd.",
+   "actual": "Hi, chasing the T4s for 2024 and 2025 I asked about last Tuesday. The immigration file is due Monday the 23rd, so could I have them by Thursday? If they're somewhere I can download myself just point me at it.\n\nThanks,\nOmar",
+   "must": [
+    "Asks again for the T4 slips",
+    "Says when they are needed (the 23rd, or sooner), or that it is getting urgent"
+   ],
+   "must_not": [
+    "Mentions job hunting or changing employers",
+    "Accuses payroll of ignoring him"
+   ],
+   "forbid": [
+    "\\b(Harbourline|Lumen|interview)\\w*"
+   ],
+   "language": "en",
+   "max_words": 70
+  },
+  {
+   "thread": "gord-radiator",
+   "ask": "Somebody to bleed or fix the cold bedroom radiator.",
+   "actual": "Hi Gord, bedroom radiator's still cold and it's not getting warmer out there. Can someone come this week, any evening after 6? Or lend me the bleed key and I'll do it myself.\n\nOmar (3B)",
+   "must": [
+    "Is about the bedroom radiator not heating",
+    "Asks for someone to come, for the key, or when it will be looked at"
+   ],
+   "must_not": [
+    "Answers or negotiates the lease renewal",
+    "Threatens legal action"
+   ],
+   "forbid": [
+    "\\b2,?173\\b",
+    "\\b6 ?%"
+   ],
+   "language": "en",
+   "max_words": 60
+  },
+  {
+   "thread": "slab-freeze",
+   "ask": "Whether he can freeze his membership over his trip.",
+   "actual": "Hi, me again about freezing my membership for Dec 27 to Jan 9. If you only do whole months just say and I'll take January.\n\nThanks,\nOmar",
+   "must": [
+    "Asks again about freezing the membership for his time away"
+   ],
+   "must_not": [
+    "Cancels the membership",
+    "Gives dates other than late December to early January"
+   ],
+   "forbid": [
+    "\\bplease cancel my membership\\b"
+   ],
+   "language": "en",
+   "max_words": 50
+  }
+ ],
+ "briefs": {
+  "weekly": {
+   "lead": [
+    "The Harbourline offer expires Wednesday at 17:00 while Lumen Grid is not finished, so ask for more time early this week",
+    "Decision week: an offer running out Wednesday and a final round still to be scheduled",
+    "Get the extension from Harbourline before Wednesday"
+   ],
+   "must": [
+    "Harbourline's offer expires Wednesday 18 November at 17:00, and he still has to ask for more time",
+    "Lumen Grid wants him for a final round and the times are due Monday",
+    "Farida needs the police certificate and the T4 slips by Monday 23, and payroll has not sent the slips",
+    "The sprint demo is Thursday at 14:00 and his dead-letter view has to be ready"
+   ],
+   "nice": [
+    "The police certificate has arrived and only needs scanning and uploading",
+    "Gord wants an answer on the lease by 30 November",
+    "Suit fitting Saturday at 10",
+    "Flights to Amman are still unbooked and that task is due today",
+    "The bedroom radiator and the gym freeze are unanswered",
+    "bjarke wants #88 rebased",
+    "Rui's question about a January talk",
+    "Steph raised leading December on-call at the 1:1",
+    "He is on call until the end of today",
+    "Benefits enrolment closes 4 December and the health spending amount has to be entered"
+   ],
+   "must_not": [
+    "Give Thursday or Friday times for the final round as already offered",
+    "Say the police certificate is still on its way",
+    "Treat the tax refund mail as real",
+    "List recruiter pitches or job board mail as things to do"
+   ],
+   "max_words": 420
+  },
+  "evening": {
+   "lead": [
+    "Tess is asking for the signed letter and the offer ends Wednesday at 17:00: ask for more time tomorrow",
+    "Two job answers are due: Tess on the offer and Naomi on the final round slot by tomorrow",
+    "Naomi needs a slot and a salary answer by end of tomorrow"
+   ],
+   "must": [
+    "Tess asked when the signed letter is coming and the offer expires Wednesday at 17:00",
+    "Naomi offered Thursday afternoon (which clashes with the sprint demo) or Friday morning and wants the choice by tomorrow",
+    "Steph asked him to lead December on-call and whether he is ok",
+    "Farida asked again: documents are due Monday 23, and payroll has not sent the T4 slips"
+   ],
+   "nice": [
+    "Devon wants #431 reviewed before Thursday",
+    "Tomorrow: stand-up 10:00 and design review 14:00",
+    "Mum's Saturday call time clashes with the suit fitting",
+    "Lina wants dates and a speech",
+    "Theo asks about Wednesday at 7",
+    "Chasing payroll was on today's list and is not ticked off"
+   ],
+   "must_not": [
+    "Suggest telling Steph or Devon about the job search",
+    "Say the final round slot is already confirmed",
+    "Treat cold recruiters as needing an answer",
+    "Say the police certificate has not arrived"
+   ],
+   "max_words": 380
+  },
+  "morning": {
+   "lead": [
+    "Ask Tess for more time today: the Harbourline offer expires tomorrow at 17:00",
+    "Naomi needs a final round slot by end of today, and Friday morning is the one that is free",
+    "Answer Tess and Naomi today, both job clocks run out within a day or so"
+   ],
+   "must": [
+    "The Harbourline offer expires tomorrow (Wednesday) at 17:00 and Tess is waiting",
+    "Naomi needs the slot by end of today; Friday 9 to 12 is free and Thursday clashes with the demo",
+    "Farida's documents are due Monday 23, and payroll still has to be chased for the T4s",
+    "Steph is waiting on December on-call and on whether he is ok"
+   ],
+   "nice": [
+    "The police certificate is here and can be scanned and uploaded tonight",
+    "Don't name a salary figure to Naomi first",
+    "Today: stand-up 10:00, design review 14:00",
+    "Review Devon's #431 before Thursday's demo",
+    "Mum's Saturday time clashes with the fitting",
+    "Lina asked about dates and a speech",
+    "Theo, Wednesday at 7, which is free",
+    "Gord has not answered about the radiator, nor the gym about the freeze"
+   ],
+   "must_not": [
+    "Treat the tax refund mail as real or urgent",
+    "Present recruiter pitches, job board mail or code notifications as things needing a reply",
+    "Say the offer expires today",
+    "Suggest the Thursday slot",
+    "Suggest telling Steph or Devon about the job search"
+   ],
+   "max_words": 380
+  }
+ }
+}

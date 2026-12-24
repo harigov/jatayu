@@ -1,0 +1,997 @@
+{
+ "areas": [
+  {
+   "id": "a-tidewell",
+   "name": "Tidewell",
+   "notes": "The company."
+  },
+  {
+   "id": "a-home",
+   "name": "Tasha and family",
+   "notes": ""
+  },
+  {
+   "id": "a-health",
+   "name": "Health",
+   "notes": ""
+  }
+ ],
+ "goals": [
+  {
+   "id": "g-raise",
+   "area": "a-tidewell",
+   "title": "Close the Series A by January 31",
+   "why": "So we can stop counting and go sell",
+   "notes": "",
+   "by": "2027-01-31",
+   "attention": "push"
+  },
+  {
+   "id": "g-carquinez",
+   "area": "a-tidewell",
+   "title": "Get Carquinez to renew",
+   "why": "Biggest customer, and every other district calls Dee before they call us",
+   "notes": "",
+   "by": "2027-01-15",
+   "attention": "push"
+  },
+  {
+   "id": "g-firmware",
+   "area": "a-tidewell",
+   "title": "Hire a firmware lead so Linnea can sleep",
+   "why": "",
+   "notes": "",
+   "by": "2026-12-15",
+   "attention": "nudge"
+  },
+  {
+   "id": "g-run",
+   "area": "a-health",
+   "title": "Run three times a week",
+   "why": "I'm a worse CEO when I don't",
+   "notes": "Slipping since mid October.",
+   "attention": "nudge"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-seriesa",
+   "name": "Series A",
+   "goal": "g-raise",
+   "area": null,
+   "notes": "Harrow is warm. Basin is maybe.",
+   "due": null
+  },
+  {
+   "id": "p-carquinez",
+   "name": "Carquinez renewal",
+   "goal": "g-carquinez",
+   "area": null,
+   "notes": "",
+   "due": "2027-01-15"
+  },
+  {
+   "id": "p-firmware",
+   "name": "Firmware lead",
+   "goal": "g-firmware",
+   "area": null,
+   "notes": "",
+   "due": null
+  },
+  {
+   "id": "p-thanksgiving",
+   "name": "Thanksgiving trip",
+   "goal": null,
+   "area": "a-home",
+   "notes": "",
+   "due": "2026-11-25"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t-jun",
+   "title": "Ask Jun for a second meeting",
+   "notes": "",
+   "due": "2026-11-09",
+   "priority": "medium",
+   "tags": [],
+   "project": "p-seriesa",
+   "created": "2026-11-05T11:20",
+   "done": "2026-11-09T08:52"
+  },
+  {
+   "id": "t-fwdtax",
+   "title": "Send the sales tax thing to Phil",
+   "due": "2026-11-09",
+   "priority": "medium",
+   "created": "2026-11-06T17:40",
+   "done": "2026-11-09T09:14",
+   "area": "a-tidewell"
+  },
+  {
+   "id": "t-margin",
+   "title": "Get gross margin out of Phil",
+   "notes": "Renata will ask. Don't guess it.",
+   "due": "2026-11-16",
+   "priority": "high",
+   "project": "p-seriesa",
+   "created": "2026-11-10T12:30",
+   "done": null
+  },
+  {
+   "id": "t-gilthanks",
+   "title": "Thank Gil for Harrow",
+   "due": "2026-11-10",
+   "priority": "low",
+   "project": "p-seriesa",
+   "created": "2026-11-10T12:31",
+   "done": "2026-11-10T18:06"
+  },
+  {
+   "id": "t-dataroom",
+   "title": "Put customer contracts in the data room",
+   "due": "2026-11-13",
+   "priority": "medium",
+   "project": "p-seriesa",
+   "created": "2026-11-10T12:32",
+   "done": "2026-11-13T17:45"
+  },
+  {
+   "id": "t-dee-call",
+   "title": "Call Dee about the offline sensors",
+   "due": "2026-11-12",
+   "priority": "urgent",
+   "project": "p-carquinez",
+   "created": "2026-11-12T07:35",
+   "done": "2026-11-12T10:20"
+  },
+  {
+   "id": "t-sunita",
+   "title": "Ask Sunita about board consent for Owen",
+   "due": "2026-11-16",
+   "priority": "high",
+   "project": "p-firmware",
+   "created": "2026-11-16T12:10",
+   "done": "2026-11-16T14:05"
+  },
+  {
+   "id": "t-dinner",
+   "title": "Book anniversary dinner (Sat 21)",
+   "notes": "Somewhere with a patio.",
+   "due": "2026-11-13",
+   "priority": "high",
+   "area": "a-home",
+   "created": "2026-10-28T22:10",
+   "done": null
+  },
+  {
+   "id": "t-mileage",
+   "title": "Reimburse Teo's mileage",
+   "due": "2026-11-06",
+   "priority": "low",
+   "area": "a-tidewell",
+   "created": "2026-10-30T16:00",
+   "done": null
+  },
+  {
+   "id": "t-dee-write",
+   "title": "Write Dee: what happened, when it's fixed",
+   "due": "2026-11-17",
+   "priority": "urgent",
+   "project": "p-carquinez",
+   "created": "2026-11-16T15:55",
+   "done": null
+  },
+  {
+   "id": "t-diligence",
+   "title": "Answer Renata's five questions",
+   "due": "2026-11-18",
+   "priority": "high",
+   "project": "p-seriesa",
+   "created": "2026-11-16T17:05",
+   "done": null
+  },
+  {
+   "id": "t-deck",
+   "title": "Deck: pipeline and why-now slides",
+   "due": "2026-11-18",
+   "priority": "medium",
+   "project": "p-seriesa",
+   "created": "2026-11-11T09:00",
+   "done": null
+  },
+  {
+   "id": "t-tax",
+   "title": "Sales tax notice - response in",
+   "notes": "Phil does the writing.",
+   "due": "2026-11-20",
+   "priority": "high",
+   "area": "a-tidewell",
+   "created": "2026-11-09T09:15",
+   "done": null
+  },
+  {
+   "id": "t-owen",
+   "title": "Close Owen (offer dies Friday)",
+   "due": "2026-11-20",
+   "priority": "high",
+   "project": "p-firmware",
+   "created": "2026-11-06T15:40",
+   "done": null
+  },
+  {
+   "id": "t-boots",
+   "title": "Boots and two spare nodes for Carquinez",
+   "due": "2026-11-19",
+   "priority": "medium",
+   "project": "p-carquinez",
+   "created": "2026-11-13T17:50",
+   "done": null
+  },
+  {
+   "id": "t-card",
+   "title": "Anniversary card - write it, don't just sign it",
+   "due": "2026-11-20",
+   "priority": "medium",
+   "area": "a-home",
+   "created": "2026-11-15T08:40",
+   "done": null
+  },
+  {
+   "id": "t-renewal",
+   "title": "Renewal quote to Dee before Thanksgiving",
+   "due": "2026-11-24",
+   "priority": "high",
+   "project": "p-carquinez",
+   "created": "2026-11-05T16:30",
+   "done": null
+  },
+  {
+   "id": "t-momgift",
+   "title": "Present for Mom's birthday",
+   "notes": "Dec 3.",
+   "due": "2026-11-28",
+   "priority": "low",
+   "area": "a-home",
+   "created": "2026-11-02T21:30",
+   "done": null
+  },
+  {
+   "id": "t-car",
+   "title": "Book a rental car for Thanksgiving",
+   "due": "2026-11-13",
+   "priority": "low",
+   "project": "p-thanksgiving",
+   "created": "2026-10-18T20:00",
+   "done": "2026-11-11T21:20"
+  },
+  {
+   "id": "t-web",
+   "title": "Rewrite the website homepage",
+   "priority": "low",
+   "area": "a-tidewell",
+   "created": "2026-08-11T10:00",
+   "done": null
+  },
+  {
+   "id": "t-soc",
+   "title": "Look into security audit vendors",
+   "priority": "low",
+   "area": "a-tidewell",
+   "created": "2026-09-03T14:00",
+   "done": null
+  },
+  {
+   "id": "t-drawer",
+   "title": "Fix the kitchen drawer",
+   "priority": "none",
+   "area": "a-home",
+   "created": "2026-09-20T11:00",
+   "done": null
+  }
+ ],
+ "calendars": [
+  {
+   "id": "cal",
+   "name": "Calendar",
+   "account": "work"
+  }
+ ],
+ "events": [
+  {
+   "id": "e-standup-1102",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-02T09:30",
+   "end": "2026-11-02T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-amara-1102",
+   "calendar": "cal",
+   "title": "Renewal pricing with Amara",
+   "start": "2026-11-02T11:00",
+   "end": "2026-11-02T11:30",
+   "location": "Office",
+   "with": [
+    "amara"
+   ]
+  },
+  {
+   "id": "e-1on1-1102",
+   "calendar": "cal",
+   "title": "Linnea 1:1",
+   "start": "2026-11-02T14:00",
+   "end": "2026-11-02T15:00",
+   "location": "Office",
+   "with": [
+    "linnea"
+   ]
+  },
+  {
+   "id": "e-standup-1103",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-03T09:30",
+   "end": "2026-11-03T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-owen-onsite",
+   "calendar": "cal",
+   "title": "Onsite: Owen Pryce (firmware lead)",
+   "start": "2026-11-03T13:00",
+   "end": "2026-11-03T16:00",
+   "location": "Office",
+   "with": [
+    "owen",
+    "linnea"
+   ]
+  },
+  {
+   "id": "e-standup-1104",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-04T09:30",
+   "end": "2026-11-04T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-gil-1104",
+   "calendar": "cal",
+   "title": "Gil monthly",
+   "start": "2026-11-04T16:00",
+   "end": "2026-11-04T16:45",
+   "location": "phone",
+   "with": [
+    "gil"
+   ]
+  },
+  {
+   "id": "e-standup-1105",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-05T09:30",
+   "end": "2026-11-05T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-jun-1105",
+   "calendar": "cal",
+   "title": "Basin Partners - Jun Takahashi (intro)",
+   "start": "2026-11-05T10:00",
+   "end": "2026-11-05T11:00",
+   "location": "Video",
+   "with": [
+    "jun"
+   ]
+  },
+  {
+   "id": "e-carq-1105",
+   "calendar": "cal",
+   "title": "Carquinez site walk",
+   "start": "2026-11-05T13:00",
+   "end": "2026-11-05T16:00",
+   "location": "Carquinez Water District yard, Martinez",
+   "with": [
+    "dee",
+    "teo"
+   ]
+  },
+  {
+   "id": "e-standup-1106",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-06T09:30",
+   "end": "2026-11-06T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-sunita-1106",
+   "calendar": "cal",
+   "title": "Sunita - offer paperwork",
+   "start": "2026-11-06T11:00",
+   "end": "2026-11-06T11:30",
+   "location": "phone",
+   "with": [
+    "sunita"
+   ]
+  },
+  {
+   "id": "e-standup-1109",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-09T09:30",
+   "end": "2026-11-09T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-1on1-1109",
+   "calendar": "cal",
+   "title": "Linnea 1:1",
+   "start": "2026-11-09T14:00",
+   "end": "2026-11-09T15:00",
+   "location": "Office",
+   "with": [
+    "linnea"
+   ]
+  },
+  {
+   "id": "e-standup-1110",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-10T09:30",
+   "end": "2026-11-10T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-harrow-1110",
+   "calendar": "cal",
+   "title": "Harrow Capital - first meeting",
+   "start": "2026-11-10T10:30",
+   "end": "2026-11-10T12:00",
+   "location": "Harrow, Menlo Park",
+   "with": [
+    "renata",
+    "colin"
+   ]
+  },
+  {
+   "id": "e-standup-1111",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-11T09:30",
+   "end": "2026-11-11T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-hire-1111",
+   "calendar": "cal",
+   "title": "Hiring call: Ines Valdivia (firmware)",
+   "start": "2026-11-11T15:00",
+   "end": "2026-11-11T15:45",
+   "location": "Video",
+   "with": [
+    "Ines Valdivia <ines.valdivia@fastpost.example>"
+   ]
+  },
+  {
+   "id": "e-standup-1112",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-12T09:30",
+   "end": "2026-11-12T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-incident",
+   "calendar": "cal",
+   "title": "Carquinez sensors - incident call",
+   "start": "2026-11-12T11:00",
+   "end": "2026-11-12T11:45",
+   "location": "Video",
+   "with": [
+    "linnea",
+    "dee"
+   ]
+  },
+  {
+   "id": "e-standup-1113",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-13T09:30",
+   "end": "2026-11-13T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-owen-q",
+   "calendar": "cal",
+   "title": "Owen - offer questions",
+   "start": "2026-11-13T12:30",
+   "end": "2026-11-13T13:00",
+   "location": "phone",
+   "with": [
+    "owen"
+   ]
+  },
+  {
+   "id": "e-allhands-1113",
+   "calendar": "cal",
+   "title": "Friday all hands",
+   "start": "2026-11-13T16:30",
+   "end": "2026-11-13T17:15",
+   "location": "Office",
+   "with": [
+    "linnea",
+    "teo",
+    "amara",
+    "mina"
+   ]
+  },
+  {
+   "id": "e-standup-1116",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-16T09:30",
+   "end": "2026-11-16T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-alder-1116",
+   "calendar": "cal",
+   "title": "Alder Basin procurement call",
+   "start": "2026-11-16T11:00",
+   "end": "2026-11-16T11:45",
+   "location": "Video",
+   "with": [
+    "gretchen",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-1on1-1116",
+   "calendar": "cal",
+   "title": "Linnea 1:1",
+   "start": "2026-11-16T14:30",
+   "end": "2026-11-16T15:30",
+   "location": "Office",
+   "with": [
+    "linnea"
+   ]
+  },
+  {
+   "id": "e-standup-1117",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-17T09:30",
+   "end": "2026-11-17T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-nell-1117",
+   "calendar": "cal",
+   "title": "Nell Ashby - catch up",
+   "start": "2026-11-17T11:00",
+   "end": "2026-11-17T11:45",
+   "location": "Video",
+   "with": [
+    "nell"
+   ]
+  },
+  {
+   "id": "e-hire-1117",
+   "calendar": "cal",
+   "title": "Hiring call: Tobias Lindqvist (firmware)",
+   "start": "2026-11-17T15:00",
+   "end": "2026-11-17T15:30",
+   "location": "Video",
+   "with": [
+    "Tobias Lindqvist <tlindqvist@fastpost.example>"
+   ]
+  },
+  {
+   "id": "e-standup-1118",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-18T09:30",
+   "end": "2026-11-18T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-hire-1118",
+   "calendar": "cal",
+   "title": "Ines Valdivia - second round",
+   "start": "2026-11-18T13:00",
+   "end": "2026-11-18T14:00",
+   "location": "Office",
+   "with": [
+    "Ines Valdivia <ines.valdivia@fastpost.example>",
+    "linnea"
+   ]
+  },
+  {
+   "id": "e-rollout-1118",
+   "calendar": "cal",
+   "title": "Carquinez sensors - where are we",
+   "start": "2026-11-18T16:00",
+   "end": "2026-11-18T16:30",
+   "location": "Office",
+   "with": [
+    "linnea",
+    "teo"
+   ]
+  },
+  {
+   "id": "e-dentist",
+   "calendar": "cal",
+   "title": "Dentist",
+   "start": "2026-11-19T08:15",
+   "end": "2026-11-19T09:00",
+   "location": "Grand Avenue Dental, Oakland"
+  },
+  {
+   "id": "e-standup-1119",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-19T09:30",
+   "end": "2026-11-19T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-carq-1119",
+   "calendar": "cal",
+   "title": "Carquinez site visit",
+   "start": "2026-11-19T12:00",
+   "end": "2026-11-19T16:00",
+   "location": "Carquinez Water District yard, Martinez",
+   "with": [
+    "dee",
+    "teo"
+   ]
+  },
+  {
+   "id": "e-standup-1120",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-20T09:30",
+   "end": "2026-11-20T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-debrief-1120",
+   "calendar": "cal",
+   "title": "Hiring debrief",
+   "start": "2026-11-20T13:30",
+   "end": "2026-11-20T14:15",
+   "location": "Office",
+   "with": [
+    "linnea"
+   ]
+  },
+  {
+   "id": "e-allhands-1120",
+   "calendar": "cal",
+   "title": "Friday all hands",
+   "start": "2026-11-20T16:30",
+   "end": "2026-11-20T17:15",
+   "location": "Office",
+   "with": [
+    "linnea",
+    "teo",
+    "amara",
+    "mina"
+   ]
+  },
+  {
+   "id": "e-anniv",
+   "calendar": "cal",
+   "title": "Anniversary - 6 years",
+   "start": "2026-11-21",
+   "end": "2026-11-21",
+   "all_day": true
+  },
+  {
+   "id": "e-standup-1123",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-23T09:30",
+   "end": "2026-11-23T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-alder-1123",
+   "calendar": "cal",
+   "title": "Alder Basin - security review",
+   "start": "2026-11-23T10:30",
+   "end": "2026-11-23T11:15",
+   "location": "Video",
+   "with": [
+    "gretchen",
+    "linnea"
+   ]
+  },
+  {
+   "id": "e-1on1-1123",
+   "calendar": "cal",
+   "title": "Linnea 1:1",
+   "start": "2026-11-23T14:00",
+   "end": "2026-11-23T15:00",
+   "location": "Office",
+   "with": [
+    "linnea"
+   ]
+  },
+  {
+   "id": "e-standup-1124",
+   "calendar": "cal",
+   "title": "Stand-up",
+   "start": "2026-11-24T09:30",
+   "end": "2026-11-24T09:45",
+   "location": "Office / video",
+   "with": [
+    "linnea",
+    "teo",
+    "mina",
+    "amara"
+   ]
+  },
+  {
+   "id": "e-gil-1124",
+   "calendar": "cal",
+   "title": "Board prep with Gil",
+   "start": "2026-11-24T16:00",
+   "end": "2026-11-24T17:00",
+   "location": "Foxglove, Oakland",
+   "with": [
+    "gil",
+    "linnea"
+   ]
+  },
+  {
+   "id": "e-flight-out",
+   "calendar": "cal",
+   "title": "Flight OAK-MSY CA 418 (lands 4:40pm New Orleans time)",
+   "start": "2026-11-25T10:35",
+   "end": "2026-11-25T14:40",
+   "location": "OAK Terminal 1",
+   "with": [
+    "tasha"
+   ]
+  },
+  {
+   "id": "e-thanksgiving",
+   "calendar": "cal",
+   "title": "Thanksgiving at Mom's, Baton Rouge",
+   "start": "2026-11-26",
+   "end": "2026-11-28",
+   "all_day": true,
+   "location": "Baton Rouge",
+   "with": [
+    "loretta",
+    "tasha"
+   ]
+  },
+  {
+   "id": "e-flight-back",
+   "calendar": "cal",
+   "title": "Flight MSY-OAK CA 431 (leaves 3:10pm New Orleans time)",
+   "start": "2026-11-29T13:10",
+   "end": "2026-11-29T17:40",
+   "location": "MSY",
+   "with": [
+    "tasha"
+   ]
+  }
+ ],
+ "blocks": [
+  {
+   "id": "b-deck-1113",
+   "title": "Deck",
+   "start": "2026-11-13T10:00",
+   "minutes": 120
+  },
+  {
+   "id": "b-run-1117",
+   "title": "Run",
+   "start": "2026-11-17T06:45",
+   "minutes": 45
+  },
+  {
+   "id": "b-deck-1117",
+   "title": "Deck",
+   "start": "2026-11-17T13:00",
+   "minutes": 90,
+   "task": "t-deck"
+  },
+  {
+   "id": "b-heads-1118",
+   "title": "Heads down",
+   "start": "2026-11-18T10:15",
+   "minutes": 120,
+   "task": "t-diligence"
+  },
+  {
+   "id": "b-run-1119",
+   "title": "Run",
+   "start": "2026-11-19T06:45",
+   "minutes": 45
+  },
+  {
+   "id": "b-heads-1119",
+   "title": "Heads down",
+   "start": "2026-11-19T10:00",
+   "minutes": 60
+  },
+  {
+   "id": "b-run-1121",
+   "title": "Run",
+   "start": "2026-11-21T08:00",
+   "minutes": 45
+  }
+ ],
+ "notes": [
+  {
+   "id": "n-money",
+   "title": "Money - do not forward",
+   "body": "Runway is **nine months** at current burn (as of Nov 1).\n\nTold: Gil, Linnea. Nobody else. Not in updates, not to funds, not to the team yet.\n\nPlan: term sheet by mid January or we cut the second hardware run.",
+   "created": "2026-11-06T22:14"
+  },
+  {
+   "id": "n-raise",
+   "title": "Raise tracker",
+   "body": "- Harrow (Renata, Colin): met 11/10. Want diligence. Partners next.\n- Basin (Jun): intro 11/5. Asked for a second meeting 11/9. Quiet.\n- Cormorant Fund: passed (too hardware)\n- Ledyard: not before Q1\n\nRound: $6M target.",
+   "created": "2026-11-05T21:00"
+  },
+  {
+   "id": "n-whynow",
+   "title": "Why now (deck)",
+   "body": "- State water-loss audit rule takes effect July 2027, utilities have to report and reduce\n- Pipe stock in most of our districts is past design life\n- Cellular modules finally cheap enough to leave a node in a valve box for 5 years",
+   "created": "2026-10-30T23:05"
+  },
+  {
+   "id": "n-owen",
+   "title": "Owen offer",
+   "body": "Sent 11/6. $172k, 0.6%, start Nov 30. Expires Fri 11/20.\n\nSunita: anything over 0.75% needs board approval.\n\nLinnea wants him badly. So do I.",
+   "created": "2026-11-06T15:45"
+  },
+  {
+   "id": "n-carquinez",
+   "title": "Carquinez renewal",
+   "body": "Pilot ends Jan 15. 60 nodes installed.\n\nDee takes renewals to the district board Dec 9, needs our quote before Thanksgiving.\n\nCurrent: $58k a year. Amara and I: hold flat.",
+   "created": "2026-11-02T11:35"
+  },
+  {
+   "id": "n-anniv",
+   "title": "Anniversary",
+   "body": "- Saturday 21\n- She mentioned that place with the back patio on Piedmont (Juniper Table?)\n- Last year I did flowers late. Not again.",
+   "created": "2026-10-28T22:12"
+  },
+  {
+   "id": "n-run",
+   "title": "Running",
+   "body": "Wk of Oct 19: 2\nWk of Oct 26: 1\nWk of Nov 2: 1\nWk of Nov 9: 0",
+   "created": "2026-10-25T09:30"
+  }
+ ],
+ "meeting_notes": [
+  {
+   "id": "m-carq",
+   "event": "e-carq-1105",
+   "body": "Walked the Alhambra Ave and Pine St zones with Dee and Teo. Node at Pine found the service line leak she'd been chasing since summer. She was happy about that one.\n\nShe wants the renewal number before Thanksgiving so it can go to the district board Dec 9.\n\n## Next steps\n- Me: renewal quote by Nov 24\n- Teo: swap the two cracked lids\n- Back on site Nov 19"
+  },
+  {
+   "id": "m-harrow",
+   "event": "e-harrow-1110",
+   "body": "Renata ran it. Colin took notes. She cared about churn and margin more than the leak demo. Asked twice why now.\n\nI didn't have a margin number and said I'd get it.\n\n## Next steps\n- Data room access for Colin\n- They send written questions\n- Partner meeting possible before Thanksgiving"
+  },
+  {
+   "id": "m-linnea",
+   "event": "e-1on1-1116",
+   "body": "Outage: she's found it, watchdog. Writing it up tonight. Don't tell Dee it's fixed until all 14 are back.\n\nOwen: she says December start is fine. Equity is my call and the board's.\n\n## Next steps\n- Linnea: root cause in writing, stage the rollout\n- Me: answer Dee once I have it, see what Sunita says"
+  }
+ ],
+ "plans": [
+  {
+   "period": "week",
+   "day": "2026-11-16",
+   "body": "- Dee gets a real answer on the outage\n- Margin out of Phil, then Harrow's written questions when they land\n- Owen: a yes before Friday\n- Tax response filed (Phil)\n- BOOK THE DINNER\n- Run twice at least",
+   "agreed": true
+  }
+ ]
+}

@@ -361,7 +361,7 @@ fn compose_task(kind: MessageKind, to: Option<&str>, voiced: bool) -> String {
 fn compose_system(kind: MessageKind, to: Option<&str>, voice: Option<&VoiceContext>) -> String {
     let task = compose_task(kind, to, voice.is_some());
     match voice {
-        Some(voice) => voice.writing_prompt(&task),
+        Some(voice) => voice.spoken_prompt(&task),
         None => format!("{task}\n\n{}", plain_rules()),
     }
 }

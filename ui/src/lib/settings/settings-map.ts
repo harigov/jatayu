@@ -739,6 +739,8 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     'remote images tracking privacy',
   ),
   e('writing', 'how', null, 'How you write', 'tone style voice instructions'),
+  e('writing', 'how', 'Your calendar', 'Calendar in mail', 'meeting times free busy reply'),
+  e('writing', 'how', 'Your notes and tasks', 'Notes and tasks in mail', 'reply context private'),
   e('writing', 'checks', null, 'Checks before sending', 'attachment recipient'),
   e('writing', 'learned', null, 'Learn from my replies', 'style notes'),
   e('feed', 'podcasts', null, 'Podcast downloads', 'episode transcribe ads'),

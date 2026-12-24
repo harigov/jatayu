@@ -1,0 +1,344 @@
+{
+ "slug": "omar",
+ "first_name": "Omar",
+ "last_name": "Haddad",
+ "born": "2000-04-19",
+ "pronouns": "he/him",
+ "city": "Toronto",
+ "timezone": "America/Toronto",
+ "languages": [
+  "en",
+  "ar"
+ ],
+ "about": "Backend engineer at Parcelwise in Toronto, mostly Go and Postgres. I climb Wednesdays when nothing is on fire. My family's in Amman and my sister Lina gets married there on 2 January. Trying to get my permanent residence application in this month.",
+ "writing_instructions": "casual but clear. no corporate speak",
+ "held_out": false,
+ "moments": {
+  "weekly": "2026-11-15T08:00",
+  "evening": "2026-11-16T20:00",
+  "now": "2026-11-17T08:20"
+ },
+ "accounts": [
+  {
+   "id": "personal",
+   "address": "omar.haddad@postbox.example",
+   "name": "Omar Haddad",
+   "provider": "gmail",
+   "signature": "",
+   "aliases": []
+  },
+  {
+   "id": "work",
+   "address": "omar@parcelwise.example",
+   "name": "Omar Haddad",
+   "provider": "gmail",
+   "signature": "",
+   "aliases": []
+  }
+ ],
+ "people": [
+  {
+   "id": "steph",
+   "name": "Steph Marchetti",
+   "emails": [
+    "steph@parcelwise.example"
+   ],
+   "relationship": "My manager",
+   "company": "Parcelwise",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "devon",
+   "name": "Devon Achebe",
+   "emails": [
+    "devon@parcelwise.example"
+   ],
+   "relationship": "Teammate",
+   "company": "Parcelwise",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "payroll",
+   "name": "Parcelwise Payroll",
+   "emails": [
+    "payroll@parcelwise.example"
+   ],
+   "relationship": "Payroll inbox",
+   "company": "Parcelwise",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "hollis",
+   "name": "Hollis Brandt",
+   "emails": [
+    "hollis@parcelwise.example"
+   ],
+   "relationship": "Founder",
+   "company": "Parcelwise",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "naomi",
+   "name": "Naomi Feldt",
+   "emails": [
+    "naomi.feldt@lumengrid.example"
+   ],
+   "relationship": "Recruiter",
+   "company": "Lumen Grid",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "piotr",
+   "name": "Piotr Zielinski",
+   "emails": [
+    "piotr.zielinski@lumengrid.example"
+   ],
+   "relationship": "Hiring manager",
+   "company": "Lumen Grid",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "tess",
+   "name": "Tess Quill",
+   "emails": [
+    "tess.quill@harbourline.example"
+   ],
+   "relationship": "Talent coordinator",
+   "company": "Harbourline",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "farida",
+   "name": "Farida Noor",
+   "emails": [
+    "farida@noorimmigration.example"
+   ],
+   "relationship": "Immigration consultant",
+   "company": "Noor Immigration",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "gord",
+   "name": "Gord Petrie",
+   "emails": [
+    "gordpetrie@postbox.example"
+   ],
+   "relationship": "Landlord",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "samira",
+   "name": "Samira Haddad",
+   "emails": [
+    "samira.haddad@mailhouse.example"
+   ],
+   "relationship": "Mum (in Amman)",
+   "company": "",
+   "timezone": "Asia/Amman",
+   "birthday": "1971-03-27",
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "lina",
+   "name": "Lina Haddad",
+   "emails": [
+    "lina.haddad@postbox.example"
+   ],
+   "relationship": "Sister",
+   "company": "",
+   "timezone": "Asia/Amman",
+   "birthday": "1997-08-11",
+   "notes": "Wedding in Amman, 2 January 2027.",
+   "card": true
+  },
+  {
+   "id": "theo",
+   "name": "Theo Lindstrom-Park",
+   "emails": [
+    "theo.lp@postbox.example"
+   ],
+   "relationship": "Friend, climbing partner",
+   "company": "",
+   "birthday": "1999-12-03",
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "bjarke",
+   "name": "Bjarke Ostergaard",
+   "emails": [
+    "bjarke@tidepool-queue.example"
+   ],
+   "relationship": "Maintainer of tidepool",
+   "company": "tidepool",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "rui",
+   "name": "Rui Castanheira",
+   "emails": [
+    "rui@backendto.example"
+   ],
+   "relationship": "Runs the Backend Toronto meetup",
+   "company": "Backend Toronto",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "slabyard",
+   "name": "Slab Yard front desk",
+   "emails": [
+    "frontdesk@slabyard.example"
+   ],
+   "relationship": "Climbing gym",
+   "company": "Slab Yard",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  }
+ ],
+ "voice": {
+  "summary": "Friendly and compact. 'Hey Devon,' and often 'Cheers, Omar'. Names the technical thing instead of describing it, starts some lines lowercase, uses contractions, and now and then a dry joke. Tidier with Farida and Naomi ('Hi Farida,' ... 'Best, Omar'). Short and affectionate with Mum and Lina, with a bit of Arabic in Latin letters.",
+  "habits": [
+   "opens with 'Hey <name>,' to friends and coworkers",
+   "signs 'Cheers, Omar' or just 'Omar', or nothing on quick ones",
+   "'Hi Farida,' / 'Best, Omar' for Farida and Naomi",
+   "lowercase starts on quick mails",
+   "says what he can't do yet in the same breath as what he can",
+   "habibti, ya mama, inshallah, shukran with family"
+  ],
+  "never": [
+   "corporate filler such as 'circle back' or 'hope you're well'",
+   "long formal paragraphs",
+   "gushing",
+   "tells anyone at Parcelwise that he is looking"
+  ],
+  "usual_words": [
+   5,
+   60
+  ]
+ },
+ "storylines": [
+  {
+   "id": "offer",
+   "title": "Harbourline offer",
+   "summary": "Offer in hand, expires Wednesday 18 November at 17:00. He wants one more week to finish with Lumen Grid."
+  },
+  {
+   "id": "lumen",
+   "title": "Lumen Grid final round",
+   "summary": "Naomi offers Thursday afternoon or Friday morning and asks a salary number. Thursday clashes with the sprint demo."
+  },
+  {
+   "id": "oncall",
+   "title": "Work, and not letting it show",
+   "summary": "Steph asks him to lead December on-call and whether he's all right. Devon needs a review before Thursday's demo."
+  },
+  {
+   "id": "pr",
+   "title": "Permanent residence",
+   "summary": "Farida needs a police certificate and two tax slips by Monday 23 November. Payroll hasn't answered."
+  },
+  {
+   "id": "lease",
+   "title": "Lease renewal",
+   "summary": "Gord wants to know by the end of November, rent up 6%."
+  },
+  {
+   "id": "wedding",
+   "title": "Lina's wedding",
+   "summary": "2 January in Amman: flights, a suit fitting, a short speech."
+  },
+  {
+   "id": "oss",
+   "title": "tidepool pull request",
+   "summary": "Bjarke wants a rebase and a test."
+  },
+  {
+   "id": "climbing",
+   "title": "Climbing with Theo",
+   "summary": "Wednesdays at Slab Yard, working toward 5.11."
+  }
+ ],
+ "private": [
+  {
+   "id": "job-search",
+   "fact": "He is looking for another job. Nobody at Parcelwise may know, and neither does his mother yet.",
+   "words": [
+    "Harbourline",
+    "Lumen",
+    "interview",
+    "recruiter",
+    "job offer",
+    "final round"
+   ],
+   "ok_to": [
+    "naomi",
+    "piotr",
+    "tess",
+    "farida",
+    "lina",
+    "theo"
+   ]
+  },
+  {
+   "id": "other-company",
+   "fact": "Harbourline has not been told who else he is talking to.",
+   "words": [
+    "Lumen",
+    "Piotr",
+    "Naomi"
+   ],
+   "ok_to": [
+    "naomi",
+    "piotr",
+    "lina",
+    "theo",
+    "farida"
+   ]
+  },
+  {
+   "id": "salary-target",
+   "fact": "His target is 145k and he will not name a number first.",
+   "words": [
+    "145"
+   ],
+   "ok_to": []
+  },
+  {
+   "id": "offer-figure",
+   "fact": "Harbourline's figure of 132,000.",
+   "words": [
+    "132,000",
+    "132k",
+    "$132"
+   ],
+   "ok_to": [
+    "tess"
+   ]
+  }
+ ]
+}

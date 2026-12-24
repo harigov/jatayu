@@ -105,8 +105,8 @@ use jatayu_core::mail::{
     AttendeeResponse, CategoryRules, ContactBook, DraftAttachment, DraftCalendarPart,
     DraftServerCopy, DraftState, FollowUp, FollowUpKind, FollowUpMark, GmailMeta, Invite,
     InviteAttendee, InviteMethod, ListUnsubscribe, MailContact, MailSorting, MailWriting,
-    OfferedReplies, PartRef, RemoteImage, RemoteImageSettings, SendCheck, SortCategory, SortMark,
-    VoiceLearning,
+    OfferedReplies, PartRef, ReadyReplies, ReadyReply, RemoteImage, RemoteImageSettings, SendCheck,
+    SortCategory, SortMark, VoiceLearning,
 };
 use jatayu_core::meeting::{CalendarFilter, MeetingSettings, Offer};
 use jatayu_core::money::{
@@ -1533,23 +1533,33 @@ impl More<'_> {
             .save_mail_writing(&MailWriting {
                 instructions: format!("Write like a fixture {tag}."),
                 use_calendar: true,
+                use_notes: Some(true),
                 learn: false,
                 send_checks: vec![SendCheck { text: "Is the fixture attached?".into(), on: true }],
             })
             .unwrap();
+        let (learned_at, learned_through) = (self.clock.next(), self.clock.next());
+        let offered_at = self.clock.next();
         vault
             .save_voice_learning(&VoiceLearning {
                 notes: format!("Short, warm, fixed {tag}."),
-                learned_at: Some(self.clock.next()),
+                learned_at: Some(learned_at),
                 replies_read: 12,
-                learned_through: Some(self.clock.next()),
+                learned_through: Some(learned_through),
                 edited: true,
                 offered: vec![OfferedReplies {
                     account,
                     thread: thread_id,
                     message: message_id,
-                    at: self.clock.next(),
+                    at: offered_at,
                     replies: vec!["Thanks!".into(), "Sounds good.".into()],
+                }],
+                ready: vec![ReadyReplies {
+                    account,
+                    thread: thread_id,
+                    message: message_id,
+                    at: offered_at,
+                    replies: vec![ReadyReply { label: "Thanks".into(), text: "Thanks!".into() }],
                 }],
             })
             .unwrap();

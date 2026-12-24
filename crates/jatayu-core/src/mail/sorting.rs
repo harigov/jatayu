@@ -211,17 +211,17 @@ pub fn starting_categories() -> Vec<SortCategory> {
             "Priority",
             "A real person directly asks you to do, answer or decide something; a deadline or a \
              time-sensitive matter involves you; or someone is waiting on you. Not: FYI updates, \
-             anything automated, threads you are only cc'd on, or a pitch from somebody you have \
-             never written to, however personal or urgent it sounds.",
+             anything automated even when it asks you to act, threads you are only cc'd on, or a \
+             pitch from somebody you have never written to, however personal or urgent it sounds.",
             Category::Priority,
         ),
         category(
             "people",
             "People",
-            "Written by a real person, to you, and worth reading: conversations, replies, \
-             introductions and updates from people you know or work with, that do not need \
-             anything from you soon. Not: sales, recruiting or partnership pitches from people \
-             you have never written to.",
+            "Written by a real person you know, work with or have dealings with: conversations, \
+             replies, plans, news and updates, and somebody writing to arrange a time. Not: a \
+             stranger's sales, recruiting, partnership, press or event pitch, however friendly; \
+             that is Pitches.",
             Category::Important,
         ),
         newsletters(),
@@ -229,22 +229,25 @@ pub fn starting_categories() -> Vec<SortCategory> {
         category(
             "receipts",
             "Receipts",
-            "Orders, receipts, invoices, payment confirmations, bills and shipping or delivery \
-             updates.",
+            "Orders, receipts, invoices, payment confirmations, bills, bookings and tickets, \
+             subscription renewals and shipping or delivery updates.",
             Category::Notification,
         ),
         category(
             "notifications",
             "Notifications",
-            "Automated messages from apps and services: alerts, account and security notices, \
-             sign-in codes, calendar notices, comments and mentions.",
+            "Automated messages sent by a system and not typed by a person: alerts, reminders, \
+             reports, statements and documents ready to view, status changes, account and \
+             security notices, filings, forms and deadlines from a school, employer, bank, court, \
+             clinic or landlord's system, comments and mentions.",
             Category::Notification,
         ),
         category(
             "calendar",
             "Calendar",
-            "Invitations to meetings and events, their updates and cancellations, and replies to \
-             them.",
+            "Sent by a calendar app: an invitation to an event, its update or cancellation, or \
+             somebody's yes or no to it. Not: a person writing in their own words about when to \
+             meet.",
             Category::Notification,
         ),
         category(
@@ -257,16 +260,17 @@ pub fn starting_categories() -> Vec<SortCategory> {
         category(
             "pitches",
             "Pitches",
-            "Unsolicited mail from somebody you have never written to who wants something from \
-             you: sales, partnerships, investment or advertising offers, recruiting, link \
-             building, PR, podcast or event pitches, requests for a demo or a quick call, and \
-             their \"just following up\" emails.",
+            "A stranger you have never written to who wants something from you: sales, \
+             partnerships, investment or advertising offers, recruiting, link building, PR, \
+             podcast or event pitches, a demo or a quick call, and their \"just following up\" \
+             emails. It often opens with something about you or your work.",
             Category::Other,
         ),
         category(
             "other",
             "Other",
-            "Anything that fits none of the other categories.",
+            "Only when none of the others fits. Mail sent by a system is Notifications, and mail \
+             from a person is People.",
             Category::Other,
         ),
     ]
@@ -555,10 +559,22 @@ mod tests {
         let ids: Vec<&str> = s.categories.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids.last(), Some(&"other"), "Other stays the catch-all, last");
         assert_eq!(ids[ids.len() - 2], "pitches", "and Pitches is just before it");
-        for id in ["needs-you", "people"] {
-            let said = &s.by_id(id).unwrap().description;
-            assert!(said.contains("never written to"), "{id} says what it is not: {said}");
-        }
+        let asks = &s.by_id("needs-you").unwrap().description;
+        assert!(asks.contains("never written to"), "says what it is not: {asks}");
+        let people = &s.by_id("people").unwrap().description;
+        assert!(people.contains("that is Pitches"), "says where a stranger's goes: {people}");
+    }
+
+    /// A model sorting by these words alone put a school's reminder under
+    /// Calendar, a friend's "are you free on Friday" with it, and a bank's
+    /// notice under Other: each says now what it is and where the rest goes.
+    #[test]
+    fn machines_mail_and_a_persons_are_told_apart_in_so_many_words() {
+        let s = MailSorting::default();
+        let said = |id: &str| s.by_id(id).unwrap().description.clone();
+        assert!(said("notifications").contains("not typed by a person"));
+        assert!(said("calendar").contains("Not: a person writing"));
+        assert!(said("other").contains("Notifications") && said("other").contains("People"));
     }
 
     #[test]

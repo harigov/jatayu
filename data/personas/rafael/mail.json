@@ -1,0 +1,1395 @@
+{
+ "threads": [
+  {
+   "id": "marlene-sept",
+   "account": "casa",
+   "subject": "Sept paperwork. again.",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "marlene-sept-1",
+     "at": "2026-10-07T08:02",
+     "from": "marlene",
+     "to": [
+      "me"
+     ],
+     "body": "Rafael. I have September's card statements and nothing else. I need the daily Z reports, the two produce invoices that live in your apron, and the payroll hours for the week of the 21st. Friday, hon. FRIDAY, not your Friday.\n\nM."
+    },
+    {
+     "id": "marlene-sept-2",
+     "at": "2026-10-09T23:56",
+     "from": "me",
+     "to": [
+      "marlene"
+     ],
+     "body": "here. its still friday for 4 minutes. the apron had 3 invoices not 2 so u owe me. hours Kayla sends u monday",
+     "attachments": [
+      "Z_reports_sept.pdf",
+      "IMG_2107.jpg",
+      "IMG_2108.jpg",
+      "IMG_2109.jpg"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "kayla-ice",
+   "account": "casa",
+   "subject": "ice machine",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "kayla-ice-1",
+     "at": "2026-10-10T16:12",
+     "from": "kayla",
+     "to": [
+      "me"
+     ],
+     "body": "hey boss!! the ice machine is doing the dying goose noise again and it's only making like half. I put two bags from the corner store in the chest so we're ok for tonight. want me to call someone or do you want to do your thing?"
+    },
+    {
+     "id": "kayla-ice-2",
+     "at": "2026-10-10T16:20",
+     "from": "me",
+     "to": [
+      "kayla"
+     ],
+     "body": "kick it on the left side. low. if its still a goose monday i call Mickey"
+    }
+   ]
+  },
+  {
+   "id": "tony-price",
+   "account": "casa",
+   "subject": "bacalhau",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "tony-price-1",
+     "at": "2026-10-13T07:12",
+     "from": "tony",
+     "to": [
+      "me"
+     ],
+     "body": "Rafa!! Bom dia meu amigo, como é que é?\n\nOlha... não me mates. O bacalhau graúdo vai para $212 a caixa a partir de segunda. It's not me, é a Islândia, the boat, the dollar, everybody. I held it since June, you know this.\n\nQueres as 6 de sempre? Diz alguma coisa. Beijinhos à Luciana"
+    },
+    {
+     "id": "tony-price-2",
+     "at": "2026-10-13T09:03",
+     "from": "me",
+     "to": [
+      "tony"
+     ],
+     "body": "Bom dia Tony. 212?? the fish is coming first class? ok send 6, but next dinner u pay the wine. And favor, can the guy come after 10 tuesday, nobody opens at 7. Abraço"
+    },
+    {
+     "id": "tony-price-3",
+     "at": "2026-10-13T09:19",
+     "from": "tony",
+     "to": [
+      "me"
+     ],
+     "body": "eheh deal, the wine is on me... the CHEAP one. 6 caixas terça, depois das 10. abraço"
+    }
+   ]
+  },
+  {
+   "id": "stuart-door",
+   "account": "casa",
+   "subject": "back door / rain in the storage",
+   "storyline": "lease",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "stuart-door-1",
+     "at": "2026-10-07T09:14",
+     "from": "me",
+     "to": [
+      "stuart"
+     ],
+     "body": "Stuart, last night the rain came in by the back door into the storage, we lost 2 bags of rice and a box of napkins. The closer on the door is broken too. Who fixes, you or me?"
+    },
+    {
+     "id": "stuart-door-2",
+     "at": "2026-10-08T11:02",
+     "from": "stuart",
+     "to": [
+      "me"
+     ],
+     "body": "Rafael,\n\nPer Section 9, interior hardware, including door closers, is the tenant's responsibility. The drain above the rear entry is ownership's. I will arrange for a contractor to inspect the drain next week."
+    },
+    {
+     "id": "stuart-door-3",
+     "at": "2026-10-16T12:40",
+     "from": "me",
+     "to": [
+      "stuart"
+     ],
+     "body": "the man came this morning, the drain was full of leafs. thank you. the door i fix myself"
+    }
+   ]
+  },
+  {
+   "id": "reviewnest-oct",
+   "account": "casa",
+   "subject": "Ana G. left you a 5-star review",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "reviewnest-oct-1",
+     "at": "2026-10-19T09:00",
+     "from": "ReviewNest <notifications@reviewnest.example>",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Casa Costa has a new review\n\n★★★★★  Ana G.\n\"Tastes like my grandmother's house, and louder.\"\n\nReply to this review? Businesses that respond are viewed 30% more often.\nhttps://biz.reviewnest.example/casa-costa/reply/51902\n\nYour page this month: 4.5 average, 311 reviews, 1,204 views\nSee your page: https://biz.reviewnest.example/casa-costa\n\nYou get these alerts because you claimed this business on ReviewNest.\nManage email preferences: https://biz.reviewnest.example/email",
+     "headers": {
+      "list_unsubscribe": "<https://biz.reviewnest.example/email>",
+      "list_id": "alerts.reviewnest.example",
+      "precedence": "bulk"
+     },
+     "read": true
+    }
+   ]
+  },
+  {
+   "id": "paulo-outubro",
+   "account": "casa",
+   "subject": "Então primo?",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "paulo-outubro-1",
+     "at": "2026-10-18T11:36",
+     "from": "paulo",
+     "to": [
+      "me"
+     ],
+     "body": "Primo!!\n\nEntão, estás vivo? A minha mãe diz que sonhou contigo e que estavas magro, o que eu acho impossível.\n\nAqui tudo na mesma. Chove, o telhado da garagem meteu água outra vez, o vizinho comprou um barco que não cabe no canal. A Inês começou na escola nova e já manda em toda a gente.\n\nE o restaurante? Ainda há americanos a pedir ketchup para o bacalhau?\n\nAbraço grande para ti, para a Luciana e para a miúda."
+    },
+    {
+     "id": "paulo-outubro-2",
+     "at": "2026-10-19T00:14",
+     "from": "me",
+     "to": [
+      "paulo"
+     ],
+     "body": "Paulo! tudo bem. Magro é mentira, diz à tia que pode dormir descansada. O ketchup foi só um e pu-lo na rua. A tua garagem e a minha cozinha são primas, aqui tambem entrou agua. Manda ovos moles que a Bia pede. Abraço"
+    },
+    {
+     "id": "paulo-outubro-3",
+     "at": "2026-10-19T13:02",
+     "from": "paulo",
+     "to": [
+      "me"
+     ],
+     "body": "Mando os ovos moles se tu pagares os portes, que custam mais que os ovos. Ahahah. Abraços"
+    }
+   ]
+  },
+  {
+   "id": "ze-inverno",
+   "account": "casa",
+   "subject": "menu de inverno",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "ze-inverno-1",
+     "at": "2026-10-19T15:40",
+     "from": "ze",
+     "to": [
+      "me"
+     ],
+     "body": "rafa para o inverno meto a sopa da pedra outra vez e tiro o polvo. o polvo está a um preço que é uma vergonha"
+    },
+    {
+     "id": "ze-inverno-2",
+     "at": "2026-10-19T16:02",
+     "from": "me",
+     "to": [
+      "ze"
+     ],
+     "body": "A sopa sim. O polvo fica, ao fim de semana a malta vem por ele. Sobe o preço"
+    },
+    {
+     "id": "ze-inverno-3",
+     "at": "2026-10-19T16:10",
+     "from": "ze",
+     "to": [
+      "me"
+     ],
+     "body": "entao 32. menos que isso nao cozinho"
+    },
+    {
+     "id": "ze-inverno-4",
+     "at": "2026-10-19T16:11",
+     "from": "me",
+     "to": [
+      "ze"
+     ],
+     "body": "32. manda"
+    }
+   ]
+  },
+  {
+   "id": "bia-fieldtrip",
+   "account": "casa",
+   "subject": "trip form",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "bia-fieldtrip-1",
+     "at": "2026-10-22T15:31",
+     "from": "bia",
+     "to": [
+      "me"
+     ],
+     "body": "dad the museum form is on the counter under the oranges. i need it signed by tmrw and $30. mom said ask you which means yes"
+    },
+    {
+     "id": "bia-fieldtrip-2",
+     "at": "2026-10-22T16:05",
+     "from": "me",
+     "to": [
+      "bia"
+     ],
+     "body": "signed. 30 is in the blue cup. dont take the 50. love u"
+    }
+   ]
+  },
+  {
+   "id": "linen-stains",
+   "account": "casa",
+   "subject": "tablecloths",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "linen-stains-1",
+     "at": "2026-10-20T15:15",
+     "from": "me",
+     "to": [
+      "Rhonda Pietrowski <rhonda@crisplinen.example>"
+     ],
+     "body": "Hi Rhonda, 6 tablecloths came back with stains and 2 are not even ours, they have blue edge. This is the second time this month. I want a credit on this bill. Rafael, Casa Costa",
+     "attachments": [
+      "IMG_2188.jpg"
+     ]
+    },
+    {
+     "id": "linen-stains-2",
+     "at": "2026-10-21T08:47",
+     "from": "Rhonda Pietrowski <rhonda@crisplinen.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Good morning, Mr. Costa. I have noted your concern. Soiled returns are reviewed at the plant and some staining may be classified as pre-existing. I'll update the account once I hear back."
+    },
+    {
+     "id": "linen-stains-3",
+     "at": "2026-10-21T09:30",
+     "from": "me",
+     "to": [
+      "Rhonda Pietrowski <rhonda@crisplinen.example>"
+     ],
+     "body": "Rhonda the stain is pre existing because u didnt wash it. A customer pays $40 for a fish and i cant put him on a yellow table. Credit please, and take back the blue ones, i dont want to recieve them again"
+    },
+    {
+     "id": "linen-stains-4",
+     "at": "2026-10-27T14:05",
+     "from": "Rhonda Pietrowski <rhonda@crisplinen.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Mr. Costa, a credit of $48.00 has been approved and will appear on your November invoice. The driver will collect the two blue-bordered cloths on Friday."
+    }
+   ]
+  },
+  {
+   "id": "amelia-fado",
+   "account": "casa",
+   "subject": "sexta",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "amelia-fado-1",
+     "at": "2026-10-27T23:58",
+     "from": "me",
+     "to": [
+      "amelia"
+     ],
+     "body": "Amélia boa noite. Desculpa dizer isto tão em cima: tenho de cancelar o fado desta sexta. Só tenho 14 reservas e não dá para pagar aos dois. Não é por ti, sabes. Em Dezembro falamos e pago-te o jantar. Um beijo"
+    },
+    {
+     "id": "amelia-fado-2",
+     "at": "2026-10-28T10:30",
+     "from": "amelia",
+     "to": [
+      "me"
+     ],
+     "body": "Ó Rafael, que pena. O Armindo já tinha trocado um casamento para ir tocar... enfim, eu falo com ele. Em Dezembro não me falhes, e o jantar são dois, o meu e o dele."
+    },
+    {
+     "id": "amelia-fado-3",
+     "at": "2026-10-28T15:12",
+     "from": "me",
+     "to": [
+      "amelia"
+     ],
+     "body": "Combinado, dois. E o Armindo bebe, ja sei. Obrigado por perceberes"
+    }
+   ]
+  },
+  {
+   "id": "vanessa-cake",
+   "account": "casa",
+   "subject": "cake on saturday?",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "vanessa-cake-1",
+     "at": "2026-10-29T12:20",
+     "from": "Vanessa Abreu <vanessa.abreu@inbox.example>",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Hi! We have a table for 8 Saturday at 7 under Abreu. It's my husband's 40th, can I bring a cake from outside? Is there a fee??"
+    },
+    {
+     "id": "vanessa-cake-2",
+     "at": "2026-10-29T15:36",
+     "from": "me:info@casacosta.example",
+     "to": [
+      "Vanessa Abreu <vanessa.abreu@inbox.example>"
+     ],
+     "body": "Hi Vanessa, yes of course, bring it, give it to Kayla at the door and we keep it cold. No charge, the candles are on us. See you saturday, parabens to your husband"
+    }
+   ]
+  },
+  {
+   "id": "essex-bill",
+   "account": "casa",
+   "subject": "Your Essex Power & Gas bill is ready",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "essex-bill-1",
+     "at": "2026-11-03T06:10",
+     "from": "Essex Power & Gas <billing@essexpg.example>",
+     "to": [
+      "me"
+     ],
+     "body": "ESSEX POWER & GAS\nYour bill is ready\n\nAccount ending 4471\nService address: Ferry Street, Newark NJ\nBilling period: 10/01/2026 to 10/31/2026\n\nElectric ............ $1,312.40\nGas ................. $651.78\nAmount due .......... $1,964.18\nDue date ............ 11/17/2026\n\nAutoPay: not enrolled\n\nView and pay: https://my.essexpg.example/bill\n\nSmell gas? Leave the building, then call 973-555-0111 from outside.\nPlease do not reply to this email. Messages sent to this address are not read.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bank-statement",
+   "account": "casa",
+   "subject": "Your October statement is available",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "bank-statement-1",
+     "at": "2026-11-04T04:02",
+     "from": "Doremus Community Bank <alerts@doremusbank.example>",
+     "to": [
+      "me"
+     ],
+     "body": "A new statement is available for your business checking account ending 0926.\n\nSign in to view it: https://online.doremusbank.example\n\nWe will never ask for your password or PIN by email. Doremus Community Bank, Member FDIC. To change your alert settings, sign in and choose Alerts.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "gil-alvarinho",
+   "account": "casa",
+   "subject": "Alvarinho para Dezembro",
+   "storyline": "wine",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "gil-alvarinho-1",
+     "at": "2026-11-05T08:45",
+     "from": "me",
+     "to": [
+      "gil"
+     ],
+     "body": "Gil bom dia, tudo bem? Em Dezembro tenho festas quase todos os sabados. Consegues 8 caixas de Alvarinho até ao dia 27? E diz-me o preço. Abraço"
+    }
+   ]
+  },
+  {
+   "id": "inspection-report",
+   "account": "casa",
+   "subject": "Inspection report: Casa Costa, 11/05/2026",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "inspection-report-1",
+     "at": "2026-11-05T15:40",
+     "from": "Newark Health Department <no-reply@newarkhealth.example>",
+     "to": [
+      "me"
+     ],
+     "body": "RETAIL FOOD ESTABLISHMENT INSPECTION REPORT\n\nEstablishment: Casa Costa\nDate of inspection: 11/05/2026\nResult: CONDITIONAL. Re-inspection required.\n\nViolation 1 (critical): Walk-in cooler holding at 46°F. Cold holding must be 41°F or below.\nViolation 2: Food handler certificate not available for one employee.\n\nRe-inspection scheduled: 11/19/2026, 10:00 AM.\n\nThe full report is attached. This mailbox is not monitored.",
+     "attachments": [
+      "inspection_11052026.pdf"
+     ],
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "tidepool-pitch",
+   "account": "casa",
+   "subject": "Rafael, are you overpaying on card fees?",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "tidepool-pitch-1",
+     "at": "2026-11-02T07:00",
+     "from": "Brent Kowal <brent@tidepoolpayments.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Rafael,\n\nMost independent restaurants we audit are overpaying 0.6 to 1.1 points on card processing without knowing it. On your estimated volume that's real money.\n\nI can do a free statement review in 12 minutes. Does Tuesday or Wednesday work?\n\nBrent\nTidepool Payments\nReply STOP to opt out."
+    },
+    {
+     "id": "tidepool-pitch-2",
+     "at": "2026-11-06T07:00",
+     "from": "Brent Kowal <brent@tidepoolpayments.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Rafael, bumping this to the top of your inbox! I know restaurant owners are slammed. If now isn't the time, just tell me which month is. 🙂"
+    },
+    {
+     "id": "tidepool-pitch-3",
+     "at": "2026-11-06T09:14",
+     "from": "me",
+     "to": [
+      "Brent Kowal <brent@tidepoolpayments.example>"
+     ],
+     "body": "no thank you. no month. please stop"
+    }
+   ]
+  },
+  {
+   "id": "merchants-news",
+   "account": "casa",
+   "subject": "Ironbound Merchants: holiday lights, parking, meeting 12/2",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "merchants-news-1",
+     "at": "2026-11-06T12:00",
+     "from": "Ironbound Merchants Association <news@ironboundmerchants.example>",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "IRONBOUND MERCHANTS ASSOCIATION\nNovember news\nView in your browser: https://ironboundmerchants.example/news/2026-11\n\nHOLIDAY LIGHTS\nCrews will be on Ferry Street the week of November 23, from 6 to 11 AM. Please keep sidewalk signs and deliveries clear of the curb.\n\nSATURDAY PARKING\nThe city has approved two hours of free parking on Saturdays in December. Window signs can be picked up at the office.\n\nGREASE TRAPS\nThe city reminds food businesses to keep service receipts on site.\n\nMEMBER NEWS\nCongratulations to Nunes Hardware on 40 years.\n\nGENERAL MEETING\nWednesday, December 2, 9:00 AM, at the association office. Coffee provided.\n\nDues for 2027 are now open: https://ironboundmerchants.example/dues\n\nYou are receiving this as a registered business in the district.\nUnsubscribe: https://ironboundmerchants.example/u/218",
+     "headers": {
+      "list_unsubscribe": "<https://ironboundmerchants.example/u/218>",
+      "list_id": "news.ironboundmerchants.example",
+      "precedence": "bulk"
+     },
+     "read": false
+    }
+   ]
+  },
+  {
+   "id": "dubrow-invite",
+   "account": "casa",
+   "subject": "Invitation: College planning meeting, Bia Costa",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "dubrow-invite-1",
+     "at": "2026-11-06T14:20",
+     "from": "dubrow",
+     "to": [
+      "me",
+      "luciana"
+     ],
+     "body": "Carol Dubrow has invited you to College planning meeting, Bia Costa.\n\nMonday, November 23, 6:00 to 7:00 PM, Harborview Prep, room 114.\n\nPlease bring any questions about deadlines and financial aid forms.",
+     "invite": {
+      "title": "College planning meeting, Bia",
+      "start": "2026-11-23T18:00",
+      "end": "2026-11-23T19:00",
+      "location": "Harborview Prep, room 114",
+      "response": "accepted"
+     }
+    }
+   ]
+  },
+  {
+   "id": "paulo-natal",
+   "account": "casa",
+   "subject": "Natal",
+   "storyline": "christmas",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "paulo-natal-1",
+     "at": "2026-11-08T07:24",
+     "from": "paulo",
+     "to": [
+      "me"
+     ],
+     "body": "Bom dia primo (aqui já é meio-dia, já almocei e tudo).\n\nOlha, a minha mãe perguntou-me três vezes esta semana e eu já não sei que lhe diga: vocês vêm no Natal ou não vêm? Se vierem ela quer arranjar o quarto de cima, e o quarto de cima neste momento é onde eu guardo as canas de pesca, portanto preciso de tempo para a mudança e para a discussão.\n\nJá vi os voos para Lisboa e estão a subir todos os dias, não te deixes dormir como no ano do casamento.\n\nA propósito, o Zeferino da padaria morreu, o pai, não o filho. Noventa e um anos.\n\nDiz qualquer coisa. Abraço"
+    }
+   ]
+  },
+  {
+   "id": "tabletap-1108",
+   "account": "casa",
+   "subject": "Daily close: Sun Nov 8",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "tabletap-1108-1",
+     "at": "2026-11-08T23:15",
+     "from": "TableTap <no-reply@tabletap.example>",
+     "to": [
+      "me"
+     ],
+     "body": "TABLETAP DAILY CLOSE\nCasa Costa | Sunday, November 8\n\nNet sales ............ $7,412.50\nCovers ............... 138\nAverage per cover .... $53.71\nTips (card) .......... $1,126.00\nVoids / comps ........ 2 / 1\nNo-shows ............. 1\n\nTop item: Bacalhau à Brás (41)\n\nSee the full report: https://app.tabletap.example/r/casacosta/2026-11-08\n\nYou are receiving this because you are an owner on this account. Change which reports you get under Settings > Notifications. TableTap, do not reply to this address.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "kayla-wednesdays",
+   "account": "casa",
+   "subject": "wensdays",
+   "place": "archive",
+   "messages": [
+    {
+     "id": "kayla-wednesdays-1",
+     "at": "2026-11-08T23:32",
+     "from": "me",
+     "to": [
+      "kayla"
+     ],
+     "body": "Kayla can u confirm u close the wensdays from now? starting the 11 or the 18? i need to tell Lu"
+    }
+   ]
+  },
+  {
+   "id": "produce-list",
+   "account": "casa",
+   "subject": "This week at Ferry Produce, 11/9",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "produce-list-1",
+     "at": "2026-11-09T05:45",
+     "from": "Ferry Produce <orders@ferryproduce.example>",
+     "to": [
+      "me"
+     ],
+     "body": "FERRY PRODUCE\nThe Monday sheet, week of 11/9\n\nWHAT'S GOOD\nChestnuts are in, first of the season. The kale has size on it now. Tomatoes are up again after the rain in Florida and we don't expect them down before December.\n\nTHIS WEEK'S PRICES\nPotatoes, 50 lb ................. 21.00\nOnions, yellow, 50 lb ........... 18.50\nKale / couve galega, case ....... 27.00\nGarlic, peeled, 5 lb ............ 16.75\nPlum tomatoes, 25 lb ............ 31.00 (up)\nLemons, 115 ct .................. 39.00\nChestnuts, 10 lb ................ 44.00 NEW\n\nNOTES\nOrder by 3 PM for next morning. Holiday week hours will be in a later sheet. Please leave your empty crates by the door for the driver.\n\nStop these emails: https://ferryproduce.example/unsub/cc",
+     "headers": {
+      "list_unsubscribe": "<https://ferryproduce.example/unsub/cc>",
+      "list_id": "weekly.ferryproduce.example",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "stuart-cert",
+   "account": "casa",
+   "subject": "Certificate of insurance required",
+   "storyline": "insurance",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "stuart-cert-1",
+     "at": "2026-11-09T10:05",
+     "from": "stuart",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Rafael,\n\nIn reviewing the file ahead of renewal I find that the certificate of insurance we hold for your premises lapses at the end of the month. Under Section 14 of the lease, please furnish a current certificate naming Brennholt Property Group as additional insured no later than Friday, November 20.\n\nRegards,\nStuart"
+    },
+    {
+     "id": "stuart-cert-2",
+     "at": "2026-11-09T12:28",
+     "from": "me",
+     "to": [
+      "stuart"
+     ],
+     "body": "ok Stuart. i ask my insurance guy for it"
+    }
+   ]
+  },
+  {
+   "id": "kayla-closing",
+   "account": "casa",
+   "subject": "Closing Weds",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "kayla-closing-1",
+     "at": "2026-11-09T13:47",
+     "from": "kayla",
+     "to": [
+      "me"
+     ],
+     "body": "Yes to Wednesdays! But starting the 18th, not this week, I have my certification class the 11th. From the 18th on it's mine and you go home. Like actually go home, I don't want to see you \"just checking\" the walk-in at 8 😄"
+    },
+    {
+     "id": "kayla-closing-2",
+     "at": "2026-11-09T15:02",
+     "from": "me",
+     "to": [
+      "kayla"
+     ],
+     "body": "18 ok. i promise nothing about the walk in"
+    }
+   ]
+  },
+  {
+   "id": "tabletap-ferreira",
+   "account": "casa",
+   "subject": "New reservation: Ferreira, 24, Sat Nov 28 6:30 PM",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "tabletap-ferreira-1",
+     "at": "2026-11-09T17:26",
+     "from": "TableTap <no-reply@tabletap.example>",
+     "to": [
+      "me"
+     ],
+     "body": "New large party booking\n\nName: Ferreira\nParty: 24\nDate: Saturday, November 28\nTime: 6:30 PM\nArea: Back room\nNote from guest: \"Christening dinner. Two high chairs please.\"\nTaken by: phone (Kayla)\n\nManage booking: https://app.tabletap.example/b/88214\n\nThis is an automatic message from TableTap.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "glenn-cert",
+   "account": "casa",
+   "subject": "certificate of insurance for landlord",
+   "storyline": "insurance",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "glenn-cert-1",
+     "at": "2026-11-10T09:10",
+     "from": "me",
+     "to": [
+      "glenn"
+     ],
+     "body": "Hi Glenn, hope your good. My landlord needs a new certificate of insurance by friday Nov 20, it has to say Brennholt Property Group as additional insured. Can u send it to me? thank u, Rafael"
+    }
+   ]
+  },
+  {
+   "id": "liquor-promo",
+   "account": "casa",
+   "subject": "Holiday allocations now open: port, ginjinha, aguardente",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "liquor-promo-1",
+     "at": "2026-11-10T10:00",
+     "from": "Atlantic Beverage Wholesale <offers@atlanticbev.example>",
+     "to": [
+      "me"
+     ],
+     "body": "ATLANTIC BEVERAGE WHOLESALE\nHoliday allocations are OPEN\n\n10-year tawny port, 6 btl ......... $138\nLate bottled vintage, 6 btl ....... $126\nGinjinha, 12 btl .................. $150\nAguardente velha, 6 btl ........... $216\n\nMIX AND MATCH 3 CASES and delivery is on us. Quantities are limited and go first come, first served.\n\nORDER NOW: https://atlanticbev.example/holiday\n\nLicensed retailers only. Posted prices, subject to change without notice.\nYou get this because you opened a trade account with us.\nUnsubscribe: https://atlanticbev.example/unsubscribe/881",
+     "headers": {
+      "list_unsubscribe": "<https://atlanticbev.example/unsubscribe/881>",
+      "list_id": "offers.atlanticbev.example",
+      "precedence": "bulk"
+     },
+     "read": false
+    }
+   ]
+  },
+  {
+   "id": "platerunner",
+   "account": "casa",
+   "subject": "Casa Costa, your neighbors are ordering delivery without you",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "platerunner-1",
+     "at": "2026-11-04T08:30",
+     "from": "Jess Kimball <jess@platerunner.example>",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Hi there,\n\nI look after the Ironbound for PlateRunner and noticed Casa Costa isn't on the app. About 1,840 people within 2 miles of you searched for Portuguese food last month.\n\nWe'd waive commission for your first 30 days and send you a tablet for free. It goes to our standard 27% after that.\n\nWho is the right person to talk to about delivery?\n\nJess Kimball\nTerritory Manager, PlateRunner",
+     "read": false
+    },
+    {
+     "id": "platerunner-2",
+     "at": "2026-11-11T08:30",
+     "from": "Jess Kimball <jess@platerunner.example>",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Hi, following up on my note from last week. The free tablet offer ends Friday and I still have you on my list for Ferry Street.\n\nCould you or the owner do 10 minutes on Thursday?\n\nIf delivery isn't for you just reply \"no\" and I'll close the file.\n\nJess",
+     "read": false
+    }
+   ]
+  },
+  {
+   "id": "tony-short",
+   "account": "casa",
+   "subject": "invoice 4417, only 4 cases",
+   "storyline": "bacalhau",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "tony-short-1",
+     "at": "2026-11-11T10:34",
+     "from": "me",
+     "to": [
+      "tony"
+     ],
+     "body": "Bom dia Tony, tudo bem? Yesterday your driver left 4 cases bacalhau, nao 6. Invoice 4417 says 6 and charges 6. Ze counted 2 times. Can u send me a credit for the 2 cases, $424? Obrigado, abraço",
+     "attachments": [
+      "IMG_2291.jpg"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "listing-scam",
+   "account": "casa",
+   "subject": "FINAL NOTICE: Your business listing will be REMOVED in 24 hours",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "listing-scam-1",
+     "at": "2026-11-12T03:17",
+     "from": "Business Listing Department <notice@directory-verify.example>",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Attention Business Owner,\n\nOur records indicate that the listing for CASA COSTA has NOT been verified. Unverified listings are permanently removed from search results and map services within 24 HOURS.\n\nTo keep your listing active, verify now and settle the one-time activation fee of $299.00.\n\nVERIFY NOW: http://directory-verify.example/claim/7731\n\nFailure to act will result in loss of customers. This is your final notice.\n\nListing Compliance Team",
+     "read": false
+    }
+   ]
+  },
+  {
+   "id": "crisp-invoice",
+   "account": "casa",
+   "subject": "Crisp Linen Co. invoice CL-30871",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "crisp-invoice-1",
+     "at": "2026-11-12T07:00",
+     "from": "Crisp Linen Co. <billing@crisplinen.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Invoice CL-30871\nCustomer: Casa Costa\nPeriod: October 2026\n\nTablecloth service ............ $412.00\nNapkins ....................... $186.00\nAprons and towels ............. $94.00\nCredit (stain dispute) ........ -$48.00\n\nTOTAL DUE: $644.00 by 11/27/2026\n\nPay online: https://pay.crisplinen.example/CL-30871",
+     "attachments": [
+      "CL-30871.pdf"
+     ],
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "deborah-party",
+   "account": "casa",
+   "subject": "Private dinner in December?",
+   "storyline": "party",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "deborah-party-1",
+     "at": "2026-10-24T14:12",
+     "from": "deborah",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Hello,\n\nI'm organizing our office's year-end dinner and a friend suggested Casa Costa. Do you host private parties? We would be somewhere between 50 and 65 people, on a Saturday in early or mid December.\n\nIf you do, I'd love to see the room before we talk details.\n\nThank you,\nDeborah Lyons"
+    },
+    {
+     "id": "deborah-party-2",
+     "at": "2026-10-24T23:41",
+     "from": "me:info@casacosta.example",
+     "to": [
+      "deborah"
+     ],
+     "body": "Hi Deborah, thank you for thinking of us. Yes we do private parties, on a saturday we can close the whole restaurant for you, it takes up to 70. You are welcome to come see it, any afternoon from 3 to 4 is quiet, not monday we are closed.\n\nRafael"
+    },
+    {
+     "id": "deborah-party-3",
+     "at": "2026-11-02T19:05",
+     "from": "deborah",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Rafael, thank you for showing me around on Friday. I passed the photos on to my boss and he's happy with it.\n\nWe would like Saturday, December 12, for 60 people. What would it run per person, and what do you need from us to reserve the date?\n\nDeborah"
+    },
+    {
+     "id": "deborah-party-4",
+     "at": "2026-11-03T10:22",
+     "from": "me:info@casacosta.example",
+     "to": [
+      "deborah"
+     ],
+     "body": "Hi Deborah, I am happy you liked it. For the 12th it is $68 a head, that is the bread and olives, salads, two mains on the table (bacalhau à Brás and pork alentejana) and dessert, our almond tart or rice pudding. Drinks are seperate. To hold the date we ask a 25% deposit.\n\nIf you like to taste before, come Friday Nov 27 at 11, I will have the chef make small plates.\n\nRafael"
+    },
+    {
+     "id": "deborah-party-5",
+     "at": "2026-11-03T13:48",
+     "from": "deborah",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Thank you, that all sounds good. I can do the 27th at 11. Nadine from our finance team will come with me, since she has to approve the spend.\n\nDeborah"
+    },
+    {
+     "id": "deborah-party-6",
+     "at": "2026-11-03T15:07",
+     "from": "me:info@casacosta.example",
+     "to": [
+      "deborah"
+     ],
+     "body": "perfect, see you the 27 at 11. I put the 12 in the book for you."
+    },
+    {
+     "id": "deborah-party-7",
+     "at": "2026-11-12T21:56",
+     "from": "deborah",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Hi Rafael,\n\nNadine needs a few things from you in writing before she can release the deposit:\n\n1. Can you confirm the price per head for the 12th?\n2. A few of our partners want to bring their own wine. Do you allow that, and what is the corkage?\n3. We have two guests with nut allergies, one of them quite serious. Can the menu work for them?\n4. How much is the deposit, exactly?\n\nThank you, and sorry for the list.\n\nDeborah",
+     "read": true
+    }
+   ]
+  },
+  {
+   "id": "coolworks-walkin",
+   "account": "casa",
+   "subject": "walk in cooler Casa Costa",
+   "storyline": "inspection",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "coolworks-walkin-1",
+     "at": "2026-11-05T11:52",
+     "from": "me",
+     "to": [
+      "mickey"
+     ],
+     "body": "Hi Mickey, the health inspector was here this morning, walk in read 46. can u come today or tommorow? she comes back the 19. Rafael"
+    },
+    {
+     "id": "coolworks-walkin-2",
+     "at": "2026-11-05T13:20",
+     "from": "mickey",
+     "to": [
+      "me"
+     ],
+     "body": "Tmrw around 3. Don't load it up tonight and keep the door shut. M"
+    },
+    {
+     "id": "coolworks-walkin-3",
+     "at": "2026-11-09T09:05",
+     "from": "mickey",
+     "to": [
+      "me"
+     ],
+     "body": "Rafa, from friday. Evap fan motor is going. Door gasket is torn bottom left so its pulling warm air all day. 1200 motor and labor, 185 gasket, 1385 all in\n\nSay go and I order the motor today. M"
+    },
+    {
+     "id": "coolworks-walkin-4",
+     "at": "2026-11-09T11:18",
+     "from": "me",
+     "to": [
+      "mickey"
+     ],
+     "body": "yes go. it has to be in before thursday the 19"
+    },
+    {
+     "id": "coolworks-walkin-5",
+     "at": "2026-11-09T16:44",
+     "from": "mickey",
+     "to": [
+      "me"
+     ],
+     "body": "Ordered. 5 to 7 business days they tell me. Will call when its in. M"
+    },
+    {
+     "id": "coolworks-walkin-6",
+     "at": "2026-11-09T17:02",
+     "from": "me",
+     "to": [
+      "mickey"
+     ],
+     "body": "ok thx"
+    },
+    {
+     "id": "coolworks-walkin-7",
+     "at": "2026-11-13T10:07",
+     "from": "me",
+     "to": [
+      "mickey"
+     ],
+     "body": "Mickey did the motor come? walk in was 44 this morning. inspection is thursday 10am, i need u to tell me a day"
+    }
+   ]
+  },
+  {
+   "id": "harborview-news",
+   "account": "casa",
+   "subject": "Harborview Prep Family Bulletin, November 13",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "harborview-news-1",
+     "at": "2026-11-13T15:00",
+     "from": "Harborview Prep <news@harborviewprep.example>",
+     "to": [
+      "me"
+     ],
+     "body": "HARBORVIEW PREP FAMILY BULLETIN\nNovember 13, 2026\n\nSENIORS\nThe school must receive transcript requests no later than two weeks before each college deadline. Forms are in the counseling office and on the family portal.\n\nCOMING UP\nNov 20: food drive ends\nNov 23: the parking lot on the Orchard side is being resurfaced all week. Use the front entrance for evening meetings.\nNov 26 and 27: no classes\nDec 17: winter concert, 7 PM, gymnasium\n\nATHLETICS\nGirls' soccer finished the season 9-4-2. Winter sports need a physical on file with the nurse before the first practice.\n\nLOST AND FOUND\nThe bin is full again. Anything not claimed by Thanksgiving is donated.\n\nYou receive this as a parent or guardian. Preferences: https://harborviewprep.example/mail",
+     "headers": {
+      "list_unsubscribe": "<https://harborviewprep.example/mail>",
+      "list_id": "families.harborviewprep.example",
+      "precedence": "bulk"
+     },
+     "read": false
+    }
+   ]
+  },
+  {
+   "id": "marlene-tax",
+   "account": "casa",
+   "subject": "Sept and Oct. Read all of it.",
+   "storyline": "tax",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "marlene-tax-1",
+     "at": "2026-11-13T17:40",
+     "from": "marlene",
+     "to": [
+      "me"
+     ],
+     "body": "Rafael.\n\nI closed October. You did not remit September and you did not remit October. Sales tax: $6,840 for Sept, $7,215 for Oct, $14,055 before penalty and interest. Two months, hon. I can't keep writing \"next week\" in the file.\n\nIf you can put in $7,000 by Friday the 20th I can file both and ask the state for a payment plan on the rest. If you can't, tell me what you CAN. I need the real number by Wednesday the 18th, not the number you'd like.\n\nAnd don't disappear on me.\n\nM."
+    }
+   ]
+  },
+  {
+   "id": "ze-alergia",
+   "account": "casa",
+   "subject": "festa dia 12, frutos secos",
+   "storyline": "party",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "ze-alergia-1",
+     "at": "2026-11-13T23:06",
+     "from": "me",
+     "to": [
+      "ze"
+     ],
+     "body": "Zé, a festa da Deborah no dia 12 tem 2 pessoas com alergia a frutos secos, uma a sério. Dá para fazer o menu todo sem? Diz-me que ela quer resposta"
+    }
+   ]
+  },
+  {
+   "id": "tabletap-1113",
+   "account": "casa",
+   "subject": "Daily close: Fri Nov 13",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "tabletap-1113-1",
+     "at": "2026-11-13T23:40",
+     "from": "TableTap <no-reply@tabletap.example>",
+     "to": [
+      "me"
+     ],
+     "body": "TABLETAP DAILY CLOSE\nCasa Costa | Friday, November 13\n\nNet sales ............ $8,906.00\nCovers ............... 161\nAverage per cover .... $55.32\nTips (card) .......... $1,388.40\nVoids / comps ........ 4 / 2\nNo-shows ............. 0\n\nTop item: Carne de porco à alentejana (37)\n\nSee the full report: https://app.tabletap.example/r/casacosta/2026-11-13\n\nYou are receiving this because you are an owner on this account. Change which reports you get under Settings > Notifications. TableTap, do not reply to this address.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     },
+     "read": true
+    }
+   ]
+  },
+  {
+   "id": "tiago-reference",
+   "account": "casa",
+   "subject": "Reference?? (Tiago from weekends)",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "tiago-reference-1",
+     "at": "2026-11-14T00:41",
+     "from": "tiago",
+     "to": [
+      "me"
+     ],
+     "body": "Chef Rafa!! it's Tiago, weekend Tiago, the one who dropped the tray of flan on the councilman\n\nI'm up in Boston now and I got a second interview at a place called Larkspur for a head waiter spot. They want a written reference from my last restaurant by Monday the 30th. I was with you June 2024 to this March, Friday to Sunday mostly, and the end of last summer full time.\n\nWould you? I can send you their email. You can leave out the flan.\n\nHope Dona Luciana and Zé are good"
+    }
+   ]
+  },
+  {
+   "id": "kitchenwarehouse",
+   "account": "casa",
+   "subject": "EARLY BLACK FRIDAY: 30% off sheet pans, gloves, thermometers",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "kitchenwarehouse-1",
+     "at": "2026-11-14T07:15",
+     "from": "Garden State Kitchen Supply <deals@gskitchensupply.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Trouble viewing this email? https://gskitchensupply.example/view/bf26\n\nBLACK FRIDAY STARTS NOW (why wait?)\n\n30% OFF half-size sheet pans\n$49.99 nitrile gloves, case of 1,000 (reg. $64.99)\nFROM $6.49 probe and fridge thermometers\nBUY 2 GET 1 squeeze bottles, all sizes\n\nFREE DELIVERY over $250 in Essex and Hudson counties\nCode at checkout: EARLYBF\n\nSHOP THE SALE: https://gskitchensupply.example/bf\n\nPrices valid through 11/30 while supplies last. Not valid on prior purchases, special orders or clearance. Garden State Kitchen Supply, Kearny, NJ.\nUnsubscribe: https://gskitchensupply.example/unsub?i=5502",
+     "headers": {
+      "list_unsubscribe": "<https://gskitchensupply.example/unsub?i=5502>",
+      "list_id": "deals.gskitchensupply.example",
+      "precedence": "bulk"
+     },
+     "read": false
+    }
+   ]
+  },
+  {
+   "id": "ze-nozes",
+   "account": "casa",
+   "subject": "nozes etc",
+   "storyline": "party",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "ze-nozes-1",
+     "at": "2026-11-14T10:12",
+     "from": "ze",
+     "to": [
+      "me"
+     ],
+     "body": "o menu faz-se todo sem, sem problema. a tarte de amendoa nao, nem penses, a essas duas damos arroz doce. e diz à senhora que na cozinha há amendoa, eu tenho cuidado mas isto não é um hospital"
+    }
+   ]
+  },
+  {
+   "id": "kayla-28",
+   "account": "casa",
+   "subject": "Saturday the 28th (please read to the end)",
+   "storyline": "nov28",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "kayla-28-1",
+     "at": "2026-11-14T15:18",
+     "from": "kayla",
+     "to": [
+      "me"
+     ],
+     "body": "Hey Rafa,\n\nSo I know this is bad timing and I know Joana and Dante already have that night, I'm the one who wrote it down 😬\n\nMy cousin Renée had to move her wedding up (visa stuff, long story) and now it's Saturday the 28th, in Philly, and I'm a bridesmaid. Can I have it off? I'll take any other shift you want. I can do the double on Friday and I'll work New Year's, no complaints.\n\nDidn't want to spring it on you in the middle of service so I'm writing it. Sorry!!\n\nKayla"
+    }
+   ]
+  },
+  {
+   "id": "reviewnest-nov",
+   "account": "casa",
+   "subject": "New 3-star review. Reply to this review?",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "reviewnest-nov-1",
+     "at": "2026-11-15T09:00",
+     "from": "ReviewNest <notifications@reviewnest.example>",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Casa Costa has a new review\n\n★★★☆☆  D. Whitlock\n\"Food was excellent. Had a 7:00 reservation and sat at 7:40. Nobody said sorry until we asked.\"\n\nReply to this review? A quick response shows future guests you care.\nhttps://biz.reviewnest.example/casa-costa/reply/53377\n\nYour page this month: 4.5 average, 318 reviews, 987 views\nSee your page: https://biz.reviewnest.example/casa-costa\n\nYou get these alerts because you claimed this business on ReviewNest.\nManage email preferences: https://biz.reviewnest.example/email",
+     "headers": {
+      "list_unsubscribe": "<https://biz.reviewnest.example/email>",
+      "list_id": "alerts.reviewnest.example",
+      "precedence": "bulk"
+     },
+     "read": false
+    }
+   ]
+  },
+  {
+   "id": "thanksgiving-rota",
+   "account": "casa",
+   "subject": "Thanksgiving week schedule",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "thanksgiving-rota-1",
+     "at": "2026-11-10T23:48",
+     "from": "kayla",
+     "to": [
+      "ze"
+     ],
+     "body": "Zé, thanksgiving week. We're closed Thursday. I've got you off the Wednesday close if you open Friday, does that work? And who do you want on prep Tuesday, you or Wilmer? Cc'ing the boss so he can't say he didn't know",
+     "cc": [
+      "me"
+     ]
+    },
+    {
+     "id": "thanksgiving-rota-2",
+     "at": "2026-11-11T09:30",
+     "from": "ze",
+     "to": [
+      "kayla"
+     ],
+     "body": "Wensday close no. My sister arrive. Wilmer close. Friday I open ok. Tuesday prep is me, Wilmer dont know the sauce",
+     "cc": [
+      "me"
+     ]
+    },
+    {
+     "id": "thanksgiving-rota-3",
+     "at": "2026-11-12T00:05",
+     "from": "kayla",
+     "to": [
+      "ze"
+     ],
+     "body": "Ok: Wilmer closes Wed, you prep Tue and open Fri. What about Sunday the 29th, you had asked about leaving early?",
+     "cc": [
+      "me"
+     ]
+    },
+    {
+     "id": "thanksgiving-rota-4",
+     "at": "2026-11-15T10:41",
+     "from": "ze",
+     "to": [
+      "kayla"
+     ],
+     "body": "Domingo 29 I leave 8. and stop write me at midnight my phone is next to my head",
+     "cc": [
+      "me"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "blogger-trish",
+   "account": "casa",
+   "subject": "COLLAB?? 🍷✨ Casa Costa x Trish Eats Newark",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "blogger-trish-1",
+     "at": "2026-11-10T13:05",
+     "from": "Trish Vandermeer <hello@trisheats.example>",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Hiii Casa Costa!! 👋\n\nI'm Trish, the face behind Trish Eats Newark (8.4k foodies and growing!!). I am OBSESSED with your vibe from the photos.\n\nI'd love to come in with my photographer (and maybe 2 friends) for a tasting dinner, and in exchange you get a reel, 3 stories and a feature. No fee from my side, just the experience! Huge exposure for you 🚀\n\nWould a Saturday work?\n\nxo Trish"
+    },
+    {
+     "id": "blogger-trish-2",
+     "at": "2026-11-15T12:12",
+     "from": "Trish Vandermeer <hello@trisheats.example>",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Hiii again!! Just floating this back up 🎈 My December calendar is filling FAST and I'd hate for you to miss the holiday content window. We could even do the 28th! xo"
+    }
+   ]
+  },
+  {
+   "id": "adriana-70th",
+   "account": "casa",
+   "subject": "70th birthday, Saturday Dec 12",
+   "storyline": "party",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "adriana-70th-1",
+     "at": "2026-11-15T16:22",
+     "from": "Adriana Louro <adriana.louro@mailbox.example>",
+     "to": [
+      "me:info@casacosta.example"
+     ],
+     "body": "Hi, do you do private parties? I want to book a dinner for my mom's 70th birthday on Saturday December 12, around 7pm. We'd be about 25 people, my brother still has to confirm his kids.\n\nIs there a private room, and what would it cost per person? She's from Viseu so it has to be Portuguese.\n\nThank you\nAdriana Louro"
+    }
+   ]
+  },
+  {
+   "id": "tabletap-1115",
+   "account": "casa",
+   "subject": "Daily close: Sun Nov 15",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "tabletap-1115-1",
+     "at": "2026-11-15T23:12",
+     "from": "TableTap <no-reply@tabletap.example>",
+     "to": [
+      "me"
+     ],
+     "body": "TABLETAP DAILY CLOSE\nCasa Costa | Sunday, November 15\n\nNet sales ............ $6,988.25\nCovers ............... 129\nAverage per cover .... $54.17\nTips (card) .......... $1,041.75\nVoids / comps ........ 1 / 3\nNo-shows ............. 2\n\nTop item: Bacalhau à Brás (33)\nSold out: Polvo à lagareiro (8:10 PM)\n\nSee the full report: https://app.tabletap.example/r/casacosta/2026-11-15\n\nYou are receiving this because you are an owner on this account. Change which reports you get under Settings > Notifications. TableTap, do not reply to this address.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     },
+     "read": false
+    }
+   ]
+  },
+  {
+   "id": "bia-essay",
+   "account": "casa",
+   "subject": "essay (dont be weird)",
+   "storyline": "essay",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "bia-essay-1",
+     "at": "2026-11-15T23:14",
+     "from": "bia",
+     "to": [
+      "me"
+     ],
+     "body": "ok so. its the saturday one. me doing napkins in the back, avó, the whole kitchen thing\n\ncan u read it dad, honest. not mom honest, she says everything is beautiful. honest like when you taste zé's soup\n\nms dubrow says the ending is \"a lot\". its not due til dec 1 so no rush, i just want to be done with it\n\ndont print it and leave it at the bar",
+     "attachments": [
+      "bia_essay_draft3.docx"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "amaral-pricelist",
+   "account": "casa",
+   "subject": "Amaral Seafood: price list week of Nov 16",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "amaral-pricelist-1",
+     "at": "2026-11-16T06:02",
+     "from": "Amaral Seafood Orders <orders@amaralseafood.example>",
+     "to": [
+      "me"
+     ],
+     "body": "AMARAL SEAFOOD CO.\nCustomer bulletin and price list, week of November 16\n\nHOLIDAY WEEK\nNO delivery Thursday, November 26. Orders for that week close Friday, November 20 at noon.\n\nFROM THE DOCK\nSardines are frozen only until spring. Littlenecks are running small. Octopus is steady for now.\n\nPRICES\nSalt cod, graúdo, 25 lb case ........ $212.00\nSalt cod, crescido, 25 lb case ...... $184.00\nOctopus, 4-6 lb, per lb ............. $9.85\nShrimp U-12, 5 lb box ............... $74.50\nSardines, frozen, 10 kg ............. $61.00\nClams, littleneck, per 100 .......... $38.00\n\nPrices subject to change without notice. Claims for short or damaged goods to be made in writing.\nTo stop receiving this list: https://amaralseafood.example/list/stop?c=0188",
+     "headers": {
+      "list_unsubscribe": "<https://amaralseafood.example/list/stop?c=0188>",
+      "list_id": "pricelist.amaralseafood.example",
+      "precedence": "bulk"
+     }
+    }
+   ]
+  },
+  {
+   "id": "denise-reinspection",
+   "account": "casa",
+   "subject": "Re-inspection Thursday 11/19, Casa Costa",
+   "storyline": "inspection",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "denise-reinspection-1",
+     "at": "2026-11-16T09:48",
+     "from": "inspector",
+     "to": [
+      "me"
+     ],
+     "body": "Mr. Costa,\n\nThis is to confirm your re-inspection on Thursday, November 19 at 10:00 a.m.\n\nPlease reply to confirm that a person in charge will be on the premises, and advise on the status of the walk-in cooler cited on November 5. Your temperature log and all food handler certificates should be available for review.\n\nDenise Abernathy\nRetail Food Inspector, Newark Health Department"
+    }
+   ]
+  },
+  {
+   "id": "stuart-lease",
+   "account": "casa",
+   "subject": "Lease renewal, Ferry Street premises",
+   "storyline": "lease",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "stuart-lease-1",
+     "at": "2026-11-04T16:40",
+     "from": "stuart",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Rafael,\n\nAs you know, the current term on the Ferry Street premises expires February 28, 2027. Ownership has reviewed comparable rents on the corridor and is prepared to offer a five-year renewal at $7,670.00 per month, commencing March 1, 2027. The present figure is $6,500.00. All other terms would remain as written, subject to the enclosed.\n\nPlease note that ownership requires your written response no later than Tuesday, November 24. Absent a response they intend to begin showing the space.\n\nRegards,\nStuart Feinberg",
+     "attachments": [
+      "Renewal_Proposal_Casa_Costa.pdf"
+     ]
+    },
+    {
+     "id": "stuart-lease-2",
+     "at": "2026-11-05T23:18",
+     "from": "me",
+     "to": [
+      "stuart"
+     ],
+     "body": "Stuart, I got it. 18% is a lot for us, 11 years we are never late. Give me some days to look at it with my wife and I come back to you.\n\nRafael"
+    },
+    {
+     "id": "stuart-lease-3",
+     "at": "2026-11-16T11:32",
+     "from": "stuart",
+     "to": [
+      "me"
+     ],
+     "body": "Rafael,\n\nI have now spoken with ownership. I believe this would be better discussed across a table than by email, and I can offer Thursday at 10:00 a.m. or Friday at 3:00 p.m. this week. Kindly advise which you prefer.\n\nI would also remind you that the date for your written response remains Tuesday the 24th. A meeting does not extend it.\n\nStuart"
+    }
+   ]
+  },
+  {
+   "id": "luciana-monday23",
+   "account": "casa",
+   "subject": "Monday the 23rd + Marlene",
+   "storyline": "tax",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "luciana-monday23-1",
+     "at": "2026-11-16T13:40",
+     "from": "luciana",
+     "to": [
+      "me"
+     ],
+     "body": "Raf, two things.\n\nBia's college meeting is Monday the 23rd at 6 at the school. You are coming. Not \"if the delivery is done\", you.\n\nAnd Marlene called the house this morning. Did you answer her? Don't tell me you're thinking about it."
+    }
+   ]
+  },
+  {
+   "id": "ze-walkin",
+   "account": "casa",
+   "subject": "walk-in 45",
+   "storyline": "inspection",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "ze-walkin-1",
+     "at": "2026-11-16T18:05",
+     "from": "ze",
+     "to": [
+      "me"
+     ],
+     "body": "rafa o walk-in está a 45 outra vez. passo o peixe e o marisco para os frigorificos de baixo? e o homem do frio vem quando?? eu não vou deitar fora 400 dolares de gambas por causa de um motor"
+    }
+   ]
+  }
+ ]
+}

@@ -1084,6 +1084,10 @@ afterwards:
 - **Real models:** tests that need them are `#[ignore]`d *and* gated on
   variables such as `JATAYU_TEST_SPEECH=1`. The first run downloads close to
   1 GB.
+- **How good the drafts, briefs and sorting are:** twelve made-up people with a
+  mailbox, a life and an answer key each, played through the real application
+  and marked. [`scripts/evals/README.md`](scripts/evals/README.md) says how to
+  run them, with or without a key.
 - **Phones:** `scripts/phone-test-vault.sh` serves a throwaway demo vault with
   a pairing link.
 
@@ -1205,7 +1209,8 @@ what it is named, and which test tells you it is not finished.
 - **Platform code** goes in a module per platform (`mod.rs` with `linux.rs`,
   `macos.rs` and `windows.rs`), chosen in one place.
 - **No personal data** in tests, fixtures, prompts, docs or screenshots. Use
-  the fictional persona, Sam Weatherby, an illustrator in Lisbon.
+  the fictional persona, Sam Weatherby, an illustrator in Lisbon. The twelve people
+  the evals run on (`scripts/evals/README.md`) are made up too.
 - **Design notes** go in `docs/plans/`: write one for a new feature, and add
   its line to [the index](docs/plans/README.md). Most
   existing notes say "Delivered" and are kept as written, as the reasoning
@@ -1257,6 +1262,7 @@ service uses it.
 | `ui/` | The Svelte 5 + TipTap interface. Vite builds four pages (the app, writing help, the corner panel, voice typing). `src/lib/api.ts` is the single boundary to Rust (its parts are in `src/lib/api/`, with the plain calls generated), `src/lib/types.ts` mirrors the Rust types by hand (in `src/lib/types/`), `src/lib/apps.ts` is the table of apps, `src/lib/mock/mock*.ts` is the mock backend, and tests are in `scripts/*.test.mjs` |
 | `extensions/` | The browser extension (plain MV3 JavaScript, no build step; `make extension` packages it) and the GNOME Shell screen-time extension |
 | `scripts/` | Setup, dev and test runners; pinned downloads (`vulkan-sdk.sh`, `sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
+| `data/` | Made-up data the app is tried and tuned on: [`personas/`](data/README.md), twelve people with a life, their mail and the answers |
 | `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/README.md), one design note per feature, listed by area |
 | `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers) and `wry` (new-window navigation and Android photo fields) |
 | `site/` | The project website, published by `pages.yml` |

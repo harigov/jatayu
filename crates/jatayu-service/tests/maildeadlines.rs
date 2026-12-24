@@ -93,6 +93,8 @@ async fn fake_decisions() -> FakeDecisions {
                     REPLY_OPTIONS[2].0
                 } else if criteria.get(NUDGE_OPTIONS[0].0).is_some() {
                     NUDGE_OPTIONS[1].0
+                } else if subject.contains("digest") {
+                    "Newsletters"
                 } else {
                     "People"
                 };
@@ -515,6 +517,31 @@ async fn a_bill_with_a_due_date_makes_one_time_sensitive_task_and_no_duplicate()
     assert_eq!(decisions.deadline_subjects().len(), 2);
     assert_eq!(small.deadline_subjects().len(), 1);
     assert_eq!(tasks(&env).len(), 1);
+}
+
+/// Paid and ticked off yesterday, and then "due today" again because the bill was
+/// still in the Inbox.
+#[tokio::test]
+async fn a_bill_they_already_had_a_task_for_does_not_get_another() {
+    let due = due_date();
+    let decisions = fake_decisions().await;
+    let small = fake_small(due.clone()).await;
+    let env = env_both(&decisions, &small);
+    let vault = env.svc.get().unwrap();
+    let on: jiff::civil::Date = due.parse().unwrap();
+    let mut theirs = Task::new("Electricity bill, pay from joint account");
+    theirs.due_date = Some(on.yesterday().unwrap());
+    theirs.status = jatayu_core::TaskStatus::Done;
+    vault.save_task(&theirs).unwrap();
+    // One word in common is another matter.
+    let mut other = Task::new("Ask the electricity people about the meter");
+    other.due_date = Some(on);
+    vault.save_task(&other).unwrap();
+
+    seed_bill(&env, 1);
+    jatayu_service::mail::ai::categorize_tick(&env.svc).await;
+    assert_eq!(small.deadline_subjects(), ["Your electricity bill"], "it was asked about");
+    assert_eq!(tasks(&env).len(), 2, "and no third task made");
 }
 
 #[tokio::test]

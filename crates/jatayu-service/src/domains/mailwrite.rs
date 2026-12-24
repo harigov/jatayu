@@ -160,12 +160,15 @@ async fn save_mail_writing(
     args: SaveMailWriting,
 ) -> CommandResult<MailWriting> {
     let vault = svc.require()?;
-    let saved = blocking(move || {
-        vault.save_mail_writing(&args.writing)?;
-        Ok(vault.mail_writing()?)
-    })
-    .await?;
-    svc.mail_replies_cache_clear();
+    let saved = {
+        let vault = vault.clone();
+        blocking(move || {
+            vault.save_mail_writing(&args.writing)?;
+            Ok(vault.mail_writing()?)
+        })
+        .await?
+    };
+    crate::mail::ai::ready::forget_all(&svc, &vault).await;
     Ok(saved)
 }
 
@@ -194,7 +197,7 @@ async fn save_voice_learning(
     args: SaveVoiceLearning,
 ) -> CommandResult<VoiceLearningView> {
     let vault = svc.require()?;
-    let s = svc.clone();
+    let (s, open) = (svc.clone(), vault.clone());
     let saved = blocking(move || {
         let _held = s.voice_learning_lock();
         let mut learning = vault.voice_learning()?;
@@ -217,7 +220,7 @@ async fn save_voice_learning(
         Ok(VoiceLearningView::from(&learning))
     })
     .await?;
-    svc.mail_replies_cache_clear();
+    crate::mail::ai::ready::forget_all(&svc, &open).await;
     Ok(saved)
 }
 

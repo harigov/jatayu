@@ -1292,18 +1292,33 @@ message, plus your own last message for a nudge. Cold outreach is the case it
 is built around: newsletters, automated mail and mail not addressed to you are
 never asked about, "cold outreach" is an answer of its own rather than an
 exception to remember, and mail from somebody you have never written to has to
-clear a higher bar. Answer it and it leaves the top; press **Remove from
-follow-ups** and it stays off until something new arrives. A nudge can be
-written for you from the conversation, in your voice. How far back it looks,
-and how long a message waits before it is offered as a nudge, are under
-Settings → Mail.
+clear a higher bar. Your own message is judged on its own words, without theirs
+beside it. People do not always answer in the same conversation, so before one is
+shown as waiting on somebody, and every half hour while it is, what they have
+written to you since in other conversations is put beside it and the model is
+asked whether that was the answer. Answer it and it leaves the top; press
+**Remove from follow-ups** and it stays off until something new arrives. A nudge
+can be written for you from the conversation, in your voice: it says again what
+you asked for and by when, and never asks whether they had a chance to look. How
+far back it looks, and how long a message waits before it is offered as a nudge,
+are under Settings → Mail.
+
+**A date in mail** becomes a time-sensitive task, under the same settings, when
+the message gives you a day to do or answer something by. The Sorting model only
+rules out what plainly has none; the Fast model reads the rest, with the days
+after the message came listed by name, and has to say that it is sure. A task of
+your own for the same thing, due within a few days of it and open or checked off,
+stands: a bill you paid yesterday does not come back as one to pay.
 
 ### Writing in your own voice
 
 With **Writing help** on for an account, opening a conversation offers three
 short replies beside Reply, Reply all and Forward: first the one you would
 most likely send, then two that take another line where the message leaves
-room for one — not this time, a question back. Pick one (or press `1`, `2`,
+a small choice open, and say the same shorter or warmer where it does not. None
+says yes or no to anything bigger than that for you (a lease, a job, a promise of
+money): it says that your answer will follow. Each answers the whole message.
+Pick one (or press `1`, `2`,
 `3`) and it opens as a reply, ready to change and send; nothing is ever
 sent for you. While writing, **Write** (`Mod G`) turns a few words ("yes to
 Thursday, ask for the agenda") into the message, and **Improve** polishes,
@@ -1311,16 +1326,77 @@ shortens, lengthens, warms up, formalises or just corrects what you wrote,
 or the part of it you selected — either one only ever rewrites what is
 above the quoted message, and Undo puts back exactly what was there.
 
+**They are there when you open it.** With a Fast model set up, the replies to new
+mail that waits on you (Priority and Important, the last three days) are written in
+the background when it comes, one conversation at a time and at most five a minute with
+the automatic drafts. A small model that thinks before it writes is far less often
+wrong, and takes up to a minute over it, which nobody should have to sit and wait
+for. They are kept in the vault for three days, or until something new comes to the
+conversation. When you open it, the times in them are looked up once more: a reply that says
+"tomorrow" a day late, or yes to an hour that has been taken since, is not shown, and
+if that was the first of the three they are written again. Changing how you write, your
+signature or anything else under Mail writing lets them all go. Nothing is written
+ahead for a conversation you have a draft in. Without a Fast model they are written
+when you open the conversation, as before: a bigger model is not paid for mail you may
+never answer.
+
 Every one of these, and the drafts written ahead of you, is written to
-sound like you rather than like a model. Your sent mail is read on this
-computer into a profile of how you write — how you open, how you sign off,
-how long you run, whether you write in lowercase, use exclamation marks,
-em dashes or emoji — and the request carries that profile and a few of
-your real messages, ones to the same person first. The phrases that give
-model writing away ("I hope this email finds you well", "please don't
-hesitate to reach out") are forbidden in the request and removed again
-from what comes back, and nothing a model writes is let into a draft as
-HTML: it answers in plain text, which is escaped here.
+sound like you rather than like a model, and to be sent as it stands. Your sent
+mail is read on this computer into a profile of how you write — how long you
+run, whether you write in lowercase, use exclamation marks, em dashes or emoji —
+and the request carries that profile and a few of your real messages, ones to the
+same person first. The phrases that give model writing away ("I hope this email
+finds you well", "please don't hesitate to reach out") are forbidden in the
+request and removed again from what comes back, and nothing a model writes is let
+into a draft as HTML: it answers in plain text, which is escaped here.
+
+**How it opens and closes is worked out here, not left to the model**
+(`mail/frame.rs`). The greeting and the sign-off are the ones you have used with
+that person. If you have written to them twice or more and never greeted them, or
+never signed, it does the same. With less to go by, a mail is greeted, and it is
+closed to suit the one it answers: your usual closing under a letter, your name and
+no more under a note somebody dashed off. "Love," is kept for the people you have
+said it to. Several people are greeted together, a firm is not greeted by its first
+word, and in a thread going back and forth the same day, where you would have
+dropped both, they are dropped. A signature you have saved goes under it, so the
+closing does not say your name a second time. Your own words under Settings → Mail
+writing win over all of this ("always start with Hi and their name").
+
+**What it has to go on.** The thread's messages carry their dates, the files on
+them are named, and beside them go your other recent conversations with the same
+person and, from the search index, mail with others about the same thing: the
+answer to a question is often in somebody else's mail. Every day and time named
+in the message is looked up in your calendar first and handed over as a plain
+fact ("Thursday 19 November at 14:00: taken", or free but with something starting at
+half past, or with a flight landing too short a while before), when the calendar may be
+read. Something held away from home and work also takes the quarter of an hour either
+side of it, and a flight two hours before and three quarters after, both in what a reply
+may agree to and in the open hours it may offer.
+
+**Whose two o'clock.** When the person you write to is somewhere else, the times in
+their mail are theirs. Where they are comes from their contact card ("lives in
+Lagos"), unless the clock their own last mail was sent by says something else, which
+then counts: they may be travelling. Each time they name is then given in both
+("Saturday at 6 for them, 12 noon here"), and is looked up in your calendar at the
+hour it is for you.
+
+**Your notes and tasks.** What you decided is often written down, and not in the
+thread: that you turned the flat down, that the form went off on Tuesday. The notes
+and tasks that share the most words with the mail, seven at most, are found on this
+computer and go with the request. The model is told that they are private and never to
+quote or mention them, and a draft that repeats a line of one is dropped. Nothing
+is looked for when you have never written to the sender, so a stranger's mail cannot be
+worded to fetch a note; and pages you saved and reports the assistant wrote are left
+out, being other people's words. **Settings → Mail writing → Use my notes and tasks to
+answer mail** is on by itself only where the models that write are on this computer.
+With one that is not, nothing of them is sent until you turn it on.
+
+**A reply is checked before you see it**, by the app and not by asking a model
+again. One is dropped that agrees to a time that is taken, names a time nobody gave,
+gets the hour wrong for the reader's clock or does not say whose it is, gives a figure
+that is nowhere in what the model was shown, or repeats one of your notes. If none is
+left, it is asked for once more with what was wrong. Two good replies are better than
+the same two and one that does harm.
 
 **Settings → Mail writing** is where you tell it what your sent mail cannot:
 how you want to sound, in your own words. That goes with every reply, draft
@@ -1337,7 +1413,7 @@ rewrite, under your own words, which win. They are on the same page, to
 read, correct or forget, with **Learn now** beside them; switch learning off
 there and nothing more is read for it.
 
-The same page can let the three replies and **Write** read your calendar, so a
+The same page can let the replies, the drafts and **Write** read your calendar, so a
 reply can offer real times. It is off until you check it. The next four weeks of
 the calendars you show go to the model: times and titles, never descriptions or
 guest lists, and only the times from an account with writing help off. What is
@@ -1347,9 +1423,12 @@ never offered. Your own events with nobody else on them, and time blocks, are
 plans: notes on what you mean to work on, which it works around where it can and
 which do not make you unavailable. Open time is worked out for it, 9 to 5 on
 weekdays unless you say otherwise. If a calendar you show cannot be read right
-now, it leaves times out rather than guess, and drafts written ahead of you do
-not read the calendar at all, since a time in one could be stale by the time you
-open it.
+now, it leaves times out rather than guess.
+
+**Drafts written ahead of you** follow the same switch and the same checks. One is
+written for each conversation the follow-ups say is waiting on you, newest first
+and an account at a time, so a second address is not starved by the first; a draft
+that fails twice is left for you and does not hold up the rest.
 
 **Signatures** are per account, under Settings → Accounts, and an identity can
 have its own, used when you pick that address under From. A new message, reply
@@ -2833,7 +2912,8 @@ write path to drift.
                             clamps every answer -- and cannot open a socket,
                             which is why all of it is under test
   jatayu_service::quick     owns the socket. One `submit` tool carrying the
-                            job's schema, two turns, twelve seconds, no retry
+                            job's schema, and the exchange ends when it is
+                            called: one request, twelve seconds, no retry
   ui/src/lib/assistant/quick.svelte.ts  the switch check, the cancellation, and a
                             failure that is silence rather than a banner
 ```

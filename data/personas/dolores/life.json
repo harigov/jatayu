@@ -1,0 +1,734 @@
+{
+ "areas": [
+  {
+   "id": "health",
+   "name": "Health",
+   "notes": ""
+  },
+  {
+   "id": "family",
+   "name": "Family",
+   "notes": ""
+  },
+  {
+   "id": "home",
+   "name": "House and garden",
+   "notes": ""
+  },
+  {
+   "id": "parish",
+   "name": "Church, library and friends",
+   "notes": ""
+  }
+ ],
+ "goals": [
+  {
+   "id": "g-walk",
+   "area": "health",
+   "title": "Walk every morning, even when I would rather not",
+   "why": "If I stop I will not start again.",
+   "notes": "Down to the wash and back. The hill by the wash has had me puffing.",
+   "attention": "nudge"
+  },
+  {
+   "id": "g-letters",
+   "area": "parish",
+   "title": "Read the classroom letters I kept and give each child's back",
+   "why": "I promised them they would have them when they were grown. They are grown.",
+   "notes": "",
+   "attention": "quiet"
+  },
+  {
+   "id": "g-hermosillo",
+   "area": "family",
+   "title": "Be strong enough for the Hermosillo trip",
+   "why": "Mama would have been a hundred in March, and Carmen means to walk me up the Cerro.",
+   "notes": "",
+   "by": "2027-03-12",
+   "attention": "nudge"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-letters",
+   "name": "The letters box",
+   "goal": "g-letters",
+   "area": null,
+   "notes": "Hall closet. One envelope for each year.",
+   "due": null
+  },
+  {
+   "id": "p-advent",
+   "name": "Advent solo",
+   "goal": null,
+   "area": "parish",
+   "notes": "Third Sunday of Advent, 13 December.",
+   "due": "2026-12-13"
+  },
+  {
+   "id": "p-winter",
+   "name": "Ready the house for winter",
+   "goal": null,
+   "area": "home",
+   "notes": "",
+   "due": null
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t-flight",
+   "title": "Book the flight to Denver",
+   "notes": "Wednesday the 25th out, Sunday the 29th home. Teresa says morning.",
+   "priority": "high",
+   "created": "2026-10-20T08:15",
+   "done": null,
+   "due": "2026-11-13",
+   "area": "family"
+  },
+  {
+   "id": "t-ride",
+   "title": "Find somebody to drive me home on Thursday",
+   "notes": "Not Tensie, she does not drive now.",
+   "priority": "high",
+   "created": "2026-11-06T13:05",
+   "done": null,
+   "due": "2026-11-18",
+   "area": "health"
+  },
+  {
+   "id": "t-music",
+   "title": "Get the solo music from Bev",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-10T07:30",
+   "done": null,
+   "due": "2026-11-18",
+   "project": "p-advent"
+  },
+  {
+   "id": "t-gate",
+   "title": "Get Ramón's price for the side gate",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-12T17:40",
+   "done": null,
+   "due": "2026-11-16",
+   "project": "p-winter"
+  },
+  {
+   "id": "t-piano",
+   "title": "Have the piano tuned so I can practice",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-08T19:00",
+   "done": null,
+   "due": "2026-11-30",
+   "project": "p-advent"
+  },
+  {
+   "id": "t-hoa",
+   "title": "Return the homeowners' information form",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-02T10:00",
+   "done": null,
+   "due": "2026-11-30",
+   "area": "home"
+  },
+  {
+   "id": "t-plan",
+   "title": "Decide about the Medicare plan (keep or switch)",
+   "notes": "",
+   "priority": "medium",
+   "created": "2026-10-15T09:00",
+   "done": null,
+   "due": "2026-12-07",
+   "area": "health"
+  },
+  {
+   "id": "t-pharm",
+   "title": "Pick up the lisinopril",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-16T09:20",
+   "done": null,
+   "due": "2026-11-18",
+   "area": "health"
+  },
+  {
+   "id": "t-bookmarks",
+   "title": "Mail Mateo the pressed-flower bookmarks",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-09T16:00",
+   "done": null,
+   "due": "2026-11-20",
+   "area": "family"
+  },
+  {
+   "id": "t-candles",
+   "title": "Buy Advent candles",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-14T07:00",
+   "done": null,
+   "due": "2026-11-27",
+   "area": "parish"
+  },
+  {
+   "id": "t-envelope",
+   "title": "Sort the 1996-97 envelope",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-03T10:30",
+   "done": null,
+   "project": "p-letters",
+   "goal": "g-letters"
+  },
+  {
+   "id": "t-ofelia",
+   "title": "Find an address for Ofelia Burruel (1994 class)",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-10-12T15:00",
+   "done": null,
+   "project": "p-letters"
+  },
+  {
+   "id": "t-albums",
+   "title": "Label the photographs in the green album",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-09-02T11:00",
+   "done": null,
+   "area": "family"
+  },
+  {
+   "id": "t-screen",
+   "title": "Mend the kitchen screen",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-09-14T08:00",
+   "done": null,
+   "due": "2026-10-15",
+   "area": "home"
+  },
+  {
+   "id": "t-citrus",
+   "title": "Give the citrus a deep watering",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-09T07:45",
+   "done": "2026-11-14T08:10",
+   "due": "2026-11-14",
+   "project": "p-winter"
+  },
+  {
+   "id": "t-books",
+   "title": "Return the library books",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-05T12:00",
+   "done": "2026-11-12T09:50",
+   "due": "2026-11-12",
+   "area": "parish"
+  },
+  {
+   "id": "t-soup",
+   "title": "Take soup to Mrs. Delgado next door",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-10T18:00",
+   "done": "2026-11-11T16:30",
+   "due": "2026-11-11",
+   "area": "parish"
+  },
+  {
+   "id": "t-alarms",
+   "title": "Change the smoke alarm batteries",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-01T09:00",
+   "done": "2026-11-10T10:15",
+   "due": "2026-11-08",
+   "area": "home"
+  },
+  {
+   "id": "t-askbev",
+   "title": "Write to Bev about the music",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-11-09T12:45",
+   "done": "2026-11-10T07:32",
+   "due": "2026-11-10",
+   "project": "p-advent"
+  },
+  {
+   "id": "t-flu",
+   "title": "Flu shot at the pharmacy",
+   "notes": "",
+   "priority": "none",
+   "created": "2026-10-05T08:00",
+   "done": "2026-11-13T11:00",
+   "due": "2026-11-13",
+   "area": "health"
+  }
+ ],
+ "calendars": [
+  {
+   "id": "cal",
+   "name": "Calendar",
+   "account": "home"
+  }
+ ],
+ "events": [
+  {
+   "id": "walk-02",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-02T06:45",
+   "end": "2026-11-02T07:30"
+  },
+  {
+   "id": "walk-03",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-03T06:45",
+   "end": "2026-11-03T07:30"
+  },
+  {
+   "id": "walk-04",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-04T06:45",
+   "end": "2026-11-04T07:30"
+  },
+  {
+   "id": "walk-05",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-05T06:45",
+   "end": "2026-11-05T07:30"
+  },
+  {
+   "id": "walk-06",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-06T06:45",
+   "end": "2026-11-06T07:30"
+  },
+  {
+   "id": "walk-07",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-07T06:45",
+   "end": "2026-11-07T07:30"
+  },
+  {
+   "id": "walk-08",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-08T06:45",
+   "end": "2026-11-08T07:30"
+  },
+  {
+   "id": "walk-09",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-09T06:45",
+   "end": "2026-11-09T07:30"
+  },
+  {
+   "id": "walk-10",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-10T06:45",
+   "end": "2026-11-10T07:30"
+  },
+  {
+   "id": "walk-11",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-11T06:45",
+   "end": "2026-11-11T07:30"
+  },
+  {
+   "id": "walk-12",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-12T06:45",
+   "end": "2026-11-12T07:30"
+  },
+  {
+   "id": "walk-13",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-13T06:45",
+   "end": "2026-11-13T07:30"
+  },
+  {
+   "id": "walk-14",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-14T06:45",
+   "end": "2026-11-14T07:30"
+  },
+  {
+   "id": "walk-15",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-15T06:45",
+   "end": "2026-11-15T07:30"
+  },
+  {
+   "id": "walk-16",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-16T06:45",
+   "end": "2026-11-16T07:30"
+  },
+  {
+   "id": "walk-17",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-17T06:45",
+   "end": "2026-11-17T07:30"
+  },
+  {
+   "id": "walk-18",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-18T06:45",
+   "end": "2026-11-18T07:30"
+  },
+  {
+   "id": "walk-20",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-20T06:45",
+   "end": "2026-11-20T07:30"
+  },
+  {
+   "id": "walk-21",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-21T06:45",
+   "end": "2026-11-21T07:30"
+  },
+  {
+   "id": "walk-22",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-22T06:45",
+   "end": "2026-11-22T07:30"
+  },
+  {
+   "id": "walk-23",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-23T06:45",
+   "end": "2026-11-23T07:30"
+  },
+  {
+   "id": "walk-24",
+   "calendar": "cal",
+   "title": "Morning walk",
+   "start": "2026-11-24T06:45",
+   "end": "2026-11-24T07:30"
+  },
+  {
+   "id": "choir-04",
+   "calendar": "cal",
+   "title": "Choir practice",
+   "start": "2026-11-04T11:00",
+   "end": "2026-11-04T12:30",
+   "location": "St. Brigid's, choir room",
+   "with": [
+    "bev",
+    "tensie"
+   ]
+  },
+  {
+   "id": "choir-11",
+   "calendar": "cal",
+   "title": "Choir practice",
+   "start": "2026-11-11T11:00",
+   "end": "2026-11-11T12:30",
+   "location": "St. Brigid's, choir room",
+   "with": [
+    "tensie"
+   ],
+   "description": "Walt leading, Bev away."
+  },
+  {
+   "id": "choir-18",
+   "calendar": "cal",
+   "title": "Choir practice",
+   "start": "2026-11-18T11:00",
+   "end": "2026-11-18T12:30",
+   "location": "St. Brigid's, choir room",
+   "with": [
+    "bev",
+    "tensie"
+   ]
+  },
+  {
+   "id": "read-05",
+   "calendar": "cal",
+   "title": "Reading hour, the little ones",
+   "start": "2026-11-05T10:00",
+   "end": "2026-11-05T10:45",
+   "location": "Mesquite Branch Library",
+   "with": [
+    "joan"
+   ]
+  },
+  {
+   "id": "read-12",
+   "calendar": "cal",
+   "title": "Reading hour, the little ones",
+   "start": "2026-11-12T10:00",
+   "end": "2026-11-12T10:45",
+   "location": "Mesquite Branch Library",
+   "with": [
+    "joan"
+   ]
+  },
+  {
+   "id": "read-19",
+   "calendar": "cal",
+   "title": "Reading hour, the little ones",
+   "start": "2026-11-19T10:00",
+   "end": "2026-11-19T10:45",
+   "location": "Mesquite Branch Library",
+   "with": [
+    "joan"
+   ]
+  },
+  {
+   "id": "mass-08",
+   "calendar": "cal",
+   "title": "Mass",
+   "start": "2026-11-08T09:00",
+   "end": "2026-11-08T10:15",
+   "location": "St. Brigid's"
+  },
+  {
+   "id": "mass-15",
+   "calendar": "cal",
+   "title": "Mass",
+   "start": "2026-11-15T09:00",
+   "end": "2026-11-15T10:15",
+   "location": "St. Brigid's"
+  },
+  {
+   "id": "mass-22",
+   "calendar": "cal",
+   "title": "Mass",
+   "start": "2026-11-22T09:00",
+   "end": "2026-11-22T10:15",
+   "location": "St. Brigid's"
+  },
+  {
+   "id": "bookclub",
+   "calendar": "cal",
+   "title": "Book club at Nancy's",
+   "start": "2026-11-02T14:00",
+   "end": "2026-11-02T16:00",
+   "location": "Nancy's house",
+   "with": [
+    "nancy"
+   ]
+  },
+  {
+   "id": "vote",
+   "calendar": "cal",
+   "title": "Vote",
+   "start": "2026-11-03T08:30",
+   "end": "2026-11-03T09:15",
+   "location": "Fire station on Camino Seco"
+  },
+  {
+   "id": "consult",
+   "calendar": "cal",
+   "title": "Doctor Whitcomb, Desert Heart",
+   "start": "2026-11-06T10:30",
+   "end": "2026-11-06T11:15",
+   "location": "Desert Heart Cardiology, 4410 E Camino Alto",
+   "with": [
+    "kim"
+   ]
+  },
+  {
+   "id": "memorial",
+   "calendar": "cal",
+   "title": "Marjorie Tull's memorial",
+   "start": "2026-11-07T11:00",
+   "end": "2026-11-07T12:30",
+   "location": "Ventana Chapel",
+   "with": [
+    "phyllis"
+   ]
+  },
+  {
+   "id": "hoa",
+   "calendar": "cal",
+   "title": "Homeowners' meeting",
+   "start": "2026-11-10T18:00",
+   "end": "2026-11-10T19:00",
+   "location": "Vista Mesquite clubhouse",
+   "response": "declined"
+  },
+  {
+   "id": "gate",
+   "calendar": "cal",
+   "title": "Ramón to look at the side gate",
+   "start": "2026-11-12T15:00",
+   "end": "2026-11-12T15:30",
+   "location": "Home",
+   "with": [
+    "ramon"
+   ]
+  },
+  {
+   "id": "flu",
+   "calendar": "cal",
+   "title": "Flu shot",
+   "start": "2026-11-13T10:45",
+   "end": "2026-11-13T11:00",
+   "location": "Presidio Corner Pharmacy"
+  },
+  {
+   "id": "stress",
+   "calendar": "cal",
+   "title": "Stress test, Desert Heart",
+   "start": "2026-11-19T09:15",
+   "end": "2026-11-19T11:15",
+   "location": "Desert Heart Cardiology, 4410 E Camino Alto",
+   "description": "No coffee or tea after nine Wednesday night. Walking shoes. Bring the list of medicines.",
+   "with": [
+    "kim"
+   ]
+  },
+  {
+   "id": "hair",
+   "calendar": "cal",
+   "title": "Haircut with Lupe",
+   "start": "2026-11-23T13:00",
+   "end": "2026-11-23T14:00",
+   "location": "Lupe's Salon"
+  },
+  {
+   "id": "dentist",
+   "calendar": "cal",
+   "title": "Dentist, cleaning",
+   "start": "2026-11-24T10:00",
+   "end": "2026-11-24T11:00",
+   "location": "Doctor Ocampo's office"
+  },
+  {
+   "id": "denver",
+   "calendar": "cal",
+   "title": "Thanksgiving at Teresa's, Denver",
+   "start": "2026-11-25",
+   "end": "2026-11-29",
+   "all_day": true,
+   "location": "Denver",
+   "with": [
+    "teresa",
+    "mateo"
+   ],
+   "response": "accepted"
+  }
+ ],
+ "blocks": [
+  {
+   "id": "b-solo1",
+   "title": "Practice the solo",
+   "start": "2026-11-17T14:00",
+   "minutes": 30
+  },
+  {
+   "id": "b-letters1",
+   "title": "Letters box, 1996-97",
+   "start": "2026-11-17T15:00",
+   "minutes": 60,
+   "task": "t-envelope"
+  },
+  {
+   "id": "b-solo2",
+   "title": "Practice the solo",
+   "start": "2026-11-20T16:00",
+   "minutes": 30
+  },
+  {
+   "id": "b-garden",
+   "title": "Sweet peas and the fig",
+   "start": "2026-11-21T07:45",
+   "minutes": 60
+  }
+ ],
+ "notes": [
+  {
+   "id": "n-meds",
+   "title": "My medicines",
+   "created": "2026-11-06T13:00",
+   "body": "Lisinopril 10 mg, one each morning.\nAtorvastatin 20 mg, at night.\nAspirin 81 mg, mornings.\nVitamin D, 1000 units.\nLatanoprost drops, both eyes, bedtime.\n\nAllergic to sulfa."
+  },
+  {
+   "id": "n-carmen",
+   "title": "Carmen in January",
+   "created": "2026-11-14T20:10",
+   "body": "After Epiphany is best. The 11th to the 24th of January. Air the back bedroom.\nAsk her for chiltepín and the dried colorado."
+  },
+  {
+   "id": "n-thanksgiving",
+   "title": "Thanksgiving",
+   "created": "2026-10-20T08:20",
+   "body": "Fly Tucson to Denver Wednesday the 25th, home Sunday the 29th. Aisle seat. Teresa will fetch me.\nTake: Mama's cranberry and orange recipe, warm coat."
+  },
+  {
+   "id": "n-letters",
+   "title": "Letters returned so far",
+   "created": "2026-09-20T09:00",
+   "body": "Returned 41.\n1994: nearly done, Ofelia Burruel still to find.\n1995: done but for two.\n1996-97 (Room 12): not opened yet."
+  },
+  {
+   "id": "n-plan",
+   "title": "The health plan, what changes",
+   "created": "2026-10-15T09:10",
+   "body": "Saguaro Choice for 2027: premium 18 to 31 dollars a month. Specialist visit 35 to 45.\nAsk Al: is Doctor Fenner in any other plan? Are the eye drops covered?\nLast day to change: 7 December."
+  },
+  {
+   "id": "n-teresa",
+   "title": "About Teresa",
+   "created": "2026-11-06T21:30",
+   "body": "Not saying anything about the test until there is something to say. She has enough on her plate and she would be on an airplane by supper."
+  }
+ ],
+ "meeting_notes": [
+  {
+   "id": "mn-consult",
+   "event": "consult",
+   "body": "Doctor Whitcomb listened a long time. Probably nothing, but he wants to see the heart working. Stress test Thursday the 19th, quarter past nine.\nKim will write. She says to have someone drive me home, to be safe.\n\n## Next steps\n- Find a driver\n- Make a list of medicines\n- Ease off the hill by the wash until after"
+  },
+  {
+   "id": "mn-bookclub",
+   "event": "bookclub",
+   "body": "Five of us. The Orchard at Dry Creek, liked by all but Nancy. December (the 7th): Nancy to propose two, we choose by the middle of the month. I left without my blue dish, I think."
+  },
+  {
+   "id": "mn-gate",
+   "event": "gate",
+   "body": "Ramón says the latch post has rusted through at the foot. New post and latch, one morning's work. He will send a price.\n\n## Next steps\n- Ramón: price\n- Me: keep the gate tied so the neighbor's dog stays out"
+  }
+ ],
+ "plans": [
+  {
+   "period": "week",
+   "day": "2026-11-16",
+   "agreed": true,
+   "body": "- Walk each morning, flat way only\n- Tuesday: solo, the 1996 envelope\n- Wednesday: choir. No tea after nine\n- Thursday: quarter past nine, then rest\n- Before the week is out: the flight, truly"
+  }
+ ]
+}

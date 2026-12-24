@@ -31,7 +31,8 @@
     briefSpec,
     clampMinutes,
     KIND_INFO,
-    LENGTH_INFO,
+    LENGTH_LABELS,
+    minutesToHear,
     moveSection,
     PODCAST_MINUTES,
     podcastChoices,
@@ -591,11 +592,11 @@
             </ol>
             <ChoiceRow
               label="Length"
-              hint="About {aboutMinutes(
-                LENGTH_INFO[spec.length].minutes,
+              hint="Up to {aboutMinutes(
+                minutesToHear(kind, spec.length),
               )} to hear. Reading it is a little quicker."
               value={spec.length}
-              options={BRIEF_LENGTHS.map((value) => ({ value, label: LENGTH_INFO[value].label }))}
+              options={BRIEF_LENGTHS.map((value) => ({ value, label: LENGTH_LABELS[value] }))}
               onchange={(length: BriefLength) => spec && setSpec({ ...spec, length })}
             />
           </SettingsSection>

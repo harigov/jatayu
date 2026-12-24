@@ -135,6 +135,8 @@ pub(crate) struct MailRuntime {
     /// not ask again. Unlike `summary_cache`, also by when: a suggestion can
     /// offer a time, and a time goes stale without the thread changing at all.
     reply_cache: Mutex<HashMap<ThreadId, CachedReplies>>,
+    /// The replies being written before a thread is opened.
+    pub(crate) replies_ahead: crate::mail::ai::ready::RepliesAhead,
     /// Whether a thread's newest message waits on the person's reply, as the
     /// decision model answered `crate::mail::followup::waits_on_reply`, with
     /// the message it answered about -- for while follow-ups are off and the
@@ -238,6 +240,7 @@ impl MailRuntime {
             priority_cursor: Mutex::new(HashMap::new()),
             voice_cache: Mutex::new(HashMap::new()),
             reply_cache: Mutex::new(HashMap::new()),
+            replies_ahead: Default::default(),
             reply_wanted: Mutex::new(HashMap::new()),
             reply_question_failed: Mutex::new(None),
             new_mail: Mutex::new(NewMailQueue::default()),
@@ -539,12 +542,12 @@ impl MailRuntime {
         thread: ThreadId,
         message_count: u32,
         oldest: Timestamp,
-    ) -> Option<Vec<crate::mail::write::ReplySuggestion>> {
+    ) -> Option<(Timestamp, Vec<crate::mail::write::ReplySuggestion>)> {
         let cache = self.reply_cache.lock().unwrap();
         cache
             .get(&thread)
             .filter(|(n, written, _)| *n == message_count && *written >= oldest)
-            .map(|(_, _, r)| r.clone())
+            .map(|(_, written, r)| (*written, r.clone()))
     }
 
     pub(crate) fn replies_cache_put(
@@ -728,6 +731,7 @@ impl MailRuntime {
     fn forget_writing_caches(&self) {
         self.voice_cache.lock().unwrap().clear();
         self.reply_cache.lock().unwrap().clear();
+        self.replies_ahead.clear();
         self.reply_wanted.lock().unwrap().clear();
         *self.reply_question_failed.lock().unwrap() = None;
         *self.voice_learn_looked.lock().unwrap() = None;

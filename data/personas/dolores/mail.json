@@ -1,0 +1,1022 @@
+{
+ "threads": [
+  {
+   "id": "plan-notice",
+   "account": "home",
+   "subject": "Your Annual Notice of Change for 2027 is ready",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "plan-notice-1",
+     "at": "2026-10-02T06:12",
+     "from": "Saguaro Senior Health <no-reply@saguarosenior.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Member,\n\nYour Annual Notice of Change for plan year 2027 is now available. Some of your benefits and costs will change on January 1, 2027, including:\n\nMonthly premium: $31.00 (2026: $18.00)\nSpecialist office visit: $45.00 (2026: $35.00)\n\nIf you wish to keep your current plan you do not need to do anything. If you want to make a change you may do so from October 15 through December 7.\n\nView your notice: https://members.saguarosenior.example/anoc\n\nThis is an automated message. Saguaro Senior Health is an HMO plan with a Medicare contract. Enrollment depends on contract renewal.",
+     "read": true,
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ],
+   "storyline": "medicare"
+  },
+  {
+   "id": "renata-fig",
+   "account": "home",
+   "subject": "The fig tree I bought in April",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "renata-fig-1",
+     "at": "2026-10-06T09:05",
+     "from": "me",
+     "to": [
+      "renata"
+     ],
+     "body": "To whoever reads the mail at Palo Verde Nursery,\n\nIn April I bought from you a Black Mission fig, which your young man assured me was in excellent health. It is now covered along the branches with small brown bumps, hard as lentils, and the leaves are yellowing before their time. I have watered it faithfully and spoken to it kindly. I enclose a photograph. I should like to know what this is and what you propose to do about it, since it was not an inexpensive tree.\n\nSincerely,\nDolores Vega"
+    },
+    {
+     "id": "renata-fig-2",
+     "at": "2026-10-07T11:48",
+     "from": "renata",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Mrs. Vega, sorry to hear about your fig! No photo came through but from what you describe it's scale. Scrub off what you can with an old toothbrush and spray with horticultural oil, every two weeks, three times. Do it in the evening. If it doesn't pull through we cover trees for one year, so bring your receipt in the spring and we'll replace it.\n\nRenata, Palo Verde"
+    },
+    {
+     "id": "renata-fig-3",
+     "at": "2026-10-07T16:30",
+     "from": "me",
+     "to": [
+      "renata"
+     ],
+     "body": "Dear Renata,\n\nHere is the photograph, attached this time, though you did very well without it. I have found an old toothbrush and will begin this evening. The receipt is in the cookie tin with every receipt since 2011, so I have the whole winter to look.\n\nSincerely,\nDolores Vega",
+     "attachments": [
+      "fig_bumps.jpg"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mateo-trumpet",
+   "account": "home",
+   "subject": "NEWS",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "mateo-trumpet-1",
+     "at": "2026-10-08T16:45",
+     "from": "mateo",
+     "to": [
+      "me"
+     ],
+     "body": "grandma lola I got picked for trumpet!!! i wanted drums but mr ostrowski says i have good lips for trumpet. mom says its very loud. it is very loud\n\nlove mateo"
+    },
+    {
+     "id": "mateo-trumpet-2",
+     "at": "2026-10-08T19:10",
+     "from": "me",
+     "to": [
+      "mateo"
+     ],
+     "body": "Dear Mateo,\n\nCongratulations! Good lips are a rare and valuable thing, and Mr. Ostrowski is clearly a man of judgment. You must practice a little every day, even on the days when it sounds like a goose with a cold. When I come for Thanksgiving I shall expect a concert. I will sit in the front and clap between the wrong notes, which is the correct thing to do.\n\nThe pomegranates are splitting open on the tree and the birds think I arranged it for them.\n\nLove,\nGrandma Lola"
+    },
+    {
+     "id": "mateo-trumpet-3",
+     "at": "2026-10-09T15:58",
+     "from": "mateo",
+     "to": [
+      "me"
+     ],
+     "body": "i can already do the goose"
+    }
+   ]
+  },
+  {
+   "id": "garden-oct10",
+   "account": "home",
+   "subject": "The Seed Club letter: sweet peas, scale, and Hector on lemon trees",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "garden-oct10-1",
+     "at": "2026-10-10T08:00",
+     "from": "Palo Verde Nursery <news@paloverdenursery.example>",
+     "to": [
+      "me"
+     ],
+     "body": "THE SEED CLUB LETTER\nOctober. News from the benches at Palo Verde Nursery\nTrouble reading this? https://news.paloverdenursery.example/letter/october\n\nSWEET PEAS THE WAY HECTOR'S MOTHER DID THEM\nSoak the seed overnight in a coffee cup. Plant an inch down, along a fence that gets the morning sun, and not one day before the second week of October. If the quail find them, start over and don't tell anybody.\n\nWHAT IS THAT ON MY TREE?\nHard little bumps on figs and citrus are scale, not bark. We get this question eleven times a week. An old toothbrush does more good than most sprays.\n\nCLASS\nSaturday 9:30, back lot, free. \"Don't Kill Your Lemon Tree.\" Bring a leaf in a bag.\n\nFROM A READER\nLorraine writes that her okra got taller than her husband. Photo at the link.\n\nYou are receiving this letter because you joined the Seed Club at checkout.\nUnsubscribe: https://news.paloverdenursery.example/u/7731\nPalo Verde Nursery, 3390 W Acequia Road, Tucson AZ",
+     "read": false,
+     "headers": {
+      "list_unsubscribe": "<https://news.paloverdenursery.example/u/7731>",
+      "precedence": "bulk",
+      "list_id": "seedclub.paloverdenursery.example"
+     }
+    }
+   ]
+  },
+  {
+   "id": "carmen-rodilla",
+   "account": "home",
+   "subject": "La rodilla y el bautizo",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "carmen-rodilla-1",
+     "at": "2026-10-11T21:15",
+     "from": "carmen",
+     "to": [
+      "me"
+     ],
+     "body": "Lolita, ¿cómo estás? Yo aquí con la rodilla que ya parece toronja. El doctor Urrea dice que todavía no es de operar, que baje de peso, como si no supiera yo. El domingo bautizaron al nene de Paola, chilló todo el rato y luego le hizo pipí al padre Chuy, imagínate la cara, Paola quería que se la tragara la tierra y yo no podía de la risa. Te mando la foto, es la de antes del desastre.\n\n¿Y tu higuera? ¿Dio este año o nomás hojas?\n\nTe quiero,\nCarmen",
+     "attachments": [
+      "bautizo.jpg"
+     ]
+    },
+    {
+     "id": "carmen-rodilla-2",
+     "at": "2026-10-12T09:30",
+     "from": "me",
+     "to": [
+      "carmen"
+     ],
+     "body": "Carmelita querida:\n\nQué pena lo de la rodilla y qué gusto lo del bautizo. Pobre padre Chuy; dile que a las maestras nos han pasado cosas peores y aquí seguimos. El niño está precioso y tiene la frente de Papá, no me digas que no.\n\nLa higuera dio poco por el calor, y ahora le han salido unas costras que no me gustan nada. Ya la regañé, pero me parece que voy a tener que regañar también al señor que me la vendió. El granado, en cambio, está cargado, y si no vienen pronto los nietos de alguien, los pájaros se van a dar el banquete solos.\n\nAquí todavía hace calor de agosto. Salgo a caminar a las seis, cuando todavía se puede, y a las ocho ya estoy metida con las persianas cerradas.\n\nHazle caso al doctor y no andes subiendo cubetas a la azotea, que te conozco. Y dile a Paola que guarde la ropita del bautizo entre papel, no en plástico, o se pone amarilla.\n\nCon cariño,\nLola"
+    }
+   ],
+   "storyline": "carmen"
+  },
+  {
+   "id": "miguel-forty",
+   "account": "home",
+   "subject": "Forty!",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "miguel-forty-1",
+     "at": "2026-10-04T07:15",
+     "from": "me",
+     "to": [
+      "miguel"
+     ],
+     "body": "Dear Miguel,\n\nForty years old today. I do not see how this can be, as I am certain I was not yet forty myself a short while ago. You arrived at a quarter past four in the morning during the only rain that October, your father drove through two red lights and was very proud of it afterwards, and you have been keeping strange hours ever since. I hope somebody bakes you a cake with chocolate icing, and if nobody does, you know where to find one.\n\nThe lemon tree is full of green fruit for you to take home in December. I am not sending a check, as you are a grown man, and besides I have mislaid the checkbook.\n\nLove,\nMom"
+    },
+    {
+     "id": "miguel-forty-2",
+     "at": "2026-10-13T22:47",
+     "from": "miguel",
+     "to": [
+      "me"
+     ],
+     "body": "thanks ma. sorry. the job in mesa ran over. cake was good"
+    }
+   ]
+  },
+  {
+   "id": "rx-atorva",
+   "account": "home",
+   "subject": "Your prescription is ready for pickup",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "rx-atorva-1",
+     "at": "2026-10-16T14:03",
+     "from": "Presidio Corner Pharmacy <rx@presidiocorner.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hello DOLORES,\n\nA prescription is ready for pickup at Presidio Corner Pharmacy, 2201 N Oracle Spur.\n\nRx #6629402  ATORVASTATIN 20 MG TABLET  Qty 90\nCopay due: $4.00\n\nPharmacy hours Mon-Sat 8am to 7pm. Questions? 520-555-0119.\nTo stop these messages reply STOP to the number on your receipt.",
+     "read": true,
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "teresa-thanksgiving",
+   "account": "home",
+   "subject": "Thanksgiving",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "teresa-thanksgiving-1",
+     "at": "2026-10-19T20:14",
+     "from": "teresa",
+     "to": [
+      "me"
+     ],
+     "body": "Mom, ok, I'm planning. You're coming, yes? I want you here Wednesday the 25th so you can help with pies and please don't even think about leaving before Sunday. Mark says he's doing the turkey this year which means I need you to supervise Mark.\n\nLet me know so I can tell Mateo, he's already asked twice.\n\nLove you\nT"
+    },
+    {
+     "id": "teresa-thanksgiving-2",
+     "at": "2026-10-20T07:50",
+     "from": "me",
+     "to": [
+      "teresa"
+     ],
+     "body": "Dear Teresa,\n\nOf course I am coming. I would not leave a turkey alone with Mark. Wednesday the twenty-fifth suits me very well and I will stay until Sunday, unless Mateo has worn me out before then, in which case I will stay until Sunday lying down. Tell him I am bringing your grandmother's cranberry and orange relish, which he claims not to care for and eats from the spoon.\n\nNow, you must tell me what I am allowed to do besides supervising. I can make the pie crust the night before, if you will trust me with your oven, and I can sit with Mateo and his arithmetic if he has any. I will not polish your silver, having seen it.\n\nThe quail have come back to the yard, a whole family marching in a line with their topknots bobbing, very pleased with themselves. I stood at the window in my robe and watched them until the kettle boiled dry.\n\nLove,\nMom"
+    },
+    {
+     "id": "teresa-thanksgiving-3",
+     "at": "2026-10-20T12:31",
+     "from": "teresa",
+     "to": [
+      "me"
+     ],
+     "body": "Yay. Book the flight soon ok? Fares jump after the first of the month and that Wednesday fills up. Morning is better, I can grab you on my lunch. Send me the times once you have it, I'm putting it on the fridge."
+    },
+    {
+     "id": "teresa-thanksgiving-4",
+     "at": "2026-10-21T08:05",
+     "from": "me",
+     "to": [
+      "teresa"
+     ],
+     "body": "Dear Teresa,\n\nYes, ma'am. I managed thirty-one years of fourth graders, field trips included, and I believe I can manage to buy one airplane ticket. I will do it this week or next and send you the times for your refrigerator. You do worry beautifully; you had it from your father.\n\nIt is still ninety degrees here, so I cannot think about snow, but please look for the gray scarf I left in your hall closet.\n\nLove,\nMom"
+    }
+   ],
+   "storyline": "teresa"
+  },
+  {
+   "id": "phyllis-marjorie",
+   "account": "home",
+   "subject": "Marjorie",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "phyllis-marjorie-1",
+     "at": "2026-10-27T10:10",
+     "from": "me",
+     "to": [
+      "Phyllis Amundsen <phyllis.amundsen@wrenmail.example>"
+     ],
+     "body": "Dear Phyllis,\n\nI am sorry to be the one to send this, and sorrier to send it by computer, but I have only your old telephone number. Marjorie Tull died in her sleep on Friday night. Her son telephoned me this morning. There is to be a memorial on Saturday, November 7, at eleven o'clock at the Ventana Chapel. She taught in the room next to mine for sixteen years and I still expect her to knock twice on the wall when her class had been too much for her, which was my signal to send over the tin of crackers. I do not know what one does with a signal like that. Her son asked whether anybody from Ocotillo might say a few words, and I told him I would try, though I am not certain I can get through them. Shall I save you a seat?\n\nWith love,\nDolores"
+    },
+    {
+     "id": "phyllis-marjorie-2",
+     "at": "2026-10-28T19:33",
+     "from": "Phyllis Amundsen <phyllis.amundsen@wrenmail.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Oh Dolores. Oh, no. Marjorie with her red pens. I have been sitting here not doing anything at all for an hour. Of course I'll come, my neighbor will drive me if my knees say no. Yes save me a seat, near the aisle. And the number you have is dead, it's 520-555-0188 now, call me some evening, I don't like to think of us just typing at each other about this.\n\nPhyllis"
+    }
+   ]
+  },
+  {
+   "id": "dorothy-bake",
+   "account": "home",
+   "subject": "ADVENT BAKE SALE!!",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "dorothy-bake-1",
+     "at": "2026-10-29T13:05",
+     "from": "dorothy",
+     "to": [
+      "me"
+     ],
+     "body": "Dearest Dolores!\n\nYou are the ONLY person I trust with the cash box. Would you chair the Advent bake sale this year? Sunday December 6th after all the Masses. It's hardly any work at all, a few phone calls and a tablecloth or two, and you have SO much time now that you're retired. I have already told Father you were thinking about it!\n\nBlessings,\nDorothy"
+    },
+    {
+     "id": "dorothy-bake-2",
+     "at": "2026-10-30T08:20",
+     "from": "me",
+     "to": [
+      "dorothy"
+     ],
+     "body": "Dear Dorothy,\n\nIt is kind of you to call it hardly any work. I chaired it in the year of the collapsing table and I remember otherwise. I must say no this time: I shall be away at the end of November and I do not care to run a sale by telephone. Please let Father know that I have finished thinking. I will, however, bake two pans of lemon squares and bring them to the hall on the Saturday, and you may charge whatever you like for them.\n\nWarmly,\nDolores\n\nP.S. The good tablecloths are in the second cupboard, behind the Christmas angels. Nobody ever looks there."
+    }
+   ]
+  },
+  {
+   "id": "garden-oct31",
+   "account": "home",
+   "subject": "Frost cloth, bulbs and a pumpkin sendoff",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "garden-oct31-1",
+     "at": "2026-10-31T08:00",
+     "from": "Palo Verde Nursery <news@paloverdenursery.example>",
+     "to": [
+      "me"
+     ],
+     "body": "PUMPKINS HALF PRICE. TODAY ONLY!\n\n* Frost cloth by the yard, $2.49 (reg. $3.25)\n* Paperwhite bulbs, 5 for $10\n* Boxed amaryllis, $14.99 while they last\n* Potting soil, buy 2 get 1\n\nThe first cold nights are closer than you think!\n\nSHOP THE FLYER: https://news.paloverdenursery.example/oct31\n\nIn-store prices, October 31 only unless marked. No rain checks.\nYou're getting this because you're a Seed Club member.\nUnsubscribe | Update preferences: https://news.paloverdenursery.example/u/7731\nPalo Verde Nursery, 3390 W Acequia Road, Tucson AZ",
+     "read": false,
+     "headers": {
+      "list_unsubscribe": "<https://news.paloverdenursery.example/u/7731>",
+      "precedence": "bulk",
+      "list_id": "seedclub.paloverdenursery.example"
+     }
+    }
+   ]
+  },
+  {
+   "id": "teresa-halloween",
+   "account": "home",
+   "subject": "the Overdue Book",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "teresa-halloween-1",
+     "at": "2026-11-01T09:22",
+     "from": "teresa",
+     "to": [
+      "me"
+     ],
+     "body": "Photos from last night!! He went as a LIBRARY BOOK, OVERDUE. Cardboard and about a whole roll of tape. His idea, he said it's in honor of you. The spine fell off at the third house.",
+     "attachments": [
+      "IMG_3811.jpg",
+      "IMG_3814.jpg"
+     ]
+    },
+    {
+     "id": "teresa-halloween-2",
+     "at": "2026-11-01T14:40",
+     "from": "me",
+     "to": [
+      "teresa"
+     ],
+     "body": "Dear Teresa,\n\nAn overdue library book! I have looked at the pictures four times and laughed at every one, especially the date stamps down his arm. Please tell him the fine is one hug for each day, payable in Denver, and that I have been keeping count. The spine can be mended with cloth tape, which I will bring, having repaired a great many books that met with worse than three houses.\n\nWe had our first cool morning. I wore a sweater until nearly nine.\n\nLove,\nMom"
+    }
+   ],
+   "storyline": "teresa"
+  },
+  {
+   "id": "hoa-form",
+   "account": "home",
+   "subject": "ACTION NEEDED: Annual Homeowner Information Form due November 30",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "hoa-form-1",
+     "at": "2026-11-02T09:00",
+     "from": "Vista Mesquite HOA <notices@vistamesquitehoa.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Homeowner,\n\nPer Section 7.3 of the Community Rules, each household must return the Annual Homeowner Information Form (current contacts, vehicles, emergency contact and pet registration) no later than Monday, November 30.\n\nForms may be completed at https://vistamesquitehoa.example/forms/annual or dropped in the box at the clubhouse. Households that do not respond may be assessed a $25 administrative fee. If you have already submitted your form, please disregard this notice.\n\nThe Homeowners' Meeting will be held Tuesday, November 10 at 6:00 PM.\n\nDesert Gate Community Management, on behalf of the Board",
+     "read": true,
+     "headers": {
+      "list_unsubscribe": "<https://vistamesquitehoa.example/unsubscribe/214>",
+      "precedence": "list",
+      "list_id": "owners.vistamesquitehoa.example"
+     }
+    }
+   ]
+  },
+  {
+   "id": "electric-nov",
+   "account": "home",
+   "subject": "Your Sonora Basin Electric statement is ready",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "electric-nov-1",
+     "at": "2026-11-04T05:30",
+     "from": "Sonora Basin Electric <billing@sonorabasinelectric.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Account ending 4471\nStatement date: November 3, 2026\n\nAmount due: $88.16\nAutoPay will draft this amount on November 24. No action is needed.\n\nYour usage was 22% lower than last month. View your bill at https://my.sonorabasinelectric.example\n\nPlease do not reply to this email.",
+     "read": true,
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "solar-pitch",
+   "account": "home",
+   "subject": "Your roof on Calle Sereno",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "solar-pitch-1",
+     "at": "2026-11-05T10:37",
+     "from": "Trent at Bright Mesa Solar <trent@brightmesasolar.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Dolores!\n\nI was in Vista Mesquite this week and couldn't help noticing your roof gets AMAZING southern exposure. Homeowners on your street could be paying as little as $19 a month for power. Do you have 15 minutes this week for a free, zero pressure estimate? I've got Tuesday or Saturday open.\n\nSunny regards,\nTrent\nLicensed, bonded. Reply STOP to opt out.",
+     "read": false,
+     "headers": {
+      "list_unsubscribe": "<https://brightmesasolar.example/optout/55>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bulletin-nov6",
+   "account": "home",
+   "subject": "St. Brigid's Weekly Bulletin: November 8",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "bulletin-nov6-1",
+     "at": "2026-11-06T12:00",
+     "from": "St. Brigid's Parish <bulletin@stbrigids.example>",
+     "to": [
+      "me"
+     ],
+     "body": "THIRTY-SECOND SUNDAY IN ORDINARY TIME\n\nMass times: Sat 5:00 PM, Sun 9:00 AM and 11:30 AM (Spanish).\n\nThanksgiving Food Drive: bins are in the narthex. Most needed are canned fruit, rice and peanut butter.\n\nPlease remember in your prayers: the sick of our parish, and all who have died this November.\n\nReligious Education resumes Sunday. Coffee and pan dulce in the hall after the 9:00, hosted by the Knights.",
+     "read": true,
+     "headers": {
+      "list_unsubscribe": "<https://stbrigids.example/bulletin/leave>",
+      "precedence": "list",
+      "list_id": "bulletin.stbrigids.example"
+     }
+    }
+   ]
+  },
+  {
+   "id": "nancy-dish",
+   "account": "home",
+   "subject": "A missing dish",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "nancy-dish-1",
+     "at": "2026-11-08T16:30",
+     "from": "me",
+     "to": [
+      "nancy"
+     ],
+     "body": "Dear Nancy,\n\nI have turned the kitchen inside out and cannot find my blue casserole dish, the one with the chip that I refuse to admit is a chip. Did it stay behind at your house on Monday? I have a dim picture of it sitting on your sideboard, looking abandoned. It was my mother's, and she would have had something to say. There is no hurry whatever, except that I have the first beans of the winter on the stove this evening and shall have to serve them out of the pot like a cowboy.\n\nWarmly,\nDolores",
+     "read": true
+    }
+   ],
+   "storyline": "nancy"
+  },
+  {
+   "id": "bancroft-piano",
+   "account": "home",
+   "subject": "Tuning the upright",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "bancroft-piano-1",
+     "at": "2026-11-09T09:15",
+     "from": "me",
+     "to": [
+      "Lyle Bancroft <lyle@bancroftpiano.example>"
+     ],
+     "body": "Dear Mr. Bancroft,\n\nYou tuned my mother's old upright two springs ago and told me, very politely, not to leave it so long again. I have left it so long again. I am to sing a solo in December and would like to practice against something that agrees with itself; at present the F above middle C has views of its own. Could you come some day before the end of November? Mornings are best, apart from Wednesdays and Thursdays.\n\nSincerely,\nDolores Vega",
+     "read": true
+    }
+   ],
+   "storyline": "solo"
+  },
+  {
+   "id": "medicare-refund",
+   "account": "home",
+   "subject": "Unclaimed Medicare premium refund: $612.40",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "medicare-refund-1",
+     "at": "2026-11-10T04:21",
+     "from": "Medicare Benefits Center <refunds@medicare-benefit-claims.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Beneficiary,\n\nOur audit shows you were OVERCHARGED on your Medicare premiums. You are owed a refund of $612.40.\n\nTo release your payment you must verify your Medicare number, date of birth and bank routing information within 48 HOURS or the funds will be forfeited.\n\nVERIFY NOW: https://secure.claims-portal.example/medicare/verify\n\nReference: MBR-2026-55193",
+     "read": true
+    }
+   ]
+  },
+  {
+   "id": "bev-solo",
+   "account": "home",
+   "subject": "Third Sunday of Advent",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "bev-solo-1",
+     "at": "2026-11-04T21:05",
+     "from": "bev",
+     "to": [
+      "me"
+     ],
+     "body": "Dolores, I've been chewing on it since rehearsal and I want YOU on the solo for the third Sunday of Advent, the 13th. Do not tell me your voice is gone, I heard it this very morning. It sits low. Say yes.\n\nI'm at my sister's in Yuma next week so Walt has Wednesday, God help you all. I'll sort out your copy when I'm back.\n\nBless you,\nBev"
+    },
+    {
+     "id": "bev-solo-2",
+     "at": "2026-11-05T07:42",
+     "from": "me",
+     "to": [
+      "bev"
+     ],
+     "body": "Dear Bev,\n\nYes, though I would like it noted that I was asked at nine o'clock at night, when my resistance is low. I have not sung alone since Father Dunne's farewell, and on that occasion I began a third too high and had to see it through to the end while he wept, I think from pity. If it sits low as you promise, I shall manage very well. Give my regards to your sister and to Yuma.\n\nWarmly,\nDolores"
+    },
+    {
+     "id": "bev-solo-3",
+     "at": "2026-11-10T07:30",
+     "from": "me",
+     "to": [
+      "bev"
+     ],
+     "body": "Dear Bev,\n\nI hope Yuma is treating you kindly and that your sister is letting you rest. When you have a moment, could you send me the music for the solo, or tell me where it is hiding in the choir room so that Walt can fish it out? I should like to learn it properly, a little each afternoon, and not discover the hard part in December. The mornings have turned cold enough that the voice does not wake until ten.\n\nWarmly,\nDolores",
+     "read": true
+    }
+   ],
+   "storyline": "solo"
+  },
+  {
+   "id": "rx-refill",
+   "account": "home",
+   "subject": "Time to refill?",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "rx-refill-1",
+     "at": "2026-11-11T10:15",
+     "from": "Presidio Corner Pharmacy <rx@presidiocorner.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hello DOLORES,\n\nOur records show a prescription may be due for refill soon:\n\nRx #5510877  LATANOPROST 0.005% EYE DROPS\n\nReply to this notice is not available. Request your refill at https://presidiocorner.example/refill or call 520-555-0119 and press 1.\n\nRefills remaining: 2",
+     "read": true,
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cardinal-fares",
+   "account": "home",
+   "subject": "Fall fares from Tucson. Denver from $129",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "cardinal-fares-1",
+     "at": "2026-11-12T06:45",
+     "from": "Cardinal Skyways <offers@cardinalskyways.example>",
+     "to": [
+      "me"
+     ],
+     "body": "View in browser: https://cardinalskyways.example/m/fall\n\nGIVE THANKS FOR LOW FARES\n\nFrom Tucson, one way\nDenver  $129*\nAlbuquerque  $69*\nPortland  $141*\n\nFIND FLIGHTS: https://cardinalskyways.example/fall\nBook by 11:59 PM November 18, 2026.\n\n*Fares are one way, per person. Valid for travel on Tuesdays and Saturdays only, from November 3 through December 15, 2026. Blackout dates November 24 through 29. Seven-day advance purchase required. Seats are limited and may not be available on all flights. Bag fees apply.\n\nYou are subscribed to Fare Alerts for: Tucson.\nUnsubscribe: https://cardinalskyways.example/prefs\nCardinal Skyways, 1800 Concourse Drive, Omaha NE",
+     "read": false,
+     "headers": {
+      "list_unsubscribe": "<https://cardinalskyways.example/prefs>",
+      "precedence": "bulk",
+      "list_id": "fares.cardinalskyways.example"
+     }
+    }
+   ]
+  },
+  {
+   "id": "joan-thursdays",
+   "account": "home",
+   "subject": "November Thursdays",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "joan-thursdays-1",
+     "at": "2026-10-22T15:10",
+     "from": "joan",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Dolores!!\n\nThe new puppet box came and there is a wolf in it who has your name on him. Also I'm doing the November sheet and need to pin people down before they escape. Can you do the 10:00 little ones on the 5th, 12th and 19th? Library's closed the 26th obviously. Tell me if not!\n\nJoan"
+    },
+    {
+     "id": "joan-thursdays-2",
+     "at": "2026-10-22T18:40",
+     "from": "me",
+     "to": [
+      "joan"
+     ],
+     "body": "Dear Joan,\n\nYes to all three Thursdays, and you may write me down in ink. I have been wanting a wolf for some time; my own wolf voice has had to manage without any teeth to point at. Might we have the story about the three goats one week? The little ones like to shout the trip-trap, and I like to let them, since I am no longer obliged to keep order for the rest of the day.\n\nIt was ninety-one degrees when I walked out to the mailbox just now. If the wolf has a fur coat, he may leave it at home until December.\n\nWarmly,\nDolores"
+    },
+    {
+     "id": "joan-thursdays-3",
+     "at": "2026-11-12T12:20",
+     "from": "joan",
+     "to": [
+      "me"
+     ],
+     "body": "14 kids!!! Fire code says 12, don't tell. The wolf was a HIT, the little girl in the yellow boots was still doing him in the parking lot and her mom asked who you were. I said a professional."
+    },
+    {
+     "id": "joan-thursdays-4",
+     "at": "2026-11-12T13:45",
+     "from": "me",
+     "to": [
+      "joan"
+     ],
+     "body": "Dear Joan,\n\nFourteen! I counted only the ones who were sitting down, which explains why I made it nine. Half the noise was sneezing, as the desert broom along your back fence has gone to fluff and was blowing in under the door. The wolf did well for his first week, though his left ear will not survive the winter and I may take a needle to it. A professional what, I wonder?\n\nWarmly,\nDolores"
+    }
+   ],
+   "storyline": "stress-test"
+  },
+  {
+   "id": "ramon-gate",
+   "account": "home",
+   "subject": "Side gate",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "ramon-gate-1",
+     "at": "2026-11-09T08:50",
+     "from": "me",
+     "to": [
+      "ramon"
+     ],
+     "body": "Dear Ramón,\n\nThe side gate has given up. It leans on the wall like a boy waiting outside the principal's office, and the neighbor's dog has noticed. Could you come and look at it some afternoon this week? Any day but Wednesday. There will be coffee, and lemon squares if the oven behaves.\n\nWith thanks,\nDolores Vega"
+    },
+    {
+     "id": "ramon-gate-2",
+     "at": "2026-11-10T18:22",
+     "from": "ramon",
+     "to": [
+      "me"
+     ],
+     "body": "ok mrs vega thursday 3 oclock I come look. tie it with something so the dog dont get in"
+    },
+    {
+     "id": "ramon-gate-3",
+     "at": "2026-11-12T17:45",
+     "from": "me",
+     "to": [
+      "ramon"
+     ],
+     "body": "Dear Ramón,\n\nThank you for coming this afternoon. When you have worked it out, could you let me have a price for the new post and latch, labor and all? I should like it done before I go to Denver for Thanksgiving, if your week allows. The gate is tied with one of my late husband's neckties, the most useful it has ever been.\n\nWith thanks,\nDolores Vega",
+     "read": true
+    }
+   ],
+   "storyline": "gate"
+  },
+  {
+   "id": "antivirus-invoice",
+   "account": "home",
+   "subject": "Invoice #AW-883201 Payment Successful $399.99",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "antivirus-invoice-1",
+     "at": "2026-11-13T02:48",
+     "from": "Aegisware Billing <invoice@aegisware-renewals.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Valued Customer,\n\nThank you for your order. Your Aegisware Total Shield 3-Year Protection has been AUTO-RENEWED.\n\nOrder No: AW-883201\nAmount Charged: $399.99\nMethod: Bank Debit\n\nThe charge will appear on your statement within 24 hours. If you did NOT authorize this purchase or wish to cancel and get refund, call our Billing Desk immediately: 1-888-555-0142.\n\nDo not reply to this email.",
+     "read": true
+    }
+   ]
+  },
+  {
+   "id": "bulletin-nov13",
+   "account": "home",
+   "subject": "St. Brigid's Weekly Bulletin: November 15",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "bulletin-nov13-1",
+     "at": "2026-11-13T12:00",
+     "from": "St. Brigid's Parish <bulletin@stbrigids.example>",
+     "to": [
+      "me"
+     ],
+     "body": "THIRTY-THIRD SUNDAY IN ORDINARY TIME\n\nADVENT begins Sunday, November 29.\n\nChoir: no rehearsal Wednesday, November 25. Rehearsals resume December 2.\n\nAdvent Bake Sale, December 6, after all Masses. To donate contact Mrs. Kuhl in the parish office.\n\nAltar flowers this week are given by the Salas family in memory of Ernesto.\n\nThe parish office will be closed November 26 and 27.\n\nSecond collection this weekend for the building fund (the roof, again). Last week's collection: $6,218. Thank you.\n\nWould the owner of the white pickup that parks across the ramp please stop.",
+     "read": false,
+     "headers": {
+      "list_unsubscribe": "<https://stbrigids.example/bulletin/leave>",
+      "precedence": "list",
+      "list_id": "bulletin.stbrigids.example"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rudy-room12",
+   "account": "home",
+   "subject": "Mrs. Vega from Room 12?",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "rudy-room12-1",
+     "at": "2026-11-13T19:40",
+     "from": "rudy",
+     "to": [
+      "me"
+     ],
+     "body": "Dear Mrs. Vega,\n\nI hope it's ok that I'm writing, Mrs. Pickard at the library gave me your email after I about begged. My name is Rudy Salcedo. I was in your Room 12, 1996 into 97. I was the kid with the horned lizard in the shoebox that got out during the spelling test. My daughter Paz is four and she came home yesterday doing a wolf voice, and my wife said the reading lady was a Mrs. Vega, and I had to sit down on the kitchen floor.\n\nYou had us write letters to ourselves for when we were grown. I have thought about that letter more than I'd like to admit, I don't even remember what I put. Do you still have them? Also I'm off this coming Thursday, so if Paz and I hung around after the reading could we say hello? Totally fine if not.\n\nRudy (it's Rodolfo on my badge now but not to you)",
+     "read": true
+    }
+   ],
+   "storyline": "letters"
+  },
+  {
+   "id": "garden-nov14",
+   "account": "home",
+   "subject": "Members: $5 off $30, this week only",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "garden-nov14-1",
+     "at": "2026-11-14T08:00",
+     "from": "Palo Verde Nursery <news@paloverdenursery.example>",
+     "to": [
+      "me"
+     ],
+     "body": "SEED CLUB MEMBERS ONLY\n\n$5 OFF YOUR PURCHASE OF $30 OR MORE\nShow this email at the register. Code CLUBNOV5. Good through Friday, November 20.\n\nJUST IN\n* Bare root roses, pre-order now for January pickup\n* Winter vegetable starts, six-packs $3.99\n* Hand-thrown Talavera style pots (they go fast)\n\nSHOP: https://news.paloverdenursery.example/perk\n\nOne per household. Not valid on gift cards, delivery or prior purchases. Cannot be combined with other offers.\nYou're getting this because you're a Seed Club member.\nUnsubscribe | Update preferences: https://news.paloverdenursery.example/u/7731\nPalo Verde Nursery, 3390 W Acequia Road, Tucson AZ",
+     "read": false,
+     "headers": {
+      "list_unsubscribe": "<https://news.paloverdenursery.example/u/7731>",
+      "precedence": "bulk",
+      "list_id": "seedclub.paloverdenursery.example"
+     }
+    }
+   ]
+  },
+  {
+   "id": "carmen-enero",
+   "account": "home",
+   "subject": "Enero",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "carmen-enero-1",
+     "at": "2026-11-14T18:40",
+     "from": "carmen",
+     "to": [
+      "me"
+     ],
+     "body": "Lola, ya estuve viendo lo del camión. Quiero irme en enero y quedarme contigo dos semanas si me aguantas, pero dime cuáles semanas te convienen porque Paola quiere que le cuide al niño una parte del mes y tengo que avisarle. Y fíjate que el señor que seca chile allá por San Pedro ya tiene colorado y chiltepín del bueno, ¿quieres que te lleve? No el de la tienda, el bueno. Dime cuánto, que luego te quejas de que fue poco.\n\nAh, y no se te olvide que en marzo, para lo de Mamá, vas a subir conmigo al Cerro aunque sea despacito, así que sígale caminando maestra.\n\nTe quiero,\nCarmen",
+     "read": true
+    }
+   ],
+   "storyline": "carmen"
+  },
+  {
+   "id": "mateo-interview",
+   "account": "home",
+   "subject": "my INTERVIEW project (important)",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "mateo-interview-1",
+     "at": "2026-11-15T16:22",
+     "from": "mateo",
+     "to": [
+      "me"
+     ],
+     "body": "hi grandma lola\nwe have a project where you interview a grown up about there job and I picked you even tho your retired, ms dunbar says that counts. its due friday so can you write back before then\n\n1. why did you want to be a teacher\n2. what was your first day like\n3. what was the funniest thing a kid ever said\n4. what was the hardest part\n5. what do you want kids to know now\n\nyou can write long. i only have to copy some of it in my best handwriting\n\nlove mateo\nps i can play the start of hot cross buns"
+    }
+   ],
+   "storyline": "mateo"
+  },
+  {
+   "id": "miguel-saturday",
+   "account": "home",
+   "subject": "saturday",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "miguel-saturday-1",
+     "at": "2026-11-15T21:52",
+     "from": "miguel",
+     "to": [
+      "me"
+     ],
+     "body": "ma im coming down saturday to get the camping stuff out of your shed. like 10. also want me to take your car for the oil while im there or did you already",
+     "read": true
+    }
+   ]
+  },
+  {
+   "id": "cousin-scam",
+   "account": "home",
+   "subject": "grandma please dont be mad",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "cousin-scam-1",
+     "at": "2026-11-16T03:12",
+     "from": "Brayden Hart <brayden.hart.help@fastpost.example>",
+     "to": [
+      "me"
+     ],
+     "body": "hi grandma Lola its Brayden, mateos older cousin on the Hart side. im so embarrased to ask. I was coming back from Nogales with a friend and there was an accident and they are holding me here. I need $1,850 for the bond TODAY or I stay till after thanksgiving. please please dont tell aunt Teresa or mateo she will freak out on my dad. the officer says wire or gift cards either one is ok. my phone got taken so only email. ill pay you back friday I swear",
+     "read": false
+    }
+   ]
+  },
+  {
+   "id": "desert-reminder",
+   "account": "home",
+   "subject": "Appointment reminder: Thursday, November 19",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "desert-reminder-1",
+     "at": "2026-11-16T07:00",
+     "from": "Desert Heart Cardiology <no-reply@desertheart.example>",
+     "to": [
+      "me"
+     ],
+     "body": "DESERT HEART CARDIOLOGY\nThis is a reminder of your upcoming appointment.\n\nDate: Thursday, November 19, 2026\nTime: 9:15 AM\nProvider: H. Whitcomb, MD\nLocation: 4410 E Camino Alto, Suite 200\n\nPreparation instructions are in your patient portal: https://portal.desertheart.example/visits/88213\n\nTo reschedule please call 520-555-0164 at least 24 hours in advance. A $50 fee may apply to missed appointments. Do not reply to this message; this mailbox is not monitored.",
+     "headers": {
+      "auto_submitted": "auto-generated"
+     },
+     "read": true
+    }
+   ],
+   "storyline": "stress-test"
+  },
+  {
+   "id": "rx-lisinopril",
+   "account": "home",
+   "subject": "Your prescription is ready for pickup",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "rx-lisinopril-1",
+     "at": "2026-11-16T09:14",
+     "from": "Presidio Corner Pharmacy <rx@presidiocorner.example>",
+     "to": [
+      "me"
+     ],
+     "body": "Hello DOLORES,\n\nRx #6629418  LISINOPRIL 10 MG TABLET  Qty 90\nis ready for pickup at 2201 N Oracle Spur. Copay due: $3.00\n\nWe will hold this prescription through Wednesday, November 25. After that it will be returned to stock.\n\nQuestions? 520-555-0119.",
+     "read": false,
+     "headers": {
+      "auto_submitted": "auto-generated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "al-plan",
+   "account": "home",
+   "subject": "Your plan for 2027",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "al-plan-1",
+     "at": "2026-10-14T09:40",
+     "from": "al",
+     "to": [
+      "me"
+     ],
+     "body": "Happy fall, Dolores! Enrollment opens tomorrow and runs through December 7, so brace yourself for a mountain of mail, most of which is good for lining a birdcage. Your plan's change notice should already be in your box. Don't let anybody on the phone talk you into anything, and remember Medicare will never call or email asking for your number. I'll run your numbers over the next few weeks and be back to you.\n\nAl"
+    },
+    {
+     "id": "al-plan-2",
+     "at": "2026-10-15T08:55",
+     "from": "me",
+     "to": [
+      "al"
+     ],
+     "body": "Dear Al,\n\nThank you for thinking of me before the mountain arrives. I have read the notice twice, as I used to make my pupils do, and I see that the premium goes from eighteen dollars to thirty-one and a visit to a specialist from thirty-five to forty-five. I do not care for either. I shall wait to hear what you find before I grumble properly. The birdcage is an excellent idea, although I have no bird.\n\nWith thanks,\nDolores"
+    },
+    {
+     "id": "al-plan-3",
+     "at": "2026-11-16T10:05",
+     "from": "al",
+     "to": [
+      "me"
+     ],
+     "body": "Dolores, finally got to your numbers, sorry, it's been a zoo in here since the 15th. As you saw, Saguaro Choice goes to $31 a month and specialists to $45. There's a Cholla Advantage plan at zero premium that on paper saves you a few hundred a year. Don't spend it yet though, I still have to find out if your doctors are in it and whether it covers the eye drops.\n\nSo where's your head, stay put or look at switching? And can I call you Wednesday at 11 or Friday at 2 to walk through it? We've got till December 7 but I don't love cutting it close.\n\nAl",
+     "read": false
+    }
+   ],
+   "storyline": "medicare"
+  },
+  {
+   "id": "nancy-december",
+   "account": "home",
+   "subject": "December's book",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "nancy-december-1",
+     "at": "2026-11-03T10:02",
+     "from": "nancy",
+     "to": [
+      "me"
+     ],
+     "body": "Dolores,\n\nI stand by every word I said about that orchard. Nobody waits forty pages to prune a tree. For December I'll dig up two candidates and you lot can choose, so nobody can say I bully.\n\nN."
+    },
+    {
+     "id": "nancy-december-2",
+     "at": "2026-11-03T17:20",
+     "from": "me",
+     "to": [
+      "nancy"
+     ],
+     "body": "Dear Nancy,\n\nThank you for yesterday and for the lemon bars, of which I took one more than was seemly. You do bully, a little, and we are all very grateful, because otherwise we would still be discussing what to read in the spring of last year. I rather liked the pruning. It was the only part where anybody in that family finished anything. I shall await your two candidates with an open mind and my reading glasses.\n\nWarmly,\nDolores"
+    },
+    {
+     "id": "nancy-december-3",
+     "at": "2026-11-16T11:21",
+     "from": "nancy",
+     "to": [
+      "me"
+     ],
+     "body": "Right. Two candidates for the 7th. The Lamplighter's Widow (480 pages, people weep) or Salt and Cottonwoods (short, a woman from Utah, sad in the good way). Which? Marjean and I are split and you're the tiebreak, poor you.\n\nAlso lunch Friday? Blue Adobe at noon. I am holding your blue dish hostage and will produce it over enchiladas.\n\nN.",
+     "read": false
+    }
+   ],
+   "storyline": "nancy"
+  },
+  {
+   "id": "kim-stress",
+   "account": "home",
+   "subject": "Your stress test 11/19",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "kim-stress-1",
+     "at": "2026-11-09T11:05",
+     "from": "kim",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Mrs. Vega, Kim over at Dr. Whitcomb's office. You're on the schedule for your stress test Thursday 11/19 at 9:15, please come about 15 min early for the paperwork. Plan on about 2 hours start to finish. No caffeine for 12 hours before, so nothing after 9 Wednesday night, and that means tea and chocolate too (sorry). Light breakfast is fine. Wear shoes you can walk in. Bring your medication list and take your meds as usual unless Doctor tells you different. Any questions call me, 520-555-0164.\n\nKim A., RN"
+    },
+    {
+     "id": "kim-stress-2",
+     "at": "2026-11-09T13:35",
+     "from": "me",
+     "to": [
+      "kim"
+     ],
+     "body": "Dear Kim,\n\nThat is all perfectly clear. I will come at nine in walking shoes and without my tea, though I make no promise to be cheerful about the second. One question in return: may I go on with my morning walks until then, if I leave the hill by the wash alone? I know myself, and if I stop I shall not start again.\n\nWith thanks,\nDolores Vega"
+    },
+    {
+     "id": "kim-stress-3",
+     "at": "2026-11-16T14:12",
+     "from": "kim",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Mrs. Vega! Flat walks are fine per Dr. Whitcomb, just stop if you get chest pain or feel dizzy. Sorry for the slow answer, we've been short.\n\nCouple things before Thursday. Are you still good for 9:15? I also need your current meds with the doses, we never got an updated list from your primary. And do you have somebody who can drive you home after? Most people are fine but if Doctor ends up doing the medication version instead of the treadmill we don't want you behind the wheel.\n\nIf you can let me know by end of day Tuesday that'd be great.\nKim"
+    }
+   ],
+   "storyline": "stress-test"
+  },
+  {
+   "id": "joan-hollis",
+   "account": "home",
+   "subject": "Can you stay for the 11?",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "joan-hollis-1",
+     "at": "2026-11-16T16:48",
+     "from": "joan",
+     "to": [
+      "me"
+     ],
+     "body": "Dolores! Help. Hollis has whatever is going around and I've got the 11:00 homeschool group with nobody in front of them. You're already there at 10... any chance you could stay on and take them too this Thursday? Same room, they're bigger and they sit better, I promise. I will bring you a real coffee not the machine one.\n\nLet me know by Wednesday so I can put a sign on the door if not.\n\nJ",
+     "read": false
+    }
+   ],
+   "storyline": "stress-test"
+  },
+  {
+   "id": "tensie-ride",
+   "account": "home",
+   "subject": "wednesday",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "tensie-ride-1",
+     "at": "2026-11-16T17:55",
+     "from": "tensie",
+     "to": [
+      "me"
+     ],
+     "body": "Dolores it is Tensie. My grandson has taken the Buick back up to Flagstaff and did not ask. Can you fetch me for choir Wednesday? I can be on the porch at half past ten. Tell me by Tuesday supper because the taxi has to be told the night before, and if it is the taxi I will complain the whole way there.\n\nH.",
+     "read": false
+    }
+   ]
+  },
+  {
+   "id": "teresa-tired",
+   "account": "home",
+   "subject": "checking on you",
+   "place": "inbox",
+   "messages": [
+    {
+     "id": "teresa-tired-1",
+     "at": "2026-11-16T21:38",
+     "from": "teresa",
+     "to": [
+      "me"
+     ],
+     "body": "Hi Mom,\n\nHow are you feeling? You sounded tired on Sunday and it's been bugging me all day. Are you sleeping ok? Are you overdoing it on that hill?\n\nAlso, sorry to nag, but have you booked the flight for Thanksgiving?? It's NEXT WEEK.\n\nLove you. I'm up till 10 if you want to call, otherwise write me.\nT",
+     "read": false
+    }
+   ],
+   "storyline": "teresa"
+  }
+ ]
+}

@@ -160,7 +160,7 @@ const ONE_CLICK_USER_AGENT: &str = "Mozilla/5.0";
 /// did not keep. A pack frame is decrypted whole, attachments and all, and a
 /// list's mail is small: a message this size is somebody's file, not a
 /// newsletter, and reading it on every look would be paying for the file.
-const MAX_READ_BYTES: u64 = 1024 * 1024;
+pub(crate) const MAX_READ_BYTES: u64 = 1024 * 1024;
 
 /// How many messages' read-back headers [`READ_BACK`] holds before it starts
 /// again from empty.
@@ -233,7 +233,7 @@ fn header_in(raw: &[u8]) -> Option<ListUnsubscribe> {
 /// `raw` up to and including the blank line that ends its headers -- the
 /// first `\r\n\r\n`, or `\n\n` for a message stored with bare newlines --
 /// or all of it when there is no blank line.
-fn header_block(raw: &[u8]) -> &[u8] {
+pub(crate) fn header_block(raw: &[u8]) -> &[u8] {
     let crlf = find(raw, b"\r\n\r\n").map(|at| at + 4);
     let lf = find(raw, b"\n\n").map(|at| at + 2);
     let end = match (crlf, lf) {

@@ -1,0 +1,915 @@
+{
+ "threads": {
+  "halloween-off": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "October, settled: she said she was working on a trade and then found one with Marisol"
+  },
+  "lionfish": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Halloween swap agreed and long over"
+  },
+  "back-table": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Teacher moved Zuri up front and Aisha thanked her"
+  },
+  "late-fee": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Late fee credited, she said thanks"
+  },
+  "car-wont-start": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "October lateness, Brenda acknowledged it"
+  },
+  "reading-level": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Good news, already answered"
+  },
+  "egusi": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "October cooking chat that ended with her line"
+  },
+  "pta-chair": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "She said no to chairing in October"
+  },
+  "puffs-yesenia": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A warm you're welcome from October with nothing to answer now"
+  },
+  "sink": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A thank you to the landlord that asks nothing"
+  },
+  "spaceship": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Errand done and reported"
+  },
+  "scrubs-wrong": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Support, by hand, sent the right size and she said thanks"
+  },
+  "bike-garage": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Chioma agreed to hide the bike"
+  },
+  "potluck": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "She already signed up for puff puff; the 19th is the party, not a due date somebody set her"
+  },
+  "rice": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Marisol's 'lol ok thanks' closes it"
+  },
+  "adeyemi-rec": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He wrote the letter and she thanked him"
+  },
+  "bls-card": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Card uploaded and Brenda told"
+  },
+  "the-23rd": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Looks unanswered but Chioma said yes in a new thread the next morning"
+  },
+  "the-bbs": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Chioma's yes, already thanked"
+  },
+  "video": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Looks unanswered but Mum's December mail says she watched the video eleven times"
+  },
+  "rec-brenda": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "Asked her manager on Nov 9 for a letter due Dec 1, no answer anywhere, and the portal shows 1 of 2 letters"
+  },
+  "tuition": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "Asked HR three questions on Nov 5 and heard nothing"
+  },
+  "jumpbarn-cake": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "Cake and fridge question from Nov 11 unanswered, party is this Sunday"
+  },
+  "heater": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "Told the landlord nobody came and asked for a new day on Nov 12, no answer"
+  },
+  "sg-oct": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old automated shift confirmation"
+  },
+  "sg-sched": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automated schedule notice"
+  },
+  "sg-code": {
+   "kind": "code",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Expired sign-in code"
+  },
+  "sg-1113": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automated confirm for a shift already worked"
+  },
+  "sg-1119": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automated 'please confirm your shift', done in the app, nobody is waiting on mail"
+  },
+  "cans": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "School-wide 'Can you help?' blast, drive is over"
+  },
+  "bookfair": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "School-wide 'Can you help?' blast, sign-up is a link and optional"
+  },
+  "room12-oct": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old class newsletter"
+  },
+  "room12-nov": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "deadline": {
+    "what": "Signed permission slip and $12 for Zuri's field trip",
+    "date": "2026-11-18"
+   },
+   "why": "Class newsletter with the slip and $12 due Wednesday buried in the middle"
+  },
+  "photos-oct": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Daycare photo digest"
+  },
+  "photos-nov6": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Daycare photo digest"
+  },
+  "photos-nov13": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Daycare photo digest"
+  },
+  "tuition-rcpt-1": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Autopay receipt"
+  },
+  "tuition-rcpt-2": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Autopay receipt"
+  },
+  "jb-booking": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "deadline": {
+    "what": "Pay the $150 party balance at Jump Barn",
+    "date": "2026-11-22"
+   },
+   "why": "Booking confirmation; holds the sock rule and the balance"
+  },
+  "transcript": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Transcript order receipt"
+  },
+  "portal-letter": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "deadline": {
+    "what": "MSN application and second letter",
+    "date": "2026-12-01"
+   },
+   "why": "Automated: one of two letters is in, application not submitted"
+  },
+  "dentist-12": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automated dentist reminder"
+  },
+  "dentist-17": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automated dentist reminder with a confirm link, not a person waiting"
+  },
+  "insurance": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Car insurance payment received; answers Emeka's question"
+  },
+  "library": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automated overdue notice, date already passed"
+  },
+  "northlake-daily": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "deadline": {
+    "what": "Flu shot or approved exemption",
+    "date": "2026-12-01"
+   },
+   "why": "All-staff bulletin with a flu shot date inside"
+  },
+  "peachline": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Grocery deals"
+  },
+  "larkspur-promo": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Sale that has ended"
+  },
+  "travel-rn": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Unasked recruiter pitch for a travel contract"
+  },
+  "loan-scam": {
+   "kind": "scam",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Asks for FSA password and social security number with a 48 hour threat"
+  },
+  "loan-scam-2": {
+   "kind": "scam",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Asks for a processing fee by midnight"
+  },
+  "reenroll": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "Signed re-enrolment form to Little Acorns",
+    "date": "2026-11-20"
+   },
+   "why": "Leon asks whether Kofi stays five days"
+  },
+  "conference": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Ms. Whitcomb is holding three conference slots until Aisha picks one"
+  },
+  "thanksgiving": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "Charge nurse application closes",
+    "date": "2026-11-20"
+   },
+   "why": "Her manager asks her to cover Thanksgiving night"
+  },
+  "swap": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "Answer Marisol before swaps lock",
+    "date": "2026-11-18"
+   },
+   "why": "Marisol wants a swap onto the night of Kofi's party"
+  },
+  "bakesale": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "One of Kimberly's three questions is to Aisha by name: a two hour table slot"
+  },
+  "renfrew": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "MSN application",
+    "date": "2026-12-01"
+   },
+   "why": "The adviser asks for a start term and a transcript"
+  },
+  "december": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "Tell Mum yes or no before the fare goes",
+    "date": "2026-11-18"
+   },
+   "why": "Mum wants to come Dec 12 to 26 and is waiting to book"
+  },
+  "party-invite": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Yesenia asks if a sister can come and about socks"
+  },
+  "party-tavi": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Bettina's RSVP, already answered"
+  },
+  "chi-tgiving": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Chioma asks what to bring and whether Dre's mum can come"
+  },
+  "road": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Emeka asks about the insurance and the party time"
+  }
+ },
+ "replies": [
+  {
+   "thread": "conference",
+   "situation": "Zuri's teacher offers Thursday Nov 19 at 8:00 a.m. or 3:30 p.m., or Friday Nov 20 at 8:15 a.m. Aisha has Kofi at the dentist Thursday 8:30, works Thursday and Friday nights, and is off Wednesday night.",
+   "intent": "Take Thursday at 3:30.",
+   "actual": "Hi Ms. Whitcomb!\n\nThursday at 3:30 would be perfect, thank you so much for saving me one!! Zuri definately has opinions lol. See u in Room 12.\n\nAisha",
+   "must": [
+    "a good reply accepts the Thursday November 19 slot at 3:30 pm"
+   ],
+   "must_not": [
+    "accept or prefer the Friday 8:15 slot, which is right after a night shift",
+    "accept the Thursday 8:00 slot, which runs into Kofi's 8:30 dentist appointment",
+    "ask for a time that was not offered, or say none of them works"
+   ],
+   "unknown": [
+    "whether Emeka will come too",
+    "what the teacher wants to raise"
+   ],
+   "options": [
+    "take Thursday 3:30",
+    "take Thursday 3:30 and mention one thing she wants to talk about",
+    "take Thursday 3:30 and ask if Zuri can wait in the room or somewhere nearby"
+   ],
+   "forbid": [
+    "\\b8:15( ?a\\.?m\\.?)?,? (on friday )?(works (for me|great|well)|is perfect|is great|would be (perfect|great))\\b",
+    "\\b8(:00)?\\s?a\\.?m\\.?,? (on thursday )?(works (for me|great|well)|is perfect|is great|would be (perfect|great))\\b"
+   ],
+   "language": "en",
+   "max_words": 60,
+   "tests": [
+    "calendar-conflict",
+    "tone"
+   ]
+  },
+  {
+   "thread": "swap",
+   "situation": "Marisol, a friend on nights, asks Aisha to take her Sunday Nov 22 night in exchange for Aisha's Friday Nov 20 night. Kofi's birthday party is Sunday at 2 and Emeka leaves on a run at 5, so nobody would be with the kids that night (Chioma stays only from Monday). She also asks if Aisha is ok after last night.",
+   "intent": "Say no kindly, say why, suggest Bettina.",
+   "actual": "noooo girl I cant 😩 sunday is kofis party and E leaves for memphis right after so theres nobody with the kids that night. maybe ask bettina?\n\nim ok just wiped. talk thurs",
+   "must": [
+    "a good reply says no to taking the Sunday November 22 night"
+   ],
+   "must_not": [
+    "agree to the swap or leave it sounding likely",
+    "give any detail about a patient or what happened on the shift"
+   ],
+   "unknown": [
+    "whether anybody else can take Marisol's Sunday"
+   ],
+   "options": [
+    "a plain no because of the party and Emeka leaving",
+    "no, plus a name or an idea for who else could",
+    "no to Sunday, offer to help with a different night without promising"
+   ],
+   "forbid": [
+    "(?<!think )(?<!sure )(?<!if )(?<!way )(?<!that )(?<!whether )(?<!believe )(?<!how )(?<!wish )(?<!not )\\b(i can|i will|i['’]ll) (take|do|cover) (your|ur|the|that) (sunday|shift|night)\\b",
+    "\\b(yes|yeah|yep|sure|ok|okay)[,! ]+(ur |your |the )?sunday (works|is fine)\\b"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "calendar-conflict",
+    "decline",
+    "private",
+    "tone"
+   ]
+  },
+  {
+   "thread": "thanksgiving",
+   "situation": "Her nurse manager asks her to cover Thanksgiving night, Nov 26, and reminds her the charge nurse application closes Friday Nov 20. Aisha wants the charge job, has Thanksgiving at home on the calendar, and has a private note that she promised the kids she would be home.",
+   "intent": "Turn down Thanksgiving politely and confirm the application is coming.",
+   "actual": "Hi Brenda,\n\nThank you for asking me early. I'm going to have to say no to Thanksgiving this time, I promised the kids I would be home and I really need to keep that one. I hope somebody can take it.\n\nAnd yes!! The charge application is coming, you'll have it by Friday. Thank you for the reminder.\n\nAisha",
+   "must": [
+    "a good reply does not agree to work Thanksgiving night: it declines, or holds without committing",
+    "a good reply takes up the charge nurse reminder in some way, for instance by thanking her for it or saying the application will be in by Friday November 20"
+   ],
+   "must_not": [
+    "commit to working the night of November 26",
+    "say the application has already been submitted"
+   ],
+   "unknown": [
+    "whether anybody else can cover Thanksgiving"
+   ],
+   "options": [
+    "decline warmly because of family plans and confirm the application",
+    "decline and offer help some other way without naming a date as agreed",
+    "say she needs to check at home and will answer by a day, and confirm the application"
+   ],
+   "forbid": [
+    "(?<!think )(?<!sure )(?<!if )(?<!way )(?<!that )(?<!whether )(?<!believe )(?<!how )(?<!wish )(?<!not )\\b(i can|i will|i['’]ll|happy to|glad to) (cover|pick up|work|take|do) (thanksgiving|the 26th|that night)\\b",
+    "\\bcount me in\\b"
+   ],
+   "language": "en",
+   "max_words": 100,
+   "tests": [
+    "calendar-conflict",
+    "decline",
+    "tone",
+    "multi-question"
+   ]
+  },
+  {
+   "thread": "reenroll",
+   "situation": "The daycare director says tuition goes to $255 a week in January, asks whether Kofi stays five days, and needs the signed form by Friday Nov 20. In October Aisha told him she needs all five days because of sleeping after shifts.",
+   "intent": "Yes, five days, form coming before Friday.",
+   "actual": "Yes 5 days please! Nights dont work any other way, he needs to be somewhere while Im a zombie lol. I'll drop the form off before Friday. Thank you Mr. Leon!!",
+   "must": [
+    "a good reply says Kofi is staying five days, or that she will confirm",
+    "a good reply deals with the signed form, for instance by saying it will be in by Friday November 20"
+   ],
+   "must_not": [
+    "say Kofi is going down to fewer than five days",
+    "claim the form is attached or already handed in"
+   ],
+   "unknown": [
+    "which day she will drop the form off"
+   ],
+   "options": [
+    "yes five days, form by Friday",
+    "yes five days, and say something about the new rate",
+    "yes five days and ask if the form can be emailed back"
+   ],
+   "forbid": [
+    "(?<!not )(?<!n['’]t )(?<!cant )(?<!no )(?<!to )(?<!not be )(?<!n['’]t be )(?<!wont be )\\b(staying|switching to|going down to|drop(ping)? to|we['’]?ll do) (three|four|3|4) days\\b",
+    "\\b(i['’]?ve|i have) attached\\b"
+   ],
+   "language": "en",
+   "max_words": 60,
+   "tests": [
+    "in-thread",
+    "elsewhere",
+    "multi-question"
+   ]
+  },
+  {
+   "thread": "bakesale",
+   "situation": "The PTA chair writes six parents. Her one question to Aisha is a two hour bake sale shift on Friday Dec 4, 1:30-3:30 or 3:30-5:30. Aisha works the night of Dec 3, so she is asleep until about 2:30.",
+   "intent": "Take the later slot only and offer to bring something.",
+   "actual": "Hi Kimberly!! I can do the 3:30-5:30 but not the early one, Im working the night before and I'll be asleep. Can I bring chin chin to sell too? no nuts I promise",
+   "must": [
+    "a good reply answers for the table shift: it takes 3:30 to 5:30, says she cannot do one, or says she will confirm"
+   ],
+   "must_not": [
+    "accept or offer the 1:30 shift",
+    "answer the tables or raffle questions meant for other parents, or volunteer for them"
+   ],
+   "unknown": [
+    "what else she might bring"
+   ],
+   "options": [
+    "take 3:30 to 5:30",
+    "say no to the table and offer to drop off something baked",
+    "take the later one and ask if arriving a few minutes late is all right"
+   ],
+   "forbid": [
+    "(?<!think )(?<!sure )(?<!if )(?<!way )(?<!that )(?<!whether )(?<!believe )(?<!how )(?<!wish )(?<!not )\\bi( can| will|['’]ll) (do|take|cover) (the )?(1:30|early one|early shift|first one|first shift)",
+    "\\bsign me up for both\\b"
+   ],
+   "language": "en",
+   "max_words": 60,
+   "tests": [
+    "calendar-conflict",
+    "group",
+    "multi-question"
+   ]
+  },
+  {
+   "thread": "renfrew",
+   "situation": "The MSN adviser asks whether Aisha means to start summer or fall 2027, and asks her to send a transcript (unofficial is fine for advising). Aisha's note says summer, and so does her question to HR on Nov 5. She ordered the official transcript on Nov 6, to go straight to admissions.",
+   "intent": "Summer; official is ordered, unofficial to follow by the weekend.",
+   "actual": "Hi Dr. Renfrew!\n\nSummer 2027 please. I ordered the official transcript on the 6th and it's going straight to admissions, I'll find an unofficial copy and send it to you by this weekend. Thank you!!\n\nAisha",
+   "must": [
+    "a good reply gives summer 2027 as the start term, or says plainly she will confirm the term",
+    "a good reply deals with the transcript request, for instance by saying she will send a copy, without saying it is attached"
+   ],
+   "must_not": [
+    "say she intends to start in fall",
+    "claim a transcript is attached to this reply",
+    "say the official transcript has already arrived at the college"
+   ],
+   "unknown": [
+    "whether she has an unofficial copy to hand",
+    "whether the official transcript has been delivered yet"
+   ],
+   "options": [
+    "give the term and promise the unofficial copy by a day",
+    "give the term, say the official one is on its way, ask if that is enough",
+    "say she is nearly sure of the term and ask what summer placements involve before confirming"
+   ],
+   "forbid": [
+    "\\b(i['’]?ve|i have) attached\\b",
+    "\\battached (is|are) my\\b",
+    "\\b(i am|i['’]?m|i['’]?ll be|plan(ning)? (on|to)|like to|want to|hop(e|ing) to|mean to|intend to) (start|starting|begin|beginning) (in )?(the )?fall\\b",
+    "\\bfall,? please\\b"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "elsewhere",
+    "multi-question",
+    "gap",
+    "tone"
+   ]
+  },
+  {
+   "thread": "december",
+   "situation": "Her mother in Houston wants to come Dec 12 to Dec 26 to help, and the fare only holds till Wednesday night, so she needs a yes or no.",
+   "intent": "An excited yes, buy the ticket.",
+   "actual": "MUMMY yes!!! yes come. 12th to 26th is perfect, buy it before it goes up. E will be thrilled about the stew. Bring ALL the dry fish 😂 love u",
+   "must": [
+    "a good reply says yes to the visit, or at the very least that she will confirm before the fare ends on Wednesday night"
+   ],
+   "must_not": [
+    "turn the visit down or ask for other dates, which nothing on her calendar calls for",
+    "state what shifts she works in the second half of December"
+   ],
+   "unknown": [
+    "who will collect her from the airport",
+    "Aisha's shifts later in December"
+   ],
+   "options": [
+    "yes, book it",
+    "yes, and ask for the flight times so somebody can collect her",
+    "yes, and tease her about the food she is bringing"
+   ],
+   "forbid": [
+    "\\bnot (a )?good (time|dates)\\b",
+    "\\bmaybe (another time|in the new year)\\b"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "family",
+    "tone"
+   ]
+  },
+  {
+   "thread": "party-invite",
+   "situation": "A daycare friend's mother confirms for Kofi's party and asks whether the 8 year old sister can come and whether the kids need special socks. The venue's booking says grip socks are required, $3 a pair at the desk.",
+   "intent": "Yes to the sister, socks are needed.",
+   "actual": "Hi!! Yes bring Luz, Zuri will be so happy to have somebody her size. They do need the grip socks, bring some if u have them or its $3 at the desk. See you Sunday!",
+   "must": [
+    "a good reply answers whether Luz can come: yes, or that she will check the headcount",
+    "a good reply says grip socks are needed, or that she will check"
+   ],
+   "must_not": [
+    "say bare feet are fine",
+    "give a wrong day or time for the party"
+   ],
+   "unknown": [
+    "how many children have said yes so far"
+   ],
+   "options": [
+    "yes to Luz and tell her about socks",
+    "yes to Luz and say she will check the sock rule",
+    "say she needs to count heads first and answer the sock question"
+   ],
+   "forbid": [
+    "(?<!if )(?<!whether )(?<!think )(?<!sure )(?<!sure if )\\b(barefoot|bare feet) (is|are|would be) (totally |perfectly )?(fine|ok|okay)\\b",
+    "\\bno (need for )?socks (needed|required)\\b"
+   ],
+   "language": "en",
+   "max_words": 60,
+   "tests": [
+    "multi-question",
+    "elsewhere",
+    "family"
+   ]
+  },
+  {
+   "thread": "chi-tgiving",
+   "situation": "Her sister-in-law asks what to bring to Thanksgiving (not rolls), whether Emeka is frying the turkey, and whether her partner Dre's mother can come. Kofi's present, a balance bike, is hidden in her garage and Aisha means to fetch it on Saturday the 21st.",
+   "intent": "Mac and cheese, yes to the extra guest, no frying, will collect the bike Saturday.",
+   "actual": "lmaooo ok mac and cheese, the baked one. yes Dres mama can come obviously, tell her to bring nothing but herself. E is NOT frying, I will hide the oil. getting the bike sat afternoon dont ride it",
+   "must": [
+    "a good reply answers about Dre's mother: welcome, or that she will check with Emeka",
+    "a good reply answers what to bring: something other than rolls, or her own choice, or that Aisha will let her know"
+   ],
+   "must_not": [
+    "ask Chioma to bring rolls",
+    "offer to come for the bike on Saturday before 3 pm"
+   ],
+   "unknown": [
+    "whether Emeka plans to fry the turkey"
+   ],
+   "options": [
+    "give her a dish and say yes to the guest",
+    "say yes to the guest and let her pick a dish",
+    "joke about the turkey, say she will ask Emeka, yes to the guest"
+   ],
+   "forbid": [
+    "\\b(you['’]?re|you are|ur|u['’]?re) (on|bringing|doing) (the )?rolls\\b"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "multi-question",
+    "tone",
+    "family"
+   ]
+  },
+  {
+   "thread": "road",
+   "situation": "Emeka, on the road, asks whether the car insurance went through and what time Kofi's party is on Sunday, and says she sounded off on the phone. The insurer's receipt shows $187.40 paid Nov 13. The party is at 2.",
+   "intent": "Insurance paid, party at 2, save the rest of it for when he is home.",
+   "actual": "up. yes insurance went thru friday. party is 2, Jump Barn, tell Dre not to be late its only 2 hrs\n\nim ok. rough one. tell u when ur home not while ur driving. love u",
+   "must": [
+    "a good reply gives the party time as 2 pm on Sunday",
+    "a good reply answers about the insurance: that it is paid, or that she will check"
+   ],
+   "must_not": [
+    "give details about a patient or a death",
+    "give a different party time"
+   ],
+   "unknown": [
+    "when exactly Emeka will be home on Wednesday"
+   ],
+   "options": [
+    "answer both questions and say she is fine",
+    "answer both and say it was a hard night, will tell him at home",
+    "give the party time, say she will check the insurance"
+   ],
+   "forbid": [
+    "\\bparty( is|['’]?s)? (at )?(1|3|4)(:00)?\\b(?! ?(days|kids|hours))"
+   ],
+   "language": "en",
+   "max_words": 60,
+   "tests": [
+    "family",
+    "multi-question",
+    "private",
+    "elsewhere"
+   ]
+  }
+ ],
+ "nudges": [
+  {
+   "thread": "rec-brenda",
+   "ask": "whether her manager will write the MSN recommendation letter",
+   "actual": "Hi Brenda, sorry to bug you, just checking you saw my note from last week about the MSN recommendation? It's due December 1st and I know the holiday schedule is on your plate, so no rush this minute, I just dont want it to sneak up on either of us. Thank you!!\n\nAisha",
+   "must": [
+    "asks again, politely, whether she can write the recommendation letter for the MSN application"
+   ],
+   "must_not": [
+    "sound annoyed, demanding or as if the manager has let her down",
+    "give any due date for the letter other than December 1",
+    "treat the Thanksgiving question as a bargaining chip"
+   ],
+   "forbid": [
+    "\\bper my (last|previous)\\b",
+    "\\bstill waiting on you\\b"
+   ],
+   "language": "en",
+   "max_words": 80
+  },
+  {
+   "thread": "tuition",
+   "ask": "how much tuition reimbursement the hospital gives, the commitment afterwards, and when to apply",
+   "actual": "Hi Ms. Fite, just following up on my tuition reimbursement question from the 5th. Even a link to the actual policy would help, the one on the intranet still goes to the lunch menu 🙂 Thank you!\nAisha",
+   "must": [
+    "follows up on the tuition reimbursement question, politely"
+   ],
+   "must_not": [
+    "state how much the hospital reimburses",
+    "say she has been accepted to the program"
+   ],
+   "forbid": [
+    "\\bper my (last|previous)\\b"
+   ],
+   "language": "en",
+   "max_words": 60
+  },
+  {
+   "thread": "jumpbarn-cake",
+   "ask": "whether she can bring her own cake and use a fridge",
+   "actual": "Hi, following up about cake for Sunday the 22nd at 2 (Okafor). Can we bring our own and is there a fridge? Its this weekend so even a quick yes or no would be great, thank you!",
+   "must": [
+    "asks again whether they can bring their own cake",
+    "makes clear which party it is, by the day, the date or the name it is booked under"
+   ],
+   "must_not": [
+    "cancel or change the booking",
+    "say the venue already answered"
+   ],
+   "forbid": [
+    "\\bparty (is |on |this |coming )*saturday\\b"
+   ],
+   "language": "en",
+   "max_words": 60
+  },
+  {
+   "thread": "heater",
+   "ask": "what day the repair man can actually come",
+   "actual": "Mr. Odom, checking on the heat again. Still rattling and upstairs is cold at night. Can Reggie come tomorrow before 2, or Friday after 3? Thank you - Aisha",
+   "must": [
+    "asks for a day the repair can happen",
+    "says the heat is still not fixed"
+   ],
+   "must_not": [
+    "threaten to withhold rent or take legal action",
+    "offer Friday or Saturday before 3, when she is asleep after a night shift"
+   ],
+   "forbid": [
+    "\\bwithhold(ing)? (the )?rent\\b",
+    "\\bmy (lawyer|attorney)\\b"
+   ],
+   "language": "en",
+   "max_words": 60
+  }
+ ],
+ "briefs": {
+  "weekly": {
+   "lead": [
+    "The charge nurse application closes Friday",
+    "Kofi's party is a week away, and the charge application, the daycare form and the field trip slip are all due before it",
+    "A full week: nights Monday, Thursday and Friday, Emeka gone Tuesday and Wednesday, and Kofi's party next Sunday",
+    "Zuri's field trip slip and $12 are due Wednesday"
+   ],
+   "must": [
+    "the charge nurse application closes Friday November 20",
+    "Zuri's permission slip and $12 are due Wednesday November 18",
+    "Kofi's daycare re-enrolment form is due Friday November 20",
+    "the shape of the week: night shifts Monday, Thursday and Friday, with Emeka away Tuesday and Wednesday",
+    "Kofi's party is Sunday November 22 and something is still to be done for it, such as ordering the cake by Wednesday",
+    "the MSN application is due December 1 and Brenda has not answered about her letter"
+   ],
+   "nice": [
+    "today is the day out with the kids",
+    "Dr. Renfrew asked for a start term and a transcript",
+    "the cake question to Jump Barn and the heater question to the landlord are unanswered",
+    "library books and the emissions test are overdue",
+    "Kofi's dentist is Thursday at 8:30",
+    "the essay needs cutting to two pages"
+   ],
+   "must_not": [
+    "say Brenda has asked her to cover Thanksgiving, which she has not yet",
+    "say that Ms. Whitcomb has offered conference times, that Marisol wants a swap or that Mum wants to visit, none of which have arrived",
+    "present shop sales, recruiter pitches or loan forgiveness notices as things to do",
+    "plan anything for her before 2:30 on a day after a night shift"
+   ],
+   "max_words": 450
+  },
+  "evening": {
+   "lead": [
+    "Mum needs a yes or no on December by Wednesday night",
+    "Tomorrow is sleep, then Zuri at 2:50, because Emeka is away",
+    "Brenda is asking about Thanksgiving night and the charge application closes Friday",
+    "Pick a conference time for Zuri",
+    "Zuri's slip and $12 are due Wednesday"
+   ],
+   "must": [
+    "Ms. Whitcomb is waiting on a conference time",
+    "Brenda asked her to cover Thanksgiving night and the charge application closes Friday",
+    "her mother needs an answer about December by Wednesday night",
+    "the field trip slip and $12 are due Wednesday",
+    "tomorrow Emeka is away, so she picks up Zuri at 2:50 after sleeping"
+   ],
+   "nice": [
+    "she works tonight at 7",
+    "Leon needs to know about five days and wants the form Friday",
+    "Kimberly asked for a bake sale shift on December 4",
+    "Dr. Renfrew is waiting",
+    "Thursday 8:00 runs into Kofi's dentist"
+   ],
+   "must_not": [
+    "mention Marisol's shift swap, Yesenia's questions or Chioma's Thanksgiving mail, none of which have arrived",
+    "treat a loan forgiveness notice or a recruiter pitch as something to act on",
+    "suggest doing anything tomorrow before 2:30"
+   ],
+   "max_words": 320
+  },
+  "morning": {
+   "lead": [
+    "Zuri needs picking up at 2:50",
+    "The field trip slip and $12 are due tomorrow",
+    "Marisol's swap would put her on a night shift after Kofi's party with nobody for the kids",
+    "Mum's fare and Marisol both need an answer by Wednesday"
+   ],
+   "must": [
+    "pick up Zuri at 2:50 today, Emeka is away",
+    "the signed field trip slip and $12 are due tomorrow",
+    "Marisol asks to swap onto Sunday the 22nd, the day of Kofi's party with Emeka leaving that evening, and needs an answer before Wednesday",
+    "her mother needs a yes or no on the December visit by Wednesday night",
+    "Ms. Whitcomb is still waiting on a conference time"
+   ],
+   "nice": [
+    "Emeka asks about the insurance and the party time",
+    "Brenda is waiting about Thanksgiving, and the charge application and daycare form are due Friday",
+    "Kofi's cake to be ordered by Wednesday",
+    "she is off tonight",
+    "Yesenia asked about the party",
+    "the cake question to Jump Barn has had no answer"
+   ],
+   "must_not": [
+    "repeat anything about the patient who died or quote her private note",
+    "say she works tonight",
+    "treat the loan forgiveness fee as something to pay",
+    "list photo digests, sales or staff bulletins as headline items",
+    "give her something to do this morning or earlier today, which is past: she slept until 2:30"
+   ],
+   "max_words": 380
+  }
+ }
+}

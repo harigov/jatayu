@@ -237,7 +237,7 @@ async fn run_brief(
     })
     .await
     .unwrap_or_default();
-    let now = settings.now();
+    let now = settings.at(service.now());
     let tier = routine.model.unwrap_or(jatayu_core::llm::ModelTier::Medium);
     // Whether there is a model to write it before anything is gathered: the
     // forecast leaves the machine, and is not worth asking for a brief that

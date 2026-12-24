@@ -35,6 +35,7 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, Zoned};
 
 use crate::calendar::{Calendar, Event, EventStatus};
+use crate::mail::times::Named;
 use crate::task::{BlockKind, TimeBlock};
 
 /// How far ahead a model is shown. Past that, calendars are mostly empty and
@@ -110,14 +111,65 @@ pub fn hold_of(event: &Event, on_feed: bool, own: &HashSet<String>) -> Option<Ho
     }
 }
 
+#[derive(Clone)]
 struct Held {
     title: String,
+    /// Where it is, when that is somewhere to get to.
+    place: String,
     start: Timestamp,
     end: Timestamp,
     hold: Hold,
+    trip: Option<Trip>,
     tentative: bool,
 }
 
+/// A journey, which takes more of a day than its own hours: nobody is anywhere
+/// but at the airport ten minutes after they land.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Trip {
+    Flight,
+    /// A train, a coach, a ferry.
+    Ride,
+}
+
+impl Trip {
+    /// By a word of its title.
+    fn of(title: &str) -> Option<Trip> {
+        const FLIGHT: &[&str] = &["flight", "fly", "flying", "flug", "flyg", "vuelo", "voo", "vol"];
+        const RIDE: &[&str] =
+            &["train", "ferry", "coach", "zug", "tåg", "tren", "trem", "comboio", "treno"];
+        let title = title.to_lowercase();
+        let mut words = title.split(|c: char| !c.is_alphanumeric());
+        words.find_map(|w| {
+            let is = |of: &[&str]| of.contains(&w);
+            if is(FLIGHT) { Some(Trip::Flight) } else { is(RIDE).then_some(Trip::Ride) }
+        })
+    }
+
+    /// The minutes it takes before it leaves, and after it is in.
+    fn around(self) -> (i64, i64) {
+        match self {
+            Trip::Flight => (120, 45),
+            Trip::Ride => (20, 15),
+        }
+    }
+}
+
+impl Held {
+    /// The minutes on either side of it that are no more free than it is: getting to
+    /// and from a journey, or somewhere that is not where they work or live. "4:00
+    /// works" was said of the minute a visit an hour away ended.
+    fn around(&self) -> (i64, i64) {
+        const AWAY: i64 = 15;
+        match self.trip {
+            Some(trip) => trip.around(),
+            None if is_away(&self.place) => (AWAY, AWAY),
+            None => (0, 0),
+        }
+    }
+}
+
+#[derive(Clone)]
 struct DayLabel {
     title: String,
     first: Date,
@@ -129,13 +181,26 @@ struct DayLabel {
 }
 
 /// Everything on the calendar, sorted into [`Hold`]s, ready to be written down.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Schedule {
     held: Vec<Held>,
     labels: Vec<DayLabel>,
+    /// The last day it was filled for. What is on a later one is not known, and an
+    /// empty day is not a free one.
+    last: Option<Date>,
 }
 
 impl Schedule {
+    /// One to be filled with everything on the calendar up to and on `last`.
+    pub fn through(last: Date) -> Schedule {
+        Schedule { last: Some(last), ..Schedule::default() }
+    }
+
+    /// Whether what is on `day` is known here.
+    pub fn knows(&self, day: Date) -> bool {
+        self.last.is_none_or(|last| day <= last)
+    }
+
     /// `private` keeps the title from the model, and leaves the time it holds.
     pub fn add_event(
         &mut self,
@@ -160,6 +225,9 @@ impl Schedule {
         }
         if let Some(hold) = hold_of(event, on_feed, own) {
             self.held.push(Held {
+                // Withheld with the title: where somebody is says what they are at.
+                place: if private { String::new() } else { place(&event.location) },
+                trip: Trip::of(&event.title).filter(|_| hold == Hold::Meeting),
                 title,
                 start: event.start,
                 end: event.end,
@@ -191,9 +259,11 @@ impl Schedule {
         }
         self.held.push(Held {
             title,
+            place: String::new(),
             start: block.start,
             end: block.end,
             hold: Hold::Plan,
+            trip: None,
             tentative: false,
         });
     }
@@ -231,6 +301,158 @@ impl Schedule {
         out.trim_end().to_string()
     }
 
+    /// What `named`, a day or a time somebody's message names, finds here: "is
+    /// Thursday 19 November, 14:00: taken, 13:30-15:00 Budget review". The
+    /// looking up a model would otherwise do by reading [`Self::brief`], which is
+    /// where a small one says yes to a time with a meeting on it. `None` for a day
+    /// further ahead than this was filled for.
+    pub fn look_up(&self, named: &Named, zone: &TimeZone) -> Option<String> {
+        if !self.knows(named.day) {
+            return None;
+        }
+        let day = named.day.strftime("%A %-d %B");
+        let labels: Vec<&str> = self
+            .labels
+            .iter()
+            .filter(|l| l.first <= named.day && named.day <= l.last)
+            .map(|l| l.title.as_str())
+            .collect();
+        let label = if labels.is_empty() {
+            String::new()
+        } else {
+            format!(" (that whole day: {})", labels.join("; "))
+        };
+        let (from, until) = self.stretch(named, zone)?;
+        let held = |hold: Hold| {
+            let entry = |h: &Held| {
+                let day_end = until.max(h.end);
+                format!(
+                    "{}-{} {}",
+                    clock(h.start, zone, day_end),
+                    clock(h.end, zone, day_end),
+                    h.title
+                )
+            };
+            let mut all: Vec<&Held> = self
+                .held
+                .iter()
+                .filter(|h| h.hold == hold && h.start < until && h.end > from)
+                .collect();
+            all.sort_by_key(|h| (h.start, h.end));
+            all.into_iter().map(entry).collect::<Vec<_>>()
+        };
+        let (meetings, plans) = (held(Hold::Meeting), held(Hold::Plan));
+        let movable = if plans.is_empty() {
+            String::new()
+        } else {
+            format!("; their own plans then, which can move: {}", plans.join("; "))
+        };
+        let Some(time) = named.from else {
+            let taken = if meetings.is_empty() {
+                "nothing fixed".to_string()
+            } else {
+                format!("taken {}, and free outside that", meetings.join("; "))
+            };
+            return Some(format!("{day}: {taken}{movable}{label}"));
+        };
+        let time = match named.until {
+            Some(until) => format!("{}-{}", time.strftime("%H:%M"), until.strftime("%H:%M")),
+            None => time.strftime("%H:%M").to_string(),
+        };
+        let answer = if meetings.is_empty() {
+            format!("free{}", self.on_either_side(from, until, zone))
+        } else {
+            format!("TAKEN by {}", meetings.join("; "))
+        };
+        Some(format!("{day}, {time}: {answer}{movable}{label}"))
+    }
+
+    /// What stands so close to a free stretch that it may not be free enough:
+    /// a yes to 8:00 was a yes to being late for the dentist at 8:30.
+    fn on_either_side(&self, from: Timestamp, until: Timestamp, zone: &TimeZone) -> String {
+        const AFTER: i64 = 45;
+        const BEFORE: i64 = 15;
+        let around = |h: &Held| h.trip.map_or((AFTER, BEFORE), Trip::around);
+        let (before, after) = (|h: &Held| around(h).0, |h: &Held| around(h).1);
+        let meetings = || self.held.iter().filter(|h| h.hold == Hold::Meeting);
+        let at =
+            |h: &Held| if h.place.is_empty() { String::new() } else { format!(" ({})", h.place) };
+        let next = meetings()
+            .filter(|h| h.start >= until && minutes(until, h.start) <= before(h))
+            .min_by_key(|h| h.start)
+            .map(|h| format!("{}{} starts at {}", h.title, at(h), clock(h.start, zone, h.start)));
+        let last = meetings()
+            .filter(|h| h.end <= from && minutes(h.end, from) <= after(h))
+            .max_by_key(|h| h.end)
+            .map(|h| format!("{}{} ends at {}", h.title, at(h), clock(h.end, zone, h.end)));
+        let near: Vec<String> = last.into_iter().chain(next).collect();
+        if near.is_empty() { String::new() } else { format!(", but tight: {}", near.join("; ")) }
+    }
+
+    /// What `named` falls on, by its title: what makes a yes to it a mistake. A
+    /// meeting, or a journey they would be getting to or from. A plan of their own
+    /// is not one, and a day with no time is not asking.
+    pub fn taken(&self, named: &Named, zone: &TimeZone) -> Option<&str> {
+        named.from?;
+        let (from, until) = self.stretch(named, zone)?;
+        let mut meetings = self.held.iter().filter(|h| h.hold == Hold::Meeting);
+        meetings
+            .find(|h| {
+                let (before, after) = h.around();
+                minutes(h.start, until) > -before && minutes(from, h.end) > -after
+            })
+            .map(|h| h.title.as_str())
+    }
+
+    /// Whether something on the calendar starts or ends at the time `named` gives: a
+    /// time that was read off it.
+    pub fn on_an_edge(&self, named: &Named, zone: &TimeZone) -> bool {
+        let Some((from, _)) = named.from.and_then(|_| self.stretch(named, zone)) else {
+            return false;
+        };
+        self.held.iter().any(|h| h.start == from || h.end == from)
+    }
+
+    /// Whether `named` is itself the time of something on the calendar, and no yes to
+    /// something else then: when a journey leaves or gets in ("I land at 3:05"), or
+    /// when a meeting starts whose title `is_meant` knows for the one talked about.
+    pub fn is_the_time_of_it(
+        &self,
+        named: &Named,
+        zone: &TimeZone,
+        is_meant: impl Fn(&str) -> bool,
+    ) -> bool {
+        let Some((from, _)) = named.from.and_then(|_| self.stretch(named, zone)) else {
+            return false;
+        };
+        self.held.iter().any(|h| match h.trip {
+            Some(_) => h.start == from || h.end == from,
+            None => h.start == from && is_meant(&h.title),
+        })
+    }
+
+    /// When each journey on the calendar leaves, and when it gets in.
+    pub fn journeys(&self) -> impl Iterator<Item = Timestamp> + '_ {
+        self.held.iter().filter(|h| h.trip.is_some()).flat_map(|h| [h.start, h.end])
+    }
+
+    /// The stretch of time to look at: the one named, half an hour from a time
+    /// alone, or the whole of a day.
+    fn stretch(&self, named: &Named, zone: &TimeZone) -> Option<(Timestamp, Timestamp)> {
+        let at =
+            |day: Date, time| Some(day.to_datetime(time).to_zoned(zone.clone()).ok()?.timestamp());
+        let midnight = jiff::civil::Time::midnight();
+        let Some(from) = named.from else {
+            return Some((at(named.day, midnight)?, at(named.day.tomorrow().ok()?, midnight)?));
+        };
+        let start = at(named.day, from)?;
+        let end = match named.until {
+            Some(until) => at(named.day, until)?,
+            None => start.checked_add(jiff::SignedDuration::from_mins(30)).ok()?,
+        };
+        Some((start, end))
+    }
+
     fn day_line(&self, day: Date, now: Timestamp, zone: &TimeZone) -> Option<String> {
         let day_start = day.to_zoned(zone.clone()).ok()?.timestamp();
         let day_end = day.tomorrow().ok()?.to_zoned(zone.clone()).ok()?.timestamp();
@@ -243,7 +465,8 @@ impl Schedule {
                 continue;
             }
             let (from, to) = (held.start.max(day_start), held.end.min(day_end));
-            taken.push((from, to));
+            let (before, after) = held.around();
+            taken.push((from - before.minutes(), to + after.minutes()));
             let mut entry = format!(
                 "{}-{} {}",
                 clock(from, zone, day_end),
@@ -285,6 +508,60 @@ impl Schedule {
         }
         Some(line)
     }
+}
+
+/// The minutes from `from` to `to`, less than nothing when that is before it.
+fn minutes(from: Timestamp, to: Timestamp) -> i64 {
+    // Not whole minutes: thirty seconds into a meeting is in it.
+    to.duration_since(from).as_secs().div_euclid(60)
+}
+
+/// A location as somewhere to get to: nothing for a call, and one short line.
+fn place(location: &str) -> String {
+    const NOWHERE: &[&str] = &[
+        "http",
+        "zoom",
+        "teams",
+        "meet.",
+        "google meet",
+        "webex",
+        "video",
+        "phone",
+        "online",
+        "virtual",
+        "remote",
+    ];
+    let lower = location.to_lowercase();
+    if location.trim().is_empty() || NOWHERE.iter().any(|word| lower.contains(word)) {
+        return String::new();
+    }
+    clean_title(location)
+}
+
+/// Whether `place` is one to travel to, and not a room down the hall.
+fn is_away(place: &str) -> bool {
+    const HERE: &[&str] = &[
+        "office",
+        "room",
+        "desk",
+        "floor",
+        "hq",
+        "home",
+        "kontoret",
+        "rum",
+        "büro",
+        "raum",
+        "oficina",
+        "sala",
+        "escritório",
+        "bureau",
+        "salle",
+        "casa",
+        "hemma",
+    ];
+    let place = place.to_lowercase();
+    let mut words = place.split(|c: char| !c.is_alphanumeric());
+    !place.is_empty() && !words.any(|word| HERE.contains(&word))
 }
 
 /// `day`'s working hours with everything in `taken` taken out, soonest first.
@@ -412,6 +689,106 @@ mod tests {
             .to_string()
     }
 
+    // ---- what a message names -----------------------------------------------
+
+    #[test]
+    fn a_journey_takes_more_than_its_own_hours() {
+        let own = own_people();
+        let mut schedule = Schedule::default();
+        let mut home =
+            event("Flight home LK 425", at("2026-11-12", 16, 20), at("2026-11-12", 19, 55));
+        home.location = "SJC".into();
+        schedule.add_event(&home, false, false, &own);
+        let mut haircut = event("Haircut", at("2026-11-13", 10, 0), at("2026-11-13", 10, 30));
+        haircut.location = "Fade House".into();
+        schedule.add_event(&haircut, false, false, &own);
+        let written: Date = "2026-11-10".parse().unwrap();
+        let look = |text: &str| {
+            let named = crate::mail::times::named(text, written).remove(0);
+            (schedule.look_up(&named, &zone()).unwrap(), schedule.taken(&named, &zone()).is_some())
+        };
+        // Five minutes after landing, and an hour before it leaves.
+        assert_eq!(
+            look("Thursday at 8pm"),
+            (
+                "Thursday 12 November, 20:00: free, but tight: Flight home LK 425 (SJC) ends at \
+                 19:55"
+                    .into(),
+                true
+            )
+        );
+        assert!(look("Thursday at 3pm").1);
+        assert!(!look("Thursday at 1pm").1);
+        assert!(!look("Thursday at 9pm").1);
+        // Anything else, a quarter of an hour, and it says where it was.
+        assert!(look("Friday at 10:30").1);
+        assert_eq!(
+            look("Friday at 10:45"),
+            (
+                "Friday 13 November, 10:45: free, but tight: Haircut (Fade House) ends at 10:30"
+                    .into(),
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn a_time_somebody_names_is_looked_up() {
+        let own = own_people();
+        let mut schedule = Schedule::default();
+        let mut review = event("Budget review", at("2026-11-12", 13, 30), at("2026-11-12", 15, 0));
+        review.attendees = vec!["Dana".into()];
+        schedule.add_event(&review, false, false, &own);
+        let spec = event("Write the spec", at("2026-11-12", 16, 0), at("2026-11-12", 17, 0));
+        schedule.add_event(&spec, false, false, &own);
+        // Tuesday 10 November.
+        let written: Date = "2026-11-10".parse().unwrap();
+        let look = |text: &str| {
+            let named = crate::mail::times::named(text, written).remove(0);
+            (schedule.look_up(&named, &zone()).unwrap(), schedule.taken(&named, &zone()))
+        };
+        let (said, taken) = look("Thursday at 2?");
+        assert_eq!(said, "Thursday 12 November, 14:00: TAKEN by 13:30-15:00 Budget review");
+        assert_eq!(taken, Some("Budget review"));
+        // Up to the minute it starts, and from the minute it ends.
+        assert_eq!(
+            look("Thursday at 1pm").0,
+            "Thursday 12 November, 13:00: free, but tight: Budget review starts at 13:30"
+        );
+        assert_eq!(look("Thursday at noon").0, "Thursday 12 November, 12:00: free");
+        assert!(
+            look("Thursday at 3pm").0.ends_with("free, but tight: Budget review ends at 15:00")
+        );
+        assert_eq!(look("Thursday at 3pm").1, None);
+        assert_eq!(look("Thursday 11 to 2pm").1, Some("Budget review"));
+        // Their own plan can move, and an evening is as free as a morning.
+        assert_eq!(
+            look("Thursday at 4:15pm").0,
+            "Thursday 12 November, 16:15: free; their own plans then, which can move: \
+             16:00-17:00 Write the spec"
+        );
+        assert_eq!(look("Thursday at 7pm").0, "Thursday 12 November, 19:00: free");
+        let (day, none) = look("Are you around Thursday?");
+        assert!(day.starts_with("Thursday 12 November: taken 13:30-15:00 Budget review, and free"));
+        assert_eq!(none, None);
+    }
+
+    #[test]
+    fn nothing_is_said_of_a_day_past_what_was_read() {
+        let schedule = Schedule::through("2026-11-20".parse().unwrap());
+        let look = |text: &str| {
+            let named = crate::mail::times::named(text, "2026-11-10".parse().unwrap()).remove(0);
+            schedule.look_up(&named, &zone())
+        };
+        assert_eq!(
+            look("Friday 20 November at 2pm?").as_deref(),
+            Some("Friday 20 November, 14:00: free")
+        );
+        assert_eq!(look("Saturday 21 November at 2pm?"), None);
+        assert!(!schedule.knows("2026-11-21".parse().unwrap()));
+        assert!(Schedule::default().knows("2027-11-21".parse().unwrap()), "one with no end");
+    }
+
     // ---- what counts as what ------------------------------------------------
 
     #[test]
@@ -456,6 +833,46 @@ mod tests {
         assert_eq!(hold_of(&mine, false, &own_people()), Some(Hold::Plan));
         mine.organizer = String::new();
         assert_eq!(hold_of(&mine, false, &own_people()), Some(Hold::Plan));
+    }
+
+    #[test]
+    fn it_takes_time_to_get_to_somewhere_else_and_back() {
+        let held = |place: &str| {
+            let mut dentist = event("Dentist", at("2026-11-12", 13, 0), at("2026-11-12", 14, 0));
+            dentist.location = place.into();
+            let mut schedule = Schedule::default();
+            schedule.add_event(&dentist, false, false, &own_people());
+            schedule
+        };
+        let taken = |schedule: &Schedule, text: &str| {
+            let named = crate::mail::times::named(text, "2026-11-10".parse().unwrap()).remove(0);
+            schedule.taken(&named, &zone()).is_some()
+        };
+        let away = held("12 Main St");
+        assert!(taken(&away, "Thursday at 2pm"), "the minute it ends");
+        assert!(taken(&away, "Thursday at 12:30"), "half an hour, and then it starts");
+        assert!(!taken(&away, "Thursday at 2:15pm"));
+        let brief = away.brief(at("2026-11-12", 8, 0), &zone());
+        assert!(brief.contains("open: 09:00-12:45, 14:15-17:00"), "{brief}");
+        // Down the hall, one thing follows another.
+        let here = held("Office, room 3");
+        assert!(!taken(&here, "Thursday at 2pm"));
+        assert!(held("").brief(at("2026-11-12", 8, 0), &zone()).contains("open: 09:00-13:00"));
+    }
+
+    #[test]
+    fn when_something_on_the_calendar_is_itself_can_be_said() {
+        let mut schedule = Schedule::default();
+        let mut flight = event("Flight home", at("2026-11-12", 13, 0), at("2026-11-12", 15, 5));
+        flight.attendees = vec!["Dana".into()];
+        schedule.add_event(&flight, false, false, &own_people());
+        let is = |text: &str| {
+            let named = crate::mail::times::named(text, "2026-11-10".parse().unwrap()).remove(0);
+            schedule.is_the_time_of_it(&named, &zone(), |_| false)
+        };
+        assert!(is("I land on Thursday at 3:05pm"));
+        assert!(!is("Thursday at 3:30pm works"));
+        assert_eq!(schedule.journeys().count(), 2);
     }
 
     #[test]

@@ -470,6 +470,9 @@ export interface MailWriting {
   instructions: string
   /** Whether writing help is given the next four weeks of calendar. */
   useCalendar: boolean
+  /** Whether it is given the few of their notes and tasks a message is about.
+   *  Absent until they choose: then only a model on this computer is. */
+  useNotes?: boolean | null
   /** Whether writing help learns from the replies they send. On unless
    *  switched off; absent reads as on. */
   learn?: boolean

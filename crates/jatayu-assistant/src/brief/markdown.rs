@@ -26,6 +26,8 @@ trait Sections {
     fn growth_md(&self, out: &mut String);
     fn occasions_md(&self, out: &mut String);
     fn reading_md(&self, out: &mut String);
+    fn task_said(&self, t: &BriefTask) -> String;
+    fn over(&self, end: Timestamp) -> &'static str;
 }
 
 impl DigestMarkdown for BriefDigest {
@@ -45,6 +47,10 @@ impl DigestMarkdown for BriefDigest {
         }
         if !self.zone.is_empty() {
             out.push_str(&format!("Their time zone: {}\n", self.zone));
+        }
+        // Every other day is said beside its name, counted from this one.
+        if let Some(today) = self.day {
+            out.push_str(&format!("Today is {}.\n", today.strftime("%A %-d %B")));
         }
         if let Some(previous) = &self.previous {
             // A plain fact. What to do about it -- do not reuse the tidbit,
@@ -75,6 +81,8 @@ impl DigestMarkdown for BriefDigest {
                 BriefSection::Mail => self.mail_md(&mut out),
                 BriefSection::Weather => self.weather_md(&mut out),
                 BriefSection::Goals => self.goals_md(&mut out),
+                // The goals section has already listed them.
+                BriefSection::Tidbit if self.sections.contains(&BriefSection::Goals) => {}
                 BriefSection::Tidbit => {
                     heading(&mut out, "Their goals, for the tidbit");
                     lines(&mut out, self.active_goals.iter().cloned());
@@ -90,21 +98,46 @@ impl DigestMarkdown for BriefDigest {
         out.trim_end().to_string()
     }
 
-    /// How many timed, busy events there are, and the minutes they take.
+    /// How many timed, busy events begin on the day, and the minutes they
+    /// take. One still running from the night before was counted then.
     fn meeting_load(&self) -> (usize, i64) {
-        let timed: Vec<_> = self.events.iter().filter(|e| !e.all_day && e.busy).collect();
+        let zone = zone_of(&self.zone);
+        let ahead = self.ahead.or(self.day);
+        let timed: Vec<_> = self
+            .events
+            .iter()
+            .filter(|e| !e.all_day && e.busy)
+            .filter(|e| ahead.is_none_or(|d| e.start.to_zoned(zone.clone()).date() >= d))
+            .collect();
         let minutes = timed.iter().map(|e| (e.end.as_second() - e.start.as_second()) / 60).sum();
         (timed.len(), minutes)
     }
 }
 
 impl Sections for BriefDigest {
+    /// A task as the digest lists it: with its own day, said from today, and
+    /// what its notes say. A heading's date is not enough -- under "due
+    /// Sunday" a model says everything listed is due on Sunday.
+    fn task_said(&self, t: &BriefTask) -> String {
+        let mut line = task_line(t);
+        if let (Some(due), Some(today)) = (t.due, self.day) {
+            line.push_str(&format!(" -- {}", due_words(due, today)));
+        }
+        if self.unplanned.contains(&t.id) {
+            line.push_str("; no time set aside for it yet");
+        }
+        if let Some(note) = self.task_notes.get(&t.id) {
+            line.push_str(&format!("\n  Note: {note}"));
+        }
+        line
+    }
+
     fn review_md(&self, out: &mut String) {
         let weekly = self.kind == BriefKind::Weekly;
         heading(out, if weekly { "Last seven days" } else { "Today, so far" });
         let when = if weekly { "in the last seven days" } else { "today" };
         if self.done.is_empty() {
-            out.push_str(&format!("Finished {when}: nothing recorded.\n"));
+            out.push_str(&format!("Tasks ticked off in the app {when}: none.\n"));
         } else {
             out.push_str(&format!("Finished {when}:\n"));
             lines(out, self.done.iter().map(task_line));
@@ -123,12 +156,15 @@ impl Sections for BriefDigest {
         if weekly && !self.areas_last_week.is_empty() {
             out.push_str("Where the time went in those seven days, by area:\n");
             lines(out, self.areas_last_week.iter().cloned());
+            out.push_str(
+                "(Only time logged in the app is counted: none logged is not none spent.)\n",
+            );
         }
         if weekly && !self.slipped.is_empty() {
             out.push_str("Due in those seven days and still open:\n");
             lines(out, self.slipped.iter().cloned());
         }
-        if let Some(karma) = self.karma_today {
+        if let Some(karma) = self.karma_today.filter(|k| *k != 0) {
             if weekly {
                 out.push_str(&format!("Karma over those seven days: {karma}\n"));
             } else {
@@ -150,8 +186,12 @@ impl Sections for BriefDigest {
         }
         for day in &self.week {
             let mut line = format!(
-                "- {}:",
-                day.date.map(|d| d.strftime("%A %-d %B").to_string()).unwrap_or_default()
+                "- {}{}:",
+                day.date.map(|d| d.strftime("%A %-d %B").to_string()).unwrap_or_default(),
+                match (day.date, self.day) {
+                    (Some(date), Some(today)) => format!(" ({})", how_far(date, today)),
+                    _ => String::new(),
+                }
             );
             if day.meetings == 0
                 && day.all_day.is_empty()
@@ -162,7 +202,7 @@ impl Sections for BriefDigest {
             } else {
                 if day.meetings > 0 {
                     line.push_str(&format!(
-                        " {} meeting(s), {}",
+                        " {} booked, {}",
                         day.meetings,
                         minutes_said(i64::from(day.minutes))
                     ));
@@ -175,7 +215,17 @@ impl Sections for BriefDigest {
                         .events
                         .iter()
                         .map(|e| {
+                            if day.date.is_some_and(|d| e.start.to_zoned(zone.clone()).date() < d) {
+                                return format!(
+                                    "until {} still {} from the day before (the same one)",
+                                    clock(e.end, zone),
+                                    e.title
+                                );
+                            }
                             let mut s = format!("{} {}", clock(e.start, zone), e.title);
+                            if runs_past_midnight(e.start, e.end, zone) {
+                                s.push_str(&format!(" (to {} next morning)", clock(e.end, zone)));
+                            }
                             if e.guests > 0 {
                                 s.push_str(&format!(" (with {} other(s))", e.guests));
                             }
@@ -188,28 +238,72 @@ impl Sections for BriefDigest {
                     line.push_str(&format!("; {}", named.join("; ")));
                 }
                 if !day.due.is_empty() {
-                    line.push_str(&format!("; due: {}", day.due.join(", ")));
+                    line.push_str(&format!("; due that day: {}", day.due.join(", ")));
                 }
             }
             out.push_str(&line);
             out.push('\n');
         }
+        if !self.week_clashes.is_empty() {
+            out.push_str("CLASHES in the week:\n");
+            lines(out, self.week_clashes.iter().cloned());
+        }
         out.push('\n');
     }
 
     fn schedule_md(&self, out: &mut String, zone: &TimeZone, ahead: Option<Date>) {
-        heading(
-            out,
-            &format!("Calendar for {}", ahead.map(long_day).unwrap_or_else(|| "the day".into())),
-        );
+        if let Some(today) = self.day.filter(|_| !self.tonight.is_empty()) {
+            heading(out, &format!("Still to come today, {}", today.strftime("%A %-d %B")));
+            lines(
+                out,
+                self.tonight.iter().map(|e| {
+                    format!(
+                        "{}\u{2013}{}{} {}",
+                        clock(e.start, zone),
+                        clock(e.end, zone),
+                        if runs_past_midnight(e.start, e.end, zone) {
+                            " tomorrow morning"
+                        } else {
+                            ""
+                        },
+                        e.title
+                    )
+                }),
+            );
+            out.push('\n');
+        }
+        let named = match (ahead, self.day) {
+            (Some(ahead), Some(today)) => {
+                format!("{} ({})", long_day(ahead), how_far(ahead, today))
+            }
+            (Some(ahead), None) => long_day(ahead),
+            _ => "the day".into(),
+        };
+        heading(out, &format!("Calendar for {named}"));
         if self.events.is_empty() {
             out.push_str("Nothing on the calendar.\n");
         }
         for e in &self.events {
+            let began = e.start.to_zoned(zone.clone()).date();
             let mut line = if e.all_day {
                 format!("- All day: {}", e.title)
+            } else if ahead.is_some_and(|d| began < d) {
+                let when = self.day.map_or_else(|| long_day(began), |t| day_said(began, t));
+                format!(
+                    "- Until {}: the end of {}, which began {when} at {} (the same one, not a \
+                     second)",
+                    clock(e.end, zone),
+                    e.title,
+                    clock(e.start, zone)
+                )
             } else {
-                format!("- {}\u{2013}{} {}", clock(e.start, zone), clock(e.end, zone), e.title)
+                let next = if runs_past_midnight(e.start, e.end, zone) { " next day" } else { "" };
+                format!(
+                    "- {}\u{2013}{}{next} {}",
+                    clock(e.start, zone),
+                    clock(e.end, zone),
+                    e.title
+                )
             };
             if !e.calendar.is_empty() {
                 line.push_str(&format!(" ({} calendar)", e.calendar));
@@ -231,11 +325,16 @@ impl Sections for BriefDigest {
             if !e.busy {
                 line.push_str(" [marked free]");
             }
-            if e.clash {
-                line.push_str(" [CLASHES with another event]");
+            if !e.all_day {
+                line.push_str(self.over(e.end));
             }
             out.push_str(&line);
             out.push('\n');
+        }
+        let clashes = overlaps(&self.events, zone);
+        if !clashes.is_empty() {
+            out.push_str("CLASHES that day:\n");
+            lines(out, clashes.into_iter());
         }
         if !self.blocks.is_empty() {
             out.push_str("Time they set aside:\n");
@@ -251,14 +350,21 @@ impl Sections for BriefDigest {
                     if !b.purpose.is_empty() {
                         line.push_str(&format!(" (for {})", b.purpose));
                     }
+                    line.push_str(self.over(b.end));
                     line
                 }),
             );
         }
         let (meetings, minutes) = self.meeting_load();
         if meetings > 0 {
+            let with_others = self
+                .events
+                .iter()
+                .filter(|e| !e.all_day && e.busy && !e.guests.is_empty())
+                .filter(|e| ahead.is_none_or(|d| e.start.to_zoned(zone.clone()).date() >= d))
+                .count();
             out.push_str(&format!(
-                "In meetings: {meetings} meeting(s), {} in all.\n",
+                "Booked: {meetings} timed, {} in all, {with_others} of them with other people.\n",
                 minutes_said(minutes)
             ));
         }
@@ -275,6 +381,15 @@ impl Sections for BriefDigest {
                     )
                 }),
             );
+        }
+        if let Some(until) = ahead
+            .and_then(|d| rested_from_the_night(&self.events, d, zone).map(|(_, end)| end).max())
+        {
+            out.push_str(&format!(
+                "They are up through the night before: the hours until {} are for sleep and are \
+                 not counted as free.\n",
+                clock(until, zone)
+            ));
         }
         out.push('\n');
     }
@@ -319,7 +434,7 @@ impl Sections for BriefDigest {
                 known.push(format!("last caught up {day}"));
             }
             if p.waiting_on_you {
-                known.push("a thread from them is waiting on a reply".into());
+                known.push("it is the person's turn to reply to them".into());
             }
             if known.is_empty() && p.last_note.is_none() {
                 line.push_str(". Nothing else on record.");
@@ -329,10 +444,11 @@ impl Sections for BriefDigest {
             out.push_str(&line);
             out.push('\n');
             if let Some(note) = &p.last_note {
+                // A note says "tonight" and "Friday" as of its own day.
+                let when = self.day.map_or_else(|| long_day(note.day), |t| day_said(note.day, t));
                 out.push_str(&format!(
-                    "  Last meeting note with them: \"{}\" ({}): {}\n",
+                    "  Last meeting note with them: \"{}\" (written {when}): {}\n",
                     note.title,
-                    note.day,
                     note.excerpt.trim()
                 ));
             }
@@ -342,50 +458,68 @@ impl Sections for BriefDigest {
 
     fn tasks_md(&self, out: &mut String, ahead: Option<Date>) {
         if !self.time_sensitive.is_empty() {
-            heading(
-                out,
-                "Time-sensitive, due within the week or overdue -- deadlines that cannot move; \
-                 lead with these, and do not offer to reschedule them",
-            );
+            heading(out, "Time-sensitive, due within the week or overdue");
             lines(out, self.time_sensitive.iter().cloned());
             out.push('\n');
         }
-        heading(
-            out,
-            &format!("Tasks due {}", ahead.map(long_day).unwrap_or_else(|| "today".into())),
-        );
+        let weekly = self.kind == BriefKind::Weekly;
+        let named = match (self.until, ahead, self.day) {
+            (Some(until), _, _) if weekly => {
+                format!("from today to {}, each on its own day", until.strftime("%A %-d %B"))
+            }
+            (_, Some(ahead), Some(today)) => day_said(ahead, today),
+            (_, Some(ahead), None) => long_day(ahead),
+            _ => "today".into(),
+        };
+        heading(out, &format!("Tasks due {named}"));
         // Time-sensitive ones are listed under their own heading above, once.
         let due: Vec<&BriefTask> = self.due.iter().filter(|t| !t.time_sensitive).collect();
         if due.is_empty() {
             out.push_str("Nothing due.\n");
         } else {
-            lines(out, due.into_iter().map(task_line));
+            lines(out, due.into_iter().map(|t| self.task_said(t)));
         }
-        let overdue: Vec<&BriefTask> = self.overdue.iter().filter(|t| !t.time_sensitive).collect();
-        let overdue_count =
-            (self.overdue_count as usize).saturating_sub(self.overdue.len() - overdue.len());
+        if self.due_more > 0 {
+            out.push_str(&format!("- and {} more\n", self.due_more));
+        }
+        let coming: Vec<&BriefTask> = self.coming.iter().filter(|t| !t.time_sensitive).collect();
+        if !coming.is_empty() {
+            out.push_str("Due in the few days after:\n");
+            lines(out, coming.into_iter().map(|t| self.task_said(t)));
+        }
+        let mut overdue: Vec<&BriefTask> =
+            self.overdue.iter().filter(|t| !t.time_sensitive).collect();
+        // Counted over all of them, and not only those listed.
+        let mut days = self.overdue_days.clone();
+        if days.is_empty() {
+            days = overdue.iter().filter_map(|t| t.due).collect();
+        }
+        // The weekly review has already listed what slipped in its seven days.
+        if weekly && self.sections.contains(&BriefSection::Review) && !self.slipped.is_empty() {
+            let week_ago = self.day.and_then(|d| d.checked_sub(jiff::Span::new().days(7)).ok());
+            overdue.retain(|t| t.due.zip(week_ago).is_none_or(|(due, from)| due < from));
+            days.retain(|due| week_ago.is_none_or(|from| *due < from));
+        }
+        let overdue_count = days.len();
         if overdue_count > 0 {
-            let what = if self.kind == BriefKind::Evening {
-                "Still open, due today or before"
+            let today = days.iter().filter(|due| Some(**due) == self.day).count();
+            if self.kind == BriefKind::Evening && today > 0 {
+                out.push_str(&format!(
+                    "Still open: {today} due today and {} overdue, oldest first:\n",
+                    overdue_count.saturating_sub(today)
+                ));
             } else {
-                "Overdue"
-            };
-            out.push_str(&format!("{what}: {} in all, oldest first:\n", overdue_count));
-            lines(
-                out,
-                overdue.into_iter().map(|t| {
-                    let mut line = task_line(t);
-                    if let (Some(due), Some(today)) = (t.due, self.day) {
-                        let late = (today - due).get_days();
-                        if late > 0 {
-                            line.push_str(&format!(" -- {late} day(s) late"));
-                        }
-                    }
-                    line
-                }),
-            );
+                out.push_str(&format!("Overdue: {overdue_count} in all, oldest first:\n"));
+            }
+            lines(out, overdue.into_iter().map(|t| self.task_said(t)));
         }
         out.push('\n');
+    }
+
+    /// What to say after something that ended before the digest was made: "gym is
+    /// at 4:30" was in a brief written at eight in the evening.
+    fn over(&self, end: Timestamp) -> &'static str {
+        if self.made_at.is_some_and(|now| end <= now) { " -- over" } else { "" }
     }
 
     fn mail_md(&self, out: &mut String) {
@@ -393,28 +527,96 @@ impl Sections for BriefDigest {
         if self.mail.is_empty() {
             out.push_str("Nothing waiting.\n");
         }
-        for t in &self.mail {
-            let days = self
-                .made_at
-                .map(|now| ((now.as_second() - t.since.as_second()) / 86_400).max(0))
-                .unwrap_or(0);
-            let line = match t.waiting {
-                MailWaiting::OnYou => format!(
-                    "- \"{}\": {} wrote last and is waiting on the person's reply ({days} \
-                     day(s))",
-                    t.subject, t.with
-                ),
-                MailWaiting::OnThem => format!(
-                    "- \"{}\": the person wrote last and {} has not replied ({days} day(s)) -- \
-                     worth a nudge",
-                    t.subject, t.with
-                ),
-                MailWaiting::Unread => {
-                    format!("- Unread, filed important: \"{}\" from {}", t.subject, t.with)
-                }
-            };
-            out.push_str(&line);
-            out.push('\n');
+        let facts = |t: &BriefThread| self.mail_facts.get(&t.thread_id);
+        let when = |at: Timestamp| {
+            let zone = zone_of(&self.zone);
+            let day = at.to_zoned(zone).date();
+            self.day.map_or_else(|| long_day(day), |today| day_said(day, today))
+        };
+        let quoted = |t: &BriefThread| match facts(t) {
+            Some(f) if !f.said.is_empty() => format!(": \"{}\"", f.said),
+            _ => String::new(),
+        };
+        let yours: Vec<_> = self.mail.iter().filter(|t| t.waiting == MailWaiting::OnYou).collect();
+        if !yours.is_empty() {
+            out.push_str("Replies you owe (each wrote last and is waiting for you):\n");
+            lines(
+                out,
+                yours.into_iter().map(|t| {
+                    let mut line = format!(
+                        "You owe {} a reply, who wrote {}, in \"{}\"{}",
+                        t.with,
+                        when(t.since),
+                        t.subject,
+                        quoted(t)
+                    );
+                    for time in facts(t).into_iter().flat_map(|f| &f.times) {
+                        line.push_str(&format!("\n  On your calendar, {time}"));
+                    }
+                    if let Some(later) = facts(t).and_then(|f| f.later.as_ref()) {
+                        line.push_str(&format!(
+                            "\n  But you have written to {} since, {}, in \"{}\": \"{}\" -- \
+                             this may have answered it",
+                            t.with,
+                            when(later.at),
+                            later.subject,
+                            later.said
+                        ));
+                    }
+                    line
+                }),
+            );
+        }
+        if self.mail_more > 0 {
+            out.push_str(&format!("- and {} more waiting on the person\n", self.mail_more));
+        }
+        let (settled, open): (Vec<_>, Vec<_>) = self
+            .mail
+            .iter()
+            .filter(|t| t.waiting == MailWaiting::OnThem)
+            .partition(|t| facts(t).is_some_and(|f| f.later.is_some()));
+        if !open.is_empty() {
+            out.push_str("Replies owed to you (you wrote last; nothing for you to answer):\n");
+            lines(
+                out,
+                open.into_iter().map(|t| {
+                    format!(
+                        "{} owes you a reply: you wrote {}, in \"{}\", no answer yet{}",
+                        t.with,
+                        when(t.since),
+                        t.subject,
+                        quoted(t)
+                    )
+                }),
+            );
+        }
+        if !settled.is_empty() {
+            out.push_str("Probably settled, under another subject (nothing to reply to):\n");
+            lines(
+                out,
+                settled.into_iter().filter_map(|t| {
+                    let later = facts(t)?.later.as_ref()?;
+                    Some(format!(
+                        "\"{}\": {} has written to you since, {}, in \"{}\": \"{}\"",
+                        t.subject,
+                        t.with,
+                        when(later.at),
+                        later.subject,
+                        later.said
+                    ))
+                }),
+            );
+        }
+        let unread: Vec<_> =
+            self.mail.iter().filter(|t| t.waiting == MailWaiting::Unread).collect();
+        if !unread.is_empty() {
+            out.push_str("Unread, filed important (not judged to want a reply):\n");
+            lines(
+                out,
+                unread.into_iter().map(|t| {
+                    format!("\"{}\" from {}, {}{}", t.subject, t.with, when(t.since), quoted(t))
+                }),
+            );
         }
         if self.unread_important > 0 {
             out.push_str(&format!(
@@ -521,7 +723,10 @@ impl Sections for BriefDigest {
         if !self.goal_progress.is_empty() {
             heading(out, "Goals and projects");
             lines(out, self.goal_progress.iter().cloned());
-            out.push('\n');
+            out.push_str(
+                "(\"Touched\" and \"done\" count only what is logged in the app: nothing logged \
+                 is not nothing done.)\n\n",
+            );
         }
     }
 
@@ -609,6 +814,92 @@ impl Sections for BriefDigest {
         );
         out.push('\n');
     }
+}
+
+/// How far `day` is from `today`, in words.
+fn how_far(day: Date, today: Date) -> String {
+    let days = (day - today).get_days();
+    match days {
+        0 => "today".into(),
+        1 => "tomorrow".into(),
+        -1 => "yesterday".into(),
+        n if n > 0 => format!("in {n} days"),
+        n => format!("{} days ago", -n),
+    }
+}
+
+/// "tomorrow, Monday 16 November", "Friday 20 November, in 4 days": a day so
+/// that nobody has to work out its name or how far off it is.
+pub(super) fn day_said(day: Date, today: Date) -> String {
+    let named = day.strftime("%A %-d %B");
+    let far = how_far(day, today);
+    match (day - today).get_days().abs() {
+        0 | 1 => format!("{far}, {named}"),
+        _ => format!("{named}, {far}"),
+    }
+}
+
+/// When a task is due, read on `today`.
+fn due_words(due: Date, today: Date) -> String {
+    let late = (today - due).get_days();
+    if late > 0 {
+        format!("overdue since {}, {late} day(s) late", due.strftime("%A %-d %B"))
+    } else if late == 0 {
+        "due today".into()
+    } else {
+        format!("due {}", day_said(due, today))
+    }
+}
+
+fn runs_past_midnight(start: Timestamp, end: Timestamp, zone: &TimeZone) -> bool {
+    let (start, end) = (start.to_zoned(zone.clone()), end.to_zoned(zone.clone()));
+    // Ending at midnight itself is ending that day.
+    end.date() > start.date() && (end.hour(), end.minute()) != (0, 0)
+}
+
+/// How long after a night through is taken as sleep.
+const REST_HOURS: i64 = 7;
+
+/// The sleep owed on `day` for each event that ran through the night into it:
+/// six hours or more, over midnight, and over before noon.
+pub(super) fn rested_from_the_night<'a>(
+    events: &'a [BriefEvent],
+    day: Date,
+    zone: &TimeZone,
+) -> impl Iterator<Item = (Timestamp, Timestamp)> + use<'a> {
+    let at = |h: i8| day.at(h, 0, 0, 0).to_zoned(zone.clone()).ok().map(|z| z.timestamp());
+    let (midnight, noon) = (at(0), at(12));
+    events.iter().filter_map(move |e| {
+        let (midnight, noon) = (midnight?, noon?);
+        let long = e.end.as_second() - e.start.as_second() >= 6 * 3_600;
+        let through =
+            !e.all_day && e.busy && long && e.start < midnight && e.end > midnight && e.end <= noon;
+        through.then(|| {
+            let rested = Timestamp::from_second(e.end.as_second() + REST_HOURS * 3_600);
+            (e.end, rested.unwrap_or(e.end))
+        })
+    })
+}
+
+/// The pairs of clashing events, with when they overlap, worked out here so
+/// that nobody reading the list has to.
+pub(super) fn overlaps(events: &[BriefEvent], zone: &TimeZone) -> Vec<String> {
+    let mut out = Vec::new();
+    for (i, a) in events.iter().enumerate().filter(|(_, e)| e.clash) {
+        for b in events.iter().skip(i + 1).filter(|e| e.clash) {
+            if a.start < b.end && b.start < a.end {
+                out.push(format!(
+                    "\"{}\" and \"{}\" overlap {}\u{2013}{}",
+                    a.title,
+                    b.title,
+                    clock(a.start.max(b.start), zone),
+                    clock(a.end.min(b.end), zone)
+                ));
+            }
+        }
+    }
+    out.truncate(6);
+    out
 }
 
 /// The stories a podcast is made from, numbered so the model can keep its

@@ -215,7 +215,7 @@ async fn save_account(svc: Arc<Service>, ctx: Ctx, args: SaveAccount) -> Command
     // this account's writing may have it in as their sign-off.
     if signatures_changed {
         svc.mail_voice_cache_forget(account_id);
-        svc.mail_replies_cache_clear();
+        crate::mail::ai::ready::forget_all(&svc, &vault).await;
     }
     if mail_on {
         // A running task holds the settings it started with -- and its

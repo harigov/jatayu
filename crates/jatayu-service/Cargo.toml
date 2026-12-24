@@ -382,6 +382,9 @@ jatayu-service-docs = { workspace = true, features = ["test-support"] }
 # pass (`health::connectors`'s tests, `tests/sources.rs`).
 jatayu-sources = { workspace = true, features = ["testing"] }
 tempfile = "3"
+# `tests/evals.rs` prints the app's own warnings: a background pass says there,
+# and nowhere else, that it gave up.
+tracing-subscriber = "0.3"
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util", "net", "io-util"] }
 # `signin.rs`'s tests play browser against a real loopback listener and a
 # mock token endpoint; both need a socket. Already in the workspace's lock
